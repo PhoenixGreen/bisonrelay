@@ -90,6 +90,8 @@ const List<String> canvasFonts = [
   // Condensed, for headlines on slabs (the owner, 2026-11-11): bundled.
   "Bebas Neue",
   "Oswald",
+  // Comic lettering, for titles (the owner, 2026-11-16): bundled.
+  "Bangers",
   "Arial",
   "Helvetica",
   "Georgia",
