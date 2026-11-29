@@ -169,7 +169,14 @@ extension CanvasDialogue on CanvasController {
         var sound = await CanvasController.takeAudio(takes[k].assetId);
         if (!_stillOn(loads)) return null;
         if (sound == null) return "A take of ${l.who}'s could not be read.";
-        pieces.add((who: l.who, sound: sound, take: takes[k], gap: l.gap));
+        var take = takes[k];
+        if (d.tighten > 0) {
+          // Long beats inside the line brought to a pace, words moved too.
+          var t = tightened(sound, take.words, most: d.tighten, kept: math.min(0.25, d.tighten));
+          sound = t.sound;
+          take = SpeechTake(take.assetId, sound.length / mixRate, t.words, exact: take.exact);
+        }
+        pieces.add((who: l.who, sound: sound, take: take, gap: l.gap));
       }
       // One track each, made and finished off the app's isolate.
       var made = <String, ({Uint8List wav, double seconds, List<TimedWord> words})>{};
@@ -225,7 +232,15 @@ extension CanvasDialogue on CanvasController {
             clips[who] = e;
           }
         }
-        setDialogue(dialogue.copyWith(at: from), transient: true);
+        // Where each line starts, for poses put on a line.
+        var rate = math.max(1, _document.frameRate);
+        var t = 0.0;
+        var starts = <int>[];
+        for (var p in pieces) {
+          starts.add(from + (t * rate).round());
+          t += p.sound.length / mixRate + p.gap;
+        }
+        setDialogue(dialogue.copyWith(at: from, laid: starts), transient: true);
       } finally {
         endInteraction();
       }

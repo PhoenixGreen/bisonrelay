@@ -31,6 +31,7 @@ import 'package:bruig/plugin_system/canvas/media/qwen_speech.dart';
 import 'package:bruig/plugin_system/canvas/media/speech.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_engines.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_finish.dart';
+import 'package:bruig/plugin_system/canvas/media/speech_timing.dart' show tightened;
 import 'package:bruig/plugin_system/canvas/media/synth/part_render.dart';
 import 'package:bruig/plugin_system/canvas/media/synth/patch_voice.dart' show PatchWatch;
 import 'package:bruig/plugin_system/canvas/media/video_runtime.dart';

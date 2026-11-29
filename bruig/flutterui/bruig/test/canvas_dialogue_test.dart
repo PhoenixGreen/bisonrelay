@@ -114,6 +114,22 @@ void main() {
     }
   });
 
+  test("a long pause inside a line is shortened, the words after it moved", () {
+    var sound = Float32List((mixRate * 2.2).round());
+    for (var (a, b) in [(0.0, 0.5), (1.7, 2.2)]) {
+      for (var i = (a * mixRate).round(); i < (b * mixRate).round(); i++) {
+        sound[i] = (i % 40 < 20) ? 0.3 : -0.3;
+      }
+    }
+    var t = tightened(sound, const [(text: "Well", start: 0.0, end: 0.5), (text: "no", start: 1.7, end: 2.2)],
+        most: 0.4, kept: 0.25);
+    expect(t.sound.length / mixRate, closeTo(0.5 + 0.25 + 0.5, 0.03));
+    expect(t.words.last.start, closeTo(0.75, 0.03));
+    expect(t.words.last.end - t.words.last.start, closeTo(0.5, 0.01), reason: "the word itself untouched");
+    // Short pauses, and those at the ends, are left as spoken.
+    expect(tightened(sound, const [], most: 2).sound.length, sound.length);
+  });
+
   group("on the timeline", () {
     late SpeechEngine Function(SpeechSpec) engineWas;
     late Future<String?> Function(String) storeWas;
@@ -195,6 +211,8 @@ void main() {
       expect(second.start, closeTo(0.75 + 0.5 + 0.75 + 1.0, 0.02));
       expect(takeN.words.first.start, closeTo(0.75 + 0.5, 0.02));
       expect(takeS.exact, isTrue);
+      expect(c.dialogue.laid.length, 3, reason: "each line's start kept");
+      expect(c.dialogue.laid[2], 12 + ((0.75 + 0.5 + 0.75 + 1.0) * 24).round());
       // His sprite (found by its name) has its mouth moved.
       var mouth = (c.document.elementById("st") as SpriteElement).layers.single;
       expect(mouth.spoken, isNotEmpty);
