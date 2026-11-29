@@ -15,6 +15,22 @@ extension CanvasPanels on CanvasController {
     notifyListeners();
   }
 
+  /// spriteLayerShown is the id of the layer of sprite [id] its panel shows,
+  /// or null for the sprite itself.
+  String? spriteLayerShown(String id) => _panelState.spriteLayers[id];
+
+  /// showSpriteLayer has sprite [id]'s panel show its layer [layer], or the
+  /// sprite itself for null.
+  void showSpriteLayer(String id, String? layer) {
+    if (_panelState.spriteLayers[id] == layer) return;
+    if (layer == null) {
+      _panelState.spriteLayers.remove(id);
+    } else {
+      _panelState.spriteLayers[id] = layer;
+    }
+    notifyListeners();
+  }
+
   /// restoreSnapping puts back snapping as the preferences hold it, without
   /// notifying, for the page as it opens (KeptView).
   void restoreSnapping(bool value) => _panelState.snapping = value;
@@ -267,6 +283,13 @@ extension CanvasPanels on CanvasController {
 /// set through CanvasPanels's getters and setters above, which say what each is.
 class _PanelState {
   bool snapping = false;
+
+  /// spriteLayers is, by sprite id, the layer its panel is showing.
+  final Map<String, String> spriteLayers = {};
+
+  /// walks are, by sprite id, where and when a walk was started: see
+  /// startWalk.
+  final Map<String, ({int frame, Offset at})> walks = {};
 
   TimelineTool timelineTool = TimelineTool.select;
 

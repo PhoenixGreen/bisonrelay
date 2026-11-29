@@ -9,7 +9,14 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'dart:ui' show Size;
 
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:flutter/material.dart' hide Size;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_sprite_layers_test.dart is a cut-out character as one Sprite: a
 // body, with a mouth layer the lip sync moves and eyes that blink by
@@ -144,4 +151,107 @@ void main() {
     c.addElement(plain);
     expect((await c.lipSync(plain, voice)).problem, contains("Mouth"));
   });
+
+  test("walked to a mark: keys at both ends, the walk and the stop cued, one undo", () {
+    var body = _body().copyWith(
+        actions: const [SpriteAction("idle"), SpriteAction("walk"), SpriteAction("angry")], cues: const []);
+    final c = CanvasController(CanvasDocument(frames: 240).addElement(body));
+    addTearDown(c.dispose);
+    SpriteElement get() => c.document.elementById("stakey") as SpriteElement;
+    expect(c.arriveWalk("stakey", walk: "walk", then: "idle"), contains("Start"));
+    c.frame = 10;
+    c.startWalk("stakey");
+    // Dragged 300 to the right, no keys yet: its resting place moves.
+    c.replaceElement(get().withBase(x: get().x + 300));
+    expect(c.arriveWalk("stakey", walk: "walk", then: "idle", speed: 300), isNull);
+    var e = get();
+    var rate = c.document.frameRate;
+    expect(e.track!.keys.map((k) => k.frame), [10, 10 + rate], reason: "300 at 300 a second: a second");
+    expect(e.track!.at(10).dx, -300, reason: "it sets off from where it was");
+    expect(e.track!.at(10 + rate).dx, 0);
+    expect(e.cues.map((c) => (c.frame, c.action)), [(10, "walk"), (10 + rate, "idle")]);
+    expect(e.faceTravel, isTrue);
+    expect(c.walkStartOf("stakey"), isNull, reason: "the walk is finished");
+    c.undo();
+    expect(get().cues, isEmpty);
+    // Arriving at a later playhead takes that as the arrival.
+    c.frame = 0;
+    c.startWalk("stakey");
+    c.frame = 60;
+    c.replaceElement(get().withBase(x: get().x - 100));
+    c.arriveWalk("stakey", walk: "walk", then: "angry");
+    expect(get().cues.last, (frame: 60, action: "angry", facing: null));
+  });
+
+  testWidgets("the panel: layers added and shown, a mouth's shapes, lip sync and walk there", (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    CanvasSection.openAll = true;
+    addTearDown(() => CanvasSection.openAll = false);
+    var body = _body().copyWith(layers: const []);
+    var c = CanvasController(CanvasDocument(frames: 96).addElement(body));
+    addTearDown(c.dispose);
+    c.selectOnly("stakey");
+    setTestScreen(tester, const Size(900, 5000));
+    await tester.pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+    await tester.pumpAndSettle();
+    SpriteElement get() => c.document.elementById("stakey") as SpriteElement;
+    expect(find.byKey(const ValueKey("spriteLayersGroup")), findsOneWidget);
+    expect(find.byKey(const ValueKey("spriteWalkGroup")), findsOneWidget);
+    expect(find.byKey(const ValueKey("spriteLip-stakey")), findsOneWidget, reason: "lip sync offered on a sprite");
+    // A layer added is shown in the panel, named Mouth, and edited there.
+    await tester.ensureVisible(find.byKey(const ValueKey("spriteLayerAdd")));
+    await tester.tap(find.byKey(const ValueKey("spriteLayerAdd")));
+    await tester.pumpAndSettle();
+    expect(get().layers.single.name, "Mouth");
+    expect(c.spriteLayerShown("stakey"), get().layers.single.id);
+    expect(find.byKey(const ValueKey("spriteWalkGroup")), findsNothing, reason: "a layer moves with its sprite");
+    // Given the mouth's sheet, its animations and its shapes are its own.
+    c.replaceElement(get().withLayer(_mouth().rebase(get().layers.single.base) as SpriteElement));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("spriteMouthGuess")), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey("spriteMouthGuess")));
+    await tester.tap(find.byKey(const ValueKey("spriteMouthGuess")));
+    await tester.pumpAndSettle();
+    expect(get().layers.single.mouths.length, MouthShape.values.length);
+    expect(get().mouths, isEmpty, reason: "the body is not the mouth");
+    tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteMouth-wide"))).onChanged("open");
+    await tester.pumpAndSettle();
+    expect(get().layers.single.mouths[MouthShape.wide], "open");
+    // A blink picked on the layer's animation.
+    tester.widget<CanvasDropdown<int>>(find.byKey(const ValueKey("spriteBlink"))).onChanged(2);
+    await tester.pumpAndSettle();
+    expect(get().layers.single.actionNamed("rest")!.blink, [2]);
+    // Back to the body.
+    tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteLayerShown"))).onChanged("");
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("spriteWalkGroup")), findsOneWidget);
+  });
+
+  for (var scale in [1.0, 1.5]) {
+    testWidgets("every new control fits 300 wide at text x$scale", (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      CanvasSection.openAll = true;
+      addTearDown(() => CanvasSection.openAll = false);
+      var e = _body().withLayer(_mouth(mouths: {MouthShape.open: "open"}).copyWith(spoken: const [(frame: 2, shape: MouthShape.open)]));
+      var c = CanvasController(CanvasDocument(frames: 96).addElement(e));
+      addTearDown(c.dispose);
+      c.selectOnly("stakey");
+      c.startWalk("stakey");
+      setTestScreen(tester, const Size(900, 6000));
+      Future<void> show() async {
+        await tester.pumpWidget(canvasApp(MediaQuery(
+            data: MediaQueryData(size: const Size(900, 6000), textScaler: TextScaler.linear(scale)),
+            child: SizedBox(width: 300, child: designSidebar(c)))));
+        await tester.pumpAndSettle();
+      }
+
+      await show();
+      expect(find.byKey(const ValueKey("spriteWalkArrive")), findsOneWidget);
+      c.showSpriteLayer("stakey", "mouth");
+      await show();
+      expect(find.byKey(const ValueKey("spriteMouth-tongue")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spriteBlink")), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

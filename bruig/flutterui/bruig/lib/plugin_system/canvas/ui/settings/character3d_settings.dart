@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/ui/sidebar/cues_section.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_move.dart';
@@ -494,7 +496,7 @@ List<Widget> character3dSettings(
                 "is heard."),
             const CanvasLineBreak(),
           ],
-          if (!inStudio) _LipSyncGroup(controller: controller, character: e),
+          if (!inStudio) LipSyncGroup(controller: controller, character: e),
         ]),
     if (!inStudio)
       section(e, "view",
@@ -618,18 +620,20 @@ List<(String, String)> channelsToSpeakFor(CanvasController c) {
   ];
 }
 
-/// _LipSyncGroup lays a voice-over's mouths on a 3D character: by its
-/// words, heard or read from a Speech take, or by its loudness.
-class _LipSyncGroup extends StatefulWidget {
+/// LipSyncGroup lays a voice-over's mouths on a 3D character or a sprite's
+/// mouth: by its words, heard or read from a Speech take, or by its
+/// loudness. [keys] starts its controls' keys.
+class LipSyncGroup extends StatefulWidget {
   final CanvasController controller;
-  final Character3dElement character;
-  const _LipSyncGroup({required this.controller, required this.character});
+  final CanvasElement character;
+  final String keys;
+  const LipSyncGroup({required this.controller, required this.character, this.keys = "character3d", super.key});
 
   @override
-  State<_LipSyncGroup> createState() => _LipSyncGroupState();
+  State<LipSyncGroup> createState() => _LipSyncGroupState();
 }
 
-class _LipSyncGroupState extends State<_LipSyncGroup> {
+class _LipSyncGroupState extends State<LipSyncGroup> {
   CanvasController get controller => widget.controller;
 
   /// _voice is the sound picked, by id; null is the longest.
@@ -689,7 +693,7 @@ class _LipSyncGroupState extends State<_LipSyncGroup> {
                 "or a sound on the timeline's channels.")
           else ...[
             CanvasDropdown<String>(
-              key: const ValueKey("character3dLipVoice"),
+              key: ValueKey("${widget.keys}LipVoice"),
               label: "Voice",
               value: voice.id,
               width: 200,
@@ -698,14 +702,14 @@ class _LipSyncGroupState extends State<_LipSyncGroup> {
             ),
             const CanvasLineBreak(),
             CanvasToggle(
-              key: const ValueKey("character3dLipWords"),
+              key: ValueKey("${widget.keys}LipWords"),
               label: "Hear the words",
               value: _words,
               onChanged: (v) => setState(() => _words = v),
             ),
             const CanvasLineBreak(),
             CanvasStepper(
-              key: const ValueKey("character3dLipShortest"),
+              key: ValueKey("${widget.keys}LipShortest"),
               label: "Shortest mouth",
               value: _shortest,
               min: 1,
@@ -715,7 +719,7 @@ class _LipSyncGroupState extends State<_LipSyncGroup> {
               onChanged: (v) => setState(() => _shortest = v),
             ),
             CanvasStepper(
-              key: const ValueKey("character3dLipLead"),
+              key: ValueKey("${widget.keys}LipLead"),
               label: "Ahead of the voice",
               value: _lead,
               min: 0,
@@ -726,15 +730,19 @@ class _LipSyncGroupState extends State<_LipSyncGroup> {
             ),
             const CanvasLineBreak(),
             CanvasTextButton(
-              key: const ValueKey("character3dLipSync"),
+              key: ValueKey("${widget.keys}LipSync"),
               icon: Icons.graphic_eq,
               primary: true,
               label: _busy ? "Listening…" : "Lip sync",
               onPressed: _busy ? null : () => _sync(voice),
             ),
-            if (widget.character.performance.mouths.isNotEmpty)
+            if (switch (widget.character) {
+              Character3dElement c => c.performance.mouths.isNotEmpty,
+              SpriteElement s => s.mouthLayer?.spoken.isNotEmpty ?? false,
+              _ => false,
+            })
               CanvasTextButton(
-                key: const ValueKey("character3dLipClear"),
+                key: ValueKey("${widget.keys}LipClear"),
                 icon: Icons.backspace_outlined,
                 label: "Clear mouths",
                 onPressed: () {
@@ -746,7 +754,7 @@ class _LipSyncGroupState extends State<_LipSyncGroup> {
           ],
           if (_said.isNotEmpty) ...[
             const CanvasLineBreak(),
-            CanvasStatus(_said, key: const ValueKey("character3dLipSaid")),
+            CanvasStatus(_said, key: ValueKey("${widget.keys}LipSaid")),
           ],
         ]);
   }

@@ -41,7 +41,7 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
   var at = e.sheetFrameAt(frame, frameRate, dxAt: dxAt);
   if (at == null || !e.hasFrames) {
     if (e.layers.isEmpty) _paintEmpty(canvas, box);
-  } else if (!_paintFrame(canvas, box, e, at.$1, at.$2, images) && e.layers.isEmpty) {
+  } else if (!paintSpriteFrame(canvas, box, e, at.$1, at.$2, images) && e.layers.isEmpty) {
     _paintEmpty(canvas, box);
     return;
   }
@@ -51,14 +51,14 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     if (!layer.visible || !layer.hasFrames) continue;
     var l = layer.sheetFrameAt(frame, frameRate);
     if (l == null) continue;
-    _paintFrame(canvas, box, layer, l.$1, flipped != l.$2, images);
+    paintSpriteFrame(canvas, box, layer, l.$1, flipped != l.$2, images);
   }
 }
 
-/// _paintFrame draws frame [index] of [e] fitted into [box], standing on its
+/// paintSpriteFrame draws frame [index] of [e] fitted into [box], standing on its
 /// bottom: a piece of its sheet, or one of its drawings. False when it has
 /// nothing to draw yet (the picture is still being read).
-bool _paintFrame(Canvas canvas, Rect box, SpriteElement e, int index, bool flipped, CanvasImageSource? images) {
+bool paintSpriteFrame(Canvas canvas, Rect box, SpriteElement e, int index, bool flipped, CanvasImageSource? images) {
   void turn(Rect dst) {
     if (!flipped) return;
     canvas.translate(dst.center.dx, 0);
