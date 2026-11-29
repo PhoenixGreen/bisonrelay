@@ -21,9 +21,12 @@ class DialogueLine {
   final String who;
   final String text;
   final double gap;
-  const DialogueLine(this.who, this.text, this.gap);
 
-  DialogueLine withGap(double g) => DialogueLine(who, text, g);
+  /// row is the script's line it was written on, from 0.
+  final int row;
+  const DialogueLine(this.who, this.text, this.gap, {this.row = -1});
+
+  DialogueLine withGap(double g) => DialogueLine(who, text, g, row: row);
 
   @override
   bool operator ==(Object other) =>
@@ -45,7 +48,7 @@ List<DialogueLine> parseDialogue(String script, {double gap = 0.3}) {
   var out = <DialogueLine>[];
   var named = RegExp(r"^([A-Za-z][A-Za-z0-9 ._'\-]{0,30}):\s*(.*)$");
   var pause = RegExp(r"^\((?:pause\s*([0-9]*\.?[0-9]+)\s*s?|beat)\)$", caseSensitive: false);
-  for (var raw in script.split("\n")) {
+  for (var (row, raw) in script.split("\n").indexed) {
     var line = raw.trim();
     if (line.isEmpty) continue;
     if (pause.firstMatch(line) case var m?) {
@@ -57,11 +60,11 @@ List<DialogueLine> parseDialogue(String script, {double gap = 0.3}) {
     if (named.firstMatch(line) case var m? when !line.startsWith("[")) {
       var text = m.group(2)!.trim();
       if (text.isEmpty) continue;
-      out.add(DialogueLine(speakerKey(m.group(1)!), text, gap));
+      out.add(DialogueLine(speakerKey(m.group(1)!), text, gap, row: row));
       continue;
     }
     // No name: the last speaker carries on.
-    if (out.isNotEmpty) out.add(DialogueLine(out.last.who, line, gap));
+    if (out.isNotEmpty) out.add(DialogueLine(out.last.who, line, gap, row: row));
   }
   return out;
 }
@@ -187,6 +190,33 @@ class DialogueSpec {
         if (l.who == speaker)
           manner.isNotEmpty && !l.text.startsWith("[") ? "[say: $manner] ${sayable(l.text, say)}" : sayable(l.text, say)
     ].join("\n");
+  }
+
+  /// withSpeakerLines is this with [speaker]'s lines, in order, as [texts]:
+  /// each written over the script line it was on (its name kept), any more
+  /// added after the speaker's last line, any fewer taken out -- the rest of
+  /// the script, its pauses and other speakers, as it was.
+  DialogueSpec withSpeakerLines(String speaker, List<String> texts) {
+    var who = speakerKey(speaker);
+    var rows = script.split("\n");
+    var mine = [for (var l in lines) if (l.who == who) l];
+    var named = RegExp(r"^(\s*[A-Za-z][A-Za-z0-9 ._'\-]{0,30}:\s*)");
+    for (var k = 0; k < mine.length && k < texts.length; k++) {
+      var row = mine[k].row;
+      if (row < 0 || row >= rows.length) continue;
+      var head = named.firstMatch(rows[row])?.group(1) ?? "";
+      rows[row] = "$head${texts[k]}";
+    }
+    var drop = {for (var k = texts.length; k < mine.length; k++) mine[k].row};
+    var after = mine.isEmpty ? rows.length - 1 : mine.last.row;
+    var extra = [for (var k = mine.length; k < texts.length; k++) "$who: ${texts[k]}"];
+    var out = <String>[];
+    for (var (i, r) in rows.indexed) {
+      if (!drop.contains(i)) out.add(r);
+      if (i == after) out.addAll(extra);
+    }
+    if (rows.isEmpty) out.addAll(extra);
+    return copyWith(script: out.join("\n"));
   }
 
   Map<String, dynamic> toJson() => {

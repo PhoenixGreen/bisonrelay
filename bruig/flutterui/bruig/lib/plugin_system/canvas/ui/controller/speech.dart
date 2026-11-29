@@ -25,6 +25,11 @@ extension CanvasSpeech on CanvasController {
             ? lane.mix.copyWith(noSpeech: true)
             : lane.mix.copyWith(speech: spec),
         transient: transient);
+    // A voice in a conversation: its lines as edited here go back into
+    // the conversation's script.
+    if (spec != null && dialogue.voices.containsValue(channel)) {
+      pullDialogueVoice(channel, transient: transient);
+    }
   }
 
   /// speechLineState is "speaking" or "waiting" for a queued line, or null.

@@ -78,6 +78,14 @@ void main() {
         reason: "the manner for lines with no direction of their own");
   });
 
+  test("a speaker's lines written back over their own places in the script", () {
+    var d = const DialogueSpec(script: _script, say: {"Ninja": "Nin-jah"}, manners: {"STAKEY": "Loud"});
+    var back = d.withSpeakerLines("STAKEY", ["One.", "[angry] Two."]);
+    expect(back.script, "STAKEY: One.\nNINJA: I'm not asleep.\n(pause 1)\nStakey: [angry] Two.\n");
+    expect(d.withSpeakerLines("NINJA", ["Hm.", "Hm again."]).lines.map((l) => (l.who, l.text)).toList()[2],
+        ("NINJA", "Hm again."), reason: "added after his last line");
+  });
+
   test("saved with the canvas and read back", () {
     var d = const DialogueSpec(
         script: _script, voices: {"STAKEY": "a"}, actors: {"NINJA": ""}, gap: 0.4, at: 12, say: {"x": "y"}, manners: {"NINJA": "Flat"});
@@ -243,6 +251,30 @@ void main() {
       expect(c.speechOf(n)!.takes.single.length, closeTo(c.speechOf(s)!.takes.single.length, 0.01),
           reason: "still as long as the talk");
       expect(c.speechOf(n)!.takes.single.words.first.start, closeTo(0.75 + 0.5, 0.02));
+      // Edited in Stakey's Speech device -- his second line's direction and
+      // his first line's words -- the conversation's script follows, and
+      // laying out keeps the edits rather than writing over them.
+      var spec = c.speechOf(s)!;
+      c.setSpeech(
+          s,
+          spec.withLines([
+            spec.lines[0].copyWith(text: "Ninja! Wake UP!"),
+            spec.lines[1].copyWith(own: "Calm, then furious"),
+          ]));
+      expect(c.dialogue.script, contains("STAKEY: Ninja! Wake UP!"));
+      expect(c.dialogue.script, contains("Stakey: [say: Calm, then furious] You son of a bitch."),
+          reason: "his own name and the line's place kept");
+      expect(c.dialogue.script, contains("(pause 1)"), reason: "the rest as it was");
+      expect(await c.layOutDialogue(), isNull);
+      expect(c.speechOf(s)!.lines[1].own, "Calm, then furious", reason: "not written over");
+      expect(c.speechOf(s)!.lines[0].text, "Ninja! Wake UP!");
+      // A line added there is his next line in the script; one taken out goes.
+      var now = c.speechOf(s)!;
+      c.setSpeech(s, now.withLines([...now.lines, const SpeechLine("And another thing.")]));
+      expect(c.dialogue.lines.where((l) => l.who == "STAKEY").map((l) => l.text).last, "And another thing.");
+      now = c.speechOf(s)!;
+      c.setSpeech(s, now.withLines(now.lines.sublist(0, 2)));
+      expect(c.dialogue.lines.where((l) => l.who == "STAKEY").length, 2);
       // Laid out again where it was, after a retake: the same clips move.
       expect(await c.layOutDialogue(), isNull);
       expect(c.document.elements.whereType<AudioElement>().where((e) => e.clip.playlist.isNotEmpty).length, 2);

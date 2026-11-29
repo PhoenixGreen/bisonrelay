@@ -19,22 +19,30 @@ extension _SpeechLayout on _SpeechDeviceState {
     var onTimeline = spec.clip.isNotEmpty &&
         c.document.elements.any((e) => e.id == spec.clip);
     var clipTake = onTimeline ? spec.takes.lastOrNull : null;
+    // A voice in a conversation is laid out with the others, in time.
+    var talking = c.dialogue.voices.containsValue(widget.channel);
     return Row(children: [
       SizedBox(
         width: 190,
         child: k.button(
-            onTimeline
-                ? "Update the timeline clip"
-                : "Add all sections to timeline",
+            talking
+                ? "Lay out the conversation"
+                : onTimeline
+                    ? "Update the timeline clip"
+                    : "Add all sections to timeline",
             spoken == 0 || busy
                 ? null
                 : () => _run(() => c.joinSpeech(widget.channel)),
             key: const ValueKey("speechAddAll"),
             icon: Icons.playlist_add_check,
             small: true,
-            tip: "Each line's picked take, joined with its pauses and the "
-                "feel's room and boost, in one clip -- a line with none is "
-                "left out"),
+            tip: talking
+                ? "Every speaker's picked takes laid out in the conversation's "
+                    "order and timing, each voice one clip, the characters "
+                    "lip-synced -- as the Dialogue panel's Lay it out"
+                : "Each line's picked take, joined with its pauses and the "
+                    "feel's room and boost, in one clip -- a line with none is "
+                    "left out"),
       ),
       const SizedBox(width: 8),
       Expanded(

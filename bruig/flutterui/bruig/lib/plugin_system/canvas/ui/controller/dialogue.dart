@@ -76,7 +76,14 @@ extension CanvasDialogue on CanvasController {
 
   /// syncDialogueVoices gives each speaker's voice its lines from the
   /// script, as paragraphs: lines unchanged keep their takes.
-  void syncDialogueVoices({bool transient = false}) {
+  void syncDialogueVoices({bool transient = false, bool pull = false}) {
+    // Laying out or speaking: an edit a voice has that its script has not
+    // (made before edits flowed back) is taken in first, not written over.
+    if (pull) {
+      for (var key in [...dialogue.voices.values]) {
+        if (speechOf(key) != null) pullDialogueVoice(key, transient: transient);
+      }
+    }
     var d = dialogue;
     for (var who in speakersOf(d.lines)) {
       var key = dialogueVoiceOf(who);
@@ -85,6 +92,35 @@ extension CanvasDialogue on CanvasController {
       var script = d.scriptOf(who);
       if (spec.script != script) setSpeech(key, spec.withScript(script), transient: transient);
     }
+  }
+
+  /// pullDialogueVoice takes what [channel]'s Speech device now has for a
+  /// speaker's lines -- words, direction, the reader's own direction -- back
+  /// into the conversation's script, so an edit made there is kept, not
+  /// written over by the script the next time the voices are given their
+  /// lines (Ken, 2026-11-29). A line as the script would give it (said as
+  /// "said as" respells it, with the speaker's manner) is left as written.
+  void pullDialogueVoice(String channel, {bool transient = false}) {
+    var d = dialogue;
+    var who = d.voices.entries.where((e) => e.value == channel).firstOrNull?.key;
+    var spec = speechOf(channel);
+    if (who == null || spec == null) return;
+    var given = scriptLines(d.scriptOf(who));
+    var mine = [for (var l in d.lines) if (l.who == who) l];
+    var manner = (d.manners[who] ?? "").replaceAll("]", "").trim();
+    var texts = <String>[];
+    var changed = spec.lines.length != mine.length;
+    for (var (k, l) in spec.lines.indexed) {
+      if (k < given.length && k < mine.length && l.written == given[k].written) {
+        texts.add(mine[k].text);
+        continue;
+      }
+      changed = true;
+      // The speaker's manner is the script's to add, not to write out.
+      texts.add(manner.isNotEmpty && l.own.trim() == manner ? l.copyWith(own: "").written : l.written);
+    }
+    if (!changed) return;
+    setDialogue(d.withSpeakerLines(who, texts), transient: transient);
   }
 
   /// dialogueMissing is how many lines have no take yet, and the speakers
@@ -107,7 +143,7 @@ extension CanvasDialogue on CanvasController {
   /// speakDialogue speaks every speaker's lines that have no take yet, one
   /// voice after another. Answers what stopped it.
   Future<String?> speakDialogue() async {
-    syncDialogueVoices();
+    syncDialogueVoices(pull: true);
     var missing = dialogueMissing.voiceless;
     if (missing.isNotEmpty) return "Give ${missing.join(", ")} a voice first.";
     for (var who in speakersOf(dialogue.lines)) {
@@ -133,7 +169,10 @@ extension CanvasDialogue on CanvasController {
     var d = dialogue;
     var lines = d.lines;
     if (lines.isEmpty) return "Write the conversation first: a line each, with who says it.";
-    syncDialogueVoices();
+    syncDialogueVoices(pull: true);
+    // As pulled from the voices.
+    d = dialogue;
+    lines = d.lines;
     var missing = dialogueMissing;
     if (missing.voiceless.isNotEmpty) return "Give ${missing.voiceless.join(", ")} a voice first.";
     if (missing.lines > 0) {

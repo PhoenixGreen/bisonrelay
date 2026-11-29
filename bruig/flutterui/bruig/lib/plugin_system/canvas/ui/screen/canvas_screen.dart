@@ -811,13 +811,18 @@ class _CanvasScreenState extends State<CanvasScreen> {
               onHeight: (h) => _measured(page: h),
               child: beside == null
                   ? page
-                  : Column(children: [
-                      Expanded(
+                  // Laid out as the page lays out its own dock: the dock as
+                  // tall as it asks, the rest above it. A Column overflowed
+                  // when the dock's panels asked for more than the window
+                  // had (Ken, 2026-11-29).
+                  : CustomMultiChildLayout(delegate: _PageLayout(), children: [
+                      LayoutId(
+                        id: _PageLayout.middle,
                         child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [beside, Expanded(child: page)]),
                       ),
-                      if (dock != null) dock,
+                      if (dock != null) LayoutId(id: _PageLayout.bottom, child: dock),
                     ]));
         },
       );
