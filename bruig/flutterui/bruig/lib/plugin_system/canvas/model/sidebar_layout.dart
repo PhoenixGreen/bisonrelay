@@ -36,6 +36,7 @@ enum SidebarPanel {
   /// sections of a piece of sound.
   scenes("Scenes"),
   vocalCues("Vocal cues"),
+  dialogue("Dialogue"),
   layers("Layers"),
   colour("Colour"),
 
@@ -133,6 +134,7 @@ const defaultSidebars = [
     SidebarPanel.add,
     SidebarPanel.scenes,
     SidebarPanel.vocalCues,
+    SidebarPanel.dialogue,
     SidebarPanel.layers,
     SidebarPanel.colour,
     SidebarPanel.settings,

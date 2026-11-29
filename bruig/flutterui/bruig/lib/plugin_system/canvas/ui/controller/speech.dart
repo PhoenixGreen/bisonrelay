@@ -1461,6 +1461,9 @@ extension CanvasSpeech on CanvasController {
 /// uses it. The controller holds one, as _speechState; most fields are read and
 /// set through CanvasSpeech's getters and setters above, which say what each is.
 class _SpeechState {
+  /// layingOut is whether a conversation is being laid out.
+  bool layingOut = false;
+
   final Set<String> rendering = {};
 
   /// speakingNow is the lines each channel's engine is speaking now: the

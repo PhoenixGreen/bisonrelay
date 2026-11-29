@@ -63,6 +63,7 @@ void main() {
       // Those the order does not name stay, after, as they were.
       SidebarPanel.scenes,
       SidebarPanel.vocalCues,
+      SidebarPanel.dialogue,
       SidebarPanel.colour,
       SidebarPanel.settings,
     ]);

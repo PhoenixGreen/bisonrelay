@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:bruig/plugin_system/canvas/model/audio_settings.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_background.dart';
+import 'package:bruig/plugin_system/canvas/model/dialogue.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_estimate.dart';
@@ -170,6 +171,10 @@ class CanvasDocument {
   /// words are the voice-over and when, in frames of the whole run.
   final List<SpokenWord> words;
 
+  /// dialogue is its conversation: the script, who speaks it, and where it
+  /// is laid out; null for none. See dialogue.dart.
+  final DialogueSpec? dialogue;
+
   /// textStyles are the named text styles, in the order made. Changing one
   /// changes every text that names it (TextElement.style), in every scene.
   final List<NamedTextStyle> textStyles;
@@ -235,6 +240,7 @@ class CanvasDocument {
     this.targets = const [],
     this.cues = const [],
     this.words = const [],
+    this.dialogue,
     this.textStyles = const [],
     this.scores = const [],
     this.sheets = const [],
@@ -833,6 +839,8 @@ class CanvasDocument {
     List<String>? targets,
     List<TimelineCue>? cues,
     List<SpokenWord>? words,
+    DialogueSpec? dialogue,
+    bool noDialogue = false,
     List<NamedTextStyle>? textStyles,
     List<MusicScore>? scores,
     List<DataSheet>? sheets,
@@ -907,6 +915,7 @@ class CanvasDocument {
       targets: targets ?? this.targets,
       cues: cues ?? this.cues,
       words: words ?? this.words,
+      dialogue: noDialogue ? null : (dialogue ?? this.dialogue),
       textStyles: textStyles ?? this.textStyles,
       scores: scores ?? this.scores,
       sheets: sheets ?? this.sheets,
@@ -1133,6 +1142,7 @@ class CanvasDocument {
       if (targets.isNotEmpty) "targets": targets,
       if (cues.isNotEmpty) "cues": [for (var c in cues) c.toJson()],
       if (words.isNotEmpty) "words": [for (var w in words) w.toJson()],
+      if (dialogue case var d? when !d.isEmpty || d.voices.isNotEmpty) "dialogue": d.toJson(),
       if (textStyles.isNotEmpty)
         "textStyles": [for (var t in textStyles) t.toJson()],
       if (scores.isNotEmpty) "scores": [for (var s in scores) s.toJson()],
@@ -1294,6 +1304,7 @@ class CanvasDocument {
         ..sort((a, b) => a.frame.compareTo(b.frame)),
       words: jsonList(json["words"], SpokenWord.fromJson)
         ..sort((a, b) => a.frame.compareTo(b.frame)),
+      dialogue: DialogueSpec.fromJson(json["dialogue"]),
       textStyles: jsonList(json["textStyles"], NamedTextStyle.fromJson),
       scores: jsonObjects(json["scores"], MusicScore.fromJson),
       sheets: jsonList(json["sheets"], DataSheet.fromJson),
