@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/assets_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/cast_panel.dart';
+import 'package:bruig/plugin_system/canvas/ui/sidebar/dialogue_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/character_assets.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/colour_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/element_settings_pane.dart';
@@ -139,6 +140,14 @@ StackPanel canvasSidebarPanel(
             "place a copy in the middle of the canvas: change it in the "
             "Studio and every copy follows.",
         startsOpen: false),
+    SidebarPanel.dialogue => panel(which.title, Icons.forum_outlined,
+        trailing: document.dialogue == null || document.dialogue!.isEmpty
+            ? null
+            : "${document.dialogue!.lines.length}",
+        hint: "A conversation: one script with who says each line, a voice "
+            "for each speaker, spoken and laid out on the timeline with each "
+            "character's mouth moving to its own voice.",
+        startsOpen: false),
     SidebarPanel.cast => panel(which.title, Icons.groups_outlined,
         trailing: document.cast.isEmpty ? null : "${document.cast.length}",
         hint: "Elements kept once for the whole document, a game's hero "
@@ -225,6 +234,7 @@ class SidebarPanelBodies {
             key: const ValueKey("assets-characters"), controller: controller),
         SidebarPanel.cast =>
           CastPanel(key: const ValueKey("panel-cast"), controller: controller),
+        SidebarPanel.dialogue => DialoguePanel(key: const ValueKey("panel-dialogue"), controller: controller),
         SidebarPanel.stock => StockPanel(
             key: const ValueKey("assets-stock"), controller: controller),
         SidebarPanel.game => CanvasGamePanel(controller: controller),

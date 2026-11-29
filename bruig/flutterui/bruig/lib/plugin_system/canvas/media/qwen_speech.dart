@@ -548,7 +548,10 @@ typedef QwenBeat = ({double at, Float32List sound, (double, double)? hush});
 }
 
 /// qwenTrimmed is [pcm] (24kHz) without the model's near-silence round its
-/// words (up to 1.5 s, a hesitation nobody wrote), a breath kept each end.
+/// words (a hesitation nobody wrote), a breath kept before and a word's soft
+/// ending after: a last "s" or "t" sits near the floor, and the 40 ms once
+/// kept cut it off (Ken, 2026-11-29). The end is faded, so a cut can't
+/// click.
 Float32List qwenTrimmed(Float32List pcm, {double floor = 0.004}) {
   var first = 0, last = pcm.length - 1;
   while (first < pcm.length && pcm[first].abs() < floor) {
@@ -558,9 +561,16 @@ Float32List qwenTrimmed(Float32List pcm, {double floor = 0.004}) {
     last--;
   }
   if (first >= pcm.length) return pcm;
-  const margin = 960; // 40ms
-  return Float32List.sublistView(pcm, (first - margin).clamp(0, pcm.length),
-      (last + 1 + margin).clamp(0, pcm.length));
+  const before = 1440; // 60ms
+  const after = 4800; // 200ms
+  var kept = Float32List.fromList(Float32List.sublistView(
+      pcm, (first - before).clamp(0, pcm.length), (last + 1 + after).clamp(0, pcm.length)));
+  // Faded over what is kept after the last loud sample, at most 30ms.
+  var fade = math.min(720, kept.length);
+  for (var i = 0; i < fade; i++) {
+    kept[kept.length - 1 - i] *= i / fade;
+  }
+  return kept;
 }
 
 /// QwenSpeech speaks lines sharing a direction in one run, cut apart (see

@@ -130,6 +130,7 @@ import 'package:bruig/plugin_system/canvas/model/score_roll.dart';
 import 'package:bruig/plugin_system/canvas/model/session.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
+import 'package:bruig/plugin_system/canvas/model/dialogue.dart';
 import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/model/surround.dart' show Heard, SpeakerGroup;
@@ -215,6 +216,7 @@ part 'controller/instruments.dart';
 part 'controller/session.dart';
 part 'controller/game.dart';
 part 'controller/speech.dart';
+part 'controller/dialogue.dart';
 part 'controller/text_styles.dart';
 part 'controller/channels.dart';
 part 'controller/panels.dart';
@@ -1528,6 +1530,37 @@ class CanvasController extends ChangeNotifier {
         words: joined.words,
         exact: joined.exact,
       );
+    });
+  }
+
+  /// _dialogueTrackAway is one speaker's track of a conversation: every
+  /// piece in order, each [gap] after the one before, only [mine] heard,
+  /// its words timed from the start; finished and made a WAV off the app's
+  /// isolate.
+  static Future<({Uint8List wav, double seconds, List<TimedWord> words})> _dialogueTrackAway(
+      List<({bool mine, Float32List sound, List<TimedWord> words, double gap})> pieces,
+      {required double room,
+      required bool boost}) {
+    return Isolate.run(() {
+      var total = 0;
+      for (var p in pieces) {
+        total += p.sound.length + (p.gap * mixRate).round();
+      }
+      var l = Float32List(total);
+      var words = <TimedWord>[];
+      var at = 0;
+      for (var p in pieces) {
+        if (p.mine) {
+          l.setRange(at, at + p.sound.length, p.sound);
+          var offset = at / mixRate;
+          for (var w in p.words) {
+            words.add((text: w.text, start: w.start + offset, end: w.end + offset));
+          }
+        }
+        at += p.sound.length + (p.gap * mixRate).round();
+      }
+      var done = finished(SpokenAudio(l, l, words, exact: true), room: room, boost: boost);
+      return (wav: wav16(done.l, done.r), seconds: done.seconds, words: done.words);
     });
   }
 

@@ -1,0 +1,266 @@
+part of '../canvas_controller.dart';
+
+// Part of CanvasController: the Dialogue -- a conversation's script, each
+// speaker's lines handed to a voice channel's Speech device, spoken there,
+// then laid out end to end: each speaker one take as long as the
+// conversation, silent while the others speak, its words timed from the
+// start, and the characters who say them lip-synced. See model/dialogue.dart.
+
+extension CanvasDialogue on CanvasController {
+  DialogueSpec get dialogue => _document.dialogue ?? const DialogueSpec();
+
+  /// setDialogue writes the conversation; [voices] true also gives each
+  /// speaker's voice its lines.
+  void setDialogue(DialogueSpec spec, {bool transient = false}) =>
+      apply(_document.copyWith(dialogue: spec), transient: transient);
+
+  /// dialogueVoiceOf is [speaker]'s voice channel, while it has a Speech
+  /// device, else null.
+  String? dialogueVoiceOf(String speaker) {
+    var key = dialogue.voices[speakerKey(speaker)];
+    if (key == null || speechOf(key) == null) return null;
+    return key;
+  }
+
+  /// dialogueActorOf is the element [speaker] is: the one picked, else a
+  /// sprite or 3D character named as the speaker is ("Stakey" for STAKEY);
+  /// null for none.
+  CanvasElement? dialogueActorOf(String speaker) {
+    var who = speakerKey(speaker);
+    var id = dialogue.actors[who];
+    if (id != null) return id.isEmpty ? null : _document.elementById(id);
+    return _document.elements
+        .where((e) => (e is SpriteElement || e is Character3dElement) && speakerKey(e.name) == who)
+        .firstOrNull;
+  }
+
+  /// dialogueVoices are the voices offered to a new speaker, in turn.
+  static const dialogueVoices = ["aiden", "ryan", "vivian", "serena", "eric", "dylan"];
+
+  /// addDialogueVoice gives [speaker] a voice channel of its own with a
+  /// Speech device -- the expressive voices where they run, else the built
+  /// in -- and returns its key. One undo step with the caller's.
+  String addDialogueVoice(String speaker) {
+    var who = speakerKey(speaker);
+    var name = who.split(" ").map((w) => w.isEmpty ? w : "${w[0]}${w.substring(1).toLowerCase()}").join(" ");
+    var taken = {for (var c in timelineChannels) c.name};
+    var channelName = "$name voice";
+    for (var n = 2; taken.contains(channelName); n++) {
+      channelName = "$name voice $n";
+    }
+    var e = AudioElement(
+      ElementBase(id: newElementId(), name: channelName, visible: false),
+      clip: MediaClip(timed: true, channelName: channelName),
+      controls: const [],
+    );
+    addElement(e);
+    var used = {for (var k in dialogue.voices.values) speechOf(k)?.voice};
+    var voice = dialogueVoices.firstWhere((v) => !used.contains(v), orElse: () => dialogueVoices.first);
+    var expressive = qwenSupported;
+    setSpeech(
+        e.id,
+        SpeechSpec(
+          engine: expressive ? SpeechEngineKind.expressive : SpeechEngineKind.local,
+          voice: expressive ? voice : "",
+          voiceName: expressive ? "${voice[0].toUpperCase()}${voice.substring(1)}" : "",
+          language: expressive ? "English" : "",
+        ).withScript(dialogue.scriptOf(who)));
+    setDialogue(dialogue.copyWith(voices: {...dialogue.voices, who: e.id}));
+    return e.id;
+  }
+
+  /// syncDialogueVoices gives each speaker's voice its lines from the
+  /// script, as paragraphs: lines unchanged keep their takes.
+  void syncDialogueVoices({bool transient = false}) {
+    var d = dialogue;
+    for (var who in speakersOf(d.lines)) {
+      var key = dialogueVoiceOf(who);
+      if (key == null) continue;
+      var spec = speechOf(key)!;
+      var script = d.scriptOf(who);
+      if (spec.script != script) setSpeech(key, spec.withScript(script), transient: transient);
+    }
+  }
+
+  /// dialogueMissing is how many lines have no take yet, and the speakers
+  /// with no voice.
+  ({int lines, List<String> voiceless}) get dialogueMissing {
+    var d = dialogue;
+    var lines = 0;
+    var voiceless = <String>[];
+    for (var who in speakersOf(d.lines)) {
+      var key = dialogueVoiceOf(who);
+      if (key == null) {
+        voiceless.add(who);
+        continue;
+      }
+      lines += speechOf(key)!.lines.where((l) => l.take == null).length;
+    }
+    return (lines: lines, voiceless: voiceless);
+  }
+
+  /// speakDialogue speaks every speaker's lines that have no take yet, one
+  /// voice after another. Answers what stopped it.
+  Future<String?> speakDialogue() async {
+    syncDialogueVoices();
+    var missing = dialogueMissing.voiceless;
+    if (missing.isNotEmpty) return "Give ${missing.join(", ")} a voice first.";
+    for (var who in speakersOf(dialogue.lines)) {
+      var key = dialogueVoiceOf(who);
+      if (key == null) continue;
+      var problem = await speakLines(key);
+      if (problem != null) return "$who: $problem";
+    }
+    return null;
+  }
+
+  /// layingOut is whether the conversation is being laid out.
+  bool get layingOutDialogue => _speechState.layingOut;
+
+  /// layOutDialogue lays the conversation out from frame [at] of the scene
+  /// (by default where it was laid before, else the playhead): every line's
+  /// picked take in order, each [DialogueLine.gap] after the one before.
+  /// Each speaker gets one take as long as the conversation in its channel's
+  /// clip, silent while the others speak, with every word timed; then each
+  /// speaker's character is lip-synced to it. One undo step for the layout;
+  /// answers what stopped it.
+  Future<String?> layOutDialogue({int? at}) async {
+    var d = dialogue;
+    var lines = d.lines;
+    if (lines.isEmpty) return "Write the conversation first: a line each, with who says it.";
+    syncDialogueVoices();
+    var missing = dialogueMissing;
+    if (missing.voiceless.isNotEmpty) return "Give ${missing.voiceless.join(", ")} a voice first.";
+    if (missing.lines > 0) {
+      return "${missing.lines} line${missing.lines == 1 ? " has" : "s have"} no take yet: speak them first.";
+    }
+    if (_speechState.layingOut) return null;
+    _speechState.layingOut = true;
+    notifyListeners();
+    var loads = _loads;
+    try {
+      // Each speaker's takes, in order, shaped as Phrasing left them.
+      var speakers = speakersOf(lines);
+      var takesOf = <String, List<SpeechTake>>{};
+      for (var who in speakers) {
+        var key = dialogueVoiceOf(who)!;
+        var spec = speechOf(key)!;
+        for (var (i, l) in spec.lines.indexed) {
+          if (l.take != null) await shapedTake(key, i, l.chosen);
+          if (!_stillOn(loads)) return null;
+        }
+        takesOf[who] = [
+          for (var l in speechOf(key)!.lines)
+            if (l.take case var t?) t
+        ];
+      }
+      // Each line's sound, in conversation order.
+      var said = <String, int>{};
+      var pieces = <({String who, Float32List sound, SpeechTake take, double gap})>[];
+      for (var l in lines) {
+        var k = said[l.who] = (said[l.who] ?? -1) + 1;
+        var takes = takesOf[l.who]!;
+        if (k >= takes.length) return "${l.who}'s lines and takes don't match: speak them again.";
+        var sound = await CanvasController.takeAudio(takes[k].assetId);
+        if (!_stillOn(loads)) return null;
+        if (sound == null) return "A take of ${l.who}'s could not be read.";
+        pieces.add((who: l.who, sound: sound, take: takes[k], gap: l.gap));
+      }
+      // One track each, made and finished off the app's isolate.
+      var made = <String, ({Uint8List wav, double seconds, List<TimedWord> words})>{};
+      for (var who in speakers) {
+        var spec = speechOf(dialogueVoiceOf(who)!)!;
+        var track = await CanvasController._dialogueTrackAway(
+            [for (var p in pieces) (mine: p.who == who, sound: p.sound, words: p.take.words, gap: p.gap)],
+            room: spec.room,
+            boost: spec.boost);
+        if (!_stillOn(loads)) return null;
+        made[who] = track;
+      }
+      var ids = <String, String>{};
+      for (var who in speakers) {
+        var id = await _keepWav(made[who]!.wav, "dialogue");
+        if (!_stillOn(loads)) return null;
+        if (id == null) return "$who's track could not be kept.";
+        ids[who] = id;
+      }
+      // Laid in one step: each voice's clip, and its take for lip sync.
+      var from = at ?? (_dialogueClips().isNotEmpty ? d.at : _frame);
+      var clips = <String, AudioElement>{};
+      beginInteraction();
+      try {
+        for (var who in speakers) {
+          var key = dialogueVoiceOf(who)!;
+          var lane = timelineChannels.where((c) => c.key == key).firstOrNull;
+          var spec = lane?.mix.speech;
+          if (lane == null || spec == null) continue;
+          var track = made[who]!;
+          var take = SpeechTake(ids[who]!, track.seconds, track.words, exact: true, saved: true);
+          var old = _document.elements.whereType<AudioElement>().where((e) => e.id == spec.clip).firstOrNull;
+          var oldId = old?.clip.playlist.firstOrNull?.assetId;
+          var kept = spec.copyWith(takes: [
+            for (var t in spec.takes)
+              if (t.assetId != oldId) t,
+            take,
+          ]);
+          var source = MediaSource(assetId: take.assetId, name: "$who · dialogue", length: track.seconds);
+          if (old != null) {
+            setChannelMix(lane, lane.mix.copyWith(speech: kept), transient: true);
+            var e = _document.elements.whereType<AudioElement>().where((e) => e.id == old.id).first;
+            var moved = e.copyWith(clip: e.clip.copyWith(at: from, playlist: [source]));
+            replaceElement(moved, transient: true);
+            clips[who] = moved;
+          } else {
+            var clip = channelClip(_document, from, source: source, channel: key, channelName: lane.name, mix: lane.mix);
+            kept = kept.copyWith(clip: clip.id);
+            var mix = lane.mix.copyWith(speech: kept);
+            setChannelMix(lane, mix, transient: true);
+            var e = clip.copyWith(clip: clip.clip.copyWith(mix: mix));
+            addElement(e);
+            clips[who] = e;
+          }
+        }
+        setDialogue(dialogue.copyWith(at: from), transient: true);
+      } finally {
+        endInteraction();
+      }
+      for (var who in speakers) {
+        await CanvasController.speechLibrary(ids[who]!, "Dialogue · $who", made[who]!.seconds);
+      }
+      // The characters' mouths, from their own voices.
+      var problems = <String>[];
+      for (var who in speakers) {
+        var actor = dialogueActorOf(who);
+        var clip = clips[who];
+        if (actor == null || clip == null) continue;
+        var now = _document.elementById(clip.id);
+        if (now is! AudioElement) continue;
+        beginInteraction();
+        try {
+          var done = await lipSync(actor, now);
+          if (done.problem != null) problems.add("$who: ${done.problem}");
+        } finally {
+          endInteraction();
+        }
+        if (!_stillOn(loads)) return null;
+      }
+      return problems.isEmpty ? null : problems.join("\n");
+    } catch (e) {
+      debugPrint("Unable to lay out the dialogue: $e");
+      return _stillOn(loads) ? "The conversation could not be laid out: $e" : null;
+    } finally {
+      if (_stillOn(loads)) {
+        _speechState.layingOut = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// _dialogueClips are the clips the dialogue's voices play in now.
+  List<AudioElement> _dialogueClips() => [
+        for (var who in speakersOf(dialogue.lines))
+          if (dialogueVoiceOf(who) case var key?)
+            if (speechOf(key)?.clip case var id? when id.isNotEmpty)
+              if (_document.elementById(id) case AudioElement e) e,
+      ];
+}

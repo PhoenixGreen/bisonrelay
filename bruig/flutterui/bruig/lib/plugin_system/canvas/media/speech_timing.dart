@@ -138,7 +138,13 @@ List<double> _levels(Float32List sound) => [
   }
 
   // Words between two matched pauses are spread across the spoken time
-  // between them.
+  // between them. A pause matched to no stop (a breath, a hesitation) is
+  // put on the word boundary nearest it, so no word is stretched across a
+  // silence: a mouth held open through a pause looks like a word said in two
+  // (Ken, 2026-11-29).
+  var unmatched = {
+    for (var k = 0; k < at.length; k++) k,
+  }..removeAll(matched.values);
   var timed = <TimedWord>[];
   var first = 0;
   var since = 0.0;
@@ -150,15 +156,34 @@ List<double> _levels(Float32List sound) => [
     for (var w = first; w <= i; w++) {
       share += weights[w];
     }
+    // The boundaries between these words, in spoken time.
+    var bounds = <double>[since];
     var t = since;
     for (var w = first; w <= i; w++) {
-      var d = (until - since) * weights[w] / share;
+      t += (until - since) * weights[w] / share;
+      bounds.add(t);
+    }
+    bounds[bounds.length - 1] = until;
+    for (var p in unmatched) {
+      var q = at[p];
+      if (q <= since + 1e-9 || q >= until - 1e-9) continue;
+      var j = 1, best = double.infinity;
+      for (var b = 1; b < bounds.length - 1; b++) {
+        var d = (bounds[b] - q).abs();
+        if (d < best) {
+          best = d;
+          j = b;
+        }
+      }
+      if (bounds.length > 2 && q > bounds[j - 1] && q < bounds[j + 1]) bounds[j] = q;
+    }
+    for (var w = first; w <= i; w++) {
+      var b = w - first;
       timed.add((
         text: words[w],
-        start: real(t, starting: true),
-        end: real(t + d, starting: false)
+        start: real(bounds[b], starting: true),
+        end: real(bounds[b + 1], starting: false)
       ));
-      t += d;
     }
     first = i + 1;
     since = until;
