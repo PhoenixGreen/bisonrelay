@@ -109,6 +109,18 @@ class _DialoguePanelState extends State<DialoguePanel> {
                     onChanged: (v) => c.setDialogue(d.copyWith(gap: v), transient: true),
                     onCommit: () => c.setDialogue(c.dialogue),
                   ),
+                  CanvasStepper(
+                    key: const ValueKey("dialogueTighten"),
+                    label: "Shorten pauses over",
+                    value: d.tighten,
+                    min: 0,
+                    max: 3,
+                    step: 0.05,
+                    suffix: d.tighten == 0 ? " (off)" : " s",
+                    defaultValue: 0,
+                    onChanged: (v) => c.setDialogue(d.copyWith(tighten: v), transient: true),
+                    onCommit: () => c.setDialogue(c.dialogue),
+                  ),
                   CanvasTextField(
                     key: const ValueKey("dialogueSay"),
                     label: "Said as",

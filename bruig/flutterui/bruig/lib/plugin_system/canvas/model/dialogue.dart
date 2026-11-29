@@ -113,6 +113,15 @@ class DialogueSpec {
   /// expressive voices as the reader's own direction.
   final Map<String, String> manners;
 
+  /// laid is the frame of the scene each line starts on, as last laid out
+  /// (empty until then): where a pose goes for a line.
+  final List<int> laid;
+
+  /// tighten is the longest pause kept inside a line, in seconds, as it is
+  /// laid out: longer ones are cut down, the words moved with them; 0 keeps
+  /// every pause as spoken.
+  final double tighten;
+
   /// say is how words are said where the voice gets them wrong, as written
   /// ("Politeia": "Polly-tay-uh").
   final Map<String, String> say;
@@ -128,6 +137,8 @@ class DialogueSpec {
     this.at = 0,
     this.say = const {},
     this.manners = const {},
+    this.tighten = 0,
+    this.laid = const [],
   });
 
   static const _defaults = DialogueSpec();
@@ -144,6 +155,8 @@ class DialogueSpec {
     int? at,
     Map<String, String>? say,
     Map<String, String>? manners,
+    double? tighten,
+    List<int>? laid,
   }) =>
       DialogueSpec(
         script: script ?? this.script,
@@ -153,6 +166,8 @@ class DialogueSpec {
         at: at ?? this.at,
         say: say ?? this.say,
         manners: manners ?? this.manners,
+        tighten: tighten ?? this.tighten,
+        laid: laid ?? this.laid,
       );
 
   /// scriptOf is [speaker]'s lines, in order, as their voice's script: a
@@ -175,6 +190,8 @@ class DialogueSpec {
         if (at != _defaults.at) "at": at,
         if (say.isNotEmpty) "say": say,
         if (manners.isNotEmpty) "manners": manners,
+        if (tighten != _defaults.tighten) "tighten": tighten,
+        if (laid.isNotEmpty) "laid": laid,
       };
 
   static DialogueSpec? fromJson(Object? json) {
@@ -191,6 +208,11 @@ class DialogueSpec {
       gap: jsonDouble(json["gap"], _defaults.gap).clamp(0.0, 10.0),
       at: jsonDouble(json["at"], 0).round().clamp(0, 1 << 30),
       manners: names(json["manners"]),
+      tighten: jsonDouble(json["tighten"], 0).clamp(0.0, 5.0),
+      laid: [
+        if (json["laid"] case List raw)
+          for (var f in raw.take(10000)) if (f is num) f.toInt()
+      ],
       say: {
         if (json["say"] case Map raw)
           for (var e in raw.entries)
@@ -204,6 +226,9 @@ class DialogueSpec {
       other is DialogueSpec &&
       other.script == script &&
       other.gap == gap &&
+      other.tighten == tighten &&
+      other.laid.length == laid.length &&
+      [for (var i = 0; i < laid.length; i++) other.laid[i] == laid[i]].every((x) => x) &&
       other.at == at &&
       _same(other.voices, voices) &&
       _same(other.actors, actors) &&

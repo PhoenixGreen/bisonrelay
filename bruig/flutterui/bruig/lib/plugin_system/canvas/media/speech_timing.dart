@@ -211,3 +211,47 @@ double quietestNear(Float32List sound, double at, {double within = 0.4}) {
   }
   return (best + 0.5) * 0.01;
 }
+
+/// tightened is [sound] (mix rate) with each pause inside it longer than
+/// [most] seconds cut down to [kept], the words after each moved up to
+/// match, so a take spoken with long, slow beats can be brought to a pace
+/// without speaking it again. A pause at either end is left alone.
+({Float32List sound, List<TimedWord> words}) tightened(Float32List sound, List<TimedWord> words,
+    {double most = 0.4, double kept = 0.25}) {
+  if (most <= 0) return (sound: sound, words: words);
+  kept = kept.clamp(0.0, most);
+  var (:from, :to, :pauses) = voicePauses(sound);
+  const rate = 48000;
+  var cuts = <(double, double)>[]; // stretches taken out, in seconds
+  for (var (a, b) in pauses) {
+    if (a <= from + 1e-9 || b >= to - 1e-9 || b - a <= most) continue;
+    cuts.add((a + kept / 2, b - kept / 2));
+  }
+  if (cuts.isEmpty) return (sound: sound, words: words);
+  var out = <double>[];
+  var at = 0;
+  for (var (a, b) in cuts) {
+    var s0 = (a * rate).round(), s1 = (b * rate).round();
+    out.addAll(sound.sublist(at, s0.clamp(at, sound.length)));
+    at = s1.clamp(0, sound.length);
+  }
+  out.addAll(sound.sublist(at));
+  double moved(double t) {
+    var shift = 0.0;
+    for (var (a, b) in cuts) {
+      if (t >= b) {
+        shift += b - a;
+      } else if (t > a) {
+        shift += t - a;
+      }
+    }
+    return t - shift;
+  }
+
+  return (
+    sound: Float32List.fromList(out),
+    words: [
+      for (var w in words) (text: w.text, start: moved(w.start), end: math.max(moved(w.start), moved(w.end))),
+    ],
+  );
+}
