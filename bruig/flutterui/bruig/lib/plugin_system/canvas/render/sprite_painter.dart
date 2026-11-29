@@ -39,22 +39,61 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     }
   }
   var at = e.sheetFrameAt(frame, frameRate, dxAt: dxAt);
-  if (image == null || at == null) {
+  if (at == null || !e.hasFrames) {
+    if (e.layers.isEmpty) _paintEmpty(canvas, box);
+  } else if (!_paintFrame(canvas, box, e, at.$1, at.$2, images) && e.layers.isEmpty) {
     _paintEmpty(canvas, box);
     return;
   }
-  var (index, flipped) = at;
-  var src = spriteSource(e, index, image);
-  if (src.isEmpty) return;
-  var dst = spriteFit(src.size, box);
-  canvas.save();
-  if (flipped) {
+  // Its layers over it, in the same box, turned as it is turned.
+  var flipped = at?.$2 ?? false;
+  for (var layer in e.layers) {
+    if (!layer.visible || !layer.hasFrames) continue;
+    var l = layer.sheetFrameAt(frame, frameRate);
+    if (l == null) continue;
+    _paintFrame(canvas, box, layer, l.$1, flipped != l.$2, images);
+  }
+}
+
+/// _paintFrame draws frame [index] of [e] fitted into [box], standing on its
+/// bottom: a piece of its sheet, or one of its drawings. False when it has
+/// nothing to draw yet (the picture is still being read).
+bool _paintFrame(Canvas canvas, Rect box, SpriteElement e, int index, bool flipped, CanvasImageSource? images) {
+  void turn(Rect dst) {
+    if (!flipped) return;
     canvas.translate(dst.center.dx, 0);
     canvas.scale(-1, 1);
     canvas.translate(-dst.center.dx, 0);
   }
+
+  if (e.drawsVectors) {
+    var id = e.vectorFrames[index.clamp(0, e.vectorFrames.length - 1)];
+    var drawing = images?.resolveVector(id);
+    if (drawing == null) return false;
+    var size = drawing.size;
+    var dst = spriteFit(size, box);
+    canvas.save();
+    turn(dst);
+    canvas.translate(dst.left, dst.top);
+    canvas.scale(dst.width / size.width, dst.height / size.height);
+    var p = spritePaint(e);
+    var layered = e.tint != null || e.glow;
+    if (layered) canvas.saveLayer(Offset.zero & size, p);
+    canvas.drawPicture(drawing.picture);
+    if (layered) canvas.restore();
+    canvas.restore();
+    return true;
+  }
+  var image = e.hasSheet ? images?.resolve(e.sheet, const BackgroundRemoval()) : null;
+  if (image == null) return false;
+  var src = spriteSource(e, index, image);
+  if (src.isEmpty) return true;
+  var dst = spriteFit(src.size, box);
+  canvas.save();
+  turn(dst);
   canvas.drawImageRect(image, src, dst, spritePaint(e));
   canvas.restore();
+  return true;
 }
 
 /// spritePaint is how [e]'s frames are laid on: square pixels or smooth,

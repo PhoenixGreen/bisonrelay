@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 
 // sprite_element.dart is the Sprite element: a sprite sheet sliced into
 // frames (by a grid, or by the sheet's own notes) and its animations, each
@@ -30,8 +31,15 @@ class SpriteAction {
   final double fps;
   final bool loop;
 
+  /// blink is the frames a blink shows (eyes shut), played over the action
+  /// at random moments about every [blinkEvery] seconds; empty for none.
+  /// A blink built into a loop comes round on the same beat for everyone;
+  /// these come when they like, each sprite on its own times.
+  final List<int> blink;
+  final double blinkEvery;
+
   const SpriteAction(this.name,
-      {this.frames = const {}, this.fps = 8, this.loop = true});
+      {this.frames = const {}, this.fps = 8, this.loop = true, this.blink = const [], this.blinkEvery = 4});
 
   /// _defaults is one as made: what a saved one means by leaving a
   /// field out.
@@ -64,9 +72,15 @@ class SpriteAction {
     Map<SpriteFacing, List<int>>? frames,
     double? fps,
     bool? loop,
+    List<int>? blink,
+    double? blinkEvery,
   }) =>
       SpriteAction(name ?? this.name,
-          frames: frames ?? this.frames, fps: fps ?? this.fps, loop: loop ?? this.loop);
+          frames: frames ?? this.frames,
+          fps: fps ?? this.fps,
+          loop: loop ?? this.loop,
+          blink: blink ?? this.blink,
+          blinkEvery: blinkEvery ?? this.blinkEvery);
 
   SpriteAction withFrames(SpriteFacing f, List<int> list) =>
       copyWith(frames: {...frames, f: List.unmodifiable(list)});
@@ -76,6 +90,8 @@ class SpriteAction {
         "frames": {for (var e in frames.entries) e.key.name: e.value},
         "fps": fps,
         if (!loop) "loop": false,
+        if (blink.isNotEmpty) "blink": blink,
+        if (blink.isNotEmpty && blinkEvery != _defaults.blinkEvery) "blinkEvery": blinkEvery,
       };
 
   static SpriteAction? fromJson(Object? json) {
@@ -93,7 +109,13 @@ class SpriteAction {
     return SpriteAction(name,
         frames: frames,
         fps: jsonDouble(json["fps"], _defaults.fps).clamp(0.5, 60.0),
-        loop: jsonBool(json["loop"], true));
+        loop: jsonBool(json["loop"], true),
+        blink: [
+          if (json["blink"] case List list)
+            for (var v in list)
+              if (v is num) v.toInt()
+        ],
+        blinkEvery: jsonDouble(json["blinkEvery"], _defaults.blinkEvery).clamp(0.5, 60.0));
   }
 }
 
@@ -163,6 +185,27 @@ class SpriteElement extends CanvasElement {
   /// coin in a mostly empty square is not hit from a step away.
   final Rect? drawn;
 
+  /// vectorFrames are drawings (ids in the Vectors store), one a frame, in
+  /// place of a sheet: drawn at whatever size the sprite is shown, so sharp
+  /// at any size and editable as drawings. sheetW and sheetH are then the
+  /// drawings' size.
+  final List<String> vectorFrames;
+
+  /// layers are sprites drawn over this one in the same box, in order: a
+  /// cut-out character's eyes or mouth, changing on cues of their own while
+  /// the body does something else. A layer is a sprite in all but place: its
+  /// box, movement and facing are this one's.
+  final List<SpriteElement> layers;
+
+  /// mouths is which animation shows each mouth shape, making this (or a
+  /// layer) a mouth the lip sync can move; empty for none.
+  final Map<MouthShape, String> mouths;
+
+  /// spoken is the lip sync: a mouth shape from each frame until the next,
+  /// shown in place of its own animation from the first. Kept apart from
+  /// [cues], so syncing again replaces only the mouths.
+  final List<MouthKey> spoken;
+
   const SpriteElement(
     super.base, {
     this.sheet = "",
@@ -187,6 +230,10 @@ class SpriteElement extends CanvasElement {
     this.tint,
     this.built,
     this.drawn,
+    this.vectorFrames = const [],
+    this.layers = const [],
+    this.mouths = const {},
+    this.spoken = const [],
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -198,8 +245,78 @@ class SpriteElement extends CanvasElement {
 
   bool get hasSheet => sheet.isNotEmpty;
 
+  /// hasFrames is whether it has anything to show: a sheet or drawings.
+  bool get hasFrames => sheet.isNotEmpty || vectorFrames.isNotEmpty;
+
+  /// drawsVectors is whether its frames are drawings, not a sheet.
+  bool get drawsVectors => vectorFrames.isNotEmpty;
+
   @override
-  Set<String> get assetIds => {if (sheet.isNotEmpty) sheet};
+  Set<String> get assetIds => {
+        if (sheet.isNotEmpty) sheet,
+        ...vectorFrames,
+        for (var l in layers) ...l.assetIds,
+      };
+
+  /// isMouth is whether the lip sync can move it.
+  bool get isMouth => mouths.isNotEmpty;
+
+  /// mouthLayer is what the lip sync moves: the first layer that is a mouth,
+  /// or this, or null for neither.
+  SpriteElement? get mouthLayer => layers.where((l) => l.isMouth).firstOrNull ?? (isMouth ? this : null);
+
+  /// layerById is its layer [id], or null.
+  SpriteElement? layerById(String id) => layers.where((l) => l.id == id).firstOrNull;
+
+  /// withLayer is this with [layer] in place of the layer of its id, or
+  /// added on top.
+  SpriteElement withLayer(SpriteElement layer) => copyWith(layers: [
+        if (layers.any((l) => l.id == layer.id))
+          for (var l in layers) l.id == layer.id ? layer : l
+        else ...[...layers, layer],
+      ]);
+
+  /// withSpoken is this with [keys] as the lip sync of its mouth (a layer,
+  /// or itself), or unchanged when it has no mouth.
+  SpriteElement withSpoken(List<MouthKey> keys) {
+    var mouth = mouthLayer;
+    if (mouth == null) return this;
+    if (identical(mouth, this)) return copyWith(spoken: keys);
+    return withLayer(mouth.copyWith(spoken: keys));
+  }
+
+  /// mouthOn is the mouth shape the lip sync shows on [frame] and the frame
+  /// it began, or null before the first or with no animation for it.
+  ({MouthShape shape, int from, String action})? mouthOn(int frame) {
+    if (spoken.isEmpty || frame < spoken.first.frame) return null;
+    MouthKey? on;
+    for (var k in spoken) {
+      if (k.frame > frame) break;
+      on = k;
+    }
+    if (on == null) return null;
+    var action = mouths[on.shape] ?? (on.shape == MouthShape.rest ? null : mouths[MouthShape.closed]);
+    if (action == null || actionNamed(action) == null) return null;
+    return (shape: on.shape, from: on.frame, action: action);
+  }
+
+  /// mouthsGuessed is a mouth map from its animations' names: each shape
+  /// that an animation is named for, by its name ("open"), its letter ("C")
+  /// or its sounds ("M B P").
+  Map<MouthShape, String> get mouthsGuessed {
+    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r"[^a-z0-9]"), "");
+    var out = <MouthShape, String>{};
+    for (var shape in MouthShape.values) {
+      var names = {norm(shape.name), norm(shape.letter), norm(shape.sounds), "mouth${norm(shape.name)}"};
+      for (var a in actions) {
+        if (names.contains(norm(a.name))) {
+          out[shape] = a.name;
+          break;
+        }
+      }
+    }
+    return out;
+  }
 
   @override
   CanvasElement rebase(ElementBase base) => SpriteElement(base,
@@ -224,10 +341,18 @@ class SpriteElement extends CanvasElement {
       glow: glow,
       tint: tint,
       built: built,
-      drawn: drawn);
+      drawn: drawn,
+      vectorFrames: vectorFrames,
+      layers: layers,
+      mouths: mouths,
+      spoken: spoken);
 
   /// frameCount is how many frames the sheet is sliced into.
-  int get frameCount => rects.isNotEmpty ? rects.length : columns * rows;
+  int get frameCount => drawsVectors
+      ? vectorFrames.length
+      : rects.isNotEmpty
+          ? rects.length
+          : columns * rows;
 
   /// cellSize is a grid frame's size, in the sheet's pixels.
   Size get cellSize => Size(
@@ -236,6 +361,7 @@ class SpriteElement extends CanvasElement {
 
   /// frameRect is where frame [i] is on the sheet.
   Rect frameRect(int i) {
+    if (drawsVectors) return Rect.fromLTWH(0, 0, sheetW.toDouble(), sheetH.toDouble());
     if (rects.isNotEmpty) return rects[i.clamp(0, rects.length - 1)];
     var c = cellSize;
     var col = i % columns, row = (i ~/ columns).clamp(0, rows - 1);
@@ -312,7 +438,8 @@ class SpriteElement extends CanvasElement {
   (int, bool)? sheetFrameAt(int frame, int frameRate,
       {double Function(int frame)? dxAt}) {
     var facing = facingAt(frame, dxAt: dxAt);
-    var a = actionAt(frame);
+    var mouth = mouthOn(frame);
+    var a = mouth != null ? actionNamed(mouth.action) : actionAt(frame);
     if (a == null) return frameCount > 0 ? (0, false) : null;
     var (list, flip) = a.framesFor(facing, mirrorSides: mirrorSides);
     // Front-only frames drawn facing left are mirrored to face right.
@@ -323,15 +450,57 @@ class SpriteElement extends CanvasElement {
       flip = !flip;
     }
     if (list.isEmpty) return null;
-    // Counted from the cue it began on.
+    // Counted from the cue (or mouth) it began on.
     var start = 0;
-    for (var c in cues) {
-      if (c.frame <= frame) start = c.frame;
+    if (mouth != null) {
+      start = mouth.from;
+    } else {
+      for (var c in cues) {
+        if (c.frame <= frame) start = c.frame;
+      }
     }
     var t = (frame - start) / math.max(1, frameRate);
     var k = (t * a.fps).floor();
     k = a.loop ? k % list.length : math.min(k, list.length - 1);
-    return (list[k].clamp(0, math.max(0, frameCount - 1)), flip);
+    var shown = list[k];
+    if (mouth == null && a.blink.isNotEmpty) {
+      if (blinkingAt(frame / math.max(1, frameRate), a) case var b?) shown = a.blink[b];
+    }
+    return (shown.clamp(0, math.max(0, frameCount - 1)), flip);
+  }
+
+  /// blinkingAt is which of [a]'s blink frames shows [seconds] into the
+  /// canvas, or null between blinks. Blinks come at random, each sprite on
+  /// its own times (seeded by its id), so two characters never blink as one;
+  /// counted from the canvas's start, so a cue doesn't restart them.
+  int? blinkingAt(double seconds, SpriteAction a) {
+    if (a.blink.isEmpty || seconds < 0) return null;
+    const perFrame = 1 / 12;
+    var length = a.blink.length * perFrame;
+    var seed = _seed(id);
+    var at = a.blinkEvery * (0.3 + 0.7 * _unit(seed, 0));
+    for (var n = 1; at <= seconds; n++) {
+      if (seconds < at + length) return ((seconds - at) / perFrame).floor().clamp(0, a.blink.length - 1);
+      at += a.blinkEvery * (0.55 + 0.9 * _unit(seed, n)) + length;
+    }
+    return null;
+  }
+
+  static int _seed(String s) {
+    var h = 0x811c9dc5;
+    for (var c in s.codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    return h;
+  }
+
+  /// _unit is a number from 0 to 1 that [seed] and [n] always give.
+  static double _unit(int seed, int n) {
+    var x = (seed ^ (n * 0x9E3779B1)) & 0xffffffff;
+    x = ((x ^ (x >> 16)) * 0x45d9f3b) & 0xffffffff;
+    x = ((x ^ (x >> 16)) * 0x45d9f3b) & 0xffffffff;
+    x = x ^ (x >> 16);
+    return x / 0xffffffff;
   }
 
   SpriteElement copyWith({
@@ -359,6 +528,10 @@ class SpriteElement extends CanvasElement {
     Map<String, dynamic>? built,
     bool notBuilt = false,
     Rect? drawn,
+    List<String>? vectorFrames,
+    List<SpriteElement>? layers,
+    Map<MouthShape, String>? mouths,
+    List<MouthKey>? spoken,
   }) =>
       SpriteElement(
         base,
@@ -384,7 +557,14 @@ class SpriteElement extends CanvasElement {
         tint: noTint ? null : (tint ?? this.tint),
         built: notBuilt ? null : (built ?? this.built),
         // A new sheet invalidates the measured area.
-        drawn: drawn ?? (sheet == null || sheet == this.sheet ? this.drawn : null),
+        drawn: drawn ??
+            ((sheet == null || sheet == this.sheet) && (vectorFrames == null || vectorFrames == this.vectorFrames)
+                ? this.drawn
+                : null),
+        vectorFrames: vectorFrames ?? this.vectorFrames,
+        layers: layers ?? this.layers,
+        mouths: mouths ?? this.mouths,
+        spoken: spoken ?? this.spoken,
       );
 
   /// mapOwnColours maps its tint (none stays none). The builder's recipe
@@ -392,9 +572,11 @@ class SpriteElement extends CanvasElement {
   @override
   SpriteElement mapOwnColours(ColourMap f) {
     var c = tint;
-    if (c == null) return this;
-    var next = f(c, shown: true);
-    return next == c ? this : copyWith(tint: next);
+    var next = c == null ? null : f(c, shown: true);
+    var mapped = [for (var l in layers) l.mapOwnColours(f)];
+    var layersSame = [for (var i = 0; i < layers.length; i++) identical(mapped[i], layers[i])].every((x) => x);
+    if (next == c && layersSame) return this;
+    return copyWith(tint: next, layers: layersSame ? null : mapped);
   }
 
   /// touchIn is the part of its current [box] a game touches: [drawn]
@@ -452,7 +634,32 @@ class SpriteElement extends CanvasElement {
           "drawn": [
             for (var v in [d.left, d.top, d.right, d.bottom]) (v * 1000).round() / 1000
           ],
+        if (vectorFrames.isNotEmpty) "vframes": vectorFrames,
+        if (layers.isNotEmpty) "layers": [for (var l in layers) l.layerJson()],
+        if (mouths.isNotEmpty) "mouths": {for (var m in mouths.entries) m.key.name: m.value},
+        if (spoken.isNotEmpty)
+          "spoken": [
+            for (var k in spoken) [k.frame, k.shape.name]
+          ],
       };
+
+  /// layerJson is this as a layer of another sprite: its own id, name and
+  /// visibility, and what a sprite keeps; its place is its owner's.
+  Map<String, dynamic> layerJson() => {
+        "id": id,
+        if (name.isNotEmpty) "name": name,
+        if (!visible) "visible": false,
+        ...props(),
+      };
+
+  /// layerFromJson reads one of [layerJson], or null.
+  static SpriteElement? layerFromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    var id = jsonStr(json["id"]);
+    if (id == null || id.isEmpty) return null;
+    return SpriteElement.fromJson(
+        json, ElementBase(id: id, name: jsonStr(json["name"]) ?? "", visible: jsonBool(json["visible"], true)));
+  }
 
   factory SpriteElement.fromJson(Map<String, dynamic> json, ElementBase b) {
     SpriteFacing? facingOf(Object? v) =>
@@ -504,6 +711,27 @@ class SpriteElement extends CanvasElement {
           Rect.fromLTRB(l.toDouble(), t.toDouble(), r.toDouble(), b.toDouble()),
         _ => null,
       },
+      vectorFrames: [
+        if (json["vframes"] case List raw)
+          for (var v in raw)
+            if (v is String && v.isNotEmpty) v
+      ],
+      layers: [
+        if (json["layers"] case List raw)
+          for (var l in raw)
+            if (SpriteElement.layerFromJson(l) case var layer?) layer
+      ],
+      mouths: {
+        if (json["mouths"] case Map raw)
+          for (var shape in MouthShape.values)
+            if (raw[shape.name] case String a when a.isNotEmpty) shape: a
+      },
+      spoken: [
+        if (json["spoken"] case List raw)
+          for (var k in raw)
+            if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
+              (frame: (k[0] as num).toInt(), shape: MouthShape.fromName(k[1] as String))
+      ]..sort((a, b) => a.frame.compareTo(b.frame)),
     );
   }
 }

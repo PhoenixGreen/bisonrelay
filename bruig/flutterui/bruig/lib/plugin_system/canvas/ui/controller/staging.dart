@@ -87,7 +87,47 @@ extension CanvasStaging on CanvasController {
           to: (voiceEnd - mine + 1) / rate)));
       return (problem: null, mouths: local.length);
     }
+    if (now is SpriteElement) {
+      // A sprite's mouth (a layer, or itself) shows the animation its mouth
+      // map names for each shape; one with no map yet gets one from its
+      // animations' names, when enough of them name mouths.
+      var mouthed = spriteWithMouth(now);
+      if (mouthed == null) {
+        return (
+          problem: "Give it a mouth first: in its Mouth section, pick the animation that shows each mouth shape.",
+          mouths: 0
+        );
+      }
+      var mouth = mouthed.mouthLayer!;
+      var from = math.max(0, voiceAt - mine - feel.lead - 1);
+      var to = voiceEnd - mine + 1;
+      var local = [
+        for (var k in keys)
+          if (k.frame - mine >= 0) (frame: k.frame - mine, shape: k.shape),
+      ];
+      var kept = [
+        for (var k in mouth.spoken)
+          if (k.frame < from || k.frame > to) k,
+      ];
+      var spoken = [...kept, ...local]..sort((a, b) => a.frame.compareTo(b.frame));
+      replaceElement(mouthed.withSpoken(spoken));
+      return (problem: null, mouths: local.length);
+    }
     return (problem: null, mouths: 0);
+  }
+
+  /// spriteWithMouth is [e] with a mouth the lip sync can move: as it is
+  /// when it has one, else with a mouth map guessed from the animation names
+  /// of a layer (or itself) naming at least four mouth shapes; null for none.
+  SpriteElement? spriteWithMouth(SpriteElement e) {
+    if (e.mouthLayer != null) return e;
+    for (var l in [...e.layers, e]) {
+      var guess = l.mouthsGuessed;
+      if (guess.length < 4) continue;
+      if (identical(l, e)) return e.copyWith(mouths: guess);
+      return e.withLayer(l.copyWith(mouths: guess));
+    }
+    return null;
   }
 
   /// _takeWords are [voice]'s words where it is a Speech device's take, as
@@ -114,6 +154,7 @@ extension CanvasStaging on CanvasController {
   /// clearLipSync takes every mouth off [e], a 3D character.
   void clearLipSync(CanvasElement e) => replaceElement(switch (e) {
         Character3dElement c => c.performing(c.performance.withMouths(const [])),
+        SpriteElement s => s.withSpoken(const []),
         _ => e,
       });
 
