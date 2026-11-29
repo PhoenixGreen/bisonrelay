@@ -110,6 +110,18 @@ class _DialoguePanelState extends State<DialoguePanel> {
                     onCommit: () => c.setDialogue(c.dialogue),
                   ),
                   CanvasStepper(
+                    key: const ValueKey("dialoguePace"),
+                    label: "Pace",
+                    value: d.pace,
+                    min: 0.5,
+                    max: 2,
+                    step: 0.05,
+                    suffix: "x",
+                    defaultValue: 1,
+                    onChanged: (v) => c.setDialogue(d.copyWith(pace: v), transient: true),
+                    onCommit: () => c.setDialogue(c.dialogue),
+                  ),
+                  CanvasStepper(
                     key: const ValueKey("dialogueTighten"),
                     label: "Shorten pauses over",
                     value: d.tighten,

@@ -241,6 +241,15 @@ const int _sincHalf = 12;
 
 // ---- Tones: WSOLA -------------------------------------------------------
 
+/// paced is [pcm] (48kHz, one side) played [tempo] times as fast, its pitch
+/// kept, as Tones warps: a voice brought to a pace without speaking again.
+Float32List paced(Float32List pcm, double tempo) {
+  if ((tempo - 1).abs() < 1e-3 || pcm.isEmpty) return pcm;
+  var n = (pcm.length / tempo).round();
+  var (l, _) = _wsola(pcm, pcm, n, (t) => t * tempo);
+  return Float32List.fromList(Float32List.sublistView(l, 0, math.min(n, l.length)));
+}
+
 const int _wsolaN = 1024;
 const int _wsolaHop = _wsolaN ~/ 2;
 const int _wsolaTolerance = 256;

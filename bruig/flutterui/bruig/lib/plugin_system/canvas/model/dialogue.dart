@@ -113,6 +113,10 @@ class DialogueSpec {
   /// expressive voices as the reader's own direction.
   final Map<String, String> manners;
 
+  /// pace is how fast the lines are played, their pitch kept: 1 as spoken,
+  /// 1.15 brisker.
+  final double pace;
+
   /// laid is the frame of the scene each line starts on, as last laid out
   /// (empty until then): where a pose goes for a line.
   final List<int> laid;
@@ -139,6 +143,7 @@ class DialogueSpec {
     this.manners = const {},
     this.tighten = 0,
     this.laid = const [],
+    this.pace = 1,
   });
 
   static const _defaults = DialogueSpec();
@@ -157,6 +162,7 @@ class DialogueSpec {
     Map<String, String>? manners,
     double? tighten,
     List<int>? laid,
+    double? pace,
   }) =>
       DialogueSpec(
         script: script ?? this.script,
@@ -168,6 +174,7 @@ class DialogueSpec {
         manners: manners ?? this.manners,
         tighten: tighten ?? this.tighten,
         laid: laid ?? this.laid,
+        pace: (pace ?? this.pace).clamp(0.5, 2.0),
       );
 
   /// scriptOf is [speaker]'s lines, in order, as their voice's script: a
@@ -192,6 +199,7 @@ class DialogueSpec {
         if (manners.isNotEmpty) "manners": manners,
         if (tighten != _defaults.tighten) "tighten": tighten,
         if (laid.isNotEmpty) "laid": laid,
+        if (pace != _defaults.pace) "pace": pace,
       };
 
   static DialogueSpec? fromJson(Object? json) {
@@ -209,6 +217,7 @@ class DialogueSpec {
       at: jsonDouble(json["at"], 0).round().clamp(0, 1 << 30),
       manners: names(json["manners"]),
       tighten: jsonDouble(json["tighten"], 0).clamp(0.0, 5.0),
+      pace: jsonDouble(json["pace"], 1).clamp(0.5, 2.0),
       laid: [
         if (json["laid"] case List raw)
           for (var f in raw.take(10000)) if (f is num) f.toInt()
@@ -227,6 +236,7 @@ class DialogueSpec {
       other.script == script &&
       other.gap == gap &&
       other.tighten == tighten &&
+      other.pace == pace &&
       other.laid.length == laid.length &&
       [for (var i = 0; i < laid.length; i++) other.laid[i] == laid[i]].every((x) => x) &&
       other.at == at &&

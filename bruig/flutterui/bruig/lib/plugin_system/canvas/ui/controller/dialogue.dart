@@ -169,14 +169,38 @@ extension CanvasDialogue on CanvasController {
         var sound = await CanvasController.takeAudio(takes[k].assetId);
         if (!_stillOn(loads)) return null;
         if (sound == null) return "A take of ${l.who}'s could not be read.";
-        var take = takes[k];
-        if (d.tighten > 0) {
-          // Long beats inside the line brought to a pace, words moved too.
-          var t = tightened(sound, take.words, most: d.tighten, kept: math.min(0.25, d.tighten));
-          sound = t.sound;
-          take = SpeechTake(take.assetId, sound.length / mixRate, t.words, exact: take.exact);
-        }
-        pieces.add((who: l.who, sound: sound, take: take, gap: l.gap));
+        pieces.add((who: l.who, sound: sound, take: takes[k], gap: l.gap));
+      }
+      // Long beats inside each line cut down, and the lines brought to the
+      // pace asked, pitch kept -- the words moved with them; off the app's
+      // isolate, as stretching a minute of voice takes a while.
+      if (d.tighten > 0 || d.pace != 1) {
+        var most = d.tighten, pace = d.pace;
+        var raw = [for (var p in pieces) (sound: p.sound, words: p.take.words)];
+        var shaped = await Isolate.run(() => [
+              for (var p in raw)
+                () {
+                  var t = most > 0
+                      ? tightened(p.sound, p.words, most: most, kept: math.min(0.25, most))
+                      : (sound: p.sound, words: p.words);
+                  if (pace == 1) return t;
+                  return (
+                    sound: paced(t.sound, pace),
+                    words: [for (var w in t.words) (text: w.text, start: w.start / pace, end: w.end / pace)],
+                  );
+                }(),
+            ]);
+        if (!_stillOn(loads)) return null;
+        pieces = [
+          for (var (i, p) in pieces.indexed)
+            (
+              who: p.who,
+              sound: shaped[i].sound,
+              take: SpeechTake(p.take.assetId, shaped[i].sound.length / mixRate, shaped[i].words,
+                  exact: p.take.exact),
+              gap: p.gap
+            ),
+        ];
       }
       // One track each, made and finished off the app's isolate.
       var made = <String, ({Uint8List wav, double seconds, List<TimedWord> words})>{};
