@@ -21,6 +21,7 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_export.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart' show SpriteCueDrag;
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_builder_settings.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:bruig/plugin_system/canvas/ui/settings/element_sections.dart';
@@ -1379,6 +1380,17 @@ Widget _cuesGroup(CanvasController controller, SpriteElement e, void Function(Sp
           (frame: frame, action: e.action, facing: e.directions ? e.facing : null),
         ]..sort((a, b) => a.frame.compareTo(b.frame)))),
       ),
+      // Dragged onto the sprite's lane on the timeline, cued where dropped.
+      const CanvasStatus("Or drag an animation onto its lane on the timeline:"),
+      Wrap(spacing: 4, runSpacing: 4, children: [
+        for (var a in e.actions)
+          Draggable<SpriteCueDrag>(
+            key: ValueKey("spriteCueDrag-${a.name}"),
+            data: (part: e.id, action: a.name),
+            feedback: Material(color: Colors.transparent, child: CanvasChip(label: a.name, here: true)),
+            child: CanvasChip(label: a.name),
+          ),
+      ]),
       for (var (k, c) in e.cues.indexed)
         CanvasChip(
           key: ValueKey("spriteCue-$k"),
