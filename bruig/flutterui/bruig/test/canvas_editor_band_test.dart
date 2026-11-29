@@ -1564,8 +1564,9 @@ void main() {
                   matching: find.byType(DragTarget<PanelDrag>))
               .evaluate()
               .length,
-          lessThan(8),
-          reason: "one place fewer than there are panels, and the tabs are "
+          lessThan(9),
+          reason: "one place fewer than there are panels (seven, Dialogue "
+              "among them), and the tabs are "
               "targets too");
       // And the one dropped is the one showing.
       expect(find.byType(CanvasElementsPanel), findsNothing);
@@ -1703,7 +1704,7 @@ void main() {
       // Saved with those two as one place: "add+layers".
       var saved = await StorageManager.readString("canvasSidebar-design.order");
       expect(saved, contains("+"));
-      expect(saved.split(",").length, 5,
+      expect(saved.split(",").length, 6,
           reason: "one place fewer than there are panels: $saved");
     });
 

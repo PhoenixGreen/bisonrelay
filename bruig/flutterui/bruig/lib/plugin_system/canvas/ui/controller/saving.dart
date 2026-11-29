@@ -148,6 +148,9 @@ extension CanvasSaving on CanvasController {
     _selectedChannels = {};
     _speechState.channelOrder = const [];
     _speechState.phrasing = null;
+    // A conversation being laid out belongs to the canvas it was laid in:
+    // that run checks _stillOn and stops writing.
+    _speechState.layingOut = false;
     phrasingPicked = const {0};
     _clipEditing = _pianoRoll = null;
     _clipEditorShown = _pianoRollShown = false;

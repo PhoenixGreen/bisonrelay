@@ -693,13 +693,13 @@ void main() {
       // One handle each. The name is the switch, so it cannot also be the
       // grip -- a panel that moved when you tried to open it would be a panel
       // you could not open.
-      // One per panel: Add, Scenes, Vocal cues, Layers, Colour and the
-      // settings.
-      expect(find.byType(Draggable<PanelDrag>), findsNWidgets(6),
+      // One per panel: Add, Scenes, Vocal cues, Dialogue, Layers, Colour
+      // and the settings.
+      expect(find.byType(Draggable<PanelDrag>), findsNWidgets(7),
           reason: "and carried as their own type, not as the plain strings "
               "the layer list drags -- otherwise a panel could be dropped on "
               "a layer");
-      expect(find.byIcon(Icons.drag_indicator), findsNWidgets(6));
+      expect(find.byIcon(Icons.drag_indicator), findsNWidgets(7));
     });
 
     testWidgets("the boundaries are the grips, and the top has none",
@@ -717,8 +717,8 @@ void main() {
               matching: find.byWidgetPredicate((w) =>
                   w is MouseRegion &&
                   w.cursor == SystemMouseCursors.resizeUpDown)),
-          findsNWidgets(5),
-          reason: "six panels have five boundaries, and the top of the "
+          findsNWidgets(6),
+          reason: "seven panels have six boundaries, and the top of the "
               "first is not one of them");
     });
 
@@ -731,7 +731,7 @@ void main() {
       await panel(tester);
       var handles =
           tester.widgetList<Widget>(find.byIcon(Icons.drag_indicator)).length;
-      expect(handles, 6);
+      expect(handles, 7);
 
       var rights = [
         for (var i = 0; i < handles; i++)

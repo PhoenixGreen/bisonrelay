@@ -113,7 +113,7 @@ class SpriteAction {
         loop: jsonBool(json["loop"], true),
         blink: [
           if (json["blink"] case List list)
-            for (var v in list)
+            for (var v in list.take(64))
               if (v is num) v.toInt()
         ],
         blinkEvery: jsonDouble(json["blinkEvery"], _defaults.blinkEvery).clamp(0.5, 60.0));
@@ -655,6 +655,14 @@ class SpriteElement extends CanvasElement {
         if (voice case var v?) "voice": voiceTemplate(v).toJson(),
       };
 
+  // Each list read is held to what a sprite could use: a received file
+  // cannot make it huge.
+  static const int _mostFrames = 4096;
+  static const int _mostLayers = 32;
+
+  /// _mostMouths is an hour of lip sync.
+  static const int _mostMouths = 50000;
+
   /// layerJson is this as a layer of another sprite: its own id, name and
   /// visibility, and what a sprite keeps; its place is its owner's.
   Map<String, dynamic> layerJson() => {
@@ -725,12 +733,12 @@ class SpriteElement extends CanvasElement {
       },
       vectorFrames: [
         if (json["vframes"] case List raw)
-          for (var v in raw)
-            if (v is String && v.isNotEmpty) v
+          for (var v in raw.take(_mostFrames))
+            if (v is String && v.isNotEmpty && v.length <= 128) v
       ],
       layers: [
         if (json["layers"] case List raw)
-          for (var l in raw)
+          for (var l in raw.take(_mostLayers))
             if (SpriteElement.layerFromJson(l) case var layer?) layer
       ],
       mouths: {
@@ -740,7 +748,7 @@ class SpriteElement extends CanvasElement {
       },
       spoken: [
         if (json["spoken"] case List raw)
-          for (var k in raw)
+          for (var k in raw.take(_mostMouths))
             if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
               (frame: (k[0] as num).toInt(), shape: MouthShape.fromName(k[1] as String))
       ]..sort((a, b) => a.frame.compareTo(b.frame)),
