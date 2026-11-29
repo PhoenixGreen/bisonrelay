@@ -116,6 +116,70 @@ extension CanvasStaging on CanvasController {
     return (problem: null, mouths: 0);
   }
 
+  /// placeAt is where [e]'s box is on [frame]: its resting place moved by
+  /// its keyframes.
+  Offset placeAt(CanvasElement e, int frame) {
+    var k = e.track?.at(frame);
+    return Offset(e.x + (k?.dx ?? 0), e.y + (k?.dy ?? 0));
+  }
+
+  /// walkStartOf is where and when sprite [id]'s walk was started, or null.
+  ({int frame, Offset at})? walkStartOf(String id) => _panelState.walks[id];
+
+  /// startWalk marks sprite [id]'s walk as starting from where it is at the
+  /// playhead; [arriveWalk] then finishes it where it is dragged to.
+  void startWalk(String id, {bool cancel = false}) {
+    var e = _document.elementById(id);
+    if (cancel || e == null) {
+      _panelState.walks.remove(id);
+    } else {
+      _panelState.walks[id] = (frame: _frame, at: placeAt(e, _frame));
+    }
+    notifyListeners();
+  }
+
+  /// arriveWalk walks sprite [id] from where its walk was started to where
+  /// it is now: a movement key at each end (nothing between), [walk] cued
+  /// as it sets off and [then] as it arrives, turned to face its way. It
+  /// arrives at the playhead when that is later than the start, else as long
+  /// after as [speed] (units a second) takes. One undo step; returns what
+  /// stopped it.
+  String? arriveWalk(String id, {required String walk, required String then, double speed = 300}) {
+    var e = _document.elementById(id);
+    var start = _panelState.walks[id];
+    if (e is! SpriteElement || start == null) return "Start the walk first, where it sets off.";
+    var end = placeAt(e, _frame);
+    var distance = (end - start.at).distance;
+    if (distance < 1) return "It hasn't moved: drag it to where the walk ends, then press Arrive.";
+    var rate = math.max(1, _document.frameRate);
+    var from = start.frame;
+    int arrive = _frame > from ? _frame : from + math.max(1, (distance / speed * rate).round()).toInt();
+    // Keys are offsets from where it rests now (a drag without keys moved
+    // that), so the start is kept where it was seen.
+    var base = Offset(e.x, e.y);
+    var track = e.track ?? ElementTrack.empty;
+    track = ElementTrack([
+      for (var k in track.keys)
+        if (k.frame < from || k.frame > arrive) k,
+    ]);
+    Keyframe key(int f, Offset p, KeyframeEasing ease) =>
+        track.at(f).copyWith(frame: f, dx: p.dx - base.dx, dy: p.dy - base.dy, easing: ease);
+    track = track
+        .withKey(key(from, start.at, KeyframeEasing.linear))
+        .withKey(key(arrive, end, KeyframeEasing.linear));
+    var cues = [
+      for (var c in e.cues)
+        if (c.frame < from || c.frame > arrive) c,
+      (frame: from, action: walk, facing: null),
+      (frame: arrive, action: then, facing: null),
+    ]..sort((a, b) => a.frame.compareTo(b.frame));
+    var walked = (e.withBase(track: track) as SpriteElement)
+        .copyWith(cues: cues, faceTravel: e.faceTravel || (end.dx - start.at.dx).abs() > 1);
+    _panelState.walks.remove(id);
+    replaceElement(walked);
+    return null;
+  }
+
   /// spriteWithMouth is [e] with a mouth the lip sync can move: as it is
   /// when it has one, else with a mouth map guessed from the animation names
   /// of a layer (or itself) naming at least four mouth shapes; null for none.
