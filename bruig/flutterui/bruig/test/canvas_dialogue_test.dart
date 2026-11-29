@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/media/mix/dsp.dart' show mixRate;
 import 'package:bruig/plugin_system/canvas/media/qwen_speech.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_engines.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_timing.dart';
+import 'package:bruig/plugin_system/canvas/media/warp.dart' show paced;
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/dialogue.dart';
@@ -130,6 +131,15 @@ void main() {
     expect(tightened(sound, const [], most: 2).sound.length, sound.length);
   });
 
+  test("paced: shorter by the pace asked", () {
+    var tone = Float32List(mixRate);
+    for (var i = 0; i < tone.length; i++) {
+      tone[i] = (i % 109 < 54) ? 0.3 : -0.3;
+    }
+    expect(paced(tone, 1.25).length, closeTo(mixRate / 1.25, 2));
+    expect(identical(paced(tone, 1), tone), isTrue);
+  });
+
   group("on the timeline", () {
     late SpeechEngine Function(SpeechSpec) engineWas;
     late Future<String?> Function(String) storeWas;
@@ -217,6 +227,15 @@ void main() {
       var mouth = (c.document.elementById("st") as SpriteElement).layers.single;
       expect(mouth.spoken, isNotEmpty);
       expect(mouth.spoken.first.frame, greaterThanOrEqualTo(10));
+      // At a brisker pace: the whole talk shorter, the words with it.
+      c.setDialogue(c.dialogue.copyWith(pace: 1.5));
+      expect(await c.layOutDialogue(), isNull);
+      var brisk = c.speechOf(s)!.takes.single;
+      // The lines a third shorter, the pauses between them as written.
+      expect(brisk.length, closeTo(takeS.length - 2.75 * (1 - 1 / 1.5), 0.05));
+      expect(brisk.words.firstWhere((w) => w.text == "You").start, closeTo(0.5 + 0.5 + 0.5 + 1.0, 0.03));
+      expect(c.dialogue.laid[2], lessThan(12 + ((0.75 + 0.5 + 0.75 + 1.0) * 24).round()));
+      c.setDialogue(c.dialogue.copyWith(pace: 1));
       // Laid out again where it was, after a retake: the same clips move.
       expect(await c.layOutDialogue(), isNull);
       expect(c.document.elements.whereType<AudioElement>().where((e) => e.clip.playlist.isNotEmpty).length, 2);
