@@ -22,6 +22,7 @@ class _DialoguePanelState extends State<DialoguePanel> {
   CanvasController get c => widget.controller;
   String? _typed;
   String? _sayTyped;
+  final Map<String, String> _manners = {};
   String _said = "";
   bool _speaking = false;
 
@@ -203,6 +204,24 @@ class _DialoguePanelState extends State<DialoguePanel> {
             onPressed: () => c.showSpeech(voice!),
           ),
         ],
+        CanvasTextField(
+          key: ValueKey("dialogueManner-$who"),
+          label: "Manner",
+          value: d.manners[who] ?? "",
+          width: 260,
+          maxLines: 2,
+          hint: "Completely flat and deadpan",
+          onChanged: (v) => _manners[who] = v,
+          onCommit: () {
+            var typed = _manners.remove(who);
+            if (typed == null || typed == (c.dialogue.manners[who] ?? "")) return;
+            _commitScript();
+            c.beginInteraction();
+            c.setDialogue(c.dialogue.copyWith(manners: {...c.dialogue.manners, who: typed.trim()}));
+            c.syncDialogueVoices();
+            c.endInteraction();
+          },
+        ),
         CanvasDropdown<String>(
           key: ValueKey("dialogueActor-$who"),
           label: "Is",

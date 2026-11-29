@@ -108,6 +108,11 @@ class DialogueSpec {
   /// gap is the pause after a line that gives none of its own, in seconds.
   final double gap;
 
+  /// manners is how each speaker (speakerKey) says a line that gives no
+  /// direction of its own -- "Completely flat and deadpan" -- read by the
+  /// expressive voices as the reader's own direction.
+  final Map<String, String> manners;
+
   /// say is how words are said where the voice gets them wrong, as written
   /// ("Politeia": "Polly-tay-uh").
   final Map<String, String> say;
@@ -122,6 +127,7 @@ class DialogueSpec {
     this.gap = 0.3,
     this.at = 0,
     this.say = const {},
+    this.manners = const {},
   });
 
   static const _defaults = DialogueSpec();
@@ -137,6 +143,7 @@ class DialogueSpec {
     double? gap,
     int? at,
     Map<String, String>? say,
+    Map<String, String>? manners,
   }) =>
       DialogueSpec(
         script: script ?? this.script,
@@ -145,14 +152,20 @@ class DialogueSpec {
         gap: gap ?? this.gap,
         at: at ?? this.at,
         say: say ?? this.say,
+        manners: manners ?? this.manners,
       );
 
   /// scriptOf is [speaker]'s lines, in order, as their voice's script: a
-  /// paragraph each.
-  String scriptOf(String speaker) => [
-        for (var l in lines)
-          if (l.who == speaker) sayable(l.text, say)
-      ].join("\n");
+  /// paragraph each, said as [say] has it, a line with no direction of its
+  /// own given the speaker's manner.
+  String scriptOf(String speaker) {
+    var manner = (manners[speakerKey(speaker)] ?? "").replaceAll("]", "").trim();
+    return [
+      for (var l in lines)
+        if (l.who == speaker)
+          manner.isNotEmpty && !l.text.startsWith("[") ? "[say: $manner] ${sayable(l.text, say)}" : sayable(l.text, say)
+    ].join("\n");
+  }
 
   Map<String, dynamic> toJson() => {
         "script": script,
@@ -161,6 +174,7 @@ class DialogueSpec {
         if (gap != _defaults.gap) "gap": gap,
         if (at != _defaults.at) "at": at,
         if (say.isNotEmpty) "say": say,
+        if (manners.isNotEmpty) "manners": manners,
       };
 
   static DialogueSpec? fromJson(Object? json) {
@@ -176,6 +190,7 @@ class DialogueSpec {
       actors: names(json["actors"]),
       gap: jsonDouble(json["gap"], _defaults.gap).clamp(0.0, 10.0),
       at: jsonDouble(json["at"], 0).round().clamp(0, 1 << 30),
+      manners: names(json["manners"]),
       say: {
         if (json["say"] case Map raw)
           for (var e in raw.entries)
@@ -192,7 +207,8 @@ class DialogueSpec {
       other.at == at &&
       _same(other.voices, voices) &&
       _same(other.actors, actors) &&
-      _same(other.say, say);
+      _same(other.say, say) &&
+      _same(other.manners, manners);
 
   static bool _same(Map<String, String> a, Map<String, String> b) =>
       a.length == b.length && a.entries.every((e) => b[e.key] == e.value);

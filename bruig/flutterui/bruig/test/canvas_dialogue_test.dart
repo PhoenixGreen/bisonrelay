@@ -72,11 +72,14 @@ void main() {
     var d = DialogueSpec(script: _script, say: say);
     expect(d.scriptOf("NINJA"), "I'm not asleep.");
     expect(d.scriptOf("STAKEY"), "Ninja! Wake up!\n[angry] You son of a bitch.");
+    var mannered = d.copyWith(manners: {"STAKEY": "Overexcited"});
+    expect(mannered.scriptOf("STAKEY"), "[say: Overexcited] Ninja! Wake up!\n[angry] You son of a bitch.",
+        reason: "the manner for lines with no direction of their own");
   });
 
   test("saved with the canvas and read back", () {
     var d = const DialogueSpec(
-        script: _script, voices: {"STAKEY": "a"}, actors: {"NINJA": ""}, gap: 0.4, at: 12, say: {"x": "y"});
+        script: _script, voices: {"STAKEY": "a"}, actors: {"NINJA": ""}, gap: 0.4, at: 12, say: {"x": "y"}, manners: {"NINJA": "Flat"});
     var doc = CanvasDocument(dialogue: d);
     var back = CanvasDocument.fromJson(jsonDecode(jsonEncode(doc.toJson())));
     expect(back.dialogue, d);

@@ -316,6 +316,10 @@ class _PanelState {
   /// forgetDocument lets go of what is kept by strip and device: they are
   /// the canvas's, and another is being opened.
   void forgetDocument() {
+    // Which layer a sprite's panel shows, and a walk started on one: that
+    // canvas's sprites'.
+    spriteLayers.clear();
+    walks.clear();
     analysing.clear();
     abOther.clear();
     abSets.clear();
