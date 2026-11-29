@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 
 // sprite_element.dart is the Sprite element: a sprite sheet sliced into
 // frames (by a grid, or by the sheet's own notes) and its animations, each
@@ -206,6 +207,11 @@ class SpriteElement extends CanvasElement {
   /// [cues], so syncing again replaces only the mouths.
   final List<MouthKey> spoken;
 
+  /// voice is how this character speaks -- engine, voice and feel, no lines
+  /// -- so a conversation it is in speaks with it, and it keeps it from
+  /// canvas to canvas; null for none yet.
+  final SpeechSpec? voice;
+
   const SpriteElement(
     super.base, {
     this.sheet = "",
@@ -234,6 +240,7 @@ class SpriteElement extends CanvasElement {
     this.layers = const [],
     this.mouths = const {},
     this.spoken = const [],
+    this.voice,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -345,7 +352,8 @@ class SpriteElement extends CanvasElement {
       vectorFrames: vectorFrames,
       layers: layers,
       mouths: mouths,
-      spoken: spoken);
+      spoken: spoken,
+      voice: voice);
 
   /// frameCount is how many frames the sheet is sliced into.
   int get frameCount => drawsVectors
@@ -532,6 +540,8 @@ class SpriteElement extends CanvasElement {
     List<SpriteElement>? layers,
     Map<MouthShape, String>? mouths,
     List<MouthKey>? spoken,
+    SpeechSpec? voice,
+    bool noVoice = false,
   }) =>
       SpriteElement(
         base,
@@ -565,6 +575,7 @@ class SpriteElement extends CanvasElement {
         layers: layers ?? this.layers,
         mouths: mouths ?? this.mouths,
         spoken: spoken ?? this.spoken,
+        voice: noVoice ? null : (voice ?? this.voice),
       );
 
   /// mapOwnColours maps its tint (none stays none). The builder's recipe
@@ -641,6 +652,7 @@ class SpriteElement extends CanvasElement {
           "spoken": [
             for (var k in spoken) [k.frame, k.shape.name]
           ],
+        if (voice case var v?) "voice": voiceTemplate(v).toJson(),
       };
 
   /// layerJson is this as a layer of another sprite: its own id, name and
@@ -732,6 +744,7 @@ class SpriteElement extends CanvasElement {
             if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
               (frame: (k[0] as num).toInt(), shape: MouthShape.fromName(k[1] as String))
       ]..sort((a, b) => a.frame.compareTo(b.frame)),
+      voice: json["voice"] is Map<String, dynamic> ? SpeechSpec.fromJson(json["voice"]) : null,
     );
   }
 }
@@ -835,3 +848,8 @@ Rect spriteFit(Size size, Rect box) {
   var w = size.width * k, h = size.height * k;
   return Rect.fromLTWH(box.center.dx - w / 2, box.bottom - h, w, h);
 }
+
+/// voiceTemplate is [spec] as a voice to speak with: engine, voice and feel,
+/// without the lines, takes or clip of the channel it came from.
+SpeechSpec voiceTemplate(SpeechSpec spec) =>
+    spec.copyWith(script: "", lines: const [], takes: const [], clip: "");

@@ -54,17 +54,22 @@ extension CanvasDialogue on CanvasController {
       controls: const [],
     );
     addElement(e);
+    // The character's own voice, where it has one; else the next not taken,
+    // which the character then keeps.
+    var actor = dialogueActorOf(who);
+    var own = actor is SpriteElement ? actor.voice : null;
     var used = {for (var k in dialogue.voices.values) speechOf(k)?.voice};
     var voice = dialogueVoices.firstWhere((v) => !used.contains(v), orElse: () => dialogueVoices.first);
     var expressive = qwenSupported;
-    setSpeech(
-        e.id,
+    var spec = own ??
         SpeechSpec(
           engine: expressive ? SpeechEngineKind.expressive : SpeechEngineKind.local,
           voice: expressive ? voice : "",
           voiceName: expressive ? "${voice[0].toUpperCase()}${voice.substring(1)}" : "",
           language: expressive ? "English" : "",
-        ).withScript(dialogue.scriptOf(who)));
+        );
+    setSpeech(e.id, spec.withScript(dialogue.scriptOf(who)));
+    if (actor is SpriteElement && own == null) replaceElement(actor.copyWith(voice: voiceTemplate(spec)));
     setDialogue(dialogue.copyWith(voices: {...dialogue.voices, who: e.id}));
     return e.id;
   }

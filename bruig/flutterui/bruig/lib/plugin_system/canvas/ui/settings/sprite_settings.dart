@@ -317,6 +317,7 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
               : "${e.mouthLayer!.mouths.length} shapes · ${e.mouthLayer!.spoken.length} mouths",
           children: [
             _mouthGroup(controller, s, nowShown),
+            if (layer == null) _voiceGroup(controller, e, now),
             LipSyncGroup(key: ValueKey("spriteLip-${e.id}"), controller: controller, character: e, keys: "sprite"),
           ]),
     if (layer == null && e.hasSheet)
@@ -486,6 +487,50 @@ Widget _mouthGroup(CanvasController controller, SpriteElement s, void Function(S
           label: "Clear its ${s.spoken.length} mouths",
           icon: Icons.backspace_outlined,
           onPressed: () => now(s.copyWith(spoken: const [])),
+        ),
+    ],
+  );
+}
+
+/// _voiceGroup is the voice the character speaks with wherever it goes:
+/// taken from a voice on the timeline, or given by the first conversation
+/// it is in.
+Widget _voiceGroup(CanvasController controller, SpriteElement e, void Function(SpriteElement) now) {
+  var channels = [
+    for (var ch in controller.timelineChannels)
+      if (ch.mix.speech != null) ch
+  ];
+  var v = e.voice;
+  return CanvasControlGroup(
+    key: const ValueKey("spriteVoiceGroup"),
+    label: "Voice",
+    help: "How this character speaks -- the engine, the voice and its feel -- "
+        "kept with it, in the Cast and in another canvas it is brought into. A "
+        "conversation it is in speaks with it, and gives it one if it has none.",
+    children: [
+      CanvasStatus(v == null
+          ? "None yet: the first conversation it is in gives it one."
+          : "${v.voiceName.isEmpty ? "Built in" : v.voiceName} · ${v.engine.label}"),
+      if (channels.isNotEmpty)
+        CanvasDropdown<String>(
+          key: const ValueKey("spriteVoiceFrom"),
+          label: "Take the voice of",
+          value: "",
+          width: 200,
+          options: [
+            ("", "A voice on the timeline…"),
+            for (var ch in channels) (ch.key, ch.name),
+          ],
+          onChanged: (k) {
+            if (controller.speechOf(k) case var spec?) now(e.copyWith(voice: voiceTemplate(spec)));
+          },
+        ),
+      if (v != null)
+        CanvasTextButton(
+          key: const ValueKey("spriteVoiceForget"),
+          label: "Forget its voice",
+          icon: Icons.voice_over_off_outlined,
+          onPressed: () => now(e.copyWith(noVoice: true)),
         ),
     ],
   );

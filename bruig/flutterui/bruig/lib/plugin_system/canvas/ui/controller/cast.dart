@@ -50,4 +50,33 @@ extension CanvasCast on CanvasController {
         y: at.dy - m.height / 2));
     addElement(copy);
   }
+
+  /// bringInCharacter puts a character saved as a preset (see
+  /// ElementPresetStore) on the canvas being edited, in the page's middle,
+  /// as a Cast member with this copy linked: its look, animations, mouth and
+  /// voice as saved, none of the performance it had where it was saved (its
+  /// cues, lip sync and movement). One undo step; returns the copy's id.
+  String bringInCharacter(Map<String, dynamic> saved) {
+    var json = <String, dynamic>{...saved, "id": newElementId()};
+    var e = elementFromJson(json);
+    if (e is SpriteElement) {
+      e = e.copyWith(cues: const [], spoken: const [], layers: [
+        for (var l in e.layers) l.copyWith(cues: const [], spoken: const []),
+      ]);
+    }
+    var at = _document.size.rect.center;
+    e = e.rebase(ElementBase(
+        id: e.id,
+        name: e.name,
+        x: at.dx - e.width / 2,
+        y: at.dy - e.height / 2,
+        width: e.width,
+        height: e.height,
+        lockAspect: e.base.lockAspect));
+    beginInteraction();
+    addElement(e);
+    addToCast(e.id);
+    endInteraction();
+    return e.id;
+  }
 }

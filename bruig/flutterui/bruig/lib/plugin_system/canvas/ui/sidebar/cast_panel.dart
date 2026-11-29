@@ -1,4 +1,8 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/element_preset.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
+import 'package:bruig/plugin_system/canvas/storage/element_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
@@ -15,8 +19,11 @@ class CastPanel extends StatelessWidget {
   const CastPanel({required this.controller, super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller,
+  Widget build(BuildContext context) {
+    // The characters saved from any canvas, read once.
+    ElementPresetStore.instance.load();
+    return ListenableBuilder(
+        listenable: Listenable.merge([controller, ElementPresetStore.instance]),
         builder: (context, _) {
           var colors = ThemeNotifier.of(context).colors;
           var muted = TextStyle(fontSize: 12, color: colors.onSurfaceVariant);
@@ -63,11 +70,51 @@ class CastPanel extends StatelessWidget {
               else
                 for (var m in controller.cast)
                   _CastRow(controller: controller, member: m),
+              const SizedBox(height: 12),
+              // Characters kept from canvas to canvas: saved here, brought
+              // into another.
+              Text("Your characters", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface)),
+              if (picked case var p? when p is SpriteElement || p is Character3dElement)
+                TextButton.icon(
+                  key: const ValueKey("castSaveCharacter"),
+                  onPressed: () =>
+                      ElementPresetStore.instance.save(p.name.isEmpty ? "Character" : p.name, castOf(controller, p)),
+                  icon: const Icon(Icons.bookmark_add_outlined, size: 16),
+                  label: Text("Keep ${p.name} for other canvases"),
+                ),
+              if (savedCharacters().isEmpty)
+                Text("None kept yet: pick a character and keep it, to bring it into another canvas with its voice.",
+                    key: const ValueKey("castNoCharacters"), style: muted)
+              else
+                for (var p in savedCharacters())
+                  Row(key: ValueKey("castCharacter-${p.id}"), children: [
+                    Icon(Icons.person_pin_outlined, size: 18, color: colors.onSurface),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: Text(p.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: colors.onSurface))),
+                    TextButton(
+                      key: ValueKey("castBringIn-${p.id}"),
+                      onPressed: () => controller.selectOnly(controller.bringInCharacter(p.element)),
+                      child: const Text("Bring in"),
+                    ),
+                  ]),
             ]),
           );
         },
       );
+  }
 }
+
+/// savedCharacters are the sprites kept as presets: characters to bring in.
+List<ElementPreset> savedCharacters() => [
+      for (var p in ElementPresetStore.instance.presets)
+        if (!p.builtIn && p.kind == ElementKind.sprite) p
+    ];
+
+/// castOf is [e] as it is kept: the member it is a copy of, where it is one.
+CanvasElement castOf(CanvasController controller, CanvasElement e) => controller.castOf(e.id) ?? e;
 
 /// _CastRow is one member: its name and how many copies it has, clicked to
 /// place a copy, with a way to take it out of the Cast.

@@ -39,6 +39,11 @@ const Set<String> castOwnBase = {
 };
 
 const Map<ElementKind, Set<String>> castOwnKeys = {
+  // A sprite's performance is its own in each scene: what it plays and when,
+  // the way it faces and its lip sync; its sheet, animations, mouth map and
+  // voice are every copy's. Its layers' are merged one by one: see
+  // _layersLinked.
+  ElementKind.sprite: {"cues", "action", "facing", "spoken"},
   ElementKind.character3d: {
     "framing",
     "turn",
@@ -72,6 +77,10 @@ CanvasElement castLinked(CanvasElement shared, CanvasElement own) {
       "as": played ?? "none"
     };
   }
+  // A sprite's layers are shared, each layer's performance its own.
+  if (own.kind == ElementKind.sprite && (from["layers"] is List || mine["layers"] is List)) {
+    out["layers"] = _layersLinked(from["layers"], mine["layers"]);
+  }
   // Its clips are shared; where they sit on its scene's timeline is its own.
   var motion = from["motion"], ownMotion = mine["motion"];
   var placed = ownMotion is Map ? ownMotion["placed"] : null;
@@ -85,6 +94,34 @@ CanvasElement castLinked(CanvasElement shared, CanvasElement own) {
     out["motion"] = m;
   }
   return elementFromJson(out);
+}
+
+/// _layersLinked is [shared]'s layers, each with its own performance (cues,
+/// what it plays, its lip sync) from [own]'s layer of the same id.
+List<dynamic> _layersLinked(Object? shared, Object? own) {
+  const ownKeys = {"cues", "action", "spoken"};
+  var mine = {
+    if (own is List)
+      for (var l in own)
+        if (l is Map && l["id"] is String) l["id"] as String: l,
+  };
+  return [
+    if (shared is List)
+      for (var l in shared)
+        if (l is Map)
+          () {
+            var out = <String, dynamic>{...l.cast<String, dynamic>()};
+            var m = mine[l["id"]];
+            for (var k in ownKeys) {
+              if (m != null && m.containsKey(k)) {
+                out[k] = m[k];
+              } else {
+                out.remove(k);
+              }
+            }
+            return out;
+          }(),
+  ];
 }
 
 /// sameShared is whether [a] and [b] share all they would as linked copies.
