@@ -9,8 +9,8 @@ import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_speech_cues_test.dart is what our own voices do for a script's
-// cues that are not words: the recorded breaths, laughs, sighs and coughs,
-// a woman's and a man's, and a whisper made by the Vocoder.
+// cues that are not words: a whisper made by the Vocoder, and the recorded
+// sounds that are no longer laid in.
 
 double rms(Float32List x, [int from = 0]) {
   var s = 0.0;
@@ -23,23 +23,13 @@ double rms(Float32List x, [int from = 0]) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test("every sound cue has a recording, a woman's and a man's", () async {
-    for (var man in [false, true]) {
-      for (var cue in SpeechCue.values.where((c) => c.sound)) {
-        var why = "${man ? "man" : "woman"} ${cue.name}";
-        var sound = await cueRecording(cue, man: man);
-        expect(sound, isNotNull, reason: why);
-        var seconds = sound!.length / 48000;
-        expect(seconds, inInclusiveRange(0.3, 3), reason: why);
-        var peak = sound.fold(0.0, (m, v) => math.max(m, v.abs()));
-        expect(peak, inInclusiveRange(0.05, 0.95), reason: why);
-        // Faded at both ends: no click going in or coming out.
-        expect(sound.first.abs(), lessThan(0.01), reason: why);
-        expect(sound.last.abs(), lessThan(0.01), reason: why);
-      }
-    }
-    // A cue that is no sound has none.
-    expect(await cueRecording(SpeechCue.whisper, man: false), isNull);
+  test("no recorded sounds: breaths, laughs, sighs and coughs are gone, and old scripts drop them", () {
+    // Laid between the words they sounded laid on, and a vivid voice got a
+    // breath between every sentence (Ken, 2026-11-29).
+    expect(SpeechCue.values.map((c) => c.name), isNot(anyOf(contains("breath"), contains("laugh"))));
+    var pieces = parseScript("Hello. [breath] Well [laugh] then. [sigh] [cough] [exhale] Bye.");
+    expect(pieces.every((p) => p is SpokenText), isTrue);
+    expect([for (var p in pieces) (p as SpokenText).text].join(" "), "Hello. Well then. Bye.");
   });
 
   test("only mono 16-bit WAVs are read", () {

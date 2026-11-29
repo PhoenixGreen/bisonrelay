@@ -576,6 +576,10 @@ extension CanvasSpeech on CanvasController {
   /// changed, or a new one at the playhead. Saved to the Audio library; only
   /// this and addTake put speech on the timeline. One change to undo.
   Future<String?> joinSpeech(String channel) async {
+    // A voice in a conversation is one take as long as the conversation,
+    // laid out with the others: its lines joined end to end over that
+    // clip would put them out of step with everyone (Ken, 2026-11-29).
+    if (dialogue.voices.containsValue(channel)) return layOutDialogue();
     var spec = speechOf(channel);
     if (spec == null || !joining.add(channel)) return null;
     notifyListeners();

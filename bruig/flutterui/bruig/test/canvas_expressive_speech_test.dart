@@ -7,7 +7,6 @@ import 'package:bruig/plugin_system/canvas/media/kokoro_speech.dart';
 import 'package:bruig/plugin_system/canvas/media/mix/dsp.dart' show mixRate;
 import 'package:bruig/plugin_system/canvas/media/qwen_speech.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_timing.dart';
-import 'package:bruig/plugin_system/canvas/media/speech_cues.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_engines.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_finish.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -238,27 +237,27 @@ void main() {
     test("a section is one stretch, its cues written into it", () {
       // Cut at every cue, the voice started again at each, and was heard
       // to: a section is said in one go, but for a whisper's edge.
+      // The recorded sounds once cued ([laugh], [breath]) are dropped.
       var script = qwenScript(scriptLines(
           "Hi. [laugh]\n[breath] So [pause 0.2] we [whisper] go now."));
       expect(
           script.runs.map((r) => (r.soft, r.text, r.stretches.join(","))),
           [
-            (false, "Hi. Haha! [pause:0.6s] So... we", "0,1"),
+            (false, "Hi. [pause:0.6s] So... we", "0,1"),
             (true, "go now.", "2"),
           ],
           reason: "said aloud in one run, the whisper softly in another");
       expect(script.spoken.map((s) => (s.text, s.whisper)), [
-        ("Hi. Haha!", false),
+        ("Hi.", false),
         ("So... we", false),
         ("go now.", true),
       ]);
-      expect(script.gaps[1].single, isA<QwenLineEnd>(),
-          reason: "a breath at a section's start is in it, before its words");
+      expect(script.gaps[1].single, isA<QwenLineEnd>());
       expect(script.gaps[2].single, isA<QwenJoin>(),
           reason: "the whisper starts there");
       expect(script.spoken[1].beats.map((b) => (b.$1, b.$2.runtimeType)),
-          [(0, QwenSound), (1, QwenPause)],
-          reason: "the breath before its words, the pause after the first");
+          [(1, QwenPause)],
+          reason: "the pause after the first word, and nothing laid in");
       // The program's own markup is not the reader's to write.
       expect(qwenScript(scriptLines("A | B")).runs.single.text, "A , B");
     });
@@ -270,50 +269,24 @@ void main() {
           "a medel [cough]."));
       expect(
           said.runs.single.text,
-          "This is the first time in history... sound money has a chance to "
-          "shine and dee-cred... is leading the way, haha. What did you "
-          "expect... a medel, ahem.");
+          "This is the first time in history sound money has a chance to "
+          "shine and dee-cred... is leading the way. What did you "
+          "expect a medel.",
+          reason: "the breath, laugh, sigh and cough dropped");
       expect(said.runs.single.stretches, [0], reason: "one take, one voice");
       expect(said.spoken.single.beats.map((b) => (b.$1, b.$2.runtimeType)),
-          [(7, QwenSound), (16, QwenPause), (25, QwenSound)],
-          reason: "the breath, the pause and the sigh, put in the voice's "
-              "own pauses");
+          [(16, QwenPause)],
+          reason: "the pause alone, put in the voice's own pause");
     });
 
-    test("vivid, it breathes between its sentences", () {
-      expect(speechBreaths("Hi there. How are you? Fine! [laugh] Good."),
-          "Hi there. [breath] How are you? [breath] Fine! [laugh] Good.",
-          reason: "not where a cue is already, nor after the last");
-      var said = qwenScript(scriptLines(speechBreaths("One. Two.")));
-      expect(said.runs.single.text, "One. Two.",
-          reason: "a sentence's end is a pause already");
-      expect((said.spoken.single.beats.single.$2 as QwenSound).cue,
-          SpeechCue.breath);
-    });
-
-    test("a cough is written into the words too; a sigh and a breath not",
-        () async {
-      TestWidgetsFlutterBinding.ensureInitialized();
-      var said = qwenScript(scriptLines("Well [cough] all right. [cough]"));
-      expect(said.runs.single.text, "Well, ahem, all right. Ahem.");
-      expect(said.spoken.single.words(2).map((w) => w.text),
-          ["Well,", "all", "right."]);
-      // Written so, Ken heard a sigh and a breath sound strange: a beat.
-      var sigh = qwenScript(scriptLines("Well [sigh] all right."));
-      expect(sigh.runs.single.text, "Well... all right.");
-      expect(sigh.spoken.single.beats.single.$2, isA<QwenSound>());
-      // A "..." alone, the breath the voice takes there itself, was not
-      // heard: our recording too.
-      var breath = qwenScript(scriptLines("Well [breath] all right."));
-      expect(breath.runs.single.text, "Well... all right.");
-      expect(breath.spoken.single.beats.single.$2, isA<QwenSound>());
-      // A breath out too: a quiet one, after the words before it.
-      var out = qwenScript(scriptLines("Well [exhale] all right."));
-      expect(out.runs.single.text, "Well... all right.");
-      expect((out.spoken.single.beats.single.$2 as QwenSound).cue,
-          SpeechCue.exhale);
-      expect(await cueRecording(SpeechCue.exhale, man: true), isNotNull);
-      expect(await cueRecording(SpeechCue.exhale, man: false), isNotNull);
+    test("a vivid voice is given no breaths, and a cue's sound is not laid in",
+        () {
+      // A breath once went between every sentence of a voice with
+      // Expression over two thirds, and sighs, coughs and breaths were
+      // recordings laid in: they did not work (Ken, 2026-11-29).
+      var said = qwenScript(scriptLines("One. Two. Well [sigh] all [cough] right [exhale]."));
+      expect(said.runs.single.text, "One. Two. Well all right.");
+      expect(said.spoken.single.beats, isEmpty);
     });
 
     test("a laugh is written into the words, and not timed as one", () {
@@ -324,11 +297,9 @@ void main() {
       expect(said.runs.single.stretches, [0],
           reason: "one stretch: nothing to cut");
       expect(said.spoken.single.words(2).map((w) => w.text), ["We", "won."]);
-      // The cue mid-line: after the words before it, in one stretch.
+      // A [laugh] cue is no longer laid in: the words alone.
       var mid = qwenScript(scriptLines("Well [laugh] all right."));
-      expect(mid.runs.single.text, "Well, haha, all right.");
-      expect(mid.spoken.single.words(2).map((w) => w.text),
-          ["Well,", "all", "right."]);
+      expect(mid.runs.single.text, "Well all right.");
       // Said in the reader's own words, the direction is theirs.
       expect(
           qwenScript([const SpeechLine("Fine.", own: "laughing a bit")])
@@ -539,17 +510,14 @@ cp "${dir.path}/line.wav" "\$out"
         expect(runs(), hasLength(2));
       }, skip: Platform.isWindows);
 
-      test("a sigh mid-line is a sigh there; a run not as written, by line",
+      test("a sigh cue lays nothing in; a run not as written, by line",
           () async {
         TestWidgetsFlutterBinding.ensureInitialized();
         fake(_wav24kOf([0.5, -0.7, 0.5]));
         var take = await QwenSpeech().speakLine(const SpeechSpec(voice: "ryan"),
             const SpeechLine("Well [sigh] all right."));
-        var sigh = await cueRecording(SpeechCue.sigh, man: true);
-        expect(sigh, isNotNull);
-        expect(take.seconds,
-            closeTo(0.5 + 0.7 + sigh!.length / 48000 + 0.1 + 0.5, 0.01),
-            reason: "the man's sigh, recorded, in the voice's own pause");
+        expect(take.seconds, lessThan(0.5 + 0.7 + 0.5 + 0.5),
+            reason: "no recorded sigh laid in");
         // Two lines that cannot be cut apart: each spoken by itself.
         fake(_wav24kOf([1]));
         File(path.join(dir.path, "runs.txt")).deleteSync();
@@ -720,11 +688,13 @@ cp "${dir.path}/line.wav" "\$out"
       expect(c.speechOf("a")!.script,
           "Hello there, my friend.\n[nervous] Good night.");
       // A cue, from the same palette: at the end of the section picked.
-      await tester.ensureVisible(find.byKey(const ValueKey("speechCue-cough")));
+      await tester.ensureVisible(find.byKey(const ValueKey("speechCue-pause")));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey("speechCue-cough")));
+      await tester.tap(find.byKey(const ValueKey("speechCue-pause")));
       await tester.pump();
-      expect(c.speechOf("a")!.lines[1].text, "Good night. [cough]");
+      expect(c.speechOf("a")!.lines[1].text, "Good night. [pause 0.5]");
+      expect(find.byKey(const ValueKey("speechCue-cough")), findsNothing,
+          reason: "the recorded sounds are no longer offered");
       // Own words, kept as it is left.
       await tester.enterText(
           find.byKey(const ValueKey("speechOwn")), "half asleep");
@@ -743,7 +713,7 @@ cp "${dir.path}/line.wav" "\$out"
       await tester.tap(find.byKey(const ValueKey("speechSplit")));
       await tester.pump();
       expect(c.speechOf("a")!.lines.map((l) => l.text),
-          ["Hello there, my friend.", "Good night. [cough]"]);
+          ["Hello there, my friend.", "Good night. [pause 0.5]"]);
       // A preset moves the sliders; a slider makes it Custom.
       await tester.ensureVisible(find.byKey(const ValueKey("speechPreset")));
       await tester.pump();

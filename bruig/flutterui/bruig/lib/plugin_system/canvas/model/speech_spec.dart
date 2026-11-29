@@ -278,13 +278,13 @@ List<SpeechLine> scriptLines(String script, [List<SpeechLine> was = const []]) {
   ];
 }
 
+/// The recorded sounds once offered as cues (breaths, laughs, sighs, coughs)
+/// were taken out on 2026-11-29: laid between the words they sounded laid
+/// on, and the breaths a vivid voice was given came between every sentence
+/// (Ken: "they don't really work"). A script still holding one drops it, as
+/// any unknown token is.
 enum SpeechCue {
   pause("Pause"),
-  breath("Breath in"),
-  exhale("Breath out"),
-  laugh("Laugh"),
-  sigh("Sigh"),
-  cough("Cough"),
   whisper("Whisper"),
   stress("Stress"),
   slow("Slower");
@@ -293,14 +293,6 @@ enum SpeechCue {
   const SpeechCue(this.label);
 
   String get token => this == pause ? "[pause 0.5]" : "[$name]";
-
-  /// sound is whether the cue is a sound of its own, not a way of speaking.
-  bool get sound =>
-      this == breath ||
-      this == exhale ||
-      this == laugh ||
-      this == sigh ||
-      this == cough;
 }
 
 sealed class SpeechPiece {
@@ -323,11 +315,6 @@ class SpokenText extends SpeechPiece {
 class SpokenPause extends SpeechPiece {
   final double seconds;
   const SpokenPause(this.seconds);
-}
-
-class SpokenSound extends SpeechPiece {
-  final SpeechCue cue;
-  const SpokenSound(this.cue);
 }
 
 final _token = RegExp(r"\[([a-z]+)(?:\s+([0-9.]+))?\]");
@@ -355,6 +342,17 @@ List<SpeechPiece> parseScript(String script) {
   void text(String s) {
     for (var w in s.split(RegExp(r"\s+"))) {
       if (w.isEmpty) continue;
+      // A stop or comma left alone by a token dropped before it belongs to
+      // the word before: "the way [laugh]." is "the way.".
+      if (words.isNotEmpty && RegExp(r"^[.,!?;:…]+$").hasMatch(w)) {
+        words[words.length - 1] = "${words.last}$w";
+        if (RegExp(r"[.!?]$").hasMatch(w) && (whisper || slow)) {
+          flush();
+          whisper = false;
+          slow = false;
+        }
+        continue;
+      }
       if (stressNext) {
         stressed.add(words.length);
         stressNext = false;
@@ -385,20 +383,12 @@ List<SpeechPiece> parseScript(String script) {
         if (cue == SpeechCue.slow) slow = true;
       case SpeechCue.stress:
         stressNext = true;
-      default:
-        flush();
-        out.add(SpokenSound(cue));
     }
   }
   text(script.substring(at));
   flush();
   return out;
 }
-
-/// speechBreaths adds a `[breath]` between sentences with no cue, as a
-/// vivid voice takes them (SpeechSpec.expression).
-String speechBreaths(String script) => script.replaceAllMapped(
-    RegExp(r"([.!?]+)(\s+)(?=[^\s\[])"), (m) => "${m[1]} [breath]${m[2]}");
 
 /// TimedWord is one word of a take, in seconds from its start.
 typedef TimedWord = ({String text, double start, double end});
