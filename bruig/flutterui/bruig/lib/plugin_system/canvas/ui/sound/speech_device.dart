@@ -40,11 +40,6 @@ const _problemInk = Color(0xFFFF8A80);
 /// costing seconds a frame.
 const _cueIcons = {
   SpeechCue.pause: Icons.pause,
-  SpeechCue.breath: Icons.air,
-  SpeechCue.exhale: Icons.blur_on,
-  SpeechCue.laugh: Icons.sentiment_very_satisfied,
-  SpeechCue.sigh: Icons.sentiment_dissatisfied,
-  SpeechCue.cough: Icons.sick_outlined,
   SpeechCue.whisper: Icons.volume_down,
   SpeechCue.stress: Icons.priority_high,
   SpeechCue.slow: Icons.slow_motion_video,

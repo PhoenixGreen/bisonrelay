@@ -236,6 +236,13 @@ void main() {
       expect(brisk.words.firstWhere((w) => w.text == "You").start, closeTo(0.5 + 0.5 + 0.5 + 1.0, 0.03));
       expect(c.dialogue.laid[2], lessThan(12 + ((0.75 + 0.5 + 0.75 + 1.0) * 24).round()));
       c.setDialogue(c.dialogue.copyWith(pace: 1));
+      // The Speech device's own "add the lines to the timeline", on a voice
+      // in the conversation, lays out the conversation instead of joining
+      // that voice's lines end to end over its clip.
+      expect(await c.joinSpeech(n), isNull);
+      expect(c.speechOf(n)!.takes.single.length, closeTo(c.speechOf(s)!.takes.single.length, 0.01),
+          reason: "still as long as the talk");
+      expect(c.speechOf(n)!.takes.single.words.first.start, closeTo(0.75 + 0.5, 0.02));
       // Laid out again where it was, after a retake: the same clips move.
       expect(await c.layOutDialogue(), isNull);
       expect(c.document.elements.whereType<AudioElement>().where((e) => e.clip.playlist.isNotEmpty).length, 2);

@@ -12,7 +12,6 @@ import 'package:bruig/plugin_system/canvas/media/espeak.dart';
 import 'package:bruig/plugin_system/canvas/media/kokoro_speech.dart';
 import 'package:bruig/plugin_system/canvas/media/qwen_speech.dart';
 import 'package:bruig/plugin_system/canvas/media/mix/dsp.dart' show mixRate;
-import 'package:bruig/plugin_system/canvas/media/speech_cues.dart';
 import 'package:bruig/plugin_system/canvas/media/speech_engines.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -98,12 +97,12 @@ void main() {
       expect(pieces[0], isA<SpokenText>());
       expect((pieces[0] as SpokenText).text, "Hello there.");
       expect((pieces[1] as SpokenPause).seconds, 1.5);
-      expect((pieces[2] as SpokenSound).cue, SpeechCue.laugh);
-      var quiet = pieces[3] as SpokenText;
+      // [laugh], a recorded sound no longer laid in, is dropped.
+      var quiet = pieces[2] as SpokenText;
       expect(quiet.whisper, isTrue);
       expect(quiet.text, "This is quiet.",
           reason: "to the end of its sentence");
-      var then = pieces[4] as SpokenText;
+      var then = pieces[3] as SpokenText;
       expect(then.whisper, isFalse);
       expect(then.words[then.stressed.single], "this");
       expect(pieces.whereType<SpokenText>().last.text, contains("End"),
@@ -310,10 +309,9 @@ void main() {
       expect(take.seconds, greaterThan(2));
       var peak = take.l.fold(0.0, (m, v) => math.max(m, v.abs()));
       expect(peak, inInclusiveRange(0.1, 1.0));
-      // Between the two stretches: the pause, then the man's laugh.
-      var laugh = (await cueRecording(SpeechCue.laugh, man: true))!;
+      // Between the two stretches: the pause; the [laugh] dropped.
       var gap = take.words[2].start - take.words[1].end;
-      expect(gap, greaterThanOrEqualTo(0.5 + laugh.length / 48000));
+      expect(gap, greaterThanOrEqualTo(0.5));
       // Whispered, the same words: quieter, and no longer voiced.
       var said = await KokoroSpeech()
           .speak(const SpeechSpec(voice: "bf_emma", script: "Good evening."));
@@ -762,7 +760,9 @@ esac
       await tester.pump();
       // Our own voices offer only the cues they can do: no stress.
       expect(find.byKey(const ValueKey("speechCue-stress")), findsNothing);
-      expect(find.byKey(const ValueKey("speechCue-laugh")), findsOneWidget);
+      expect(find.byKey(const ValueKey("speechCue-whisper")), findsOneWidget);
+      expect(find.byKey(const ValueKey("speechCue-laugh")), findsNothing,
+          reason: "the recorded sounds are no longer offered");
       // The cues scroll sideways: the last one brought into view.
       await tester.ensureVisible(find.byKey(const ValueKey("speechCue-slow")));
       await tester.pump();

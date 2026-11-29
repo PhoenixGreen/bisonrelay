@@ -325,13 +325,6 @@ class KokoroSpeech extends SpeechEngine {
                 ? estimateWords(t.words, 0, sound.length / 48000)
                 : timed
           ));
-        case SpokenSound s:
-          var sound = await cueRecording(s.cue, man: voice[1] == "m");
-          if (sound == null) break;
-          out.add((sound, Float32List.fromList(sound), const []));
-          // A breath leads straight into the words; a laugh, sigh or cough
-          // has a moment after it.
-          if (s.cue != SpeechCue.breath) out.add(silence(0.12));
       }
     }
     return assembleTake(out);

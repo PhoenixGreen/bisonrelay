@@ -213,9 +213,6 @@ flutter:
     - assets/icons/icons-menu-writing-key.svg
     - assets/icons/sketch/
     - assets/br_instant_call.mp3
-    # The Speech device's breaths, laughs, sighs and coughs: CC0, see
-    # its SOURCES.md.
-    - assets/canvas/cues/
     # The ready-made 3D cast's pictures, for the Characters list.
     - assets/canvas/character_cast/
     # Film colour tables for a picture's Colour table adjustment: CC BY-SA

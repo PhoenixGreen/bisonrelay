@@ -1,37 +1,10 @@
-import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:bruig/plugin_system/canvas/media/speech_engines.dart'
-    show upsample2x;
-import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 
-// speech_cues.dart is our voices' non-word cues: breaths, laughs, sighs and
-// coughs are CC0 recordings (assets/canvas/cues/SOURCES.md), a whisper the
-// voice said softly.
-
-final Map<String, Future<Float32List?>> _loaded = {};
-
-/// cueRecording is [cue]'s recording at the mix rate, a man's or a woman's,
-/// or null for a cue with none or one that could not be read.
-Future<Float32List?> cueRecording(SpeechCue cue, {required bool man}) {
-  if (!cue.sound) return Future.value(null);
-  var name = "${man ? "man" : "woman"}-${cue.name}";
-  return _loaded[name] ??= () async {
-    try {
-      var data = await rootBundle.load("assets/canvas/cues/$name.wav");
-      var pcm = readWav16(data);
-      if (pcm == null) throw const FormatException("not 16-bit mono PCM");
-      return upsample2x(pcm);
-    } catch (exception) {
-      // Not cached: tried again next time.
-      debugPrint("The $name sound could not be read: $exception");
-      unawaited(_loaded.remove(name));
-      return null;
-    }
-  }();
-}
+// speech_cues.dart is our voices' whisper -- the voice said softly -- and the
+// WAV reading the expressive voice's takes use. The recorded breaths, laughs,
+// sighs and coughs once laid in were taken out (see SpeechCue).
 
 /// readWav16 is the samples of a mono 16-bit PCM WAV, or null for any other
 /// file.

@@ -153,7 +153,7 @@ extension _SpeechFeel on _SpeechDeviceState {
               "Expression",
               // Vivid, the expressive voices breathe between sentences.
               "${(spec.expression * 100).round()}%"
-                  "${engine == SpeechEngineKind.expressive && spec.expression > qwenBreathing ? " · breaths" : ""}",
+                  "",
               spec.expression,
               0,
               1,

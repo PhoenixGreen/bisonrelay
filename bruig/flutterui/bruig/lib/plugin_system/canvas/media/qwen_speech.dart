@@ -257,12 +257,6 @@ class QwenLineEnd extends QwenGap {
   const QwenLineEnd();
 }
 
-/// A cue's sound, a recording.
-class QwenSound extends QwenGap {
-  final SpeechCue cue;
-  const QwenSound(this.cue);
-}
-
 /// A pause, [seconds] long.
 class QwenPause extends QwenGap {
   final double seconds;
@@ -295,14 +289,6 @@ class QwenSpoken {
           if (!cues.contains(i)) w
       ];
 }
-
-/// qwenWritten are cues written into the words, so the voice does them in
-/// the same breath ("the way, haha."); a recording there sounds laid on.
-/// Each has two forms: within a sentence, and as one of its own.
-const qwenWritten = {
-  SpeechCue.laugh: ("haha", "Haha!"),
-  SpeechCue.cough: ("ahem", "Ahem."),
-};
 
 /// QwenScript is a run's text and how it is to be cut: its stretches in
 /// order and the gaps round them.
@@ -337,10 +323,6 @@ class QwenScript {
 /// any natural silence, it renders as exact silence, which speech never is.
 const qwenMark = 0.6;
 
-/// qwenBreathing is the expression past which the voice breathes between
-/// sentences: the vivid third.
-const qwenBreathing = 0.66;
-
 /// qwenSoftly is [direction] said softly, for a whisper: see softly in
 /// speech_cues.dart.
 String qwenSoftly(String direction) {
@@ -355,9 +337,8 @@ const qwenSoftLevel = 0.7;
 final _leadingMarks = RegExp(r"^[.,!?;:…]+");
 
 /// qwenScript is [lines] as one run's markup, a section a stretch, as cut
-/// at every cue the voice audibly restarts. Laughs and coughs are written
-/// as words; breaths, sighs and pauses as a "..." beat, our recording put in
-/// after (see timeWords). Only a whisper's edge cuts a section; stress and
+/// at every cue the voice audibly restarts. A pause is a "..." beat, its
+/// silence put in after (see timeWords). Only a whisper's edge cuts a section; stress and
 /// slowing are left to the direction.
 QwenScript qwenScript(List<SpeechLine> lines) {
   var spoken = <QwenSpoken>[];
@@ -427,26 +408,6 @@ QwenScript qwenScript(List<SpeechLine> lines) {
           }
         case SpokenPause s:
           beats.add((words.length, QwenPause(s.seconds)));
-          beat();
-        case SpokenSound s when qwenWritten.containsKey(s.cue):
-          var (within, own) = qwenWritten[s.cue]!;
-          if (words.isEmpty) {
-            before = "${within[0].toUpperCase()}${within.substring(1)},";
-          } else if (RegExp(r"[.!?]$").hasMatch(words.last)) {
-            // After a sentence: a sentence of its own -- "Hi. Haha!"
-            cues.add(words.length);
-            words.add(own);
-          } else {
-            // Within one, after the words before it: "the way, haha".
-            if (!RegExp(r"[,;:…]$").hasMatch(words.last)) {
-              words.last = "${words.last},";
-            }
-            cues.add(words.length);
-            words.add(within);
-            cueOpen = true;
-          }
-        case SpokenSound s:
-          beats.add((words.length, QwenSound(s.cue)));
           beat();
       }
     }
@@ -663,14 +624,7 @@ class QwenSpeech extends SpeechEngine {
   /// that cannot be cut as written is redone a line at a time.
   Future<List<SpokenAudio>> _run(
       String dir, SpeechSpec spec, List<SpeechLine> lines, int seed) async {
-    // Told to be vivid, it breathes between sentences, as a voice given
-    // the room does.
-    var script = qwenScript([
-      for (var l in lines)
-        spec.expression > qwenBreathing
-            ? l.copyWith(text: speechBreaths(l.text))
-            : l,
-    ]);
+    var script = qwenScript(lines);
     var direction = qwenDirection(lines.first, spec.expression);
     var pieces = List<Float32List?>.filled(script.spoken.length, null);
     for (var run in script.runs) {
@@ -703,8 +657,6 @@ class QwenSpeech extends SpeechEngine {
         }
       }
     }
-    var man =
-        qwenVoices.where((v) => v.id == spec.voice).firstOrNull?.gender == "m";
     // Each line's pieces, in order: its gaps and its stretches.
     var takes = <List<(Float32List, Float32List, List<TimedWord>)>>[[]];
     Future<void> gap(List<QwenGap> items) async {
@@ -716,13 +668,6 @@ class QwenSpeech extends SpeechEngine {
             takes.last.add(silence(p.seconds));
           case QwenJoin():
             takes.last.add(silence(0.08));
-          case QwenSound s:
-            var sound = await cueRecording(s.cue, man: man);
-            if (sound == null) break;
-            takes.last.add((sound, Float32List.fromList(sound), const []));
-            // A breath in leads straight into the words; a laugh, sigh or
-            // cough has a moment after it.
-            if (s.cue != SpeechCue.breath) takes.last.add(silence(0.12));
         }
       }
     }
@@ -756,28 +701,6 @@ class QwenSpeech extends SpeechEngine {
               sound: silence(math.max(0.0, p.seconds - (b - a))).$1,
               hush: paused,
             ));
-          case QwenSound s:
-            var cue = await cueRecording(s.cue, man: man);
-            if (cue == null) break;
-            beats.add(switch (s.cue) {
-              // A breath in leads into the words after; one out follows
-              // those before; a sigh has a moment either side.
-              SpeechCue.breath => (
-                  at: math.max(a, b - 0.04),
-                  sound: cue,
-                  hush: null
-                ),
-              SpeechCue.exhale => (
-                  at: math.min(b, a + 0.03),
-                  sound: cue,
-                  hush: null
-                ),
-              _ => (
-                  at: (a + b) / 2,
-                  sound: Float32List.fromList([...cue, ...silence(0.1).$1]),
-                  hush: null,
-                ),
-            });
           default:
         }
       }
