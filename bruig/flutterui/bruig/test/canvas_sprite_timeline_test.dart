@@ -11,6 +11,7 @@ import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_sprite_timeline_test.dart is the lanes under an element's row: its
@@ -125,5 +126,55 @@ void main() {
     await tester.pumpAndSettle();
     await drag(96, 168);
     expect(frames(), [24, 120, 168], reason: "stretched by its end, in proportion");
+  });
+
+  testWidgets("a pose block clicked: its dropdown makes it another, splits it, takes it off; edges and Alt-drag",
+      (tester) async {
+    var c = await show(tester, [_sprite()]);
+    SpriteElement get() => c.document.elementById("s") as SpriteElement;
+    var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
+    Offset at(num frame) => Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight / 2);
+    Future<void> menu(num frame, String item) async {
+      await tester.tapAt(at(frame));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey("poseMenu-$item")));
+      await tester.pumpAndSettle();
+    }
+
+    // The angry block made happy.
+    await menu(80, "happy");
+    expect(get().cues.first.action, "happy");
+    c.undo();
+    expect(get().cues.first.action, "angry", reason: "one undo step");
+    await tester.pumpAndSettle();
+    // The opening stretch made angry: the animation it is set to.
+    await menu(20, "angry");
+    expect(get().action, "angry");
+    // Split at the frame clicked, then the new half removed.
+    await menu(100, "split");
+    expect(get().cues.map((c) => (c.frame, c.action)), [(48, "angry"), (100, "angry"), (120, "happy")]);
+    await menu(105, "remove");
+    expect(get().cues.length, 2);
+    // Taken by its right edge, the angry block ends later: happy starts at 150.
+    var g = await tester.startGesture(at(120) - const Offset(2, 0));
+    await g.moveBy(const Offset(-10, 0));
+    await tester.pump();
+    await g.moveTo(at(150));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(get().cues.map((c) => c.frame), [48, 150]);
+    // Alt-dragged, a copy goes where it is dropped; the pose stays.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    g = await tester.startGesture(at(60));
+    await g.moveBy(const Offset(10, 0));
+    await tester.pump();
+    await g.moveTo(at(100));
+    await tester.pump();
+    await g.up();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    expect(get().cues.map((c) => (c.frame, c.action)), [(48, "angry"), (88, "angry"), (150, "happy")]);
   });
 }
