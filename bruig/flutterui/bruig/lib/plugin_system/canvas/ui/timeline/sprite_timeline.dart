@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_columns.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 
 // sprite_timeline.dart is the lanes under an element's row on the timeline,
 // for the parts of its performance that are not motion clips:
@@ -94,6 +95,9 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
   /// block it was taken, in frames from its start.
   String? _part;
   int? _cue;
+
+  /// _copying is an Alt-drag: a copy of the pose is dragged, the pose left.
+  bool _copying = false;
   _Grip? _grip;
   ({int from, int to})? _was;
   int _offset = 0;
@@ -172,12 +176,88 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     controller.retimeKeys(e.id, now.from, now.to, from, to, transient: true);
   }
 
+  /// _startCopy puts a copy of the pose taken one frame on, and drags that.
+  void _startCopy() {
+    _copying = false;
+    var e = _element, id = _part, k = _cue;
+    if (e is! SpriteElement || id == null || k == null) return;
+    var part = _partOf(e, id);
+    if (part == null) return;
+    var c = part.cues[k];
+    var at = c.frame + 1;
+    if (part.cues.any((x) => x.frame == at)) return;
+    var cues = [...part.cues, (frame: at, action: c.action, facing: c.facing)]
+      ..sort((a, b) => a.frame.compareTo(b.frame));
+    _write(e, part.copyWith(cues: cues), transient: true);
+    // Held where the pose was taken: the copy moves as the pose would.
+    _cue = cues.indexWhere((x) => x.frame == at);
+  }
+
   void _finish() {
+    _copying = false;
     if (_cue != null || _grip != null) controller.endInteraction();
     _part = null;
     _cue = null;
     _grip = null;
     _was = null;
+  }
+
+  /// _menu is a pose block's dropdown, opened where it was clicked: the
+  /// animations to make it, a split at the frame clicked, and taking it off.
+  Future<void> _menu(BuildContext context, Offset global, Offset local, double width) async {
+    var e = _element;
+    if (e is! SpriteElement) return;
+    var hit = _hit(e, _lanes(e), local, width);
+    var part = hit?.$1.part, span = hit?.$2;
+    if (hit == null || hit.$1.kind != "cues" || part == null || span == null) return;
+    var at = _frame(local.dx, width);
+    var overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    var picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(global & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        for (var a in part.actions)
+          PopupMenuItem(
+              key: ValueKey("poseMenu-${a.name}"),
+              value: "make:${a.name}",
+              height: 30,
+              child: Text(a.name == span.action ? "${a.name}  ✓" : a.name)),
+        const PopupMenuDivider(),
+        if (at > span.from) const PopupMenuItem(key: ValueKey("poseMenu-split"), value: "split", height: 30, child: Text("Split here")),
+        if (span.cue >= 0)
+          const PopupMenuItem(key: ValueKey("poseMenu-remove"), value: "remove", height: 30, child: Text("Remove")),
+      ],
+    );
+    if (picked == null) return;
+    var now = _element;
+    if (now is! SpriteElement) return;
+    var p = _partOf(now, part.id);
+    if (p == null) return;
+    controller.beginInteraction();
+    if (picked.startsWith("make:")) {
+      var name = picked.substring(5);
+      // The opening stretch is the animation it is set to; any other, its cue.
+      _write(
+          now,
+          span.cue < 0
+              ? p.copyWith(action: name)
+              : p.copyWith(cues: [
+                  for (var (k, c) in p.cues.indexed)
+                    k == span.cue ? (frame: c.frame, action: name, facing: c.facing) : c
+                ]));
+    } else if (picked == "split") {
+      _write(
+          now,
+          p.copyWith(
+              cues: [
+            for (var c in p.cues)
+              if (c.frame != at) c,
+            (frame: at, action: span.action, facing: null),
+          ]..sort((a, b) => a.frame.compareTo(b.frame))));
+    } else if (picked == "remove" && span.cue >= 0) {
+      _write(now, p.copyWith(cues: [...p.cues]..removeAt(span.cue)));
+    }
+    controller.endInteraction();
   }
 
   /// _hit is the lane under [local], and on a pose lane the block; on the
@@ -282,6 +362,7 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   controller.endInteraction();
                 },
                 onDoubleTap: () {},
+                onTapUp: (d) => _menu(context, d.globalPosition, d.localPosition, width),
                 onHorizontalDragDown: (d) {
                   _part = null;
                   _cue = null;
@@ -298,15 +379,29 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                     return;
                   }
                   var span = hit.$2;
-                  if (span == null || span.cue < 0) return;
-                  _part = hit.$1.part!.id;
+                  var part = hit.$1.part;
+                  if (span == null || part == null) return;
+                  // Taken by its right edge: the next pose's start moves.
+                  const reach = 6.0;
+                  var edge = (d.localPosition.dx - _x(span.to, width)).abs() <= reach;
+                  var next = span.cue + 1;
+                  if (edge && next < part.cues.length) {
+                    _part = part.id;
+                    _cue = next;
+                    _offset = 0;
+                    return;
+                  }
+                  if (span.cue < 0) return;
+                  _part = part.id;
                   _cue = span.cue;
                   _offset = _frame(d.localPosition.dx, width) - span.from;
+                  _copying = HardwareKeyboard.instance.isAltPressed;
                 },
                 onHorizontalDragStart: (d) {
                   if (_cue == null && _grip == null) return;
                   controller.pause();
                   controller.beginInteraction();
+                  if (_copying) _startCopy();
                   _cue != null ? _dragCue(d.localPosition.dx, width) : _dragMoves(d.localPosition.dx, width);
                 },
                 onHorizontalDragUpdate: (d) =>
