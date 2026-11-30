@@ -217,6 +217,7 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
                 if (layer == null && e.hasFrames && e.actions.isNotEmpty) ...[
                   _voiceGroup(controller, e, now),
                   LipSyncGroup(key: ValueKey("spriteLip-${e.id}"), controller: controller, character: e, keys: "sprite"),
+                  if (e.mouthLayer != null) _mouthAtPlayhead(controller, e, now),
                 ],
               ]),
           if (s.hasFrames && s.actions.isNotEmpty)
@@ -1017,6 +1018,10 @@ Widget _mouthGrid(CanvasController controller, SpriteElement s, void Function(Sp
                                 : SpriteFrameThumb(controller: controller, sprite: s, index: frame)),
                         Text("${m.name}  ${m.letter}",
                             overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                        Text(m == MouthShape.rest ? "between words" : m.sounds,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 9.5, color: theme.colors.onSurfaceVariant)),
                       ]),
                     ),
                   );
@@ -1346,6 +1351,75 @@ class _SpriteFolderPickerState extends State<SpriteFolderPicker> {
             : "A folder with body/ and mouth/ drawings (.svg): idle.svg, idle-blink.svg, "
                 "walk-1.svg… make the animations; mouth/open.svg… the mouth."),
       ]);
+}
+
+/// _mouthAtPlayhead puts a mouth on [e]'s lip sync at the playhead, held
+/// until the next: a word's mouth fixed by hand, in one click.
+Widget _mouthAtPlayhead(CanvasController c, SpriteElement e, void Function(SpriteElement) now) {
+  var mouth = e.mouthLayer!;
+  int? frameOf(MouthShape m) => switch (mouth.mouths[m]) {
+        var name? => mouth.actionNamed(name)?.framesFor(SpriteFacing.front).$1.firstOrNull,
+        null => null,
+      };
+  return Builder(builder: (context) {
+    var theme = ThemeNotifier.of(context);
+    return CanvasControlGroup(
+      key: const ValueKey("spriteMouthAtPlayhead"),
+      label: "A mouth at the playhead",
+      help: "Puts the mouth clicked on the lip sync from the playhead's frame "
+          "until the next mouth. Each is shown with the sounds it is for.",
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: LayoutBuilder(builder: (context, room) {
+            var w = (room.maxWidth - 8 * 4) / 9;
+            return Wrap(spacing: 4, runSpacing: 4, children: [
+              for (var m in MouthShape.values)
+                InkWell(
+                  key: ValueKey("spriteMouthAt-${m.name}"),
+                  borderRadius: BorderRadius.circular(6),
+                  // Where the playhead is when clicked, on the sprite as it is.
+                  onTap: () {
+                    var f = c.frame;
+                    var fresh = freshOf(c, e) ?? e;
+                    var spoken = fresh.mouthLayer?.spoken ?? const <MouthKey>[];
+                    now(fresh.withSpoken([
+                      for (var k in spoken)
+                        if (k.frame != f) k,
+                      (frame: f, shape: m),
+                    ]..sort((a, b) => a.frame.compareTo(b.frame))));
+                  },
+                  child: Container(
+                    width: math.max(26.0, w),
+                    height: 46,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: theme.colors.outlineVariant),
+                    ),
+                    child: Column(children: [
+                      // The character's own mouth for it, where it has one.
+                      Expanded(
+                        child: switch (frameOf(m)) {
+                          var i? => SpriteFrameThumb(controller: c, sprite: mouth, index: i),
+                          null => const SizedBox.shrink(),
+                        },
+                      ),
+                      Text(m.letter,
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: theme.colors.onSurface)),
+                    ]),
+                  ),
+                ),
+            ]);
+          }),
+        ),
+        // What each letter is for.
+        Text(
+            [for (var m in MouthShape.values) "${m.letter} ${m.name}"].join("  ·  "),
+            style: TextStyle(fontSize: 10.5, color: theme.colors.onSurfaceVariant)),
+      ],
+    );
+  });
 }
 
 /// _nextStep is what a character still needs, the first of them, with the

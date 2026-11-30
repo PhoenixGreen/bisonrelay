@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.da
 import 'package:bruig/plugin_system/canvas/model/elements/character_design.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
+import 'package:bruig/plugin_system/canvas/model/lip_sync.dart' show MouthShape;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/sprite_pixels.dart';
@@ -360,7 +361,12 @@ void main() {
       expect(find.byKey(const ValueKey("spriteFrameAddPicked")), findsOneWidget, reason: "frame 2 is not");
       // With a mouth: its voice, a Speech device on its own channel.
       c.replaceElement(one.copyWith(
-          vectorFrames: const ["a", "b"], layers: const [SpriteElement(ElementBase(id: "m", name: "Mouth"))]));
+          vectorFrames: const ["a", "b"],
+          layers: const [
+            SpriteElement(ElementBase(id: "m", name: "Mouth"),
+                vectorFrames: ["a"], sheetW: 10, sheetH: 10,
+                actions: [SpriteAction("open", frames: {SpriteFacing.front: [0]})], mouths: {MouthShape.open: "open"})
+          ]));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const ValueKey("spriteNextVoice")));
       await tester.tap(find.byKey(const ValueKey("spriteNextVoice")));
@@ -368,6 +374,14 @@ void main() {
       expect(c.speechOf("snd-s"), isNotNull);
       expect(c.speechShown, isTrue);
       expect(c.effectsOf, "snd-s");
+      // A mouth at the playhead, in one click.
+      c.frame = 12;
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey("spriteMouthAt-open")));
+      await tester.tap(find.byKey(const ValueKey("spriteMouthAt-open")));
+      await tester.pumpAndSettle();
+      var spoken = (c.document.elementById("s") as SpriteElement).layerById("m")!.spoken;
+      expect(spoken, [(frame: 12, shape: MouthShape.open)]);
       expect(tester.takeException(), isNull);
     });
   });

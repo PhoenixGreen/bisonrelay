@@ -168,28 +168,42 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     if (e is! SpriteElement) return;
     var mouth = e.mouthLayer;
     if (mouth == null) return;
+    // Anywhere on the lane: the mouth there, if any, and a new one put from
+    // the frame clicked -- split and set in one.
     var hit = _mouthAt(mouth, f);
-    if (hit == null) return;
+    // Clicked at a mouth's very start: that mouth, changed whole.
+    if (hit != null && f - hit.from <= 1) f = hit.from;
     var overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    var shape = mouth.spoken[hit.k].shape;
+    var shape = hit == null ? null : mouth.spoken[hit.k].shape;
     var voice = controller.voiceOfSprite(e);
+    var theme = Theme.of(context);
+    var muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     var picked = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(global & const Size(1, 1), Offset.zero & overlay.size),
       items: [
+        PopupMenuItem(
+            enabled: false,
+            height: 26,
+            child: Text(hit != null && hit.from == f ? "This mouth, from frame ${f + 1}" : "A mouth from frame ${f + 1}",
+                style: muted)),
         for (var m in MouthShape.values)
           PopupMenuItem(
               key: ValueKey("mouthMenu-${m.name}"),
               value: "shape:${m.name}",
-              height: 28,
-              child: Text("${m.letter}  ${m.name}${m == shape ? "  ✓" : ""}")),
-        const PopupMenuDivider(),
-        if (f > hit.from)
-          const PopupMenuItem(key: ValueKey("mouthMenu-split"), value: "split", height: 28, child: Text("Split here")),
-        const PopupMenuItem(key: ValueKey("mouthMenu-remove"), value: "remove", height: 28, child: Text("Remove")),
-        if (voice != null)
-          const PopupMenuItem(
-              key: ValueKey("mouthMenu-again"), value: "again", height: 28, child: Text("Lip sync this stretch again")),
+              height: 34,
+              child: Row(children: [
+                SizedBox(width: 18, child: Text(m.letter, style: const TextStyle(fontWeight: FontWeight.w700))),
+                SizedBox(width: 64, child: Text(m.name + (m == shape ? " ✓" : ""))),
+                Flexible(child: Text(m.said, overflow: TextOverflow.ellipsis, style: muted)),
+              ])),
+        if (hit != null) ...[
+          const PopupMenuDivider(),
+          const PopupMenuItem(key: ValueKey("mouthMenu-remove"), value: "remove", height: 28, child: Text("Remove this mouth")),
+          if (voice != null)
+            const PopupMenuItem(
+                key: ValueKey("mouthMenu-again"), value: "again", height: 28, child: Text("Lip sync this stretch again")),
+        ],
       ],
     );
     if (picked == null) return;
@@ -197,7 +211,19 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     if (now is! SpriteElement || now.mouthLayer == null) return;
     var m = now.mouthLayer!;
     var keys = [...m.spoken];
-    if (hit.k >= keys.length) return;
+    if (picked.startsWith("shape:")) {
+      // From the frame clicked: the key there changed, or a new one put in.
+      var made = MouthShape.fromName(picked.substring(6));
+      controller.beginInteraction();
+      _writeMouth(now, m, [
+        for (var k in keys)
+          if (k.frame != f) k,
+        (frame: f, shape: made),
+      ]..sort((a, b) => a.frame.compareTo(b.frame)));
+      controller.endInteraction();
+      return;
+    }
+    if (hit == null || hit.k >= keys.length) return;
     if (picked == "again" && voice != null) {
       // The stretch between the rests either side: a word or a line.
       var a = hit.k, b = hit.k;
@@ -216,13 +242,7 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
       return;
     }
     controller.beginInteraction();
-    if (picked.startsWith("shape:")) {
-      keys[hit.k] = (frame: keys[hit.k].frame, shape: MouthShape.fromName(picked.substring(6)));
-    } else if (picked == "split") {
-      keys.insert(hit.k + 1, (frame: f, shape: keys[hit.k].shape));
-    } else if (picked == "remove") {
-      keys.removeAt(hit.k);
-    }
+    if (picked == "remove") keys.removeAt(hit.k);
     _writeMouth(now, m, keys);
     controller.endInteraction();
   }

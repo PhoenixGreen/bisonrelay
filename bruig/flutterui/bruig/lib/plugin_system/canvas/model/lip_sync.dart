@@ -13,19 +13,26 @@ import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 /// MouthShape is one of the mouths speech is drawn with: the Hanna-Barbera
 /// letters A to H, and [rest] (X), which leaves the face's own mouth.
 enum MouthShape {
-  rest("X", "Rest"),
-  closed("A", "M B P"),
-  teeth("B", "K S T EE"),
-  open("C", "EH AE"),
-  wide("D", "AA I"),
-  round("E", "AO ER"),
-  pucker("F", "OO W"),
-  lip("G", "F V"),
-  tongue("H", "L");
+  rest("X", "Rest", "between words"),
+  closed("A", "M B P", "mum, bob, pop"),
+  teeth("B", "K S T EE", "see, it's, key"),
+  open("C", "EH AE", "bed, cat"),
+  wide("D", "AA I", "father, eye"),
+  round("E", "AO ER", "law, her, go"),
+  pucker("F", "OO W", "you, wow, who"),
+  lip("G", "F V", "fun, van"),
+  tongue("H", "L", "la, lull, hello");
 
   final String letter;
   final String sounds;
-  const MouthShape(this.letter, this.sounds);
+
+  /// examples are words it is the mouth of: what to listen for.
+  final String examples;
+  const MouthShape(this.letter, this.sounds, this.examples);
+
+  /// said is its sounds and their words, for a menu or a tile: "K S T EE ·
+  /// see, it's, key".
+  String get said => this == rest ? examples : "$sounds · $examples";
 
   static MouthShape fromName(String? name) =>
       values.firstWhere((m) => m.name == name, orElse: () => rest);
@@ -50,11 +57,23 @@ class LipSyncFeel {
 /// mouthsOfWord is the shapes [word] is said with, guessed from its
 /// spelling: rough, but the shapes are few and forgiving.
 List<MouthShape> mouthsOfWord(String word) {
-  var w = word.toLowerCase().replaceAll(RegExp(r"[^a-z]"), "");
+  var said = word.toLowerCase().replaceAll(RegExp(r"[^a-z']"), "").replaceAll("’", "'");
+  // The words said most, whose spelling says least: as they are said.
+  if (_said[said] ?? _said[said.replaceAll("'", "")] case var known?) return known;
+  var w = said.replaceAll("'", "");
   // A final silent e: "make", "home", "time" -- but not "the" or "be".
   if (w.length > 3 && w.endsWith("e") && !_vowel(w[w.length - 2])) {
     w = w.substring(0, w.length - 1);
+  } else if (w.length <= 3 && w.length > 1 && w.endsWith("e") && !_vowel(w[w.length - 2])) {
+    // "be", "she": a long e.
+    w = "${w.substring(0, w.length - 1)}ee";
   }
+  // A final y: "my", "fly" say eye; "happy", "very" say ee.
+  if (w.length > 1 && w.endsWith("y") && !_vowel(w[w.length - 2])) {
+    w = "${w.substring(0, w.length - 1)}${w.length <= 3 ? "igh" : "ee"}";
+  }
+  // A final o after a consonant: "go", "hero" -- round, then pushed out.
+  if (w.length > 1 && w.endsWith("o") && !_vowel(w[w.length - 2])) w = "${w}w";
   var out = <MouthShape>[];
   var i = 0;
   while (i < w.length) {
@@ -77,6 +96,87 @@ List<MouthShape> mouthsOfWord(String word) {
 }
 
 bool _vowel(String c) => "aeiou".contains(c);
+
+/// _said are common words as they are said, not spelt: short lines are
+/// mostly these, and spelling gets them wrong ("you", "one", "was").
+final Map<String, List<MouthShape>> _said = {
+  "a": [_c],
+  "i": [_d],
+  "i'm": [_d, _a],
+  "i'll": [_d, _h],
+  "i've": [_d, _g],
+  "i'd": [_d, _b],
+  "you": [_f],
+  "your": [_f, _e],
+  "you're": [_f, _e],
+  "you'll": [_f, _h],
+  "to": [_b, _f],
+  "too": [_b, _f],
+  "two": [_b, _f],
+  "do": [_b, _f],
+  "who": [_f],
+  "the": [_b, _c],
+  "one": [_f, _c, _b],
+  "once": [_f, _c, _b],
+  "my": [_a, _d],
+  "by": [_a, _d],
+  "why": [_f, _d],
+  "me": [_a, _b],
+  "be": [_a, _b],
+  "we": [_f, _b],
+  "he": [_b],
+  "she": [_b],
+  "see": [_b],
+  "no": [_b, _e, _f],
+  "go": [_b, _e, _f],
+  "so": [_b, _e, _f],
+  "oh": [_e, _f],
+  "know": [_b, _e, _f],
+  "are": [_d, _e],
+  "our": [_d, _f, _e],
+  "hour": [_d, _f, _e],
+  "was": [_f, _e, _b],
+  "what": [_f, _e, _b],
+  "want": [_f, _e, _b],
+  "water": [_f, _e, _b, _e],
+  "of": [_c, _g],
+  "have": [_c, _g],
+  "love": [_h, _c, _g],
+  "come": [_b, _c, _a],
+  "some": [_b, _c, _a],
+  "done": [_b, _c, _b],
+  "said": [_b, _c, _b],
+  "says": [_b, _c, _b],
+  "there": [_b, _c, _e],
+  "their": [_b, _c, _e],
+  "they're": [_b, _c, _e],
+  "where": [_f, _c, _e],
+  "were": [_f, _e],
+  "yes": [_b, _c, _b],
+  "yeah": [_b, _c],
+  "okay": [_e, _f, _b, _c],
+  "ok": [_e, _f, _b, _c],
+  "hello": [_c, _h, _e, _f],
+  "hi": [_d],
+  "hey": [_c],
+  "this": [_b],
+  "that": [_b, _c, _b],
+  "with": [_f, _b],
+  "just": [_b, _c, _b],
+  "it": [_b],
+  "is": [_b],
+  "it's": [_b],
+  "and": [_c, _b],
+  "now": [_b, _d, _f],
+  "how": [_d, _f],
+  "wow": [_f, _d, _f],
+  "eye": [_d],
+  "every": [_c, _g, _e, _b],
+  "very": [_g, _c, _e, _b],
+  "really": [_e, _b, _h, _b],
+  "people": [_a, _b, _a, _h],
+  "because": [_a, _b, _c, _e, _b],
+};
 
 const _a = MouthShape.closed,
     _b = MouthShape.teeth,

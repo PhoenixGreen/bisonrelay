@@ -57,11 +57,14 @@ extension ElementSound on CanvasController {
     if (hasOwnSound(document, element)) return key;
     var e = document.elementById(element);
     var name = e == null || e.name.isEmpty ? "Sound" : e.name;
-    addElement(AudioElement(
-      ElementBase(id: newElementId(), name: name, visible: false),
-      clip: MediaClip(timed: true, channel: key, channelName: name),
-      controls: const [],
-    ));
+    // Not picked: the element it is made for stays picked.
+    addElement(
+        AudioElement(
+          ElementBase(id: newElementId(), name: name, visible: false),
+          clip: MediaClip(timed: true, channel: key, channelName: name),
+          controls: const [],
+        ),
+        select: false);
     return key;
   }
 
