@@ -1171,6 +1171,9 @@ extension CanvasVectors on CanvasController {
   void _fitEditedVector() {
     var e = editingVector;
     if (e == null) return;
+    // A sprite's frame open on the canvas keeps the frame's own box: fitted
+    // to what is drawn, the frame would be saved cropped and moved.
+    if (_panelState.frameEdit?.vector == e.id) return;
     var fitted = boxedToDrawing(e);
     if (identical(fitted, e)) return;
     apply(_document.withElement(fitted));

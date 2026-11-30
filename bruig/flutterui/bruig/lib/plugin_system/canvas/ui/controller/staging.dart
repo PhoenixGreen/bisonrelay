@@ -506,6 +506,7 @@ extension CanvasStaging on CanvasController {
       locked: now.locked,
       facing: facing,
       mirrored: mirrored,
+      fresh: false,
     );
     spriteOnionOf = _onionHook;
     if (layer) {
@@ -516,14 +517,81 @@ extension CanvasStaging on CanvasController {
     return null;
   }
 
+  /// drawNewSpriteFrame opens a blank drawing on the canvas to be part
+  /// [partId] of sprite [spriteId]'s next frame: laid over the sprite as big
+  /// as its frames (as big as the sprite, for its first; a new layer's on
+  /// the face), the frame before shown in red under it. Saved
+  /// (finishSpriteFrameEdit), it is added after the others -- a first frame
+  /// with an idle animation to play it. A sheet's part is painted instead.
+  /// Answers what stopped it.
+  Future<String?> drawNewSpriteFrame(String spriteId, String partId) async {
+    var e = _document.elementById(spriteId);
+    if (e is! SpriteElement) return null;
+    var part = partId == e.id ? e : e.layerById(partId);
+    if (part == null) return null;
+    if (part.hasFrames && !part.drawsVectors) {
+      return "Its frames are a sprite sheet: paint a new one there instead.";
+    }
+    if (_panelState.frameEdit != null) await finishSpriteFrameEdit();
+    var now = _document.elementById(spriteId);
+    if (now is! SpriteElement) return null;
+    part = partId == now.id ? now : now.layerById(partId);
+    if (part == null) return null;
+    var layer = partId != now.id;
+    // A layer drawn from nothing: a mouth-sized frame on the face.
+    if (layer && !part.hasFrames && part.place == null) {
+      part = part.copyWith(sheetW: 120, sheetH: 80, place: _faceSpot(now, 120, 80));
+    }
+    var w = part.hasFrames || layer ? part.sheetW.toDouble() : math.max(16.0, now.width.roundToDouble());
+    var h = part.hasFrames || layer ? part.sheetH.toDouble() : math.max(16.0, now.height.roundToDouble());
+    var at = placeAt(now, _frame);
+    var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
+    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing);
+    var dst = (part.place == null ? spriteFit : spriteFitCentred)(Size(w, h), box);
+    var v = VectorElement(
+        ElementBase(
+            id: newElementId(),
+            name: "New frame of ${now.name.isEmpty ? "the sprite" : now.name}",
+            x: dst.left,
+            y: dst.top,
+            width: dst.width,
+            height: dst.height,
+            rotation: part.place == null ? 0 : turnedIn(part, facing: facing),
+            lockAspect: true),
+        viewBox: Rect.fromLTWH(0, 0, w, h),
+        shapes: const []);
+    beginInteraction();
+    addElement(v);
+    var held = now.withBase(opacity: now.opacity * 0.6, locked: true) as SpriteElement;
+    // A layer given its first size and place: kept as it is drawn.
+    if (layer) held = held.withLayer(part);
+    replaceElement(held);
+    endInteraction();
+    _panelState.frameEdit = (
+      sprite: spriteId,
+      part: partId,
+      // A sprite with no frames yet still counts its one empty cell.
+      frame: part.hasFrames ? part.frameCount : 0,
+      vector: v.id,
+      opacity: now.opacity,
+      locked: now.locked,
+      facing: facing,
+      mirrored: false,
+      fresh: true,
+    );
+    spriteOnionOf = _onionHook;
+    editVector(v.id);
+    return null;
+  }
+
   /// cancelSpriteFrameEdit lets go of the frame being edited: its drawing
   /// taken off the canvas, the frame and the sprite as they were.
   void cancelSpriteFrameEdit() {
     var f = _panelState.frameEdit;
     if (f == null) return;
+    if (_vectorEditing == f.vector) editVector(null);
     _panelState.frameEdit = null;
     if (spriteOnionOf == _onionHook) spriteOnionOf = null;
-    if (_vectorEditing == f.vector) editVector(null);
     beginInteraction();
     if (_document.elementById(f.vector) != null) deleteElement(f.vector);
     if (_document.elementById(f.sprite) case SpriteElement e) {
@@ -543,6 +611,9 @@ extension CanvasStaging on CanvasController {
   Future<void> finishSpriteFrameEdit() {
     var f = _panelState.frameEdit;
     if (f == null) return _panelState.frameEditSaving ?? Future.value();
+    // Out of its points first, while it is still known as the frame (kept
+    // its own box: see _fitEditedVector).
+    if (_vectorEditing == f.vector) editVector(null);
     _panelState.frameEdit = null;
     if (spriteOnionOf == _onionHook) spriteOnionOf = null;
     return _panelState.frameEditSaving =
@@ -554,6 +625,12 @@ extension CanvasStaging on CanvasController {
     if (_vectorEditing == f.vector) editVector(null);
     var v = _document.elementById(f.vector);
     String? id;
+    // A new frame with nothing drawn on it: nothing to keep.
+    if (f.fresh && (v is! VectorElement || (v.shapes ?? const []).isEmpty)) {
+      _panelState.frameEdit = f;
+      cancelSpriteFrameEdit();
+      return;
+    }
     if (v is VectorElement && v.shapes != null) {
       id = await CanvasMedia.saveVector(utf8.encode(vectorSvg(v.viewBox, v.shapes!)));
       if (!_stillOn(loads)) return;
@@ -565,9 +642,13 @@ extension CanvasStaging on CanvasController {
       var shown = e.withBase(opacity: f.opacity, locked: f.locked) as SpriteElement;
       var part = f.part == e.id ? shown : shown.layerById(f.part);
       if (part != null) {
-        var edited = id != null && f.frame < part.vectorFrames.length
-            ? part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id)
-            : part;
+        var edited = id == null
+            ? part
+            : f.fresh
+                ? _withNewFrame(part, id, v as VectorElement)
+                : f.frame < part.vectorFrames.length
+                    ? part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id)
+                    : part;
         // A layer: where its drawing was put, as shares of the sprite.
         if (f.part != e.id && v is VectorElement) edited = _placedFrom(shown, edited, v, f);
         shown = f.part == e.id ? edited : shown.withLayer(edited);
@@ -576,6 +657,26 @@ extension CanvasStaging on CanvasController {
     }
     endInteraction();
     selectOnly(f.sprite);
+    // The frame just made, picked: added to an animation from there.
+    if (f.fresh && id != null) pickSpriteFrame(f.part, f.frame);
+  }
+
+  /// _withNewFrame is [part] with drawing [id] added as its last frame: its
+  /// first, the drawing's size its frames' and an idle animation to play it.
+  SpriteElement _withNewFrame(SpriteElement part, String id, VectorElement v) {
+    if (part.hasFrames) return part.copyWith(vectorFrames: [...part.vectorFrames, id]);
+    return part.copyWith(
+      sheet: "",
+      vectorFrames: [id],
+      sheetW: v.viewBox.width.round(),
+      sheetH: v.viewBox.height.round(),
+      rects: const [],
+      columns: 1,
+      rows: 1,
+      pixelArt: false,
+      actions: part.actions.isEmpty ? const [SpriteAction("idle", frames: {SpriteFacing.front: [0]})] : null,
+      action: part.actions.isEmpty ? "idle" : null,
+    );
   }
 
   /// _placedFrom is [layer] placed where drawing [v] stood in for it on

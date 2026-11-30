@@ -432,6 +432,17 @@ class _FramesMakers extends StatelessWidget {
           "drawings; or paint or build them. A mouth can start from the stock "
           "mouths.",
       children: [
+        // Drawn here, on the canvas, from nothing.
+        CanvasTextButton(
+          key: const ValueKey("spriteDrawFirst"),
+          label: layer == null ? "Draw the first frame" : "Draw its first frame",
+          icon: Icons.draw_outlined,
+          primary: layer == null,
+          onPressed: () => controller.drawNewSpriteFrame(sprite.id, s.id),
+        ),
+        if (layer == null)
+          const CanvasStatus("A blank drawing opens over the sprite, with the vector tools: draw, then "
+              "Save frame. To paint it in pixels instead, use Paint a new sheet below."),
         if (layer != null)
           CanvasTextButton(
             key: const ValueKey("spriteStockMouths"),
@@ -578,6 +589,25 @@ class _FramesGroupState extends State<_FramesGroup> {
                         ),
                     ]),
                   ),
+                ),
+              // One more, drawn from nothing on the canvas.
+              if (s.drawsVectors && choosing == null)
+                InkWell(
+                    key: const ValueKey("spriteFrameTileNew"),
+                    borderRadius: BorderRadius.circular(5),
+                    onTap: () async {
+                      var problem = await c.drawNewSpriteFrame(widget.sprite.id, s.id);
+                      if (mounted) setState(() => _said = problem ?? "");
+                    },
+                    child: Container(
+                      width: w,
+                      height: w * 1.2,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(color: theme.colors.outlineVariant),
+                      ),
+                      child: Icon(Icons.add, size: 18, color: theme.colors.onSurfaceVariant),
+                    ),
                 ),
             ]);
           }),

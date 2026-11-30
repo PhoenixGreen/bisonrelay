@@ -195,7 +195,7 @@ class SpriteFrameEditBar extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.edit_outlined, size: 16, color: theme.colors.primary),
               const SizedBox(width: 6),
-              Text("$name${layer ? " · $partName" : ""} · frame ${f.frame + 1}",
+              Text("$name${layer ? " · $partName" : ""} · ${f.fresh ? "new frame" : "frame"} ${f.frame + 1}",
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colors.onSurface)),
               const SizedBox(width: 8),
               Flexible(

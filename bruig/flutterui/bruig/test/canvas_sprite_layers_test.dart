@@ -632,6 +632,56 @@ void main() {
       expect(c.spriteFrameEditing, isNull);
     });
 
+
+    test("a sprite drawn from nothing: a blank frame on the canvas, saved as its first; nothing drawn, nothing kept", () async {
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [
+        const SpriteElement(ElementBase(id: "s", name: "Stakey", x: 10, y: 20, width: 300, height: 400),
+            layers: [SpriteElement(ElementBase(id: "mo", name: "Mouth"))]),
+      ]));
+      addTearDown(c.dispose);
+      VectorShape square(double size) => VectorShape(fill: const Color(0xFF00AA00), paths: [
+            VectorPath([const VectorNode(0, 0), VectorNode(size, 0), VectorNode(size, size), VectorNode(0, size)],
+                closed: true)
+          ]);
+      // Nothing drawn: let go.
+      expect(await c.drawNewSpriteFrame("s", "s"), isNull);
+      await c.finishSpriteFrameEdit();
+      expect((c.document.elementById("s") as SpriteElement).hasFrames, isFalse);
+      expect(c.document.elements.whereType<VectorElement>(), isEmpty);
+      // Drawn: its first frame, as big as the sprite, with idle to play it.
+      await c.drawNewSpriteFrame("s", "s");
+      var f = c.spriteFrameEditing!;
+      expect(f.fresh, isTrue);
+      expect(c.vectorEditing, f.vector, reason: "open to draw on");
+      var v = c.document.elementById(f.vector) as VectorElement;
+      expect((v.x, v.y, v.width, v.height), (10, 20, 300, 400));
+      c.replaceElement(v.copyWith(shapes: [square(100)]));
+      await c.finishSpriteFrameEdit();
+      var e = c.document.elementById("s") as SpriteElement;
+      expect(e.vectorFrames.length, 1);
+      expect((e.sheetW, e.sheetH), (300, 400));
+      expect(e.actionNamed("idle")!.frames[SpriteFacing.front], [0]);
+      expect(c.spriteFramePicked("s"), 0);
+      expect(e.locked, isFalse);
+      // The next: added after it, the first shown in red under it.
+      await c.drawNewSpriteFrame("s", "s");
+      expect(spriteOnionOf?.call(c.document.elementById("s") as SpriteElement), (part: "s", before: 0, after: null));
+      var next = c.document.elementById(c.spriteFrameEditing!.vector) as VectorElement;
+      c.replaceElement(next.copyWith(shapes: [square(50)]));
+      await c.finishSpriteFrameEdit();
+      expect((c.document.elementById("s") as SpriteElement).vectorFrames.length, 2);
+      // A mouth drawn from nothing: on the face, kept there.
+      await c.drawNewSpriteFrame("s", "mo");
+      var m = c.document.elementById(c.spriteFrameEditing!.vector) as VectorElement;
+      expect(m.width, lessThan(300 * 0.3), reason: "mouth-sized, on the face");
+      c.replaceElement(m.copyWith(shapes: [square(40)]));
+      await c.finishSpriteFrameEdit();
+      var mouth = (c.document.elementById("s") as SpriteElement).layerById("mo")!;
+      expect(mouth.vectorFrames.length, 1);
+      expect((mouth.sheetW, mouth.sheetH), (120, 80));
+      expect(mouth.place!.width, closeTo(0.24, 1e-6));
+    });
+
     test("a frame edited in the Vector editor is kept as a new drawing", () async {
       var first = await CanvasMedia.saveVector(utf8.encode(drawing("#ff0000")));
       var second = await CanvasMedia.saveVector(utf8.encode(drawing("#00ff00")));
