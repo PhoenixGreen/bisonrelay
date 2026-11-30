@@ -193,7 +193,8 @@ extension CanvasStaging on CanvasController {
 
   /// voiceOfSprite is the sound sprite [e] speaks with: the clip of the
   /// conversation's speaker it plays, else the sound its lip sync was last
-  /// made from; null for none.
+  /// made from, else what the Speech device on its own channel speaks; null
+  /// for none.
   AudioElement? voiceOfSprite(SpriteElement e) {
     for (var who in dialogue.voices.keys) {
       if (dialogueActorOf(who)?.id != e.id) continue;
@@ -201,6 +202,9 @@ extension CanvasStaging on CanvasController {
       if (_document.elementById(clip ?? "") case AudioElement a when a.clip.playlist.isNotEmpty) return a;
     }
     if (_document.elementById(e.speaks) case AudioElement a when a.clip.playlist.isNotEmpty) return a;
+    // A Speech device on its own channel: what that speaks.
+    var own = speechOf(elementSoundKey(e.id))?.clip;
+    if (_document.elementById(own ?? "") case AudioElement a when a.clip.playlist.isNotEmpty) return a;
     return null;
   }
 

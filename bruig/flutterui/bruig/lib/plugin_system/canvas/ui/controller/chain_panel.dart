@@ -87,13 +87,27 @@ extension CanvasChainPanel on CanvasController {
     return _dockState.chain == ChainView.motion;
   }
 
-  /// showChain shows the Chain's motion, or its sound (the last channel's).
+  /// showChain shows the Chain's motion, or its sound: the picked element's
+  /// own channel -- made for it if it has none yet, so a character's voice
+  /// (a Speech device) can be put there -- else the last channel's.
   void showChain({required bool motion}) {
     if (motion) {
       animationOpen = true;
-    } else {
-      openEffects(effectsChannel);
+      return;
     }
+    var picked = selectedElements.where((e) => e is! AudioElement).toList();
+    if (picked.length == 1 && selectedChannel == null) {
+      var e = picked.single;
+      var own = ownChannelOf(_document, e.id);
+      if (!timelineChannels.any((c) => c.key == own) && e is! VideoElement) {
+        beginInteraction();
+        own = ensureElementSound(e.id);
+        endInteraction();
+      }
+      openEffects(own);
+      return;
+    }
+    openEffects(effectsChannel);
   }
 
   /// chainFull: see _chainFull. While set, the dock fills the canvas's room.
