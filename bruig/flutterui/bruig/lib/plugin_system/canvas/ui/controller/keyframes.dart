@@ -383,6 +383,41 @@ extension CanvasKeyframes on CanvasController {
     replaceElement(element.withBase(track: next));
   }
 
+  /// keyedSpan is the stretch [e]'s keyed movement runs over -- its first
+  /// key to its last -- and how many keys, or null when its keys move
+  /// nothing. Drawn on the timeline as a Moves clip.
+  ({int from, int to, int keys})? keyedSpan(CanvasElement e) => elementKeyedSpan(e);
+
+  /// retimeKeys moves and stretches element [id]'s keys from [from] to [to]
+  /// onto [newFrom] to [newTo], each in proportion: a Moves clip dragged
+  /// (the same length) or stretched by an end. Keys outside are kept; two
+  /// keys landing on one frame keep the later. Frames stay on the canvas.
+  void retimeKeys(String id, int from, int to, int newFrom, int newTo, {bool transient = false}) {
+    var e = _document.elementById(id);
+    var track = e?.track;
+    if (e == null || track == null || to < from) return;
+    var last = math.max(0, _document.frames - 1);
+    newFrom = newFrom.clamp(0, last);
+    newTo = newTo.clamp(newFrom, last);
+    int place(int f) => to == from
+        ? newFrom
+        : (newFrom + (f - from) * (newTo - newFrom) / (to - from)).round();
+    var kept = [
+      for (var k in track.keys)
+        if (k.frame < from || k.frame > to) k,
+    ];
+    var moved = [
+      for (var k in track.keys)
+        if (k.frame >= from && k.frame <= to) k.copyWith(frame: place(k.frame)),
+    ];
+    var next = ElementTrack([
+      for (var k in kept)
+        if (!moved.any((m) => m.frame == k.frame)) k,
+      ...{for (var m in moved) m.frame: m}.values,
+    ]);
+    replaceElement(e.withBase(track: next), transient: transient);
+  }
+
   /// setKeyframeEasing writes how the element travels *out* of a keyframe:
   /// easing belongs to the keyframe it leaves, so copied keyframes keep it.
   /// [all] sets every keyframe on the element; [channel] narrows that to

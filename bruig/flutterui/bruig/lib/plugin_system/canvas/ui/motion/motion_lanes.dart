@@ -14,6 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart'
     show AssetKind;
+import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart' show hasPartLanes;
 import 'package:bruig/plugin_system/canvas/ui/picking/asset_elements.dart'
     show droppedAsset, droppedKind;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -79,6 +80,8 @@ List<CanvasElement> motionRowsOf(CanvasController c) {
               // A Code panel's lesson: a clip of its own on its row.
               (e is CodeElement && lessonSpan(e) != null) ||
               e.base.motion.instances != null ||
+              // Keyed movement, a sprite's poses: lanes under its row.
+              hasPartLanes(e) ||
               owners.contains(e.id) ||
               c.selection.contains(e.id)))
         e,

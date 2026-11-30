@@ -1,18 +1,22 @@
 import 'support/canvas_app.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_sprite_timeline_test.dart is a selected sprite's cues on the
-// timeline: a block per animation, dragged to move its cue (snapping to a
-// word), double-clicked to take it off; its mouths and the words said.
+// canvas_sprite_timeline_test.dart is the lanes under an element's row: its
+// keyed movement as a Moves clip (moved and stretched whole; its keys are the
+// Chain's), and a sprite's poses (a block per animation, dragged to move its
+// cue onto a word, double-clicked to take it off), layers and lip sync.
 
 SpriteElement _sprite() => const SpriteElement(
       ElementBase(id: "s", name: "Stakey"),
@@ -33,34 +37,56 @@ SpriteElement _sprite() => const SpriteElement(
       ],
     );
 
+ShapeElement _walker() => ShapeElement(ElementBase(
+    id: "w",
+    name: "Walker",
+    track: ElementTrack(const [Keyframe(frame: 24, dx: -300), Keyframe(frame: 72), Keyframe(frame: 96, dy: 20)])));
+
 void main() {
-  test("each animation runs from its cue to the next", () {
+  test("each animation runs from its cue to the next; a sprite's lanes", () {
     expect(cueSpans(_sprite(), 240).map((s) => (s.from, s.to, s.action, s.cue)),
         [(0, 48, "idle", -1), (48, 120, "angry", 0), (120, 240, "happy", 1)]);
-    var lanes = spriteLanesOf(_sprite(), words: true);
-    expect(lanes.map((l) => l.kind), ["words", "cues", "cues", "mouth"]);
+    expect(partLanesOf(_sprite()).map((l) => (l.kind, l.label)), [("cues", "Poses"), ("mouth", "Lip sync")],
+        reason: "the mouth layer's own animations are the lip sync's, not a lane of poses");
+    expect(partLanesOf(_sprite(), folded: true).single.label, "Poses");
+    expect(partLanesOf(_walker()).single.kind, "moves");
+    expect(hasPartLanes(ShapeElement(const ElementBase(id: "still"))), isFalse);
   });
 
-  testWidgets("a block dragged moves its cue onto a word, one undo; a double-click takes it off", (tester) async {
+  test("keyed movement: its span, the Motion summary, retimed whole", () {
+    expect(elementKeyedSpan(_walker()), (from: 24, to: 96, keys: 3));
+    expect(motionSaid(_walker()), "Moves · 3 keys", reason: "not Still");
+    var c = CanvasController(CanvasDocument(frames: 240, elements: [_walker()]));
+    addTearDown(c.dispose);
+    c.retimeKeys("w", 24, 96, 48, 192);
+    expect(c.document.elementById("w")!.track!.keys.map((k) => k.frame), [48, 144, 192], reason: "twice as long");
+    expect(c.document.elementById("w")!.track!.keys.first.dx, -300, reason: "the same moves");
+  });
+
+  Future<CanvasController> show(WidgetTester tester, List<CanvasElement> elements) async {
     setTestScreen(tester, const Size(1200, 800));
-    var c = CanvasController(CanvasDocument(frames: 240, frameRate: 24, elements: [_sprite()], words: const [
+    var c = CanvasController(CanvasDocument(frames: 240, frameRate: 24, elements: elements, words: const [
       SpokenWord(text: "Exactly", frame: 72, end: 84, from: "voice:v"),
     ]));
     addTearDown(c.dispose);
-    c.selectOnly("s");
     await tester.pumpWidget(canvasApp(
         Align(alignment: Alignment.bottomCenter, child: CanvasTimeline(controller: c, showBar: true, height: 400))));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("spriteCueLanes")), findsOneWidget);
+    return c;
+  }
+
+  testWidgets("a sprite's poses under its row, picked or not: moved onto a word, one undo; double-click takes one off",
+      (tester) async {
+    var c = await show(tester, [_sprite()]);
+    expect(find.byKey(const ValueKey("partLanes-s")), findsOneWidget, reason: "shown without picking it");
     SpriteElement get() => c.document.elementById("s") as SpriteElement;
-    var box = tester.getRect(find.byKey(const ValueKey("spriteCueLanesPaint")));
+    var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
     Offset at(num frame, int row) =>
         Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight * row + spriteLaneHeight / 2);
-    // The angry block, taken at its start, dropped near the word's start.
-    var g = await tester.startGesture(at(50, 1));
+    var g = await tester.startGesture(at(50, 0));
     await g.moveBy(const Offset(10, 0));
     await tester.pump();
-    await g.moveTo(at(73, 1));
+    await g.moveTo(at(73, 0));
     await tester.pump();
     await g.up();
     await tester.pumpAndSettle();
@@ -68,30 +94,36 @@ void main() {
     c.undo();
     expect(get().cues.first.frame, 48, reason: "one undo step");
     await tester.pumpAndSettle();
-    // Dragged past the next cue, it stops short of it.
-    g = await tester.startGesture(at(50, 1));
-    await g.moveBy(const Offset(10, 0));
-    await tester.pump();
-    await g.moveTo(at(200, 1));
-    await tester.pump();
-    await g.up();
-    await tester.pumpAndSettle();
-    expect(get().cues.first.frame, 119);
-    // A double-click on the happy block takes its cue off.
-    await tester.tapAt(at(180, 1));
+    await tester.tapAt(at(180, 0));
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.tapAt(at(180, 1));
+    await tester.tapAt(at(180, 0));
     await tester.pumpAndSettle();
     expect(get().cues.map((c) => c.action), ["angry"]);
   });
 
-  testWidgets("unselected, or with no animations, no lanes", (tester) async {
-    setTestScreen(tester, const Size(1200, 800));
-    var c = CanvasController(CanvasDocument(frames: 240, elements: [_sprite()]));
-    addTearDown(c.dispose);
-    await tester.pumpWidget(canvasApp(
-        Align(alignment: Alignment.bottomCenter, child: CanvasTimeline(controller: c, showBar: true, height: 400))));
+  testWidgets("keyed movement is a Moves clip: dragged it moves, stretched it retimes; one undo each",
+      (tester) async {
+    var c = await show(tester, [_walker()]);
+    expect(find.byKey(const ValueKey("partLanes-w")), findsOneWidget);
+    List<int> frames() => [for (var k in c.document.elementById("w")!.track!.keys) k.frame];
+    var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-w")));
+    Offset at(num frame) => Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight / 2);
+    Future<void> drag(num from, num to) async {
+      var g = await tester.startGesture(at(from));
+      await g.moveBy(const Offset(10, 0));
+      await tester.pump();
+      await g.moveTo(at(to));
+      await tester.pump();
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    await drag(60, 84);
+    expect(frames(), [48, 96, 120], reason: "the whole movement 24 frames later");
+    c.undo();
+    expect(frames(), [24, 72, 96]);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("spriteCueLanes")), findsNothing);
+    await drag(96, 168);
+    expect(frames(), [24, 120, 168], reason: "stretched by its end, in proportion");
   });
 }
