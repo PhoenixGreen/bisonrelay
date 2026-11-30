@@ -11,7 +11,9 @@ extension CanvasStaging on CanvasController {
   /// stopped it, or how many mouths it laid.
   Future<({String? problem, int mouths})> lipSync(
       CanvasElement e, AudioElement voice,
-      {bool words = true, LipSyncFeel feel = const LipSyncFeel()}) async {
+      {bool words = true,
+      LipSyncFeel feel = const LipSyncFeel(),
+      ({int from, int to})? only}) async {
     var source = voice.clip.playlist.firstOrNull;
     if (source == null) {
       return (problem: "That sound has nothing in it to hear.", mouths: 0);
@@ -101,6 +103,15 @@ extension CanvasStaging on CanvasController {
       var mouth = mouthed.mouthLayer!;
       var from = math.max(0, voiceAt - mine - feel.lead - 1);
       var to = voiceEnd - mine + 1;
+      // A stretch of it again: the mouths outside left as they are.
+      if (only != null) {
+        from = math.max(from, only.from);
+        to = math.min(to, only.to);
+        keys = [
+          for (var k in keys)
+            if (k.frame - mine >= from && k.frame - mine < to) k
+        ];
+      }
       var local = [
         for (var k in keys)
           if (k.frame - mine >= 0) (frame: k.frame - mine, shape: k.shape),
@@ -110,7 +121,7 @@ extension CanvasStaging on CanvasController {
           if (k.frame < from || k.frame > to) k,
       ];
       var spoken = [...kept, ...local]..sort((a, b) => a.frame.compareTo(b.frame));
-      replaceElement(mouthed.withSpoken(spoken));
+      replaceElement(mouthed.withSpoken(spoken).copyWith(speaks: voice.id));
       return (problem: null, mouths: local.length);
     }
     return (problem: null, mouths: 0);
@@ -178,6 +189,65 @@ extension CanvasStaging on CanvasController {
     _panelState.walks.remove(id);
     replaceElement(walked);
     return null;
+  }
+
+  /// voiceOfSprite is the sound sprite [e] speaks with: the clip of the
+  /// conversation's speaker it plays, else the sound its lip sync was last
+  /// made from; null for none.
+  AudioElement? voiceOfSprite(SpriteElement e) {
+    for (var who in dialogue.voices.keys) {
+      if (dialogueActorOf(who)?.id != e.id) continue;
+      var clip = speechOf(dialogue.voices[who]!)?.clip;
+      if (_document.elementById(clip ?? "") case AudioElement a when a.clip.playlist.isNotEmpty) return a;
+    }
+    if (_document.elementById(e.speaks) case AudioElement a when a.clip.playlist.isNotEmpty) return a;
+    return null;
+  }
+
+  /// moveSpokenVoice moves sprite [id]'s voice [by] frames, its mouths with
+  /// it. A conversation's voice moves the whole conversation -- every
+  /// speaker's track and every character's mouths -- so none goes out of
+  /// step with the others.
+  void moveSpokenVoice(String id, int by, {bool transient = false}) {
+    var e = _document.elementById(id);
+    if (e is! SpriteElement || by == 0) return;
+    var voice = voiceOfSprite(e);
+    if (voice == null) return;
+    var d = dialogue;
+    var inTalk = [
+      for (var who in d.voices.keys)
+        if (speechOf(d.voices[who]!)?.clip == voice.id) who
+    ].isNotEmpty;
+    var clips = <AudioElement>[
+      if (!inTalk) voice,
+      if (inTalk)
+        for (var who in d.voices.keys)
+          if (_document.elementById(speechOf(d.voices[who]!)?.clip ?? "") case AudioElement a) a,
+    ];
+    if (clips.any((c) => c.clip.at + by < 0)) by = -clips.map((c) => c.clip.at).reduce(math.min);
+    if (by == 0) return;
+    var speakers = <SpriteElement>[
+      if (!inTalk) e,
+      if (inTalk)
+        for (var who in d.voices.keys)
+          if (dialogueActorOf(who) case SpriteElement s) s,
+    ];
+    var next = _document;
+    for (var c in clips) {
+      // Wherever the clip lives (this scene, the master, another scene).
+      var moved = c.copyWith(clip: c.clip.copyWith(at: c.clip.at + by));
+      next = _replacedAnywhere(next, moved) ?? next.withElement(moved);
+    }
+    for (var s in speakers) {
+      var mouth = s.mouthLayer;
+      if (mouth == null) continue;
+      next = next.withElement(s.withSpoken([for (var k in mouth.spoken) (frame: math.max(0, k.frame + by), shape: k.shape)]));
+    }
+    if (inTalk) {
+      next = next.copyWith(
+          dialogue: d.copyWith(at: d.at + by, laid: [for (var f in d.laid) f + by]));
+    }
+    apply(next, transient: transient);
   }
 
   /// spriteWithMouth is [e] with a mouth the lip sync can move: as it is

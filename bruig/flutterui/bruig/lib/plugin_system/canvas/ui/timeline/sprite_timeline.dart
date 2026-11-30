@@ -4,6 +4,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart' show ele
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
+import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
+import 'dart:typed_data';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_columns.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
@@ -96,6 +98,11 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
   String? _part;
   int? _cue;
 
+  /// _mouthKey is the lip-sync key a drag is moving; _voiceFrom the frame
+  /// the voice was taken at, for a drag of the voice.
+  int? _mouthKey;
+  int? _voiceFrom;
+
   /// _copying is an Alt-drag: a copy of the pose is dragged, the pose left.
   bool _copying = false;
   _Grip? _grip;
@@ -130,7 +137,95 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
 
   bool get _folded => controller.rowFolded(widget.id);
 
-  List<SpriteLane> _lanes(CanvasElement e) => partLanesOf(e, folded: _folded);
+  List<SpriteLane> _lanes(CanvasElement e) => [
+        ...partLanesOf(e, folded: _folded),
+        // The voice it speaks with, under its lip sync.
+        if (!_folded && e is SpriteElement && controller.voiceOfSprite(e) != null)
+          (kind: "voice", part: null, label: "Voice"),
+      ];
+
+  /// _mouthAt is the lip sync's key on [f] of [mouth]: its index and the
+  /// stretch it holds, or null before the first.
+  ({int k, int from, int to})? _mouthAt(SpriteElement mouth, int f) {
+    var keys = mouth.spoken;
+    for (var k = keys.length - 1; k >= 0; k--) {
+      if (keys[k].frame <= f) {
+        var to = k + 1 < keys.length ? keys[k + 1].frame : keys[k].frame + 2;
+        return f < to ? (k: k, from: keys[k].frame, to: to) : null;
+      }
+    }
+    return null;
+  }
+
+  /// _writeMouth puts [spoken] on [e]'s mouth.
+  void _writeMouth(SpriteElement e, SpriteElement mouth, List<MouthKey> spoken, {bool transient = false}) =>
+      _write(e, mouth.copyWith(spoken: spoken), transient: transient);
+
+  /// _mouthMenu is a lip-sync block's dropdown: the nine shapes, a split at
+  /// the frame clicked, taking it off, and laying its stretch again.
+  Future<void> _mouthMenu(BuildContext context, Offset global, int f) async {
+    var e = _element;
+    if (e is! SpriteElement) return;
+    var mouth = e.mouthLayer;
+    if (mouth == null) return;
+    var hit = _mouthAt(mouth, f);
+    if (hit == null) return;
+    var overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    var shape = mouth.spoken[hit.k].shape;
+    var voice = controller.voiceOfSprite(e);
+    var picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(global & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        for (var m in MouthShape.values)
+          PopupMenuItem(
+              key: ValueKey("mouthMenu-${m.name}"),
+              value: "shape:${m.name}",
+              height: 28,
+              child: Text("${m.letter}  ${m.name}${m == shape ? "  ✓" : ""}")),
+        const PopupMenuDivider(),
+        if (f > hit.from)
+          const PopupMenuItem(key: ValueKey("mouthMenu-split"), value: "split", height: 28, child: Text("Split here")),
+        const PopupMenuItem(key: ValueKey("mouthMenu-remove"), value: "remove", height: 28, child: Text("Remove")),
+        if (voice != null)
+          const PopupMenuItem(
+              key: ValueKey("mouthMenu-again"), value: "again", height: 28, child: Text("Lip sync this stretch again")),
+      ],
+    );
+    if (picked == null) return;
+    var now = _element;
+    if (now is! SpriteElement || now.mouthLayer == null) return;
+    var m = now.mouthLayer!;
+    var keys = [...m.spoken];
+    if (hit.k >= keys.length) return;
+    if (picked == "again" && voice != null) {
+      // The stretch between the rests either side: a word or a line.
+      var a = hit.k, b = hit.k;
+      while (a > 0 && keys[a - 1].shape != MouthShape.rest) {
+        a--;
+      }
+      while (b < keys.length - 1 && keys[b].shape != MouthShape.rest) {
+        b++;
+      }
+      controller.beginInteraction();
+      try {
+        await controller.lipSync(now, voice, only: (from: keys[a].frame, to: keys[b].frame));
+      } finally {
+        controller.endInteraction();
+      }
+      return;
+    }
+    controller.beginInteraction();
+    if (picked.startsWith("shape:")) {
+      keys[hit.k] = (frame: keys[hit.k].frame, shape: MouthShape.fromName(picked.substring(6)));
+    } else if (picked == "split") {
+      keys.insert(hit.k + 1, (frame: f, shape: keys[hit.k].shape));
+    } else if (picked == "remove") {
+      keys.removeAt(hit.k);
+    }
+    _writeMouth(now, m, keys);
+    controller.endInteraction();
+  }
 
   /// _write puts [part] back into [e]: itself, or as its layer.
   void _write(SpriteElement e, SpriteElement part, {bool transient = false}) =>
@@ -193,9 +288,47 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     _cue = cues.indexWhere((x) => x.frame == at);
   }
 
+  void _dragMouth(double x, double width) {
+    var e = _element, k = _mouthKey;
+    if (e is! SpriteElement || k == null) return;
+    var m = e.mouthLayer;
+    if (m == null || k >= m.spoken.length) return;
+    var keys = m.spoken;
+    var f = _snapped(_frame(x, width) - _offset, width);
+    var lo = k > 0 ? keys[k - 1].frame + 1 : 0;
+    var hi = k < keys.length - 1 ? keys[k + 1].frame - 1 : controller.document.frames - 1;
+    f = f.clamp(lo, math.max(lo, hi));
+    if (keys[k].frame == f) return;
+    _writeMouth(e, m, [...keys]..[k] = (frame: f, shape: keys[k].shape), transient: true);
+  }
+
+  void _dragVoice(double x, double width) {
+    var e = _element, was = _voiceFrom;
+    if (e is! SpriteElement || was == null) return;
+    var f = _frame(x, width);
+    var by = f - was;
+    if (by == 0) return;
+    controller.moveSpokenVoice(e.id, by, transient: true);
+    _voiceFrom = f;
+  }
+
+  void _dragAny(double x, double width) {
+    if (_cue != null) {
+      _dragCue(x, width);
+    } else if (_grip != null) {
+      _dragMoves(x, width);
+    } else if (_mouthKey != null) {
+      _dragMouth(x, width);
+    } else if (_voiceFrom != null) {
+      _dragVoice(x, width);
+    }
+  }
+
   void _finish() {
     _copying = false;
-    if (_cue != null || _grip != null) controller.endInteraction();
+    if (_cue != null || _grip != null || _mouthKey != null || _voiceFrom != null) controller.endInteraction();
+    _mouthKey = null;
+    _voiceFrom = null;
     _part = null;
     _cue = null;
     _grip = null;
@@ -286,6 +419,28 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     return (lane, null, null);
   }
 
+  /// _voiceDrawn is the voice's clip on this scene's frames, its shape (as
+  /// the channel's lane reads it) and its words.
+  _VoiceDrawn? _voiceDrawn(SpriteElement e) {
+    var v = controller.voiceOfSprite(e);
+    var source = v?.clip.playlist.firstOrNull;
+    if (v == null || source == null) return null;
+    var rate = math.max(1, controller.document.frameRate);
+    var start = source.start, end = source.end > 0 ? source.end : source.length;
+    var take = v.clip.mix.speech?.takes.where((t) => t.assetId == source.assetId).firstOrNull;
+    return _VoiceDrawn(
+      from: v.clip.at,
+      to: v.clip.at + ((end - start) * rate).round(),
+      shape: controller.waveformOf(source.assetId),
+      startShare: source.length > 0 ? start / source.length : 0,
+      endShare: source.length > 0 ? end / source.length : 1,
+      words: [
+        for (var w in take?.words ?? const [])
+          if (w.start >= start && w.start < end) (text: w.text, at: (v.clip.at + (w.start - start) * rate).round()),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     var e = _element;
@@ -349,6 +504,16 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   if (now == null) return;
                   var hit = _hit(now, _lanes(now), d.localPosition, width);
                   if (hit == null) return;
+                  // A lip-sync key taken off: the one before carries on.
+                  if (hit.$1.kind == "mouth" && now is SpriteElement && now.mouthLayer != null) {
+                    var m = now.mouthLayer!;
+                    if (_mouthAt(m, _frame(d.localPosition.dx, width)) case var at?) {
+                      controller.beginInteraction();
+                      _writeMouth(now, m, [...m.spoken]..removeAt(at.k));
+                      controller.endInteraction();
+                    }
+                    return;
+                  }
                   // The Moves clip: its keys are edited in the Chain.
                   if (hit.$1.kind == "moves" && hit.$3 != null) {
                     controller.showInChain(now.id, null);
@@ -362,7 +527,18 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   controller.endInteraction();
                 },
                 onDoubleTap: () {},
-                onTapUp: (d) => _menu(context, d.globalPosition, d.localPosition, width),
+                onTapUp: (d) {
+                  var now = _element;
+                  if (now == null) return;
+                  var row = d.localPosition.dy ~/ spriteLaneHeight;
+                  var lanes = _lanes(now);
+                  if (row < 0 || row >= lanes.length) return;
+                  if (lanes[row].kind == "mouth") {
+                    _mouthMenu(context, d.globalPosition, _frame(d.localPosition.dx, width));
+                  } else {
+                    _menu(context, d.globalPosition, d.localPosition, width);
+                  }
+                },
                 onHorizontalDragDown: (d) {
                   _part = null;
                   _cue = null;
@@ -371,6 +547,20 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   if (now == null) return;
                   var hit = _hit(now, _lanes(now), d.localPosition, width);
                   if (hit == null) return;
+                  _mouthKey = null;
+                  _voiceFrom = null;
+                  var f = _frame(d.localPosition.dx, width);
+                  if (hit.$1.kind == "mouth" && now is SpriteElement && now.mouthLayer != null) {
+                    if (_mouthAt(now.mouthLayer!, f) case var m?) {
+                      _mouthKey = m.k;
+                      _offset = f - m.from;
+                    }
+                    return;
+                  }
+                  if (hit.$1.kind == "voice") {
+                    _voiceFrom = f;
+                    return;
+                  }
                   if (hit.$3 case var grip?) {
                     var span = controller.keyedSpan(now)!;
                     _grip = grip;
@@ -398,19 +588,19 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   _copying = HardwareKeyboard.instance.isAltPressed;
                 },
                 onHorizontalDragStart: (d) {
-                  if (_cue == null && _grip == null) return;
+                  if (_cue == null && _grip == null && _mouthKey == null && _voiceFrom == null) return;
                   controller.pause();
                   controller.beginInteraction();
                   if (_copying) _startCopy();
-                  _cue != null ? _dragCue(d.localPosition.dx, width) : _dragMoves(d.localPosition.dx, width);
+                  _dragAny(d.localPosition.dx, width);
                 },
-                onHorizontalDragUpdate: (d) =>
-                    _cue != null ? _dragCue(d.localPosition.dx, width) : _dragMoves(d.localPosition.dx, width),
+                onHorizontalDragUpdate: (d) => _dragAny(d.localPosition.dx, width),
                 onHorizontalDragEnd: (_) => _finish(),
                 onHorizontalDragCancel: _finish,
                 child: CustomPaint(
                   size: Size(width, height),
                   painter: _PartLanesPainter(
+                    voice: e is SpriteElement ? _voiceDrawn(e) : null,
                     element: e,
                     keyed: controller.keyedSpan(e),
                     lanes: lanes,
@@ -453,7 +643,24 @@ Color spriteActionColour(String name, ColorScheme colors) {
 /// motion clips' kinds are.
 const Color movesColour = Color(0xFF7AA2FF);
 
+/// _VoiceDrawn is a voice as its lane draws it: where, its shape (a share of
+/// the file's), and its words.
+class _VoiceDrawn {
+  final int from, to;
+  final Float32List? shape;
+  final double startShare, endShare;
+  final List<({String text, int at})> words;
+  const _VoiceDrawn(
+      {required this.from,
+      required this.to,
+      required this.shape,
+      required this.startShare,
+      required this.endShare,
+      required this.words});
+}
+
 class _PartLanesPainter extends CustomPainter {
+  final _VoiceDrawn? voice;
   final CanvasElement element;
   final ({int from, int to, int keys})? keyed;
   final List<SpriteLane> lanes;
@@ -463,7 +670,8 @@ class _PartLanesPainter extends CustomPainter {
   final double Function(num) xFor;
 
   _PartLanesPainter(
-      {required this.element,
+      {required this.voice,
+      required this.element,
       required this.keyed,
       required this.lanes,
       required this.frames,
@@ -500,6 +708,31 @@ class _PartLanesPainter extends CustomPainter {
             canvas.drawRect(Rect.fromLTWH(x, r.top, 3, r.height), Paint()..color = movesColour);
           }
           _label(canvas, "Moves · ${k.keys} keys", r, colors.onSurface);
+        case "voice":
+          var v = voice;
+          if (v == null) break;
+          var r = Rect.fromLTRB(xFor(v.from), band.top, math.max(xFor(v.to), xFor(v.from) + 4), band.bottom);
+          canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(4)),
+              Paint()..color = const Color(0xFFE07AA6).withValues(alpha: 0.55));
+          // Its shape, as its channel's lane draws it.
+          if (v.shape case var peaks? when peaks.isNotEmpty) {
+            var path = Path();
+            var mid = r.center.dy, half = r.height / 2 - 1;
+            for (var x = r.left; x < r.right; x += 2) {
+              var share = v.startShare + (x - r.left) / r.width * (v.endShare - v.startShare);
+              var p = peaks[(share * (peaks.length - 1)).round().clamp(0, peaks.length - 1)].abs().clamp(0.0, 1.0);
+              path.moveTo(x, mid - p * half);
+              path.lineTo(x, mid + p * half);
+            }
+            canvas.drawPath(
+                path,
+                Paint()
+                  ..color = const Color(0xFF5C1F3B)
+                  ..strokeWidth = 1);
+          }
+          for (var w in v.words) {
+            _label(canvas, w.text, Rect.fromLTWH(xFor(w.at), band.top, 60, band.height), Colors.white);
+          }
         case "mouth":
           var keys = lane.part!.spoken;
           for (var (k, m) in keys.indexed) {
@@ -538,6 +771,8 @@ class _PartLanesPainter extends CustomPainter {
   bool shouldRepaint(_PartLanesPainter old) =>
       !identical(old.element, element) ||
       old.keyed != keyed ||
+      old.voice?.from != voice?.from ||
+      !identical(old.voice?.shape, voice?.shape) ||
       old.lanes.length != lanes.length ||
       old.frames != frames ||
       old.colors != colors ||
