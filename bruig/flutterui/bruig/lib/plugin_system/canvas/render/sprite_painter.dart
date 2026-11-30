@@ -108,10 +108,10 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     var l = layer.sheetFrameAt(frame, frameRate);
     if (l == null) continue;
     if (onion != null && onion.part == layer.id) {
-      _paintOnion(canvas, box, layer, onion, flipped != l.$2, images);
+      _paintOnion(canvas, placedIn(layer, box, mirrored: flipped), layer, onion, flipped != l.$2, images);
       continue;
     }
-    paintSpriteFrame(canvas, box, layer, l.$1, flipped != l.$2, images);
+    paintSpriteFrame(canvas, placedIn(layer, box, mirrored: flipped), layer, l.$1, flipped != l.$2, images);
   }
 }
 
@@ -131,7 +131,7 @@ bool paintSpriteFrame(Canvas canvas, Rect box, SpriteElement e, int index, bool 
     var drawing = images?.resolveVector(id);
     if (drawing == null) return false;
     var size = drawing.size;
-    var dst = spriteFit(size, box);
+    var dst = (e.place == null ? spriteFit : spriteFitCentred)(size, box);
     canvas.save();
     turn(dst);
     canvas.translate(dst.left, dst.top);
@@ -148,7 +148,7 @@ bool paintSpriteFrame(Canvas canvas, Rect box, SpriteElement e, int index, bool 
   if (image == null) return false;
   var src = spriteSource(e, index, image);
   if (src.isEmpty) return true;
-  var dst = spriteFit(src.size, box);
+  var dst = (e.place == null ? spriteFit : spriteFitCentred)(src.size, box);
   canvas.save();
   turn(dst);
   canvas.drawImageRect(image, src, dst, spritePaint(e));

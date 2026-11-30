@@ -29,7 +29,15 @@ void main() {
   });
   tearDown(() async {
     CanvasStorage.rootOverride = null;
-    if (await root.exists()) await root.delete(recursive: true);
+    // A file still being written (a stage's pictures) can land between the
+    // delete emptying the folder and taking it away: tried again.
+    for (var tries = 0; tries < 5 && await root.exists(); tries++) {
+      try {
+        await root.delete(recursive: true);
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   });
 
   testWidgets("the sheet and its keyboard as layers the clock plays",

@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.da
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/storage/element_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/sound/element_sound.dart' show elementSoundKey;
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 
@@ -77,10 +78,11 @@ class CastPanel extends StatelessWidget {
               if (picked case var p? when p is SpriteElement || p is Character3dElement)
                 TextButton.icon(
                   key: const ValueKey("castSaveCharacter"),
-                  onPressed: () =>
-                      ElementPresetStore.instance.save(p.name.isEmpty ? "Character" : p.name, castOf(controller, p)),
+                  onPressed: () => keepCharacter(controller, p),
                   icon: const Icon(Icons.bookmark_add_outlined, size: 16),
-                  label: Text("Keep ${p.name} for other canvases"),
+                  label: Text(keptNamed(p.name) == null
+                      ? "Keep ${p.name} for other canvases"
+                      : "Update ${p.name} kept for other canvases"),
                 ),
               if (savedCharacters().isEmpty)
                 Text("None kept yet: pick a character and keep it, to bring it into another canvas with its voice.",
@@ -105,6 +107,31 @@ class CastPanel extends StatelessWidget {
         },
       );
   }
+}
+
+/// keptNamed is the character kept as [name], or null.
+ElementPreset? keptNamed(String name) {
+  var n = (name.isEmpty ? "Character" : name).trim().toLowerCase();
+  return savedCharacters().where((p) => p.name.trim().toLowerCase() == n).firstOrNull;
+}
+
+/// keepCharacter keeps [e] (the Cast member it is a copy of, where it is
+/// one) for other canvases, in place of one kept by its name before: with
+/// the voice its own channel speaks with now, so the voice edited in its
+/// Speech device is the voice it takes along.
+Future<void> keepCharacter(CanvasController controller, CanvasElement e) async {
+  var kept = castOf(controller, e);
+  if (kept is SpriteElement) {
+    for (var id in {e.id, kept.id}) {
+      if (controller.speechOf(elementSoundKey(id)) case var spec?) {
+        kept = (kept as SpriteElement).copyWith(voice: voiceTemplate(spec));
+        break;
+      }
+    }
+  }
+  var name = e.name.isEmpty ? "Character" : e.name;
+  if (keptNamed(name) case var old?) await ElementPresetStore.instance.remove(old);
+  await ElementPresetStore.instance.save(name, kept);
 }
 
 /// savedCharacters are the sprites kept as presets: characters to bring in.

@@ -250,6 +250,162 @@ extension CanvasStaging on CanvasController {
     apply(next, transient: transient);
   }
 
+  /// framesFromDrawings makes drawings [vectorIds] on the canvas frames of
+  /// part [partId] of sprite [spriteId], one each, in their order: sized
+  /// against each other as they are on the canvas, in one frame size they
+  /// share -- standing on its bottom for the body, in its middle for a layer.
+  /// Each drawing's name says what it is (frameNameOf): "Front", "Back" and
+  /// "Side" face that way, "Walk 1", "Walk 2" make a walk. Added to the
+  /// part's frames, or in place of them with [replace] (always for a part
+  /// with none, or one of a sheet's). A layer drawn over the sprite is placed
+  /// where it was drawn; a mouth's shapes are found by name. With [takeOff],
+  /// the drawings leave the canvas. One undo step; what stopped it, or null.
+  Future<String?> framesFromDrawings(String spriteId, String partId, List<String> vectorIds,
+      {bool replace = false, bool takeOff = true}) async {
+    var loads = _loads;
+    var drawn = <(String, String, List<VectorShape>, Rect)>[];
+    for (var id in vectorIds) {
+      var v = _document.elementById(id);
+      if (v is! VectorElement) continue;
+      var shapes = v.shapes;
+      var viewed = v;
+      if (shapes == null) {
+        // A drawing still as its file: read in.
+        var bytes = await CanvasMedia.load(MediaKind.vector, v.assetId);
+        if (!_stillOn(loads)) return null;
+        var read = bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true));
+        if (read == null) return "${v.name.isEmpty ? "A drawing" : v.name} could not be read.";
+        shapes = read.shapes;
+        if (v.viewBox.isEmpty) viewed = v.copyWith(viewBox: read.viewBox);
+      }
+      var (kx, ky, by) = onCanvas(viewed);
+      var placed = shapesMoved(shapes, kx, ky, by);
+      var bounds = shapesBounds(placed);
+      if (bounds == null || bounds.isEmpty) continue;
+      drawn.add((id, v.name, placed, bounds));
+    }
+    if (drawn.isEmpty) return "Pick the drawings to make frames of: none of those has anything drawn.";
+    var e = _document.elementById(spriteId);
+    if (e is! SpriteElement) return null;
+    var layer = partId != e.id;
+    var w = drawn.map((d) => d.$4.width).reduce(math.max).ceilToDouble();
+    var h = drawn.map((d) => d.$4.height).reduce(math.max).ceilToDouble();
+    var ids = <String>[];
+    for (var (_, _, shapes, b) in drawn) {
+      var x = (w - b.width) / 2, y = layer ? (h - b.height) / 2 : h - b.height;
+      var svg = vectorSvg(Rect.fromLTWH(0, 0, w, h), shapesMoved(shapes, 1, 1, Offset(x - b.left, y - b.top)));
+      var id = await CanvasMedia.saveVector(utf8.encode(svg));
+      if (!_stillOn(loads)) return null;
+      if (id == null) return "The frames could not be kept.";
+      ids.add(id);
+    }
+    // As it is now: the drawings were read and kept in the background.
+    var now = _document.elementById(spriteId);
+    if (now is! SpriteElement) return null;
+    var part = layer ? now.layerById(partId) : now;
+    if (part == null) return null;
+    var names = [for (var (i, d) in drawn.indexed) d.$2.isEmpty ? "frame ${i + 1}" : d.$2];
+    var fresh = replace || !part.hasFrames || !part.drawsVectors;
+    var first = fresh ? 0 : part.vectorFrames.length;
+    var (actions, faces) = withFramesNamed(fresh ? const [] : part.actions, names, first);
+    var made = part.copyWith(
+      sheet: fresh ? "" : null,
+      vectorFrames: [if (!fresh) ...part.vectorFrames, ...ids],
+      sheetW: fresh ? w.round() : null,
+      sheetH: fresh ? h.round() : null,
+      rects: fresh ? const [] : null,
+      columns: fresh ? 1 : null,
+      rows: fresh ? 1 : null,
+      pixelArt: fresh ? false : null,
+      actions: actions,
+      action: fresh || part.actionNamed(part.action) == null ? actions.first.name : null,
+      directions: !layer && faces ? true : null,
+    );
+    var at = placeAt(now, _frame);
+    var box = Rect.fromLTWH(at.dx, at.dy, now.width, now.height);
+    var all = drawn.map((d) => d.$4).reduce((a, b) => a.expandToInclude(b));
+    if (layer) {
+      // Drawn over the sprite: there. Else, a fresh mouth on the face.
+      if (all.overlaps(box) && box.width > 0 && box.height > 0) {
+        made = made.copyWith(
+            place: Rect.fromLTWH((all.center.dx - w / 2 - box.left) / box.width,
+                (all.center.dy - h / 2 - box.top) / box.height, w / box.width, h / box.height));
+      } else if (made.place == null) {
+        made = made.copyWith(place: _faceSpot(now, w, h));
+      }
+      if (made.isMouth || made.name.toLowerCase().contains("mouth")) {
+        var guessed = made.mouthsGuessed;
+        if (guessed.isNotEmpty) made = made.copyWith(mouths: guessed);
+      }
+    }
+    beginInteraction();
+    if (layer) {
+      replaceElement(now.withLayer(made));
+    } else if (!part.hasFrames) {
+      // A sprite with nothing yet: where its first drawing is, as big.
+      var b = drawn.first.$4;
+      replaceElement(made.rebase(made.base.copyWith(
+          x: b.left - (w - b.width) / 2, y: b.bottom - h, width: w, height: h, lockAspect: true)));
+    } else {
+      replaceElement(made);
+    }
+    if (takeOff) {
+      for (var (id, _, _, _) in drawn) {
+        deleteElement(id);
+      }
+    }
+    endInteraction();
+    return null;
+  }
+
+  /// faceSpot is where a fresh mouth goes on sprite [e]: across a quarter
+  /// of it, a little above its middle, its frame [w] by [h] unsquashed.
+  Rect _faceSpot(SpriteElement e, double w, double h) {
+    if (e.width <= 0 || e.height <= 0) return const Rect.fromLTWH(0.38, 0.38, 0.24, 0.16);
+    var across = 0.24, down = across * e.width * h / w / e.height;
+    return Rect.fromLTWH(0.5 - across / 2, 0.42 - down / 2, across, down);
+  }
+
+  /// addStockMouths gives sprite [spriteId] the nine stock mouths (see
+  /// stock_mouths.dart) as its mouth: in place of layer [partId]'s frames,
+  /// or as a new Mouth layer on its face. Each shape's animation is named
+  /// for it, so the lip sync finds them all. One undo step; what stopped it,
+  /// or null.
+  Future<String?> addStockMouths(String spriteId, {String? partId}) async {
+    var loads = _loads;
+    var ids = <String>[];
+    for (var shape in MouthShape.values) {
+      var id = await CanvasMedia.saveVector(utf8.encode(stockMouths[shape]!));
+      if (!_stillOn(loads)) return null;
+      if (id == null) return "The mouths could not be kept.";
+      ids.add(id);
+    }
+    var e = _document.elementById(spriteId);
+    if (e is! SpriteElement) return null;
+    var old = partId == null ? null : e.layerById(partId);
+    var mouth = (old ?? SpriteElement(ElementBase(id: newElementId(), name: "Mouth"))).copyWith(
+      sheet: "",
+      vectorFrames: ids,
+      sheetW: stockMouthWidth.round(),
+      sheetH: stockMouthHeight.round(),
+      rects: const [],
+      columns: 1,
+      rows: 1,
+      pixelArt: false,
+      actions: [
+        for (var (i, m) in MouthShape.values.indexed) SpriteAction(m.name, frames: {SpriteFacing.front: [i]}),
+      ],
+      action: MouthShape.rest.name,
+      mouths: {for (var m in MouthShape.values) m: m.name},
+      place: old?.place ?? _faceSpot(e, stockMouthWidth, stockMouthHeight),
+    );
+    beginInteraction();
+    replaceElement(e.withLayer(mouth));
+    endInteraction();
+    showSpriteLayer(spriteId, mouth.id);
+    return null;
+  }
+
   /// mouthsSpeakingWith are the sprites whose voice is sound [audioId], each
   /// with its lip sync as it is now: moved with the sound when it is dragged
   /// on its channel (moveMouthsBy).
@@ -314,8 +470,10 @@ extension CanvasStaging on CanvasController {
     var now = _document.elementById(spriteId);
     if (now is! SpriteElement) return null;
     var at = placeAt(now, _frame);
-    var dst = spriteFit(Size(part.sheetW.toDouble(), part.sheetH.toDouble()),
-        Rect.fromLTWH(at.dx, at.dy, now.width, now.height));
+    // A layer where it is placed on the body, a mouth on the face.
+    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height));
+    var dst = (part.place == null ? spriteFit : spriteFitCentred)(
+        Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
     var v = VectorElement(
         ElementBase(
             id: newElementId(),
