@@ -250,14 +250,26 @@ extension CanvasStaging on CanvasController {
     apply(next, transient: transient);
   }
 
+  /// _spriteOnion is how the sprite whose frame is being edited is drawn
+  /// under it: that part's frames either side, tinted.
+  SpriteOnion? _spriteOnion(SpriteElement e) {
+    var f = _panelState.frameEdit;
+    if (f == null || f.sprite != e.id) return null;
+    var part = f.part == e.id ? e : e.layerById(f.part);
+    if (part == null) return null;
+    var (before, after) = onionFrames(part, f.frame);
+    return (part: f.part, before: before, after: after);
+  }
+
   /// spriteFrameEditing is the sprite frame being edited, or null.
   ({String sprite, String part, int frame, String vector, double opacity})? get spriteFrameEditing =>
       _panelState.frameEdit;
 
   /// editSpriteFrame edits frame [frame] of part [partId] of sprite
   /// [spriteId]. A drawn frame opens in the Vector editor as a drawing laid
-  /// exactly over it, the sprite shown faintly under it (a mouth over its
-  /// face, the frame before it); leaving the drawing saves it as the frame
+  /// exactly over it, the sprite shown faintly under it with the part's frames
+  /// either side tinted in place of its own (onion skin: red before, blue
+  /// after); leaving the drawing saves it as the frame
   /// (finishSpriteFrameEdit). A sheet's frame is painted on instead. Answers
   /// what stopped it.
   Future<String?> editSpriteFrame(String spriteId, String partId, int frame) async {
@@ -296,9 +308,10 @@ extension CanvasStaging on CanvasController {
         shapes: read.shapes);
     beginInteraction();
     addElement(v);
-    replaceElement(now.withBase(opacity: now.opacity * 0.35));
+    replaceElement(now.withBase(opacity: now.opacity * 0.6));
     endInteraction();
     _panelState.frameEdit = (sprite: spriteId, part: partId, frame: frame, vector: v.id, opacity: now.opacity);
+    spriteOnionOf = _onionHook;
     editVector(v.id);
     return null;
   }
@@ -312,6 +325,7 @@ extension CanvasStaging on CanvasController {
     var f = _panelState.frameEdit;
     if (f == null) return _panelState.frameEditSaving ?? Future.value();
     _panelState.frameEdit = null;
+    if (spriteOnionOf == _onionHook) spriteOnionOf = null;
     return _panelState.frameEditSaving =
         _saveSpriteFrameEdit(f).whenComplete(() => _panelState.frameEditSaving = null);
   }
