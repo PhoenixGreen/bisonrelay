@@ -178,8 +178,8 @@ List<Widget> elementSettings(
         element as Character3dElement, write, begin, commit)),
     ElementKind.stage => shared(stageSettings(
         context, controller, element as StageElement, write, begin, commit)),
-    ElementKind.sprite => shared(spriteSettings(
-        context, controller, element as SpriteElement, write, begin, commit)),
+    ElementKind.sprite => spriteSettings(
+        context, controller, element as SpriteElement, write, begin, commit),
     ElementKind.tileMap => shared(tileMapSettings(
         context, controller, element as TileMapElement, write, begin, commit)),
     ElementKind.object3d => shared(object3dSettings(
@@ -239,10 +239,6 @@ const _placed = <String, (PanelSection, bool)>{
   // A stage's camera.
   "camera": (PanelSection.content, true),
   "light": (PanelSection.look, false),
-  // A sprite.
-  "spriteSheet": (PanelSection.content, true),
-  "spriteCues": (PanelSection.motion, false),
-  "spriteExport": (PanelSection.more, false),
   // A tile map.
   "tileMapScene": (PanelSection.look, false),
   // A background: its pattern's colour, its corners and its edges.

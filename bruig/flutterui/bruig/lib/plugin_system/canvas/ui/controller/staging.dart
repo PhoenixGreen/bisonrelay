@@ -250,6 +250,96 @@ extension CanvasStaging on CanvasController {
     apply(next, transient: transient);
   }
 
+  /// spriteFrameEditing is the sprite frame being edited, or null.
+  ({String sprite, String part, int frame, String vector, double opacity})? get spriteFrameEditing =>
+      _panelState.frameEdit;
+
+  /// editSpriteFrame edits frame [frame] of part [partId] of sprite
+  /// [spriteId]. A drawn frame opens in the Vector editor as a drawing laid
+  /// exactly over it, the sprite shown faintly under it (a mouth over its
+  /// face, the frame before it); leaving the drawing saves it as the frame
+  /// (finishSpriteFrameEdit). A sheet's frame is painted on instead. Answers
+  /// what stopped it.
+  Future<String?> editSpriteFrame(String spriteId, String partId, int frame) async {
+    var e = _document.elementById(spriteId);
+    if (e is! SpriteElement) return null;
+    var part = partId == e.id ? e : e.layerById(partId);
+    if (part == null || frame < 0 || frame >= part.frameCount) return null;
+    if (!part.drawsVectors) {
+      if (identical(part, e) && e.hasSheet) {
+        paintSprite(e.id);
+        return null;
+      }
+      return "Only drawn frames and the sprite's own sheet can be edited here.";
+    }
+    if (_panelState.frameEdit != null) await finishSpriteFrameEdit();
+    var loads = _loads;
+    var bytes = await CanvasMedia.load(MediaKind.vector, part.vectorFrames[frame]);
+    if (!_stillOn(loads)) return null;
+    var read = bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true));
+    if (read == null) return "That frame's drawing could not be read.";
+    // As the sprite draws the frame now: its box where its keys have it.
+    var now = _document.elementById(spriteId);
+    if (now is! SpriteElement) return null;
+    var at = placeAt(now, _frame);
+    var dst = spriteFit(Size(part.sheetW.toDouble(), part.sheetH.toDouble()),
+        Rect.fromLTWH(at.dx, at.dy, now.width, now.height));
+    var v = VectorElement(
+        ElementBase(
+            id: newElementId(),
+            name: "Frame ${frame + 1} of ${now.name.isEmpty ? "the sprite" : now.name}",
+            x: dst.left,
+            y: dst.top,
+            width: dst.width,
+            height: dst.height),
+        viewBox: read.viewBox,
+        shapes: read.shapes);
+    beginInteraction();
+    addElement(v);
+    replaceElement(now.withBase(opacity: now.opacity * 0.35));
+    endInteraction();
+    _panelState.frameEdit = (sprite: spriteId, part: partId, frame: frame, vector: v.id, opacity: now.opacity);
+    editVector(v.id);
+    return null;
+  }
+
+  /// finishSpriteFrameEdit saves the drawing being edited as its sprite's
+  /// frame (a new drawing in the Vectors store, so an undo brings the old
+  /// one back), takes the drawing off the canvas and shows the sprite again.
+  ///
+  /// Called again while it is saving, it is the same save.
+  Future<void> finishSpriteFrameEdit() {
+    var f = _panelState.frameEdit;
+    if (f == null) return _panelState.frameEditSaving ?? Future.value();
+    _panelState.frameEdit = null;
+    return _panelState.frameEditSaving =
+        _saveSpriteFrameEdit(f).whenComplete(() => _panelState.frameEditSaving = null);
+  }
+
+  Future<void> _saveSpriteFrameEdit(
+      ({String sprite, String part, int frame, String vector, double opacity}) f) async {
+    var loads = _loads;
+    var v = _document.elementById(f.vector);
+    String? id;
+    if (v is VectorElement && v.shapes != null) {
+      id = await CanvasMedia.saveVector(utf8.encode(vectorSvg(v.viewBox, v.shapes!)));
+      if (!_stillOn(loads)) return;
+    }
+    beginInteraction();
+    if (_document.elementById(f.vector) != null) deleteElement(f.vector);
+    var e = _document.elementById(f.sprite);
+    if (e is SpriteElement) {
+      var shown = e.withBase(opacity: f.opacity) as SpriteElement;
+      var part = f.part == e.id ? shown : shown.layerById(f.part);
+      if (id != null && part != null && f.frame < part.vectorFrames.length) {
+        var edited = part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id);
+        shown = f.part == e.id ? edited : shown.withLayer(edited);
+      }
+      replaceElement(shown);
+    }
+    endInteraction();
+  }
+
   /// spriteWithMouth is [e] with a mouth the lip sync can move: as it is
   /// when it has one, else with a mouth map guessed from the animation names
   /// of a layer (or itself) naming at least four mouth shapes; null for none.

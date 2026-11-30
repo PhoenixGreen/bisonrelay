@@ -1,4 +1,14 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_settings.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
@@ -6,7 +16,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'dart:ui' show Size;
 
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
@@ -195,7 +204,7 @@ void main() {
     await tester.pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
     await tester.pumpAndSettle();
     SpriteElement get() => c.document.elementById("stakey") as SpriteElement;
-    expect(find.byKey(const ValueKey("spriteLayersGroup")), findsOneWidget);
+    expect(find.byKey(const ValueKey("spritePart-stakey")), findsOneWidget, reason: "the body's chip in the header");
     expect(find.byKey(const ValueKey("spriteWalkGroup")), findsOneWidget);
     expect(find.byKey(const ValueKey("spriteLip-stakey")), findsOneWidget, reason: "lip sync offered on a sprite");
     // A layer added is shown in the panel, named Mouth, and edited there.
@@ -214,15 +223,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(get().layers.single.mouths.length, MouthShape.values.length);
     expect(get().mouths, isEmpty, reason: "the body is not the mouth");
-    tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteMouth-wide"))).onChanged("open");
+    // A shape given a frame: its tile, then the frame's.
+    await tester.ensureVisible(find.byKey(const ValueKey("spriteMouthTile-wide")));
+    await tester.tap(find.byKey(const ValueKey("spriteMouthTile-wide")));
     await tester.pumpAndSettle();
-    expect(get().layers.single.mouths[MouthShape.wide], "open");
+    await tester.ensureVisible(find.byKey(const ValueKey("spriteFrameTile-2")));
+    await tester.tap(find.byKey(const ValueKey("spriteFrameTile-2")));
+    await tester.pumpAndSettle();
+    expect(get().layers.single.mouths[MouthShape.wide], "wide");
+    expect(get().layers.single.actionNamed("wide")!.framesFor(SpriteFacing.front).$1, [2]);
+    expect(c.spriteShapeChoosing("mouth"), isNull, reason: "chosen once");
     // A blink picked on the layer's animation.
     tester.widget<CanvasDropdown<int>>(find.byKey(const ValueKey("spriteBlink"))).onChanged(2);
     await tester.pumpAndSettle();
     expect(get().layers.single.actionNamed("rest")!.blink, [2]);
     // Back to the body.
-    tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteLayerShown"))).onChanged("");
+    await tester.ensureVisible(find.byKey(const ValueKey("spritePart-stakey")));
+    await tester.tap(find.byKey(const ValueKey("spritePart-stakey")));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey("spriteWalkGroup")), findsOneWidget);
   });
@@ -249,9 +266,128 @@ void main() {
       expect(find.byKey(const ValueKey("spriteWalkArrive")), findsOneWidget);
       c.showSpriteLayer("stakey", "mouth");
       await show();
-      expect(find.byKey(const ValueKey("spriteMouth-tongue")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spriteMouthTile-tongue")), findsOneWidget);
       expect(find.byKey(const ValueKey("spriteBlink")), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  group("drawn frames", () {
+    late Directory root;
+    setUp(() {
+      root = Directory.systemTemp.createTempSync("sprite_drawn");
+      CanvasStorage.rootOverride = root.path;
+      CanvasLibrary.resetForTest();
+    });
+    tearDown(() {
+      CanvasStorage.rootOverride = null;
+      root.deleteSync(recursive: true);
+    });
+
+    String drawing(String colour) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 72">'
+        '<path d="M10,10 L50,10 C55,30 55,40 50,62 L10,62 Z" fill="$colour" stroke="#000000" '
+        'stroke-width="3" stroke-linecap="round"/></svg>';
+
+    test("written back as SVG, it reads in as it was", () {
+      var read = importSvg(drawing("#ff8800"))!;
+      var back = importSvg(vectorSvg(read.viewBox, read.shapes))!;
+      expect(back.viewBox, read.viewBox);
+      expect(back.shapes.length, 1);
+      var (a, b) = (read.shapes.single, back.shapes.single);
+      expect(b.fill, a.fill);
+      expect((b.stroke, b.strokeWidth, b.cap), (a.stroke, a.strokeWidth, a.cap));
+      expect(b.paths.single.closed, isTrue);
+      expect([for (var n in b.paths.single.nodes) n.point], [for (var n in a.paths.single.nodes) n.point]);
+      expect([for (var n in b.paths.single.nodes) n.outHandle], [for (var n in a.paths.single.nodes) n.outHandle]);
+      var hidden = VectorShape(paths: a.paths, fill: a.fill, hidden: true);
+      expect(vectorSvg(read.viewBox, [hidden]), isNot(contains("<path")), reason: "a hidden shape is left out");
+    });
+
+    test("a frame copied or taken out: the animations follow", () {
+      var s = SpriteElement(const ElementBase(id: "s"),
+          vectorFrames: const ["a", "b", "c"],
+          sheetW: 60,
+          sheetH: 72,
+          actions: const [
+            SpriteAction("idle", frames: {SpriteFacing.front: [0, 2]}, blink: [1]),
+          ]);
+      var copied = spriteWithFrameCopied(s, 0);
+      expect(copied.vectorFrames, ["a", "a", "b", "c"]);
+      expect(copied.actions.single.frames[SpriteFacing.front], [0, 3]);
+      expect(copied.actions.single.blink, [2]);
+      var removed = spriteWithFrameRemoved(s, 0);
+      expect(removed.vectorFrames, ["b", "c"]);
+      expect(removed.actions.single.frames[SpriteFacing.front], [1]);
+      expect(removed.actions.single.blink, [0]);
+      expect(spriteWithFrameRemoved(removed.copyWith(vectorFrames: const ["b"]), 0).vectorFrames, ["b"],
+          reason: "the last drawing stays");
+    });
+
+    test("names: numbers and blinks", () {
+      var got = drawingNames(["01-idle.svg", "02-idle-blink.svg", "walk-1.svg", "walk_2.svg", "scrollBlink.svg", "blink.svg"]);
+      expect(got.map((n) => (n.action, n.blink)), [
+        ("idle", false),
+        ("idle", true),
+        ("walk", false),
+        ("walk", false),
+        ("scroll", true),
+        ("idle", true),
+      ]);
+    });
+
+    test("made to talk from a folder: animations by name, a mouth by shape", () async {
+      var dir = Directory("${root.path}/stakey")..createSync();
+      Directory("${dir.path}/body").createSync();
+      Directory("${dir.path}/mouth").createSync();
+      for (var (name, colour) in [("idle", "#ff0000"), ("idle-blink", "#ff0001"), ("walk-1", "#00ff00"), ("walk-2", "#00ff01")]) {
+        File("${dir.path}/body/$name.svg").writeAsStringSync(drawing(colour));
+      }
+      for (var shape in ["rest", "open", "closed", "wide"]) {
+        File("${dir.path}/mouth/$shape.svg").writeAsStringSync(drawing("#000000"));
+      }
+      var (made, said) = await spriteFromFolder(const SpriteElement(ElementBase(id: "stakey")), dir.path);
+      expect(made, isNotNull, reason: said);
+      expect(made!.vectorFrames.length, 4);
+      expect((made.sheetW, made.sheetH), (60, 72));
+      expect(made.action, "idle");
+      expect(made.actionNamed("idle")!.frames[SpriteFacing.front], [0]);
+      expect(made.actionNamed("idle")!.blink, [1]);
+      expect(made.actionNamed("walk")!.frames[SpriteFacing.front], [2, 3]);
+      var mouth = made.layers.single;
+      expect(mouth.isMouth, isTrue);
+      expect(mouth.action, "rest");
+      expect(mouth.mouths[MouthShape.open], "open");
+      expect(mouth.mouths[MouthShape.wide], "wide");
+      expect(said, contains("4 drawings"));
+      expect((await spriteFromFolder(made, root.path)).$1, isNull, reason: "no drawings there");
+    });
+
+    test("a frame edited in the Vector editor is kept as a new drawing", () async {
+      var first = await CanvasMedia.saveVector(utf8.encode(drawing("#ff0000")));
+      var second = await CanvasMedia.saveVector(utf8.encode(drawing("#00ff00")));
+      var s = SpriteElement(const ElementBase(id: "s", x: 100, y: 50, width: 60, height: 72, opacity: 0.8),
+          vectorFrames: [first!, second!],
+          sheetW: 60,
+          sheetH: 72,
+          actions: const [SpriteAction("idle", frames: {SpriteFacing.front: [0, 1]})]);
+      var c = CanvasController(CanvasDocument(frames: 24).addElement(s));
+      addTearDown(c.dispose);
+      expect(await c.editSpriteFrame("s", "s", 1), isNull);
+      var v = c.document.elementById(c.vectorEditing!) as VectorElement;
+      expect(v.shapes!.single.fill, const Color(0xFF00FF00), reason: "the frame's own drawing");
+      expect((v.x, v.y, v.width, v.height), (100, 50, 60, 72), reason: "over the sprite");
+      expect(c.document.elementById("s")!.opacity, closeTo(0.28, 1e-9), reason: "the sprite seen faintly beneath");
+      // Recoloured, then finished by leaving the editor.
+      c.replaceElement(v.copyWith(shapes: [v.shapes!.single.copyWith(fill: const Color(0xFF0000FF))]));
+      c.editVector(null);
+      await c.finishSpriteFrameEdit();
+      var after = c.document.elementById("s") as SpriteElement;
+      expect(c.document.elementById(v.id), isNull, reason: "the drawing taken off the canvas");
+      expect(after.opacity, 0.8);
+      expect(after.vectorFrames.first, first);
+      expect(after.vectorFrames[1], isNot(second));
+      var saved = await CanvasMedia.load(MediaKind.vector, after.vectorFrames[1]);
+      expect(importSvg(utf8.decode(saved!))!.shapes.single.fill, const Color(0xFF0000FF));
+    });
+  });
 }

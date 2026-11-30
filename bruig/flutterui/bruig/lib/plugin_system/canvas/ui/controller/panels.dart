@@ -31,6 +31,35 @@ extension CanvasPanels on CanvasController {
     notifyListeners();
   }
 
+  /// spriteFramePicked is the frame picked in sprite part [part]'s Frames,
+  /// or -1.
+  int spriteFramePicked(String part) => _panelState.spriteFrames[part] ?? -1;
+
+  /// pickSpriteFrame picks frame [i] of [part] in its Frames (-1 for none).
+  void pickSpriteFrame(String part, int i) {
+    if (spriteFramePicked(part) == i) return;
+    if (i < 0) {
+      _panelState.spriteFrames.remove(part);
+    } else {
+      _panelState.spriteFrames[part] = i;
+    }
+    notifyListeners();
+  }
+
+  /// spriteShapeChoosing is the mouth shape of [part] whose frame is being
+  /// chosen, or null.
+  String? spriteShapeChoosing(String part) => _panelState.spriteShapes[part];
+
+  /// chooseSpriteShape starts (or with null, stops) choosing [shape]'s frame.
+  void chooseSpriteShape(String part, String? shape) {
+    if (shape == null) {
+      _panelState.spriteShapes.remove(part);
+    } else {
+      _panelState.spriteShapes[part] = shape;
+    }
+    notifyListeners();
+  }
+
   /// restoreSnapping puts back snapping as the preferences hold it, without
   /// notifying, for the page as it opens (KeptView).
   void restoreSnapping(bool value) => _panelState.snapping = value;
@@ -291,6 +320,22 @@ class _PanelState {
   /// startWalk.
   final Map<String, ({int frame, Offset at})> walks = {};
 
+  /// spriteFrames are, by sprite part (a sprite's id or a layer's), the
+  /// frame picked in its panel's Frames.
+  final Map<String, int> spriteFrames = {};
+
+  /// spriteShapes are, by sprite part, the mouth shape whose frame is being
+  /// chosen: the next frame picked is that shape's.
+  final Map<String, String> spriteShapes = {};
+
+  /// frameEdit is a sprite's drawn frame being edited in the Vector editor:
+  /// the sprite, its part, the frame, the drawing standing in for it, and
+  /// the sprite's own opacity (shown faintly under the drawing meanwhile).
+  ({String sprite, String part, int frame, String vector, double opacity})? frameEdit;
+
+  /// frameEditSaving is that frame being saved, once finished.
+  Future<void>? frameEditSaving;
+
   TimelineTool timelineTool = TimelineTool.select;
 
   /// settingsShut is, by editor ("roll" a piano roll, "clip" a slot's
@@ -320,6 +365,10 @@ class _PanelState {
     // canvas's sprites'.
     spriteLayers.clear();
     walks.clear();
+    spriteFrames.clear();
+    spriteShapes.clear();
+    frameEdit = null;
+    frameEditSaving = null;
     analysing.clear();
     abOther.clear();
     abSets.clear();
