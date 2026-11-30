@@ -6,6 +6,11 @@ import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
+import 'package:bruig/plugin_system/canvas/model/sprite_frames.dart';
+import 'package:bruig/plugin_system/canvas/model/stock_mouths.dart';
+import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
+import 'package:bruig/plugin_system/canvas/storage/element_preset_store.dart';
+import 'package:bruig/plugin_system/canvas/ui/sidebar/cast_panel.dart' show keepCharacter, savedCharacters, keptNamed;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
@@ -419,6 +424,132 @@ void main() {
       expect(right.b, closeTo(onionAfter.b, 0.02));
       var played = await drawn(editing: false);
       expect(played[0], const Color(0xFF000000), reason: "an export draws it as it is");
+    });
+
+
+    VectorElement box(String id, String name, Rect at, {Color fill = const Color(0xFF00AA00)}) => VectorElement(
+        ElementBase(id: id, name: name, x: at.left, y: at.top, width: at.width, height: at.height),
+        viewBox: Rect.fromLTWH(0, 0, at.width / 2, at.height / 2),
+        shapes: [
+          VectorShape(fill: fill, paths: [
+            VectorPath([
+              const VectorNode(0, 0),
+              VectorNode(at.width / 2, 0),
+              VectorNode(at.width / 2, at.height / 2),
+              VectorNode(0, at.height / 2)
+            ], closed: true)
+          ])
+        ]);
+
+    test("names: facings, animations, blinks", () {
+      expect([for (var n in ["Front", "Back", "Side", "Walk 1", "walk-side-2", "Idle blink", "03-Wave"]) frameNameOf(n)], [
+        (action: "idle", facing: SpriteFacing.front, blink: false),
+        (action: "idle", facing: SpriteFacing.back, blink: false),
+        (action: "idle", facing: SpriteFacing.right, blink: false),
+        (action: "Walk", facing: SpriteFacing.front, blink: false),
+        (action: "walk", facing: SpriteFacing.right, blink: false),
+        (action: "Idle", facing: SpriteFacing.front, blink: true),
+        (action: "Wave", facing: SpriteFacing.front, blink: false),
+      ]);
+      var (actions, faces) = withFramesNamed(const [], ["Front", "Back", "Side", "Idle blink", "Walk 1", "Walk 2"], 0);
+      expect(faces, isTrue);
+      expect(actions.map((a) => a.name), ["idle", "Walk"]);
+      expect(actions.first.frames, {SpriteFacing.front: [0], SpriteFacing.back: [1], SpriteFacing.right: [2]});
+      expect(actions.first.blink, [3]);
+      expect(actions.last.frames[SpriteFacing.front], [4, 5]);
+    });
+
+    test("drawings on the canvas made a sprite's frames: sized against each other, one undo", () async {
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [
+        const SpriteElement(ElementBase(id: "s", name: "Stakey", x: 0, y: 0, width: 50, height: 50)),
+        box("f", "Front", const Rect.fromLTWH(100, 100, 100, 200)),
+        box("b", "Back", const Rect.fromLTWH(300, 100, 100, 200)),
+        box("d", "Side", const Rect.fromLTWH(500, 150, 60, 150)),
+      ]));
+      addTearDown(c.dispose);
+      expect(await c.framesFromDrawings("s", "s", ["f", "b", "d"]), isNull);
+      var e = c.document.elementById("s") as SpriteElement;
+      expect(e.vectorFrames.length, 3);
+      expect((e.sheetW, e.sheetH), (100, 200), reason: "the biggest drawing's size");
+      expect(e.directions, isTrue);
+      expect(e.actionNamed("idle")!.frames,
+          {SpriteFacing.front: [0], SpriteFacing.back: [1], SpriteFacing.right: [2]});
+      expect((e.x, e.y, e.width, e.height), (100, 100, 100, 200), reason: "where the first drawing was, as big");
+      expect(c.document.elementById("f"), isNull, reason: "the drawings taken off the canvas");
+      // The side, smaller, stands on the frame's bottom in its middle.
+      var side = importSvg(utf8.decode((await CanvasMedia.load(MediaKind.vector, e.vectorFrames[2]))!))!;
+      expect(shapesBounds(side.shapes), const Rect.fromLTWH(20, 50, 60, 150));
+      c.undo();
+      expect(c.document.elementById("f"), isNotNull, reason: "one undo step");
+      expect((c.document.elementById("s") as SpriteElement).hasFrames, isFalse);
+    });
+
+    test("a mouth drawn over the sprite: placed where it was drawn, its shapes found by name", () async {
+      var body = const SpriteElement(ElementBase(id: "s", x: 0, y: 0, width: 200, height: 400),
+          vectorFrames: ["x"], sheetW: 200, sheetH: 400, actions: [SpriteAction("idle", frames: {SpriteFacing.front: [0]})],
+          layers: [SpriteElement(ElementBase(id: "m", name: "Mouth"))]);
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [
+        body,
+        box("r", "Rest", const Rect.fromLTWH(80, 150, 40, 10)),
+        box("o", "Open", const Rect.fromLTWH(85, 140, 30, 30)),
+        box("w", "Wide", const Rect.fromLTWH(70, 140, 60, 30)),
+      ]));
+      addTearDown(c.dispose);
+      expect(await c.framesFromDrawings("s", "m", ["r", "o", "w"], takeOff: false), isNull);
+      var m = (c.document.elementById("s") as SpriteElement).layerById("m")!;
+      expect(m.vectorFrames.length, 3);
+      expect(m.mouths[MouthShape.open], "Open");
+      expect(m.mouths[MouthShape.wide], "Wide");
+      expect(m.place!.left, closeTo(0.35, 1e-9));
+      expect(m.place!.width, closeTo(0.3, 1e-9), reason: "60 of the sprite's 200 across");
+      expect(c.document.elementById("r"), isNotNull, reason: "left on the canvas when asked");
+      expect(placedIn(m, const Rect.fromLTWH(0, 0, 200, 400)).left, closeTo(70, 1e-9));
+      expect(placedIn(m, const Rect.fromLTWH(0, 0, 200, 400), mirrored: true).left, closeTo(70, 1e-9),
+          reason: "in the middle, turned or not");
+      var back = elementFromJson((c.document.elementById("s") as SpriteElement).toJson()) as SpriteElement;
+      expect(back.layerById("m")!.place, m.place);
+    });
+
+    test("the stock mouths: nine drawings that read, a Mouth on the face with every shape", () async {
+      for (var svg in stockMouths.values) {
+        expect(importSvg(svg)?.shapes, isNotEmpty);
+      }
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [
+        const SpriteElement(ElementBase(id: "s", width: 200, height: 400), vectorFrames: ["x"], sheetW: 200, sheetH: 400),
+      ]));
+      addTearDown(c.dispose);
+      expect(await c.addStockMouths("s"), isNull);
+      var e = c.document.elementById("s") as SpriteElement;
+      var m = e.mouthLayer!;
+      expect(m.vectorFrames.length, 9);
+      expect(m.mouths.length, MouthShape.values.length);
+      expect(m.action, "rest");
+      expect(m.place!.width, closeTo(0.24, 1e-9));
+      expect(c.spriteLayerShown("s"), m.id, reason: "shown in the panel to edit");
+      // Again, on the same layer: its frames replaced, its place kept.
+      c.replaceElement(e.withLayer(m.copyWith(place: const Rect.fromLTWH(0.1, 0.1, 0.2, 0.1))));
+      await c.addStockMouths("s", partId: m.id);
+      var again = (c.document.elementById("s") as SpriteElement).layers;
+      expect(again.length, 1);
+      expect(again.single.place, const Rect.fromLTWH(0.1, 0.1, 0.2, 0.1));
+    });
+
+    test("kept for other canvases: once by name, with the voice its channel speaks with", () async {
+      ElementPresetStore.instance.forget();
+      addTearDown(ElementPresetStore.instance.forget);
+      var e = _body().copyWith(voice: const SpeechSpec(voice: "old"));
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [
+        e,
+        AudioElement(const ElementBase(id: "v", visible: false),
+            clip: const MediaClip(timed: true, channel: "snd-stakey", playlist: [MediaSource(assetId: "a", length: 1)])),
+      ]));
+      addTearDown(c.dispose);
+      c.setSpeech("snd-stakey", const SpeechSpec(voice: "aiden", voiceName: "Aiden"));
+      await keepCharacter(c, e);
+      await keepCharacter(c, e);
+      expect(savedCharacters().length, 1, reason: "kept again, updated");
+      var kept = elementFromJson({...keptNamed(e.name)!.element, "id": "k"}) as SpriteElement;
+      expect(kept.voice?.voice, "aiden", reason: "the voice as its Speech device has it");
     });
 
     test("a frame edited in the Vector editor is kept as a new drawing", () async {

@@ -216,6 +216,11 @@ class SpriteElement extends CanvasElement {
   /// from, shown under its lip sync on the timeline; "" for none.
   final String speaks;
 
+  /// place is where a layer is drawn on the sprite, as shares of its box
+  /// (0 to 1 across and down): a mouth on the face; null for the whole box,
+  /// as a layer drawn as big as the body is.
+  final Rect? place;
+
   const SpriteElement(
     super.base, {
     this.sheet = "",
@@ -246,6 +251,7 @@ class SpriteElement extends CanvasElement {
     this.spoken = const [],
     this.voice,
     this.speaks = "",
+    this.place,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -359,7 +365,8 @@ class SpriteElement extends CanvasElement {
       mouths: mouths,
       spoken: spoken,
       voice: voice,
-      speaks: speaks);
+      speaks: speaks,
+      place: place);
 
   /// frameCount is how many frames the sheet is sliced into.
   int get frameCount => drawsVectors
@@ -549,6 +556,8 @@ class SpriteElement extends CanvasElement {
     SpeechSpec? voice,
     bool noVoice = false,
     String? speaks,
+    Rect? place,
+    bool wholeBox = false,
   }) =>
       SpriteElement(
         base,
@@ -584,6 +593,7 @@ class SpriteElement extends CanvasElement {
         spoken: spoken ?? this.spoken,
         voice: noVoice ? null : (voice ?? this.voice),
         speaks: speaks ?? this.speaks,
+        place: wholeBox ? null : (place ?? this.place),
       );
 
   /// mapOwnColours maps its tint (none stays none). The builder's recipe
@@ -662,6 +672,7 @@ class SpriteElement extends CanvasElement {
           ],
         if (voice case var v?) "voice": voiceTemplate(v).toJson(),
         if (speaks.isNotEmpty) "speaks": speaks,
+        if (place case var p?) "place": [p.left, p.top, p.width, p.height],
       };
 
   // Each list read is held to what a sprite could use: a received file
@@ -763,8 +774,36 @@ class SpriteElement extends CanvasElement {
       ]..sort((a, b) => a.frame.compareTo(b.frame)),
       voice: json["voice"] is Map<String, dynamic> ? SpeechSpec.fromJson(json["voice"]) : null,
       speaks: (jsonStr(json["speaks"]) ?? "").length <= 64 ? jsonStr(json["speaks"]) ?? "" : "",
+      place: _placeOf(json["place"]),
     );
   }
+}
+
+/// _placeOf is a layer's place as kept: four shares, held inside the box
+/// and never vanishingly small.
+Rect? _placeOf(Object? raw) {
+  if (raw is! List || raw.length != 4 || raw.any((v) => v is! num)) return null;
+  var [l, t, w, h] = [for (var v in raw) (v as num).toDouble()];
+  if (![l, t, w, h].every((v) => v.isFinite)) return null;
+  w = w.clamp(0.02, 1.0);
+  h = h.clamp(0.02, 1.0);
+  return Rect.fromLTWH(l.clamp(-0.5, 1.0), t.clamp(-0.5, 1.0), w, h);
+}
+
+/// placedIn is the box layer [layer] is drawn in on a sprite drawn in [box]
+/// -- across the other way with [mirrored], the sprite turned.
+Rect placedIn(SpriteElement layer, Rect box, {bool mirrored = false}) => switch (layer.place) {
+      null => box,
+      var p => Rect.fromLTWH(box.left + (mirrored ? 1 - p.right : p.left) * box.width, box.top + p.top * box.height,
+          p.width * box.width, p.height * box.height),
+    };
+
+/// spriteFitCentred is [size] as large as fits in [box], in its middle: a
+/// placed layer's frame (a mouth stands on nothing).
+Rect spriteFitCentred(Size size, Rect box) {
+  var k = math.min(box.width / size.width, box.height / size.height);
+  var w = size.width * k, h = size.height * k;
+  return Rect.fromLTWH(box.center.dx - w / 2, box.center.dy - h / 2, w, h);
 }
 
 /// SheetNotes is what a sheet's Aseprite or TexturePacker .json says: each

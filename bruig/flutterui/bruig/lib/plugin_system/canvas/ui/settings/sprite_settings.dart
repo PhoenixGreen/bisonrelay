@@ -9,6 +9,7 @@ import 'package:bruig/plugin_system/canvas/storage/tiled_maps.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart' show VectorElement;
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
@@ -200,6 +201,7 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
                       place: (made) => nowFresh((_) => made)),
                   _animationsGroup(controller, s, nowShown, writeShown, commit),
                   if (isMouthPart && s.actions.isNotEmpty) _mouthGrid(controller, s, nowShown),
+                  if (layer != null) _placeGroup(s, (l) => write(e.withLayer(l)), commit),
                 ],
                 if (layer == null && e.hasFrames && e.actions.isNotEmpty) ...[
                   _voiceGroup(controller, e, now),
@@ -418,10 +420,21 @@ class _FramesMakers extends StatelessWidget {
     return CanvasControlGroup(
       key: const ValueKey("spriteMakers"),
       label: "Frames",
-      help: "Every animation is played from the part's frames: bring in "
-          "drawings (one a frame, sharp at any size), a sprite sheet, or a "
-          "folder of a talking character's drawings; or paint or build them.",
+      help: "Every animation is played from the part's frames: make them of "
+          "drawings on the canvas or in files (one a frame, sharp at any "
+          "size), a sprite sheet, or a folder of a talking character's "
+          "drawings; or paint or build them. A mouth can start from the stock "
+          "mouths.",
       children: [
+        if (layer != null)
+          CanvasTextButton(
+            key: const ValueKey("spriteStockMouths"),
+            label: "Start from the stock mouths",
+            icon: Icons.sentiment_satisfied_alt_outlined,
+            primary: true,
+            onPressed: () => controller.addStockMouths(sprite.id, partId: layer!.id),
+          ),
+        SpriteCanvasDrawings(key: ValueKey("spriteCanvasDrawings-${s.id}"), controller: controller, sprite: sprite, part: s),
         SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), controller: controller, sprite: s, place: place),
         SpriteSheetPicker(
             key: ValueKey("spriteImport-${s.id}"),
@@ -543,14 +556,22 @@ class _FramesGroupState extends State<_FramesGroup> {
               value: "",
               options: [
                 ("", "Add frames…"),
-                ("drawings", "Drawings…"),
+                ("canvas", "Drawings on the canvas…"),
+                if (widget.layer != null) ("stock", "Stock mouths"),
+                ("drawings", "Drawing files…"),
                 ("sheet", "A sprite sheet…"),
                 if (widget.layer == null) ("folder", "A talking character's folder…"),
                 if (widget.layer == null && !widget.sprite.hasFrames) ("paint", "Paint a new sheet"),
                 if (widget.layer == null) ("build", "Build a figure…"),
                 if (widget.layer == null) ("character", "From a 3D character…"),
               ],
-              onChanged: (v) => setState(() => _making = _making == v ? "" : v),
+              onChanged: (v) {
+                if (v == "stock") {
+                  c.addStockMouths(widget.sprite.id, partId: widget.layer?.id);
+                  return;
+                }
+                setState(() => _making = _making == v ? "" : v);
+              },
             ),
             flex: 1,
             width: null,
@@ -570,6 +591,21 @@ class _FramesGroupState extends State<_FramesGroup> {
               min: 110
             ),
         ]),
+        if (drawn && picked >= 0 && picked < s.frameCount)
+          CanvasTextButton(
+            key: const ValueKey("spriteFrameDrawNext"),
+            label: "Draw the next frame",
+            icon: Icons.add_photo_alternate_outlined,
+            onPressed: () {
+              // A copy of this one after it, opened to draw over: this one
+              // under it in red, as an animator traces the next drawing.
+              widget.nowShown(spriteWithFrameCopied(s, picked));
+              c.pickSpriteFrame(s.id, picked + 1);
+              var now = freshOf(c, widget.sprite);
+              var part = now == null ? null : (widget.layer == null ? now : now.layerById(s.id));
+              if (now != null && part != null) editSpriteFrame(c, now, part, picked + 1);
+            },
+          ),
         if (drawn && picked >= 0 && picked < s.frameCount)
           panelRow([
             (
@@ -603,6 +639,9 @@ class _FramesGroupState extends State<_FramesGroup> {
               min: 90
             ),
           ]),
+        if (_making == "canvas")
+          SpriteCanvasDrawings(
+              key: ValueKey("spriteCanvasDrawings-${s.id}"), controller: c, sprite: widget.sprite, part: s),
         if (_making == "drawings")
           SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), controller: c, sprite: s, place: widget.place),
         if (_making == "sheet")
@@ -1111,6 +1150,144 @@ class _SpriteFolderPickerState extends State<SpriteFolderPicker> {
             : "A folder with body/ and mouth/ drawings (.svg): idle.svg, idle-blink.svg, "
                 "walk-1.svg… make the animations; mouth/open.svg… the mouth."),
       ]);
+}
+
+/// _placeGroup is where a layer sits on the body: across, down and how big,
+/// as shares of the sprite -- a mouth on the face.
+Widget _placeGroup(SpriteElement layer, void Function(SpriteElement) write, VoidCallback commit) {
+  var p = layer.place ?? const Rect.fromLTWH(0, 0, 1, 1);
+  var aspect = p.height / math.max(0.0001, p.width);
+  SpriteElement placed(double cx, double cy, double w) {
+    var h = w * aspect;
+    return layer.copyWith(place: Rect.fromLTWH(cx - w / 2, cy - h / 2, w, h));
+  }
+
+  return CanvasControlGroup(
+    key: const ValueKey("spritePlaceGroup"),
+    label: "On the body",
+    help: "Where this part is drawn on the sprite, and how big: a mouth on the "
+        "face. Across and down are its middle; size is its width, both as a "
+        "share of the sprite.",
+    children: [
+      for (var (key, label, value, lo, hi, set) in [
+        ("spritePlaceX", "Across", p.center.dx * 100, -50.0, 150.0, (double v) => placed(v / 100, p.center.dy, p.width)),
+        ("spritePlaceY", "Down", p.center.dy * 100, -50.0, 150.0, (double v) => placed(p.center.dx, v / 100, p.width)),
+        ("spritePlaceSize", "Size", p.width * 100, 2.0, 150.0, (double v) => placed(p.center.dx, p.center.dy, v / 100)),
+      ])
+        CanvasStepper(
+          key: ValueKey(key),
+          label: label,
+          value: value,
+          min: lo,
+          max: hi,
+          step: 1,
+          suffix: "%",
+          onChanged: (v) => write(set(v)),
+          onCommit: commit,
+        ),
+      if (layer.place != null)
+        CanvasTextButton(
+          key: const ValueKey("spritePlaceWhole"),
+          label: "As big as the body",
+          icon: Icons.fit_screen_outlined,
+          onPressed: () {
+            write(layer.copyWith(wholeBox: true));
+            commit();
+          },
+        ),
+    ],
+  );
+}
+
+/// SpriteCanvasDrawings makes drawings on the canvas -- Vector elements --
+/// frames of a sprite's part, each named for what it is: see
+/// CanvasController.framesFromDrawings.
+class SpriteCanvasDrawings extends StatefulWidget {
+  final CanvasController controller;
+  final SpriteElement sprite;
+
+  /// part is the sprite itself or one of its layers.
+  final SpriteElement part;
+  const SpriteCanvasDrawings({required this.controller, required this.sprite, required this.part, super.key});
+
+  @override
+  State<SpriteCanvasDrawings> createState() => _SpriteCanvasDrawingsState();
+}
+
+class _SpriteCanvasDrawingsState extends State<SpriteCanvasDrawings> {
+  Set<String>? _chosen;
+  bool _takeOff = true, _replace = false;
+  String _said = "";
+
+  @override
+  Widget build(BuildContext context) {
+    var c = widget.controller;
+    var editing = c.spriteFrameEditing?.vector;
+    var drawings = [
+      for (var e in c.document.elements)
+        if (e is VectorElement && e.id != editing) e
+    ];
+    // At first: the drawings picked on the canvas, else every one.
+    var picked = {for (var d in drawings) if (c.selection.contains(d.id)) d.id};
+    var chosen = _chosen ??= picked.isNotEmpty ? picked : {for (var d in drawings) d.id};
+    chosen.removeWhere((id) => !drawings.any((d) => d.id == id));
+    var part = widget.part;
+    var has = part.drawsVectors && part.hasFrames;
+    return CanvasControlGroup(
+      key: const ValueKey("spriteCanvasDrawingsGroup"),
+      label: "Drawings on the canvas",
+      help: "Each drawing picked becomes a frame, named for what it is: Front, "
+          "Back and Side face that way; Walk 1, Walk 2 make a walk; Idle blink "
+          "is idle's blink; for a mouth, Rest, Closed, Open, Wide, Round, "
+          "Pucker, Teeth, Lip and Tongue. They keep their sizes against each "
+          "other. A mouth drawn over the sprite is put where it was drawn.",
+      children: [
+        if (drawings.isEmpty)
+          const CanvasStatus("No drawings on the canvas yet: add a Vector element and draw, "
+              "one for each frame (duplicate one to start the next).")
+        else
+          for (var d in drawings)
+            CanvasToggle(
+              key: ValueKey("spriteCanvasDrawing-${d.id}"),
+              label: d.name.isEmpty ? "Drawing" : d.name,
+              value: chosen.contains(d.id),
+              onChanged: (on) => setState(() => on ? chosen.add(d.id) : chosen.remove(d.id)),
+            ),
+        CanvasToggle(
+          key: const ValueKey("spriteCanvasTakeOff"),
+          label: "Take them off the canvas",
+          value: _takeOff,
+          onChanged: (v) => setState(() => _takeOff = v),
+        ),
+        if (has)
+          CanvasToggle(
+            key: const ValueKey("spriteCanvasReplace"),
+            label: "In place of its ${part.frameCount} frames",
+            value: _replace,
+            onChanged: (v) => setState(() => _replace = v),
+          ),
+        CanvasTextButton(
+          key: const ValueKey("spriteCanvasMake"),
+          label: chosen.length == 1 ? "Make a frame of it" : "Make ${chosen.length} frames",
+          icon: Icons.auto_awesome_motion_outlined,
+          primary: true,
+          onPressed: chosen.isEmpty
+              ? null
+              : () async {
+                  var ids = [for (var d in drawings) if (chosen.contains(d.id)) d.id];
+                  var problem = await c.framesFromDrawings(widget.sprite.id, part.id, ids,
+                      replace: _replace, takeOff: _takeOff);
+                  if (!mounted) return;
+                  setState(() {
+                    _said = problem ?? "${ids.length} frame${ids.length == 1 ? "" : "s"} made.";
+                    _chosen = null;
+                  });
+                },
+        ),
+        if (_said.isNotEmpty) CanvasStatus(_said),
+      ],
+    );
+  }
 }
 
 /// _storeDrawings stores [files] (.svg) in the Vectors store, in name
