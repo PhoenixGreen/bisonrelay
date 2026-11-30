@@ -675,8 +675,15 @@ class _LipSyncGroupState extends State<LipSyncGroup> {
   @override
   Widget build(BuildContext context) {
     var voices = voiceOvers(controller.document);
-    var voice =
-        voices.where((v) => v.id == _voice).firstOrNull ?? voices.firstOrNull;
+    // A sprite's own voice first: its Speech device's take, or what its
+    // conversation gave it.
+    var own = switch (widget.character) {
+      SpriteElement s => controller.voiceOfSprite(s),
+      _ => null,
+    };
+    var voice = voices.where((v) => v.id == _voice).firstOrNull ??
+        voices.where((v) => v.id == own?.id).firstOrNull ??
+        voices.firstOrNull;
     return CanvasControlGroup(
         label: "From the voice-over",
         help:
