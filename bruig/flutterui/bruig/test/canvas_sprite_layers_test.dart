@@ -587,6 +587,51 @@ void main() {
       expect(kept.voice?.voice, "aiden", reason: "the voice as its Speech device has it");
     });
 
+
+    test("a mouth's frame opened on the canvas: moved, sized, turned and saved as its place; or cancelled", () async {
+      var art = await CanvasMedia.saveVector(utf8.encode(drawing("#ff0000")));
+      var mouth = SpriteElement(const ElementBase(id: "mo", name: "Mouth"),
+          vectorFrames: [art!], sheetW: 60, sheetH: 72,
+          actions: const [SpriteAction("rest", frames: {SpriteFacing.front: [0]})], action: "rest",
+          place: const Rect.fromLTWH(0.4, 0.4, 0.2, 0.2));
+      var body = SpriteElement(const ElementBase(id: "s", x: 0, y: 0, width: 200, height: 200),
+          vectorFrames: [art], sheetW: 60, sheetH: 72,
+          actions: const [SpriteAction("idle", frames: {SpriteFacing.front: [0]})], action: "idle", layers: [mouth]);
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [body]));
+      addTearDown(c.dispose);
+      expect(await c.editSpriteFrame("s", "mo", 0), isNull);
+      var f = c.spriteFrameEditing!;
+      expect(c.document.elementById("s")!.locked, isTrue, reason: "held still while its frame is open");
+      expect(c.selection, {f.vector}, reason: "a layer's frame picked, to move with its handles");
+      expect(c.vectorEditing, isNull);
+      var v = c.document.elementById(f.vector) as VectorElement;
+      expect(v.x + v.width / 2, closeTo(100, 1e-6), reason: "where it is drawn, on the face");
+      // Moved right, made bigger and turned.
+      c.replaceElement(v.rebase(v.base.copyWith(x: v.x + 20, width: v.width * 2, height: v.height * 2, rotation: 15)));
+      await c.finishSpriteFrameEdit();
+      var after = c.document.elementById("s") as SpriteElement;
+      var placed = after.layerById("mo")!;
+      expect(c.document.elementById(f.vector), isNull);
+      expect(after.locked, isFalse);
+      expect(after.opacity, 1);
+      expect(placed.place!.left, closeTo((v.x + 20) / 200, 1e-6));
+      expect(placed.place!.width, closeTo(v.width * 2 / 200, 1e-6));
+      expect(placed.turn, closeTo(15, 1e-9));
+      expect(c.selection, {"s"});
+      // Opened again and cancelled: as it was.
+      await c.editSpriteFrame("s", "mo", 0);
+      var g = c.spriteFrameEditing!;
+      var w = c.document.elementById(g.vector) as VectorElement;
+      c.replaceElement(w.rebase(w.base.copyWith(x: 0)));
+      c.cancelSpriteFrameEdit();
+      var kept = c.document.elementById("s") as SpriteElement;
+      expect(kept.layerById("mo")!.place, placed.place);
+      expect(kept.layerById("mo")!.vectorFrames, placed.vectorFrames);
+      expect(kept.locked, isFalse);
+      expect(c.document.elementById(g.vector), isNull);
+      expect(c.spriteFrameEditing, isNull);
+    });
+
     test("a frame edited in the Vector editor is kept as a new drawing", () async {
       var first = await CanvasMedia.saveVector(utf8.encode(drawing("#ff0000")));
       var second = await CanvasMedia.saveVector(utf8.encode(drawing("#00ff00")));

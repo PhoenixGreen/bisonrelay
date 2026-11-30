@@ -226,6 +226,11 @@ class SpriteElement extends CanvasElement {
   /// [place] whichever way it faces.
   final Rect? placeSide;
 
+  /// turn and turnSide are how far a placed layer is turned, in degrees
+  /// clockwise about its middle: facing front, and facing sideways.
+  final double turn;
+  final double turnSide;
+
   const SpriteElement(
     super.base, {
     this.sheet = "",
@@ -258,6 +263,8 @@ class SpriteElement extends CanvasElement {
     this.speaks = "",
     this.place,
     this.placeSide,
+    this.turn = 0,
+    this.turnSide = 0,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -373,7 +380,9 @@ class SpriteElement extends CanvasElement {
       voice: voice,
       speaks: speaks,
       place: place,
-      placeSide: placeSide);
+      placeSide: placeSide,
+      turn: turn,
+      turnSide: turnSide);
 
   /// frameCount is how many frames the sheet is sliced into.
   int get frameCount => drawsVectors
@@ -567,6 +576,8 @@ class SpriteElement extends CanvasElement {
     bool wholeBox = false,
     Rect? placeSide,
     bool noSidePlace = false,
+    double? turn,
+    double? turnSide,
   }) =>
       SpriteElement(
         base,
@@ -604,6 +615,8 @@ class SpriteElement extends CanvasElement {
         speaks: speaks ?? this.speaks,
         place: wholeBox ? null : (place ?? this.place),
         placeSide: wholeBox || noSidePlace ? null : (placeSide ?? this.placeSide),
+        turn: wholeBox ? 0 : (turn ?? this.turn),
+        turnSide: wholeBox || noSidePlace ? 0 : (turnSide ?? this.turnSide),
       );
 
   /// mapOwnColours maps its tint (none stays none). The builder's recipe
@@ -684,6 +697,8 @@ class SpriteElement extends CanvasElement {
         if (speaks.isNotEmpty) "speaks": speaks,
         if (place case var p?) "place": [p.left, p.top, p.width, p.height],
         if (placeSide case var p?) "placeSide": [p.left, p.top, p.width, p.height],
+        if (turn != 0) "turn": turn,
+        if (turnSide != 0) "turnSide": turnSide,
       };
 
   // Each list read is held to what a sprite could use: a received file
@@ -787,6 +802,8 @@ class SpriteElement extends CanvasElement {
       speaks: (jsonStr(json["speaks"]) ?? "").length <= 64 ? jsonStr(json["speaks"]) ?? "" : "",
       place: _placeOf(json["place"]),
       placeSide: _placeOf(json["placeSide"]),
+      turn: jsonDouble(json["turn"], 0).clamp(-360.0, 360.0),
+      turnSide: jsonDouble(json["turnSide"], 0).clamp(-360.0, 360.0),
     );
   }
 }
@@ -811,6 +828,13 @@ Rect placedIn(SpriteElement layer, Rect box, {bool mirrored = false, SpriteFacin
       var p => Rect.fromLTWH(box.left + (mirrored ? 1 - p.right : p.left) * box.width, box.top + p.top * box.height,
           p.width * box.width, p.height * box.height),
     };
+
+/// turnedIn is how far layer [layer] is turned on a sprite facing [facing],
+/// in degrees: its side turn facing sideways, where it has a side place.
+double turnedIn(SpriteElement layer, {SpriteFacing facing = SpriteFacing.front}) =>
+    (facing == SpriteFacing.left || facing == SpriteFacing.right) && layer.placeSide != null
+        ? layer.turnSide
+        : layer.turn;
 
 /// spriteFitCentred is [size] as large as fits in [box], in its middle: a
 /// placed layer's frame (a mouth stands on nothing).

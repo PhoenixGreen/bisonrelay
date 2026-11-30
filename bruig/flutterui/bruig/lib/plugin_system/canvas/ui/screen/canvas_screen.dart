@@ -797,6 +797,8 @@ class _CanvasScreenState extends State<CanvasScreen> {
                       ImageToolHint(controller: _controller),
                       // A drawing's hint as well: only one is edited at once.
                       VectorToolHint(controller: _controller),
+                      // A sprite's frame open on the canvas: save or cancel.
+                      SpriteFrameEditBar(controller: _controller),
                     ])),
                   ),
               ]),

@@ -1,3 +1,4 @@
+import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -121,7 +122,10 @@ class _Pill extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback onTap;
-  const _Pill({required this.label, required this.onTap, this.icon, super.key});
+
+  /// primary is the one to press: filled with the accent.
+  final bool primary;
+  const _Pill({required this.label, required this.onTap, this.icon, this.primary = false, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -136,19 +140,95 @@ class _Pill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: theme.colors.outlineVariant),
+            color: primary ? theme.colors.primary : null,
+            border: Border.all(color: primary ? theme.colors.primary : theme.colors.outlineVariant),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[
-              Icon(icon, size: 14, color: theme.colors.onSurface),
+              Icon(icon, size: 14, color: primary ? theme.colors.onPrimary : theme.colors.onSurface),
               const SizedBox(width: 5),
             ],
             Text(label,
-                style:
-                    TextStyle(fontSize: 11.5, color: theme.colors.onSurface)),
+                style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: primary ? FontWeight.w600 : null,
+                    color: primary ? theme.colors.onPrimary : theme.colors.onSurface)),
           ]),
         ),
       ),
     );
   }
+}
+
+/// SpriteFrameEditBar is over the canvas while a sprite's frame is open on
+/// it (CanvasController.editSpriteFrame): which frame, what to do with it,
+/// and the way out -- saved, or let go.
+class SpriteFrameEditBar extends StatelessWidget {
+  final CanvasController controller;
+  const SpriteFrameEditBar({required this.controller, super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          var f = controller.spriteFrameEditing;
+          if (f == null || controller.playing) return const SizedBox.shrink();
+          var theme = ThemeNotifier.of(context);
+          var sprite = controller.document.elementById(f.sprite);
+          var name = sprite == null || sprite.name.isEmpty ? "the sprite" : sprite.name;
+          var layer = f.part != f.sprite;
+          var partName = layer && sprite is SpriteElement ? sprite.layerById(f.part)?.name ?? "layer" : "";
+          var drawing = controller.editingVector == f.vector;
+          var line = layer && !drawing
+              ? "Drag it to move, its corners to size, its handle to turn"
+              : "Draw on it; the frames either side show red and blue";
+          return Container(
+            key: const ValueKey("spriteFrameEditBar"),
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.fromLTRB(12, 5, 6, 5),
+            decoration: BoxDecoration(
+              color: theme.colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: theme.colors.primary),
+              boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 4))],
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.edit_outlined, size: 16, color: theme.colors.primary),
+              const SizedBox(width: 6),
+              Text("$name${layer ? " · $partName" : ""} · frame ${f.frame + 1}",
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colors.onSurface)),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(line,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: theme.colors.onSurfaceVariant)),
+              ),
+              const SizedBox(width: 8),
+              if (layer && !drawing) ...[
+                _Pill(
+                  key: const ValueKey("spriteFrameEditDraw"),
+                  label: "Change the drawing",
+                  icon: Icons.gesture,
+                  onTap: () => controller.editVector(f.vector),
+                ),
+                const SizedBox(width: 6),
+              ],
+              _Pill(
+                key: const ValueKey("spriteFrameEditCancel"),
+                label: "Cancel",
+                onTap: controller.cancelSpriteFrameEdit,
+              ),
+              const SizedBox(width: 6),
+              _Pill(
+                key: const ValueKey("spriteFrameEditSave"),
+                label: "Save frame",
+                icon: Icons.check,
+                primary: true,
+                onTap: controller.finishSpriteFrameEdit,
+              ),
+            ]),
+          );
+        },
+      );
 }

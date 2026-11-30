@@ -1,5 +1,20 @@
 part of '../canvas_controller.dart';
 
+/// FrameEdit is a sprite's frame open on the canvas: the sprite and its part,
+/// the frame, the drawing standing in for it, the sprite's opacity and lock
+/// to put back, and the way the sprite faced (which of a layer's places it
+/// is moved in).
+typedef FrameEdit = ({
+  String sprite,
+  String part,
+  int frame,
+  String vector,
+  double opacity,
+  bool locked,
+  SpriteFacing facing,
+  bool mirrored,
+});
+
 // Part of CanvasController: how the panels under the canvas are set -- the
 // timeline's tool and snapping, the mixer's size, the effects panel and its
 // devices' settings -- and kept between visits. Its state is _PanelState, at
@@ -331,7 +346,7 @@ class _PanelState {
   /// frameEdit is a sprite's drawn frame being edited in the Vector editor:
   /// the sprite, its part, the frame, the drawing standing in for it, and
   /// the sprite's own opacity (shown faintly under the drawing meanwhile).
-  ({String sprite, String part, int frame, String vector, double opacity})? frameEdit;
+  FrameEdit? frameEdit;
 
   /// frameEditSaving is that frame being saved, once finished.
   Future<void>? frameEditSaving;
