@@ -304,6 +304,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey("partLanesPaint-s")), findsNothing);
     expect(find.text("Poses"), findsNothing);
+    expect(find.byKey(const ValueKey("rowSummary-s")), findsOneWidget, reason: "folded, outlined, not empty");
+  });
+
+  testWidgets("folded at S, its row outlines its sounds too", (tester) async {
+    var c = await show(tester, [speaking(), voice(channel: "snd-s")]);
+    expect(find.byKey(const ValueKey("rowSummary-s")), findsNothing, reason: "open, its lanes show it");
+    c.nextLaneSize();
+    c.nextLaneSize();
+    await tester.pumpAndSettle();
+    expect(c.laneSize, 0);
+    expect(find.byKey(const ValueKey("lane-snd-s")), findsNothing, reason: "its sound folded away");
+    var summary = tester.widget<ElementRowSummary>(find.byType(ElementRowSummary));
+    expect(summary.sounds, [(from: 12, to: 12 + 4 * 24)]);
   });
 
   test("a conversation's voices go on its characters' own channels", () {

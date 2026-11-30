@@ -15,7 +15,15 @@ import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart'
     show AssetKind;
 import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart'
-    show ElementPartLanes, SpriteLane, hasPartLanes, movesColour, partLanesOf;
+    show
+        ElementPartLanes,
+        ElementRowSummary,
+        RowSoundSpan,
+        SpriteLane,
+        hasPartLanes,
+        movesColour,
+        partLanesOf,
+        rowSummaryShows;
 import 'package:bruig/plugin_system/canvas/ui/picking/asset_elements.dart'
     show droppedAsset, droppedKind;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -830,8 +838,27 @@ class _MotionLanesState extends State<MotionLanes> {
                   // A row playing from its slots, striped (row_header.dart).
                   var top = 0.0;
                   var striped = <Widget>[];
+                  // Under its clips, a folded row's outline of what is on
+                  // it, so a row folded is never seen as empty.
+                  var below = <Widget>[];
                   for (var e in rows) {
                     var h = _rowHeight(e);
+                    if (_isFolded(e)) {
+                      var sounds = _hiddenSounds(e);
+                      if (rowSummaryShows(e, sounds)) {
+                        below.add(Positioned(
+                            left: 0,
+                            right: 0,
+                            top: top,
+                            height: h,
+                            child: ElementRowSummary(
+                                controller: controller,
+                                view: widget.view,
+                                element: e,
+                                sounds: sounds,
+                                colour: controller.rowColour(e.id))));
+                      }
+                    }
                     // Its parts' lanes, in its row under its clips.
                     var parts = _parts(e);
                     if (parts.isNotEmpty) {
@@ -858,8 +885,8 @@ class _MotionLanesState extends State<MotionLanes> {
                     }
                     top += h;
                   }
-                  if (striped.isEmpty) return lanes;
-                  return Stack(children: [lanes, ...striped]);
+                  if (striped.isEmpty && below.isEmpty) return lanes;
+                  return Stack(children: [...below, lanes, ...striped]);
                 },
               );
             }),
@@ -961,6 +988,21 @@ class _MotionLanesState extends State<MotionLanes> {
                     _partColour(p)),
             ],
     );
+  }
+
+  /// _hiddenSounds are [e]'s own sounds where its row folds them away (at
+  /// channel height S): outlined in the folded row instead.
+  List<RowSoundSpan> _hiddenSounds(CanvasElement e) {
+    if (controller.laneSize > 0 || e is VideoElement) return const [];
+    var rate = math.max(1, controller.document.frameRate);
+    return [
+      for (var l in controller.soundChannelOf(e.id)?.lanes ?? const <TimedLane>[])
+        if (l.clip.playlist.isNotEmpty)
+          (
+            from: l.clip.at - l.offset,
+            to: l.clip.at - l.offset + (l.clip.runLength * rate).round()
+          ),
+    ];
   }
 
   /// _partColour is the dot by a part's lane in the header.
