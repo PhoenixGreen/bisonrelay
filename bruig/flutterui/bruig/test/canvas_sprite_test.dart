@@ -358,6 +358,16 @@ void main() {
       expect(find.byKey(const ValueKey("spriteNextFrame")), findsNothing);
       expect(find.byKey(const ValueKey("spriteNextStockMouths")), findsOneWidget);
       expect(find.byKey(const ValueKey("spriteFrameAddPicked")), findsOneWidget, reason: "frame 2 is not");
+      // With a mouth: its voice, a Speech device on its own channel.
+      c.replaceElement(one.copyWith(
+          vectorFrames: const ["a", "b"], layers: const [SpriteElement(ElementBase(id: "m", name: "Mouth"))]));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey("spriteNextVoice")));
+      await tester.tap(find.byKey(const ValueKey("spriteNextVoice")));
+      await tester.pumpAndSettle();
+      expect(c.speechOf("snd-s"), isNotNull);
+      expect(c.speechShown, isTrue);
+      expect(c.effectsOf, "snd-s");
       expect(tester.takeException(), isNull);
     });
   });

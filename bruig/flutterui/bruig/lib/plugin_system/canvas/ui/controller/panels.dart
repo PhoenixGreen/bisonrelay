@@ -211,6 +211,11 @@ extension CanvasPanels on CanvasController {
     for (var lane in timedLanes) {
       if (picked.contains(lane.element.id)) return lane.channelKey;
     }
+    // An element picked: its own sound, where it has one.
+    for (var e in selectedElements) {
+      var own = ownChannelOf(_document, e.id);
+      if (channels.any((c) => c.key == own)) return own;
+    }
     return mixerMasterKey;
   }
 

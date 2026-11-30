@@ -190,7 +190,7 @@ import 'package:bruig/plugin_system/canvas/ui/motion/motion_player.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/asset_elements.dart' show channelClip;
 import 'package:bruig/plugin_system/canvas/ui/picking/image_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/sound/element_sound.dart'
-    show elementSoundKey, ownChannelOf, soundOwnerOf;
+    show ElementSound, elementSoundKey, ownChannelOf, soundOwnerOf;
 import 'package:bruig/plugin_system/canvas/ui/timeline/row_header.dart' show givenRowColour;
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
 

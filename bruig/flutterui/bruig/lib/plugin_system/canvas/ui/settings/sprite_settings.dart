@@ -10,6 +10,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart' show VectorElement;
+import 'package:bruig/plugin_system/canvas/model/speech_spec.dart' show SpeechSpec;
+import 'package:bruig/plugin_system/canvas/ui/sound/element_sound.dart' show ElementSound, elementSoundKey;
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
@@ -1387,9 +1389,24 @@ Widget? _nextStep(CanvasController c, SpriteElement e, void Function(SpriteEleme
           ),
         ]
       ),
-    _ when e.voice == null => (
-        "Give it a voice: write its lines in the Dialogue panel, with its name as the speaker.",
-        const <Widget>[]
+    _ when e.voice == null && c.speechOf(elementSoundKey(e.id)) == null => (
+        "Give it a voice: a Speech device on its own channel, or its lines in the Dialogue panel "
+            "with its name as the speaker.",
+        [
+          CanvasTextButton(
+            key: const ValueKey("spriteNextVoice"),
+            label: "Add its voice",
+            icon: Icons.record_voice_over_outlined,
+            primary: true,
+            onPressed: () {
+              c.beginInteraction();
+              var own = c.ensureElementSound(e.id);
+              c.setSpeech(own, e.voice ?? const SpeechSpec());
+              c.endInteraction();
+              c.showSpeech(own);
+            },
+          ),
+        ]
       ),
     _ => ("", const <Widget>[]),
   };

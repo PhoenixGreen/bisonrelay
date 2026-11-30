@@ -340,4 +340,25 @@ void main() {
     expect(canvasRowsOf(c).firstWhere((r) => r.element?.id == "n").channel?.key, "snd-n",
         reason: "one row: the character and its voice");
   });
+
+  test("the Chain's Sound on a character: its own channel, made for it, where its voice goes", () {
+    var c = CanvasController(CanvasDocument(frames: 240, elements: [speaking().copyWith(speaks: "")]));
+    addTearDown(c.dispose);
+    c.selectOnly("s");
+    c.showChain(motion: false);
+    expect(c.effectsOf, "snd-s", reason: "not the master");
+    expect(c.timelineChannels.any((ch) => ch.key == "snd-s"), isTrue);
+    expect(canvasRowsOf(c).firstWhere((r) => r.element?.id == "s").channel?.key, "snd-s",
+        reason: "in the character's row");
+    c.setSpeech("snd-s", const SpeechSpec(script: "Hello."));
+    expect(c.speechOf("snd-s"), isNotNull, reason: "a Speech device can go on it");
+    // What it speaks is the character's voice.
+    c.addElement(voice(id: "take", channel: "snd-s"));
+    c.setSpeech("snd-s", c.speechOf("snd-s")!.copyWith(clip: "take"));
+    expect(c.voiceOfSprite(c.document.elementById("s") as SpriteElement)?.id, "take");
+    // Asked again, the same channel; not a second.
+    c.selectOnly("s");
+    c.showChain(motion: false);
+    expect(c.timelineChannels.where((ch) => ch.key == "snd-s").length, 1);
+  });
 }
