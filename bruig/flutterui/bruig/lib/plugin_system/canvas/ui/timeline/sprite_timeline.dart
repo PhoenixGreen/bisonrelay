@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 
@@ -676,5 +677,147 @@ class _PartLanesPainter extends CustomPainter {
       old.frames != frames ||
       old.colors != colors ||
       old.over != over ||
+      old.xFor != xFor;
+}
+
+/// RowSoundSpan is a sound on an element's own channel, by frames of the
+/// scene, as a folded row outlines it.
+typedef RowSoundSpan = ({int from, int to});
+
+/// rowSummaryOf is what a folded row of [e] would outline: whether it has
+/// anything to (poses, keyed movement, lip sync, or [sounds]).
+bool rowSummaryShows(CanvasElement e, List<RowSoundSpan> sounds) => sounds.isNotEmpty || hasPartLanes(e);
+
+/// ElementRowSummary is a folded row's outline of what is on it, under its
+/// motion clips: a sprite's poses as faint blocks, its keyed movement as an
+/// outlined span, ticks where its mouth moves, and -- where its sound's part
+/// of the row is folded away too -- a bar under it all for each sound.
+/// Seen, not pressed: presses go to the row.
+class ElementRowSummary extends StatelessWidget {
+  final CanvasController controller;
+  final TimelineView view;
+  final CanvasElement element;
+  final List<RowSoundSpan> sounds;
+
+  /// colour is the row's, which its sounds are drawn in.
+  final Color colour;
+  const ElementRowSummary(
+      {required this.controller,
+      required this.view,
+      required this.element,
+      required this.sounds,
+      required this.colour,
+      super.key});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, room) {
+            var width = room.maxWidth;
+            return CustomPaint(
+              key: ValueKey("rowSummary-${element.id}"),
+              size: Size(width, room.maxHeight),
+              painter: _SummaryPainter(
+                element: element,
+                keyed: controller.keyedSpan(element),
+                sounds: sounds,
+                sound: Color.lerp(colour, Colors.white, 0.35)!,
+                frames: controller.document.frames,
+                colors: Theme.of(context).colorScheme,
+                xFor: (f) => view.xOf(f, width),
+              ),
+            );
+          },
+        ),
+      );
+}
+
+class _SummaryPainter extends CustomPainter {
+  final CanvasElement element;
+  final ({int from, int to, int keys})? keyed;
+  final List<RowSoundSpan> sounds;
+  final Color sound;
+  final int frames;
+  final ColorScheme colors;
+  final double Function(num) xFor;
+
+  _SummaryPainter(
+      {required this.element,
+      required this.keyed,
+      required this.sounds,
+      required this.sound,
+      required this.frames,
+      required this.colors,
+      required this.xFor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    // The sounds' bar along the bottom, the rest above it.
+    var bar = sounds.isEmpty ? 0.0 : math.max(3.0, size.height * 0.18);
+    var band = Rect.fromLTRB(0, 3, size.width, size.height - 3 - (bar > 0 ? bar + 2 : 0));
+    var e = element;
+    if (e is SpriteElement && e.hasFrames && e.actions.isNotEmpty) {
+      for (var s in cueSpans(e, frames)) {
+        var r = Rect.fromLTRB(xFor(s.from) + 1, band.top, xFor(s.to) - 1, band.bottom);
+        if (r.width <= 0) continue;
+        var ink = spriteActionColour(s.action, colors);
+        var shape = RRect.fromRectAndRadius(r, const Radius.circular(4));
+        canvas.drawRRect(shape, Paint()..color = ink.withValues(alpha: 0.2));
+        canvas.drawRRect(
+            shape,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1
+              ..color = ink.withValues(alpha: 0.65));
+        if (r.width > 40 && band.height >= 12) {
+          var tp = TextPainter(
+            text: TextSpan(
+                text: s.action,
+                style: TextStyle(fontSize: 9.5, color: colors.onSurface.withValues(alpha: 0.7))),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            ellipsis: "…",
+          )..layout(maxWidth: r.width - 8);
+          tp.paint(canvas, Offset(r.left + 4, band.top + 1));
+        }
+      }
+      // Where the mouth moves: a tick for each shape that is not at rest.
+      if (e.mouthLayer case var m?) {
+        var tick = Paint()..color = const Color(0xFFE07AA6).withValues(alpha: 0.85);
+        var h = math.max(2.0, band.height * 0.22);
+        for (var (k, key) in m.spoken.indexed) {
+          if (key.shape == MouthShape.rest) continue;
+          var to = k + 1 < m.spoken.length ? m.spoken[k + 1].frame : key.frame + 2;
+          canvas.drawRect(
+              Rect.fromLTRB(xFor(key.frame), band.bottom - h, math.max(xFor(to), xFor(key.frame) + 1), band.bottom),
+              tick);
+        }
+      }
+    }
+    // Its keyed movement, outlined over the poses.
+    if (keyed case var k?) {
+      var r = Rect.fromLTRB(xFor(k.from), band.top, math.max(xFor(k.to), xFor(k.from) + 4), band.bottom);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(r.deflate(0.5), const Radius.circular(4)),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = movesColour.withValues(alpha: 0.9));
+    }
+    for (var s in sounds) {
+      var r = Rect.fromLTRB(xFor(s.from), size.height - 3 - bar, math.max(xFor(s.to), xFor(s.from) + 2), size.height - 3);
+      canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(2)), Paint()..color = sound);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SummaryPainter old) =>
+      !identical(old.element, element) ||
+      old.keyed != keyed ||
+      old.sound != sound ||
+      !listEquals(old.sounds, sounds) ||
+      old.frames != frames ||
+      old.colors != colors ||
       old.xFor != xFor;
 }
