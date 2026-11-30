@@ -6,6 +6,10 @@ import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
+import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_settings.dart';
@@ -362,6 +366,61 @@ void main() {
       expect((await spriteFromFolder(made, root.path)).$1, isNull, reason: "no drawings there");
     });
 
+
+    test("onion skin: the frames either side, by its animation", () {
+      var s = SpriteElement(const ElementBase(id: "s"),
+          vectorFrames: const ["a", "b", "c", "d", "e"],
+          sheetW: 10,
+          sheetH: 10,
+          action: "walk",
+          actions: const [
+            SpriteAction("idle", frames: {SpriteFacing.front: [0]}),
+            SpriteAction("walk", frames: {SpriteFacing.front: [4, 2, 3]}),
+            SpriteAction("wave", frames: {SpriteFacing.front: [1, 2]}, loop: false),
+          ]);
+      expect(onionFrames(s, 2), (4, 3), reason: "in walk, the one picked");
+      expect(onionFrames(s, 4), (3, 2), reason: "walk loops round");
+      expect(onionFrames(s, 1), (null, 2), reason: "wave does not");
+      expect(onionFrames(s, 0), (null, 1), reason: "a lone frame: the ones numbered either side");
+    });
+
+    test("onion skin drawn: before red, after blue, its own frame left out", () async {
+      ui.Picture bar(double left) {
+        var r = ui.PictureRecorder();
+        Canvas(r).drawRect(Rect.fromLTWH(left, 0, 10, 10), Paint()..color = const Color(0xFF000000));
+        return r.endRecording();
+      }
+
+      var images = _Drawings({for (var (i, id) in ["a", "b", "c"].indexed) id: CanvasVector(bar(i * 10.0), const Size(30, 10))});
+      var s = SpriteElement(const ElementBase(id: "s"),
+          vectorFrames: const ["a", "b", "c"],
+          sheetW: 30,
+          sheetH: 10,
+          actions: const [SpriteAction("idle", frames: {SpriteFacing.front: [0, 1, 2]}, loop: false)],
+          action: "idle");
+      Future<List<Color>> drawn({required bool editing}) async {
+        var r = ui.PictureRecorder();
+        paintSprite(Canvas(r), const Rect.fromLTWH(0, 0, 30, 10), s, 0, images: images, editing: editing);
+        var img = await r.endRecording().toImage(30, 10);
+        var data = (await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!;
+        Color at(int x) => Color.fromARGB(
+            data.getUint8(x * 4 + 3), data.getUint8(x * 4), data.getUint8(x * 4 + 1), data.getUint8(x * 4 + 2));
+        return [at(5), at(15), at(25)];
+      }
+
+      spriteOnionOf = (e) => (part: "s", before: 0, after: 2);
+      addTearDown(() => spriteOnionOf = null);
+      var [left, middle, right] = await drawn(editing: true);
+      expect(left.a, closeTo(0.6, 0.02));
+      expect(left.r, closeTo(onionBefore.r, 0.02));
+      expect(left.b, closeTo(onionBefore.b, 0.02));
+      expect(middle.a, 0, reason: "the frame being drawn is the drawing's");
+      expect(right.a, closeTo(0.6, 0.02));
+      expect(right.b, closeTo(onionAfter.b, 0.02));
+      var played = await drawn(editing: false);
+      expect(played[0], const Color(0xFF000000), reason: "an export draws it as it is");
+    });
+
     test("a frame edited in the Vector editor is kept as a new drawing", () async {
       var first = await CanvasMedia.saveVector(utf8.encode(drawing("#ff0000")));
       var second = await CanvasMedia.saveVector(utf8.encode(drawing("#00ff00")));
@@ -376,7 +435,9 @@ void main() {
       var v = c.document.elementById(c.vectorEditing!) as VectorElement;
       expect(v.shapes!.single.fill, const Color(0xFF00FF00), reason: "the frame's own drawing");
       expect((v.x, v.y, v.width, v.height), (100, 50, 60, 72), reason: "over the sprite");
-      expect(c.document.elementById("s")!.opacity, closeTo(0.28, 1e-9), reason: "the sprite seen faintly beneath");
+      expect(c.document.elementById("s")!.opacity, closeTo(0.48, 1e-9), reason: "the sprite seen faintly beneath");
+      expect(spriteOnionOf?.call(c.document.elementById("s") as SpriteElement), (part: "s", before: 0, after: null),
+          reason: "its frames either side shown under the drawing");
       // Recoloured, then finished by leaving the editor.
       c.replaceElement(v.copyWith(shapes: [v.shapes!.single.copyWith(fill: const Color(0xFF0000FF))]));
       c.editVector(null);
@@ -384,10 +445,23 @@ void main() {
       var after = c.document.elementById("s") as SpriteElement;
       expect(c.document.elementById(v.id), isNull, reason: "the drawing taken off the canvas");
       expect(after.opacity, 0.8);
+      expect(spriteOnionOf?.call(after), isNull, reason: "no onion skin once finished");
       expect(after.vectorFrames.first, first);
       expect(after.vectorFrames[1], isNot(second));
       var saved = await CanvasMedia.load(MediaKind.vector, after.vectorFrames[1]);
       expect(importSvg(utf8.decode(saved!))!.shapes.single.fill, const Color(0xFF0000FF));
     });
   });
+}
+
+/// _Drawings hands the painter ready drawings by id.
+class _Drawings extends CanvasImageSource {
+  final Map<String, CanvasVector> drawings;
+  _Drawings(this.drawings);
+
+  @override
+  ui.Image? resolve(String assetId, BackgroundRemoval removal) => null;
+
+  @override
+  CanvasVector? resolveVector(String assetId) => drawings[assetId];
 }

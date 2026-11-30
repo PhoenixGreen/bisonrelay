@@ -19,6 +19,59 @@ typedef SpritePaintView = ({int frame, ui.Image? live, int? onion, bool grid});
 /// set by the editor; null for one not being painted.
 SpritePaintView? Function(SpriteElement e)? spritePaintingOf;
 
+/// SpriteOnion is a sprite frame being drawn in the Vector editor: the part
+/// (the sprite's own id or a layer's) whose frames before and after it are
+/// shown, tinted, under the drawing, in place of the part's own frame.
+typedef SpriteOnion = ({String part, int? before, int? after});
+
+/// spriteOnionOf is how a sprite whose frame is being edited is shown, set
+/// by the editor; null for one not being edited.
+SpriteOnion? Function(SpriteElement e)? spriteOnionOf;
+
+/// onionBefore and onionAfter are the tints of the frames before and after
+/// the one being drawn, as animators' light tables colour them.
+const onionBefore = Color(0xFFE5484D), onionAfter = Color(0xFF3E8EF7);
+
+/// onionFrames are the frames of [part] either side of [frame]: in the
+/// animation it is in (its picked one first), round to the start for one
+/// that loops; else the frames numbered either side.
+(int?, int?) onionFrames(SpriteElement part, int frame) {
+  var actions = [
+    if (part.actionNamed(part.action) case var a?) a,
+    ...part.actions.where((a) => a.name != part.action),
+  ];
+  for (var a in actions) {
+    for (var list in a.frames.values) {
+      var k = list.indexOf(frame);
+      if (k < 0 || list.length < 2) continue;
+      int? at(int i) {
+        if (i >= 0 && i < list.length) return list[i];
+        if (!a.loop || list.length < 3) return null;
+        return list[i % list.length];
+      }
+
+      return (at(k - 1), at(k + 1));
+    }
+  }
+  return (frame > 0 ? frame - 1 : null, frame + 1 < part.frameCount ? frame + 1 : null);
+}
+
+/// _paintOnion draws [part]'s frames either side of the one being drawn,
+/// each a flat see-through tint of itself.
+void _paintOnion(Canvas canvas, Rect box, SpriteElement part, SpriteOnion onion, bool flipped,
+    CanvasImageSource? images) {
+  for (var (frame, tint) in [(onion.before, onionBefore), (onion.after, onionAfter)]) {
+    if (frame == null) continue;
+    canvas.saveLayer(
+        null,
+        Paint()
+          ..colorFilter = ColorFilter.mode(tint, BlendMode.srcIn)
+          ..color = const Color(0x99000000));
+    paintSpriteFrame(canvas, box, part, frame, flipped, images);
+    canvas.restore();
+  }
+}
+
 /// paintSprite draws [e] in [box] on [frame] of a canvas played at
 /// [frameRate]: its frame as big as the box allows, standing on the box's
 /// bottom, its pixels square when it is pixel art. A sprite with no sheet
@@ -39,7 +92,10 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     }
   }
   var at = e.sheetFrameAt(frame, frameRate, dxAt: dxAt);
-  if (at == null || !e.hasFrames) {
+  var onion = editing ? spriteOnionOf?.call(e) : null;
+  if (onion != null && onion.part == e.id) {
+    _paintOnion(canvas, box, e, onion, at?.$2 ?? false, images);
+  } else if (at == null || !e.hasFrames) {
     if (e.layers.isEmpty) _paintEmpty(canvas, box);
   } else if (!paintSpriteFrame(canvas, box, e, at.$1, at.$2, images) && e.layers.isEmpty) {
     _paintEmpty(canvas, box);
@@ -51,6 +107,10 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     if (!layer.visible || !layer.hasFrames) continue;
     var l = layer.sheetFrameAt(frame, frameRate);
     if (l == null) continue;
+    if (onion != null && onion.part == layer.id) {
+      _paintOnion(canvas, box, layer, onion, flipped != l.$2, images);
+      continue;
+    }
     paintSpriteFrame(canvas, box, layer, l.$1, flipped != l.$2, images);
   }
 }

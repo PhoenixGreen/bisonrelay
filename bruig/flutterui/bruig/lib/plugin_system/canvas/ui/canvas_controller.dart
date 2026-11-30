@@ -157,7 +157,8 @@ import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart';
 import 'package:bruig/plugin_system/canvas/render/score_sheet.dart';
 import 'package:bruig/plugin_system/canvas/render/sheet_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/sound_placement.dart';
-import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart' show spritePaintingOf;
+import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart'
+    show SpriteOnion, onionFrames, spriteOnionOf, spritePaintingOf;
 import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/synth_module_painter.dart' show SynthShow, synthShowOf, synthPanelFor, synthPanelFit, synthPanelOf;
 import 'package:bruig/plugin_system/canvas/render/synth_task_painter.dart' show synthTaskLayout, synthTaskScale;
@@ -1029,12 +1030,13 @@ class CanvasController extends ChangeNotifier {
 
   String? _vectorEditing;
 
-  /// _soloHook and _sheetMarksHook are this controller's answers to the
-  /// painters' hooks (vectorSoloOf, sheetMarksOf), each made once: a method
+  /// _soloHook, _sheetMarksHook and _onionHook are this controller's answers
+  /// to the painters' hooks (vectorSoloOf, sheetMarksOf, spriteOnionOf), each made once: a method
   /// of an extension torn off is a new closure every time, never equal to
   /// the last, so the hook could not otherwise be recognised to take down.
   late final int? Function(VectorElement) _soloHook = _soloOf;
   late final SheetMarks Function(SheetElement) _sheetMarksHook = _sheetMarks;
+  late final SpriteOnion? Function(SpriteElement) _onionHook = _spriteOnion;
 
   /// _gameKeyHook and _waitKeyHook are the keyboard handlers a game and a
   /// waiting stop put up, made once for the same reason: HardwareKeyboard
@@ -1978,6 +1980,7 @@ class CanvasController extends ChangeNotifier {
     }
     if (sheetMarksOf == _sheetMarksHook) sheetMarksOf = null;
     if (vectorSoloOf == _soloHook) vectorSoloOf = null;
+    if (spriteOnionOf == _onionHook) spriteOnionOf = null;
     if (_spritePaint != null) {
       _spritePaint!.dispose();
       _spritePaint = null;
