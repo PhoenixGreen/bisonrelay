@@ -3,7 +3,7 @@ part of '../canvas_controller.dart';
 /// FrameEdit is a sprite's frame open on the canvas: the sprite and its part,
 /// the frame, the drawing standing in for it, the sprite's opacity and lock
 /// to put back, and the way the sprite faced (which of a layer's places it
-/// is moved in).
+/// is moved in), and whether it is a new frame, added when saved.
 typedef FrameEdit = ({
   String sprite,
   String part,
@@ -13,6 +13,7 @@ typedef FrameEdit = ({
   bool locked,
   SpriteFacing facing,
   bool mirrored,
+  bool fresh,
 });
 
 // Part of CanvasController: how the panels under the canvas are set -- the
