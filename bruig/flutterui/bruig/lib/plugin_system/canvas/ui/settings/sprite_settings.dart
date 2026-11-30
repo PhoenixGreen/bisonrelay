@@ -201,7 +201,13 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
                       place: (made) => nowFresh((_) => made)),
                   _animationsGroup(controller, s, nowShown, writeShown, commit),
                   if (isMouthPart && s.actions.isNotEmpty) _mouthGrid(controller, s, nowShown),
-                  if (layer != null) _placeGroup(s, (l) => write(e.withLayer(l)), commit),
+                  if (layer != null)
+                    _PlaceGroup(
+                        key: ValueKey("spritePlace-${s.id}"),
+                        layer: s,
+                        sides: e.directions,
+                        write: (l) => write(e.withLayer(l)),
+                        commit: commit),
                 ],
                 if (layer == null && e.hasFrames && e.actions.isNotEmpty) ...[
                   _voiceGroup(controller, e, now),
@@ -1152,51 +1158,92 @@ class _SpriteFolderPickerState extends State<SpriteFolderPicker> {
       ]);
 }
 
-/// _placeGroup is where a layer sits on the body: across, down and how big,
-/// as shares of the sprite -- a mouth on the face.
-Widget _placeGroup(SpriteElement layer, void Function(SpriteElement) write, VoidCallback commit) {
-  var p = layer.place ?? const Rect.fromLTWH(0, 0, 1, 1);
-  var aspect = p.height / math.max(0.0001, p.width);
-  SpriteElement placed(double cx, double cy, double w) {
-    var h = w * aspect;
-    return layer.copyWith(place: Rect.fromLTWH(cx - w / 2, cy - h / 2, w, h));
-  }
+/// _PlaceGroup is where a layer sits on the body: across, down and how big,
+/// as shares of the sprite -- a mouth on the face. A sprite with directions
+/// has a second place for its side view, used facing either side.
+class _PlaceGroup extends StatefulWidget {
+  final SpriteElement layer;
+  final bool sides;
+  final void Function(SpriteElement) write;
+  final VoidCallback commit;
+  const _PlaceGroup(
+      {required this.layer, required this.sides, required this.write, required this.commit, super.key});
 
-  return CanvasControlGroup(
-    key: const ValueKey("spritePlaceGroup"),
-    label: "On the body",
-    help: "Where this part is drawn on the sprite, and how big: a mouth on the "
-        "face. Across and down are its middle; size is its width, both as a "
-        "share of the sprite.",
-    children: [
-      for (var (key, label, value, lo, hi, set) in [
-        ("spritePlaceX", "Across", p.center.dx * 100, -50.0, 150.0, (double v) => placed(v / 100, p.center.dy, p.width)),
-        ("spritePlaceY", "Down", p.center.dy * 100, -50.0, 150.0, (double v) => placed(p.center.dx, v / 100, p.width)),
-        ("spritePlaceSize", "Size", p.width * 100, 2.0, 150.0, (double v) => placed(p.center.dx, p.center.dy, v / 100)),
-      ])
-        CanvasStepper(
-          key: ValueKey(key),
-          label: label,
-          value: value,
-          min: lo,
-          max: hi,
-          step: 1,
-          suffix: "%",
-          onChanged: (v) => write(set(v)),
-          onCommit: commit,
-        ),
-      if (layer.place != null)
-        CanvasTextButton(
-          key: const ValueKey("spritePlaceWhole"),
-          label: "As big as the body",
-          icon: Icons.fit_screen_outlined,
-          onPressed: () {
-            write(layer.copyWith(wholeBox: true));
-            commit();
-          },
-        ),
-    ],
-  );
+  @override
+  State<_PlaceGroup> createState() => _PlaceGroupState();
+}
+
+class _PlaceGroupState extends State<_PlaceGroup> {
+  bool _side = false;
+
+  @override
+  Widget build(BuildContext context) {
+    var layer = widget.layer;
+    var side = widget.sides && _side;
+    var p = (side ? layer.placeSide ?? layer.place : layer.place) ?? const Rect.fromLTWH(0, 0, 1, 1);
+    var aspect = p.height / math.max(0.0001, p.width);
+    SpriteElement placed(double cx, double cy, double w) {
+      var h = w * aspect;
+      var r = Rect.fromLTWH(cx - w / 2, cy - h / 2, w, h);
+      return side ? layer.copyWith(placeSide: r) : layer.copyWith(place: r);
+    }
+
+    return CanvasControlGroup(
+      key: const ValueKey("spritePlaceGroup"),
+      label: "On the body",
+      help: "Where this part is drawn on the sprite, and how big: a mouth on the "
+          "face. Across and down are its middle; size is its width, both as a "
+          "share of the sprite. With directions, its place for the side view "
+          "is set apart (drawn facing right; facing left, mirrored); a mouth "
+          "is not drawn while the sprite faces away.",
+      children: [
+        if (widget.sides)
+          CanvasSegmented<bool>(
+            key: const ValueKey("spritePlaceView"),
+            options: const [(false, "Front"), (true, "Side")],
+            value: side,
+            keyOf: (v) => v ? "spritePlaceSide" : "spritePlaceFront",
+            onChanged: (v) => setState(() => _side = v),
+          ),
+        for (var (key, label, value, lo, hi, set) in [
+          ("spritePlaceX", "Across", p.center.dx * 100, -50.0, 150.0, (double v) => placed(v / 100, p.center.dy, p.width)),
+          ("spritePlaceY", "Down", p.center.dy * 100, -50.0, 150.0, (double v) => placed(p.center.dx, v / 100, p.width)),
+          ("spritePlaceSize", "Size", p.width * 100, 2.0, 150.0, (double v) => placed(p.center.dx, p.center.dy, v / 100)),
+        ])
+          CanvasStepper(
+            key: ValueKey(key),
+            label: label,
+            value: value,
+            min: lo,
+            max: hi,
+            step: 1,
+            suffix: "%",
+            onChanged: (v) => widget.write(set(v)),
+            onCommit: widget.commit,
+          ),
+        if (side && layer.placeSide != null)
+          CanvasTextButton(
+            key: const ValueKey("spritePlaceSideSame"),
+            label: "Same as the front",
+            icon: Icons.undo,
+            onPressed: () {
+              widget.write(layer.copyWith(noSidePlace: true));
+              widget.commit();
+            },
+          )
+        else if (!side && layer.place != null)
+          CanvasTextButton(
+            key: const ValueKey("spritePlaceWhole"),
+            label: "As big as the body",
+            icon: Icons.fit_screen_outlined,
+            onPressed: () {
+              widget.write(layer.copyWith(wholeBox: true));
+              widget.commit();
+            },
+          ),
+      ],
+    );
+  }
 }
 
 /// SpriteCanvasDrawings makes drawings on the canvas -- Vector elements --

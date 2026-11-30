@@ -221,6 +221,11 @@ class SpriteElement extends CanvasElement {
   /// as a layer drawn as big as the body is.
   final Rect? place;
 
+  /// placeSide is where it is drawn while the sprite faces sideways (its
+  /// side frames drawn facing right; facing left, mirrored); null for
+  /// [place] whichever way it faces.
+  final Rect? placeSide;
+
   const SpriteElement(
     super.base, {
     this.sheet = "",
@@ -252,6 +257,7 @@ class SpriteElement extends CanvasElement {
     this.voice,
     this.speaks = "",
     this.place,
+    this.placeSide,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -366,7 +372,8 @@ class SpriteElement extends CanvasElement {
       spoken: spoken,
       voice: voice,
       speaks: speaks,
-      place: place);
+      place: place,
+      placeSide: placeSide);
 
   /// frameCount is how many frames the sheet is sliced into.
   int get frameCount => drawsVectors
@@ -558,6 +565,8 @@ class SpriteElement extends CanvasElement {
     String? speaks,
     Rect? place,
     bool wholeBox = false,
+    Rect? placeSide,
+    bool noSidePlace = false,
   }) =>
       SpriteElement(
         base,
@@ -594,6 +603,7 @@ class SpriteElement extends CanvasElement {
         voice: noVoice ? null : (voice ?? this.voice),
         speaks: speaks ?? this.speaks,
         place: wholeBox ? null : (place ?? this.place),
+        placeSide: wholeBox || noSidePlace ? null : (placeSide ?? this.placeSide),
       );
 
   /// mapOwnColours maps its tint (none stays none). The builder's recipe
@@ -673,6 +683,7 @@ class SpriteElement extends CanvasElement {
         if (voice case var v?) "voice": voiceTemplate(v).toJson(),
         if (speaks.isNotEmpty) "speaks": speaks,
         if (place case var p?) "place": [p.left, p.top, p.width, p.height],
+        if (placeSide case var p?) "placeSide": [p.left, p.top, p.width, p.height],
       };
 
   // Each list read is held to what a sprite could use: a received file
@@ -775,6 +786,7 @@ class SpriteElement extends CanvasElement {
       voice: json["voice"] is Map<String, dynamic> ? SpeechSpec.fromJson(json["voice"]) : null,
       speaks: (jsonStr(json["speaks"]) ?? "").length <= 64 ? jsonStr(json["speaks"]) ?? "" : "",
       place: _placeOf(json["place"]),
+      placeSide: _placeOf(json["placeSide"]),
     );
   }
 }
@@ -791,8 +803,10 @@ Rect? _placeOf(Object? raw) {
 }
 
 /// placedIn is the box layer [layer] is drawn in on a sprite drawn in [box]
-/// -- across the other way with [mirrored], the sprite turned.
-Rect placedIn(SpriteElement layer, Rect box, {bool mirrored = false}) => switch (layer.place) {
+/// facing [facing] -- its side place facing sideways, where it has one;
+/// across the other way with [mirrored], the sprite turned.
+Rect placedIn(SpriteElement layer, Rect box, {bool mirrored = false, SpriteFacing facing = SpriteFacing.front}) =>
+    switch ((facing == SpriteFacing.left || facing == SpriteFacing.right) ? layer.placeSide ?? layer.place : layer.place) {
       null => box,
       var p => Rect.fromLTWH(box.left + (mirrored ? 1 - p.right : p.left) * box.width, box.top + p.top * box.height,
           p.width * box.width, p.height * box.height),

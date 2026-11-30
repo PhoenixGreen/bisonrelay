@@ -101,17 +101,20 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     _paintEmpty(canvas, box);
     return;
   }
-  // Its layers over it, in the same box, turned as it is turned.
+  // Its layers over it, in the same box, turned as it is turned; placed as
+  // it faces, and a mouth not seen from behind.
   var flipped = at?.$2 ?? false;
+  var facing = e.directions ? e.facingAt(frame, dxAt: dxAt) : SpriteFacing.front;
   for (var layer in e.layers) {
     if (!layer.visible || !layer.hasFrames) continue;
+    if (facing == SpriteFacing.back && identical(layer, e.mouthLayer)) continue;
     var l = layer.sheetFrameAt(frame, frameRate);
     if (l == null) continue;
     if (onion != null && onion.part == layer.id) {
-      _paintOnion(canvas, placedIn(layer, box, mirrored: flipped), layer, onion, flipped != l.$2, images);
+      _paintOnion(canvas, placedIn(layer, box, mirrored: flipped, facing: facing), layer, onion, flipped != l.$2, images);
       continue;
     }
-    paintSpriteFrame(canvas, placedIn(layer, box, mirrored: flipped), layer, l.$1, flipped != l.$2, images);
+    paintSpriteFrame(canvas, placedIn(layer, box, mirrored: flipped, facing: facing), layer, l.$1, flipped != l.$2, images);
   }
 }
 
