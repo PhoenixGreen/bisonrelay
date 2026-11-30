@@ -16,6 +16,8 @@ import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_rows.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_lanes.dart' show motionRowKey;
+import 'package:bruig/plugin_system/canvas/ui/settings/character3d_settings.dart' show LipSyncGroup;
+import 'package:bruig/plugin_system/canvas/ui/controls.dart' show CanvasDropdown;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -360,5 +362,21 @@ void main() {
     c.selectOnly("s");
     c.showChain(motion: false);
     expect(c.timelineChannels.where((ch) => ch.key == "snd-s").length, 1);
+  });
+
+  testWidgets("lip sync on a character: its own voice picked, not the longest sound", (tester) async {
+    var long = AudioElement(const ElementBase(id: "music"),
+        clip: const MediaClip(timed: true, channel: "music", playlist: [MediaSource(assetId: "m", length: 60)]));
+    var c = CanvasController(CanvasDocument(frames: 240, elements: [
+      speaking().copyWith(speaks: ""),
+      long,
+      voice(id: "take", channel: "snd-s"),
+    ]));
+    addTearDown(c.dispose);
+    c.setSpeech("snd-s", const SpeechSpec(clip: "take"));
+    await tester.pumpWidget(canvasApp(SingleChildScrollView(
+        child: LipSyncGroup(controller: c, character: c.document.elementById("s")!, keys: "sprite"))));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteLipVoice"))).value, "take");
   });
 }
