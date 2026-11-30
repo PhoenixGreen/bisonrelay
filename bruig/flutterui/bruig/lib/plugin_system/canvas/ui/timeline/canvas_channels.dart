@@ -5,11 +5,11 @@ import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/asset_elements.dart';
-import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart' show ElementPartLanes, hasPartLanes;
 import 'package:bruig/plugin_system/canvas/ui/timeline/automation_lanes.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
+import 'package:bruig/plugin_system/canvas/model/lip_sync.dart' show MouthKey;
 import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/model/mix.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart'
@@ -208,6 +208,10 @@ class _CanvasChannelsState extends State<CanvasChannels> {
   /// each started: by its element's id, its own, and its start in seconds.
   List<(String, String, double)> _links = const [];
 
+  /// _mouths are the lip syncs spoken with the sound being moved, as they
+  /// were: moved with it, a character's voice on its own channel.
+  List<(String, List<MouthKey>)> _mouths = const [];
+
   @override
   Widget build(BuildContext context) {
     var theme = ThemeNotifier.of(context);
@@ -294,10 +298,6 @@ class _CanvasChannelsState extends State<CanvasChannels> {
                       onBoxStart: _boxStart,
                       onBox: _box,
                       onBoxEnd: _boxEnd),
-                // The parts of its performance that are not clips: its keyed
-                // movement, and a sprite's poses, layers and lip sync.
-                if (show != TimelineShow.sound && hasPartLanes(e))
-                  ElementPartLanes(controller: controller, view: _view, id: e.id),
                 // At channel height S, an element's row is its motion alone;
                 // its sound from M up, or opened by its arrow. Not a video's:
                 // its channel is the video itself, its clip on the timeline,

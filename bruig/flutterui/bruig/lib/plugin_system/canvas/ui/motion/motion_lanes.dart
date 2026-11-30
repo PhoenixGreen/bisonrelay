@@ -14,7 +14,8 @@ import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart'
     show AssetKind;
-import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart' show hasPartLanes;
+import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart'
+    show ElementPartLanes, SpriteLane, hasPartLanes, movesColour, partLanesOf;
 import 'package:bruig/plugin_system/canvas/ui/picking/asset_elements.dart'
     show droppedAsset, droppedKind;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -321,28 +322,44 @@ class _MotionLanesState extends State<MotionLanes> {
       motionLaneHeight * _scale * (controller.laneSize == 2 ? 1.6 : 1);
 
   /// _rowHeight is [e]'s row: as tall as its bottom edge was dragged, else
-  /// a lane folded, and a lane a layer open.
+  /// a lane folded, and a lane a layer open and a lane each of its parts
+  /// (its keyed movement, a sprite's poses and lip sync).
   double _rowHeight(CanvasElement e) {
     if (controller.laneHeights[motionRowKey(e.id)] case var h?) {
       return math.max(h, _least(e));
     }
     return _isFolded(e)
         ? _lane + 4
-        : math.max(_lane * 1.6, _tracks(e).length * _lane) + 4;
+        : math.max(_lane * 1.6, _tracks(e).length * _lane) +
+            _parts(e).length * _lane +
+            4;
   }
 
-  /// _least is as short as [e]'s row is dragged: a thin lane a layer open.
-  double _least(CanvasElement e) =>
-      _isFolded(e) ? 18 : _tracks(e).length * 14.0 + 4;
+  /// _least is as short as [e]'s row is dragged: a thin lane a layer or a
+  /// part open.
+  double _least(CanvasElement e) => _isFolded(e)
+      ? 18
+      : (_tracks(e).length + _parts(e).length) * 14.0 + 4;
 
-  /// _laneOf is one of [e]'s lanes: its share of a row dragged taller.
+  /// _laneOf is one of [e]'s lanes: its share of a row dragged taller, the
+  /// parts' lanes as much as the layers'.
   double _laneOf(CanvasElement e) {
     if (_isFolded(e) ||
         !controller.laneHeights.containsKey(motionRowKey(e.id))) {
       return _lane;
     }
-    return (_rowHeight(e) - 4) / math.max(1, _tracks(e).length);
+    return (_rowHeight(e) - 4) /
+        math.max(1, _tracks(e).length + _parts(e).length);
   }
+
+  /// _parts are [e]'s lanes that are not clips, in its row under them:
+  /// none folded (see partLanesOf).
+  List<SpriteLane> _parts(CanvasElement e) =>
+      partLanesOf(e, folded: _isFolded(e));
+
+  /// _partsTop is how far down [e]'s row its parts' lanes start.
+  double _partsTop(CanvasElement e) =>
+      _rowHeight(e) - 2 - _parts(e).length * _laneOf(e);
 
   MotionTimes get _times => motionTimesOf(controller.document);
 
@@ -815,6 +832,21 @@ class _MotionLanesState extends State<MotionLanes> {
                   var striped = <Widget>[];
                   for (var e in rows) {
                     var h = _rowHeight(e);
+                    // Its parts' lanes, in its row under its clips.
+                    var parts = _parts(e);
+                    if (parts.isNotEmpty) {
+                      striped.add(Positioned(
+                          left: 0,
+                          right: 0,
+                          top: top + _partsTop(e),
+                          height: parts.length * _laneOf(e),
+                          child: ElementPartLanes(
+                              key: ValueKey("partLanesIn-${e.id}"),
+                              controller: controller,
+                              view: widget.view,
+                              id: e.id,
+                              laneHeight: _laneOf(e))));
+                    }
                     if (controller.fromSlotsOf(e.id) != null) {
                       striped.add(Positioned(
                           left: 0,
@@ -923,9 +955,20 @@ class _MotionLanesState extends State<MotionLanes> {
                     motionColour,
                     weight: m.weight(t.layer),
                     pinned: m.isPinned(t.layer)),
+              // Then its parts', each by its name.
+              for (var (i, p) in _parts(e).indexed)
+                RowBand(_partsTop(e) + i * _laneOf(e), _laneOf(e), p.label,
+                    _partColour(p)),
             ],
     );
   }
+
+  /// _partColour is the dot by a part's lane in the header.
+  static Color _partColour(SpriteLane p) => switch (p.kind) {
+        "moves" => movesColour,
+        "mouth" => const Color(0xFFE07AA6),
+        _ => const Color(0xFF6BB0E0),
+      };
 
   /// _linkMenu is a clip's right-click menu: linked with a picked sound of
   /// its element's own, the two move together; or unlinked.

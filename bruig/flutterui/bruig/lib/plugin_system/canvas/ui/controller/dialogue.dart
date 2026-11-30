@@ -40,38 +40,78 @@ extension CanvasDialogue on CanvasController {
   /// addDialogueVoice gives [speaker] a voice channel of its own with a
   /// Speech device -- the expressive voices where they run, else the built
   /// in -- and returns its key. One undo step with the caller's.
+  ///
+  /// A speaker played by a character is voiced on the character's own
+  /// channel, so the character, its motion and its voice are one row of the
+  /// timeline and one strip of the mixer.
   String addDialogueVoice(String speaker) {
     var who = speakerKey(speaker);
     var name = who.split(" ").map((w) => w.isEmpty ? w : "${w[0]}${w.substring(1).toLowerCase()}").join(" ");
-    var taken = {for (var c in timelineChannels) c.name};
-    var channelName = "$name voice";
-    for (var n = 2; taken.contains(channelName); n++) {
-      channelName = "$name voice $n";
+    var actor = dialogueActorOf(who);
+    var key = actor == null ? null : elementSoundKey(actor.id);
+    var channelName = actor == null || actor.name.isEmpty ? name : actor.name;
+    var own = key == null ? null : timelineChannels.where((c) => c.key == key).firstOrNull;
+    if (own != null) channelName = own.name;
+    if (key == null) {
+      var taken = {for (var c in timelineChannels) c.name};
+      channelName = "$name voice";
+      for (var n = 2; taken.contains(channelName); n++) {
+        channelName = "$name voice $n";
+      }
     }
     var e = AudioElement(
-      ElementBase(id: newElementId(), name: channelName, visible: false),
-      clip: MediaClip(timed: true, channelName: channelName),
+      ElementBase(id: newElementId(), name: "$name voice", visible: false),
+      clip: MediaClip(
+          timed: true, channel: key ?? "", channelName: channelName, mix: own?.mix ?? const ChannelMix()),
       controls: const [],
     );
     addElement(e);
+    var channel = key ?? e.id;
     // The character's own voice, where it has one; else the next not taken,
     // which the character then keeps.
-    var actor = dialogueActorOf(who);
-    var own = actor is SpriteElement ? actor.voice : null;
+    var ownVoice = actor is SpriteElement ? actor.voice : null;
     var used = {for (var k in dialogue.voices.values) speechOf(k)?.voice};
     var voice = dialogueVoices.firstWhere((v) => !used.contains(v), orElse: () => dialogueVoices.first);
     var expressive = qwenSupported;
-    var spec = own ??
+    var spec = ownVoice ??
         SpeechSpec(
           engine: expressive ? SpeechEngineKind.expressive : SpeechEngineKind.local,
           voice: expressive ? voice : "",
           voiceName: expressive ? "${voice[0].toUpperCase()}${voice.substring(1)}" : "",
           language: expressive ? "English" : "",
         );
-    setSpeech(e.id, spec.withScript(dialogue.scriptOf(who)));
-    if (actor is SpriteElement && own == null) replaceElement(actor.copyWith(voice: voiceTemplate(spec)));
-    setDialogue(dialogue.copyWith(voices: {...dialogue.voices, who: e.id}));
-    return e.id;
+    setSpeech(channel, spec.withScript(dialogue.scriptOf(who)));
+    if (actor is SpriteElement && ownVoice == null) replaceElement(actor.copyWith(voice: voiceTemplate(spec)));
+    setDialogue(dialogue.copyWith(voices: {...dialogue.voices, who: channel}));
+    return channel;
+  }
+
+  /// voicesOntoActors moves each speaker's voice that is a channel of its
+  /// own onto its character's (made before voices went there): its sounds,
+  /// with its strip and Speech device, which the character's channel then
+  /// is. One undo step with the caller's.
+  void voicesOntoActors({bool transient = false}) {
+    var d = dialogue;
+    var voices = {...d.voices};
+    for (var MapEntry(key: who, value: key) in d.voices.entries) {
+      var actor = dialogueActorOf(who);
+      if (actor == null) continue;
+      var into = elementSoundKey(actor.id);
+      if (key == into) continue;
+      var from = timelineChannels.where((c) => c.key == key).firstOrNull;
+      if (from == null || from.mix.speech == null) continue;
+      var name = actor.name.isEmpty ? from.name : actor.name;
+      var there = timelineChannels.where((c) => c.key == into).firstOrNull;
+      _setClips([
+        for (var l in from.lanes) (l.element, l.clip.copyWith(channel: into, channelName: name, mix: from.mix)),
+        // What the character's channel had keeps it, under the voice's strip.
+        for (var l in there?.lanes ?? const <TimedLane>[]) (l.element, l.clip.copyWith(channelName: name, mix: from.mix)),
+      ], transient: transient);
+      voices[who] = into;
+    }
+    if (voices.entries.any((v) => d.voices[v.key] != v.value)) {
+      setDialogue(dialogue.copyWith(voices: voices), transient: transient);
+    }
   }
 
   /// syncDialogueVoices gives each speaker's voice its lines from the
@@ -143,6 +183,7 @@ extension CanvasDialogue on CanvasController {
   /// speakDialogue speaks every speaker's lines that have no take yet, one
   /// voice after another. Answers what stopped it.
   Future<String?> speakDialogue() async {
+    voicesOntoActors();
     syncDialogueVoices(pull: true);
     var missing = dialogueMissing.voiceless;
     if (missing.isNotEmpty) return "Give ${missing.join(", ")} a voice first.";
@@ -169,6 +210,7 @@ extension CanvasDialogue on CanvasController {
     var d = dialogue;
     var lines = d.lines;
     if (lines.isEmpty) return "Write the conversation first: a line each, with who says it.";
+    voicesOntoActors();
     syncDialogueVoices(pull: true);
     // As pulled from the voices.
     d = dialogue;
