@@ -300,12 +300,64 @@ void main() {
       await tester.tap(find.byKey(const ValueKey("spriteFrameRemove")));
       await tester.pumpAndSettle();
       expect(get().actionNamed("Walk")!.frames[SpriteFacing.right], [4, 5, 6, 7]);
-      expect(find.byKey(const ValueKey("spritePreview")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spritePreviewPlay")), findsOneWidget, reason: "playing in the header");
       // Cued here.
       await tester.ensureVisible(find.byKey(const ValueKey("spriteCueAdd")));
       await tester.tap(find.byKey(const ValueKey("spriteCueAdd")));
       await tester.pumpAndSettle();
       expect(get().cues.single.action, "Walk");
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group("the panel's flow", () {
+    setUpAll(() => CanvasSection.openAll = true);
+    tearDownAll(() => CanvasSection.openAll = false);
+
+    Future<CanvasController> show(WidgetTester tester, SpriteElement e) async {
+      SharedPreferences.setMockInitialValues({});
+      var c = CanvasController(CanvasDocument(frames: 48).addElement(e));
+      addTearDown(c.dispose);
+      c.selectOnly(e.id);
+      setTestScreen(tester, const ui.Size(900, 4000));
+      await tester.pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    testWidgets("empty: one way to draw it, the others as tiles, each opened alone", (tester) async {
+      await show(tester, const SpriteElement(ElementBase(id: "s", width: 100, height: 100)));
+      expect(find.byKey(const ValueKey("spriteDrawFirst")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spriteStart-sheet")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spriteStart-canvas")), findsNothing, reason: "no drawings on the canvas");
+      expect(find.byKey(const ValueKey("spriteImport-s")), findsNothing, reason: "not every way at once");
+      await tester.tap(find.byKey(const ValueKey("spriteStart-sheet")));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey("spriteImport-s")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spriteDrawFirst")), findsNothing);
+      await tester.tap(find.byKey(const ValueKey("spriteStartBack")));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey("spriteDrawFirst")), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("next: a second frame, then a mouth; a frame already in the animation not offered again",
+        (tester) async {
+      var one = const SpriteElement(ElementBase(id: "s", width: 100, height: 100),
+          vectorFrames: ["a"], sheetW: 10, sheetH: 10,
+          actions: [SpriteAction("idle", frames: {SpriteFacing.front: [0]})], action: "idle");
+      var c = await show(tester, one);
+      expect(find.byKey(const ValueKey("spriteNextFrame")), findsOneWidget);
+      c.pickSpriteFrame("s", 0);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey("spriteFrameAddPicked")), findsNothing, reason: "frame 1 is in idle");
+      expect(find.byKey(const ValueKey("spriteFrameEdit")), findsOneWidget);
+      c.replaceElement(one.copyWith(vectorFrames: const ["a", "b"]));
+      c.pickSpriteFrame("s", 1);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey("spriteNextFrame")), findsNothing);
+      expect(find.byKey(const ValueKey("spriteNextStockMouths")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spriteFrameAddPicked")), findsOneWidget, reason: "frame 2 is not");
       expect(tester.takeException(), isNull);
     });
   });

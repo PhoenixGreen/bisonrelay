@@ -655,11 +655,23 @@ void main() {
       expect(c.vectorEditing, f.vector, reason: "open to draw on");
       var v = c.document.elementById(f.vector) as VectorElement;
       expect((v.x, v.y, v.width, v.height), (10, 20, 300, 400));
-      c.replaceElement(v.copyWith(shapes: [square(100)]));
+      // Drawn past the sprite's box on both sides: kept whole, the sprite
+      // made as big as the drawing, where it was drawn.
+      c.replaceElement(v.copyWith(shapes: [
+        VectorShape(fill: const Color(0xFF00AA00), paths: const [
+          VectorPath([VectorNode(-100, -40), VectorNode(400, -40), VectorNode(400, 460), VectorNode(-100, 460)],
+              closed: true)
+        ])
+      ]));
       await c.finishSpriteFrameEdit();
       var e = c.document.elementById("s") as SpriteElement;
       expect(e.vectorFrames.length, 1);
-      expect((e.sheetW, e.sheetH), (300, 400));
+      var drawn = 500 * 1.06;
+      expect(e.sheetW, closeTo(drawn, 1));
+      expect(e.width, closeTo(drawn, 1e-6));
+      expect(e.x, closeTo(10 - 100 - 15, 1e-6), reason: "where the drawing started");
+      var saved = importSvg(utf8.decode((await CanvasMedia.load(MediaKind.vector, e.vectorFrames.first))!))!;
+      expect(shapesBounds(saved.shapes)!.left, closeTo(15, 1e-6), reason: "the whole drawing kept");
       expect(e.actionNamed("idle")!.frames[SpriteFacing.front], [0]);
       expect(c.spriteFramePicked("s"), 0);
       expect(e.locked, isFalse);
@@ -673,7 +685,8 @@ void main() {
       // A mouth drawn from nothing: on the face, kept there.
       await c.drawNewSpriteFrame("s", "mo");
       var m = c.document.elementById(c.spriteFrameEditing!.vector) as VectorElement;
-      expect(m.width, lessThan(300 * 0.3), reason: "mouth-sized, on the face");
+      expect(m.width, lessThan((c.document.elementById("s") as SpriteElement).width * 0.3),
+          reason: "mouth-sized, on the face");
       c.replaceElement(m.copyWith(shapes: [square(40)]));
       await c.finishSpriteFrameEdit();
       var mouth = (c.document.elementById("s") as SpriteElement).layerById("mo")!;
