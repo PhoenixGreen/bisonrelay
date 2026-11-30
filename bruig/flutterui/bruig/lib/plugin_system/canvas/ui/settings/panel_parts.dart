@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart' show elementKeyedSpan;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
@@ -736,6 +737,17 @@ class MotionSummary extends StatelessWidget {
           onTap: () => controller.showInChain(e.id, d.id),
         ));
       }
+    }
+    // Moved by keys of its own (dragged on the canvas): a clip on its row.
+    if (elementKeyedSpan(e) case var k?) {
+      var rate = controller.document.frameRate;
+      lines.add(_MotionLine(
+        key: const ValueKey("motionLine-moves"),
+        colour: const Color(0xFF7AA2FF),
+        title: "Moves: ${k.keys} keys",
+        detail: "${(k.from / rate).toStringAsFixed(1)} s to ${(k.to / rate).toStringAsFixed(1)} s",
+        onTap: () => controller.showInChain(e.id, null),
+      ));
     }
     if (lines.isEmpty) {
       lines.add(_MotionLine(

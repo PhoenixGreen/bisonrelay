@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/asset_elements.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart' show ElementPartLanes, hasPartLanes;
 import 'package:bruig/plugin_system/canvas/ui/timeline/automation_lanes.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
@@ -293,6 +294,10 @@ class _CanvasChannelsState extends State<CanvasChannels> {
                       onBoxStart: _boxStart,
                       onBox: _box,
                       onBoxEnd: _boxEnd),
+                // The parts of its performance that are not clips: its keyed
+                // movement, and a sprite's poses, layers and lip sync.
+                if (show != TimelineShow.sound && hasPartLanes(e))
+                  ElementPartLanes(controller: controller, view: _view, id: e.id),
                 // At channel height S, an element's row is its motion alone;
                 // its sound from M up, or opened by its arrow. Not a video's:
                 // its channel is the video itself, its clip on the timeline,

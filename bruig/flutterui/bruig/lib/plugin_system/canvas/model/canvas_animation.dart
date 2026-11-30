@@ -810,3 +810,12 @@ double bounceOut(double t) {
   var u = t - 2.625 / d;
   return n * u * u + 0.984375;
 }
+
+/// elementKeyedSpan is the stretch [e]'s keyed movement runs over -- its
+/// first key to its last -- and how many keys, or null when none of its
+/// keys moves it (a key at its resting place counts, once one moves it).
+({int from, int to, int keys})? elementKeyedSpan(CanvasElement e) {
+  var track = e.track;
+  if (track == null || track.isEmpty || !track.keys.any((k) => k.movesElement)) return null;
+  return (from: track.keys.first.frame, to: track.keys.last.frame, keys: track.keys.length);
+}

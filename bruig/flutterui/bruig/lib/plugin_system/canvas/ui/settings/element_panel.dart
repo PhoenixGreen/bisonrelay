@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart' show MotionKind;
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart' show elementKeyedSpan;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/own_style.dart'
@@ -71,7 +72,8 @@ String motionSaid(CanvasElement e) {
     for (var p in e.base.motion.placed)
       if (e.base.motion.clip(p.clip) case var c?) c.kind
   };
-  if (kinds.isEmpty) return "Still";
+  var keyed = elementKeyedSpan(e);
+  if (kinds.isEmpty) return keyed == null ? "Still" : "Moves · ${keyed.keys} keys";
   return [
     if (kinds.contains(MotionKind.arrive)) "arrives",
     if (kinds.contains(MotionKind.loop)) "loops",

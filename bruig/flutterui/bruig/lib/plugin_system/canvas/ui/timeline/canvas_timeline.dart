@@ -17,7 +17,6 @@ import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/play_bar.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_columns.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
-import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/vector_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/image_timeline.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -993,7 +992,6 @@ class CanvasTimelineState extends State<CanvasTimeline> {
                 leading: Column(mainAxisSize: MainAxisSize.min, children: [
                   VectorShapeLanes(controller: controller, view: _sceneView),
                   ImageLayerLanes(controller: controller, view: _sceneView),
-                  SpriteCueLanes(controller: controller, view: _sceneView),
                 ]))),
       // Which stretch of the timeline is on screen, and a handle to move
       // it: under the frames, not the strip column.

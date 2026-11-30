@@ -1,18 +1,24 @@
 import 'dart:math' as math;
 
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart' show elementKeyedSpan;
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_columns.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
 import 'package:flutter/material.dart';
 
-// sprite_timeline.dart is a selected sprite's cues on the timeline: a lane
-// for the sprite and one for each of its layers, each animation a block from
-// its cue to the next; a lane for the lip sync's mouths; and the words said,
-// so a pose can be put on a line. Dragging a block moves its cue (snapping to
-// a word's start); double-clicking one takes its cue off; an animation
-// dragged from the Sprite panel (SpriteCueDrag) is cued where it is dropped.
+// sprite_timeline.dart is the lanes under an element's row on the timeline,
+// for the parts of its performance that are not motion clips:
+//   - Moves: its keyed movement (keys dragged on the canvas) as one clip,
+//     first key to last: dragged to move it all, stretched by an end to
+//     retime it, double-clicked to open its Chain (keys are edited there);
+//   - for a sprite, Poses (its animations, each a block from its cue to the
+//     next), a lane for each layer that animates, and its lip sync.
+// A block of a pose lane is dragged to move its cue (snapping to a word's
+// start) and double-clicked to take the cue off; an animation dragged from
+// the Sprite panel (SpriteCueDrag) is cued where it is dropped.
 
 /// spriteLaneHeight is one lane's.
 const double spriteLaneHeight = 20;
@@ -21,25 +27,31 @@ const double spriteLaneHeight = 20;
 /// part (the sprite's id, or a layer's) and the animation's name.
 typedef SpriteCueDrag = ({String part, String action});
 
-/// spriteLanesFor is the sprite whose cues have lanes (the one selected,
-/// with animations), or null.
-SpriteElement? spriteLanesFor(CanvasController controller) {
-  var e = controller.selected;
-  if (e is! SpriteElement || !e.hasFrames || e.actions.isEmpty) return null;
-  return e;
-}
-
-/// SpriteLane is one row: a part's cues, the mouths, or the words.
+/// SpriteLane is one lane: its kind ("moves", "cues", "mouth"), the part it
+/// shows (a sprite or layer; null for moves) and its label.
 typedef SpriteLane = ({String kind, SpriteElement? part, String label});
 
-/// spriteLanesOf are [e]'s rows, top to bottom.
-List<SpriteLane> spriteLanesOf(SpriteElement e, {required bool words}) => [
-      if (words) (kind: "words", part: null, label: "Words"),
-      (kind: "cues", part: e, label: e.name.isEmpty ? "Sprite" : e.name),
+/// partLanesOf are [e]'s lanes, top to bottom; with [folded], its first.
+List<SpriteLane> partLanesOf(CanvasElement e, {bool folded = false}) {
+  var out = <SpriteLane>[
+    if (elementKeyedSpan(e) != null) (kind: "moves", part: null, label: "Moves"),
+    if (e is SpriteElement && e.hasFrames && e.actions.isNotEmpty) ...[
+      (kind: "cues", part: e, label: "Poses"),
       for (var l in e.layers)
-        if (l.hasFrames && l.actions.isNotEmpty) (kind: "cues", part: l, label: l.name.isEmpty ? "Layer" : l.name),
-      if (e.mouthLayer case var m? when m.spoken.isNotEmpty) (kind: "mouth", part: m, label: "Mouth (lip sync)"),
-    ];
+        if (l.hasFrames && l.actions.isNotEmpty && !l.isMouth)
+          (kind: "cues", part: l, label: l.name.isEmpty ? "Layer" : l.name),
+      if (e.mouthLayer case var m?) (kind: "mouth", part: m, label: "Lip sync"),
+    ],
+  ];
+  if (folded && out.length > 1) {
+    // Folded, its poses (what it does) or else its movement.
+    return [out.firstWhere((l) => l.kind == "cues", orElse: () => out.first)];
+  }
+  return out;
+}
+
+/// hasPartLanes is whether [e] has any lanes of its own under its row.
+bool hasPartLanes(CanvasElement e) => partLanesOf(e).isNotEmpty;
 
 /// cueSpans are [part]'s blocks over [frames]: from each cue (or the start,
 /// for the animation it is set to) to the next; cue is the cue's index, or
@@ -59,23 +71,34 @@ List<({int from, int to, String action, int cue})> cueSpans(SpriteElement part, 
   return out;
 }
 
-class SpriteCueLanes extends StatefulWidget {
+/// _Grip is what a press on the Moves clip took hold of.
+enum _Grip { start, end, body }
+
+class ElementPartLanes extends StatefulWidget {
   final CanvasController controller;
   final TimelineView view;
-  const SpriteCueLanes({required this.controller, required this.view, super.key});
+
+  /// id is the element whose lanes these are.
+  final String id;
+  const ElementPartLanes({required this.controller, required this.view, required this.id, super.key});
 
   @override
-  State<SpriteCueLanes> createState() => _SpriteCueLanesState();
+  State<ElementPartLanes> createState() => _ElementPartLanesState();
 }
 
-class _SpriteCueLanesState extends State<SpriteCueLanes> {
+class _ElementPartLanesState extends State<ElementPartLanes> {
   CanvasController get controller => widget.controller;
 
-  /// _part and _cue are the cue a drag is moving; _offset where on its block
-  /// it was taken, in frames from its start.
+  /// What a drag in hand is moving: a pose cue (_part, _cue), or the Moves
+  /// clip (_grip) from the span it had when taken; _offset where on its
+  /// block it was taken, in frames from its start.
   String? _part;
   int? _cue;
+  _Grip? _grip;
+  ({int from, int to})? _was;
   int _offset = 0;
+
+  CanvasElement? get _element => controller.document.elementById(widget.id);
 
   double _x(num frame, double width) => widget.view.xOf(frame, width);
   int _frame(double x, double width) => widget.view.frameAt(x, width, controller.document.frames);
@@ -101,32 +124,20 @@ class _SpriteCueLanesState extends State<SpriteCueLanes> {
     return f;
   }
 
-  /// _hit is the lane and block under [local].
-  (SpriteLane, ({int from, int to, String action, int cue})?)? _hit(
-      SpriteElement e, List<SpriteLane> lanes, Offset local, double width) {
-    var row = local.dy ~/ spriteLaneHeight;
-    if (row < 0 || row >= lanes.length) return null;
-    var lane = lanes[row];
-    var part = lane.part;
-    if (lane.kind != "cues" || part == null) return (lane, null);
-    var f = _frame(local.dx, width);
-    for (var s in cueSpans(part, controller.document.frames)) {
-      if (f >= s.from && f < s.to) return (lane, s);
-    }
-    return (lane, null);
-  }
+  bool get _folded => controller.rowFolded(widget.id);
+
+  List<SpriteLane> _lanes(CanvasElement e) => partLanesOf(e, folded: _folded);
 
   /// _write puts [part] back into [e]: itself, or as its layer.
   void _write(SpriteElement e, SpriteElement part, {bool transient = false}) =>
-      controller.replaceElement(identical(part, e) || part.id == e.id ? part : e.withLayer(part),
-          transient: transient);
+      controller.replaceElement(part.id == e.id ? part : e.withLayer(part), transient: transient);
 
   SpriteElement? _partOf(SpriteElement e, String id) => id == e.id ? e : e.layerById(id);
 
-  void _drag(double x, double width) {
-    var e = spriteLanesFor(controller);
+  void _dragCue(double x, double width) {
+    var e = _element;
     var id = _part, k = _cue;
-    if (e == null || id == null || k == null) return;
+    if (e is! SpriteElement || id == null || k == null) return;
     var part = _partOf(e, id);
     if (part == null || k >= part.cues.length) return;
     var f = _snapped(_frame(x, width) - _offset, width);
@@ -140,22 +151,71 @@ class _SpriteCueLanesState extends State<SpriteCueLanes> {
     _write(e, part.copyWith(cues: cues), transient: true);
   }
 
+  void _dragMoves(double x, double width) {
+    var e = _element, was = _was, grip = _grip;
+    if (e == null || was == null || grip == null) return;
+    var f = _frame(x, width);
+    var (from, to) = switch (grip) {
+      _Grip.body => (f - _offset, f - _offset + was.to - was.from),
+      _Grip.start => (math.min(f, was.to), was.to),
+      _Grip.end => (was.from, math.max(f, was.from)),
+    };
+    var last = controller.document.frames - 1;
+    if (grip == _Grip.body) {
+      // Moved whole: kept on the canvas, its length kept.
+      var shift = from < 0 ? -from : (to > last ? last - to : 0);
+      from += shift;
+      to += shift;
+    }
+    var now = controller.keyedSpan(e);
+    if (now == null || (now.from == from && now.to == to)) return;
+    controller.retimeKeys(e.id, now.from, now.to, from, to, transient: true);
+  }
+
   void _finish() {
-    if (_cue != null) controller.endInteraction();
+    if (_cue != null || _grip != null) controller.endInteraction();
     _part = null;
     _cue = null;
+    _grip = null;
+    _was = null;
+  }
+
+  /// _hit is the lane under [local], and on a pose lane the block; on the
+  /// Moves lane, the part of the clip.
+  (SpriteLane, ({int from, int to, String action, int cue})?, _Grip?)? _hit(
+      CanvasElement e, List<SpriteLane> lanes, Offset local, double width) {
+    var row = local.dy ~/ spriteLaneHeight;
+    if (row < 0 || row >= lanes.length) return null;
+    var lane = lanes[row];
+    if (lane.kind == "moves") {
+      var span = controller.keyedSpan(e);
+      if (span == null) return (lane, null, null);
+      var a = _x(span.from, width), b = _x(math.max(span.to, span.from + 1), width);
+      const reach = 6.0;
+      if ((local.dx - b).abs() <= reach) return (lane, null, _Grip.end);
+      if ((local.dx - a).abs() <= reach) return (lane, null, _Grip.start);
+      if (local.dx > a && local.dx < b) return (lane, null, _Grip.body);
+      return (lane, null, null);
+    }
+    var part = lane.part;
+    if (lane.kind != "cues" || part == null) return (lane, null, null);
+    var f = _frame(local.dx, width);
+    for (var s in cueSpans(part, controller.document.frames)) {
+      if (f >= s.from && f < s.to) return (lane, s, null);
+    }
+    return (lane, null, null);
   }
 
   @override
   Widget build(BuildContext context) {
-    var e = spriteLanesFor(controller);
+    var e = _element;
     if (e == null) return const SizedBox.shrink();
-    var words = _words();
-    var lanes = spriteLanesOf(e, words: words.isNotEmpty);
+    var lanes = _lanes(e);
+    if (lanes.isEmpty) return const SizedBox.shrink();
     var theme = Theme.of(context);
     var height = lanes.length * spriteLaneHeight;
     return SizedBox(
-      key: const ValueKey("spriteCueLanes"),
+      key: ValueKey("partLanes-${e.id}"),
       height: height,
       child: Row(children: [
         SizedBox(
@@ -165,7 +225,7 @@ class _SpriteCueLanesState extends State<SpriteCueLanes> {
               SizedBox(
                 height: spriteLaneHeight,
                 child: Padding(
-                  padding: const EdgeInsets.only(left: 8),
+                  padding: const EdgeInsets.only(left: 28),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(lane.label,
@@ -180,10 +240,10 @@ class _SpriteCueLanesState extends State<SpriteCueLanes> {
           child: LayoutBuilder(builder: (context, constraints) {
             var width = constraints.maxWidth;
             return DragTarget<SpriteCueDrag>(
-              onWillAcceptWithDetails: (d) => _partOf(e, d.data.part) != null,
+              onWillAcceptWithDetails: (d) => e is SpriteElement && _partOf(e, d.data.part) != null,
               onAcceptWithDetails: (d) {
-                var now = spriteLanesFor(controller);
-                if (now == null) return;
+                var now = _element;
+                if (now is! SpriteElement) return;
                 var part = _partOf(now, d.data.part);
                 if (part == null) return;
                 var box = context.findRenderObject() as RenderBox;
@@ -201,46 +261,64 @@ class _SpriteCueLanesState extends State<SpriteCueLanes> {
                 controller.endInteraction();
               },
               builder: (context, over, _) => GestureDetector(
-                key: const ValueKey("spriteCueLanesPaint"),
+                key: ValueKey("partLanesPaint-${e.id}"),
                 supportedDevices: timelinePointers,
                 behavior: HitTestBehavior.opaque,
                 onDoubleTapDown: (d) {
-                  var hit = _hit(e, lanes, d.localPosition, width);
-                  var part = hit?.$1.part;
-                  var span = hit?.$2;
-                  if (part == null || span == null || span.cue < 0) return;
+                  var now = _element;
+                  if (now == null) return;
+                  var hit = _hit(now, _lanes(now), d.localPosition, width);
+                  if (hit == null) return;
+                  // The Moves clip: its keys are edited in the Chain.
+                  if (hit.$1.kind == "moves" && hit.$3 != null) {
+                    controller.showInChain(now.id, null);
+                    return;
+                  }
+                  var part = hit.$1.part;
+                  var span = hit.$2;
+                  if (now is! SpriteElement || part == null || span == null || span.cue < 0) return;
                   controller.beginInteraction();
-                  _write(e, part.copyWith(cues: [...part.cues]..removeAt(span.cue)));
+                  _write(now, part.copyWith(cues: [...part.cues]..removeAt(span.cue)));
                   controller.endInteraction();
                 },
                 onDoubleTap: () {},
                 onHorizontalDragDown: (d) {
-                  var hit = _hit(e, lanes, d.localPosition, width);
-                  var span = hit?.$2;
-                  if (hit == null || span == null || span.cue < 0) {
-                    _part = null;
-                    _cue = null;
+                  _part = null;
+                  _cue = null;
+                  _grip = null;
+                  var now = _element;
+                  if (now == null) return;
+                  var hit = _hit(now, _lanes(now), d.localPosition, width);
+                  if (hit == null) return;
+                  if (hit.$3 case var grip?) {
+                    var span = controller.keyedSpan(now)!;
+                    _grip = grip;
+                    _was = (from: span.from, to: span.to);
+                    _offset = _frame(d.localPosition.dx, width) - span.from;
                     return;
                   }
+                  var span = hit.$2;
+                  if (span == null || span.cue < 0) return;
                   _part = hit.$1.part!.id;
                   _cue = span.cue;
                   _offset = _frame(d.localPosition.dx, width) - span.from;
                 },
                 onHorizontalDragStart: (d) {
-                  if (_cue == null) return;
+                  if (_cue == null && _grip == null) return;
                   controller.pause();
                   controller.beginInteraction();
-                  _drag(d.localPosition.dx, width);
+                  _cue != null ? _dragCue(d.localPosition.dx, width) : _dragMoves(d.localPosition.dx, width);
                 },
-                onHorizontalDragUpdate: (d) => _drag(d.localPosition.dx, width),
+                onHorizontalDragUpdate: (d) =>
+                    _cue != null ? _dragCue(d.localPosition.dx, width) : _dragMoves(d.localPosition.dx, width),
                 onHorizontalDragEnd: (_) => _finish(),
                 onHorizontalDragCancel: _finish,
                 child: CustomPaint(
                   size: Size(width, height),
-                  painter: _CueLanesPainter(
+                  painter: _PartLanesPainter(
                     element: e,
+                    keyed: controller.keyedSpan(e),
                     lanes: lanes,
-                    words: words,
                     frames: controller.document.frames,
                     colors: theme.colorScheme,
                     over: over.isNotEmpty,
@@ -276,19 +354,23 @@ Color spriteActionColour(String name, ColorScheme colors) {
   return palette[h % palette.length];
 }
 
-class _CueLanesPainter extends CustomPainter {
-  final SpriteElement element;
+/// movesColour is the Moves clip's: the same blue in every theme, as the
+/// motion clips' kinds are.
+const Color movesColour = Color(0xFF7AA2FF);
+
+class _PartLanesPainter extends CustomPainter {
+  final CanvasElement element;
+  final ({int from, int to, int keys})? keyed;
   final List<SpriteLane> lanes;
-  final List<SpokenWord> words;
   final int frames;
   final ColorScheme colors;
   final bool over;
   final double Function(num) xFor;
 
-  _CueLanesPainter(
+  _PartLanesPainter(
       {required this.element,
+      required this.keyed,
       required this.lanes,
-      required this.words,
       required this.frames,
       required this.colors,
       required this.over,
@@ -312,13 +394,17 @@ class _CueLanesPainter extends CustomPainter {
       var top = row * spriteLaneHeight;
       var band = Rect.fromLTWH(0, top + 2, size.width, spriteLaneHeight - 4);
       switch (lane.kind) {
-        case "words":
-          for (var w in words) {
-            var r = Rect.fromLTRB(xFor(w.frame), band.top, math.max(xFor(w.end), xFor(w.frame) + 2), band.bottom);
-            canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(3)),
-                Paint()..color = colors.onSurfaceVariant.withValues(alpha: 0.14));
-            _label(canvas, w.text, r, colors.onSurfaceVariant);
+        case "moves":
+          var k = keyed;
+          if (k == null) break;
+          var r = Rect.fromLTRB(xFor(k.from), band.top, math.max(xFor(k.to), xFor(k.from) + 6), band.bottom);
+          canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(4)),
+              Paint()..color = movesColour.withValues(alpha: 0.55));
+          // Its ends are grips: stretched, the movement is retimed.
+          for (var x in [r.left, r.right - 3]) {
+            canvas.drawRect(Rect.fromLTWH(x, r.top, 3, r.height), Paint()..color = movesColour);
           }
+          _label(canvas, "Moves · ${k.keys} keys", r, colors.onSurface);
         case "mouth":
           var keys = lane.part!.spoken;
           for (var (k, m) in keys.indexed) {
@@ -354,10 +440,10 @@ class _CueLanesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CueLanesPainter old) =>
+  bool shouldRepaint(_PartLanesPainter old) =>
       !identical(old.element, element) ||
+      old.keyed != keyed ||
       old.lanes.length != lanes.length ||
-      old.words.length != words.length ||
       old.frames != frames ||
       old.colors != colors ||
       old.over != over ||
