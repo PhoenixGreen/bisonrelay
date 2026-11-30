@@ -259,7 +259,8 @@ void main() {
       await tester.pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
       await tester.pumpAndSettle();
       SpriteElement get() => c.document.elementById("s") as SpriteElement;
-      expect(find.byKey(const ValueKey("spriteSheetView")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spriteFrameTile-0")), findsOneWidget, reason: "the frames as tiles");
+      expect(find.byKey(const ValueKey("spriteAnimCard-Row 1")), findsOneWidget);
       // An action added from the usual ones.
       tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteActionAdd"))).onChanged("Walk");
       await tester.pumpAndSettle();
@@ -280,11 +281,13 @@ void main() {
       tester.widget<CanvasDropdown<int>>(find.byKey(const ValueKey("spriteUseRow"))).onChanged(1);
       await tester.pumpAndSettle();
       expect(get().actionNamed("Walk")!.frames[SpriteFacing.right], [4, 5, 6, 7]);
-      // A frame clicked on the sheet: the first of row 1, added after them.
-      var view = find.byKey(const ValueKey("spriteSheetView"));
-      await tester.ensureVisible(view);
+      // A frame picked in Frames, then added to the animation: the first.
+      await tester.ensureVisible(find.byKey(const ValueKey("spriteFrameTile-0")));
+      await tester.tap(find.byKey(const ValueKey("spriteFrameTile-0")));
       await tester.pumpAndSettle();
-      await tester.tapAt(tester.getTopLeft(view) + const Offset(10, 10));
+      expect(c.spriteFramePicked("s"), 0);
+      await tester.ensureVisible(find.byKey(const ValueKey("spriteFrameAddPicked")));
+      await tester.tap(find.byKey(const ValueKey("spriteFrameAddPicked")));
       await tester.pumpAndSettle();
       expect(get().actionNamed("Walk")!.frames[SpriteFacing.right], [4, 5, 6, 7, 0]);
       // The frames as thumbnails, picked and moved with buttons.

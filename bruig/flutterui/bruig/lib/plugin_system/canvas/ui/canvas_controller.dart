@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io' show Directory, File;
 import 'dart:isolate' show Isolate;
 import 'dart:math' as math;
@@ -132,6 +133,8 @@ import 'package:bruig/plugin_system/canvas/model/session.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
 import 'package:bruig/plugin_system/canvas/model/dialogue.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
+import 'package:bruig/plugin_system/canvas/model/svg_import.dart' show importSvg;
 import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/model/surround.dart' show Heard, SpeakerGroup;
