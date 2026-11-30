@@ -212,6 +212,10 @@ class SpriteElement extends CanvasElement {
   /// canvas to canvas; null for none yet.
   final SpeechSpec? voice;
 
+  /// speaks is the sound (an Audio element's id) its lip sync was last made
+  /// from, shown under its lip sync on the timeline; "" for none.
+  final String speaks;
+
   const SpriteElement(
     super.base, {
     this.sheet = "",
@@ -241,6 +245,7 @@ class SpriteElement extends CanvasElement {
     this.mouths = const {},
     this.spoken = const [],
     this.voice,
+    this.speaks = "",
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -353,7 +358,8 @@ class SpriteElement extends CanvasElement {
       layers: layers,
       mouths: mouths,
       spoken: spoken,
-      voice: voice);
+      voice: voice,
+      speaks: speaks);
 
   /// frameCount is how many frames the sheet is sliced into.
   int get frameCount => drawsVectors
@@ -542,6 +548,7 @@ class SpriteElement extends CanvasElement {
     List<MouthKey>? spoken,
     SpeechSpec? voice,
     bool noVoice = false,
+    String? speaks,
   }) =>
       SpriteElement(
         base,
@@ -576,6 +583,7 @@ class SpriteElement extends CanvasElement {
         mouths: mouths ?? this.mouths,
         spoken: spoken ?? this.spoken,
         voice: noVoice ? null : (voice ?? this.voice),
+        speaks: speaks ?? this.speaks,
       );
 
   /// mapOwnColours maps its tint (none stays none). The builder's recipe
@@ -653,6 +661,7 @@ class SpriteElement extends CanvasElement {
             for (var k in spoken) [k.frame, k.shape.name]
           ],
         if (voice case var v?) "voice": voiceTemplate(v).toJson(),
+        if (speaks.isNotEmpty) "speaks": speaks,
       };
 
   // Each list read is held to what a sprite could use: a received file
@@ -753,6 +762,7 @@ class SpriteElement extends CanvasElement {
               (frame: (k[0] as num).toInt(), shape: MouthShape.fromName(k[1] as String))
       ]..sort((a, b) => a.frame.compareTo(b.frame)),
       voice: json["voice"] is Map<String, dynamic> ? SpeechSpec.fromJson(json["voice"]) : null,
+      speaks: (jsonStr(json["speaks"]) ?? "").length <= 64 ? jsonStr(json["speaks"]) ?? "" : "",
     );
   }
 }

@@ -3,7 +3,12 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/dialogue.dart';
+import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
+import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
+import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -176,5 +181,106 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pumpAndSettle();
     expect(get().cues.map((c) => (c.frame, c.action)), [(48, "angry"), (88, "angry"), (150, "happy")]);
+  });
+
+  AudioElement voice({String id = "v", int at = 12}) => AudioElement(ElementBase(id: id),
+      clip: MediaClip(timed: true, at: at, playlist: const [MediaSource(assetId: "a1", length: 4)]));
+  SpriteElement speaking() => _sprite().copyWith(speaks: "v");
+
+  test("a sprite speaks with a voice: kept, moved with its mouths; a talk's voices move together", () async {
+    var back = elementFromJson(speaking().toJson()) as SpriteElement;
+    expect(back.speaks, "v");
+    var c = CanvasController(CanvasDocument(frames: 240, elements: [speaking(), voice()]));
+    addTearDown(c.dispose);
+    expect(c.voiceOfSprite(speaking())!.id, "v");
+    c.moveSpokenVoice("s", 10);
+    expect((c.document.elementById("v") as AudioElement).clip.at, 22);
+    expect((c.document.elementById("s") as SpriteElement).mouthLayer!.spoken.map((k) => k.frame), [30, 40]);
+    // In a conversation: both speakers' tracks and mouths, and where it is laid.
+    var ninja = _sprite().rebase(const ElementBase(id: "n", name: "Ninja")) as SpriteElement;
+    var d = CanvasController(CanvasDocument(
+        frames: 240,
+        elements: [_sprite(), ninja, voice(id: "vs"), voice(id: "vn")],
+        dialogue: const DialogueSpec(script: "STAKEY: Hi.\nNINJA: No.", at: 12, laid: [12, 40])));
+    addTearDown(d.dispose);
+    d.setSpeech("vs", const SpeechSpec(clip: "vs"));
+    d.setSpeech("vn", const SpeechSpec(clip: "vn"));
+    d.setDialogue(d.dialogue.copyWith(voices: {"STAKEY": "vs", "NINJA": "vn"}));
+    d.moveSpokenVoice("s", 6);
+    expect([for (var id in ["vs", "vn"]) (d.document.elementById(id) as AudioElement).clip.at], [18, 18]);
+    expect((d.document.elementById("n") as SpriteElement).mouthLayer!.spoken.first.frame, 26, reason: "his mouths too");
+    expect(d.dialogue.at, 18);
+    expect(d.dialogue.laid, [18, 46]);
+  });
+
+  test("a stretch lip-synced again: the mouths outside it left as they are", () async {
+    var c = CanvasController(CanvasDocument(frames: 240, elements: [speaking(), voice()], words: const [
+      SpokenWord(text: "hello", frame: 20, end: 32, from: "voice:v"),
+      SpokenWord(text: "there", frame: 60, end: 72, from: "voice:v"),
+    ]));
+    addTearDown(c.dispose);
+    SpriteElement get() => c.document.elementById("s") as SpriteElement;
+    await c.lipSync(get(), voice());
+    var whole = get().mouthLayer!.spoken;
+    // Hand-edited after "hello", then only "there" laid again.
+    var edited = [for (var k in whole) k.frame < 40 ? (frame: k.frame, shape: MouthShape.wide) : k];
+    c.replaceElement(get().withSpoken(edited));
+    await c.lipSync(get(), voice(), only: (from: 50, to: 80));
+    var after = get().mouthLayer!.spoken;
+    expect([for (var k in after) if (k.frame < 40) k.shape].toSet(), {MouthShape.wide}, reason: "kept");
+    expect(after.where((k) => k.frame >= 50 && k.frame < 80), isNotEmpty);
+    expect(get().speaks, "v");
+  });
+
+  testWidgets("lip sync edited on its lane, and the voice under it dragged with its mouths", (tester) async {
+    var c = await show(tester, [speaking(), voice()]);
+    SpriteElement get() => c.document.elementById("s") as SpriteElement;
+    List<(int, MouthShape)> mouths() => [for (var k in get().mouthLayer!.spoken) (k.frame, k.shape)];
+    var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
+    Offset at(num frame, int row) =>
+        Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight * row + spriteLaneHeight / 2);
+    expect(box.height, spriteLaneHeight * 3, reason: "poses, lip sync and voice");
+    Future<void> menu(num frame, String item) async {
+      await tester.tapAt(at(frame, 1));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey("mouthMenu-$item")));
+      await tester.pumpAndSettle();
+    }
+
+    await menu(24, "wide");
+    expect(mouths(), [(20, MouthShape.wide), (30, MouthShape.rest)]);
+    await menu(25, "split");
+    expect(mouths(), [(20, MouthShape.wide), (25, MouthShape.wide), (30, MouthShape.rest)]);
+    await menu(26, "remove");
+    expect(mouths().length, 2);
+    // The rest after it, dragged later.
+    var g = await tester.startGesture(at(30, 1));
+    await g.moveBy(const Offset(10, 0));
+    await tester.pump();
+    await g.moveTo(at(36, 1));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(mouths().last.$1, 36);
+    // The voice dragged 24 frames later: its mouths go with it.
+    g = await tester.startGesture(at(40, 2));
+    await g.moveBy(const Offset(10, 0));
+    await tester.pump();
+    await g.moveTo(at(64, 2));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect((c.document.elementById("v") as AudioElement).clip.at, closeTo(36, 1));
+    expect(mouths().first.$1, closeTo(44, 1));
+    c.undo();
+    expect((c.document.elementById("v") as AudioElement).clip.at, 12, reason: "one undo step");
+    // A key double-clicked is taken off.
+    await tester.pumpAndSettle();
+    await tester.tapAt(at(22, 1));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(at(22, 1));
+    await tester.pumpAndSettle();
+    expect(mouths().length, 1);
   });
 }
