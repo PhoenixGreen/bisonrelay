@@ -631,8 +631,25 @@ extension CanvasStaging on CanvasController {
       cancelSpriteFrameEdit();
       return;
     }
-    if (v is VectorElement && v.shapes != null) {
-      id = await CanvasMedia.saveVector(utf8.encode(vectorSvg(v.viewBox, v.shapes!)));
+    // A character's only frame: its frame, and the sprite, made to fit what
+    // was drawn -- drawn past the sprite's box, it is not cut off there.
+    var viewBox = v is VectorElement ? v.viewBox : Rect.zero;
+    var shapes = v is VectorElement ? v.shapes : null;
+    Rect? fitted;
+    var before = _document.elementById(f.sprite);
+    if (f.part == f.sprite && before is SpriteElement && v is VectorElement && shapes != null) {
+      var only = f.fresh ? !before.hasFrames : before.drawsVectors && before.frameCount == 1;
+      var b = only ? shapesBounds(shapes) : null;
+      if (b != null && !b.isEmpty) {
+        b = b.inflate(math.max(b.width, b.height) * 0.03);
+        var (kx, ky, by) = onCanvas(v);
+        fitted = Rect.fromLTRB(b.left * kx + by.dx, b.top * ky + by.dy, b.right * kx + by.dx, b.bottom * ky + by.dy);
+        shapes = shapesMoved(shapes, 1, 1, -b.topLeft);
+        viewBox = Rect.fromLTWH(0, 0, b.width, b.height);
+      }
+    }
+    if (shapes != null) {
+      id = await CanvasMedia.saveVector(utf8.encode(vectorSvg(viewBox, shapes)));
       if (!_stillOn(loads)) return;
     }
     beginInteraction();
@@ -645,10 +662,21 @@ extension CanvasStaging on CanvasController {
         var edited = id == null
             ? part
             : f.fresh
-                ? _withNewFrame(part, id, v as VectorElement)
+                ? _withNewFrame(part, id, viewBox.size)
                 : f.frame < part.vectorFrames.length
                     ? part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id)
                     : part;
+        if (fitted != null) {
+          // Its one frame's new size, and the sprite where it was drawn.
+          var at = placeAt(shown, _frame);
+          edited = edited.copyWith(sheetW: viewBox.width.round(), sheetH: viewBox.height.round());
+          edited = edited.rebase(edited.base.copyWith(
+              x: edited.x + fitted.left - at.dx,
+              y: edited.y + fitted.top - at.dy,
+              width: fitted.width,
+              height: fitted.height,
+              lockAspect: true)) as SpriteElement;
+        }
         // A layer: where its drawing was put, as shares of the sprite.
         if (f.part != e.id && v is VectorElement) edited = _placedFrom(shown, edited, v, f);
         shown = f.part == e.id ? edited : shown.withLayer(edited);
@@ -663,13 +691,13 @@ extension CanvasStaging on CanvasController {
 
   /// _withNewFrame is [part] with drawing [id] added as its last frame: its
   /// first, the drawing's size its frames' and an idle animation to play it.
-  SpriteElement _withNewFrame(SpriteElement part, String id, VectorElement v) {
+  SpriteElement _withNewFrame(SpriteElement part, String id, Size size) {
     if (part.hasFrames) return part.copyWith(vectorFrames: [...part.vectorFrames, id]);
     return part.copyWith(
       sheet: "",
       vectorFrames: [id],
-      sheetW: v.viewBox.width.round(),
-      sheetH: v.viewBox.height.round(),
+      sheetW: size.width.round(),
+      sheetH: size.height.round(),
       rects: const [],
       columns: 1,
       rows: 1,

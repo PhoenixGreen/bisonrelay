@@ -185,12 +185,15 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
         bits: [
           PanelBit(PanelSection.content,
               summary: s.hasFrames
-                  ? "${s.frameCount} frames · ${s.actions.length} animations"
+                  ? "${s.frameCount} frame${s.frameCount == 1 ? "" : "s"} · "
+                      "${s.actions.length} animation${s.actions.length == 1 ? "" : "s"}"
                   : "No frames yet",
               children: [
                 if (!s.hasFrames)
                   _FramesMakers(controller: controller, sprite: e, layer: layer, place: (made) => nowFresh((_) => made))
                 else ...[
+                  if (layer == null)
+                    if (_nextStep(controller, e, now) case var next?) next,
                   _FramesGroup(
                       key: ValueKey("spriteFrames-${s.id}"),
                       controller: controller,
@@ -413,7 +416,7 @@ class _SpriteHeader extends StatelessWidget {
 /// _FramesMakers is the ways to give a part its first frames, all shown:
 /// drawings, a sheet, a folder for a talking character, painted, built,
 /// from a 3D character.
-class _FramesMakers extends StatelessWidget {
+class _FramesMakers extends StatefulWidget {
   final CanvasController controller;
   final SpriteElement sprite;
   final SpriteElement? layer;
@@ -421,48 +424,139 @@ class _FramesMakers extends StatelessWidget {
   const _FramesMakers({required this.controller, required this.sprite, required this.layer, required this.place});
 
   @override
+  State<_FramesMakers> createState() => _FramesMakersState();
+}
+
+/// _StartWay is one way to give a part its first frames, as its tile shows
+/// it.
+typedef _StartWay = ({String key, IconData icon, String title});
+
+class _FramesMakersState extends State<_FramesMakers> {
+  /// _way is the way picked, its controls shown; "" shows them all as tiles.
+  String _way = "";
+  String _said = "";
+
+  CanvasController get c => widget.controller;
+  SpriteElement get s => widget.layer ?? widget.sprite;
+
+  Future<void> _draw() async {
+    var problem = await c.drawNewSpriteFrame(widget.sprite.id, s.id);
+    if (mounted) setState(() => _said = problem ?? "");
+  }
+
+  @override
   Widget build(BuildContext context) {
-    var s = layer ?? sprite;
+    var theme = ThemeNotifier.of(context);
+    var layer = widget.layer;
+    var mouth = layer != null && layer.name.toLowerCase().contains("mouth");
+    var drawings = c.document.elements.whereType<VectorElement>().length;
+    var ways = <_StartWay>[
+      if (layer != null) (key: "stock", icon: Icons.sentiment_satisfied_alt_outlined, title: "Stock mouths"),
+      if (layer == null) (key: "paint", icon: Icons.brush_outlined, title: "Paint pixels"),
+      if (drawings > 0) (key: "canvas", icon: Icons.auto_awesome_motion_outlined, title: "From the canvas"),
+      (key: "drawings", icon: Icons.folder_open_outlined, title: "Drawing files"),
+      (key: "sheet", icon: Icons.grid_on_outlined, title: "Sprite sheet"),
+      if (layer == null) (key: "folder", icon: Icons.record_voice_over_outlined, title: "Talking folder"),
+      if (layer == null) (key: "build", icon: Icons.accessibility_new, title: "Build a figure"),
+      if (layer == null) (key: "character", icon: Icons.view_in_ar_outlined, title: "3D character"),
+    ];
+    Widget tile(_StartWay w, double width) => SizedBox(
+          width: width,
+          height: 64,
+          child: Material(
+            color: theme.colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              key: ValueKey("spriteStart-${w.key}"),
+              borderRadius: BorderRadius.circular(10),
+              onTap: () {
+                if (w.key == "stock") {
+                  c.addStockMouths(widget.sprite.id, partId: layer?.id);
+                  return;
+                }
+                setState(() => _way = w.key);
+              },
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(w.icon, size: 20, color: theme.colors.onSurface),
+                const SizedBox(height: 5),
+                Text(w.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: theme.colors.onSurface)),
+              ]),
+            ),
+          ),
+        );
     return CanvasControlGroup(
       key: const ValueKey("spriteMakers"),
-      label: "Frames",
-      help: "Every animation is played from the part's frames: make them of "
-          "drawings on the canvas or in files (one a frame, sharp at any "
-          "size), a sprite sheet, or a folder of a talking character's "
-          "drawings; or paint or build them. A mouth can start from the stock "
-          "mouths.",
+      label: layer == null ? "Start your sprite" : "Start the ${layer.name.isEmpty ? "layer" : layer.name}",
+      help: "Draw its first frame here on the canvas, or start another way: "
+          "paint it in pixels, make it of drawings already on the canvas or in "
+          "files, a sprite sheet, a folder of a talking character's drawings, a "
+          "built figure or a 3D character.",
       children: [
-        // Drawn here, on the canvas, from nothing.
-        CanvasTextButton(
-          key: const ValueKey("spriteDrawFirst"),
-          label: layer == null ? "Draw the first frame" : "Draw its first frame",
-          icon: Icons.draw_outlined,
-          primary: layer == null,
-          onPressed: () => controller.drawNewSpriteFrame(sprite.id, s.id),
-        ),
-        if (layer == null)
-          const CanvasStatus("A blank drawing opens over the sprite, with the vector tools: draw, then "
-              "Save frame. To paint it in pixels instead, use Paint a new sheet below."),
-        if (layer != null)
-          CanvasTextButton(
-            key: const ValueKey("spriteStockMouths"),
-            label: "Start from the stock mouths",
-            icon: Icons.sentiment_satisfied_alt_outlined,
-            primary: true,
-            onPressed: () => controller.addStockMouths(sprite.id, partId: layer!.id),
+        if (_way.isEmpty) ...[
+          // The way most start: drawn here, over the sprite.
+          Material(
+            color: theme.colors.primary,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              key: const ValueKey("spriteDrawFirst"),
+              borderRadius: BorderRadius.circular(12),
+              onTap: _draw,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                child: Row(children: [
+                  Icon(Icons.draw_outlined, size: 28, color: theme.colors.onPrimary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(mouth ? "Draw a mouth" : "Draw it here",
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colors.onPrimary)),
+                      Text("A blank frame opens on the canvas",
+                          style: TextStyle(fontSize: 11.5, color: theme.colors.onPrimary.withValues(alpha: 0.85))),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
           ),
-        SpriteCanvasDrawings(key: ValueKey("spriteCanvasDrawings-${s.id}"), controller: controller, sprite: sprite, part: s),
-        SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), controller: controller, sprite: s, place: place),
-        SpriteSheetPicker(
-            key: ValueKey("spriteImport-${s.id}"),
-            controller: controller,
-            sprite: s,
-            place: layer == null ? null : place),
-        if (layer == null) ...[
-          SpriteFolderPicker(key: ValueKey("spriteFolder-${s.id}"), controller: controller, sprite: sprite),
-          BlankSheetMaker(key: ValueKey("spriteBlank-${s.id}"), controller: controller, sprite: sprite),
-          CharacterSpriteMaker(key: ValueKey("spriteFromCharacter-${s.id}"), controller: controller, sprite: sprite),
-          SpriteBuilderGroup(key: ValueKey("spriteBuilder-${s.id}"), controller: controller, sprite: sprite),
+          if (_said.isNotEmpty) CanvasStatus(_said),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 4),
+            child: Text("Or start from",
+                style: TextStyle(fontSize: 11.5, color: theme.colors.onSurfaceVariant)),
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: LayoutBuilder(builder: (context, room) {
+              var cols = room.maxWidth >= 300 ? 3 : 2;
+              var w = (room.maxWidth - (cols - 1) * 6) / cols;
+              return Wrap(spacing: 6, runSpacing: 6, children: [for (var way in ways) tile(way, w)]);
+            }),
+          ),
+        ] else ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey("spriteStartBack"),
+              onPressed: () => setState(() => _way = ""),
+              icon: const Icon(Icons.chevron_left, size: 18),
+              label: const Text("All the ways to start"),
+            ),
+          ),
+          switch (_way) {
+            "canvas" => SpriteCanvasDrawings(
+                key: ValueKey("spriteCanvasDrawings-${s.id}"), controller: c, sprite: widget.sprite, part: s),
+            "drawings" =>
+              SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), controller: c, sprite: s, place: widget.place),
+            "sheet" => SpriteSheetPicker(
+                key: ValueKey("spriteImport-${s.id}"), controller: c, sprite: s, place: layer == null ? null : widget.place),
+            "folder" => SpriteFolderPicker(key: ValueKey("spriteFolder-${s.id}"), controller: c, sprite: widget.sprite),
+            "paint" => BlankSheetMaker(key: ValueKey("spriteBlank-${s.id}"), controller: c, sprite: widget.sprite),
+            "build" => SpriteBuilderGroup(key: ValueKey("spriteBuilder-${s.id}"), controller: c, sprite: widget.sprite),
+            _ => CharacterSpriteMaker(key: ValueKey("spriteFromCharacter-${s.id}"), controller: c, sprite: widget.sprite),
+          },
         ],
       ],
     );
@@ -531,9 +625,9 @@ class _FramesGroupState extends State<_FramesGroup> {
     return CanvasControlGroup(
       key: const ValueKey("spriteFramesGroup"),
       label: "Frames",
-      help: "The part's frames. Click one to pick it: add it to the "
-          "animation below, edit it, copy it. Add frames brings in more, the "
-          "same way as the first.",
+      help: "The part's frames. Click one to pick it, then edit it on the "
+          "canvas, copy it or delete it. The + draws a new one over the "
+          "sprite, the frame before it shown in red to trace.",
       children: [
         if (choosing != null)
           CanvasStatus("Pick the frame for the $choosing mouth.", key: const ValueKey("spriteChoosingFrame")),
@@ -638,97 +732,78 @@ class _FramesGroupState extends State<_FramesGroup> {
               min: 80
             ),
           ]),
-        panelRow([
-          (
-            CanvasDropdown<String>(
-              key: const ValueKey("spriteFramesAdd"),
-              label: "",
-              value: "",
-              options: [
-                ("", "Add frames…"),
-                ("canvas", "Drawings on the canvas…"),
-                if (widget.layer != null) ("stock", "Stock mouths"),
-                ("drawings", "Drawing files…"),
-                ("sheet", "A sprite sheet…"),
-                if (widget.layer == null) ("folder", "A talking character's folder…"),
-                if (widget.layer == null && !widget.sprite.hasFrames) ("paint", "Paint a new sheet"),
-                if (widget.layer == null) ("build", "Build a figure…"),
-                if (widget.layer == null) ("character", "From a 3D character…"),
-              ],
-              onChanged: (v) {
-                if (v == "stock") {
-                  c.addStockMouths(widget.sprite.id, partId: widget.layer?.id);
-                  return;
-                }
-                setState(() => _making = _making == v ? "" : v);
-              },
-            ),
-            flex: 1,
-            width: null,
-            min: 120
-          ),
-          if (picked >= 0 && picked < s.frameCount)
+        // The frame picked: edited on the canvas, copied, or taken out.
+        if (picked >= 0 && picked < s.frameCount && choosing == null)
+          panelRow([
             (
               CanvasTextButton(
                 key: const ValueKey("spriteFrameEdit"),
-                label: "Edit frame ${picked + 1}",
+                label: "Edit",
                 icon: Icons.edit_outlined,
                 primary: true,
                 onPressed: () => _edit(picked),
               ),
               flex: 1,
               width: null,
-              min: 110
+              min: 70
             ),
-        ]),
-        if (drawn && picked >= 0 && picked < s.frameCount)
-          CanvasTextButton(
-            key: const ValueKey("spriteFrameDrawNext"),
-            label: "Draw the next frame",
-            icon: Icons.add_photo_alternate_outlined,
-            onPressed: () {
-              // A copy of this one after it, opened to draw over: this one
-              // under it in red, as an animator traces the next drawing.
-              widget.nowShown(spriteWithFrameCopied(s, picked));
-              c.pickSpriteFrame(s.id, picked + 1);
-              var now = freshOf(c, widget.sprite);
-              var part = now == null ? null : (widget.layer == null ? now : now.layerById(s.id));
-              if (now != null && part != null) unawaited(editSpriteFrame(c, now, part, picked + 1));
-            },
-          ),
-        if (drawn && picked >= 0 && picked < s.frameCount)
-          panelRow([
-            (
-              CanvasTextButton(
-                key: const ValueKey("spriteFrameDuplicate"),
-                label: "Copy it",
-                icon: Icons.copy_outlined,
-                onPressed: () {
-                  widget.nowShown(spriteWithFrameCopied(s, picked));
-                  c.pickSpriteFrame(s.id, picked + 1);
-                },
+            if (drawn) ...[
+              (
+                CanvasTextButton(
+                  key: const ValueKey("spriteFrameDuplicate"),
+                  label: "Copy",
+                  icon: Icons.copy_outlined,
+                  onPressed: () {
+                    widget.nowShown(spriteWithFrameCopied(s, picked));
+                    c.pickSpriteFrame(s.id, picked + 1);
+                  },
+                ),
+                flex: 1,
+                width: null,
+                min: 70
               ),
-              flex: 1,
-              width: null,
-              min: 90
-            ),
-            (
-              CanvasTextButton(
-                key: const ValueKey("spriteFrameDelete"),
-                label: "Take it out",
-                icon: Icons.delete_outline,
-                onPressed: s.frameCount > 1
-                    ? () {
-                        widget.nowShown(spriteWithFrameRemoved(s, picked));
-                        c.pickSpriteFrame(s.id, -1);
-                      }
-                    : null,
+              (
+                CanvasTextButton(
+                  key: const ValueKey("spriteFrameDelete"),
+                  label: "Delete",
+                  icon: Icons.delete_outline,
+                  onPressed: s.frameCount > 1
+                      ? () {
+                          widget.nowShown(spriteWithFrameRemoved(s, picked));
+                          c.pickSpriteFrame(s.id, -1);
+                        }
+                      : null,
+                ),
+                flex: 1,
+                width: null,
+                min: 70
               ),
-              flex: 1,
-              width: null,
-              min: 90
-            ),
+            ],
           ]),
+        // The other ways in, kept out of the way.
+        CanvasDropdown<String>(
+          key: const ValueKey("spriteFramesAdd"),
+          label: "",
+          value: "",
+          options: [
+            ("", "More ways to add frames…"),
+            ("canvas", "Drawings on the canvas…"),
+            if (widget.layer != null) ("stock", "Stock mouths"),
+            ("drawings", "Drawing files…"),
+            ("sheet", "A sprite sheet…"),
+            if (widget.layer == null) ("folder", "A talking character's folder…"),
+            if (widget.layer == null && !widget.sprite.hasFrames) ("paint", "Paint a new sheet"),
+            if (widget.layer == null) ("build", "Build a figure…"),
+            if (widget.layer == null) ("character", "From a 3D character…"),
+          ],
+          onChanged: (v) {
+            if (v == "stock") {
+              c.addStockMouths(widget.sprite.id, partId: widget.layer?.id);
+              return;
+            }
+            setState(() => _making = _making == v ? "" : v);
+          },
+        ),
         if (_making == "canvas")
           SpriteCanvasDrawings(
               key: ValueKey("spriteCanvasDrawings-${s.id}"), controller: c, sprite: widget.sprite, part: s),
@@ -834,7 +909,35 @@ Widget _animationsGroup(CanvasController controller, SpriteElement s, void Funct
               ]);
             }),
           ),
-        if (action != null && picked >= 0 && picked < s.frameCount)
+        // A new one, named for what it is or numbered.
+        CanvasDropdown<String>(
+          key: const ValueKey("spriteActionAdd"),
+          label: "",
+          value: "",
+          options: [
+            ("", "New animation…"),
+            for (var n in spriteActionNames)
+              if (!s.actions.any((a) => a.name == n)) (n, n),
+            ("+", "Another, named later"),
+          ],
+          onChanged: (n) {
+            if (n.isEmpty) return;
+            var name = n;
+            if (n == "+") {
+              var k = 1;
+              while (s.actions.any((a) => a.name == "Animation $k")) {
+                k++;
+              }
+              name = "Animation $k";
+            }
+            nowShown(s.withAction(SpriteAction(name)).copyWith(action: name));
+          },
+        ),
+        // The frame picked, put in the animation shown -- not one already in it.
+        if (action != null &&
+            picked >= 0 &&
+            picked < s.frameCount &&
+            !(action.frames[s.directions ? s.facing : SpriteFacing.front] ?? const <int>[]).contains(picked))
           CanvasTextButton(
             key: const ValueKey("spriteFrameAddPicked"),
             label: "Add frame ${picked + 1} to ${action.name}",
@@ -1241,6 +1344,82 @@ class _SpriteFolderPickerState extends State<SpriteFolderPicker> {
             : "A folder with body/ and mouth/ drawings (.svg): idle.svg, idle-blink.svg, "
                 "walk-1.svg… make the animations; mouth/open.svg… the mouth."),
       ]);
+}
+
+/// _nextStep is what a character still needs, the first of them, with the
+/// button that does it: a second frame to move, a mouth to talk, a voice.
+/// Null once it has them all.
+Widget? _nextStep(CanvasController c, SpriteElement e, void Function(SpriteElement) now) {
+  var mouthed = e.mouthLayer != null || e.layers.any((l) => l.name.toLowerCase().contains("mouth"));
+  var (String text, List<Widget> buttons) = switch (e) {
+    _ when e.drawsVectors && e.frameCount < 2 => (
+        "Draw a second frame to make it move: the first shows in red under it to trace.",
+        [
+          CanvasTextButton(
+            key: const ValueKey("spriteNextFrame"),
+            label: "Draw the next frame",
+            icon: Icons.add,
+            primary: true,
+            onPressed: () => c.drawNewSpriteFrame(e.id, e.id),
+          ),
+        ]
+      ),
+    _ when !mouthed => (
+        "Give it a mouth, so it can talk: start from the stock mouths or draw one on its face.",
+        [
+          CanvasTextButton(
+            key: const ValueKey("spriteNextStockMouths"),
+            label: "Stock mouths",
+            icon: Icons.sentiment_satisfied_alt_outlined,
+            primary: true,
+            onPressed: () => c.addStockMouths(e.id),
+          ),
+          CanvasTextButton(
+            key: const ValueKey("spriteNextDrawMouth"),
+            label: "Draw a mouth",
+            icon: Icons.draw_outlined,
+            onPressed: () {
+              var id = newElementId();
+              now(e.withLayer(SpriteElement(ElementBase(id: id, name: "Mouth"), pixelArt: false)));
+              c.showSpriteLayer(e.id, id);
+              c.drawNewSpriteFrame(e.id, id);
+            },
+          ),
+        ]
+      ),
+    _ when e.voice == null => (
+        "Give it a voice: write its lines in the Dialogue panel, with its name as the speaker.",
+        const <Widget>[]
+      ),
+    _ => ("", const <Widget>[]),
+  };
+  if (text.isEmpty) return null;
+  return Builder(builder: (context) {
+    var theme = ThemeNotifier.of(context);
+    return Container(
+      key: const ValueKey("spriteNextStep"),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: theme.colors.primaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colors.primary.withValues(alpha: 0.5)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(Icons.lightbulb_outline, size: 16, color: theme.colors.primary),
+          const SizedBox(width: 6),
+          Text("Next", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: theme.colors.primary)),
+        ]),
+        const SizedBox(height: 4),
+        Text(text, style: TextStyle(fontSize: 12.5, color: theme.colors.onSurface)),
+        if (buttons.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          panelRow([for (var b in buttons) (b, flex: 1, width: null, min: 100)]),
+        ],
+      ]),
+    );
+  });
 }
 
 /// _PlaceGroup is where a layer sits on the body: across, down and how big,
@@ -1798,6 +1977,32 @@ class AnimationsEditorState extends State<AnimationsEditor> {
 
   SpriteFacing get _face => e.directions ? e.facing : SpriteFacing.front;
 
+  /// _rename renames [action] as typed: its cues follow it.
+  void _rename(SpriteAction action, Set<String> names) {
+    var name = _typed.trim();
+    if (name.isEmpty || name == action.name || names.contains(name)) return;
+    _now(e.withAction(action.copyWith(name: name), replacing: action.name).copyWith(
+        action: name,
+        cues: [
+          for (var c in e.cues) (frame: c.frame, action: c.action == action.name ? name : c.action, facing: c.facing)
+        ]));
+  }
+
+  void _copy(SpriteAction action, Set<String> names) {
+    var name = "${action.name} copy";
+    var n = 2;
+    while (names.contains(name)) {
+      name = "${action.name} copy ${n++}";
+    }
+    _now(e.withAction(action.copyWith(name: name)).copyWith(action: name));
+  }
+
+  void _remove(SpriteAction action) {
+    var rest = [for (var a in e.actions) if (a.name != action.name) a];
+    _now(e.copyWith(
+        actions: rest, action: rest.first.name, cues: [for (var c in e.cues) if (c.action != action.name) c]));
+  }
+
   @override
   Widget build(BuildContext context) {
     var theme = ThemeNotifier.of(context);
@@ -1823,7 +2028,7 @@ class AnimationsEditorState extends State<AnimationsEditor> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       CanvasControlGroup(
         key: const ValueKey("spriteActionGroup"),
-        label: "Animation",
+        label: widget.cards && action != null ? "Frames in ${action.name}" : "Animation",
         help: "What it plays: walk, flicker, spin, open. Each is a run of the "
             "sheet's frames at its own speed. Turn on directions for a "
             "figure, to give each way it faces frames of its own.",
@@ -1839,6 +2044,7 @@ class AnimationsEditorState extends State<AnimationsEditor> {
             ],
             onChanged: (n) => _now(e.copyWith(action: n)),
           ),
+          if (!widget.cards)
           CanvasDropdown<String>(
             key: const ValueKey("spriteActionAdd"),
             label: "Add",
@@ -1855,54 +2061,70 @@ class AnimationsEditorState extends State<AnimationsEditor> {
               _now(e.withAction(SpriteAction(name)).copyWith(action: name));
             },
           ),
-          if (action != null) ...[
+          if (action != null && widget.cards)
+            panelRow([
+              (
+                CanvasTextField(
+                  key: ValueKey("spriteActionName-${action.name}"),
+                  label: "",
+                  value: action.name,
+                  onChanged: (v) => _typed = v,
+                  onCommit: () => _rename(action, names),
+                ),
+                flex: 1,
+                width: null,
+                min: 90
+              ),
+              (
+                CanvasIconButton(
+                  key: const ValueKey("spriteActionCopy"),
+                  icon: Icons.copy_outlined,
+                  tooltip: "Copy it",
+                  onPressed: () => _copy(action, names),
+                ),
+                flex: 0,
+                width: 34,
+                min: 34
+              ),
+              (
+                CanvasIconButton(
+                  key: const ValueKey("spriteActionRemove"),
+                  icon: Icons.delete_outline,
+                  tooltip: "Delete it",
+                  onPressed: e.actions.length > 1 ? () => _remove(action) : null,
+                ),
+                flex: 0,
+                width: 34,
+                min: 34
+              ),
+            ]),
+          if (action != null && !widget.cards) ...[
             CanvasTextField(
               key: ValueKey("spriteActionName-${action.name}"),
               label: "Name",
               value: action.name,
               // Renamed once typed, not per letter: cues follow it.
               onChanged: (v) => _typed = v,
-              onCommit: () {
-                var name = _typed.trim();
-                if (name.isEmpty || name == action.name || names.contains(name)) return;
-                _now(e.withAction(action.copyWith(name: name), replacing: action.name).copyWith(
-                    action: name,
-                    cues: [
-                      for (var c in e.cues)
-                        (frame: c.frame, action: c.action == action.name ? name : c.action, facing: c.facing)
-                    ]));
-              },
+              onCommit: () => _rename(action, names),
             ),
             CanvasTextButton(
               key: const ValueKey("spriteActionCopy"),
               label: "Copy",
               icon: Icons.copy_outlined,
-              onPressed: () {
-                var name = "${action.name} copy";
-                var n = 2;
-                while (names.contains(name)) {
-                  name = "${action.name} copy ${n++}";
-                }
-                _now(e.withAction(action.copyWith(name: name)).copyWith(action: name));
-              },
+              onPressed: () => _copy(action, names),
             ),
             if (e.actions.length > 1)
               CanvasTextButton(
                 key: const ValueKey("spriteActionRemove"),
                 label: "Remove",
                 icon: Icons.delete_outline,
-                onPressed: () {
-                  var rest = [for (var a in e.actions) if (a.name != action.name) a];
-                  _now(e.copyWith(
-                      actions: rest,
-                      action: rest.first.name,
-                      cues: [for (var c in e.cues) if (c.action != action.name) c]));
-                },
+                onPressed: () => _remove(action),
               ),
           ],
         ],
       ),
       if (action != null) ...[
+        if (!widget.cards) ...[
         CanvasToggle(
           key: const ValueKey("spriteDirections"),
           label: "Directions: frames for each way it faces",
@@ -1929,7 +2151,9 @@ class AnimationsEditorState extends State<AnimationsEditor> {
             keyOf: (f) => "spriteFacing-${f.name}",
             onPick: (f) => _now(e.copyWith(facing: f)),
           ),
-        // Playing as it will on the canvas.
+        ],
+        // Playing as it will on the canvas -- in the panel, the header's.
+        if (!widget.cards)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: SpritePreview(
@@ -2022,6 +2246,7 @@ class AnimationsEditorState extends State<AnimationsEditor> {
             onPressed: own.isNotEmpty ? () => setFrames(const []) : null,
           ),
         ]),
+        if (!e.drawsVectors)
         CanvasDropdown<int>(
           key: const ValueKey("spriteUseRow"),
           label: "Use a row",
@@ -2037,24 +2262,36 @@ class AnimationsEditorState extends State<AnimationsEditor> {
             setFrames(r == -2 ? [for (var i = 0; i < e.frameCount; i++) i] : e.row(r));
           },
         ),
-        CanvasStepper(
-          key: const ValueKey("spriteFps"),
-          label: "Speed",
-          value: action.fps,
-          min: 1,
-          max: 30,
-          step: 1,
-          suffix: " fps",
-          defaultValue: 8,
-          onChanged: (v) => widget.write(e.withAction(action.copyWith(fps: v))),
-          onCommit: widget.commit,
-        ),
-        CanvasToggle(
-          key: const ValueKey("spriteLoop"),
-          label: "Loop",
-          value: action.loop,
-          onChanged: (v) => _now(e.withAction(action.copyWith(loop: v))),
-        ),
+        panelRow([
+          (
+            CanvasStepper(
+              key: const ValueKey("spriteFps"),
+              label: "Speed",
+              value: action.fps,
+              min: 1,
+              max: 30,
+              step: 1,
+              suffix: " fps",
+              defaultValue: 8,
+              onChanged: (v) => widget.write(e.withAction(action.copyWith(fps: v))),
+              onCommit: widget.commit,
+            ),
+            flex: 1,
+            width: null,
+            min: 120
+          ),
+          (
+            CanvasToggle(
+              key: const ValueKey("spriteLoop"),
+              label: "Loop",
+              value: action.loop,
+              onChanged: (v) => _now(e.withAction(action.copyWith(loop: v))),
+            ),
+            flex: 1,
+            width: null,
+            min: 90
+          ),
+        ]),
         // Blinks: an eyes-shut frame shown now and then, at random.
         CanvasDropdown<int>(
           key: const ValueKey("spriteBlink"),
@@ -2080,7 +2317,65 @@ class AnimationsEditorState extends State<AnimationsEditor> {
             onChanged: (v) => widget.write(e.withAction(action.copyWith(blinkEvery: v))),
             onCommit: widget.commit,
           ),
-        if (e.directions)
+        if (widget.cards)
+          CanvasControlGroup(
+            key: const ValueKey("spriteFacingGroup"),
+            label: "Facing",
+            help: "Which way it faces. With directions on, each animation has "
+                "frames of its own for front, back and the sides; a side left "
+                "empty is the other mirrored.",
+            children: [
+              CanvasToggle(
+                key: const ValueKey("spriteDirections"),
+                label: "Frames for each way it faces",
+                value: e.directions,
+                onChanged: (v) => _now(e.copyWith(directions: v)),
+              ),
+              if (e.directions)
+                CanvasTiles<SpriteFacing>(
+                  key: const ValueKey("spriteFacing"),
+                  label: "Showing",
+                  columns: 4,
+                  previewHeight: 22,
+                  tiles: [
+                    for (var f in SpriteFacing.values)
+                      CanvasTile(f, f.label,
+                          icon: switch (f) {
+                            SpriteFacing.front => Icons.south,
+                            SpriteFacing.back => Icons.north,
+                            SpriteFacing.left => Icons.west,
+                            SpriteFacing.right => Icons.east,
+                          }),
+                  ],
+                  selected: (f) => f == e.facing,
+                  keyOf: (f) => "spriteFacing-${f.name}",
+                  onPick: (f) => _now(e.copyWith(facing: f)),
+                ),
+              if (e.directions)
+                CanvasToggle(
+                  key: const ValueKey("spriteMirror"),
+                  label: "Mirror an empty side",
+                  value: e.mirrorSides,
+                  onChanged: (v) => _now(e.copyWith(mirrorSides: v)),
+                ),
+              CanvasToggle(
+                key: const ValueKey("spriteFaceTravel"),
+                label: "Turns to face where it goes",
+                value: e.faceTravel,
+                onChanged: (v) => _now(e.copyWith(faceTravel: v)),
+              ),
+              if (e.faceTravel || !e.directions)
+                CanvasDropdown<bool>(
+                  key: const ValueKey("spriteDrawnLeft"),
+                  label: "Drawn facing",
+                  value: e.drawnLeft,
+                  width: 110,
+                  options: const [(false, "Right"), (true, "Left")],
+                  onChanged: (v) => _now(e.copyWith(drawnLeft: v)),
+                ),
+            ],
+          ),
+        if (!widget.cards && e.directions)
           CanvasToggle(
             key: const ValueKey("spriteMirror"),
             label: "Mirror an empty side",
@@ -2089,12 +2384,14 @@ class AnimationsEditorState extends State<AnimationsEditor> {
           ),
         // Turned the way it moves on the timeline (a patrol), and which way
         // its frames face, for what is mirrored.
+        if (!widget.cards)
         CanvasToggle(
           key: const ValueKey("spriteFaceTravel"),
           label: "Turns to face where it goes",
           value: e.faceTravel,
           onChanged: (v) => _now(e.copyWith(faceTravel: v)),
         ),
+        if (!widget.cards)
         CanvasDropdown<bool>(
           key: const ValueKey("spriteDrawnLeft"),
           label: "Drawn facing",
