@@ -110,11 +110,21 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     if (facing == SpriteFacing.back && identical(layer, e.mouthLayer)) continue;
     var l = layer.sheetFrameAt(frame, frameRate);
     if (l == null) continue;
-    if (onion != null && onion.part == layer.id) {
-      _paintOnion(canvas, placedIn(layer, box, mirrored: flipped, facing: facing), layer, onion, flipped != l.$2, images);
-      continue;
+    var spot = placedIn(layer, box, mirrored: flipped, facing: facing);
+    // Turned about its middle, the other way with the sprite turned.
+    var turn = layer.place == null ? 0.0 : turnedIn(layer, facing: facing) * (flipped ? -1 : 1);
+    if (turn != 0) {
+      canvas.save();
+      canvas.translate(spot.center.dx, spot.center.dy);
+      canvas.rotate(turn * math.pi / 180);
+      canvas.translate(-spot.center.dx, -spot.center.dy);
     }
-    paintSpriteFrame(canvas, placedIn(layer, box, mirrored: flipped, facing: facing), layer, l.$1, flipped != l.$2, images);
+    if (onion != null && onion.part == layer.id) {
+      _paintOnion(canvas, spot, layer, onion, flipped != l.$2, images);
+    } else {
+      paintSpriteFrame(canvas, spot, layer, l.$1, flipped != l.$2, images);
+    }
+    if (turn != 0) canvas.restore();
   }
 }
 

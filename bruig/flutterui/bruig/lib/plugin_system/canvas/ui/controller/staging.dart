@@ -438,15 +438,16 @@ extension CanvasStaging on CanvasController {
   }
 
   /// spriteFrameEditing is the sprite frame being edited, or null.
-  ({String sprite, String part, int frame, String vector, double opacity})? get spriteFrameEditing =>
-      _panelState.frameEdit;
+  FrameEdit? get spriteFrameEditing => _panelState.frameEdit;
 
   /// editSpriteFrame edits frame [frame] of part [partId] of sprite
-  /// [spriteId]. A drawn frame opens in the Vector editor as a drawing laid
+  /// [spriteId]. A drawn frame opens on the canvas as a drawing laid
   /// exactly over it, the sprite shown faintly under it with the part's frames
   /// either side tinted in place of its own (onion skin: red before, blue
-  /// after); leaving the drawing saves it as the frame
-  /// (finishSpriteFrameEdit). A sheet's frame is painted on instead. Answers
+  /// after), and held still. The body's frame opens to draw on; a layer's
+  /// (a mouth) picked, to move, size and turn on the face, and drawn on with
+  /// a double-click. Saved with finishSpriteFrameEdit, or let go with
+  /// cancelSpriteFrameEdit. A sheet's frame is painted on instead. Answers
   /// what stopped it.
   Future<String?> editSpriteFrame(String spriteId, String partId, int frame) async {
     var e = _document.elementById(spriteId);
@@ -470,11 +471,15 @@ extension CanvasStaging on CanvasController {
     var now = _document.elementById(spriteId);
     if (now is! SpriteElement) return null;
     var at = placeAt(now, _frame);
-    // A layer where it is placed on the body, a mouth on the face.
-    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height),
-        facing: now.directions ? now.facingAt(_frame) : SpriteFacing.front);
+    // A layer where it is placed on the body, a mouth on the face, turned
+    // as it is drawn.
+    var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
+    var mirrored = now.sheetFrameAt(_frame, math.max(1, _document.frameRate))?.$2 ?? false;
+    var layer = partId != now.id;
+    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing, mirrored: mirrored);
     var dst = (part.place == null ? spriteFit : spriteFitCentred)(
         Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
+    var turn = part.place == null ? 0.0 : turnedIn(part, facing: facing) * (mirrored ? -1 : 1);
     var v = VectorElement(
         ElementBase(
             id: newElementId(),
@@ -482,22 +487,57 @@ extension CanvasStaging on CanvasController {
             x: dst.left,
             y: dst.top,
             width: dst.width,
-            height: dst.height),
+            height: dst.height,
+            rotation: turn,
+            lockAspect: true),
         viewBox: read.viewBox,
         shapes: read.shapes);
     beginInteraction();
     addElement(v);
-    replaceElement(now.withBase(opacity: now.opacity * 0.6));
+    // Faint, and held still: the drawing is laid over it where it is.
+    replaceElement(now.withBase(opacity: now.opacity * 0.6, locked: true));
     endInteraction();
-    _panelState.frameEdit = (sprite: spriteId, part: partId, frame: frame, vector: v.id, opacity: now.opacity);
+    _panelState.frameEdit = (
+      sprite: spriteId,
+      part: partId,
+      frame: frame,
+      vector: v.id,
+      opacity: now.opacity,
+      locked: now.locked,
+      facing: facing,
+      mirrored: mirrored,
+    );
     spriteOnionOf = _onionHook;
-    editVector(v.id);
+    if (layer) {
+      selectOnly(v.id);
+    } else {
+      editVector(v.id);
+    }
     return null;
+  }
+
+  /// cancelSpriteFrameEdit lets go of the frame being edited: its drawing
+  /// taken off the canvas, the frame and the sprite as they were.
+  void cancelSpriteFrameEdit() {
+    var f = _panelState.frameEdit;
+    if (f == null) return;
+    _panelState.frameEdit = null;
+    if (spriteOnionOf == _onionHook) spriteOnionOf = null;
+    if (_vectorEditing == f.vector) editVector(null);
+    beginInteraction();
+    if (_document.elementById(f.vector) != null) deleteElement(f.vector);
+    if (_document.elementById(f.sprite) case SpriteElement e) {
+      replaceElement(e.withBase(opacity: f.opacity, locked: f.locked));
+    }
+    endInteraction();
+    selectOnly(f.sprite);
   }
 
   /// finishSpriteFrameEdit saves the drawing being edited as its sprite's
   /// frame (a new drawing in the Vectors store, so an undo brings the old
-  /// one back), takes the drawing off the canvas and shows the sprite again.
+  /// one back) and, for a layer, where it was moved, sized and turned to as
+  /// its place on the body (every one of its frames is drawn there); then
+  /// takes the drawing off the canvas and shows the sprite again.
   ///
   /// Called again while it is saving, it is the same save.
   Future<void> finishSpriteFrameEdit() {
@@ -509,9 +549,9 @@ extension CanvasStaging on CanvasController {
         _saveSpriteFrameEdit(f).whenComplete(() => _panelState.frameEditSaving = null);
   }
 
-  Future<void> _saveSpriteFrameEdit(
-      ({String sprite, String part, int frame, String vector, double opacity}) f) async {
+  Future<void> _saveSpriteFrameEdit(FrameEdit f) async {
     var loads = _loads;
+    if (_vectorEditing == f.vector) editVector(null);
     var v = _document.elementById(f.vector);
     String? id;
     if (v is VectorElement && v.shapes != null) {
@@ -522,15 +562,38 @@ extension CanvasStaging on CanvasController {
     if (_document.elementById(f.vector) != null) deleteElement(f.vector);
     var e = _document.elementById(f.sprite);
     if (e is SpriteElement) {
-      var shown = e.withBase(opacity: f.opacity) as SpriteElement;
+      var shown = e.withBase(opacity: f.opacity, locked: f.locked) as SpriteElement;
       var part = f.part == e.id ? shown : shown.layerById(f.part);
-      if (id != null && part != null && f.frame < part.vectorFrames.length) {
-        var edited = part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id);
+      if (part != null) {
+        var edited = id != null && f.frame < part.vectorFrames.length
+            ? part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id)
+            : part;
+        // A layer: where its drawing was put, as shares of the sprite.
+        if (f.part != e.id && v is VectorElement) edited = _placedFrom(shown, edited, v, f);
         shown = f.part == e.id ? edited : shown.withLayer(edited);
       }
       replaceElement(shown);
     }
     endInteraction();
+    selectOnly(f.sprite);
+  }
+
+  /// _placedFrom is [layer] placed where drawing [v] stood in for it on
+  /// sprite [e]: its box as shares of the sprite's, its turn -- the side's
+  /// place when it was edited facing sideways, mirrored back facing left.
+  SpriteElement _placedFrom(SpriteElement e, SpriteElement layer, VectorElement v, FrameEdit f) {
+    var at = placeAt(e, _frame);
+    if (e.width <= 0 || e.height <= 0) return layer;
+    var r = Rect.fromLTWH((v.x - at.dx) / e.width, (v.y - at.dy) / e.height, v.width / e.width, v.height / e.height);
+    var turn = v.rotation;
+    if (f.mirrored) {
+      r = Rect.fromLTWH(1 - r.right, r.top, r.width, r.height);
+      turn = -turn;
+    }
+    turn = ((turn + 180) % 360) - 180;
+    var side = f.facing == SpriteFacing.left || f.facing == SpriteFacing.right;
+    // Edited facing sideways: its side place, set apart from the front's.
+    return side ? layer.copyWith(placeSide: r, turnSide: turn) : layer.copyWith(place: r, turn: turn);
   }
 
   /// spriteWithMouth is [e] with a mouth the lip sync can move: as it is

@@ -484,6 +484,15 @@ class _FramesGroupState extends State<_FramesGroup> {
   /// _making is the way of making frames opened from Add frames, or "".
   String _making = "";
 
+  /// _said is why a frame could not be opened to edit, or "".
+  String _said = "";
+
+  /// _edit opens frame [i] on the canvas to edit.
+  Future<void> _edit(int i) async {
+    var problem = await editSpriteFrame(c, widget.sprite, s, i);
+    if (mounted) setState(() => _said = problem ?? "");
+  }
+
   CanvasController get c => widget.controller;
   SpriteElement get s => widget.shown;
 
@@ -548,12 +557,57 @@ class _FramesGroupState extends State<_FramesGroup> {
                           bottom: 1,
                           child: Text("${i + 1}",
                               style: TextStyle(fontSize: 9.5, color: theme.colors.onSurfaceVariant))),
+                      // The frame picked: edited from here.
+                      if (i == picked && choosing == null)
+                        Positioned(
+                          top: 2,
+                          right: 2,
+                          child: Material(
+                            color: theme.colors.primary,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              key: ValueKey("spriteFrameTileEdit-$i"),
+                              customBorder: const CircleBorder(),
+                              onTap: () => _edit(i),
+                              child: Padding(
+                                padding: const EdgeInsets.all(3),
+                                child: Icon(Icons.edit, size: 12, color: theme.colors.onPrimary),
+                              ),
+                            ),
+                          ),
+                        ),
                     ]),
                   ),
                 ),
             ]);
           }),
         ),
+        if (_said.isNotEmpty) CanvasStatus(_said),
+        if (c.spriteFrameEditing case var f? when f.sprite == widget.sprite.id)
+          panelRow([
+            (
+              CanvasTextButton(
+                key: const ValueKey("spriteFrameEditSavePanel"),
+                label: "Save frame ${f.frame + 1}",
+                icon: Icons.check,
+                primary: true,
+                onPressed: c.finishSpriteFrameEdit,
+              ),
+              flex: 1,
+              width: null,
+              min: 100
+            ),
+            (
+              CanvasTextButton(
+                key: const ValueKey("spriteFrameEditCancelPanel"),
+                label: "Cancel",
+                onPressed: c.cancelSpriteFrameEdit,
+              ),
+              flex: 1,
+              width: null,
+              min: 80
+            ),
+          ]),
         panelRow([
           (
             CanvasDropdown<String>(
@@ -590,7 +644,7 @@ class _FramesGroupState extends State<_FramesGroup> {
                 label: "Edit frame ${picked + 1}",
                 icon: Icons.edit_outlined,
                 primary: true,
-                onPressed: () => editSpriteFrame(c, widget.sprite, s, picked),
+                onPressed: () => _edit(picked),
               ),
               flex: 1,
               width: null,
@@ -609,7 +663,7 @@ class _FramesGroupState extends State<_FramesGroup> {
               c.pickSpriteFrame(s.id, picked + 1);
               var now = freshOf(c, widget.sprite);
               var part = now == null ? null : (widget.layer == null ? now : now.layerById(s.id));
-              if (now != null && part != null) editSpriteFrame(c, now, part, picked + 1);
+              if (now != null && part != null) unawaited(editSpriteFrame(c, now, part, picked + 1));
             },
           ),
         if (drawn && picked >= 0 && picked < s.frameCount)
@@ -1108,8 +1162,9 @@ class _SpriteDrawingsPickerState extends State<SpriteDrawingsPicker> {
 
 /// editSpriteFrame edits frame [i] of [part] (a part of [sprite]): a drawn
 /// frame in the Vector editor on the canvas, a sheet's by painting it.
-void editSpriteFrame(CanvasController c, SpriteElement sprite, SpriteElement part, int i) =>
-    unawaited(c.editSpriteFrame(sprite.id, part.id, i));
+/// Answers what stopped it, or null.
+Future<String?> editSpriteFrame(CanvasController c, SpriteElement sprite, SpriteElement part, int i) =>
+    c.editSpriteFrame(sprite.id, part.id, i);
 
 /// SpriteFolderPicker makes a talking character from a folder of drawings:
 /// see spriteFromFolder.
@@ -1188,12 +1243,21 @@ class _PlaceGroupState extends State<_PlaceGroup> {
       return side ? layer.copyWith(placeSide: r) : layer.copyWith(place: r);
     }
 
+    var turn = side && layer.placeSide != null ? layer.turnSide : layer.turn;
+    SpriteElement turned(double t) {
+      // Turned for the side: its side place set apart, from the front's.
+      if (side) return layer.copyWith(placeSide: layer.placeSide ?? p, turnSide: t);
+      return layer.copyWith(place: p, turn: t);
+    }
+
     return CanvasControlGroup(
       key: const ValueKey("spritePlaceGroup"),
       label: "On the body",
-      help: "Where this part is drawn on the sprite, and how big: a mouth on the "
-          "face. Across and down are its middle; size is its width, both as a "
-          "share of the sprite. With directions, its place for the side view "
+      help: "Where this part is drawn on the sprite, how big and how turned: a "
+          "mouth on the face. Across and down are its middle; size is its width, "
+          "both as a share of the sprite. Or open one of its frames (the pencil "
+          "on a frame) and move, size and turn it on the canvas with its "
+          "handles. With directions, its place for the side view "
           "is set apart (drawn facing right; facing left, mirrored); a mouth "
           "is not drawn while the sprite faces away.",
       children: [
@@ -1221,6 +1285,18 @@ class _PlaceGroupState extends State<_PlaceGroup> {
             onChanged: (v) => widget.write(set(v)),
             onCommit: widget.commit,
           ),
+        CanvasStepper(
+          key: const ValueKey("spritePlaceTurn"),
+          label: "Turn",
+          value: turn,
+          min: -180,
+          max: 180,
+          step: 1,
+          suffix: "°",
+          defaultValue: 0,
+          onChanged: (v) => widget.write(turned(v)),
+          onCommit: widget.commit,
+        ),
         if (side && layer.placeSide != null)
           CanvasTextButton(
             key: const ValueKey("spritePlaceSideSame"),

@@ -996,10 +996,6 @@ extension CanvasVectors on CanvasController {
   /// editVector starts editing the drawing [id], or stops with null.
   void editVector(String? id) {
     if (_vectorEditing == id) return;
-    // Leaving a sprite frame's drawing: it is saved as the frame.
-    if (_panelState.frameEdit case var f? when f.vector == _vectorEditing) {
-      unawaited(finishSpriteFrameEdit());
-    }
     stopVectorTyping();
     _fitEditedVector();
     _vectorEditing = id;
