@@ -250,6 +250,26 @@ extension CanvasStaging on CanvasController {
     apply(next, transient: transient);
   }
 
+  /// mouthsSpeakingWith are the sprites whose voice is sound [audioId], each
+  /// with its lip sync as it is now: moved with the sound when it is dragged
+  /// on its channel (moveMouthsBy).
+  List<(String, List<MouthKey>)> mouthsSpeakingWith(String audioId) => [
+        for (var e in _document.elements.whereType<SpriteElement>())
+          if (e.mouthLayer case var m? when m.spoken.isNotEmpty && voiceOfSprite(e)?.id == audioId) (e.id, m.spoken),
+      ];
+
+  /// moveMouthsBy puts each of [was]'s lip syncs [by] frames from where it
+  /// was: kept in step with its voice moved as much.
+  void moveMouthsBy(List<(String, List<MouthKey>)> was, int by, {bool transient = false}) {
+    var next = _document;
+    for (var (id, spoken) in was) {
+      var e = next.elementById(id);
+      if (e is! SpriteElement) continue;
+      next = next.withElement(e.withSpoken([for (var k in spoken) (frame: math.max(0, k.frame + by), shape: k.shape)]));
+    }
+    apply(next, transient: transient);
+  }
+
   /// _spriteOnion is how the sprite whose frame is being edited is drawn
   /// under it: that part's frames either side, tinted.
   SpriteOnion? _spriteOnion(SpriteElement e) {

@@ -14,6 +14,8 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_rows.dart';
+import 'package:bruig/plugin_system/canvas/ui/motion/motion_lanes.dart' show motionRowKey;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,7 +55,7 @@ void main() {
         [(0, 48, "idle", -1), (48, 120, "angry", 0), (120, 240, "happy", 1)]);
     expect(partLanesOf(_sprite()).map((l) => (l.kind, l.label)), [("cues", "Poses"), ("mouth", "Lip sync")],
         reason: "the mouth layer's own animations are the lip sync's, not a lane of poses");
-    expect(partLanesOf(_sprite(), folded: true).single.label, "Poses");
+    expect(partLanesOf(_sprite(), folded: true), isEmpty, reason: "folded, the row's toggle hides them all");
     expect(partLanesOf(_walker()).single.kind, "moves");
     expect(hasPartLanes(ShapeElement(const ElementBase(id: "still"))), isFalse);
   });
@@ -87,7 +89,7 @@ void main() {
     SpriteElement get() => c.document.elementById("s") as SpriteElement;
     var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
     Offset at(num frame, int row) =>
-        Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight * row + spriteLaneHeight / 2);
+        Offset(box.left + box.width * frame / 240, box.top + box.height / 2 * (row + 0.5));
     var g = await tester.startGesture(at(50, 0));
     await g.moveBy(const Offset(10, 0));
     await tester.pump();
@@ -112,7 +114,7 @@ void main() {
     expect(find.byKey(const ValueKey("partLanes-w")), findsOneWidget);
     List<int> frames() => [for (var k in c.document.elementById("w")!.track!.keys) k.frame];
     var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-w")));
-    Offset at(num frame) => Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight / 2);
+    Offset at(num frame) => Offset(box.left + box.width * frame / 240, box.center.dy);
     Future<void> drag(num from, num to) async {
       var g = await tester.startGesture(at(from));
       await g.moveBy(const Offset(10, 0));
@@ -137,7 +139,7 @@ void main() {
     var c = await show(tester, [_sprite()]);
     SpriteElement get() => c.document.elementById("s") as SpriteElement;
     var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
-    Offset at(num frame) => Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight / 2);
+    Offset at(num frame) => Offset(box.left + box.width * frame / 240, box.top + box.height / 4);
     Future<void> menu(num frame, String item) async {
       await tester.tapAt(at(frame));
       await tester.pump(const Duration(milliseconds: 400));
@@ -182,8 +184,8 @@ void main() {
     expect(get().cues.map((c) => (c.frame, c.action)), [(48, "angry"), (88, "angry"), (150, "happy")]);
   });
 
-  AudioElement voice({String id = "v", int at = 12}) => AudioElement(ElementBase(id: id),
-      clip: MediaClip(timed: true, at: at, playlist: const [MediaSource(assetId: "a1", length: 4)]));
+  AudioElement voice({String id = "v", int at = 12, String channel = ""}) => AudioElement(ElementBase(id: id),
+      clip: MediaClip(timed: true, at: at, channel: channel, playlist: const [MediaSource(assetId: "a1", length: 4)]));
   SpriteElement speaking() => _sprite().copyWith(speaks: "v");
 
   test("a sprite speaks with a voice: kept, moved with its mouths; a talk's voices move together", () async {
@@ -231,14 +233,17 @@ void main() {
     expect(get().speaks, "v");
   });
 
-  testWidgets("lip sync edited on its lane, and the voice under it dragged with its mouths", (tester) async {
-    var c = await show(tester, [speaking(), voice()]);
+  testWidgets("lip sync edited on its lane, and the voice on its channel dragged with its mouths", (tester) async {
+    var c = await show(tester, [speaking(), voice(channel: "snd-s")]);
     SpriteElement get() => c.document.elementById("s") as SpriteElement;
     List<(int, MouthShape)> mouths() => [for (var k in get().mouthLayer!.spoken) (k.frame, k.shape)];
     var box = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
     Offset at(num frame, int row) =>
-        Offset(box.left + box.width * frame / 240, box.top + spriteLaneHeight * row + spriteLaneHeight / 2);
-    expect(box.height, spriteLaneHeight * 3, reason: "poses, lip sync and voice");
+        Offset(box.left + box.width * frame / 240, box.top + box.height / 2 * (row + 0.5));
+    // Its lanes are inside its row, under its clips, as tall as its lanes.
+    var row = tester.getRect(find.byKey(const ValueKey("motionRow-s")));
+    expect(box.top, greaterThan(row.top));
+    expect(box.bottom, lessThanOrEqualTo(row.bottom));
     Future<void> menu(num frame, String item) async {
       await tester.tapAt(at(frame, 1));
       await tester.pump(const Duration(milliseconds: 400));
@@ -262,11 +267,15 @@ void main() {
     await g.up();
     await tester.pumpAndSettle();
     expect(mouths().last.$1, 36);
-    // The voice dragged 24 frames later: its mouths go with it.
-    g = await tester.startGesture(at(40, 2));
+    // The voice, on its own channel in the same row, dragged 24 frames
+    // later: its mouths go with it.
+    var sound = tester.getRect(find.byKey(const ValueKey("lane-snd-s")).first);
+    // Low on it: across its middle is its volume.
+    Offset on(num frame) => Offset(sound.left + sound.width * frame / 240, sound.bottom - 8);
+    g = await tester.startGesture(on(40));
     await g.moveBy(const Offset(10, 0));
     await tester.pump();
-    await g.moveTo(at(64, 2));
+    await g.moveTo(on(64));
     await tester.pump();
     await g.up();
     await tester.pumpAndSettle();
@@ -281,5 +290,41 @@ void main() {
     await tester.tapAt(at(22, 1));
     await tester.pumpAndSettle();
     expect(mouths().length, 1);
+  });
+
+  testWidgets("its lanes grow with its row dragged taller, and fold away with it", (tester) async {
+    var c = await show(tester, [_sprite()]);
+    var before = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
+    c.setLaneHeight(motionRowKey("s"), 300);
+    await tester.pumpAndSettle();
+    var after = tester.getRect(find.byKey(const ValueKey("partLanesPaint-s")));
+    expect(after.height, greaterThan(before.height * 2), reason: "each lane its share of the row");
+    expect(find.text("Lip sync"), findsOneWidget, reason: "named in the row's header, as its layers are");
+    c.toggleRowFold("s");
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("partLanesPaint-s")), findsNothing);
+    expect(find.text("Poses"), findsNothing);
+  });
+
+  test("a conversation's voices go on its characters' own channels", () {
+    var ninja = _sprite().rebase(const ElementBase(id: "n", name: "Ninja")) as SpriteElement;
+    var c = CanvasController(CanvasDocument(frames: 240, elements: [_sprite(), ninja]));
+    addTearDown(c.dispose);
+    c.setDialogue(const DialogueSpec(script: "STAKEY: Hello.\nNINJA: Hi.\nNOBODY: Hm."));
+    expect(c.addDialogueVoice("STAKEY"), "snd-s");
+    expect(c.speechOf("snd-s"), isNotNull, reason: "its Speech device on the character's channel");
+    expect(c.addDialogueVoice("NOBODY"), isNot(startsWith("snd-")), reason: "no character: a channel of its own");
+    // One made before, on a channel of its own: moved onto the character's.
+    var old = AudioElement(const ElementBase(id: "old", visible: false),
+        clip: MediaClip(timed: true, channelName: "Ninja voice", playlist: const [MediaSource(assetId: "a", length: 2)]));
+    c.addElement(old);
+    c.setSpeech("old", const SpeechSpec(script: "Hi."));
+    c.setDialogue(c.dialogue.copyWith(voices: {...c.dialogue.voices, "NINJA": "old"}));
+    c.voicesOntoActors();
+    expect(c.dialogue.voices["NINJA"], "snd-n");
+    expect((c.document.elementById("old") as AudioElement).clip.channel, "snd-n");
+    expect(c.speechOf("snd-n")?.script, "Hi.", reason: "its strip and Speech device came with it");
+    expect(canvasRowsOf(c).firstWhere((r) => r.element?.id == "n").channel?.key, "snd-n",
+        reason: "one row: the character and its voice");
   });
 }

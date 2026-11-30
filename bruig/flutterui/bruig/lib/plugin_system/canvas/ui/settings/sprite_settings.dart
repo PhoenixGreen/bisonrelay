@@ -28,6 +28,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_frame_bounds.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -1786,21 +1787,25 @@ class SpriteFrameThumb extends StatelessWidget {
   const SpriteFrameThumb(
       {required this.controller, required this.sprite, required this.index, this.flipped = false, super.key});
 
+  /// The frames shown by what is drawn in them (spriteDrawnShare): a
+  /// mouth drawn small on a big canvas fills its tile.
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller.images,
+        listenable: Listenable.merge([controller.images, spriteBoundsFound]),
         builder: (context, _) {
           var painting = controller.spritePaint;
           var live = painting != null && painting.id == sprite.id
               ? painting.view(sprite).live
               : null;
+          var share = spriteDrawnShare(sprite, controller.images);
           if (sprite.drawsVectors) {
-            return CustomPaint(size: Size.infinite, painter: _DrawingPainter(sprite, controller.images, index, flipped));
+            return CustomPaint(
+                size: Size.infinite, painter: _DrawingPainter(sprite, controller.images, index, flipped, share));
           }
           var image = live ?? controller.images.resolve(sprite.sheet, const BackgroundRemoval());
           return CustomPaint(
               size: Size.infinite,
-              painter: _FramePainter(sprite, image, index, flipped));
+              painter: _FramePainter(sprite, image, index, flipped, share));
         },
       );
 }
@@ -1811,14 +1816,31 @@ class _DrawingPainter extends CustomPainter {
   final CanvasImageSource images;
   final int index;
   final bool flipped;
-  _DrawingPainter(this.e, this.images, this.index, this.flipped);
+
+  /// share is where its frames are drawn, which fills the tile; null, the
+  /// whole frame does.
+  final Rect? share;
+  _DrawingPainter(this.e, this.images, this.index, this.flipped, this.share);
 
   @override
-  void paint(Canvas canvas, Size size) =>
-      paintSpriteFrame(canvas, (Offset.zero & size).deflate(3), e, index, flipped, images);
+  void paint(Canvas canvas, Size size) {
+    var tile = (Offset.zero & size).deflate(3);
+    var drawing = e.drawsVectors && e.vectorFrames.isNotEmpty
+        ? images.resolveVector(e.vectorFrames[index.clamp(0, e.vectorFrames.length - 1)])
+        : null;
+    if (share case var s? when drawing != null) {
+      canvas.save();
+      canvas.clipRect(tile);
+      paintSpriteFrame(canvas, drawnBox(drawing.size, s, tile), e, index, flipped, images);
+      canvas.restore();
+      return;
+    }
+    paintSpriteFrame(canvas, tile, e, index, flipped, images);
+  }
 
   @override
-  bool shouldRepaint(_DrawingPainter old) => old.e != e || old.index != index || old.flipped != flipped;
+  bool shouldRepaint(_DrawingPainter old) =>
+      old.e != e || old.index != index || old.flipped != flipped || old.share != share;
 }
 
 class _FramePainter extends CustomPainter {
@@ -1826,7 +1848,8 @@ class _FramePainter extends CustomPainter {
   final ui.Image? image;
   final int index;
   final bool flipped;
-  _FramePainter(this.e, this.image, this.index, this.flipped);
+  final Rect? share;
+  _FramePainter(this.e, this.image, this.index, this.flipped, this.share);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1834,7 +1857,9 @@ class _FramePainter extends CustomPainter {
     if (img == null || e.frameCount == 0) return;
     var src = spriteSource(e, index.clamp(0, e.frameCount - 1), img);
     if (src.isEmpty) return;
-    var dst = spriteFit(src.size, (Offset.zero & size).deflate(3));
+    var tile = (Offset.zero & size).deflate(3);
+    var dst = share == null ? spriteFit(src.size, tile) : drawnBox(src.size, share!, tile);
+    canvas.clipRect(tile);
     if (flipped) {
       canvas.translate(dst.center.dx, 0);
       canvas.scale(-1, 1);
@@ -1846,7 +1871,11 @@ class _FramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FramePainter old) =>
-      !identical(old.e, e) || old.image != image || old.index != index || old.flipped != flipped;
+      !identical(old.e, e) ||
+      old.image != image ||
+      old.index != index ||
+      old.flipped != flipped ||
+      old.share != share;
 }
 
 /// SpritePreview plays [frames] of [sprite] at [fps], looping or once, with

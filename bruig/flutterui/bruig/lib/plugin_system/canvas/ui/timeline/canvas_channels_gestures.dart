@@ -306,6 +306,7 @@ extension _ChannelGestures on _CanvasChannelsState {
                 if (controller.spanOf(id) case var s?) (el, id, s.start),
             ]
           : const [];
+      _mouths = _grip == _Grip.move ? controller.mouthsSpeakingWith(lane.element.id) : const [];
       if (_group.isEmpty) {
         _pick(lane);
         controller.selectedChannel = lane.channelKey;
@@ -330,6 +331,10 @@ extension _ChannelGestures on _CanvasChannelsState {
           frames = byEnd;
         }
         next = was.copyWith(at: math.max(0, was.at + frames.round()));
+        // Its character's mouths, kept in step.
+        if (_mouths.isNotEmpty) {
+          controller.moveMouthsBy(_mouths, next.at - was.at, transient: true);
+        }
         // Linked: its motion moves by as much.
         for (var (el, id, start) in _links) {
           controller.movePlacement(
@@ -436,6 +441,7 @@ extension _ChannelGestures on _CanvasChannelsState {
     }
     _group = const {};
     _links = const [];
+    _mouths = const [];
     var held = _held;
     var over = _over;
     _held = null;

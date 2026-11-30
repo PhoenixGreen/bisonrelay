@@ -5,9 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
-import 'dart:typed_data';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_columns.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
@@ -23,7 +21,7 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 // start) and double-clicked to take the cue off; an animation dragged from
 // the Sprite panel (SpriteCueDrag) is cued where it is dropped.
 
-/// spriteLaneHeight is one lane's.
+/// spriteLaneHeight is one lane's, at its least.
 const double spriteLaneHeight = 20;
 
 /// SpriteCueDrag is an animation dragged from the panel onto a lane: the
@@ -34,8 +32,10 @@ typedef SpriteCueDrag = ({String part, String action});
 /// shows (a sprite or layer; null for moves) and its label.
 typedef SpriteLane = ({String kind, SpriteElement? part, String label});
 
-/// partLanesOf are [e]'s lanes, top to bottom; with [folded], its first.
+/// partLanesOf are [e]'s lanes, top to bottom, inside its row under its
+/// motion clips; folded, none -- the row's toggle shows and hides them all.
 List<SpriteLane> partLanesOf(CanvasElement e, {bool folded = false}) {
+  if (folded) return const [];
   var out = <SpriteLane>[
     if (elementKeyedSpan(e) != null) (kind: "moves", part: null, label: "Moves"),
     if (e is SpriteElement && e.hasFrames && e.actions.isNotEmpty) ...[
@@ -46,14 +46,10 @@ List<SpriteLane> partLanesOf(CanvasElement e, {bool folded = false}) {
       if (e.mouthLayer case var m?) (kind: "mouth", part: m, label: "Lip sync"),
     ],
   ];
-  if (folded && out.length > 1) {
-    // Folded, its poses (what it does) or else its movement.
-    return [out.firstWhere((l) => l.kind == "cues", orElse: () => out.first)];
-  }
   return out;
 }
 
-/// hasPartLanes is whether [e] has any lanes of its own under its row.
+/// hasPartLanes is whether [e] has any lanes of its own in its row.
 bool hasPartLanes(CanvasElement e) => partLanesOf(e).isNotEmpty;
 
 /// cueSpans are [part]'s blocks over [frames]: from each cue (or the start,
@@ -83,7 +79,15 @@ class ElementPartLanes extends StatefulWidget {
 
   /// id is the element whose lanes these are.
   final String id;
-  const ElementPartLanes({required this.controller, required this.view, required this.id, super.key});
+
+  /// laneHeight is each lane's: its share of the row, which grows with it.
+  final double laneHeight;
+  const ElementPartLanes(
+      {required this.controller,
+      required this.view,
+      required this.id,
+      this.laneHeight = spriteLaneHeight,
+      super.key});
 
   @override
   State<ElementPartLanes> createState() => _ElementPartLanesState();
@@ -98,10 +102,8 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
   String? _part;
   int? _cue;
 
-  /// _mouthKey is the lip-sync key a drag is moving; _voiceFrom the frame
-  /// the voice was taken at, for a drag of the voice.
+  /// _mouthKey is the lip-sync key a drag is moving.
   int? _mouthKey;
-  int? _voiceFrom;
 
   /// _copying is an Alt-drag: a copy of the pose is dragged, the pose left.
   bool _copying = false;
@@ -137,12 +139,9 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
 
   bool get _folded => controller.rowFolded(widget.id);
 
-  List<SpriteLane> _lanes(CanvasElement e) => [
-        ...partLanesOf(e, folded: _folded),
-        // The voice it speaks with, under its lip sync.
-        if (!_folded && e is SpriteElement && controller.voiceOfSprite(e) != null)
-          (kind: "voice", part: null, label: "Voice"),
-      ];
+  List<SpriteLane> _lanes(CanvasElement e) => partLanesOf(e, folded: _folded);
+
+  double get _h => widget.laneHeight;
 
   /// _mouthAt is the lip sync's key on [f] of [mouth]: its index and the
   /// stretch it holds, or null before the first.
@@ -302,16 +301,6 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     _writeMouth(e, m, [...keys]..[k] = (frame: f, shape: keys[k].shape), transient: true);
   }
 
-  void _dragVoice(double x, double width) {
-    var e = _element, was = _voiceFrom;
-    if (e is! SpriteElement || was == null) return;
-    var f = _frame(x, width);
-    var by = f - was;
-    if (by == 0) return;
-    controller.moveSpokenVoice(e.id, by, transient: true);
-    _voiceFrom = f;
-  }
-
   void _dragAny(double x, double width) {
     if (_cue != null) {
       _dragCue(x, width);
@@ -319,16 +308,13 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
       _dragMoves(x, width);
     } else if (_mouthKey != null) {
       _dragMouth(x, width);
-    } else if (_voiceFrom != null) {
-      _dragVoice(x, width);
     }
   }
 
   void _finish() {
     _copying = false;
-    if (_cue != null || _grip != null || _mouthKey != null || _voiceFrom != null) controller.endInteraction();
+    if (_cue != null || _grip != null || _mouthKey != null) controller.endInteraction();
     _mouthKey = null;
-    _voiceFrom = null;
     _part = null;
     _cue = null;
     _grip = null;
@@ -397,7 +383,7 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
   /// Moves lane, the part of the clip.
   (SpriteLane, ({int from, int to, String action, int cue})?, _Grip?)? _hit(
       CanvasElement e, List<SpriteLane> lanes, Offset local, double width) {
-    var row = local.dy ~/ spriteLaneHeight;
+    var row = local.dy ~/ _h;
     if (row < 0 || row >= lanes.length) return null;
     var lane = lanes[row];
     if (lane.kind == "moves") {
@@ -419,28 +405,6 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     return (lane, null, null);
   }
 
-  /// _voiceDrawn is the voice's clip on this scene's frames, its shape (as
-  /// the channel's lane reads it) and its words.
-  _VoiceDrawn? _voiceDrawn(SpriteElement e) {
-    var v = controller.voiceOfSprite(e);
-    var source = v?.clip.playlist.firstOrNull;
-    if (v == null || source == null) return null;
-    var rate = math.max(1, controller.document.frameRate);
-    var start = source.start, end = source.end > 0 ? source.end : source.length;
-    var take = v.clip.mix.speech?.takes.where((t) => t.assetId == source.assetId).firstOrNull;
-    return _VoiceDrawn(
-      from: v.clip.at,
-      to: v.clip.at + ((end - start) * rate).round(),
-      shape: controller.waveformOf(source.assetId),
-      startShare: source.length > 0 ? start / source.length : 0,
-      endShare: source.length > 0 ? end / source.length : 1,
-      words: [
-        for (var w in take?.words ?? const [])
-          if (w.start >= start && w.start < end) (text: w.text, at: (v.clip.at + (w.start - start) * rate).round()),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     var e = _element;
@@ -448,29 +412,11 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     var lanes = _lanes(e);
     if (lanes.isEmpty) return const SizedBox.shrink();
     var theme = Theme.of(context);
-    var height = lanes.length * spriteLaneHeight;
+    var height = lanes.length * _h;
     return SizedBox(
       key: ValueKey("partLanes-${e.id}"),
       height: height,
       child: Row(children: [
-        SizedBox(
-          width: leftWidthIn(context, controller),
-          child: Column(children: [
-            for (var lane in lanes)
-              SizedBox(
-                height: spriteLaneHeight,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 28),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(lane.label,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  ),
-                ),
-              ),
-          ]),
-        ),
         Expanded(
           child: LayoutBuilder(builder: (context, constraints) {
             var width = constraints.maxWidth;
@@ -530,7 +476,7 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                 onTapUp: (d) {
                   var now = _element;
                   if (now == null) return;
-                  var row = d.localPosition.dy ~/ spriteLaneHeight;
+                  var row = d.localPosition.dy ~/ _h;
                   var lanes = _lanes(now);
                   if (row < 0 || row >= lanes.length) return;
                   if (lanes[row].kind == "mouth") {
@@ -548,17 +494,12 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   var hit = _hit(now, _lanes(now), d.localPosition, width);
                   if (hit == null) return;
                   _mouthKey = null;
-                  _voiceFrom = null;
                   var f = _frame(d.localPosition.dx, width);
                   if (hit.$1.kind == "mouth" && now is SpriteElement && now.mouthLayer != null) {
                     if (_mouthAt(now.mouthLayer!, f) case var m?) {
                       _mouthKey = m.k;
                       _offset = f - m.from;
                     }
-                    return;
-                  }
-                  if (hit.$1.kind == "voice") {
-                    _voiceFrom = f;
                     return;
                   }
                   if (hit.$3 case var grip?) {
@@ -588,7 +529,7 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   _copying = HardwareKeyboard.instance.isAltPressed;
                 },
                 onHorizontalDragStart: (d) {
-                  if (_cue == null && _grip == null && _mouthKey == null && _voiceFrom == null) return;
+                  if (_cue == null && _grip == null && _mouthKey == null) return;
                   controller.pause();
                   controller.beginInteraction();
                   if (_copying) _startCopy();
@@ -600,7 +541,7 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                 child: CustomPaint(
                   size: Size(width, height),
                   painter: _PartLanesPainter(
-                    voice: e is SpriteElement ? _voiceDrawn(e) : null,
+                    laneHeight: _h,
                     element: e,
                     keyed: controller.keyedSpan(e),
                     lanes: lanes,
@@ -643,24 +584,8 @@ Color spriteActionColour(String name, ColorScheme colors) {
 /// motion clips' kinds are.
 const Color movesColour = Color(0xFF7AA2FF);
 
-/// _VoiceDrawn is a voice as its lane draws it: where, its shape (a share of
-/// the file's), and its words.
-class _VoiceDrawn {
-  final int from, to;
-  final Float32List? shape;
-  final double startShare, endShare;
-  final List<({String text, int at})> words;
-  const _VoiceDrawn(
-      {required this.from,
-      required this.to,
-      required this.shape,
-      required this.startShare,
-      required this.endShare,
-      required this.words});
-}
-
 class _PartLanesPainter extends CustomPainter {
-  final _VoiceDrawn? voice;
+  final double laneHeight;
   final CanvasElement element;
   final ({int from, int to, int keys})? keyed;
   final List<SpriteLane> lanes;
@@ -670,7 +595,7 @@ class _PartLanesPainter extends CustomPainter {
   final double Function(num) xFor;
 
   _PartLanesPainter(
-      {required this.voice,
+      {required this.laneHeight,
       required this.element,
       required this.keyed,
       required this.lanes,
@@ -694,8 +619,8 @@ class _PartLanesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
     for (var (row, lane) in lanes.indexed) {
-      var top = row * spriteLaneHeight;
-      var band = Rect.fromLTWH(0, top + 2, size.width, spriteLaneHeight - 4);
+      var top = row * laneHeight;
+      var band = Rect.fromLTWH(0, top + 2, size.width, laneHeight - 4);
       switch (lane.kind) {
         case "moves":
           var k = keyed;
@@ -708,31 +633,6 @@ class _PartLanesPainter extends CustomPainter {
             canvas.drawRect(Rect.fromLTWH(x, r.top, 3, r.height), Paint()..color = movesColour);
           }
           _label(canvas, "Moves · ${k.keys} keys", r, colors.onSurface);
-        case "voice":
-          var v = voice;
-          if (v == null) break;
-          var r = Rect.fromLTRB(xFor(v.from), band.top, math.max(xFor(v.to), xFor(v.from) + 4), band.bottom);
-          canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(4)),
-              Paint()..color = const Color(0xFFE07AA6).withValues(alpha: 0.55));
-          // Its shape, as its channel's lane draws it.
-          if (v.shape case var peaks? when peaks.isNotEmpty) {
-            var path = Path();
-            var mid = r.center.dy, half = r.height / 2 - 1;
-            for (var x = r.left; x < r.right; x += 2) {
-              var share = v.startShare + (x - r.left) / r.width * (v.endShare - v.startShare);
-              var p = peaks[(share * (peaks.length - 1)).round().clamp(0, peaks.length - 1)].abs().clamp(0.0, 1.0);
-              path.moveTo(x, mid - p * half);
-              path.lineTo(x, mid + p * half);
-            }
-            canvas.drawPath(
-                path,
-                Paint()
-                  ..color = const Color(0xFF5C1F3B)
-                  ..strokeWidth = 1);
-          }
-          for (var w in v.words) {
-            _label(canvas, w.text, Rect.fromLTWH(xFor(w.at), band.top, 60, band.height), Colors.white);
-          }
         case "mouth":
           var keys = lane.part!.spoken;
           for (var (k, m) in keys.indexed) {
@@ -771,8 +671,7 @@ class _PartLanesPainter extends CustomPainter {
   bool shouldRepaint(_PartLanesPainter old) =>
       !identical(old.element, element) ||
       old.keyed != keyed ||
-      old.voice?.from != voice?.from ||
-      !identical(old.voice?.shape, voice?.shape) ||
+      old.laneHeight != laneHeight ||
       old.lanes.length != lanes.length ||
       old.frames != frames ||
       old.colors != colors ||
