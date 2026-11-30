@@ -510,6 +510,41 @@ void main() {
       expect(back.layerById("m")!.place, m.place);
     });
 
+
+    test("a mouth placed for the side apart, and not drawn from behind", () async {
+      ui.Picture dot() {
+        var r = ui.PictureRecorder();
+        Canvas(r).drawRect(const Rect.fromLTWH(0, 0, 10, 10), Paint()..color = const Color(0xFF000000));
+        return r.endRecording();
+      }
+
+      var images = _Drawings({"m": CanvasVector(dot(), const Size(10, 10))});
+      var mouth = const SpriteElement(ElementBase(id: "mo", name: "Mouth"),
+          vectorFrames: ["m"], sheetW: 10, sheetH: 10,
+          actions: [SpriteAction("rest", frames: {SpriteFacing.front: [0]})], action: "rest",
+          mouths: {MouthShape.rest: "rest"},
+          place: Rect.fromLTWH(0.4, 0.4, 0.2, 0.2), placeSide: Rect.fromLTWH(0.7, 0.4, 0.2, 0.2));
+      expect(placedIn(mouth, const Rect.fromLTWH(0, 0, 100, 100), facing: SpriteFacing.right).left, 70);
+      expect(placedIn(mouth, const Rect.fromLTWH(0, 0, 100, 100), facing: SpriteFacing.left, mirrored: true).left, closeTo(10, 1e-9),
+          reason: "facing left, the side place mirrored");
+      expect((elementFromJson(mouth.toJson()) as SpriteElement).placeSide, mouth.placeSide);
+      Future<bool> inked(SpriteFacing facing, int x) async {
+        var body = SpriteElement(const ElementBase(id: "b"),
+            vectorFrames: const ["none"], sheetW: 10, sheetH: 10, directions: true, facing: facing,
+            actions: const [SpriteAction("idle", frames: {SpriteFacing.front: [0]})], action: "idle", layers: [mouth]);
+        var r = ui.PictureRecorder();
+        paintSprite(Canvas(r), const Rect.fromLTWH(0, 0, 100, 100), body, 0, images: images, editing: true);
+        var img = await r.endRecording().toImage(100, 100);
+        var data = (await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!;
+        return data.getUint8((50 * 100 + x) * 4 + 3) > 0;
+      }
+
+      expect(await inked(SpriteFacing.front, 50), isTrue);
+      expect(await inked(SpriteFacing.right, 80), isTrue, reason: "on the side of the face");
+      expect(await inked(SpriteFacing.right, 50), isFalse);
+      expect(await inked(SpriteFacing.back, 50), isFalse, reason: "no mouth seen from behind");
+    });
+
     test("the stock mouths: nine drawings that read, a Mouth on the face with every shape", () async {
       for (var svg in stockMouths.values) {
         expect(importSvg(svg)?.shapes, isNotEmpty);

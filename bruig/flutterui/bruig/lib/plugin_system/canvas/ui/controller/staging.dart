@@ -471,7 +471,8 @@ extension CanvasStaging on CanvasController {
     if (now is! SpriteElement) return null;
     var at = placeAt(now, _frame);
     // A layer where it is placed on the body, a mouth on the face.
-    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height));
+    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height),
+        facing: now.directions ? now.facingAt(_frame) : SpriteFacing.front);
     var dst = (part.place == null ? spriteFit : spriteFitCentred)(
         Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
     var v = VectorElement(
