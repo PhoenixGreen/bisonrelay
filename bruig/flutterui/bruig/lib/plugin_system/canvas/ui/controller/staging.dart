@@ -46,7 +46,23 @@ extension CanvasStaging on CanvasController {
             if (w.from == tag) w,
         ];
       }
-      keys = mouthsFromWords(said, frameRate: rate, feel: feel);
+      // Kept to the voice saying them where it can be read: the words choose
+      // each mouth, the sound when it opens and shuts -- shut through a
+      // pause, the timing as heard rather than as the words were timed.
+      var heard = length > 0 ? await _peaksOf(source.assetId, length, from, to) : null;
+      if (!_stillOn(loads)) return (problem: null, mouths: 0);
+      if (heard != null) {
+        var local = [
+          for (var w in said)
+            SpokenWord(text: w.text, frame: w.frame - voiceAt, end: w.end - voiceAt, from: w.from),
+        ];
+        keys = [
+          for (var k in mouthsFromWordsHeard(local, heard, to - from, frameRate: rate, feel: feel))
+            (frame: k.frame + voiceAt, shape: k.shape),
+        ];
+      } else {
+        keys = mouthsFromWords(said, frameRate: rate, feel: feel);
+      }
     } else {
       if (length <= 0) {
         return (
@@ -741,6 +757,20 @@ extension CanvasStaging on CanvasController {
       return e.withLayer(l.copyWith(mouths: guess));
     }
     return null;
+  }
+
+  /// _peaksOf is how loud recording [asset] is from [from] to [to] seconds
+  /// of its [length], a hundred readings a second; null where it cannot be
+  /// read.
+  Future<Float32List?> _peaksOf(String asset, double length, double from, double to) async {
+    var file = await CanvasMedia.existingPath(MediaKind.audio, asset);
+    if (file == null) return null;
+    var count = math.max(1, (length * 100).ceil());
+    var peaks = await audio.engine.peaks(file, count);
+    if (peaks == null) return null;
+    var a = (from / length * count).floor().clamp(0, count);
+    var b = (to / length * count).ceil().clamp(a, count);
+    return b > a ? Float32List.sublistView(peaks, a, b) : null;
   }
 
   /// _takeWords are [voice]'s words where it is a Speech device's take, as

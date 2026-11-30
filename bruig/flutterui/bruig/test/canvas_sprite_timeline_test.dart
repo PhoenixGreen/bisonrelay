@@ -254,10 +254,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await menu(24, "wide");
+    // At a mouth's start: that mouth changed.
+    await menu(20, "wide");
     expect(mouths(), [(20, MouthShape.wide), (30, MouthShape.rest)]);
-    await menu(25, "split");
-    expect(mouths(), [(20, MouthShape.wide), (25, MouthShape.wide), (30, MouthShape.rest)]);
+    // Within it: a new one from there, in one step.
+    await menu(25, "teeth");
+    expect(mouths(), [(20, MouthShape.wide), (25, MouthShape.teeth), (30, MouthShape.rest)]);
+    // Past the last: one added there too.
+    await menu(60, "open");
+    expect(mouths().last, (60, MouthShape.open));
+    await menu(60, "remove");
     await menu(26, "remove");
     expect(mouths().length, 2);
     // The rest after it, dragged later.
@@ -378,5 +384,16 @@ void main() {
         child: LipSyncGroup(controller: c, character: c.document.elementById("s")!, keys: "sprite"))));
     await tester.pumpAndSettle();
     expect(tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteLipVoice"))).value, "take");
+  });
+
+  test("words said as they are said, not spelt", () {
+    expect(mouthsOfWord("you"), [MouthShape.pucker]);
+    expect(mouthsOfWord("I'm"), [MouthShape.wide, MouthShape.closed]);
+    expect(mouthsOfWord("my"), [MouthShape.closed, MouthShape.wide]);
+    expect(mouthsOfWord("fly").last, MouthShape.wide, reason: "a final y in a short word: eye");
+    expect(mouthsOfWord("happy").last, MouthShape.teeth, reason: "in a longer word: ee");
+    expect(mouthsOfWord("hero").last, MouthShape.pucker, reason: "a final o: round, then pushed out");
+    expect(mouthsOfWord("be"), [MouthShape.closed, MouthShape.teeth]);
+    expect(MouthShape.teeth.said, "K S T EE · see, it's, key");
   });
 }
