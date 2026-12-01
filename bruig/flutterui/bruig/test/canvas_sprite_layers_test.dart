@@ -441,6 +441,27 @@ void main() {
           ])
         ]);
 
+    test("a frame moved to another place: every animation keeps its drawings", () {
+      var s = const SpriteElement(ElementBase(id: "s"),
+          vectorFrames: ["a", "b", "c", "d"],
+          sheetW: 10,
+          sheetH: 10,
+          actions: [
+            SpriteAction("idle", frames: {SpriteFacing.front: [0, 1]}, blink: [2]),
+            SpriteAction("walk", frames: {SpriteFacing.front: [3]}),
+          ]);
+      // Frame 2 ("b", a copy of the first, say) moved to the end.
+      var moved = spriteWithFrameMoved(s, 1, 3);
+      expect(moved.vectorFrames, ["a", "c", "d", "b"]);
+      List<String> drawingsOf(SpriteElement e, String name) =>
+          [for (var i in e.actionNamed(name)!.frames[SpriteFacing.front]!) e.vectorFrames[i]];
+      expect(drawingsOf(moved, "idle"), ["a", "b"]);
+      expect(drawingsOf(moved, "walk"), ["d"]);
+      expect(moved.vectorFrames[moved.actionNamed("idle")!.blink.single], "c");
+      expect(spriteWithFrameMoved(s, 0, 0), same(s));
+      expect(spriteWithFrameMoved(s, 0, 9), same(s), reason: "nowhere to go");
+    });
+
     test("names: facings, animations, blinks", () {
       expect([for (var n in ["Front", "Back", "Side", "Walk 1", "walk-side-2", "Idle blink", "03-Wave"]) frameNameOf(n)], [
         (action: "idle", facing: SpriteFacing.front, blink: false),

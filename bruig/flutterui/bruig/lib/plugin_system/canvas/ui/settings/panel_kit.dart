@@ -186,7 +186,7 @@ class _CanvasSectionsState extends State<CanvasSections> {
   }
 
   /// _barRoom is the bar's height and the room round it.
-  static const double _barRoom = 38 + 2 + 6;
+  static const double _barRoom = 38 + 2 + 12;
 
   /// _follow keeps the bar at the panel's top while its sections scroll.
   void _follow() {
@@ -283,7 +283,8 @@ class _CanvasSectionsState extends State<CanvasSections> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.parts != null) _kept("parts", _parts, widget.parts!),
+              if (widget.parts != null)
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: _kept("parts", _parts, widget.parts!)),
               if (widget.quick != null) _kept("quick", _quick, widget.quick!),
               ...widget.children,
             ],
@@ -300,7 +301,8 @@ class _CanvasSectionsState extends State<CanvasSections> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.parts != null) _kept("parts", _parts, widget.parts!),
+            if (widget.parts != null)
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: _kept("parts", _parts, widget.parts!)),
             if (widget.quick != null) _kept("quick", _quick, widget.quick!),
             Stack(key: _under, children: [
               Padding(
@@ -403,8 +405,9 @@ class _CanvasSectionsState extends State<CanvasSections> {
     return Container(
       key: const ValueKey("settingsMenu"),
       height: 38,
-      // Close to the first setting: the bar names the section.
-      margin: const EdgeInsets.only(top: 2, bottom: 6),
+      // Near the first setting -- the bar names the section -- with room
+      // enough that its heading does not run into it.
+      margin: const EdgeInsets.only(top: 2, bottom: 12),
       decoration: BoxDecoration(
         color: theme.colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(10),
