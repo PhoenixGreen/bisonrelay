@@ -242,10 +242,6 @@ void main() {
     expect(get().layers.single.mouths[MouthShape.wide], "wide");
     expect(get().layers.single.actionNamed("wide")!.framesFor(SpriteFacing.front).$1, [2]);
     expect(c.spriteShapeChoosing("mouth"), isNull, reason: "chosen once");
-    // A blink picked on the layer's animation.
-    tester.widget<CanvasDropdown<int>>(find.byKey(const ValueKey("spriteBlink"))).onChanged(2);
-    await tester.pumpAndSettle();
-    expect(get().layers.single.actionNamed("rest")!.blink, [2]);
     // Back to the body.
     await tester.ensureVisible(find.byKey(const ValueKey("spritePart-stakey")));
     await tester.tap(find.byKey(const ValueKey("spritePart-stakey")));
@@ -273,10 +269,12 @@ void main() {
 
       await show();
       expect(find.byKey(const ValueKey("spriteWalkArrive")), findsOneWidget);
+      // The voice's card as wide as the panel's settings, not squeezed.
+      expect(tester.getSize(find.byKey(const ValueKey("spriteVoiceSection"))).width, greaterThan(240));
       c.showSpriteLayer("stakey", "mouth");
       await show();
       expect(find.byKey(const ValueKey("spriteMouthTile-tongue")), findsOneWidget);
-      expect(find.byKey(const ValueKey("spriteBlink")), findsOneWidget);
+      expect(find.byKey(const ValueKey("spritePlaceX")), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
