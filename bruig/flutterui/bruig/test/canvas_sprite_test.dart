@@ -263,7 +263,10 @@ void main() {
       expect(find.byKey(const ValueKey("spriteFrameTile-0")), findsOneWidget, reason: "the frames as tiles");
       expect(find.byKey(const ValueKey("spriteAnimCard-Row 1")), findsOneWidget);
       // An action added from the usual ones.
-      tester.widget<CanvasDropdown<String>>(find.byKey(const ValueKey("spriteActionAdd"))).onChanged("Walk");
+      await tester.ensureVisible(find.byKey(const ValueKey("spriteActionAdd")));
+      await tester.tap(find.byKey(const ValueKey("spriteActionAdd")));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey("animAdd-Walk")));
       await tester.pumpAndSettle();
       expect(get().action, "Walk");
       // A figure: directions on, facing right, the second row.
@@ -351,7 +354,7 @@ void main() {
       expect(find.byKey(const ValueKey("spriteNextFrame")), findsOneWidget);
       c.pickSpriteFrame("s", 0);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey("spriteFrameAddPicked")), findsNothing, reason: "frame 1 is in idle");
+      expect(find.byKey(const ValueKey("spriteFrameAddPicked")), findsOneWidget, reason: "the + after idle's frames");
       expect(find.byKey(const ValueKey("spriteFrameEdit")), findsOneWidget);
       // Picked, moved along with the arrows; or dragged onto another place.
       c.replaceElement(one.copyWith(vectorFrames: const ["a", "b", "c"]));
