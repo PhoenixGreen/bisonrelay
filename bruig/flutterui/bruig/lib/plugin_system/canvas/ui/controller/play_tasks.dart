@@ -24,8 +24,24 @@ extension CanvasPlayTasks on CanvasController {
   }
 
   /// playTaskShowFor is how the stage shows card [e]: which steps are done.
-  PlayTaskShow playTaskShowFor(PlayTaskElement e) =>
-      PlayTaskShow([for (var s in _playStates(e)) s.done]);
+  /// A step done on the page is read from the page, as it is now.
+  PlayTaskShow playTaskShowFor(PlayTaskElement e) {
+    var states = _playStates(e);
+    return PlayTaskShow([
+      for (var (i, c) in e.checks.indexed)
+        c.kind == PlayCheckKind.page ? pageCheckMet(c.steps, _document.elements, _pageFacts) : states[i].done,
+    ]);
+  }
+
+  /// _pageFacts is what a page check asks of the canvas beyond the page.
+  PageFacts get _pageFacts => (
+        speaks: (e) => speechOf(elementSoundKey(e.id)) != null,
+        kept: (name) {
+          var n = name.trim().toLowerCase();
+          return ElementPresetStore.instance.presets
+              .any((p) => !p.builtIn && p.kind == ElementKind.sprite && p.name.trim().toLowerCase() == n);
+        },
+      );
 
   /// tickPlayStep ticks, or unticks, step [i] of card [e]: one the student
   /// marks, as no key can show it done.

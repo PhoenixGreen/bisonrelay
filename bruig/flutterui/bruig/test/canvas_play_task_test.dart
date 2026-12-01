@@ -2,6 +2,10 @@ import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/play_task_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
+import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/page_checks.dart';
+import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/play_task_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
@@ -40,6 +44,54 @@ void chord(CanvasController c, AudioElement inst, List<String> keys) {
 }
 
 void main() {
+  group("done on the page", () {
+    const none = (speaks: _never, kept: _neverNamed);
+    SpriteElement sprite({String name = "Pip", List<String> frames = const [], List<SpriteAction> actions = const []}) =>
+        SpriteElement(ElementBase(id: "s", name: name), vectorFrames: frames, sheetW: 10, sheetH: 10, actions: actions);
+
+    test("plain words, each asked of one sprite on the page", () {
+      expect(pageWords("frames 3, facing, animation Wave"), [("frames", "3"), ("facing", ""), ("animation", "Wave")]);
+      expect(pageCheckMet("sprite", const [], none), isFalse);
+      var one = sprite(frames: ["a"], actions: const [SpriteAction("idle", frames: {SpriteFacing.front: [0]})]);
+      expect(pageCheckMet("sprite, frames 1, named", [one], none), isTrue);
+      expect(pageCheckMet("frames 3", [one], none), isFalse);
+      expect(pageCheckMet("named", [sprite(name: "Sprite")], none), isFalse);
+      var turned = sprite(frames: ["a", "b", "c"], actions: const [
+        SpriteAction("idle", frames: {SpriteFacing.front: [0], SpriteFacing.back: [1]}, blink: [2]),
+        SpriteAction("Walk", frames: {SpriteFacing.front: [0, 1]}),
+      ]).copyWith(directions: true);
+      expect(pageCheckMet("frames 3, facing, blink, walk, animations 2, animation walk", [turned], none), isTrue);
+      var mouth = SpriteElement(const ElementBase(id: "m", name: "Mouth"),
+          vectorFrames: const ["x"], sheetW: 10, sheetH: 10,
+          mouths: {for (var m in MouthShape.values) m: m.name},
+          place: const Rect.fromLTWH(0.4, 0.4, 0.2, 0.1),
+          spoken: const [
+            (frame: 1, shape: MouthShape.open), (frame: 3, shape: MouthShape.wide),
+            (frame: 5, shape: MouthShape.teeth), (frame: 7, shape: MouthShape.round),
+          ]);
+      var talking = turned.withLayer(mouth);
+      expect(pageCheckMet("mouth, placed, parts 1, lipsync", [talking], none), isTrue);
+      expect(pageCheckMet("voice", [talking], none), isFalse);
+      expect(pageCheckMet("voice", [talking.copyWith(voice: const SpeechSpec(voice: "aiden"))], none), isTrue);
+      expect(pageCheckMet("kept", [talking], (speaks: _never, kept: (n) => n == "Pip")), isTrue);
+      expect(pageCheckMet("nonsense", [talking], none), isFalse, reason: "a word it does not know is never met");
+    });
+
+    test("a card's page steps tick themselves as the page changes", () {
+      var card = const PlayTaskElement(ElementBase(id: "t"), title: "Task", checks: [
+        PlayCheck(PlayCheckKind.page, "Add a sprite", steps: "sprite"),
+        PlayCheck(PlayCheckKind.page, "Give it three frames", steps: "frames 3"),
+      ]);
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [card]));
+      addTearDown(c.dispose);
+      expect(c.playTaskShowFor(card).done, [false, false]);
+      c.addElement(sprite(frames: ["a"]));
+      expect(c.playTaskShowFor(card).done, [true, false]);
+      c.replaceElement(sprite(frames: ["a", "b", "c"]));
+      expect(c.playTaskShowFor(card).done, [true, true]);
+    });
+  });
+
   group("reading notes", () {
     test("by name, accidental and octave", () {
       expect(noteNumber("C4"), 60, reason: "Middle C");
@@ -269,3 +321,6 @@ void main() {
     });
   });
 }
+
+bool _never(SpriteElement e) => false;
+bool _neverNamed(String name) => false;

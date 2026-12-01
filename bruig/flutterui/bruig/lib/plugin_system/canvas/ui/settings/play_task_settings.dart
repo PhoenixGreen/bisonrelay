@@ -93,6 +93,15 @@ List<Widget> playTaskSettings(
               onChanged: (v) => set(c.copyWith(steps: v), keep: true),
               onCommit: commit,
             ),
+          if (c.kind == PlayCheckKind.page)
+            CanvasTextField(
+              key: ValueKey("playCheckPage-$k"),
+              label: "On the page",
+              hint: "frames 3, facing, mouth, lipsync…",
+              value: c.steps,
+              onChanged: (v) => set(c.copyWith(steps: v), keep: true),
+              onCommit: commit,
+            ),
           if (c.kind == PlayCheckKind.keys)
             CanvasStepper(
               key: ValueKey("playCheckCount-$k"),

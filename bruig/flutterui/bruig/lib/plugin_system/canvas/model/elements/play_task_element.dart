@@ -26,7 +26,11 @@ enum PlayCheckKind {
   along("Play along with the music"),
 
   /// self: ticked by the student, on the card.
-  self("Ticked by the student");
+  self("Ticked by the student"),
+
+  /// page: ticked by itself when something is so on the page --
+  /// [PlayCheck.steps] in plain words, "frames 3, mouth" (page_checks.dart).
+  page("Done on the page");
 
   final String label;
   const PlayCheckKind(this.label);
