@@ -696,8 +696,11 @@ class _LipSyncGroupState extends State<LipSyncGroup> {
         children: [
           const CanvasLineBreak(),
           if (voice == null)
-            const CanvasStatus("Add a voice-over first: a timed Audio element, "
-                "or a sound on the timeline's channels.")
+            CanvasStatus(widget.character is SpriteElement
+                ? "Nothing to sync to yet: add its voice above and speak a line, "
+                    "or put a sound on its channel."
+                : "Add a voice-over first: a timed Audio element, "
+                    "or a sound on the timeline's channels.")
           else ...[
             CanvasDropdown<String>(
               key: ValueKey("${widget.keys}LipVoice"),
