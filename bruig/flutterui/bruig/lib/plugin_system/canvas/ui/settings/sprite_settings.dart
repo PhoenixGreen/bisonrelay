@@ -712,6 +712,12 @@ class _FramesGroupState extends State<_FramesGroup> {
           button("spriteFrameMoveLater", Icons.chevron_right, "Move it later",
               has && picked < s.frameCount - 1 ? () => _move(picked, picked + 1) : null),
         ],
+        // Behind the frames: light, dark or checks, for every tile.
+        button("spriteThumbBackdrop", switch (spriteThumbBackdrop.value) {
+          ThumbBackdrop.light => Icons.light_mode_outlined,
+          ThumbBackdrop.dark => Icons.dark_mode_outlined,
+          ThumbBackdrop.checks => Icons.grid_on,
+        }, "Frame background: ${spriteThumbBackdrop.value.label}", () => setState(nextSpriteThumbBackdrop)),
         Expanded(
           child: Text(has ? "Frame ${picked + 1}" : "Pick a frame",
               textAlign: TextAlign.right,
@@ -2118,23 +2124,38 @@ class SpriteFrameThumb extends StatelessWidget {
   /// mouth drawn small on a big canvas fills its tile.
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([controller.images, spriteBoundsFound]),
+        listenable: Listenable.merge([controller.images, spriteBoundsFound, spriteThumbBackdrop]),
         builder: (context, _) {
           var painting = controller.spritePaint;
           var live = painting != null && painting.id == sprite.id
               ? painting.view(sprite).live
               : null;
           var share = spriteDrawnShare(sprite, controller.images);
+          // The backdrop chosen behind it (spriteThumbBackdrop), rounded as
+          // the tiles are.
+          Widget backed(CustomPainter p) => ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: CustomPaint(size: Size.infinite, painter: _BackdropPainter(spriteThumbBackdrop.value), foregroundPainter: p),
+              );
           if (sprite.drawsVectors) {
-            return CustomPaint(
-                size: Size.infinite, painter: _DrawingPainter(sprite, controller.images, index, flipped, share));
+            return backed(_DrawingPainter(sprite, controller.images, index, flipped, share));
           }
           var image = live ?? controller.images.resolve(sprite.sheet, const BackgroundRemoval());
-          return CustomPaint(
-              size: Size.infinite,
-              painter: _FramePainter(sprite, image, index, flipped, share));
+          return backed(_FramePainter(sprite, image, index, flipped, share));
         },
       );
+}
+
+/// _BackdropPainter is the backdrop behind a frame tile.
+class _BackdropPainter extends CustomPainter {
+  final ThumbBackdrop backdrop;
+  _BackdropPainter(this.backdrop);
+
+  @override
+  void paint(Canvas canvas, Size size) => paintThumbBackdrop(canvas, Offset.zero & size);
+
+  @override
+  bool shouldRepaint(_BackdropPainter old) => old.backdrop != backdrop;
 }
 
 /// _DrawingPainter is a sprite's frame that is a drawing.

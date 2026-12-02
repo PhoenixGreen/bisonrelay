@@ -1,9 +1,11 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/element_preset.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/storage/element_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_settings.dart' show SpriteFrameThumb;
 import 'package:bruig/plugin_system/canvas/ui/sound/element_sound.dart' show elementSoundKey;
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
@@ -90,8 +92,9 @@ class CastPanel extends StatelessWidget {
               else
                 for (var p in savedCharacters())
                   Row(key: ValueKey("castCharacter-${p.id}"), children: [
-                    Icon(Icons.person_pin_outlined, size: 18, color: colors.onSurface),
-                    const SizedBox(width: 8),
+                    characterThumb(controller, elementFromJson({...p.element, "id": "kept-${p.id}"}),
+                        Icons.person_pin_outlined, colors),
+                    const SizedBox(width: 10),
                     Expanded(
                         child: Text(p.name,
                             overflow: TextOverflow.ellipsis,
@@ -134,6 +137,21 @@ Future<void> keepCharacter(CanvasController controller, CanvasElement e) async {
   await ElementPresetStore.instance.save(name, kept);
 }
 
+/// characterThumb is a small picture of character [e] (a sprite: its first
+/// frame, on the frame backdrop), or [icon] for anything else.
+Widget characterThumb(CanvasController controller, CanvasElement? e, IconData icon, ColorScheme colors) {
+  if (e is SpriteElement && e.hasFrames) {
+    var first = (e.actionNamed(e.action) ?? e.actions.firstOrNull)?.framesFor(SpriteFacing.front).$1.firstOrNull ?? 0;
+    return SizedBox(
+      key: ValueKey("castThumb-${e.id}"),
+      width: 40,
+      height: 48,
+      child: SpriteFrameThumb(controller: controller, sprite: e, index: first),
+    );
+  }
+  return SizedBox(width: 40, height: 48, child: Icon(icon, size: 20, color: colors.onSurface));
+}
+
 /// savedCharacters are the sprites kept as presets: characters to bring in.
 List<ElementPreset> savedCharacters() => [
       for (var p in ElementPresetStore.instance.presets)
@@ -161,7 +179,7 @@ class _CastRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: Row(children: [
-          Icon(Icons.person_outline, size: 18, color: colors.onSurface),
+          characterThumb(controller, member, Icons.person_outline, colors),
           const SizedBox(width: 8),
           Expanded(
             child: Text(member.name,

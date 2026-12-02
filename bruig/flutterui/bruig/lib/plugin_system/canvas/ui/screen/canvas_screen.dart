@@ -46,6 +46,7 @@ import 'package:bruig/plugin_system/canvas/ui/sidebar/sidebar_extras.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/sidebar_panels.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
+import 'package:bruig/plugin_system/canvas/ui/screen/input_log.dart';
 
 // canvas_screen.dart is the Canvas section: a sidebar, the canvas, a settings
 // band above it and a timeline below, present only while the Canvas feature
@@ -470,7 +471,7 @@ class _CanvasScreenState extends State<CanvasScreen> {
   /// _framed is [page] in the app's frame.
   Widget _framed(BuildContext context, Widget page) =>
       CanvasScreen.framedForTest?.call(page) ??
-      ScreenWithChatSideMenu(Provider.of<ClientModel>(context), page);
+      ScreenWithChatSideMenu(Provider.of<ClientModel>(context), InputLog(child: page));
 
   /// _dataStudioPage is the Data Studio in place of the canvas.
   Widget _dataStudioPage(BuildContext context, String sheet) {

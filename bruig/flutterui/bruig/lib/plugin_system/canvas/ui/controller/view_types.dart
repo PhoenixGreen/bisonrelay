@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 // view_types.dart is the view's kinds and bounds: the zoom's limits, the
 // tools a drag on the canvas or the 3D stage takes, and how the frame is
 // fitted. Plain values that know nothing of the
@@ -7,6 +9,12 @@
 /// [CanvasController.zoom]): 1 is the whole canvas filling the area.
 const double minZoom = 0.25;
 const double maxZoom = 16;
+
+/// scrollZoomFactor is what a scroll of [dy] down multiplies the zoom by:
+/// in as much as it scrolled, so a wheel's click (about 40) is about a
+/// tenth, and a pen display's run of small scrolls zooms smoothly rather
+/// than a tenth a time. Held to a quarter either way, for a fling.
+double scrollZoomFactor(double dy) => math.exp(-dy * 0.0025).clamp(0.8, 1.25);
 
 /// RetouchBrush is what the brush does to a picture's background.
 enum RetouchBrush {

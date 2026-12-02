@@ -708,8 +708,13 @@ class CanvasStageState extends State<CanvasStage>
   /// _wheelRests closes a run of wheel turns as one change.
   Timer? _wheelRests;
 
-  /// _pinch is the zoom, view, scale and page point a pinch began from.
-  ({double zoom, Offset pan, double scale, Offset doc})? _pinch;
+  /// _pinchFrom is the zoom, view, scale, page point and fingers' place
+  /// when two fingers landed on the trackpad (or a pen display's glass).
+  ({double zoom, Offset pan, double scale, Offset doc, Offset at})? _pinchFrom;
+
+  /// _pinch is [_pinchFrom] once the fingers have begun to spread or close:
+  /// the pinch has the view from then on.
+  ({double zoom, Offset pan, double scale, Offset doc, Offset at})? _pinch;
 
   /// _onKey is the canvas's keyboard: the lines of canvasShortcuts heard
   /// while the canvas has it, then the page's (stage_keys.dart).

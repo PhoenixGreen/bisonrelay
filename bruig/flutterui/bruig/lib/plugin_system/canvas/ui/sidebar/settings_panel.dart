@@ -112,8 +112,11 @@ class _SettingsBodyState extends State<SettingsPanelBody> {
         select: () => controller.revision,
         builder: (context, _) => ScrollConfiguration(
           // No scroll bar: these settings are scrolled with two fingers,
-          // and a bar that flashes on each scroll adds nothing.
-          behavior: const CanvasNoScrollbar(),
+          // and a bar that flashes on each scroll adds nothing. Shift does
+          // not turn it sideways: a Wacom's touch driver holds Shift down
+          // through a two-finger slide, which turned every slide into a
+          // sideways scroll of a panel that cannot go sideways.
+          behavior: const CanvasNoScrollbar().copyWith(pointerAxisModifiers: const {}),
           child: SingleChildScrollView(
             controller: _scroll,
             // A gap under the header so the first row of small captions
