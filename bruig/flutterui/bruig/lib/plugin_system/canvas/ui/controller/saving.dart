@@ -46,10 +46,11 @@ extension CanvasSaving on CanvasController {
     _redo.clear();
     _interaction = null;
     _savedEdits = _edits;
-    // The zoom and the pan go: both are a position inside the document being
+    // The zoom, pan and turn go: each is a way into the document being
     // replaced. The fit stays, since it is about the reader's screen.
     _zoom = 1;
     _pan = Offset.zero;
+    _viewTurn = 0;
     slotsScroll.value = 0;
     // A piece of sound opens on what it is made with.
     if (document.kind.isAudio) _openSoundDesk();

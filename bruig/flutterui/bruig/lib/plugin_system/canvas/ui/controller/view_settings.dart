@@ -19,9 +19,11 @@ extension CanvasViewSettings on CanvasController {
     _notifyView();
   }
 
+  /// resetZoom puts the view back to the whole frame: zoom, pan and turn.
   void resetZoom() {
     _zoom = 1;
     _pan = Offset.zero;
+    _viewTurn = 0;
     _notifyView();
   }
 

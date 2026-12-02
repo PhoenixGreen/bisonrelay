@@ -39,8 +39,8 @@ class _InputLogState extends State<InputLog> {
   Future<void> _open() async {
     try {
       var dir = await CanvasStorage.libraryDir();
-      if (!await File(path.join(dir, "input-log.on")).exists() || !mounted)
-        return;
+      var on = await File(path.join(dir, "input-log.on")).exists();
+      if (!on || !mounted) return;
       _sink = File(path.join(dir, "input-log.txt")).openWrite();
       _sink!.writeln("# ms event kind device x,y details keys");
       setState(() {});

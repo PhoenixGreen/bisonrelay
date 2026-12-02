@@ -373,6 +373,19 @@ class CanvasController extends ChangeNotifier {
   /// size is worked out by CanvasStage, the only thing that knows the room.
   double get zoom => _zoom;
 
+  double _viewTurn = 0;
+
+  /// viewTurn is how far the view is turned by two fingers, in radians
+  /// clockwise: the way the canvas is looked at, not the canvas. The band's
+  /// frame buttons straighten it (resetZoom).
+  double get viewTurn => _viewTurn;
+
+  set viewTurn(double value) {
+    if (value == _viewTurn) return;
+    _viewTurn = value;
+    _notifyView();
+  }
+
   /// _fitScale is what the stage last reported: how much the canvas is
   /// shrunk to fill the window before any zoom. See [viewScale].
   double _fitScale = 1;

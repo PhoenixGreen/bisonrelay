@@ -708,13 +708,9 @@ class CanvasStageState extends State<CanvasStage>
   /// _wheelRests closes a run of wheel turns as one change.
   Timer? _wheelRests;
 
-  /// _pinchFrom is the zoom, view, scale, page point and fingers' place
-  /// when two fingers landed on the trackpad (or a pen display's glass).
-  ({double zoom, Offset pan, double scale, Offset doc, Offset at})? _pinchFrom;
-
-  /// _pinch is [_pinchFrom] once the fingers have begun to spread or close:
-  /// the pinch has the view from then on.
-  ({double zoom, Offset pan, double scale, Offset doc, Offset at})? _pinch;
+  /// _pinch is two fingers on the trackpad or a pen display's glass, from
+  /// when they landed to when they lift: see _onPinchUpdate.
+  _Pinch? _pinch;
 
   /// _onKey is the canvas's keyboard: the lines of canvasShortcuts heard
   /// while the canvas has it, then the page's (stage_keys.dart).
@@ -750,8 +746,14 @@ class CanvasStageState extends State<CanvasStage>
           var across = content.width > _visible.width + 0.5;
           painter =
               _scrolling(context, painter, content, down: down, across: across);
+          // Turned by two fingers: the view, not the canvas, about the
+          // window's middle. The rulers stand aside while it is.
+          var turn = controller.viewTurn;
+          if (turn != 0) {
+            painter = ClipRect(child: Transform.rotate(angle: turn, child: painter));
+          }
           // Over a page that scrolls, the rulers in a layer that does not.
-          if ((down || across) && controller.rulers.drawn) {
+          if ((down || across) && controller.rulers.drawn && turn == 0) {
             painter = _overRulers(painter);
           }
 
@@ -1127,11 +1129,14 @@ class CanvasStageState extends State<CanvasStage>
       );
     }
     // A drag on the page (finger, pen or mouse) is the canvas's; the
-    // page scrolls by its bars, the wheel and two trackpad fingers.
+    // page scrolls by its bars and the wheel. Two fingers are the stage's
+    // own (_onPinchUpdate): the scroll views waited for a slide to go some
+    // way along one of their two directions before taking it, and fought
+    // the pinch for the view.
     if (down || across) {
       painter = ScrollConfiguration(
         behavior: ScrollConfiguration.of(context)
-            .copyWith(dragDevices: {PointerDeviceKind.trackpad}),
+            .copyWith(dragDevices: const <PointerDeviceKind>{}),
         child: painter,
       );
     }
