@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/image_layer_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_frame_bounds.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
@@ -82,15 +83,10 @@ class _VectorLayersListState extends State<VectorLayersList> {
     controller.pickVectorShape(-1);
   }
 
-  Widget _wholeThumb(double w, double h, ThemeNotifier theme) => Container(
-        width: w,
-        height: h,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5),
-          color: theme.colors.surfaceContainerHighest,
-        ),
-        child: CustomPaint(painter: _WholePainter(e)),
-      );
+  // On the backdrop chosen for frame tiles (ThumbBackdrop): a dark pencil
+  // is lost on a dark panel.
+  Widget _wholeThumb(double w, double h, ThemeNotifier theme) =>
+      ThumbOnBackdrop(width: w, height: h, painter: _WholePainter(e));
 
   /// _change is [e] with [edit] on the layer at [start], set on its first
   /// shape, which speaks for a combined run.
@@ -215,6 +211,18 @@ class _VectorLayersListState extends State<VectorLayersList> {
                           ),
                         ),
                       ),
+                      // Behind the layers' pictures: light, dark or checks,
+                      // shared with a sprite's frame tiles.
+                      ValueListenableBuilder<ThumbBackdrop>(
+                        valueListenable: spriteThumbBackdrop,
+                        builder: (context, b, _) => CanvasIconButton(
+                          key: const ValueKey("vectorLayersBackdrop"),
+                          tight: true,
+                          icon: thumbBackdropIcon(b),
+                          tooltip: "Layer background: ${b.label}",
+                          onPressed: nextSpriteThumbBackdrop,
+                        ),
+                      ),
                       // Solo: only the picked layer can be worked on, the
                       // rest held as if locked.
                       CanvasIconButton(
@@ -287,15 +295,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
   }
 
   Widget _thumb(VectorDrawn d, double w, double h, ThemeNotifier theme) =>
-      Container(
-        width: w,
-        height: h,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5),
-          color: theme.colors.surfaceContainerHighest,
-        ),
-        child: CustomPaint(painter: _ThumbPainter(d)),
-      );
+      ThumbOnBackdrop(width: w, height: h, painter: _ThumbPainter(d));
 
   /// _strip is the layers in a line, front first.
   Widget _strip(BuildContext context, ThemeNotifier theme,

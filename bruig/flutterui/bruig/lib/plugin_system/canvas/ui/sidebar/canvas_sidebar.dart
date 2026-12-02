@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import 'package:bruig/components/containers.dart';
@@ -94,7 +95,18 @@ class _CanvasSidebarState extends State<CanvasSidebar> {
   void _set(SidebarLayout next) => widget.onLayout(next);
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => ScrollConfiguration(
+        // Its lists follow one finger, or a mouse held down, up and down as
+        // well as across: on a pen display one finger is the mouse, and
+        // two-finger slides are awkward. A drag that starts on something
+        // dragged of its own (a tile, a slider) is that thing's still: the
+        // nearer one takes the pointer first.
+        behavior: ScrollConfiguration.of(context)
+            .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+        child: _sidebar(context),
+      );
+
+  Widget _sidebar(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge(
             [sidebarListenable(controller), CanvasSidebarExtras.changes]),
         builder: (context, _) {
