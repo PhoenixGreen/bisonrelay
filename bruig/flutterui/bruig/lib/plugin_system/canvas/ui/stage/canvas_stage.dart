@@ -124,7 +124,7 @@ import 'package:bruig/plugin_system/canvas/ui/stage/stage_transform.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/services.dart';
 
 part 'stage_coordinates.dart';

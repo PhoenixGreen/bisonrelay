@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'dart:ui' show Rect, Size;
 
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart' show BackgroundRemoval;
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
@@ -8,7 +7,7 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
 import 'package:bruig/storage_manager.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show Color;
+import 'package:flutter/material.dart';
 
 // sprite_frame_bounds.dart finds where a sprite part's frames are drawn
 // within their frame, so the panel's tiles can show what is drawn rather
@@ -180,3 +179,44 @@ void paintThumbBackdrop(ui.Canvas canvas, Rect box) {
     }
   }
 }
+
+/// ThumbBackdropPainter is the backdrop behind a frame tile or a drawing's
+/// layer: [backdrop], which it repaints for.
+class ThumbBackdropPainter extends CustomPainter {
+  final ThumbBackdrop backdrop;
+  ThumbBackdropPainter(this.backdrop);
+
+  @override
+  void paint(ui.Canvas canvas, Size size) => paintThumbBackdrop(canvas, Offset.zero & size);
+
+  @override
+  bool shouldRepaint(ThumbBackdropPainter old) => old.backdrop != backdrop;
+}
+
+/// ThumbOnBackdrop is [painter] drawn over the chosen backdrop, rounded,
+/// [width] by [height]; redrawn when the backdrop changes.
+class ThumbOnBackdrop extends StatelessWidget {
+  final double width, height;
+  final CustomPainter painter;
+  const ThumbOnBackdrop({required this.width, required this.height, required this.painter, super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<ThumbBackdrop>(
+        valueListenable: spriteThumbBackdrop,
+        builder: (context, backdrop, _) => SizedBox(
+          width: width,
+          height: height,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: CustomPaint(painter: ThumbBackdropPainter(backdrop), foregroundPainter: painter),
+          ),
+        ),
+      );
+}
+
+/// thumbBackdropIcon is the icon of the button that moves the backdrop on.
+IconData thumbBackdropIcon(ThumbBackdrop b) => switch (b) {
+      ThumbBackdrop.light => Icons.light_mode_outlined,
+      ThumbBackdrop.dark => Icons.dark_mode_outlined,
+      ThumbBackdrop.checks => Icons.grid_on,
+    };

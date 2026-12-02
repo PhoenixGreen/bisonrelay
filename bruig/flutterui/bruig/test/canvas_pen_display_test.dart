@@ -8,6 +8,8 @@ import 'package:bruig/plugin_system/canvas/ui/settings/sprite_frame_bounds.dart'
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_settings.dart'
     show SpriteFrameThumb;
 import 'package:bruig/plugin_system/canvas/ui/sidebar/cast_panel.dart';
+import 'package:bruig/plugin_system/canvas/ui/sidebar/settings_panel.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -87,14 +89,16 @@ void main() {
       tester.binding.handlePointerEvent(fingers.panZoomUpdate(at, scale: s));
       await tester.pump();
     }
-    expect(c.zoom, closeTo(2, 0.01));
+    await tester.pumpAndSettle();
+    // Eased, and the allowance still catching up: near the fingers.
+    expect(c.zoom, closeTo(2, 0.1));
     for (var s in [1.75, 1.5, 1.3, 1.15, 1.0]) {
       tester.binding.handlePointerEvent(fingers.panZoomUpdate(at, scale: s));
       await tester.pump();
     }
-    expect(c.zoom, closeTo(1, 0.01));
     tester.binding.handlePointerEvent(fingers.panZoomEnd());
     await tester.pump();
+    expect(c.zoom, closeTo(1, 1e-9), reason: "where the fingers left it");
     expect(tester.takeException(), isNull);
   });
 
@@ -118,6 +122,7 @@ void main() {
           pan: Offset(-3.0 * i, 2.0 * i), scale: 1 + 0.004 * i));
       await tester.pump();
     }
+    await tester.pumpAndSettle();
     expect(c.zoom, 2, reason: "a slide's small spread is not a zoom");
     expect(c.pan.dx, closeTo(pan.dx - 12, 0.5),
         reason: "twelve pixels moved, twelve moved");
@@ -143,29 +148,30 @@ void main() {
           fingers.panZoomUpdate(at, scale: s, timeStamp: ms(t)));
       await tester.pump();
     }
+    await tester.pumpAndSettle();
     var zoom = c.zoom;
     // One step leaps: half again, and far across.
     tester.binding.handlePointerEvent(fingers.panZoomUpdate(at,
-        pan: const Offset(160, 0), scale: 3, timeStamp: ms(t += 8)));
+        pan: const Offset(300, 0), scale: 4, timeStamp: ms(t += 8)));
     await tester.pump();
     expect(c.zoom, zoom, reason: "a leap in one step is left out");
     // Holding still, then closing fast as they lift: put back.
     for (var i = 0; i < 6; i++) {
       tester.binding.handlePointerEvent(fingers.panZoomUpdate(at,
-          pan: const Offset(160, 0), scale: 3, timeStamp: ms(t += 16)));
+          pan: const Offset(300, 0), scale: 4, timeStamp: ms(t += 16)));
     }
-    for (var s in [2.7, 2.4, 2.1]) {
+    for (var s in [3.6, 3.2, 2.8]) {
       tester.binding.handlePointerEvent(fingers.panZoomUpdate(at,
-          pan: const Offset(160, 0), scale: s, timeStamp: ms(t += 8)));
+          pan: const Offset(300, 0), scale: s, timeStamp: ms(t += 8)));
     }
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(c.zoom, lessThan(zoom * 0.8),
         reason: "followed while the fingers are down");
     tester.binding
         .handlePointerEvent(fingers.panZoomEnd(timeStamp: ms(t += 8)));
     await tester.pump();
-    expect(c.zoom, closeTo(zoom, 0.01),
-        reason: "the lift's sudden close put back");
+    expect(c.zoom, closeTo(2, 1e-6),
+        reason: "the lift's sudden close put back, to where the fingers were");
   });
 
   testWidgets(
@@ -181,12 +187,13 @@ void main() {
       tester.binding.handlePointerEvent(fingers.panZoomUpdate(at, rotation: r));
       await tester.pump();
     }
-    expect(c.viewTurn, closeTo(0.4 - 0.15, 0.06),
-        reason: "turned from where a turn was found, no jump");
+    await tester.pumpAndSettle();
+    expect(c.viewTurn, inExclusiveRange(0.2, 0.4),
+        reason: "turned from where a turn was found, no jump, catching up");
     expect(c.zoom, 1);
     tester.binding.handlePointerEvent(fingers.panZoomEnd());
     await tester.pump();
-    expect(c.viewTurn, isNot(0));
+    expect(c.viewTurn, closeTo(0.4, 1e-9), reason: "where the fingers left it");
 
     // Turned to nearly a quarter: squared as the fingers lift.
     c.viewTurn = 1.55;
@@ -206,23 +213,62 @@ void main() {
   // Ken: turned, the canvas's area was cut off at its corners -- the box
   // it is laid out in turned with it. Turned, it is laid out big enough to
   // cover the window at that angle, and still fitted to the window.
-  testWidgets("a turned view fills the window and keeps its size", (tester) async {
+  testWidgets("a turned view fills the window and keeps its size",
+      (tester) async {
     var c = CanvasController(const CanvasDocument());
     addTearDown(c.dispose);
     await pump(tester, c);
-    var page = tester.state<CanvasStageState>(find.byType(CanvasStage)).pageRect;
+    var page =
+        tester.state<CanvasStageState>(find.byType(CanvasStage)).pageRect;
     c.viewTurn = 0.6;
     await tester.pumpAndSettle();
-    var turned = find.descendant(of: find.byType(OverflowBox), matching: find.byType(Transform)).first;
+    var turned = find
+        .descendant(
+            of: find.byType(OverflowBox), matching: find.byType(Transform))
+        .first;
     var box = tester.getSize(turned);
-    var cs = math.cos(0.6), sn = math.sin(0.6);
-    expect(box.width, closeTo(viewport.width * cs + viewport.height * sn, 1));
-    expect(box.height, closeTo(viewport.width * sn + viewport.height * cs, 1));
+    // As big as the window's diagonal both ways: room at every angle, so a
+    // turn never lays the page out again.
+    var side = math.sqrt(
+        viewport.width * viewport.width + viewport.height * viewport.height);
+    expect(box.width, closeTo(side, 1));
+    expect(box.height, closeTo(side, 1));
+    c.viewTurn = 1.1;
+    await tester.pump();
+    expect(tester.getSize(turned), box);
     var now = tester.state<CanvasStageState>(find.byType(CanvasStage)).pageRect;
-    expect(now.size.width, closeTo(page.size.width, 0.5), reason: "the page as big as before");
+    expect(now.size.width, closeTo(page.size.width, 0.5),
+        reason: "the page as big as before");
     c.showWhole();
     await tester.pumpAndSettle();
     expect(find.byType(OverflowBox), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Ken: one finger on a pen display is the mouse, and the panel's rows
+  // following it across felt right -- so up and down too.
+  testWidgets("one finger, or a mouse held down, scrolls the settings",
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    SettingsPanelBody.forgetForTest();
+    var c = CanvasController(const CanvasDocument().addElement(
+        const ShapeElement(
+            ElementBase(id: "box", name: "Box", width: 100, height: 100))));
+    addTearDown(c.dispose);
+    c.selectOnly("box");
+    setTestScreen(tester, const Size(320, 420));
+    await tester.pumpWidget(canvasApp(SizedBox(
+        width: 300, height: 400, child: SettingsPanelBody(controller: c))));
+    await tester.pumpAndSettle();
+    var scroll = tester
+        .widget<SingleChildScrollView>(find.byType(SingleChildScrollView).first)
+        .controller!;
+    expect(scroll.position.maxScrollExtent, greaterThan(100),
+        reason: "settings to scroll through");
+    await tester.dragFrom(const Offset(150, 300), const Offset(0, -150),
+        kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(50));
     expect(tester.takeException(), isNull);
   });
 

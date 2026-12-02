@@ -117,8 +117,11 @@ class _SettingsBodyState extends State<SettingsPanelBody> {
           // not turn it sideways: a Wacom's touch driver holds Shift down
           // through a two-finger slide, which turned every slide into a
           // sideways scroll of a panel that cannot go sideways.
-          behavior: const CanvasNoScrollbar()
-              .copyWith(pointerAxisModifiers: const {}),
+          // One finger or a mouse held down scrolls it too, as the sidebar's
+          // lists do (CanvasSidebar).
+          behavior: const CanvasNoScrollbar().copyWith(
+              pointerAxisModifiers: const {},
+              dragDevices: PointerDeviceKind.values.toSet()),
           child: SingleChildScrollView(
             controller: _scroll,
             // A gap under the header so the first row of small captions
@@ -128,8 +131,7 @@ class _SettingsBodyState extends State<SettingsPanelBody> {
             // The rows that run sideways (a drawing's layers, its tools)
             // follow one finger, or a mouse held down, as well as two: on a
             // pen display one finger is the mouse, and two-finger sideways
-            // slides are awkward. Not the panel itself, which a drag across
-            // its controls would scroll instead of working them.
+            // slides are awkward.
             child: ScrollConfiguration(
               behavior: const CanvasNoScrollbar()
                   .copyWith(dragDevices: PointerDeviceKind.values.toSet()),

@@ -41,6 +41,19 @@ extension CanvasViewSettings on CanvasController {
 
   void zoomBy(double factor) => zoom = _zoom * factor;
 
+  /// setView moves the view's zoom, pan and turn together, telling the
+  /// listeners once: a two-finger gesture changes all three a frame, and
+  /// three redraws a frame made it judder.
+  void setView(
+      {required double zoom, required Offset pan, required double turn}) {
+    zoom = zoom.clamp(minZoom, maxZoom);
+    if (zoom == _zoom && pan == _pan && turn == _viewTurn) return;
+    _zoom = zoom;
+    _pan = pan;
+    _viewTurn = turn;
+    _notifyView();
+  }
+
   /// followPan is the view as scrolled by hand (scroll bars, two fingers,
   /// the wheel), kept for the zoom to zoom about. Nothing is redrawn for it.
   void followPan(Offset value) => _pan = value;
@@ -194,11 +207,10 @@ extension CanvasViewSettings on CanvasController {
 
   /// orbitBy swings the steered stage's camera round by [dx], [dy]
   /// degrees: across goes round the stage, down looks from higher.
-  void orbitBy(double dx, double dy, {bool transient = false}) =>
-      steer(
-          (c) => c.copyWith(
-              yaw: (c.yaw + dx + 540) % 360 - 180, pitch: c.pitch + dy),
-          transient: transient);
+  void orbitBy(double dx, double dy, {bool transient = false}) => steer(
+      (c) =>
+          c.copyWith(yaw: (c.yaw + dx + 540) % 360 - 180, pitch: c.pitch + dy),
+      transient: transient);
 
   /// panCameraBy slides the steered camera by [by] page units, with the
   /// pointer.

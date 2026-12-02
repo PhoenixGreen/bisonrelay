@@ -203,7 +203,10 @@ extension Stage3dView on CanvasStageState {
     // waited for a slide to go a way along one direction, and fought the
     // pinch for the view, so it jumped about.
     var p = _pinch;
-    if (p == null || !e.scale.isFinite || e.scale <= 0 || !e.rotation.isFinite) {
+    if (p == null ||
+        !e.scale.isFinite ||
+        e.scale <= 0 ||
+        !e.rotation.isFinite) {
       return;
     }
     var step = e.scale / p.lastScale;
@@ -218,39 +221,82 @@ extension Stage3dView on CanvasStageState {
     p.lastPosition = fingers;
     // A leap in one step is a finger landing or lifting, not the fingers
     // moving: the place between them, their spread and their angle all jump.
-    // Skipped, the pinch carries on from the next step as it was.
+    // Skipped, the pinch carries on from the next step as it was. Only a
+    // real leap: a pen display's steps are coarse, and a step left out is
+    // a judder.
     if (step > _Pinch.leap ||
         step < 1 / _Pinch.leap ||
         moved.distance > _Pinch.leapPixels ||
-        twist.abs() > 0.35) {
+        twist.abs() > _Pinch.leapTurn) {
       return;
     }
     p.spread *= step;
     p.twist += twist;
     p.moved += moved;
     // Spread or turned a little, it is not yet a zoom or a turn: two fingers
-    // sliding never quite hold apart or square. The turn starts from where
-    // it was found, so the view does not jump by the allowance.
-    p.zooming = p.zooming || math.log(p.spread).abs() > 0.03;
-    if (p.turnedFrom == null && p.twist.abs() > 0.15) p.turnedFrom = p.twist;
-    var zoom = p.zooming ? p.zoom * p.spread : p.zoom;
-    var turn = p.turn + (p.twist - (p.turnedFrom ?? p.twist));
-    _pinchTo(p, zoom, turn);
-    p.history.add(
-        (e.timeStamp, controller.zoom, controller.pan, controller.viewTurn));
+    // sliding never quite hold apart or square. Each starts from where it
+    // was found, so the view does not jump by the allowance, and catches up
+    // over the next few steps.
+    var log = math.log(p.spread);
+    if (p.zoomedFrom == null && log.abs() > _Pinch.zoomAllowance) {
+      p.zoomedFrom = log;
+    }
+    if (p.turnedFrom == null && p.twist.abs() > _Pinch.turnAllowance) {
+      p.turnedFrom = p.twist;
+    }
+    p.toZoom = log - (p.zoomedFrom ?? log);
+    p.toTurn = p.twist - (p.turnedFrom ?? p.twist);
+    p.toMove = p.moved;
+    if (p.zoomedFrom case var from?) p.zoomedFrom = from * _Pinch.catchUp;
+    if (p.turnedFrom case var from?) p.turnedFrom = from * _Pinch.catchUp;
+    p.history.add((e.timeStamp, log, p.twist, p.moved));
+    _askPinchFrame(p);
   }
 
-  /// _pinchTo zooms to [zoom] and turns to [turn], holding the page point
-  /// the fingers landed on under them wherever they have moved to.
-  void _pinchTo(_Pinch p, double zoom, double turn) {
-    controller.viewTurn = turn;
+  /// _askPinchFrame has the view follow the fingers at the next frame: once
+  /// a frame however many steps came in it, which a pen display sends
+  /// unevenly.
+  void _askPinchFrame(_Pinch p) {
+    if (p.frameAsked) return;
+    p.frameAsked = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      p.frameAsked = false;
+      if (!mounted || !identical(_pinch, p)) return;
+      // Eased a little toward the fingers: a pen display's steps come
+      // unevenly, and the view went with each jolt.
+      bool near(double a, double b, double by) => (a - b).abs() < by;
+      p.atZoom += (p.toZoom - p.atZoom) * _Pinch.ease;
+      p.atTurn += (p.toTurn - p.atTurn) * _Pinch.ease;
+      p.atMove += (p.toMove - p.atMove) * _Pinch.ease;
+      var still = near(p.atZoom, p.toZoom, 1e-4) &&
+          near(p.atTurn, p.toTurn, 1e-4) &&
+          (p.atMove - p.toMove).distance < 0.05;
+      if (still) {
+        p.atZoom = p.toZoom;
+        p.atTurn = p.toTurn;
+        p.atMove = p.toMove;
+      }
+      _pinchShow(p);
+      if (!still) _askPinchFrame(p);
+    });
+  }
+
+  /// _pinchShow puts the view where the pinch has it: zoomed and turned
+  /// about the page point the fingers landed on, held under them wherever
+  /// they have moved to.
+  void _pinchShow(_Pinch p) {
+    var zoom = (p.zoom * math.exp(p.atZoom)).clamp(minZoom, maxZoom);
+    var turn = p.turn + p.atTurn;
     var middle = _window.center(Offset.zero);
     // Where a point on the window is on the page laid out unturned.
-    Offset unturned(Offset at, double t) => middle + _turned(at - middle, -t);
-    var now = unturned(p.screen + p.moved, turn);
-    var then = unturned(p.screen, p.turn);
-    _zoomAbout(p.at, zoom,
-        doc: p.doc, pan: p.pan + (now - then), scale: p.scale);
+    Offset unturned(Offset at, double t) => _turned(at - middle, -t);
+    var shift =
+        unturned(p.screen + p.atMove, turn) - unturned(p.screen, p.turn);
+    var after = _view.fitScale * zoom;
+    var middleOfPage =
+        Offset(document.size.width / 2, document.size.height / 2);
+    var pan = p.pan + shift + (p.doc - middleOfPage) * (p.scale - after);
+    controller.setView(zoom: zoom, pan: pan, turn: turn);
   }
 
   void _onPinchEnd(PointerPanZoomEndEvent e) {
@@ -260,15 +306,18 @@ extension Stage3dView on CanvasStageState {
     _codePinch = null;
   }
 
-  /// _settlePinch puts back the view as it was just before the fingers
-  /// lifted where it leapt as they did: one finger off the glass before the
-  /// other reads as the fingers closing, or moving, all at once. And a turn
-  /// near square is squared.
+  /// _settlePinch puts the view where the fingers left it, without the
+  /// easing still to go -- or as it was just before they lifted, where it
+  /// leapt as they did: one finger off the glass before the other reads as
+  /// the fingers closing, or moving, all at once. And a turn near square is
+  /// squared.
   void _settlePinch(_Pinch p) {
+    var rawZoom = math.log(p.spread), rawTurn = p.twist;
+    p.toMove = p.moved;
     var h = p.history;
     if (h.length >= 3) {
       var end = h.last.$1;
-      (Duration, double, Offset, double)? at(Duration back) {
+      (Duration, double, double, Offset)? at(Duration back) {
         for (var i = h.length - 1; i >= 0; i--) {
           if (end - h[i].$1 >= back) return h[i];
         }
@@ -277,28 +326,30 @@ extension Stage3dView on CanvasStageState {
 
       var before = at(_Pinch.lift), earlier = at(_Pinch.lift * 2);
       if (before != null) {
-        double zoomed((Duration, double, Offset, double) a,
-                (Duration, double, Offset, double) b) =>
-            math.log(b.$2 / a.$2).abs();
         var last = h.last;
-        var late = zoomed(before, last),
-            steady = earlier == null ? 0.0 : zoomed(earlier, before);
-        var lateMove = (last.$3 - before.$3).distance;
+        var late = (last.$2 - before.$2).abs(),
+            steady = earlier == null ? 0.0 : (before.$2 - earlier.$2).abs();
+        var lateMove = (last.$4 - before.$4).distance;
         var steadyMove =
-            earlier == null ? 0.0 : (before.$3 - earlier.$3).distance;
+            earlier == null ? 0.0 : (before.$4 - earlier.$4).distance;
         if ((late > 0.06 && late > steady * 3 + 0.02) ||
             (lateMove > 40 && lateMove > steadyMove * 3 + 10)) {
-          controller.zoom = before.$2;
-          controller.pan = before.$3;
-          controller.viewTurn = before.$4;
+          rawZoom = before.$2;
+          rawTurn = before.$3;
+          p.toMove = before.$4;
         }
       }
     }
-    var turn = controller.viewTurn;
+    // Where the fingers left it, whatever was still to catch up.
+    p.toZoom = p.zoomedFrom == null ? 0 : rawZoom;
+    p.toTurn = p.turnedFrom == null ? 0 : rawTurn;
+    var turn = p.turn + p.toTurn;
     var square = (turn / (math.pi / 2)).round() * (math.pi / 2);
-    if (turn != square && (turn - square).abs() < 0.07) {
-      controller.viewTurn = square;
-    }
+    if ((turn - square).abs() < 0.07) p.toTurn = square - p.turn;
+    p.atZoom = p.toZoom;
+    p.atTurn = p.toTurn;
+    p.atMove = p.toMove;
+    _pinchShow(p);
   }
 }
 
@@ -495,10 +546,13 @@ class _GizmoDrag extends StageGesture {
       stage._gizmoLetGo(stage._pointer?.localPosition);
 }
 
-/// _turnedRoom is the box that covers [window] turned [angle] radians.
+/// _turnedRoom is a box that covers [window] turned [angle] radians.
+/// The same box at every angle, its side the window's diagonal: so a turn
+/// moves only the picture, never the page's layout under it.
 Size _turnedRoom(Size window, double angle) {
-  var c = math.cos(angle).abs(), sn = math.sin(angle).abs();
-  return Size(window.width * c + window.height * sn, window.width * sn + window.height * c);
+  var side =
+      math.sqrt(window.width * window.width + window.height * window.height);
+  return Size(side, side);
 }
 
 /// _turned is [v] turned [angle] radians clockwise (on the screen, y down).
@@ -509,7 +563,8 @@ Offset _turned(Offset v, double angle) {
 
 /// _Pinch is two fingers on the trackpad or a pen display's glass: the view
 /// when they landed, and how far they have spread, turned and moved since,
-/// added up step by step so a leap can be left out.
+/// added up step by step so a leap can be left out; and how far the view
+/// has followed them.
 class _Pinch {
   _Pinch({
     required this.zoom,
@@ -522,10 +577,24 @@ class _Pinch {
     required Offset position,
   }) : lastPosition = position;
 
-  /// leap and leapPixels are the most one step spreads (as a ratio) or
-  /// moves the fingers: more is a finger landing or lifting.
-  static const double leap = 1.2;
-  static const double leapPixels = 80;
+  /// leap, leapPixels and leapTurn are the most one step spreads (as a
+  /// ratio), moves or turns the fingers: more is a finger landing or
+  /// lifting.
+  static const double leap = 1.5;
+  static const double leapPixels = 200;
+  static const double leapTurn = 0.8;
+
+  /// zoomAllowance and turnAllowance are how far the fingers spread (as a
+  /// log) or turn (radians) before it is a zoom or a turn.
+  static const double zoomAllowance = 0.04;
+  static const double turnAllowance = 0.10;
+
+  /// catchUp is what is left of the allowance after each step, once a
+  /// zoom or turn has begun.
+  static const double catchUp = 0.8;
+
+  /// ease is how much of the way to the fingers the view goes each frame.
+  static const double ease = 0.6;
 
   /// lift is how long before the fingers left that the view is put back to
   /// when it leapt in that time (see _settlePinch).
@@ -534,7 +603,7 @@ class _Pinch {
   final double zoom, scale, turn;
   final Offset pan, doc, at;
 
-  /// screen is where the fingers landed on the window, unturned.
+  /// screen is where the fingers landed on the window.
   final Offset screen;
 
   double lastScale = 1, lastRotation = 0;
@@ -542,9 +611,15 @@ class _Pinch {
 
   double spread = 1, twist = 0;
   Offset moved = Offset.zero;
-  bool zooming = false;
-  double? turnedFrom;
+  double? zoomedFrom, turnedFrom;
 
-  /// history is the view after each step: when, zoom, pan and turn.
-  final List<(Duration, double, Offset, double)> history = [];
+  /// toZoom (a log), toTurn and toMove are where the fingers have the view;
+  /// atZoom, atTurn and atMove where it has got to.
+  double toZoom = 0, toTurn = 0, atZoom = 0, atTurn = 0;
+  Offset toMove = Offset.zero, atMove = Offset.zero;
+  bool frameAsked = false;
+
+  /// history is where the fingers were at each step: when, spread (a log),
+  /// turn and move.
+  final List<(Duration, double, double, Offset)> history = [];
 }

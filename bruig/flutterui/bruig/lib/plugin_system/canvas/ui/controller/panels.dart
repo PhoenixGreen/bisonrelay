@@ -35,8 +35,9 @@ FrameEdit? frameEditFromJson(String json, String vector) {
     var m = jsonDecode(json);
     if (m is! Map) return null;
     var sprite = m["sprite"], part = m["part"], frame = m["frame"];
-    if (sprite is! String || part is! String || frame is! int || frame < 0)
+    if (sprite is! String || part is! String || frame is! int || frame < 0) {
       return null;
+    }
     return (
       sprite: sprite,
       part: part,
