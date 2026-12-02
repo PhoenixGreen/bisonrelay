@@ -185,9 +185,11 @@ void main() {
     var under = stage.toDocumentPoint(at);
     var fingers = await tester.createGesture(kind: PointerDeviceKind.trackpad);
     await fingers.panZoomStart(at);
-    await fingers.panZoomUpdate(at, scale: 1.5);
-    await tester.pump();
-    await fingers.panZoomUpdate(at, scale: 2);
+    // In steps, as fingers spread: a leap in one step is a finger landing.
+    for (var s = 1.1; s < 2.05; s += 0.1) {
+      await fingers.panZoomUpdate(at, scale: s);
+      await tester.pump();
+    }
     await fingers.panZoomEnd();
     await tester.pumpAndSettle();
     expect(controller.zoom, closeTo(2, 1e-6));
@@ -390,9 +392,7 @@ void main() {
           .offset;
       // Two fingers on a trackpad: a drag on the page itself is the
       // canvas's, to draw, move and pick with.
-      await tester.drag(
-          find.byType(SingleChildScrollView), const Offset(0, -120),
-          kind: PointerDeviceKind.trackpad);
+      await slideTwoFingers(tester, find.byType(SingleChildScrollView), const Offset(0, -120));
       await tester.pumpAndSettle();
       var after = tester
           .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
@@ -429,9 +429,7 @@ void main() {
       await tester.pumpAndSettle();
       var unscrolled = stage.toDocumentPoint(const Offset(200, 100));
 
-      await tester.drag(
-          find.byType(SingleChildScrollView), const Offset(0, -150),
-          kind: PointerDeviceKind.trackpad);
+      await slideTwoFingers(tester, find.byType(SingleChildScrollView), const Offset(0, -150));
       await tester.pumpAndSettle();
       var scrolled = stage.toDocumentPoint(const Offset(200, 100));
 
@@ -4573,4 +4571,18 @@ void main() {
       expect(drawn(controller, "b").left, closeTo(850, 0.01));
     });
   });
+}
+
+/// slideTwoFingers slides two fingers on a trackpad across [finder] by
+/// [by], in steps as fingers do: the stage leaves out a leap in one step.
+Future<void> slideTwoFingers(WidgetTester tester, Finder finder, Offset by) async {
+  var at = tester.getCenter(finder);
+  var fingers = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+  await fingers.panZoomStart(at);
+  const steps = 12;
+  for (var i = 1; i <= steps; i++) {
+    await fingers.panZoomUpdate(at, pan: by * (i / steps));
+    await tester.pump();
+  }
+  await fingers.panZoomEnd();
 }

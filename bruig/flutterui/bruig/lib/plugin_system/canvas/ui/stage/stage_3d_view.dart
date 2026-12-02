@@ -103,7 +103,7 @@ extension Stage3dView on CanvasStageState {
 
   /// _scrollPhysics holds the page still while locked or over code.
   ScrollPhysics? get _scrollPhysics =>
-      controller.pageLocked || _codeOver != null || _pinch != null
+      controller.pageLocked || _codeOver != null
           ? const NeverScrollableScrollPhysics()
           : null;
 
@@ -162,17 +162,23 @@ extension Stage3dView on CanvasStageState {
       _pinchScale = 1;
       return;
     }
-    _pinchFrom = (
+    var box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    _pinch = _Pinch(
       zoom: controller.zoom,
       pan: _clampedPan,
       scale: _scale,
+      turn: controller.viewTurn,
       doc: _toDocument(e.localPosition),
       at: e.localPosition,
+      screen: box.globalToLocal(e.position),
+      position: e.position,
     );
   }
 
-  /// _onPinchUpdate zooms as the fingers spread or close, about where they
-  /// are. A two-finger slide alone is the scroll views' to handle.
+  /// _onPinchUpdate is two fingers on the page: sliding, they move it;
+  /// spreading or closing, they zoom it; twisting, they turn the view -- all
+  /// about the page point they landed on, which stays under them.
   void _onPinchUpdate(PointerPanZoomUpdateEvent e) {
     if (_codePinch case var at? when (e.scale - 1).abs() < 0.01) {
       _scrollCodeBy(at, -e.panDelta.dy);
@@ -193,25 +199,106 @@ extension Stage3dView on CanvasStageState {
       }
       return;
     }
-    // Once the fingers spread or close, the pinch has the view: it zooms
-    // about the page point they were on, which follows them as they move.
-    // The scroll views are held still meanwhile (_scrollPhysics): panning
-    // with the same fingers, they and the pinch moved the view in turn, and
-    // it jumped about. A two-finger slide alone is theirs.
-    var from = _pinchFrom;
-    if (from == null || !e.scale.isFinite || e.scale <= 0) return;
-    if (_pinch == null) {
-      if ((e.scale - 1).abs() < 0.01) return;
-      setState(() => _pinch = from);
+    // The stage's alone, not the scroll views' (see _scrolling): they
+    // waited for a slide to go a way along one direction, and fought the
+    // pinch for the view, so it jumped about.
+    var p = _pinch;
+    if (p == null || !e.scale.isFinite || e.scale <= 0 || !e.rotation.isFinite) {
+      return;
     }
-    _zoomAbout(from.at, from.zoom * e.scale,
-        doc: from.doc, pan: from.pan + (e.localPosition - from.at), scale: from.scale);
+    var step = e.scale / p.lastScale;
+    var twist = e.rotation - p.lastRotation;
+    twist = math.atan2(math.sin(twist), math.cos(twist));
+    // Where the fingers are: a trackpad's pointer stays put and says how
+    // far they have moved in pan.
+    var fingers = e.position + e.pan;
+    var moved = fingers - p.lastPosition;
+    p.lastScale = e.scale;
+    p.lastRotation = e.rotation;
+    p.lastPosition = fingers;
+    // A leap in one step is a finger landing or lifting, not the fingers
+    // moving: the place between them, their spread and their angle all jump.
+    // Skipped, the pinch carries on from the next step as it was.
+    if (step > _Pinch.leap ||
+        step < 1 / _Pinch.leap ||
+        moved.distance > _Pinch.leapPixels ||
+        twist.abs() > 0.35) {
+      return;
+    }
+    p.spread *= step;
+    p.twist += twist;
+    p.moved += moved;
+    // Spread or turned a little, it is not yet a zoom or a turn: two fingers
+    // sliding never quite hold apart or square. The turn starts from where
+    // it was found, so the view does not jump by the allowance.
+    p.zooming = p.zooming || math.log(p.spread).abs() > 0.03;
+    if (p.turnedFrom == null && p.twist.abs() > 0.15) p.turnedFrom = p.twist;
+    var zoom = p.zooming ? p.zoom * p.spread : p.zoom;
+    var turn = p.turn + (p.twist - (p.turnedFrom ?? p.twist));
+    _pinchTo(p, zoom, turn);
+    p.history.add(
+        (e.timeStamp, controller.zoom, controller.pan, controller.viewTurn));
+  }
+
+  /// _pinchTo zooms to [zoom] and turns to [turn], holding the page point
+  /// the fingers landed on under them wherever they have moved to.
+  void _pinchTo(_Pinch p, double zoom, double turn) {
+    controller.viewTurn = turn;
+    var middle = _visible.center(Offset.zero);
+    // Where a point on the window is on the page laid out unturned.
+    Offset unturned(Offset at, double t) => middle + _turned(at - middle, -t);
+    var now = unturned(p.screen + p.moved, turn);
+    var then = unturned(p.screen, p.turn);
+    _zoomAbout(p.at, zoom,
+        doc: p.doc, pan: p.pan + (now - then), scale: p.scale);
   }
 
   void _onPinchEnd(PointerPanZoomEndEvent e) {
-    _pinchFrom = null;
-    if (_pinch != null) setState(() => _pinch = null);
+    var p = _pinch;
+    _pinch = null;
+    if (p != null) _settlePinch(p);
     _codePinch = null;
+  }
+
+  /// _settlePinch puts back the view as it was just before the fingers
+  /// lifted where it leapt as they did: one finger off the glass before the
+  /// other reads as the fingers closing, or moving, all at once. And a turn
+  /// near square is squared.
+  void _settlePinch(_Pinch p) {
+    var h = p.history;
+    if (h.length >= 3) {
+      var end = h.last.$1;
+      (Duration, double, Offset, double)? at(Duration back) {
+        for (var i = h.length - 1; i >= 0; i--) {
+          if (end - h[i].$1 >= back) return h[i];
+        }
+        return null;
+      }
+
+      var before = at(_Pinch.lift), earlier = at(_Pinch.lift * 2);
+      if (before != null) {
+        double zoomed((Duration, double, Offset, double) a,
+                (Duration, double, Offset, double) b) =>
+            math.log(b.$2 / a.$2).abs();
+        var last = h.last;
+        var late = zoomed(before, last),
+            steady = earlier == null ? 0.0 : zoomed(earlier, before);
+        var lateMove = (last.$3 - before.$3).distance;
+        var steadyMove =
+            earlier == null ? 0.0 : (before.$3 - earlier.$3).distance;
+        if ((late > 0.06 && late > steady * 3 + 0.02) ||
+            (lateMove > 40 && lateMove > steadyMove * 3 + 10)) {
+          controller.zoom = before.$2;
+          controller.pan = before.$3;
+          controller.viewTurn = before.$4;
+        }
+      }
+    }
+    var turn = controller.viewTurn;
+    var square = (turn / (math.pi / 2)).round() * (math.pi / 2);
+    if (turn != square && (turn - square).abs() < 0.07) {
+      controller.viewTurn = square;
+    }
   }
 }
 
@@ -406,4 +493,52 @@ class _GizmoDrag extends StageGesture {
   @override
   void cancel(CanvasStageState stage) =>
       stage._gizmoLetGo(stage._pointer?.localPosition);
+}
+
+/// _turned is [v] turned [angle] radians clockwise (on the screen, y down).
+Offset _turned(Offset v, double angle) {
+  var c = math.cos(angle), sn = math.sin(angle);
+  return Offset(v.dx * c - v.dy * sn, v.dx * sn + v.dy * c);
+}
+
+/// _Pinch is two fingers on the trackpad or a pen display's glass: the view
+/// when they landed, and how far they have spread, turned and moved since,
+/// added up step by step so a leap can be left out.
+class _Pinch {
+  _Pinch({
+    required this.zoom,
+    required this.pan,
+    required this.scale,
+    required this.turn,
+    required this.doc,
+    required this.at,
+    required this.screen,
+    required Offset position,
+  }) : lastPosition = position;
+
+  /// leap and leapPixels are the most one step spreads (as a ratio) or
+  /// moves the fingers: more is a finger landing or lifting.
+  static const double leap = 1.2;
+  static const double leapPixels = 80;
+
+  /// lift is how long before the fingers left that the view is put back to
+  /// when it leapt in that time (see _settlePinch).
+  static const Duration lift = Duration(milliseconds: 60);
+
+  final double zoom, scale, turn;
+  final Offset pan, doc, at;
+
+  /// screen is where the fingers landed on the window, unturned.
+  final Offset screen;
+
+  double lastScale = 1, lastRotation = 0;
+  Offset lastPosition;
+
+  double spread = 1, twist = 0;
+  Offset moved = Offset.zero;
+  bool zooming = false;
+  double? turnedFrom;
+
+  /// history is the view after each step: when, zoom, pan and turn.
+  final List<(Duration, double, Offset, double)> history = [];
 }

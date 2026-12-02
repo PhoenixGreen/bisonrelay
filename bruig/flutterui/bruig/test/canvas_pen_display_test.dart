@@ -81,19 +81,122 @@ void main() {
     var fingers = TestPointer(7, PointerDeviceKind.trackpad);
     var at = const Offset(400, 300);
     tester.binding.handlePointerEvent(fingers.panZoomStart(at));
-    for (var s in [1.1, 1.3, 1.6, 2.0]) {
+    for (var s in [1.1, 1.3, 1.5, 1.7, 2.0]) {
       tester.binding.handlePointerEvent(fingers.panZoomUpdate(at, scale: s));
       await tester.pump();
     }
-    expect(c.zoom, closeTo(2, 0.05));
-    // Back in again, past where it began: no lower than the view's floor, and
-    // the fingers closing as far as they spread brings it back.
-    for (var s in [1.7, 1.4, 1.2, 1.0]) {
+    expect(c.zoom, closeTo(2, 0.01));
+    for (var s in [1.75, 1.5, 1.3, 1.15, 1.0]) {
       tester.binding.handlePointerEvent(fingers.panZoomUpdate(at, scale: s));
       await tester.pump();
     }
-    expect(c.zoom, closeTo(1, 0.05));
+    expect(c.zoom, closeTo(1, 0.01));
     tester.binding.handlePointerEvent(fingers.panZoomEnd());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  // Ken: a two-finger slide had to go a long way before the page moved, and
+  // often did not at all -- the scroll views took it, each waiting for it to
+  // go far enough their own way. The stage takes it now, from the start.
+  testWidgets("two fingers sliding move the page straight away, and never zoom",
+      (tester) async {
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    await pump(tester, c);
+    c.zoom = 2;
+    await tester.pump();
+    var pan = c.pan;
+    var fingers = TestPointer(7, PointerDeviceKind.trackpad);
+    var at = const Offset(400, 300);
+    tester.binding.handlePointerEvent(fingers.panZoomStart(at));
+    for (var i = 1; i <= 4; i++) {
+      // A slide never holds the fingers quite apart.
+      tester.binding.handlePointerEvent(fingers.panZoomUpdate(at,
+          pan: Offset(-3.0 * i, 2.0 * i), scale: 1 + 0.004 * i));
+      await tester.pump();
+    }
+    expect(c.zoom, 2, reason: "a slide's small spread is not a zoom");
+    expect(c.pan.dx, closeTo(pan.dx - 12, 0.5),
+        reason: "twelve pixels moved, twelve moved");
+    expect(c.pan.dy, closeTo(pan.dy + 8, 0.5));
+    tester.binding.handlePointerEvent(fingers.panZoomEnd());
+    await tester.pump();
+  });
+
+  testWidgets("a finger landing or lifting is not a leap of the view",
+      (tester) async {
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    await pump(tester, c);
+    var fingers = TestPointer(7, PointerDeviceKind.trackpad);
+    var at = const Offset(400, 300);
+    Duration ms(int n) => Duration(milliseconds: n);
+    tester.binding
+        .handlePointerEvent(fingers.panZoomStart(at, timeStamp: ms(0)));
+    var t = 0;
+    for (var s = 1.05; s < 2.01; s += 0.05) {
+      t += 16;
+      tester.binding.handlePointerEvent(
+          fingers.panZoomUpdate(at, scale: s, timeStamp: ms(t)));
+      await tester.pump();
+    }
+    var zoom = c.zoom;
+    // One step leaps: half again, and far across.
+    tester.binding.handlePointerEvent(fingers.panZoomUpdate(at,
+        pan: const Offset(160, 0), scale: 3, timeStamp: ms(t += 8)));
+    await tester.pump();
+    expect(c.zoom, zoom, reason: "a leap in one step is left out");
+    // Holding still, then closing fast as they lift: put back.
+    for (var i = 0; i < 6; i++) {
+      tester.binding.handlePointerEvent(fingers.panZoomUpdate(at,
+          pan: const Offset(160, 0), scale: 3, timeStamp: ms(t += 16)));
+    }
+    for (var s in [2.7, 2.4, 2.1]) {
+      tester.binding.handlePointerEvent(fingers.panZoomUpdate(at,
+          pan: const Offset(160, 0), scale: s, timeStamp: ms(t += 8)));
+    }
+    await tester.pump();
+    expect(c.zoom, lessThan(zoom * 0.8),
+        reason: "followed while the fingers are down");
+    tester.binding
+        .handlePointerEvent(fingers.panZoomEnd(timeStamp: ms(t += 8)));
+    await tester.pump();
+    expect(c.zoom, closeTo(zoom, 0.01),
+        reason: "the lift's sudden close put back");
+  });
+
+  testWidgets(
+      "two fingers turn the view; a near-square turn squares; the frame buttons straighten it",
+      (tester) async {
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    await pump(tester, c);
+    var fingers = TestPointer(7, PointerDeviceKind.trackpad);
+    var at = const Offset(400, 300);
+    tester.binding.handlePointerEvent(fingers.panZoomStart(at));
+    for (var r = 0.05; r < 0.41; r += 0.05) {
+      tester.binding.handlePointerEvent(fingers.panZoomUpdate(at, rotation: r));
+      await tester.pump();
+    }
+    expect(c.viewTurn, closeTo(0.4 - 0.15, 0.06),
+        reason: "turned from where a turn was found, no jump");
+    expect(c.zoom, 1);
+    tester.binding.handlePointerEvent(fingers.panZoomEnd());
+    await tester.pump();
+    expect(c.viewTurn, isNot(0));
+
+    // Turned to nearly a quarter: squared as the fingers lift.
+    c.viewTurn = 1.55;
+    tester.binding.handlePointerEvent(fingers.panZoomStart(at));
+    tester.binding.handlePointerEvent(fingers.panZoomUpdate(at, scale: 1.001));
+    tester.binding.handlePointerEvent(fingers.panZoomEnd());
+    await tester.pump();
+    expect(c.viewTurn, closeTo(1.5708, 1e-3));
+
+    c.zoom = 3;
+    c.fitWidth();
+    expect((c.viewTurn, c.zoom, c.pan), (0.0, 1.0, Offset.zero));
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
