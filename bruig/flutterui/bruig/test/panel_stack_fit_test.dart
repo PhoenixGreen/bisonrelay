@@ -1,5 +1,6 @@
 import 'package:bruig/components/panel_stack.dart';
 import 'support/canvas_app.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,5 +77,40 @@ void main() {
 
     expect(tester.takeException(), isNull, reason: "nothing overflowed");
     expect(find.byKey(const ValueKey("panelStackScroll")), findsOneWidget);
+  });
+
+  // Ken, on a Wacom pen display: clicking the Add or Layers tab took it out
+  // of the row of tabs and put it under. A pen never presses quite still,
+  // and a tab's drag starts at a pixel, so the click was a drag dropped on
+  // its own band. A drag that ends where it began is the click.
+  testWidgets("a click that wobbles leaves a tab in its row, and picks it",
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {"flutter.wobble.order": "pages+add+layers"});
+    setTestScreen(tester, const Size(400, 700));
+    List<String>? order;
+    await tester.pumpWidget(canvasApp(
+        PanelStack(storageKey: "wobble", onOrder: (o) => order = o, panels: [
+      for (var id in ["pages", "add", "layers"])
+        StackPanel(
+            id: id, label: id, icon: Icons.layers, body: Text("body $id"))
+    ])));
+    await tester.pumpAndSettle();
+    var before = order;
+    var tab = find.text("ADD");
+    expect(tab, findsOneWidget);
+    var g = await tester.startGesture(tester.getCenter(tab),
+        kind: PointerDeviceKind.mouse);
+    await g.moveBy(const Offset(3, 2));
+    await tester.pump();
+    await g.moveBy(const Offset(1, 4));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(order, before, reason: "the tabs as they were");
+    expect(find.text("ADD"), findsOneWidget);
+    expect(find.text("body add"), findsOneWidget,
+        reason: "the click picked it");
+    expect(tester.takeException(), isNull);
   });
 }

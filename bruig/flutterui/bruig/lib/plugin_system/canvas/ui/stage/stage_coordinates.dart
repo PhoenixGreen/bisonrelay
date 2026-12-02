@@ -20,6 +20,7 @@ extension StageCoordinates on CanvasStageState {
       _visible,
       _viewport,
       level,
+      _window,
     );
     if (_viewKept case ((var doc, var made), var known)
         when identical(doc, document) && made == rest) {
@@ -34,6 +35,7 @@ extension StageCoordinates on CanvasStageState {
       visible: _visible,
       viewport: _viewport,
       level: level,
+      window: _window == _visible ? null : _window,
     );
     _viewKept = ((document, rest), view);
     return view;

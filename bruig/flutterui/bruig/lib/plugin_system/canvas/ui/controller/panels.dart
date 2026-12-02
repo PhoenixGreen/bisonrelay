@@ -16,6 +16,44 @@ typedef FrameEdit = ({
   bool fresh,
 });
 
+/// frameEditJson is [f] as the mark on its drawing (ElementBase.frameOf):
+/// everything but the drawing's own id.
+String frameEditJson(FrameEdit f) => jsonEncode({
+      "sprite": f.sprite,
+      "part": f.part,
+      "frame": f.frame,
+      "opacity": f.opacity,
+      "locked": f.locked,
+      "facing": f.facing.name,
+      "mirrored": f.mirrored,
+      "fresh": f.fresh,
+    });
+
+/// frameEditFromJson reads the mark on drawing [vector], or null.
+FrameEdit? frameEditFromJson(String json, String vector) {
+  try {
+    var m = jsonDecode(json);
+    if (m is! Map) return null;
+    var sprite = m["sprite"], part = m["part"], frame = m["frame"];
+    if (sprite is! String || part is! String || frame is! int || frame < 0)
+      return null;
+    return (
+      sprite: sprite,
+      part: part,
+      frame: frame,
+      vector: vector,
+      opacity: (m["opacity"] as num? ?? 1).toDouble().clamp(0.0, 1.0),
+      locked: m["locked"] == true,
+      facing:
+          SpriteFacing.values.asNameMap()[m["facing"]] ?? SpriteFacing.front,
+      mirrored: m["mirrored"] == true,
+      fresh: m["fresh"] == true,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 // Part of CanvasController: how the panels under the canvas are set -- the
 // timeline's tool and snapping, the mixer's size, the effects panel and its
 // devices' settings -- and kept between visits. Its state is _PanelState, at
@@ -270,7 +308,9 @@ extension CanvasPanels on CanvasController {
       _panelState.analysing.contains("$owner|$id");
 
   void setAnalysing(String owner, String id, bool on) {
-    if (on ? _panelState.analysing.add("$owner|$id") : _panelState.analysing.remove("$owner|$id")) {
+    if (on
+        ? _panelState.analysing.add("$owner|$id")
+        : _panelState.analysing.remove("$owner|$id")) {
       if (!on) stopScope(owner, id);
       notifyListeners();
     }
@@ -318,7 +358,8 @@ extension CanvasPanels on CanvasController {
 
   /// presetNameOf is the preset last put on device [id] of strip [owner],
   /// or null for its defaults: what its bar says.
-  String? presetNameOf(String owner, String id) => _panelState.presetNames["$owner|$id"];
+  String? presetNameOf(String owner, String id) =>
+      _panelState.presetNames["$owner|$id"];
 
   void setPresetName(String owner, String id, String? name) {
     name == null

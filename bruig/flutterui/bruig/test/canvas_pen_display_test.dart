@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
@@ -198,6 +200,29 @@ void main() {
     c.fitWidth();
     expect((c.viewTurn, c.zoom, c.pan), (0.0, 1.0, Offset.zero));
     await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  // Ken: turned, the canvas's area was cut off at its corners -- the box
+  // it is laid out in turned with it. Turned, it is laid out big enough to
+  // cover the window at that angle, and still fitted to the window.
+  testWidgets("a turned view fills the window and keeps its size", (tester) async {
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    await pump(tester, c);
+    var page = tester.state<CanvasStageState>(find.byType(CanvasStage)).pageRect;
+    c.viewTurn = 0.6;
+    await tester.pumpAndSettle();
+    var turned = find.descendant(of: find.byType(OverflowBox), matching: find.byType(Transform)).first;
+    var box = tester.getSize(turned);
+    var cs = math.cos(0.6), sn = math.sin(0.6);
+    expect(box.width, closeTo(viewport.width * cs + viewport.height * sn, 1));
+    expect(box.height, closeTo(viewport.width * sn + viewport.height * cs, 1));
+    var now = tester.state<CanvasStageState>(find.byType(CanvasStage)).pageRect;
+    expect(now.size.width, closeTo(page.size.width, 0.5), reason: "the page as big as before");
+    c.showWhole();
+    await tester.pumpAndSettle();
+    expect(find.byType(OverflowBox), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -51,6 +51,11 @@ class StageTransform {
   /// null when there is none to show.
   final Rect? level;
 
+  /// window is the room on screen the page is fitted to, where [visible]
+  /// is more: a view turned by two fingers is laid out big enough to cover
+  /// the window at its angle, and still fitted to the window.
+  final Size? window;
+
   const StageTransform({
     required this.visible,
     required this.viewport,
@@ -61,6 +66,7 @@ class StageTransform {
     this.facingOnLeft = false,
     this.overspill = false,
     this.level,
+    this.window,
   });
 
   /// StageTransform.of is the view of [document]'s edited page: the facing leaf
@@ -77,6 +83,7 @@ class StageTransform {
     required Size visible,
     required Size viewport,
     Rect? level,
+    Size? window,
   }) {
     // The page drawn beside the edited one, or none: scenes, facing pages
     // off, a cover, the first leaf, or the master, which would otherwise
@@ -105,6 +112,7 @@ class StageTransform {
       facingOnLeft: onLeft,
       overspill: overspill,
       level: level,
+      window: window,
     );
   }
 
@@ -112,7 +120,7 @@ class StageTransform {
   /// it answers follows from these, so two made from equal values are equal;
   /// a field left out here would let two different views compare equal and
   /// a change of view go unpainted.
-  (Size, Size, Size, CanvasFit, double, bool, bool, bool, Rect?) get _made => (
+  (Size, Size, Size, CanvasFit, double, bool, bool, bool, Rect?, Size?) get _made => (
         visible,
         viewport,
         page,
@@ -121,7 +129,8 @@ class StageTransform {
         spread,
         facingOnLeft,
         overspill,
-        level
+        level,
+        window
       );
 
   @override
@@ -139,11 +148,12 @@ class StageTransform {
     if (size.width <= 0 || size.height <= 0) return 1;
     // A spread is two pages across: only the width makes room.
     var across = size.width * (spread ? 2 : 1);
-    var byWidth = (visible.width - margin * 2) / across;
+    var room = window ?? visible;
+    var byWidth = (room.width - margin * 2) / across;
     // Fit to width ignores the height: a 9:16 story would be a narrow strip.
     var fitted = fit == CanvasFit.width
         ? byWidth
-        : math.min(byWidth, (visible.height - margin * 2) / size.height);
+        : math.min(byWidth, (room.height - margin * 2) / size.height);
     // The page gives up room for the overspill, not the margin.
     if (overspill) {
       fitted /= 1 + overspillFraction * 2;

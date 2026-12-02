@@ -747,6 +747,53 @@ void main() {
       expect(importSvg(utf8.decode(saved!))!.shapes.single.fill, const Color(0xFF0000FF));
     });
 
+    // Ken: closing Bison Relay while drawing a frame left the drawing as a
+    // loose vector element beside a faded, locked sprite. The drawing is
+    // marked with its frame now, and a canvas opens with it still open.
+    test("a frame open when the canvas closed is open again when it opens", () async {
+      var c = CanvasController(CanvasDocument(frames: 24, elements: [
+        const SpriteElement(ElementBase(id: "s", name: "Bodie", x: 10, y: 20, width: 300, height: 400)),
+      ]));
+      addTearDown(c.dispose);
+      await c.drawNewSpriteFrame("s", "s");
+      var f = c.spriteFrameEditing!;
+      var v = c.document.elementById(f.vector) as VectorElement;
+      c.replaceElement(v.copyWith(shapes: [
+        VectorShape(fill: const Color(0xFF00AA00), paths: const [
+          VectorPath([VectorNode(0, 0), VectorNode(100, 0), VectorNode(100, 100), VectorNode(0, 100)], closed: true)
+        ])
+      ]));
+      CanvasDocument reopened() =>
+          CanvasDocument.fromJson(jsonDecode(jsonEncode(c.document.toJson())) as Map<String, dynamic>);
+      var saved = reopened();
+      expect((saved.elementById("s") as SpriteElement).locked, isTrue, reason: "saved held still");
+
+      var d = CanvasController(const CanvasDocument());
+      addTearDown(d.dispose);
+      d.load(saved);
+      var g = d.spriteFrameEditing;
+      expect(g, isNotNull, reason: "the frame still open");
+      expect((g!.sprite, g.part, g.frame, g.vector, g.fresh, g.opacity, g.locked),
+          ("s", "s", 0, f.vector, true, 1.0, false));
+      expect(d.vectorEditing, f.vector, reason: "open to draw on, as it was");
+      var kept = d.document.elementById(f.vector) as VectorElement;
+      expect((kept.width, kept.height), (v.width, v.height), reason: "the frame's box, not fitted round the drawing");
+      await d.finishSpriteFrameEdit();
+      var e = d.document.elementById("s") as SpriteElement;
+      expect(e.vectorFrames.length, 1, reason: "saved into the sprite");
+      expect((e.opacity, e.locked), (1.0, false));
+      expect(d.document.elements.whereType<VectorElement>(), isEmpty);
+
+      // Its sprite gone: an ordinary drawing, unmarked.
+      var orphan = saved.removeElement("s");
+      var o = CanvasController(const CanvasDocument());
+      addTearDown(o.dispose);
+      o.load(orphan);
+      expect(o.spriteFrameEditing, isNull);
+      expect(o.document.elementById(f.vector)!.base.frameOf, isEmpty);
+      c.cancelSpriteFrameEdit();
+    });
+
     // Ken: drawing a frame opened two bars over the canvas, the frame's and
     // the pen's, as two lines. One line now: the frame, the tool, Points,
     // Cancel and Save.

@@ -237,6 +237,12 @@ class ElementBase {
   final String dock;
   final bool dockOut;
 
+  /// frameOf is, on a drawing open on the canvas as a sprite's frame, which
+  /// frame it is (CanvasController.editSpriteFrame), as JSON: so a canvas
+  /// closed mid-edit opens with the frame still being edited, rather than a
+  /// loose drawing beside a faded, locked sprite. Empty on anything else.
+  final String frameOf;
+
   /// play is what it does in a played game. See play.dart.
   final PlaySpec play;
 
@@ -276,6 +282,7 @@ class ElementBase {
     this.cast = "",
     this.dock = "",
     this.dockOut = false,
+    this.frameOf = "",
     this.play = const PlaySpec(),
     this.spot,
     this.motion = ElementMotion.none,
@@ -307,6 +314,7 @@ class ElementBase {
         cast: "",
         dock: "",
         dockOut: false,
+        frameOf: "",
         layouts: const {},
         clearShared: true,
         ownDesign: false,
@@ -339,6 +347,7 @@ class ElementBase {
         cast: own.cast,
         dock: own.dock,
         dockOut: own.dockOut,
+        frameOf: own.frameOf,
         play: own.play,
         spot: own.spot,
         clearSpot: own.spot == null,
@@ -380,6 +389,7 @@ class ElementBase {
     String? cast,
     String? dock,
     bool? dockOut,
+    String? frameOf,
     PlaySpec? play,
     StageSpot? spot,
     bool clearSpot = false,
@@ -415,6 +425,7 @@ class ElementBase {
         cast: cast ?? this.cast,
         dock: dock ?? this.dock,
         dockOut: dockOut ?? this.dockOut,
+        frameOf: frameOf ?? this.frameOf,
         play: play ?? this.play,
         spot: clearSpot ? null : (spot ?? this.spot),
         motion: motion ?? this.motion,
@@ -495,6 +506,7 @@ class ElementBase {
       // Two ids and the colon between them.
       dock: jsonString(json["dock"], "", most: maxIdLength * 2 + 1),
       dockOut: jsonBool(json["dockOut"], false),
+      frameOf: jsonString(json["frameOf"], "", most: 2000),
       play: PlaySpec.fromJson(json["play"]),
       spot: StageSpot.fromJson(json["spot"]),
       motion: ElementMotion.fromJson(json["motion"]),
@@ -537,6 +549,7 @@ class ElementBase {
         if (cast.isNotEmpty) "cast": cast,
         if (dock.isNotEmpty) "dock": dock,
         if (dockOut) "dockOut": true,
+        if (frameOf.isNotEmpty) "frameOf": frameOf,
         if (!play.isNone) "play": play.toJson(),
         if (spot != null) "spot": spot!.toJson(),
         if (!motion.isBlank) "motion": motion.toJson(),

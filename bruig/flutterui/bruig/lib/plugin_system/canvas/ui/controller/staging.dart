@@ -500,10 +500,22 @@ extension CanvasStaging on CanvasController {
     var dst = (part.place == null ? spriteFit : spriteFitCentred)(
         Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
     var turn = part.place == null ? 0.0 : turnedIn(part, facing: facing) * (mirrored ? -1 : 1);
+    FrameEdit edit = (
+      sprite: spriteId,
+      part: partId,
+      frame: frame,
+      vector: newElementId(),
+      opacity: now.opacity,
+      locked: now.locked,
+      facing: facing,
+      mirrored: mirrored,
+      fresh: false,
+    );
     var v = VectorElement(
         ElementBase(
-            id: newElementId(),
+            id: edit.vector,
             name: "Frame ${frame + 1} of ${now.name.isEmpty ? "the sprite" : now.name}",
+            frameOf: frameEditJson(edit),
             x: dst.left,
             y: dst.top,
             width: dst.width,
@@ -517,17 +529,7 @@ extension CanvasStaging on CanvasController {
     // Faint, and held still: the drawing is laid over it where it is.
     replaceElement(now.withBase(opacity: now.opacity * 0.6, locked: true));
     endInteraction();
-    _panelState.frameEdit = (
-      sprite: spriteId,
-      part: partId,
-      frame: frame,
-      vector: v.id,
-      opacity: now.opacity,
-      locked: now.locked,
-      facing: facing,
-      mirrored: mirrored,
-      fresh: false,
-    );
+    _panelState.frameEdit = edit;
     spriteOnionOf = _onionHook;
     if (layer) {
       selectOnly(v.id);
@@ -568,10 +570,23 @@ extension CanvasStaging on CanvasController {
     var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
     var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing);
     var dst = (part.place == null ? spriteFit : spriteFitCentred)(Size(w, h), box);
+    FrameEdit edit = (
+      sprite: spriteId,
+      part: partId,
+      // A sprite with no frames yet still counts its one empty cell.
+      frame: part.hasFrames ? part.frameCount : 0,
+      vector: newElementId(),
+      opacity: now.opacity,
+      locked: now.locked,
+      facing: facing,
+      mirrored: false,
+      fresh: true,
+    );
     var v = VectorElement(
         ElementBase(
-            id: newElementId(),
+            id: edit.vector,
             name: "New frame of ${now.name.isEmpty ? "the sprite" : now.name}",
+            frameOf: frameEditJson(edit),
             x: dst.left,
             y: dst.top,
             width: dst.width,
@@ -587,21 +602,40 @@ extension CanvasStaging on CanvasController {
     if (layer) held = held.withLayer(part);
     replaceElement(held);
     endInteraction();
-    _panelState.frameEdit = (
-      sprite: spriteId,
-      part: partId,
-      // A sprite with no frames yet still counts its one empty cell.
-      frame: part.hasFrames ? part.frameCount : 0,
-      vector: v.id,
-      opacity: now.opacity,
-      locked: now.locked,
-      facing: facing,
-      mirrored: false,
-      fresh: true,
-    );
+    _panelState.frameEdit = edit;
     spriteOnionOf = _onionHook;
     editVector(v.id);
     return null;
+  }
+
+  /// _resumeSpriteFrameEdit opens again the sprite frame that was being
+  /// edited when the canvas was closed, from the mark on its drawing
+  /// (ElementBase.frameOf). A mark whose sprite or part has gone is taken
+  /// off, leaving an ordinary drawing; a second is too.
+  void _resumeSpriteFrameEdit() {
+    FrameEdit? found;
+    for (var e in _document.elements.whereType<VectorElement>().toList()) {
+      if (e.base.frameOf.isEmpty) continue;
+      var f = found == null ? frameEditFromJson(e.base.frameOf, e.id) : null;
+      var sprite = f == null ? null : _document.elementById(f.sprite);
+      var whole = sprite is SpriteElement && (f!.part == sprite.id || sprite.layerById(f.part) != null);
+      if (whole) {
+        found = f;
+        continue;
+      }
+      // Nothing to go back to: a drawing of its own.
+      _document = _document.withElement(e.rebase(e.base.copyWith(frameOf: "")));
+    }
+    var f = found;
+    if (f == null) return;
+    _panelState.frameEdit = f;
+    spriteOnionOf = _onionHook;
+    // As it opened: the body's frame to draw on, a layer's picked.
+    if (f.part == f.sprite) {
+      editVector(f.vector);
+    } else {
+      _selection = {f.vector};
+    }
   }
 
   /// cancelSpriteFrameEdit lets go of the frame being edited: its drawing

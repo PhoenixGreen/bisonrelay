@@ -244,7 +244,7 @@ extension Stage3dView on CanvasStageState {
   /// the fingers landed on under them wherever they have moved to.
   void _pinchTo(_Pinch p, double zoom, double turn) {
     controller.viewTurn = turn;
-    var middle = _visible.center(Offset.zero);
+    var middle = _window.center(Offset.zero);
     // Where a point on the window is on the page laid out unturned.
     Offset unturned(Offset at, double t) => middle + _turned(at - middle, -t);
     var now = unturned(p.screen + p.moved, turn);
@@ -493,6 +493,12 @@ class _GizmoDrag extends StageGesture {
   @override
   void cancel(CanvasStageState stage) =>
       stage._gizmoLetGo(stage._pointer?.localPosition);
+}
+
+/// _turnedRoom is the box that covers [window] turned [angle] radians.
+Size _turnedRoom(Size window, double angle) {
+  var c = math.cos(angle).abs(), sn = math.sin(angle).abs();
+  return Size(window.width * c + window.height * sn, window.width * sn + window.height * c);
 }
 
 /// _turned is [v] turned [angle] radians clockwise (on the screen, y down).
