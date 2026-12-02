@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert' show utf8;
+import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'dart:io' show Directory, File;
 import 'dart:isolate' show Isolate;
 import 'dart:math' as math;

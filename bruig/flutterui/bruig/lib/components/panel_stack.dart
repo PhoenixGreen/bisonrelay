@@ -205,6 +205,21 @@ class _PanelStackState extends State<PanelStack> {
   /// _dragging is the panel being carried, while one is.
   String? _dragging;
 
+  /// _pressedAt is where the pointer last went down on a tab or handle. A
+  /// drag that ends near it was a click: a pen or a finger on a pen display
+  /// never presses quite still, and a mouse's drag starts at one pixel, so
+  /// a click on a tab carried it a pixel, dropped it on its own band and
+  /// moved it under the row.
+  Offset? _pressedAt;
+
+  /// _carriedFar is whether a drag let go at [at] went far enough to be one.
+  bool _carriedFar(Offset at) {
+    var from = _pressedAt;
+    return from == null || (at - from).distance >= _clickSlop;
+  }
+
+  static const double _clickSlop = 12;
+
   @override
   void initState() {
     super.initState();
@@ -680,6 +695,7 @@ class _PanelStackState extends State<PanelStack> {
       onAcceptWithDetails: (details) {
         var drop = _hovering?.$1 == at ? _hovering!.$2 : _Drop.tab;
         setState(() => _hovering = null);
+        if (!_carriedFar(details.offset)) return;
         _rearrange(details.data.id, at, drop);
       },
       builder: (context, candidate, _) {
@@ -884,11 +900,21 @@ class _PanelStackState extends State<PanelStack> {
       ]),
     );
 
+    void tap() {
+      if (showing) {
+        _toggle(panel.id);
+        return;
+      }
+      _select(panel.id);
+      if (!_isOpen(panel.id)) _toggle(panel.id);
+    }
+
     // A target as well as a handle, so tabs are put in order by dragging one
     // past another -- left of the tab you drop on, or right of it.
     return DragTarget<PanelDrag>(
       onWillAcceptWithDetails: (details) => details.data.id != panel.id,
       onAcceptWithDetails: (details) {
+        if (!_carriedFar(details.offset)) return;
         var box = context.findRenderObject();
         var after = false;
         if (box is RenderBox && box.hasSize) {
@@ -896,40 +922,40 @@ class _PanelStackState extends State<PanelStack> {
         }
         _tabTo(details.data.id, panel.id, after: after);
       },
-      builder: (context, candidate, _) => MouseRegion(
-        cursor: SystemMouseCursors.grab,
-        child: Draggable<PanelDrag>(
-          data: PanelDrag(panel.id),
-          // The pointer, not the corner of the ghost: where a drop lands is
-          // decided by which third of a header it is over, and a payload
-          // measured from its own top-left answers for a place the pointer is
-          // nowhere near.
-          dragAnchorStrategy: pointerDragAnchorStrategy,
-          onDragStarted: () => setState(() => _dragging = panel.id),
-          onDragEnd: (_) => setState(() {
-            _dragging = null;
-            _hovering = null;
-          }),
-          feedback: _carried(theme, panel),
-          childWhenDragging: Opacity(opacity: 0.3, child: body),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (showing) {
-                _toggle(panel.id);
-                return;
-              }
-              _select(panel.id);
-              if (!_isOpen(panel.id)) _toggle(panel.id);
+      builder: (context, candidate, _) => Listener(
+        onPointerDown: (e) => _pressedAt = e.position,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: Draggable<PanelDrag>(
+            data: PanelDrag(panel.id),
+            // The pointer, not the corner of the ghost: where a drop lands is
+            // decided by which third of a header it is over, and a payload
+            // measured from its own top-left answers for a place the pointer is
+            // nowhere near.
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            onDragStarted: () => setState(() => _dragging = panel.id),
+            onDragEnd: (details) {
+              setState(() {
+                _dragging = null;
+                _hovering = null;
+              });
+              // Hardly carried: the click it was.
+              if (!_carriedFar(details.offset)) tap();
             },
-            child: Container(
-              foregroundDecoration: candidate.isEmpty
-                  ? null
-                  : BoxDecoration(
-                      border: Border(
-                          left: BorderSide(
-                              color: theme.colors.primary, width: 2))),
-              child: body,
+            feedback: _carried(theme, panel),
+            childWhenDragging: Opacity(opacity: 0.3, child: body),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: tap,
+              child: Container(
+                foregroundDecoration: candidate.isEmpty
+                    ? null
+                    : BoxDecoration(
+                        border: Border(
+                            left: BorderSide(
+                                color: theme.colors.primary, width: 2))),
+                child: body,
+              ),
             ),
           ),
         ),
@@ -982,19 +1008,22 @@ class _PanelStackState extends State<PanelStack> {
               .withValues(alpha: _dragging == panel.id ? 0.9 : 0.45)),
     );
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.grab,
-      child: Draggable<PanelDrag>(
-        data: PanelDrag(panel.id),
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        onDragStarted: () => setState(() => _dragging = panel.id),
-        onDragEnd: (_) => setState(() {
-          _dragging = null;
-          _hovering = null;
-        }),
-        feedback: _carried(theme, panel),
-        childWhenDragging: Opacity(opacity: 0.3, child: icon),
-        child: icon,
+    return Listener(
+      onPointerDown: (e) => _pressedAt = e.position,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: Draggable<PanelDrag>(
+          data: PanelDrag(panel.id),
+          dragAnchorStrategy: pointerDragAnchorStrategy,
+          onDragStarted: () => setState(() => _dragging = panel.id),
+          onDragEnd: (_) => setState(() {
+            _dragging = null;
+            _hovering = null;
+          }),
+          feedback: _carried(theme, panel),
+          childWhenDragging: Opacity(opacity: 0.3, child: icon),
+          child: icon,
+        ),
       ),
     );
   }

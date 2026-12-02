@@ -283,7 +283,7 @@ void main() {
 const _ties = {
   "id", "name", "x", "y", "opacity", "visible", "locked", "rowColour",
   "track", "layouts", "depth", "ownText", "ownDesign", "shared", "cue",
-  "cast", "dock", "dockOut", "play", "spot", "motion", //
+  "cast", "dock", "dockOut", "frameOf", "play", "spot", "motion", //
 };
 const _design = {
   "w", "h", "rot", "skx", "sky", "blend", "aspect", "ax", "ay",

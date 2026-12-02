@@ -410,6 +410,10 @@ class CanvasStageState extends State<CanvasStage>
   /// _visible is the room on screen the stage was laid out into.
   Size _visible = Size.zero;
 
+  /// _window is the stage's room on screen: [_visible] too, unless the view
+  /// is turned, when the page is laid out in more (see _buildStage).
+  Size _window = Size.zero;
+
   /// _viewport is the box the canvas is drawn into: [_visible] while the page
   /// fits, bigger when zoomed past the window or fitted to a width taller
   /// than it; the difference is scrolled.
@@ -571,7 +575,7 @@ class CanvasStageState extends State<CanvasStage>
   /// _viewKept is the last view made (see _view), with the document and
   /// the values it was made from.
   (
-    (CanvasDocument, (CanvasFit, double, bool, bool, Size, Size, Rect?)),
+    (CanvasDocument, (CanvasFit, double, bool, bool, Size, Size, Rect?, Size)),
     StageTransform
   )? _viewKept;
 
@@ -729,7 +733,11 @@ class CanvasStageState extends State<CanvasStage>
   /// view controls held still over it.
   Widget _buildStage() => LayoutBuilder(
         builder: (context, constraints) {
-          _visible = Size(constraints.maxWidth, constraints.maxHeight);
+          _window = Size(constraints.maxWidth, constraints.maxHeight);
+          // Turned, the page is laid out in a box big enough to cover the
+          // window at that angle, or its corners would show the box's edge.
+          var turn = controller.viewTurn;
+          _visible = turn == 0 ? _window : _turnedRoom(_window, turn);
           var content = _view.contentSize;
           _viewport = content;
           WidgetsBinding.instance.addPostFrameCallback((_) => _syncScroll());
@@ -748,9 +756,16 @@ class CanvasStageState extends State<CanvasStage>
               _scrolling(context, painter, content, down: down, across: across);
           // Turned by two fingers: the view, not the canvas, about the
           // window's middle. The rulers stand aside while it is.
-          var turn = controller.viewTurn;
           if (turn != 0) {
-            painter = ClipRect(child: Transform.rotate(angle: turn, child: painter));
+            painter = ClipRect(
+              child: OverflowBox(
+                minWidth: _visible.width,
+                maxWidth: _visible.width,
+                minHeight: _visible.height,
+                maxHeight: _visible.height,
+                child: Transform.rotate(angle: turn, child: painter),
+              ),
+            );
           }
           // Over a page that scrolls, the rulers in a layer that does not.
           if ((down || across) && controller.rulers.drawn && turn == 0) {

@@ -31,8 +31,9 @@ extension CanvasSaving on CanvasController {
               .containsKey(e.clip.channel.isNotEmpty ? e.clip.channel : e.id)) {
         document = document.removeElement(e.id);
       }
-      // A drawing saved mid-edit opens with its box fitted round it.
-      if (e is VectorElement && e.edited) {
+      // A drawing saved mid-edit opens with its box fitted round it -- not
+      // a sprite's frame, which keeps the frame's box (_resumeSpriteFrameEdit).
+      if (e is VectorElement && e.edited && e.base.frameOf.isEmpty) {
         var fitted = boxedToDrawing(e);
         if (!identical(fitted, e)) document = document.withElement(fitted);
       }
@@ -59,6 +60,8 @@ extension CanvasSaving on CanvasController {
     _frame = settledFrameOf(_document);
     // Counters set to start running do, as when the page first opens.
     startCounters();
+    // A sprite's frame open when it was closed is open again.
+    _resumeSpriteFrameEdit();
     notifyListeners();
   }
 
