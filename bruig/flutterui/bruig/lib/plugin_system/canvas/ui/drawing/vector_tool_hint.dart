@@ -63,6 +63,12 @@ class VectorToolHint extends StatelessWidget {
           if (controller.editingVector == null || controller.playing) {
             return const SizedBox.shrink();
           }
+          // A sprite's frame open on the canvas: its own bar says the tool
+          // too, on one line (SpriteFrameEditBar).
+          var f0 = controller.spriteFrameEditing;
+          if (f0 != null && f0.vector == controller.editingVector?.id) {
+            return const SizedBox.shrink();
+          }
           var theme = ThemeNotifier.of(context);
           var tool = controller.vectorTool;
           var muted = theme.colors.onSurfaceVariant;
@@ -178,10 +184,11 @@ class SpriteFrameEditBar extends StatelessWidget {
           var name = sprite == null || sprite.name.isEmpty ? "the sprite" : sprite.name;
           var layer = f.part != f.sprite;
           var partName = layer && sprite is SpriteElement ? sprite.layerById(f.part)?.name ?? "layer" : "";
-          var drawing = controller.editingVector == f.vector;
+          var drawing = controller.editingVector?.id == f.vector;
+          var tool = controller.vectorTool;
           var line = layer && !drawing
-              ? "Drag it to move, its corners to size, its handle to turn"
-              : "Draw on it; the frames either side show red and blue";
+              ? "Drag to move, corners to size, the handle to turn"
+              : vectorToolLine(tool);
           return Container(
             key: const ValueKey("spriteFrameEditBar"),
             margin: const EdgeInsets.only(top: 6),
@@ -193,18 +200,38 @@ class SpriteFrameEditBar extends StatelessWidget {
               boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 4))],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.edit_outlined, size: 16, color: theme.colors.primary),
+              // What is open, and the tool in hand, on one line.
+              Icon(drawing ? vectorToolIcon(tool) : Icons.open_with, size: 16, color: theme.colors.primary),
               const SizedBox(width: 6),
-              Text("$name${layer ? " · $partName" : ""} · ${f.fresh ? "new frame" : "frame"} ${f.frame + 1}",
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colors.onSurface)),
+              // Short of room, both words shorten rather than the line
+              // breaking or spilling: the buttons keep their size.
+              Flexible(
+                flex: 2,
+                child: Text(
+                    "$name${layer ? " · $partName" : ""} · ${f.fresh ? "new frame" : "frame"} ${f.frame + 1}"
+                    "${drawing ? " · ${tool.label}" : ""}",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colors.onSurface)),
+              ),
               const SizedBox(width: 8),
               Flexible(
+                flex: 3,
                 child: Text(line,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: theme.colors.onSurfaceVariant)),
               ),
               const SizedBox(width: 8),
+              if (drawing && tool != VectorTool.select) ...[
+                _Pill(
+                  key: const ValueKey("vectorToolPoints"),
+                  label: "Points · Esc",
+                  icon: Icons.near_me_outlined,
+                  onTap: () => controller.vectorTool = VectorTool.select,
+                ),
+                const SizedBox(width: 6),
+              ],
               if (layer && !drawing) ...[
                 _Pill(
                   key: const ValueKey("spriteFrameEditDraw"),

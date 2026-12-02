@@ -103,7 +103,7 @@ extension Stage3dView on CanvasStageState {
 
   /// _scrollPhysics holds the page still while locked or over code.
   ScrollPhysics? get _scrollPhysics =>
-      controller.pageLocked || _codeOver != null
+      controller.pageLocked || _codeOver != null || _pinch != null
           ? const NeverScrollableScrollPhysics()
           : null;
 
@@ -127,9 +127,18 @@ extension Stage3dView on CanvasStageState {
       }
     }
 
-    // About the pointer, so the corner scrolled in on stays put.
-    _zoomAbout(event.localPosition,
-        controller.zoom * (event.scrollDelta.dy > 0 ? 0.9 : 1.1));
+    // A slide more sideways than up or down pans: two fingers on a pen
+    // display's glass arrive as scrolls, not as a trackpad's pan.
+    var d = event.scrollDelta;
+    if (d.dx.abs() > d.dy.abs()) {
+      _setPan(_clampedPan - d);
+      return;
+    }
+    // About the pointer, so the corner scrolled in on stays put; by as much
+    // as it scrolled, so a pen display's run of small scrolls zooms as
+    // smoothly as a wheel's click does (not a tenth per scroll, which ran
+    // the view down to its smallest in a moment).
+    _zoomAbout(event.localPosition, controller.zoom * scrollZoomFactor(d.dy));
   }
 
   /// _zoomAbout zooms to [zoom], keeping the page point under [stage] put.
@@ -153,11 +162,12 @@ extension Stage3dView on CanvasStageState {
       _pinchScale = 1;
       return;
     }
-    _pinch = (
+    _pinchFrom = (
       zoom: controller.zoom,
       pan: _clampedPan,
       scale: _scale,
       doc: _toDocument(e.localPosition),
+      at: e.localPosition,
     );
   }
 
@@ -183,14 +193,24 @@ extension Stage3dView on CanvasStageState {
       }
       return;
     }
-    var p = _pinch;
-    if (p == null || (e.scale - 1).abs() < 0.01) return;
-    _zoomAbout(e.localPosition, p.zoom * e.scale,
-        doc: p.doc, pan: p.pan, scale: p.scale);
+    // Once the fingers spread or close, the pinch has the view: it zooms
+    // about the page point they were on, which follows them as they move.
+    // The scroll views are held still meanwhile (_scrollPhysics): panning
+    // with the same fingers, they and the pinch moved the view in turn, and
+    // it jumped about. A two-finger slide alone is theirs.
+    var from = _pinchFrom;
+    if (from == null || !e.scale.isFinite || e.scale <= 0) return;
+    if (_pinch == null) {
+      if ((e.scale - 1).abs() < 0.01) return;
+      setState(() => _pinch = from);
+    }
+    _zoomAbout(from.at, from.zoom * e.scale,
+        doc: from.doc, pan: from.pan + (e.localPosition - from.at), scale: from.scale);
   }
 
   void _onPinchEnd(PointerPanZoomEndEvent e) {
-    _pinch = null;
+    _pinchFrom = null;
+    if (_pinch != null) setState(() => _pinch = null);
     _codePinch = null;
   }
 }

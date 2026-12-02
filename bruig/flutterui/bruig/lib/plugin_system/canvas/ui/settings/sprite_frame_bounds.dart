@@ -6,7 +6,9 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart' sh
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
+import 'package:bruig/storage_manager.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Color;
 
 // sprite_frame_bounds.dart finds where a sprite part's frames are drawn
 // within their frame, so the panel's tiles can show what is drawn rather
@@ -131,4 +133,50 @@ Rect drawnBox(Size frame, Rect share, Rect tile) {
   var cx = (share.left + share.width / 2) * frame.width, cy = (share.top + share.height / 2) * frame.height;
   return Rect.fromLTWH(
       tile.center.dx - cx * k, tile.center.dy - cy * k, frame.width * k, frame.height * k);
+}
+
+
+/// ThumbBackdrop is what is behind a sprite's frames in the panel's tiles:
+/// a drawing in a dark pencil needs a light one, a light drawing a dark one,
+/// and the checks show what is see-through.
+enum ThumbBackdrop {
+  light("Light", Color(0xFFF3F0E8)),
+  dark("Dark", Color(0xFF2B2D36)),
+  checks("Checks", Color(0xFFE6E6E6));
+
+  final String label;
+  final Color colour;
+  const ThumbBackdrop(this.label, this.colour);
+
+  ThumbBackdrop get next => values[(index + 1) % values.length];
+}
+
+/// spriteThumbBackdrop is the backdrop every frame tile shows, kept between
+/// sittings; read once.
+final ValueNotifier<ThumbBackdrop> spriteThumbBackdrop = () {
+  var n = ValueNotifier(ThumbBackdrop.light);
+  StorageManager.readData("canvasSpriteThumbBackdrop").then((v) {
+    if (v is String) n.value = ThumbBackdrop.values.asNameMap()[v] ?? n.value;
+  });
+  return n;
+}();
+
+/// nextSpriteThumbBackdrop moves every frame tile on to the next backdrop.
+void nextSpriteThumbBackdrop() {
+  spriteThumbBackdrop.value = spriteThumbBackdrop.value.next;
+  StorageManager.saveData("canvasSpriteThumbBackdrop", spriteThumbBackdrop.value.name);
+}
+
+/// paintThumbBackdrop fills [box] with the backdrop chosen.
+void paintThumbBackdrop(ui.Canvas canvas, Rect box) {
+  var b = spriteThumbBackdrop.value;
+  canvas.drawRect(box, ui.Paint()..color = b.colour);
+  if (b != ThumbBackdrop.checks) return;
+  const cell = 6.0;
+  var dark = ui.Paint()..color = const Color(0xFFC9C9C9);
+  for (var y = box.top; y < box.bottom; y += cell) {
+    for (var x = box.left + (((y - box.top) / cell).floor().isOdd ? cell : 0); x < box.right; x += cell * 2) {
+      canvas.drawRect(Rect.fromLTWH(x, y, cell, cell).intersect(box), dark);
+    }
+  }
 }

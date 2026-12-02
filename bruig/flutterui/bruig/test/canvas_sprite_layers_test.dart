@@ -28,6 +28,8 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'dart:ui' show Size;
 
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart' show VectorTool;
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:flutter/material.dart' hide Size;
 import 'package:flutter_test/flutter_test.dart';
@@ -743,6 +745,43 @@ void main() {
       expect(after.vectorFrames[1], isNot(second));
       var saved = await CanvasMedia.load(MediaKind.vector, after.vectorFrames[1]);
       expect(importSvg(utf8.decode(saved!))!.shapes.single.fill, const Color(0xFF0000FF));
+    });
+
+    // Ken: drawing a frame opened two bars over the canvas, the frame's and
+    // the pen's, as two lines. One line now: the frame, the tool, Points,
+    // Cancel and Save.
+    testWidgets("a frame being drawn has one bar on one line, saying the tool", (tester) async {
+      var c = CanvasController(CanvasDocument(elements: [
+        const SpriteElement(ElementBase(id: "s", name: "Bodie", width: 300, height: 400)),
+      ]));
+      addTearDown(c.dispose);
+      await tester.runAsync(() => c.drawNewSpriteFrame("s", "s"));
+      c.vectorTool = VectorTool.pen;
+      for (var scale in [1.0, 1.3]) {
+        await tester.pumpWidget(canvasApp(
+            MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: SizedBox(
+                  width: 760,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    SpriteFrameEditBar(controller: c),
+                    VectorToolHint(controller: c),
+                  ])),
+            )));
+        await tester.pump();
+        expect(find.byKey(const ValueKey("vectorToolHint")), findsNothing, reason: "the frame's bar says it");
+        var bar = tester.getSize(find.byKey(const ValueKey("spriteFrameEditBar")));
+        expect(bar.height, lessThan(48 * scale), reason: "one line at text x$scale");
+        expect(find.textContaining("Pen"), findsOneWidget);
+        expect(find.byKey(const ValueKey("vectorToolPoints")), findsOneWidget);
+        expect(find.byKey(const ValueKey("spriteFrameEditSave")), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.byKey(const ValueKey("vectorToolPoints")));
+      await tester.pump();
+      expect(c.vectorTool, VectorTool.select);
+      expect(find.byKey(const ValueKey("vectorToolPoints")), findsNothing);
+      c.cancelSpriteFrameEdit();
     });
   });
 }
