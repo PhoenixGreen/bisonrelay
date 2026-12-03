@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/canvas_app.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_pointer_drag_scroll_test.dart is one finger on Ken's Wacom pen
 // display, which is a mouse: it scrolls the sidebar and the settings, up and
@@ -158,5 +159,82 @@ void main() {
     await tester.pumpWidget(list());
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  // Ken: after one finger stopped taking clicks from the buttons, it stopped
+  // scrolling the sidebar up and down: in the gaps between tiles no list
+  // was found under it, and on the Add panel's tiles the tile took the drag.
+  testWidgets(
+      "one finger scrolls the real sidebar up and down, tiles and gaps alike",
+      (tester) async {
+    VectorShape square(double at) =>
+        VectorShape(fill: const Color(0xFF00AA00), paths: [
+          VectorPath([
+            VectorNode(at, 0),
+            VectorNode(at + 10, 0),
+            VectorNode(at + 10, 10),
+            VectorNode(at, 10)
+          ], closed: true)
+        ]);
+    var c = CanvasController(const CanvasDocument().addElement(VectorElement(
+        const ElementBase(id: "v", width: 100, height: 100),
+        viewBox: const Rect.fromLTWH(0, 0, 100, 100),
+        shapes: [for (var i = 0; i < 6; i++) square(i * 12.0)])));
+    addTearDown(c.dispose);
+    c.selectOnly("v");
+    setTestScreen(tester, const Size(360, 900));
+    await tester.pumpWidget(
+        canvasApp(SizedBox(width: 340, height: 880, child: designSidebar(c))));
+    await tester.pumpAndSettle();
+    ScrollPosition list(String label) {
+      var at = tester.getCenter(find.text(label).first);
+      return tester
+          .stateList<ScrollableState>(find.byType(Scrollable))
+          .where((s) =>
+              s.widget.axisDirection == AxisDirection.down &&
+              s.position.maxScrollExtent > 0)
+          .firstWhere((s) {
+        var b = s.context.findRenderObject() as RenderBox;
+        return (b.localToGlobal(Offset.zero) & b.size).contains(at);
+      }).position;
+    }
+
+    // The Add panel: on a tile, and beside one.
+    var add = list("Line");
+    var tile = tester.getCenter(find.text("Line").first);
+    await tester.dragFrom(tile, const Offset(0, -60),
+        kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(add.pixels, greaterThan(30),
+        reason: "up and down on a tile scrolls its list");
+    // The selection's settings.
+    var settings = list("Layers");
+    await tester.dragFrom(
+        tester.getCenter(find.text("Layers").first) + const Offset(0, 40),
+        const Offset(0, -100),
+        kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(settings.pixels, greaterThan(50));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("an Add tile carried sideways is carried, not scrolled",
+      (tester) async {
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    setTestScreen(tester, const Size(360, 900));
+    await tester.pumpWidget(
+        canvasApp(SizedBox(width: 340, height: 880, child: designSidebar(c))));
+    await tester.pumpAndSettle();
+    var g = await tester.startGesture(tester.getCenter(find.text("Line").first),
+        kind: PointerDeviceKind.mouse);
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(12, 2));
+      await tester.pump();
+    }
+    expect(find.text("Line"), findsNWidgets(2),
+        reason: "the tile and the one carried");
+    await g.up();
+    await tester.pumpAndSettle();
   });
 }

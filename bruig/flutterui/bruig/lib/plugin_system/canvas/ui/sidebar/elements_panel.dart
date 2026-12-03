@@ -2,6 +2,7 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_offers.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
+import 'package:bruig/plugin_system/canvas/ui/pointer_drag_scroll.dart';
 
 // elements_panel.dart is what can be put on a canvas: a grid of chips, one
 // for each of addOffers, each clicked to add it mid-page or dragged to add
@@ -65,7 +66,7 @@ class _AddChip extends StatelessWidget {
     );
 
     // No hover text: the chip's own icon and name say what it adds.
-    return Draggable<AddOffer>(
+    return PanelTileDraggable<AddOffer>(
       data: offer,
       // Anchored at the pointer, so what is added is centred where the
       // pointer lets go, not where the chip's corner is.

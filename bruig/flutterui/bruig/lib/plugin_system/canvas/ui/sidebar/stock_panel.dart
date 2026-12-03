@@ -27,6 +27,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as path;
 import 'package:provider/provider.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/assets_panel.dart';
+import 'package:bruig/plugin_system/canvas/ui/pointer_drag_scroll.dart';
 
 // stock_panel.dart is the Stock section of the Assets sidebar: search the
 // libraries of StockSource (some need a key of the user's own), or browse
@@ -524,7 +525,7 @@ class _StockPanelState extends State<StockPanel> {
         ]),
       ];
 
-  Widget _draggable(StockItem item, Widget body) => Draggable<PendingAsset>(
+  Widget _draggable(StockItem item, Widget body) => PanelTileDraggable<PendingAsset>(
         key: ValueKey("stock-${item.key}"),
         data: PendingAsset(kind: item.kind, fetch: () => _fetch(item)),
         dragAnchorStrategy: pointerDragAnchorStrategy,

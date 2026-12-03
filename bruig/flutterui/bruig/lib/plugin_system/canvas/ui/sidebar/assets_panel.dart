@@ -17,6 +17,7 @@ import 'package:bruig/plugin_system/canvas/ui/picking/image_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/media_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/model_picking.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
+import 'package:bruig/plugin_system/canvas/ui/pointer_drag_scroll.dart';
 
 // assets_panel.dart is the sidebar's panels of the library's assets:
 // pictures, videos, sounds, drawings and 3D objects, a panel for each kind
@@ -244,7 +245,7 @@ class _AssetSectionState extends State<AssetSection> {
     );
   }
 
-  Widget _draggable(LibraryAsset asset, Widget body) => Draggable<LibraryAsset>(
+  Widget _draggable(LibraryAsset asset, Widget body) => PanelTileDraggable<LibraryAsset>(
         key: ValueKey("asset-${asset.id}"),
         data: asset,
         // Anchored at the pointer, so the drop lands where the pointer is: the
