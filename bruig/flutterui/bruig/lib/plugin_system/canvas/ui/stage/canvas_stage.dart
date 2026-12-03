@@ -903,8 +903,11 @@ class CanvasStageState extends State<CanvasStage>
         backgrounds: _backgrounds,
         between: _between,
         // A tile tried on under the pointer is drawn as a gesture is, then
-        // properly once picked or left.
-        drafting: controller.interacting || controller.trying,
+        // properly once picked or left. Two fingers on the page too: each
+        // frame of a pinch is a new size, and drawing every picture's
+        // effects full size at each one, and keeping them all, made pinches
+        // slower the longer they went on.
+        drafting: controller.interacting || controller.trying || _pinch != null,
         hoveredButton: controller.hoveredButton,
         counterHover: (id: _hoveredCounter, button: _hoveredCounterAt),
         liveMotion: NotCompared(controller.liveMotion),

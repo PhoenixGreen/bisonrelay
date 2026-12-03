@@ -302,7 +302,11 @@ extension Stage3dView on CanvasStageState {
   void _onPinchEnd(PointerPanZoomEndEvent e) {
     var p = _pinch;
     _pinch = null;
-    if (p != null) _settlePinch(p);
+    if (p != null) {
+      _settlePinch(p);
+      // Drawn properly again, now the fingers are off (see _liveOnStage).
+      setState(() {});
+    }
     _codePinch = null;
   }
 
