@@ -241,7 +241,8 @@ void main() {
         reason: "the page as big as before");
     c.showWhole();
     await tester.pumpAndSettle();
-    expect(find.byType(OverflowBox), findsNothing);
+    // Straight again: the same box, the window's own size.
+    expect(tester.getSize(turned), viewport);
     expect(tester.takeException(), isNull);
   });
 

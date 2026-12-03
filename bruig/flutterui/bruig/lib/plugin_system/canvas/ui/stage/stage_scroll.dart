@@ -7,10 +7,10 @@ import 'package:bruig/plugin_system/canvas/ui/stage/stage_transform.dart';
 /// CanvasController.pan. The stage owns one and disposes it.
 class StageScroll {
   /// down scrolls the page up and down.
-  final ScrollController down = ScrollController();
+  final ScrollController down = _Following();
 
   /// across scrolls the page from side to side.
-  final ScrollController across = ScrollController();
+  final ScrollController across = _Following();
 
   bool _syncing = false;
 
@@ -22,6 +22,21 @@ class StageScroll {
   /// view not yet laid out.
   Offset get scrolled => Offset(
       across.hasClients ? across.offset : 0, down.hasClients ? down.offset : 0);
+
+  /// correctTo puts the scroll views at [to] in the frame being laid out,
+  /// before they are: without telling anyone, as a layout may. Left to a
+  /// jump after the frame, a zoom or a turn drew one frame at the new size
+  /// and the old scroll, and the page flickered as it went (Ken). A scroll
+  /// view made in this frame starts there too.
+  void correctTo(Offset to) {
+    (across as _Following).next = to.dx;
+    (down as _Following).next = to.dy;
+    for (var (c, at) in [(across, to.dx), (down, to.dy)]) {
+      if (!c.hasClients) continue;
+      var p = c.position;
+      if (p.hasPixels && (p.pixels - at).abs() > 0.5) p.correctPixels(at);
+    }
+  }
 
   /// jumpTo scrolls to [to] at once, as near as each view's range allows,
   /// leaving a view alone that is within half a pixel of it already.
@@ -53,4 +68,13 @@ class StageScroll {
     down.dispose();
     across.dispose();
   }
+}
+
+/// _Following is a scroll controller whose views start where the view has
+/// it ([next]), not at the top.
+class _Following extends ScrollController {
+  double next = 0;
+
+  @override
+  double get initialScrollOffset => next;
 }

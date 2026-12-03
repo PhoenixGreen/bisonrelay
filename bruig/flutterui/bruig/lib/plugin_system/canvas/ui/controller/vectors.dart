@@ -1133,6 +1133,13 @@ extension CanvasVectors on CanvasController {
   bool deleteVectorPoint() {
     var e = editingVector, picks = _vectors.picks;
     if (e == null) return false;
+    // Shapes picked with the shapes tool: every point of each of them. Not
+    // just the last one picked, and let go of once gone -- left, the picks
+    // pointed at the shapes that moved up into their places, which then
+    // looked picked but were not, and Delete did nothing (Ken).
+    if (picks.isEmpty && _vectors.items.isNotEmpty) {
+      picks = itemPicks(e, vectorItems);
+    }
     // A shape picked whole, with no points: every point of it.
     if (picks.isEmpty && _vectors.shape >= 0) {
       var shape = e.shapes?.elementAtOrNull(_vectors.shape);
@@ -1147,6 +1154,7 @@ extension CanvasVectors on CanvasController {
     if (picks.isEmpty) return false;
     var next = withoutPoints(e, picks);
     _vectors.picks = const {};
+    _vectors.items = const {};
     _vectors.penFrom = null;
     if ((next.shapes?.length ?? 0) < (e.shapes?.length ?? 0)) {
       _vectors.shape = -1;
