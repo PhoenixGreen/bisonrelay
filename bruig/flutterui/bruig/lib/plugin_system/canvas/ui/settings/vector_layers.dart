@@ -67,7 +67,10 @@ class _VectorLayersListState extends State<VectorLayersList> {
   int get _picked {
     if (controller.vectorEditing != e.id) return -1;
     var at = controller.vectorShape;
-    return at < 0 ? -1 : groupOf(e, at);
+    // A pick left over from shapes since taken away (a layer deleted, an
+    // undo) is no pick: read, it was past the end of the list.
+    if (at < 0 || at >= (e.shapes?.length ?? 0)) return -1;
+    return groupOf(e, at);
   }
 
   /// _pick picks the layer starting at [start], opening the drawing, or if

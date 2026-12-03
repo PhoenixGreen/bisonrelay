@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import 'package:bruig/components/containers.dart';
@@ -6,6 +5,7 @@ import 'package:bruig/components/panel_stack.dart';
 import 'package:bruig/plugin_system/canvas/model/sidebar_layout.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/pointer_drag_scroll.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/sidebar_extras.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/sidebar_panels.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -95,16 +95,12 @@ class _CanvasSidebarState extends State<CanvasSidebar> {
   void _set(SidebarLayout next) => widget.onLayout(next);
 
   @override
-  Widget build(BuildContext context) => ScrollConfiguration(
-        // Its lists follow one finger, or a mouse held down, up and down as
-        // well as across: on a pen display one finger is the mouse, and
-        // two-finger slides are awkward. A drag that starts on something
-        // dragged of its own (a tile, a slider) is that thing's still: the
-        // nearer one takes the pointer first.
-        behavior: ScrollConfiguration.of(context)
-            .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-        child: _sidebar(context),
-      );
+  // Its lists follow one finger, or a mouse held down, up and down as well
+  // as across: on a pen display one finger is the mouse, and two-finger
+  // slides are awkward. A drag that starts on something dragged of its own
+  // (a tile, a slider) is still that thing's. See PointerDragScroll.
+  Widget build(BuildContext context) =>
+      PointerDragScroll(child: _sidebar(context));
 
   Widget _sidebar(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge(
