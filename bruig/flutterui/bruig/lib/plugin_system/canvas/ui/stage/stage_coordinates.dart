@@ -94,6 +94,24 @@ extension StageCoordinates on CanvasStageState {
     });
   }
 
+  /// _scrollForNow is the scroll that shows the view as the controller has
+  /// it now, on the page as it will be laid out for it -- at the zoom just
+  /// set, before the frame that lays it out.
+  Offset _scrollForNow() {
+    StageTransform at(Size viewport) => StageTransform.of(
+          document,
+          fit: controller.fit,
+          zoom: controller.zoom,
+          overspill: controller.showOverspill,
+          previewing: controller.previewAt != null,
+          visible: _visible,
+          viewport: viewport,
+          level: _level,
+          window: _window == _visible ? null : _window,
+        );
+    return at(at(_viewport).contentSize).scrollFor(controller.pan);
+  }
+
   /// _clampedPan is the view as CanvasController.pan holds it: the page's
   /// middle from the window's, in screen pixels.
   Offset get _clampedPan => _scroller.panOf(_view);

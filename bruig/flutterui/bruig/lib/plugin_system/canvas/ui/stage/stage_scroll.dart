@@ -23,19 +23,29 @@ class StageScroll {
   Offset get scrolled => Offset(
       across.hasClients ? across.offset : 0, down.hasClients ? down.offset : 0);
 
-  /// correctTo puts the scroll views at [to] in the frame being laid out,
-  /// before they are: without telling anyone, as a layout may. Left to a
-  /// jump after the frame, a zoom or a turn drew one frame at the new size
-  /// and the old scroll, and the page flickered as it went (Ken). A scroll
-  /// view made in this frame starts there too.
-  void correctTo(Offset to) {
+  /// startAt is where a scroll view made from now starts: where the view
+  /// has it, not the top, so one that comes as a zoom leaves the fit does
+  /// not draw a frame scrolled to the corner.
+  void startAt(Offset to) {
     (across as _Following).next = to.dx;
     (down as _Following).next = to.dy;
+  }
+
+  /// jumpExactly scrolls to [to] as it is, not held to the range the views
+  /// have now: for a page about to be laid out at another size, whose range
+  /// is not yet theirs. Before the frame is built, so the frame is drawn
+  /// there -- a jump after it drew one frame at the new size and the old
+  /// scroll, and a pinch flickered (Ken). A view that does not move is left
+  /// alone; one moved is told, so it is drawn again.
+  void jumpExactly(Offset to) {
+    startAt(to);
+    _syncing = true;
     for (var (c, at) in [(across, to.dx), (down, to.dy)]) {
       if (!c.hasClients) continue;
       var p = c.position;
-      if (p.hasPixels && (p.pixels - at).abs() > 0.5) p.correctPixels(at);
+      if (p.hasPixels && (p.pixels - at).abs() > 0.5) p.jumpTo(at);
     }
+    _syncing = false;
   }
 
   /// jumpTo scrolls to [to] at once, as near as each view's range allows,

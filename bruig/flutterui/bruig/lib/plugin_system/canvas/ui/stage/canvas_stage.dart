@@ -744,10 +744,9 @@ class CanvasStageState extends State<CanvasStage>
           _visible = turn == 0 ? _window : _turnedRoom(_window, turn);
           var content = _view.contentSize;
           _viewport = content;
-          // At the view in this frame: see StageScroll.correctTo. The jump
-          // after the frame (_syncScroll) still runs, for anything this one
-          // could not reach.
-          _scroller.correctTo(_view.scrollFor(controller.pan));
+          // A scroll view made in this frame starts at the view (see
+          // StageScroll.startAt).
+          _scroller.startAt(_view.scrollFor(controller.pan));
           WidgetsBinding.instance.addPostFrameCallback((_) => _syncScroll());
           // How much the canvas shrank to fit, for the band's percentage.
           _tellControllerTheScale();

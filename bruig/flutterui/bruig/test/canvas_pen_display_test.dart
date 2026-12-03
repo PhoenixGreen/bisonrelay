@@ -131,6 +131,55 @@ void main() {
     await tester.pump();
   });
 
+  // Ken: after the zoom stopped flickering, small two-finger slides moved
+  // nothing on screen and big ones jumped -- on the pen display and the
+  // Mac's trackpad. The view was moved, but the scroll views were set
+  // without being told, so they were not drawn again until something else
+  // laid them out. What is checked here is where they are scrolled to, after
+  // each frame: what is drawn.
+  testWidgets("small slides move the page on screen, a frame at a time",
+      (tester) async {
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    await pump(tester, c);
+    c.zoom = 2;
+    await tester.pumpAndSettle();
+    var views = tester
+        .widgetList<SingleChildScrollView>(find.byType(SingleChildScrollView))
+        .toList();
+    var across = views
+        .firstWhere((v) => v.scrollDirection == Axis.horizontal)
+        .controller!;
+    var down =
+        views.firstWhere((v) => v.scrollDirection == Axis.vertical).controller!;
+    var at = const Offset(400, 300);
+    var fingers = TestPointer(7, PointerDeviceKind.trackpad);
+    tester.binding.handlePointerEvent(fingers.panZoomStart(at));
+    var x = across.offset, y = down.offset;
+    // A scroll view is drawn again when its scroll tells it it moved: set
+    // without telling, it showed the old place.
+    var told = 0;
+    void heard() => told++;
+    across.addListener(heard);
+    addTearDown(() => across.removeListener(heard));
+    for (var i = 1; i <= 6; i++) {
+      var before = told;
+      tester.binding.handlePointerEvent(
+          fingers.panZoomUpdate(at, pan: Offset(-4.0 * i, -3.0 * i)));
+      await tester.pumpAndSettle();
+      expect(across.offset, closeTo(x + 4 * i, 0.6),
+          reason: "step $i: four pixels left, scrolled four");
+      expect(down.offset, closeTo(y + 3 * i, 0.6));
+      expect(told, greaterThan(before),
+          reason: "step $i: the scroll view told, so drawn there");
+    }
+    tester.binding.handlePointerEvent(fingers.panZoomEnd());
+    await tester.pumpAndSettle();
+    expect(across.offset, closeTo(x + 24, 0.6),
+        reason: "where the fingers left it");
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets("a finger landing or lifting is not a leap of the view",
       (tester) async {
     var c = CanvasController(const CanvasDocument());
