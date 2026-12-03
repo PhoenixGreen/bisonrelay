@@ -1,8 +1,8 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/pointer_drag_scroll.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/element_settings_pane.dart';
 
@@ -117,24 +117,19 @@ class _SettingsBodyState extends State<SettingsPanelBody> {
           // not turn it sideways: a Wacom's touch driver holds Shift down
           // through a two-finger slide, which turned every slide into a
           // sideways scroll of a panel that cannot go sideways.
-          // One finger or a mouse held down scrolls it too, as the sidebar's
-          // lists do (CanvasSidebar).
-          behavior: const CanvasNoScrollbar().copyWith(
-              pointerAxisModifiers: const {},
-              dragDevices: PointerDeviceKind.values.toSet()),
-          child: SingleChildScrollView(
-            controller: _scroll,
-            // A gap under the header so the first row of small captions
-            // does not read as the header's second line.
-            padding: const EdgeInsets.fromLTRB(
-                8, (canvasGroupGap + canvasRowGap) / 2, 8, canvasGroupGap - 4),
-            // The rows that run sideways (a drawing's layers, its tools)
-            // follow one finger, or a mouse held down, as well as two: on a
-            // pen display one finger is the mouse, and two-finger sideways
-            // slides are awkward.
-            child: ScrollConfiguration(
-              behavior: const CanvasNoScrollbar()
-                  .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+          behavior: const CanvasNoScrollbar()
+              .copyWith(pointerAxisModifiers: const {}),
+          // One finger, or a mouse held down, scrolls it and the rows in it
+          // that run sideways (a drawing's layers, its tools): on a pen
+          // display one finger is the mouse. See PointerDragScroll for why
+          // not the scroll views' own dragDevices.
+          child: PointerDragScroll(
+            child: SingleChildScrollView(
+              controller: _scroll,
+              // A gap under the header so the first row of small captions
+              // does not read as the header's second line.
+              padding: const EdgeInsets.fromLTRB(8,
+                  (canvasGroupGap + canvasRowGap) / 2, 8, canvasGroupGap - 4),
               child: PanelHoldScope(
                 hold: _hold,
                 child: CanvasControlScope(
