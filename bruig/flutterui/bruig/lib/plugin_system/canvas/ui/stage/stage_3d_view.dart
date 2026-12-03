@@ -297,6 +297,9 @@ extension Stage3dView on CanvasStageState {
         Offset(document.size.width / 2, document.size.height / 2);
     var pan = p.pan + shift + (p.doc - middleOfPage) * (p.scale - after);
     controller.setView(zoom: zoom, pan: pan, turn: turn);
+    // Scrolled there now, before the frame is built: see
+    // StageScroll.jumpExactly.
+    _scroller.jumpExactly(_scrollForNow());
   }
 
   void _onPinchEnd(PointerPanZoomEndEvent e) {
