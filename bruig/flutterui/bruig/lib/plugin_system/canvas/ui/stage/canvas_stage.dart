@@ -426,6 +426,10 @@ class CanvasStageState extends State<CanvasStage>
   /// _scroller scrolls the page down and across, in step with the view.
   final StageScroll _scroller = StageScroll();
 
+  /// _pageKey keeps the painted page (and its editors) the same widget as
+  /// the scroll views round it come and go with the zoom.
+  final GlobalKey _pageKey = GlobalKey(debugLabel: "stagePage");
+
   /// _scrolled is how far the page is scrolled: see StageScroll.scrolled.
   Offset get _scrolled => _scroller.scrolled;
 
@@ -740,11 +744,16 @@ class CanvasStageState extends State<CanvasStage>
           _visible = turn == 0 ? _window : _turnedRoom(_window, turn);
           var content = _view.contentSize;
           _viewport = content;
+          // At the view in this frame: see StageScroll.correctTo. The jump
+          // after the frame (_syncScroll) still runs, for anything this one
+          // could not reach.
+          _scroller.correctTo(_view.scrollFor(controller.pan));
           WidgetsBinding.instance.addPostFrameCallback((_) => _syncScroll());
           // How much the canvas shrank to fit, for the band's percentage.
           _tellControllerTheScale();
 
-          Widget painter = _paintedPage(content);
+          Widget painter =
+              KeyedSubtree(key: _pageKey, child: _paintedPage(content));
 
           // Scrollable only when there is something to scroll: a scroll view
           // that never scrolls still claims the wheel, which the pan tool
@@ -756,17 +765,18 @@ class CanvasStageState extends State<CanvasStage>
               _scrolling(context, painter, content, down: down, across: across);
           // Turned by two fingers: the view, not the canvas, about the
           // window's middle. The rulers stand aside while it is.
-          if (turn != 0) {
-            painter = ClipRect(
-              child: OverflowBox(
-                minWidth: _visible.width,
-                maxWidth: _visible.width,
-                minHeight: _visible.height,
-                maxHeight: _visible.height,
-                child: Transform.rotate(angle: turn, child: painter),
-              ),
-            );
-          }
+          // Always so, turned or not, and the page under its own key: a page
+          // put in a different place in the tree is built anew, which as a
+          // turn began or squared, or a zoom left the fit, flashed.
+          painter = ClipRect(
+            child: OverflowBox(
+              minWidth: _visible.width,
+              maxWidth: _visible.width,
+              minHeight: _visible.height,
+              maxHeight: _visible.height,
+              child: Transform.rotate(angle: turn, child: painter),
+            ),
+          );
           // Over a page that scrolls, the rulers in a layer that does not.
           if ((down || across) && controller.rulers.drawn && turn == 0) {
             painter = _overRulers(painter);
