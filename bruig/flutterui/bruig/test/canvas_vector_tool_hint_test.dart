@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 // the way back to the points tool or out of the drawing.
 
 void main() {
-  testWidgets("the tool in hand, then Points, then Done", (tester) async {
+  testWidgets("one bar: the tools, the tool's line, then Done", (tester) async {
     var c = CanvasController(const CanvasDocument().addElement(VectorElement(
         const ElementBase(id: "v", width: 100, height: 100),
         viewBox: const Rect.fromLTWH(0, 0, 100, 100),
@@ -27,13 +27,16 @@ void main() {
     c.editVector("v");
     c.vectorTool = VectorTool.pen;
     await tester.pumpAndSettle();
-    expect(find.text("Pen"), findsOneWidget);
     expect(find.text(vectorToolLine(VectorTool.pen)), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey("vectorToolPoints")));
+    // The tools are in the same bar (Ken: one bar, not two).
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey("vectorToolHint")),
+            matching: find.byKey(const ValueKey("vectorQuickTool-select"))),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey("vectorQuickTool-select")));
     await tester.pumpAndSettle();
     expect(c.vectorTool, VectorTool.select);
-    expect(find.byKey(const ValueKey("vectorToolPoints")), findsNothing,
-        reason: "already the points tool");
     expect(find.text("Done · Esc"), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey("vectorToolDone")));
     await tester.pumpAndSettle();

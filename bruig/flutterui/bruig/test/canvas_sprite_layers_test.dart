@@ -795,8 +795,8 @@ void main() {
     });
 
     // Ken: drawing a frame opened two bars over the canvas, the frame's and
-    // the pen's, as two lines. One line now: the frame, the tool, Points,
-    // Cancel and Save.
+    // the pen's, as two lines; then a third, the drawing's tools. One bar on
+    // one line now: the frame, the tools and their settings, Cancel, Save.
     testWidgets("a frame being drawn has one bar on one line, saying the tool", (tester) async {
       var c = CanvasController(CanvasDocument(elements: [
         const SpriteElement(ElementBase(id: "s", name: "Bodie", width: 300, height: 400)),
@@ -819,15 +819,18 @@ void main() {
         expect(find.byKey(const ValueKey("vectorToolHint")), findsNothing, reason: "the frame's bar says it");
         var bar = tester.getSize(find.byKey(const ValueKey("spriteFrameEditBar")));
         expect(bar.height, lessThan(48 * scale), reason: "one line at text x$scale");
-        expect(find.textContaining("Pen"), findsOneWidget);
-        expect(find.byKey(const ValueKey("vectorToolPoints")), findsOneWidget);
+        // The drawing's tools in the frame's own bar: one bar, not two.
+        expect(
+            find.descendant(
+                of: find.byKey(const ValueKey("spriteFrameEditBar")),
+                matching: find.byKey(const ValueKey("vectorQuickTool-pen"))),
+            findsOneWidget);
         expect(find.byKey(const ValueKey("spriteFrameEditSave")), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
-      await tester.tap(find.byKey(const ValueKey("vectorToolPoints")));
+      await tester.tap(find.byKey(const ValueKey("vectorQuickTool-select")));
       await tester.pump();
       expect(c.vectorTool, VectorTool.select);
-      expect(find.byKey(const ValueKey("vectorToolPoints")), findsNothing);
       c.cancelSpriteFrameEdit();
     });
   });

@@ -26,64 +26,48 @@ const _tools = [
   VectorTool.shapes,
 ];
 
-/// VectorQuickBar is the row of tools and quick settings for the drawing
-/// being edited; nothing when none is.
-class VectorQuickBar extends StatelessWidget {
+/// VectorQuickTools is the tools and quick settings for the drawing being
+/// edited, laid in a line inside the bar over the canvas (VectorToolHint,
+/// or SpriteFrameEditBar for a sprite's frame): one bar, not two (Ken).
+/// Scrolls sideways where the bar is short of room. Nothing when no
+/// drawing is edited. Rebuilt by the bar, which listens to the controller.
+class VectorQuickTools extends StatelessWidget {
   final CanvasController controller;
-  const VectorQuickBar({required this.controller, super.key});
+  const VectorQuickTools({required this.controller, super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) {
-          var e = controller.editingVector;
-          if (e == null || controller.playing) return const SizedBox.shrink();
-          var theme = ThemeNotifier.of(context);
-          var tool = controller.vectorTool;
-          var settings = _settings(context, e, tool);
-          return Container(
-            key: const ValueKey("vectorQuickBar"),
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            decoration: BoxDecoration(
-              color: theme.colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: theme.colors.outlineVariant),
-              boxShadow: const [
-                BoxShadow(
-                    color: Color(0x44000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 3))
-              ],
-            ),
-            // Too narrow a window, it scrolls rather than breaking its line.
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                for (var t in _tools)
-                  _ToolButton(
-                    key: ValueKey("vectorQuickTool-${t.name}"),
-                    tool: t,
-                    on: tool == t,
-                    onTap: () => controller.vectorTool = t,
-                  ),
-                if (settings.isNotEmpty) ...[
-                  Container(
-                    width: 1,
-                    height: 22,
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                    color: theme.colors.outlineVariant,
-                  ),
-                  for (var (i, w) in settings.indexed) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    w,
-                  ],
-                ],
-              ]),
-            ),
-          );
-        },
-      );
+  Widget build(BuildContext context) {
+    var e = controller.editingVector;
+    if (e == null) return const SizedBox.shrink();
+    var theme = ThemeNotifier.of(context);
+    var tool = controller.vectorTool;
+    var settings = _settings(context, e, tool);
+    return SingleChildScrollView(
+      key: const ValueKey("vectorQuickBar"),
+      scrollDirection: Axis.horizontal,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var t in _tools)
+          _ToolButton(
+            key: ValueKey("vectorQuickTool-${t.name}"),
+            tool: t,
+            on: tool == t,
+            onTap: () => controller.vectorTool = t,
+          ),
+        if (settings.isNotEmpty) ...[
+          Container(
+            width: 1,
+            height: 22,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            color: theme.colors.outlineVariant,
+          ),
+          for (var (i, w) in settings.indexed) ...[
+            if (i > 0) const SizedBox(width: 6),
+            w,
+          ],
+        ],
+      ]),
+    );
+  }
 
   /// _settings is what the tool in hand most needs.
   List<Widget> _settings(

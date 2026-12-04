@@ -714,17 +714,20 @@ class _FramesGroupState extends State<_FramesGroup> {
         ],
         // Behind the frames: light, dark or checks, for every tile.
         button("spriteThumbBackdrop", thumbBackdropIcon(spriteThumbBackdrop.value), "Frame background: ${spriteThumbBackdrop.value.label}", () => setState(nextSpriteThumbBackdrop)),
-        Expanded(
-          child: Text(has ? "Frame ${picked + 1}" : "Pick a frame",
-              textAlign: TextAlign.right,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: theme.colors.onSurfaceVariant)),
-        ),
-        const SizedBox(width: 4),
+        // No "Frame 3" here: the tile picked says which (Ken: it only ever
+        // showed as "Fr...").
+        const Spacer(),
         PopupMenuButton<String>(
           key: const ValueKey("spriteFramesAdd"),
           tooltip: "",
-          icon: Icon(Icons.more_horiz, size: 18, color: theme.colors.onSurface),
+          padding: EdgeInsets.zero,
+          // As big as the buttons beside it, its dots on their middle: the
+          // menu's own icon button is taller, and sat high in the row.
+          child: SizedBox(
+            width: heightIn(context),
+            height: heightIn(context),
+            child: Center(child: Icon(Icons.more_horiz, size: 18, color: theme.colors.onSurface)),
+          ),
           onSelected: (v) {
             if (v == "stock") {
               c.addStockMouths(widget.sprite.id, partId: widget.layer?.id);

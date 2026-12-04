@@ -2,6 +2,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/vector_quick_bar.dart';
 import 'package:flutter/material.dart';
 
 // vector_tool_hint.dart is the pill over the canvas while a drawing is edited,
@@ -75,7 +76,7 @@ class VectorToolHint extends StatelessWidget {
           var points = tool == VectorTool.select;
           return Container(
             key: const ValueKey("vectorToolHint"),
-            padding: const EdgeInsets.fromLTRB(12, 5, 6, 5),
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
             decoration: BoxDecoration(
               color: theme.colors.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(20),
@@ -88,15 +89,13 @@ class VectorToolHint extends StatelessWidget {
               ],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(vectorToolIcon(tool), size: 16, color: theme.colors.primary),
-              const SizedBox(width: 6),
-              Text(tool.label,
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colors.onSurface)),
+              // The tools and what the one in hand needs, then what it does:
+              // short of room, the words go first, then the tools scroll.
+              Flexible(
+                  flex: 5, child: VectorQuickTools(controller: controller)),
               const SizedBox(width: 8),
               Flexible(
+                flex: 2,
                 child: Text(vectorToolLine(tool),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -104,15 +103,6 @@ class VectorToolHint extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               // Escape steps back the same way: the tool first, then out.
-              if (!points) ...[
-                _Pill(
-                  key: const ValueKey("vectorToolPoints"),
-                  label: "Points · Esc",
-                  icon: Icons.near_me_outlined,
-                  onTap: () => controller.vectorTool = VectorTool.select,
-                ),
-                const SizedBox(width: 6),
-              ],
               _Pill(
                 key: const ValueKey("vectorToolDone"),
                 label: points ? "Done · Esc" : "Done",
@@ -131,7 +121,12 @@ class _Pill extends StatelessWidget {
 
   /// primary is the one to press: filled with the accent.
   final bool primary;
-  const _Pill({required this.label, required this.onTap, this.icon, this.primary = false, super.key});
+  const _Pill(
+      {required this.label,
+      required this.onTap,
+      this.icon,
+      this.primary = false,
+      super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -147,18 +142,27 @@ class _Pill extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
             color: primary ? theme.colors.primary : null,
-            border: Border.all(color: primary ? theme.colors.primary : theme.colors.outlineVariant),
+            border: Border.all(
+                color: primary
+                    ? theme.colors.primary
+                    : theme.colors.outlineVariant),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[
-              Icon(icon, size: 14, color: primary ? theme.colors.onPrimary : theme.colors.onSurface),
+              Icon(icon,
+                  size: 14,
+                  color: primary
+                      ? theme.colors.onPrimary
+                      : theme.colors.onSurface),
               const SizedBox(width: 5),
             ],
             Text(label,
                 style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: primary ? FontWeight.w600 : null,
-                    color: primary ? theme.colors.onPrimary : theme.colors.onSurface)),
+                    color: primary
+                        ? theme.colors.onPrimary
+                        : theme.colors.onSurface)),
           ]),
         ),
       ),
@@ -181,14 +185,17 @@ class SpriteFrameEditBar extends StatelessWidget {
           if (f == null || controller.playing) return const SizedBox.shrink();
           var theme = ThemeNotifier.of(context);
           var sprite = controller.document.elementById(f.sprite);
-          var name = sprite == null || sprite.name.isEmpty ? "the sprite" : sprite.name;
+          var name = sprite == null || sprite.name.isEmpty
+              ? "the sprite"
+              : sprite.name;
           var layer = f.part != f.sprite;
-          var partName = layer && sprite is SpriteElement ? sprite.layerById(f.part)?.name ?? "layer" : "";
+          var partName = layer && sprite is SpriteElement
+              ? sprite.layerById(f.part)?.name ?? "layer"
+              : "";
           var drawing = controller.editingVector?.id == f.vector;
-          var tool = controller.vectorTool;
           var line = layer && !drawing
               ? "Drag to move, corners to size, the handle to turn"
-              : vectorToolLine(tool);
+              : vectorToolLine(controller.vectorTool);
           return Container(
             key: const ValueKey("spriteFrameEditBar"),
             margin: const EdgeInsets.only(top: 6),
@@ -197,41 +204,48 @@ class SpriteFrameEditBar extends StatelessWidget {
               color: theme.colors.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: theme.colors.primary),
-              boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 4))],
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x55000000),
+                    blurRadius: 14,
+                    offset: Offset(0, 4))
+              ],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              // What is open, and the tool in hand, on one line.
-              Icon(drawing ? vectorToolIcon(tool) : Icons.open_with, size: 16, color: theme.colors.primary),
+              // What is open, then (drawing) the tools and what the one in
+              // hand needs: one bar, not two (Ken). Short of room, the
+              // words shorten and the tools scroll; the buttons keep their
+              // size.
+              Icon(drawing ? Icons.edit : Icons.open_with,
+                  size: 16, color: theme.colors.primary),
               const SizedBox(width: 6),
-              // Short of room, both words shorten rather than the line
-              // breaking or spilling: the buttons keep their size.
-              Flexible(
-                flex: 2,
+              // As much as the name needs, up to a cap: a share kept for it
+              // that it did not use was room the tools went without.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: drawing ? 150 : 260),
                 child: Text(
-                    "$name${layer ? " · $partName" : ""} · ${f.fresh ? "new frame" : "frame"} ${f.frame + 1}"
-                    "${drawing ? " · ${tool.label}" : ""}",
+                    "$name${layer ? " · $partName" : ""} · ${f.fresh ? "new frame" : "frame"} ${f.frame + 1}",
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colors.onSurface)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colors.onSurface)),
               ),
               const SizedBox(width: 8),
-              Flexible(
-                flex: 3,
-                child: Text(line,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: theme.colors.onSurfaceVariant)),
-              ),
-              const SizedBox(width: 8),
-              if (drawing && tool != VectorTool.select) ...[
-                _Pill(
-                  key: const ValueKey("vectorToolPoints"),
-                  label: "Points · Esc",
-                  icon: Icons.near_me_outlined,
-                  onTap: () => controller.vectorTool = VectorTool.select,
+              if (drawing)
+                Flexible(
+                    flex: 6, child: VectorQuickTools(controller: controller))
+              else
+                Flexible(
+                  flex: 3,
+                  child: Text(line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12, color: theme.colors.onSurfaceVariant)),
                 ),
-                const SizedBox(width: 6),
-              ],
+              const SizedBox(width: 8),
               if (layer && !drawing) ...[
                 _Pill(
                   key: const ValueKey("spriteFrameEditDraw"),

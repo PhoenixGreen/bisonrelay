@@ -47,7 +47,6 @@ import 'package:bruig/plugin_system/canvas/ui/sidebar/sidebar_panels.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/input_log.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_quick_bar.dart';
 
 // canvas_screen.dart is the Canvas section: a sidebar, the canvas, a settings
 // band above it and a timeline below, present only while the Canvas feature
@@ -801,9 +800,6 @@ class _CanvasScreenState extends State<CanvasScreen> {
                       VectorToolHint(controller: _controller),
                       // A sprite's frame open on the canvas: save or cancel.
                       SpriteFrameEditBar(controller: _controller),
-                      // The drawing's tools and what the one in hand needs,
-                      // where the pen is (see vector_quick_bar.dart).
-                      VectorQuickBar(controller: _controller),
                     ])),
                   ),
               ]),
