@@ -4,7 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
     show VectorTool;
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_quick_bar.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,7 +69,7 @@ void main() {
     var c = _editing();
     addTearDown(c.dispose);
     await tester
-        .pumpWidget(canvasApp(Center(child: VectorQuickBar(controller: c))));
+        .pumpWidget(canvasApp(Center(child: VectorToolHint(controller: c))));
     expect(find.byKey(const ValueKey("vectorQuickBar")), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey("vectorQuickTool-pencil")));
@@ -87,6 +87,7 @@ void main() {
     // Points, with nothing picked: Delete waits.
     await tester.tap(find.byKey(const ValueKey("vectorQuickTool-select")));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey("vectorQuickDelete")));
     await tester.tap(find.byKey(const ValueKey("vectorQuickDelete")));
     await tester.pump();
     expect(_fills(c).length, 4);
@@ -95,11 +96,14 @@ void main() {
     await tester.pump();
     var width =
         (c.document.elementById("v") as VectorElement).shapes![1].strokeWidth;
+    await tester.ensureVisible(
+        find.byKey(const ValueKey("vectorQuickShapeOwnWidth-up")));
     await tester.tap(find.byKey(const ValueKey("vectorQuickShapeOwnWidth-up")));
     await tester.pump();
     expect(
         (c.document.elementById("v") as VectorElement).shapes![1].strokeWidth,
         greaterThan(width));
+    await tester.ensureVisible(find.byKey(const ValueKey("vectorQuickDelete")));
     await tester.tap(find.byKey(const ValueKey("vectorQuickDelete")));
     await tester.pump();
     expect(_fills(c), [
@@ -120,6 +124,7 @@ void main() {
     c.editVector(null);
     await tester.pump();
     expect(find.byKey(const ValueKey("vectorQuickBar")), findsNothing);
+    expect(find.byKey(const ValueKey("vectorToolHint")), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -133,7 +138,7 @@ void main() {
           data: MediaQueryData(textScaler: TextScaler.linear(scale)),
           child: Center(
               child: SizedBox(
-                  width: 380, child: VectorQuickBar(controller: c))))));
+                  width: 380, child: VectorToolHint(controller: c))))));
       await tester.pump();
       expect(tester.takeException(), isNull, reason: "text x$scale");
     }
