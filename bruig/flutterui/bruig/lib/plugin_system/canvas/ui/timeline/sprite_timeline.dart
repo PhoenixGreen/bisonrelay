@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart' show ele
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
+import 'package:bruig/plugin_system/canvas/model/eyes.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
@@ -42,9 +43,10 @@ List<SpriteLane> partLanesOf(CanvasElement e, {bool folded = false}) {
     if (e is SpriteElement && e.hasFrames && e.actions.isNotEmpty) ...[
       (kind: "cues", part: e, label: "Poses"),
       for (var l in e.layers)
-        if (l.hasFrames && l.actions.isNotEmpty && !l.isMouth)
+        if (l.hasFrames && l.actions.isNotEmpty && !l.isMouth && !l.isEyes)
           (kind: "cues", part: l, label: l.name.isEmpty ? "Layer" : l.name),
       if (e.mouthLayer case var m?) (kind: "mouth", part: m, label: "Lip sync"),
+      if (e.eyesLayer case var y?) (kind: "eyes", part: y, label: "Eyes"),
     ],
   ];
   return out;
@@ -106,6 +108,9 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
   /// _mouthKey is the lip-sync key a drag is moving.
   int? _mouthKey;
 
+  /// _eyeKey is the eyes' key a drag is moving.
+  int? _eyeKey;
+
   /// _copying is an Alt-drag: a copy of the pose is dragged, the pose left.
   bool _copying = false;
   _Grip? _grip;
@@ -155,6 +160,88 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
       }
     }
     return null;
+  }
+
+  /// _eyesAt is the eyes' key on [f]: its index and the stretch it holds,
+  /// or null before the first.
+  ({int k, int from, int to})? _eyesAt(SpriteElement eyes, int f) {
+    var keys = eyes.looked;
+    for (var k = keys.length - 1; k >= 0; k--) {
+      if (keys[k].frame <= f) {
+        var to = k + 1 < keys.length ? keys[k + 1].frame : keys[k].frame + 2;
+        return f < to ? (k: k, from: keys[k].frame, to: to) : null;
+      }
+    }
+    return null;
+  }
+
+  /// _writeEyes puts [looked] on [e]'s eyes.
+  void _writeEyes(SpriteElement e, SpriteElement eyes, List<EyeKey> looked, {bool transient = false}) =>
+      _write(e, eyes.copyWith(looked: looked), transient: transient);
+
+  /// _eyesMenu is the Eyes lane's dropdown: a look from the frame clicked,
+  /// a blink there, or the look there taken off.
+  Future<void> _eyesMenu(BuildContext context, Offset global, int f) async {
+    var e = _element;
+    if (e is! SpriteElement) return;
+    var eyes = e.eyesLayer;
+    if (eyes == null) return;
+    var hit = _eyesAt(eyes, f);
+    if (hit != null && f - hit.from <= 1) f = hit.from;
+    var overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    var shape = hit == null ? null : eyes.looked[hit.k].shape;
+    var theme = Theme.of(context);
+    var muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    var picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(global & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        PopupMenuItem(enabled: false, height: 26, child: Text("The eyes from frame ${f + 1}", style: muted)),
+        for (var look in EyeShape.values)
+          PopupMenuItem(
+              key: ValueKey("eyesMenu-${look.name}"),
+              value: "shape:${look.name}",
+              height: 34,
+              child: Row(children: [
+                SizedBox(width: 64, child: Text(look.label + (look == shape ? " ✓" : ""))),
+                Flexible(child: Text(look.about, overflow: TextOverflow.ellipsis, style: muted)),
+              ])),
+        const PopupMenuItem(key: ValueKey("eyesMenu-blink"), value: "blink", height: 32, child: Text("A blink here")),
+        if (hit != null) ...[
+          const PopupMenuDivider(),
+          const PopupMenuItem(key: ValueKey("eyesMenu-remove"), value: "remove", height: 28, child: Text("Remove this look")),
+        ],
+      ],
+    );
+    if (picked == null) return;
+    var now = _element;
+    if (now is! SpriteElement || now.eyesLayer == null) return;
+    var y = now.eyesLayer!;
+    var keys = [...y.looked];
+    controller.beginInteraction();
+    if (picked.startsWith("shape:")) {
+      var made = EyeShape.fromName(picked.substring(6));
+      keys = [
+        for (var k in keys)
+          if (k.frame != f) k,
+        (frame: f, shape: made),
+      ];
+    } else if (picked == "blink") {
+      // Half, shut, half, a twelfth of a second each, then open.
+      var step = math.max(1, (controller.document.frameRate / 12).round());
+      var span = step * (eyeBlink.length + 1);
+      keys = [
+        for (var k in keys)
+          if (k.frame < f || k.frame > f + span) k,
+        for (var (i, look) in eyeBlink.indexed) (frame: f + i * step, shape: look),
+        (frame: f + eyeBlink.length * step, shape: EyeShape.open),
+      ];
+    } else if (picked == "remove" && hit != null && hit.k < keys.length) {
+      keys.removeAt(hit.k);
+    }
+    keys.sort((a, b) => a.frame.compareTo(b.frame));
+    _writeEyes(now, y, keys);
+    controller.endInteraction();
   }
 
   /// _writeMouth puts [spoken] on [e]'s mouth.
@@ -322,6 +409,20 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
     _writeMouth(e, m, [...keys]..[k] = (frame: f, shape: keys[k].shape), transient: true);
   }
 
+  void _dragEyes(double x, double width) {
+    var e = _element, k = _eyeKey;
+    if (e is! SpriteElement || k == null) return;
+    var y = e.eyesLayer;
+    if (y == null || k >= y.looked.length) return;
+    var keys = y.looked;
+    var f = _snapped(_frame(x, width) - _offset, width);
+    var lo = k > 0 ? keys[k - 1].frame + 1 : 0;
+    var hi = k < keys.length - 1 ? keys[k + 1].frame - 1 : controller.document.frames - 1;
+    f = f.clamp(lo, math.max(lo, hi));
+    if (keys[k].frame == f) return;
+    _writeEyes(e, y, [...keys]..[k] = (frame: f, shape: keys[k].shape), transient: true);
+  }
+
   void _dragAny(double x, double width) {
     if (_cue != null) {
       _dragCue(x, width);
@@ -329,13 +430,16 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
       _dragMoves(x, width);
     } else if (_mouthKey != null) {
       _dragMouth(x, width);
+    } else if (_eyeKey != null) {
+      _dragEyes(x, width);
     }
   }
 
   void _finish() {
     _copying = false;
-    if (_cue != null || _grip != null || _mouthKey != null) controller.endInteraction();
+    if (_cue != null || _grip != null || _mouthKey != null || _eyeKey != null) controller.endInteraction();
     _mouthKey = null;
+    _eyeKey = null;
     _part = null;
     _cue = null;
     _grip = null;
@@ -471,6 +575,16 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   if (now == null) return;
                   var hit = _hit(now, _lanes(now), d.localPosition, width);
                   if (hit == null) return;
+                  // An eyes' look taken off: the one before carries on.
+                  if (hit.$1.kind == "eyes" && now is SpriteElement && now.eyesLayer != null) {
+                    var y = now.eyesLayer!;
+                    if (_eyesAt(y, _frame(d.localPosition.dx, width)) case var at?) {
+                      controller.beginInteraction();
+                      _writeEyes(now, y, [...y.looked]..removeAt(at.k));
+                      controller.endInteraction();
+                    }
+                    return;
+                  }
                   // A lip-sync key taken off: the one before carries on.
                   if (hit.$1.kind == "mouth" && now is SpriteElement && now.mouthLayer != null) {
                     var m = now.mouthLayer!;
@@ -502,6 +616,8 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   if (row < 0 || row >= lanes.length) return;
                   if (lanes[row].kind == "mouth") {
                     _mouthMenu(context, d.globalPosition, _frame(d.localPosition.dx, width));
+                  } else if (lanes[row].kind == "eyes") {
+                    _eyesMenu(context, d.globalPosition, _frame(d.localPosition.dx, width));
                   } else {
                     _menu(context, d.globalPosition, d.localPosition, width);
                   }
@@ -515,7 +631,15 @@ class _ElementPartLanesState extends State<ElementPartLanes> {
                   var hit = _hit(now, _lanes(now), d.localPosition, width);
                   if (hit == null) return;
                   _mouthKey = null;
+                  _eyeKey = null;
                   var f = _frame(d.localPosition.dx, width);
+                  if (hit.$1.kind == "eyes" && now is SpriteElement && now.eyesLayer != null) {
+                    if (_eyesAt(now.eyesLayer!, f) case var m?) {
+                      _eyeKey = m.k;
+                      _offset = f - m.from;
+                    }
+                    return;
+                  }
                   if (hit.$1.kind == "mouth" && now is SpriteElement && now.mouthLayer != null) {
                     if (_mouthAt(now.mouthLayer!, f) case var m?) {
                       _mouthKey = m.k;
@@ -662,6 +786,15 @@ class _PartLanesPainter extends CustomPainter {
             canvas.drawRect(
                 r, Paint()..color = colors.tertiary.withValues(alpha: m.shape.name == "rest" ? 0.12 : 0.4));
             if (r.width >= 9) _label(canvas, m.shape.letter, r, colors.onSurface);
+          }
+        case "eyes":
+          var keys = lane.part!.looked;
+          for (var (k, m) in keys.indexed) {
+            var to = k + 1 < keys.length ? keys[k + 1].frame : m.frame + 2;
+            var r = Rect.fromLTRB(xFor(m.frame), band.top + 3, xFor(to), band.bottom - 3);
+            canvas.drawRect(
+                r, Paint()..color = colors.secondary.withValues(alpha: m.shape == EyeShape.open ? 0.12 : 0.4));
+            if (r.width >= 9) _label(canvas, m.shape.label[0], r, colors.onSurface);
           }
         default:
           for (var s in cueSpans(lane.part!, frames)) {

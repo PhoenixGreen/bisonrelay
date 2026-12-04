@@ -137,7 +137,18 @@ extension CanvasStaging on CanvasController {
           if (k.frame < from || k.frame > to) k,
       ];
       var spoken = [...kept, ...local]..sort((a, b) => a.frame.compareTo(b.frame));
-      replaceElement(mouthed.withSpoken(spoken).copyWith(speaks: voice.id));
+      var synced = mouthed.withSpoken(spoken).copyWith(speaks: voice.id);
+      // Its eyes, where it has them: a blink at each pause, a glance now and
+      // then, over the same stretch -- the looks outside it left as they are.
+      if (synced.eyesLayer case var eyes?) {
+        var looks = eyesForSpeech(local, math.max(1, _document.frameRate), seed: synced.id.hashCode);
+        var keptLooks = [
+          for (var k in eyes.looked)
+            if (k.frame < from || k.frame > to) k,
+        ];
+        synced = synced.withLooked([...keptLooks, ...looks]..sort((a, b) => a.frame.compareTo(b.frame)));
+      }
+      replaceElement(synced);
       return (problem: null, mouths: local.length);
     }
     return (problem: null, mouths: 0);
@@ -261,7 +272,12 @@ extension CanvasStaging on CanvasController {
     for (var s in speakers) {
       var mouth = s.mouthLayer;
       if (mouth == null) continue;
-      next = next.withElement(s.withSpoken([for (var k in mouth.spoken) (frame: math.max(0, k.frame + by), shape: k.shape)]));
+      var moved = s.withSpoken([for (var k in mouth.spoken) (frame: math.max(0, k.frame + by), shape: k.shape)]);
+      // Its eyes' looks with it: written with the lip sync, kept in step.
+      if (moved.eyesLayer case var eyes?) {
+        moved = moved.withLooked([for (var k in eyes.looked) (frame: math.max(0, k.frame + by), shape: k.shape)]);
+      }
+      next = next.withElement(moved);
     }
     if (inTalk) {
       next = next.copyWith(
@@ -386,6 +402,13 @@ extension CanvasStaging on CanvasController {
     return Rect.fromLTWH(0.5 - across / 2, 0.42 - down / 2, across, down);
   }
 
+  /// _eyeSpot is where eyes [w] by [h] go to start with: as wide as the
+  /// mouth's spot, just above it. Moved to the face as a mouth is.
+  Rect _eyeSpot(SpriteElement e, double w, double h) {
+    var mouth = _faceSpot(e, w, h);
+    return mouth.translate(0, -mouth.height * 1.1);
+  }
+
   /// addStockMouths gives sprite [spriteId] the nine stock mouths (see
   /// stock_mouths.dart) as its mouth: in place of layer [partId]'s frames,
   /// or as a new Mouth layer on its face. Each shape's animation is named
@@ -394,12 +417,16 @@ extension CanvasStaging on CanvasController {
   Future<String?> addStockMouths(String spriteId, {String? partId}) async {
     var loads = _loads;
     var ids = <String>[];
-    for (var shape in MouthShape.values) {
-      var id = await CanvasMedia.saveVector(utf8.encode(stockMouths[shape]!));
-      if (!_stillOn(loads)) return null;
-      if (id == null) return "The mouths could not be kept.";
-      ids.add(id);
+    // Each shape from the front, then from the side.
+    for (var set in [stockMouths, stockMouthsSide]) {
+      for (var shape in MouthShape.values) {
+        var id = await CanvasMedia.saveVector(utf8.encode(set[shape]!));
+        if (!_stillOn(loads)) return null;
+        if (id == null) return "The mouths could not be kept.";
+        ids.add(id);
+      }
     }
+    var n = MouthShape.values.length;
     var e = _document.elementById(spriteId);
     if (e is! SpriteElement) return null;
     var old = partId == null ? null : e.layerById(partId);
@@ -413,7 +440,11 @@ extension CanvasStaging on CanvasController {
       rows: 1,
       pixelArt: false,
       actions: [
-        for (var (i, m) in MouthShape.values.indexed) SpriteAction(m.name, frames: {SpriteFacing.front: [i]}),
+        for (var (i, m) in MouthShape.values.indexed)
+          SpriteAction(m.name, frames: {
+            SpriteFacing.front: [i],
+            SpriteFacing.right: [n + i],
+          }),
       ],
       action: MouthShape.rest.name,
       mouths: {for (var m in MouthShape.values) m: m.name},
@@ -426,22 +457,73 @@ extension CanvasStaging on CanvasController {
     return null;
   }
 
+  /// addStockEyes gives sprite [spriteId] a pair of stock eyes (see
+  /// stock_eyes.dart): each look from the front and from the side, on its
+  /// own Eyes part, or on [partId] in place of its frames. Blinking by
+  /// themselves from then on. Answers what stopped it.
+  Future<String?> addStockEyes(String spriteId, {String? partId}) async {
+    var loads = _loads;
+    var ids = <String>[];
+    for (var set in [stockEyes, stockEyesSide]) {
+      for (var shape in EyeShape.values) {
+        var id = await CanvasMedia.saveVector(utf8.encode(set[shape]!));
+        if (!_stillOn(loads)) return null;
+        if (id == null) return "The eyes could not be kept.";
+        ids.add(id);
+      }
+    }
+    var n = EyeShape.values.length;
+    var e = _document.elementById(spriteId);
+    if (e is! SpriteElement) return null;
+    var old = partId == null ? null : e.layerById(partId);
+    var eyes = (old ?? SpriteElement(ElementBase(id: newElementId(), name: "Eyes"))).copyWith(
+      sheet: "",
+      vectorFrames: ids,
+      sheetW: stockEyeWidth.round(),
+      sheetH: stockEyeHeight.round(),
+      rects: const [],
+      columns: 1,
+      rows: 1,
+      pixelArt: false,
+      actions: [
+        for (var (i, look) in EyeShape.values.indexed)
+          SpriteAction(look.name, frames: {
+            SpriteFacing.front: [i],
+            SpriteFacing.right: [n + i],
+          }),
+      ],
+      action: EyeShape.open.name,
+      eyes: {for (var look in EyeShape.values) look: look.name},
+      place: old?.place ?? _eyeSpot(e, stockEyeWidth, stockEyeHeight),
+    );
+    beginInteraction();
+    replaceElement(e.withLayer(eyes));
+    endInteraction();
+    showSpriteLayer(spriteId, eyes.id);
+    return null;
+  }
+
   /// mouthsSpeakingWith are the sprites whose voice is sound [audioId], each
   /// with its lip sync as it is now: moved with the sound when it is dragged
   /// on its channel (moveMouthsBy).
-  List<(String, List<MouthKey>)> mouthsSpeakingWith(String audioId) => [
+  List<SpeakingWith> mouthsSpeakingWith(String audioId) => [
         for (var e in _document.elements.whereType<SpriteElement>())
-          if (e.mouthLayer case var m? when m.spoken.isNotEmpty && voiceOfSprite(e)?.id == audioId) (e.id, m.spoken),
+          if (e.mouthLayer case var m? when m.spoken.isNotEmpty && voiceOfSprite(e)?.id == audioId)
+            (e.id, m.spoken, e.eyesLayer?.looked ?? const []),
       ];
 
   /// moveMouthsBy puts each of [was]'s lip syncs [by] frames from where it
   /// was: kept in step with its voice moved as much.
-  void moveMouthsBy(List<(String, List<MouthKey>)> was, int by, {bool transient = false}) {
+  void moveMouthsBy(List<SpeakingWith> was, int by, {bool transient = false}) {
     var next = _document;
-    for (var (id, spoken) in was) {
+    for (var (id, spoken, looked) in was) {
       var e = next.elementById(id);
       if (e is! SpriteElement) continue;
-      next = next.withElement(e.withSpoken([for (var k in spoken) (frame: math.max(0, k.frame + by), shape: k.shape)]));
+      var moved = e.withSpoken([for (var k in spoken) (frame: math.max(0, k.frame + by), shape: k.shape)]);
+      if (looked.isNotEmpty) {
+        moved = moved.withLooked([for (var k in looked) (frame: math.max(0, k.frame + by), shape: k.shape)]);
+      }
+      next = next.withElement(moved);
     }
     apply(next, transient: transient);
   }
@@ -560,12 +642,17 @@ extension CanvasStaging on CanvasController {
     part = partId == now.id ? now : now.layerById(partId);
     if (part == null) return null;
     var layer = partId != now.id;
-    // A layer drawn from nothing: a mouth-sized frame on the face.
-    if (layer && !part.hasFrames && part.place == null) {
-      part = part.copyWith(sheetW: 120, sheetH: 80, place: _faceSpot(now, 120, 80));
+    // A mouth or eyes drawn from nothing: a frame their size on the face.
+    // Any other part (a head, an arm) as big as the body, its first frame
+    // fitted to what is drawn when saved.
+    var face = layer && isFacePart(part);
+    if (face && !part.hasFrames && part.place == null) {
+      var eyes = part.isEyes || part.name.trim().toLowerCase() == "eyes";
+      part = part.copyWith(sheetW: 120, sheetH: 80, place: (eyes ? _eyeSpot : _faceSpot)(now, 120, 80));
     }
-    var w = part.hasFrames || layer ? part.sheetW.toDouble() : math.max(16.0, now.width.roundToDouble());
-    var h = part.hasFrames || layer ? part.sheetH.toDouble() : math.max(16.0, now.height.roundToDouble());
+    var own = part.hasFrames || face;
+    var w = own ? part.sheetW.toDouble() : math.max(16.0, now.width.roundToDouble());
+    var h = own ? part.sheetH.toDouble() : math.max(16.0, now.height.roundToDouble());
     var at = placeAt(now, _frame);
     var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
     var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing);
@@ -686,13 +773,22 @@ extension CanvasStaging on CanvasController {
       return;
     }
     // A character's only frame: its frame, and the sprite, made to fit what
-    // was drawn -- drawn past the sprite's box, it is not cut off there.
+    // was drawn -- drawn past the sprite's box, it is not cut off there. A
+    // part's only frame too, the part placed where it was drawn (Ken: a
+    // Head part drawn big was kept as a sliver of a mouth-sized frame); not
+    // one turned, which would swing about another middle.
     var viewBox = v is VectorElement ? v.viewBox : Rect.zero;
     var shapes = v is VectorElement ? v.shapes : null;
     Rect? fitted;
     var before = _document.elementById(f.sprite);
-    if (f.part == f.sprite && before is SpriteElement && v is VectorElement && shapes != null) {
-      var only = f.fresh ? !before.hasFrames : before.drawsVectors && before.frameCount == 1;
+    var partBefore = before is! SpriteElement ? null : (f.part == f.sprite ? before : before.layerById(f.part));
+    if (partBefore != null &&
+        v is VectorElement &&
+        shapes != null &&
+        // Not a mouth or eyes: their frames keep one size, so each shape
+        // keeps its size against the others.
+        (f.part == f.sprite || (v.rotation == 0 && !isFacePart(partBefore)))) {
+      var only = f.fresh ? !partBefore.hasFrames : partBefore.drawsVectors && partBefore.frameCount == 1;
       var b = only ? shapesBounds(shapes) : null;
       if (b != null && !b.isEmpty) {
         b = b.inflate(math.max(b.width, b.height) * 0.03);
@@ -720,7 +816,7 @@ extension CanvasStaging on CanvasController {
                 : f.frame < part.vectorFrames.length
                     ? part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id)
                     : part;
-        if (fitted != null) {
+        if (fitted != null && f.part == e.id) {
           // Its one frame's new size, and the sprite where it was drawn.
           var at = placeAt(shown, _frame);
           edited = edited.copyWith(sheetW: viewBox.width.round(), sheetH: viewBox.height.round());
@@ -731,8 +827,15 @@ extension CanvasStaging on CanvasController {
               height: fitted.height,
               lockAspect: true)) as SpriteElement;
         }
-        // A layer: where its drawing was put, as shares of the sprite.
-        if (f.part != e.id && v is VectorElement) edited = _placedFrom(shown, edited, v, f);
+        // A layer: where its drawing was put, as shares of the sprite -- the
+        // drawing's own bounds, where its one frame was fitted to them.
+        if (f.part != e.id && v is VectorElement) {
+          if (fitted != null) {
+            edited = edited.copyWith(sheetW: viewBox.width.round(), sheetH: viewBox.height.round());
+            v = v.rebase(v.base.copyWith(x: fitted.left, y: fitted.top, width: fitted.width, height: fitted.height));
+          }
+          edited = _placedFrom(shown, edited, v, f);
+        }
         shown = f.part == e.id ? edited : shown.withLayer(edited);
       }
       replaceElement(shown);

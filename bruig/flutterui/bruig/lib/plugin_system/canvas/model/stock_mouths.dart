@@ -50,3 +50,15 @@ final Map<MouthShape, String> stockMouths = {
       '<path d="M44,32 C54,30 66,30 76,32 L75,37 C66,35 54,35 45,37 Z" fill="$_teeth"/>'
       '<path d="M48,52 C48,40 54,36 60,36 C66,36 72,40 72,52 C66,56 54,56 48,52 Z" fill="$_tongue"/>'),
 };
+
+/// stockMouthsSide are the nine seen from the side, facing right: each
+/// mouth narrowed to under half, and set toward the front of the face.
+final Map<MouthShape, String> stockMouthsSide = {
+  for (var e in stockMouths.entries) e.key: _sideOf(e.value),
+};
+
+String _sideOf(String svg) {
+  var open = svg.indexOf(">") + 1, close = svg.lastIndexOf("</svg>");
+  return '${svg.substring(0, open)}<g transform="translate(70,0) scale(0.45,1) translate(-60,0)">'
+      '${svg.substring(open, close)}</g></svg>';
+}

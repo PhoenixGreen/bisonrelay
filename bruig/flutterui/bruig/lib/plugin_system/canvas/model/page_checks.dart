@@ -18,6 +18,8 @@ import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 //   blink             an animation with a blink frame
 //   mouth             a mouth part with 5 of its shapes or more
 //   placed            its mouth placed on the face
+//   eyes              an eyes part with 3 of its looks or more
+//   side              its mouth or eyes drawn from the side too
 //   parts N           N parts (layers) or more
 //   poses N           N poses (cues) or more, on it or its parts
 //   voice             a voice: a Speech device on its channel, or kept
@@ -46,7 +48,7 @@ List<(String, String)> pageWords(String steps) => [
 /// knownPageWords are the words a check understands.
 const knownPageWords = {
   "sprite", "named", "frames", "facing", "animations", "animation", "walk", "blink", "mouth", "placed",
-  "parts", "poses", "voice", "lipsync", "moves", "cast", "kept",
+  "parts", "poses", "voice", "lipsync", "moves", "cast", "kept", "eyes", "side",
 };
 
 /// pageCheckMet is whether [steps] are met on a page of [elements].
@@ -75,6 +77,10 @@ bool _met(String word, String arg, SpriteElement e, PageFacts facts) {
     "blink" => e.actions.any((a) => a.blink.isNotEmpty),
     "mouth" => mouth != null && mouth.mouths.length >= 5 && mouth.hasFrames,
     "placed" => mouth != null && !identical(mouth, e) && mouth.place != null,
+    "eyes" => (e.eyesLayer?.eyes.length ?? 0) >= 3 && (e.eyesLayer?.hasFrames ?? false),
+    "side" => [mouth, e.eyesLayer].any((p) =>
+        p != null &&
+        p.actions.any((a) => (a.frames[SpriteFacing.right]?.isNotEmpty ?? false) || (a.frames[SpriteFacing.left]?.isNotEmpty ?? false))),
     "parts" => e.layers.length >= n(1),
     "poses" => e.cues.length + e.layers.fold(0, (t, l) => t + l.cues.length) >= n(1),
     "voice" => e.voice != null || facts.speaks(e),

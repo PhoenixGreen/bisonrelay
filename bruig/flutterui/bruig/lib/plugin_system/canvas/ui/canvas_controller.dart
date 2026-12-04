@@ -138,6 +138,8 @@ import 'package:bruig/plugin_system/canvas/model/sprite_frames.dart';
 import 'package:bruig/plugin_system/canvas/storage/element_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/model/page_checks.dart';
 import 'package:bruig/plugin_system/canvas/model/stock_mouths.dart';
+import 'package:bruig/plugin_system/canvas/model/stock_eyes.dart';
+import 'package:bruig/plugin_system/canvas/model/eyes.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart' show importSvg;
 import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';

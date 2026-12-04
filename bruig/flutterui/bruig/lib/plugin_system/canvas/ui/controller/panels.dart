@@ -16,6 +16,11 @@ typedef FrameEdit = ({
   bool fresh,
 });
 
+/// SpeakingWith is a sprite speaking with a sound: its id, its lip sync and
+/// its eyes' looks, as they were before the sound was dragged
+/// (CanvasController.mouthsSpeakingWith).
+typedef SpeakingWith = (String, List<MouthKey>, List<EyeKey>);
+
 /// frameEditJson is [f] as the mark on its drawing (ElementBase.frameOf):
 /// everything but the drawing's own id.
 String frameEditJson(FrameEdit f) => jsonEncode({

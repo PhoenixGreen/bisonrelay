@@ -12,6 +12,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart' show VectorElement;
 import 'package:bruig/plugin_system/canvas/model/speech_spec.dart' show SpeechSpec;
 import 'package:bruig/plugin_system/canvas/ui/sound/element_sound.dart' show ElementSound, elementSoundKey;
+import 'package:bruig/plugin_system/canvas/model/eyes.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
@@ -181,6 +182,7 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
 
   var painting = layer == null && controller.spritePaint?.id == e.id ? controller.spritePaint : null;
   var isMouthPart = s.isMouth || (layer != null && layer.name.toLowerCase().contains("mouth"));
+  var isEyesPart = !isMouthPart && (s.isEyes || (layer != null && layer.name.toLowerCase().contains("eye")));
   return [
     elementPanel(context, controller, e, write, begin, commit,
         contentOpen: true,
@@ -205,8 +207,9 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
                       layer: layer,
                       nowShown: nowShown,
                       place: (made) => nowFresh((_) => made)),
-                  // A mouth is its nine shapes, not animations to edit.
-                  if (!isMouthPart)
+                  // A mouth is its nine shapes, and eyes their five looks,
+                  // not animations to edit.
+                  if (!isMouthPart && !isEyesPart)
                     SpriteAnimations(
                         key: ValueKey("spriteAnims-${s.id}"),
                         controller: controller,
@@ -216,6 +219,7 @@ List<Widget> spriteSettings(BuildContext context, CanvasController controller, S
                         commit: commit,
                         body: layer == null),
                   if (isMouthPart && s.actions.isNotEmpty) _mouthGrid(controller, s, nowShown),
+                  if (isEyesPart && s.actions.isNotEmpty) _eyesGrid(controller, s, nowShown),
                   if (layer != null)
                     _PlaceGroup(
                         key: ValueKey("spritePlace-${s.id}"),
@@ -344,33 +348,69 @@ class _SpriteHeader extends StatelessWidget {
               for (var l in e.layers)
                 chip("spritePart-${l.id}", l.name.isEmpty ? "Layer" : l.name, l, layer?.id == l.id,
                     () => controller.showSpriteLayer(e.id, l.id)),
-              // A part to add, a chip as tall as the parts.
-              InkWell(
-                key: const ValueKey("spriteLayerAdd"),
-                borderRadius: BorderRadius.circular(16),
-                onTap: () {
-                  var id = freshId();
-                  var names = {for (var l in e.layers) l.name};
-                  var name = names.contains("Mouth") || e.mouths.isNotEmpty ? "Layer ${e.layers.length + 1}" : "Mouth";
-                  now(e.withLayer(SpriteElement(ElementBase(id: id, name: name), pixelArt: e.pixelArt)));
-                  controller.showSpriteLayer(e.id, id);
-                },
-                child: Container(
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: theme.colors.outlineVariant),
+              // A part to add: a "+" as tall as the parts, asking which --
+                  // a mouth and eyes (the face parts, small on the face, that the
+                  // lip sync and blinking move) or a part of any other kind (as
+                  // big as the body to start with).
+                  PopupMenuButton<String>(
+                    key: const ValueKey("spriteLayerAdd"),
+                    tooltip: "Add a part",
+                    padding: EdgeInsets.zero,
+                    onSelected: (kind) {
+                      var id = freshId();
+                      var names = {for (var l in e.layers) l.name};
+                      String fresh(String base) {
+                        if (!names.contains(base)) return base;
+                        for (var n = 2;; n++) {
+                          if (!names.contains("$base $n")) return "$base $n";
+                        }
+                      }
+
+                      var name = switch (kind) {
+                        "mouth" => fresh("Mouth"),
+                        "eyes" => fresh("Eyes"),
+                        _ => fresh("Part ${e.layers.length + 1}"),
+                      };
+                      now(e.withLayer(SpriteElement(
+                          ElementBase(id: id, name: name),
+                          pixelArt: e.pixelArt)));
+                      controller.showSpriteLayer(e.id, id);
+                    },
+                    itemBuilder: (_) => [
+                      if (e.mouthLayer == null &&
+                          !e.layers.any(
+                              (l) => l.name.toLowerCase().contains("mouth")))
+                        const PopupMenuItem(
+                            key: ValueKey("spriteLayerAdd-mouth"),
+                            value: "mouth",
+                            height: 34,
+                            child: Text("Mouth · speaks with the lip sync")),
+                      if (e.eyesLayer == null &&
+                          !e.layers
+                              .any((l) => l.name.toLowerCase().contains("eye")))
+                        const PopupMenuItem(
+                            key: ValueKey("spriteLayerAdd-eyes"),
+                            value: "eyes",
+                            height: 34,
+                            child: Text("Eyes · blink and look")),
+                      const PopupMenuItem(
+                          key: ValueKey("spriteLayerAdd-part"),
+                          value: "part",
+                          height: 34,
+                          child: Text("Part · a head, an arm, a hat")),
+                    ],
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: theme.colors.outlineVariant),
+                      ),
+                      child: Icon(Icons.add,
+                          size: 17, color: theme.colors.onSurfaceVariant),
+                    ),
                   ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.add, size: 15, color: theme.colors.onSurfaceVariant),
-                    const SizedBox(width: 3),
-                    Text(e.mouthLayer == null && !e.layers.any((l) => l.name == "Mouth") ? "Mouth" : "Part",
-                        style: TextStyle(fontSize: 12, color: theme.colors.onSurfaceVariant)),
-                  ]),
-                ),
-              ),
-            ]),
+                ]),
           ]),
         ),
       ]),
@@ -483,9 +523,11 @@ class _FramesMakersState extends State<_FramesMakers> {
     var theme = ThemeNotifier.of(context);
     var layer = widget.layer;
     var mouth = layer != null && layer.name.toLowerCase().contains("mouth");
+    var eyes = layer != null && !mouth && (layer.isEyes || layer.name.toLowerCase().contains("eye"));
     var drawings = c.document.elements.whereType<VectorElement>().length;
     var ways = <_StartWay>[
-      if (layer != null) (key: "stock", icon: Icons.sentiment_satisfied_alt_outlined, title: "Stock mouths"),
+      if (eyes) (key: "stockEyes", icon: Icons.visibility_outlined, title: "Stock eyes"),
+      if (layer != null && !eyes) (key: "stock", icon: Icons.sentiment_satisfied_alt_outlined, title: "Stock mouths"),
       if (layer == null) (key: "paint", icon: Icons.brush_outlined, title: "Paint pixels"),
       if (drawings > 0) (key: "canvas", icon: Icons.auto_awesome_motion_outlined, title: "From the canvas"),
       (key: "drawings", icon: Icons.folder_open_outlined, title: "Drawing files"),
@@ -506,6 +548,10 @@ class _FramesMakersState extends State<_FramesMakers> {
               onTap: () {
                 if (w.key == "stock") {
                   c.addStockMouths(widget.sprite.id, partId: layer?.id);
+                  return;
+                }
+                if (w.key == "stockEyes") {
+                  c.addStockEyes(widget.sprite.id, partId: layer?.id);
                   return;
                 }
                 setState(() => _way = w.key);
@@ -733,13 +779,18 @@ class _FramesGroupState extends State<_FramesGroup> {
               c.addStockMouths(widget.sprite.id, partId: widget.layer?.id);
               return;
             }
+            if (v == "stockEyes") {
+              c.addStockEyes(widget.sprite.id, partId: widget.layer?.id);
+              return;
+            }
             setState(() => _making = _making == v ? "" : v);
           },
           itemBuilder: (_) => [
             const PopupMenuItem(enabled: false, height: 26, child: Text("More ways to add frames")),
             for (var (v, label) in [
               ("canvas", "Drawings on the canvas…"),
-              if (widget.layer != null) ("stock", "Stock mouths"),
+              if (widget.layer != null && !(widget.layer!.isEyes)) ("stock", "Stock mouths"),
+              if (widget.layer != null && !(widget.layer!.isMouth)) ("stockEyes", "Stock eyes"),
               ("drawings", "Drawing files…"),
               ("sheet", "A sprite sheet…"),
               if (widget.layer == null) ("folder", "A talking character's folder…"),
@@ -757,11 +808,21 @@ class _FramesGroupState extends State<_FramesGroup> {
   void _pick(int i) {
     var choosing = c.spriteShapeChoosing(s.id);
     if (choosing != null) {
-      // A mouth shape's frame: that shape now shows it.
-      var shape = MouthShape.fromName(choosing);
-      var name = s.mouths[shape] ?? shape.name;
-      var a = (s.actionNamed(name) ?? SpriteAction(name)).withFrames(SpriteFacing.front, [i]);
-      widget.nowShown(s.withAction(a, replacing: name).copyWith(mouths: {...s.mouths, shape: name}));
+      // A mouth shape's or a look's frame, from the front or the side: that
+      // shape now shows it.
+      var pick = ShapeChoice.parse(choosing);
+      var facing = pick.side ? SpriteFacing.right : SpriteFacing.front;
+      if (pick.eyes) {
+        var look = EyeShape.fromName(pick.shape);
+        var name = s.eyes[look] ?? look.name;
+        var a = (s.actionNamed(name) ?? SpriteAction(name)).withFrames(facing, [i]);
+        widget.nowShown(s.withAction(a, replacing: name).copyWith(eyes: {...s.eyes, look: name}));
+      } else {
+        var shape = MouthShape.fromName(pick.shape);
+        var name = s.mouths[shape] ?? shape.name;
+        var a = (s.actionNamed(name) ?? SpriteAction(name)).withFrames(facing, [i]);
+        widget.nowShown(s.withAction(a, replacing: name).copyWith(mouths: {...s.mouths, shape: name}));
+      }
       c.chooseSpriteShape(s.id, null);
       c.pickSpriteFrame(s.id, i);
       return;
@@ -784,7 +845,7 @@ class _FramesGroupState extends State<_FramesGroup> {
           "over the sprite, the frame before it shown in red to trace.",
       children: [
         if (choosing != null)
-          CanvasStatus("Pick the frame for the $choosing mouth.", key: const ValueKey("spriteChoosingFrame")),
+          CanvasStatus(ShapeChoice.parse(choosing).ask, key: const ValueKey("spriteChoosingFrame")),
         SizedBox(
           width: double.infinity,
           child: LayoutBuilder(builder: (context, room) {
@@ -973,82 +1034,239 @@ SpriteElement spriteWithFrameRemoved(SpriteElement s, int i) {
 }
 
 
+/// ShapeChoice is a mouth shape or a look of the eyes whose frame is being
+/// chosen, and whether from the front or the side, as kept by
+/// CanvasController.chooseSpriteShape: "mouth:open", "eyes-side:shut".
+class ShapeChoice {
+  final bool eyes, side;
+  final String shape;
+  const ShapeChoice(
+      {required this.eyes, required this.side, required this.shape});
+
+  static ShapeChoice parse(String kept) {
+    var at = kept.indexOf(":");
+    if (at < 0) return ShapeChoice(eyes: false, side: false, shape: kept);
+    var kind = kept.substring(0, at);
+    return ShapeChoice(
+        eyes: kind.startsWith("eyes"),
+        side: kind.endsWith("-side"),
+        shape: kept.substring(at + 1));
+  }
+
+  String get key => "${eyes ? "eyes" : "mouth"}${side ? "-side" : ""}:$shape";
+
+  /// ask is what the Frames section asks for meanwhile.
+  String get ask =>
+      "Pick the frame for the ${side ? "side " : ""}$shape ${eyes ? "look" : "mouth"}.";
+}
+
+/// spriteShapesSide is whether the Mouth and Eyes cards show (and choose)
+/// their side drawings rather than their front ones; one for both.
+final ValueNotifier<bool> spriteShapesSide = ValueNotifier(false);
+
 /// _mouthGrid is a mouth's nine shapes as pictures: each shows the frame it
 /// uses; clicked, the next frame picked in Frames is that shape's.
-Widget _mouthGrid(CanvasController controller, SpriteElement s, void Function(SpriteElement) now) {
+Widget _mouthGrid(CanvasController controller, SpriteElement s,
+    void Function(SpriteElement) now) {
   var guess = s.mouthsGuessed;
-  var choosing = controller.spriteShapeChoosing(s.id);
-  return Builder(builder: (context) {
-    var theme = ThemeNotifier.of(context);
-    return CanvasControlGroup(
-      key: const ValueKey("spriteMouthGroup"),
-      label: "Mouth shapes",
-      help: "The nine mouths speech is drawn with, each showing the frame it "
-          "uses: this part is the mouth the lip sync moves. Click a shape, "
-          "then its frame in Frames. Rest is the mouth between words; a shape "
-          "with no frame closes the mouth.",
-      children: [
-        if (s.mouths.isEmpty && guess.isNotEmpty)
-          CanvasTextButton(
-            key: const ValueKey("spriteMouthGuess"),
-            label: "Use the ${guess.length} found by name",
-            icon: Icons.auto_fix_high,
-            onPressed: () => now(s.copyWith(mouths: guess)),
-          ),
-        SizedBox(
-          width: double.infinity,
-          child: LayoutBuilder(builder: (context, room) {
-            var w = (room.maxWidth - 10) / 3;
-            return Wrap(spacing: 5, runSpacing: 5, children: [
-              for (var m in MouthShape.values)
-                () {
-                  var a = s.mouths[m] == null ? null : s.actionNamed(s.mouths[m]!);
-                  var frame = a?.framesFor(SpriteFacing.front).$1.firstOrNull;
-                  var on = choosing == m.name;
-                  return InkWell(
-                    key: ValueKey("spriteMouthTile-${m.name}"),
-                    onTap: () => controller.chooseSpriteShape(s.id, on ? null : m.name),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      width: w,
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        color: on ? theme.colors.secondaryContainer : null,
-                        border: Border.all(
-                            width: on ? 2 : 1, color: on ? theme.colors.primary : theme.colors.outlineVariant),
-                      ),
-                      child: Column(children: [
-                        SizedBox(
-                            height: w * 0.62,
-                            child: frame == null
-                                ? Center(
-                                    child: Text("—",
-                                        style: TextStyle(color: theme.colors.onSurfaceVariant, fontSize: 16)))
-                                : SpriteFrameThumb(controller: controller, sprite: s, index: frame)),
-                        Text("${m.name}  ${m.letter}",
-                            overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                        Text(m == MouthShape.rest ? "between words" : m.sounds,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 9.5, color: theme.colors.onSurfaceVariant)),
-                      ]),
-                    ),
-                  );
-                }(),
-            ]);
-          }),
+  return _shapeGrid(
+    controller,
+    s,
+    groupKey: "spriteMouthGroup",
+    label: "Mouth shapes",
+    help: "The nine mouths speech is drawn with, each showing the frame it "
+        "uses: this part is the mouth the lip sync moves. Click a shape, "
+        "then its frame in Frames. Rest is the mouth between words; a shape "
+        "with no frame closes the mouth. Side: the mouth seen from the side, "
+        "for a character turned; one with none is the front one, narrowed.",
+    eyes: false,
+    shapes: [
+      for (var m in MouthShape.values)
+        (
+          name: m.name,
+          title: "${m.name}  ${m.letter}",
+          about: m == MouthShape.rest ? "between words" : m.sounds,
+          action: s.mouths[m],
         ),
-        if (s.spoken.isNotEmpty)
+    ],
+    before: [
+      if (s.mouths.isEmpty && guess.isNotEmpty)
+        CanvasTextButton(
+          key: const ValueKey("spriteMouthGuess"),
+          label: "Use the ${guess.length} found by name",
+          icon: Icons.auto_fix_high,
+          onPressed: () => now(s.copyWith(mouths: guess)),
+        ),
+    ],
+    after: [
+      if (s.spoken.isNotEmpty)
+        CanvasTextButton(
+          key: const ValueKey("spriteMouthClear"),
+          label: "Clear its ${s.spoken.length} mouths",
+          icon: Icons.backspace_outlined,
+          onPressed: () => now(s.copyWith(spoken: const [])),
+        ),
+    ],
+  );
+}
+
+/// _eyesGrid is the eyes' five looks as pictures, as _mouthGrid is the
+/// mouth's: they blink by themselves; the lip sync glances and blinks them
+/// as it speaks.
+Widget _eyesGrid(CanvasController controller, SpriteElement s,
+        void Function(SpriteElement) now) =>
+    _shapeGrid(
+      controller,
+      s,
+      groupKey: "spriteEyesGroup",
+      label: "Eye looks",
+      help: "The eyes' five looks, each showing the frame it uses: this part "
+          "is the character's eyes. They blink by themselves now and then; "
+          "the lip sync adds a blink at each pause and a glance now and then. "
+          "Click a look, then its frame in Frames. Side: seen from the side.",
+      eyes: true,
+      shapes: [
+        for (var look in EyeShape.values)
+          (
+            name: look.name,
+            title: look.label,
+            about: look.about,
+            action: s.eyes[look]
+          ),
+      ],
+      before: [
+        if (s.eyes.isEmpty)
           CanvasTextButton(
-            key: const ValueKey("spriteMouthClear"),
-            label: "Clear its ${s.spoken.length} mouths",
+            key: const ValueKey("spriteEyesUse"),
+            label: "These are the eyes",
+            icon: Icons.visibility_outlined,
+            onPressed: () => now(s.copyWith(
+                eyes: {
+              for (var look in EyeShape.values)
+                if (s.actionNamed(look.name) != null) look: look.name,
+            }..putIfAbsent(EyeShape.open, () => s.actions.first.name))),
+          ),
+      ],
+      after: [
+        if (s.looked.isNotEmpty)
+          CanvasTextButton(
+            key: const ValueKey("spriteEyesClear"),
+            label: "Clear its ${s.looked.length} looks",
             icon: Icons.backspace_outlined,
-            onPressed: () => now(s.copyWith(spoken: const [])),
+            onPressed: () => now(s.copyWith(looked: const [])),
           ),
       ],
     );
-  });
+
+/// _shapeGrid is [shapes] as pictures in a card, each its frame from the
+/// front or (the switch) the side; clicked, the next frame picked in Frames
+/// is that shape's, from that side.
+Widget _shapeGrid(
+  CanvasController controller,
+  SpriteElement s, {
+  required String groupKey,
+  required String label,
+  required String help,
+  required bool eyes,
+  required List<({String name, String title, String about, String? action})>
+      shapes,
+  List<Widget> before = const [],
+  List<Widget> after = const [],
+}) {
+  var choosing = controller.spriteShapeChoosing(s.id);
+  var kind = eyes ? "Eyes" : "Mouth";
+  return ValueListenableBuilder<bool>(
+    valueListenable: spriteShapesSide,
+    builder: (context, side, _) {
+      var theme = ThemeNotifier.of(context);
+      return CanvasControlGroup(
+        key: ValueKey(groupKey),
+        label: label,
+        help: help,
+        children: [
+          ...before,
+          CanvasSegmented<bool>(
+            key: ValueKey("sprite${kind}Side"),
+            value: side,
+            options: const [(false, "Front"), (true, "Side")],
+            onChanged: (v) {
+              spriteShapesSide.value = v;
+              controller.chooseSpriteShape(s.id, null);
+            },
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: LayoutBuilder(builder: (context, room) {
+              var w = (room.maxWidth - 10) / 3;
+              return Wrap(spacing: 5, runSpacing: 5, children: [
+                for (var m in shapes)
+                  () {
+                    var a = m.action == null ? null : s.actionNamed(m.action!);
+                    var own = a?.frames[
+                        side ? SpriteFacing.right : SpriteFacing.front];
+                    var frame = (own != null && own.isNotEmpty)
+                        ? own.first
+                        : side
+                            ? null
+                            : a?.framesFor(SpriteFacing.front).$1.firstOrNull;
+                    var choice =
+                        ShapeChoice(eyes: eyes, side: side, shape: m.name).key;
+                    var on = choosing == choice ||
+                        (!eyes && !side && choosing == m.name);
+                    return InkWell(
+                      key: ValueKey("sprite${kind}Tile-${m.name}"),
+                      onTap: () => controller.chooseSpriteShape(
+                          s.id, on ? null : choice),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: w,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          color: on ? theme.colors.secondaryContainer : null,
+                          border: Border.all(
+                              width: on ? 2 : 1,
+                              color: on
+                                  ? theme.colors.primary
+                                  : theme.colors.outlineVariant),
+                        ),
+                        child: Column(children: [
+                          SizedBox(
+                              height: w * 0.62,
+                              child: frame == null
+                                  ? Center(
+                                      child: Text(
+                                          side ? "front, narrowed" : "—",
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                              color:
+                                                  theme.colors.onSurfaceVariant,
+                                              fontSize: side ? 9.5 : 16)))
+                                  : SpriteFrameThumb(
+                                      controller: controller,
+                                      sprite: s,
+                                      index: frame)),
+                          Text(m.title,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11)),
+                          Text(m.about,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 9.5,
+                                  color: theme.colors.onSurfaceVariant)),
+                        ]),
+                      ),
+                    );
+                  }(),
+              ]);
+            }),
+          ),
+          ...after,
+        ],
+      );
+    },
+  );
 }
 
 /// _frameLook is how the frames are drawn: square pixels, glow, tint, and a

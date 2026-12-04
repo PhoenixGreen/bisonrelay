@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/eyes.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 
@@ -207,6 +208,15 @@ class SpriteElement extends CanvasElement {
   /// [cues], so syncing again replaces only the mouths.
   final List<MouthKey> spoken;
 
+  /// eyes is which animation shows each look of the eyes, making this (or a
+  /// layer) the eyes: blinking by itself now and then, and turned by
+  /// [looked]. Empty for none. See eyes.dart.
+  final Map<EyeShape, String> eyes;
+
+  /// looked is the eyes' keys: a look from each frame until the next, as
+  /// [spoken] is the mouth's; written by hand or by the lip sync.
+  final List<EyeKey> looked;
+
   /// voice is how this character speaks -- engine, voice and feel, no lines
   /// -- so a conversation it is in speaks with it, and it keeps it from
   /// canvas to canvas; null for none yet.
@@ -259,6 +269,8 @@ class SpriteElement extends CanvasElement {
     this.layers = const [],
     this.mouths = const {},
     this.spoken = const [],
+    this.eyes = const {},
+    this.looked = const [],
     this.voice,
     this.speaks = "",
     this.place,
@@ -291,6 +303,52 @@ class SpriteElement extends CanvasElement {
 
   /// isMouth is whether the lip sync can move it.
   bool get isMouth => mouths.isNotEmpty;
+
+  /// isEyes is whether it is a character's eyes (see [eyes]).
+  bool get isEyes => eyes.isNotEmpty;
+
+  /// eyesLayer is its eyes: the first layer that is eyes, or this, or null.
+  SpriteElement? get eyesLayer => layers.where((l) => l.isEyes).firstOrNull ?? (isEyes ? this : null);
+
+  /// withLooked is this with [keys] as its eyes' keys, or unchanged with no
+  /// eyes.
+  SpriteElement withLooked(List<EyeKey> keys) {
+    var eyes = eyesLayer;
+    if (eyes == null) return this;
+    if (identical(eyes, this)) return copyWith(looked: keys);
+    return withLayer(eyes.copyWith(looked: keys));
+  }
+
+  /// eyesOn is the look the eyes show on [frame] of a canvas played at
+  /// [frameRate], the frame it began, and its animation; null when it is not
+  /// eyes. Its keys first; open between them, but for a blink now and then,
+  /// each character on its own times.
+  ({EyeShape shape, int from, String action})? eyesOn(int frame, int frameRate) {
+    if (eyes.isEmpty) return null;
+    var shape = EyeShape.open;
+    var from = 0;
+    for (var k in looked) {
+      if (k.frame > frame) break;
+      shape = k.shape;
+      from = k.frame;
+    }
+    if (shape == EyeShape.open) {
+      var rate = math.max(1, frameRate);
+      if (_eyeBlinkAt(frame / rate) case var b?) {
+        shape = eyeBlink[b];
+        from = frame;
+      }
+    }
+    var action = eyes[shape] ?? eyes[EyeShape.open];
+    if (shape == EyeShape.half && eyes[EyeShape.half] == null) action = eyes[EyeShape.shut] ?? action;
+    if (action == null || actionNamed(action) == null) return null;
+    return (shape: shape, from: from, action: action);
+  }
+
+  /// _eyeBlinkAt is which of a blink's looks shows [seconds] in, or null
+  /// between blinks: about every four seconds, at random, as blinkingAt.
+  int? _eyeBlinkAt(double seconds) =>
+      blinkingAt(seconds, const SpriteAction("", blink: [0, 1, 2], blinkEvery: 4));
 
   /// mouthLayer is what the lip sync moves: the first layer that is a mouth,
   /// or this, or null for neither.
@@ -377,6 +435,8 @@ class SpriteElement extends CanvasElement {
       layers: layers,
       mouths: mouths,
       spoken: spoken,
+      eyes: eyes,
+      looked: looked,
       voice: voice,
       speaks: speaks,
       place: place,
@@ -472,11 +532,18 @@ class SpriteElement extends CanvasElement {
 
   /// sheetFrameAt is the sheet's frame drawn on [frame] of a canvas played at
   /// [frameRate], and whether flipped, or null with no frames to draw.
+  /// [asFacing] is the way to face, for a layer, which faces as its sprite
+  /// does; else its own.
   (int, bool)? sheetFrameAt(int frame, int frameRate,
-      {double Function(int frame)? dxAt}) {
-    var facing = facingAt(frame, dxAt: dxAt);
+      {double Function(int frame)? dxAt, SpriteFacing? asFacing}) {
+    var facing = asFacing ?? facingAt(frame, dxAt: dxAt);
     var mouth = mouthOn(frame);
-    var a = mouth != null ? actionNamed(mouth.action) : actionAt(frame);
+    var look = mouth == null ? eyesOn(frame, frameRate) : null;
+    var a = mouth != null
+        ? actionNamed(mouth.action)
+        : look != null
+            ? actionNamed(look.action)
+            : actionAt(frame);
     if (a == null) return frameCount > 0 ? (0, false) : null;
     var (list, flip) = a.framesFor(facing, mirrorSides: mirrorSides);
     // Front-only frames drawn facing left are mirrored to face right.
@@ -491,6 +558,8 @@ class SpriteElement extends CanvasElement {
     var start = 0;
     if (mouth != null) {
       start = mouth.from;
+    } else if (look != null) {
+      start = look.from;
     } else {
       for (var c in cues) {
         if (c.frame <= frame) start = c.frame;
@@ -500,7 +569,7 @@ class SpriteElement extends CanvasElement {
     var k = (t * a.fps).floor();
     k = a.loop ? k % list.length : math.min(k, list.length - 1);
     var shown = list[k];
-    if (mouth == null && a.blink.isNotEmpty) {
+    if (mouth == null && look == null && a.blink.isNotEmpty) {
       if (blinkingAt(frame / math.max(1, frameRate), a) case var b?) shown = a.blink[b];
     }
     return (shown.clamp(0, math.max(0, frameCount - 1)), flip);
@@ -569,6 +638,8 @@ class SpriteElement extends CanvasElement {
     List<SpriteElement>? layers,
     Map<MouthShape, String>? mouths,
     List<MouthKey>? spoken,
+    Map<EyeShape, String>? eyes,
+    List<EyeKey>? looked,
     SpeechSpec? voice,
     bool noVoice = false,
     String? speaks,
@@ -611,6 +682,8 @@ class SpriteElement extends CanvasElement {
         layers: layers ?? this.layers,
         mouths: mouths ?? this.mouths,
         spoken: spoken ?? this.spoken,
+        eyes: eyes ?? this.eyes,
+        looked: looked ?? this.looked,
         voice: noVoice ? null : (voice ?? this.voice),
         speaks: speaks ?? this.speaks,
         place: wholeBox ? null : (place ?? this.place),
@@ -692,6 +765,11 @@ class SpriteElement extends CanvasElement {
         if (spoken.isNotEmpty)
           "spoken": [
             for (var k in spoken) [k.frame, k.shape.name]
+          ],
+        if (eyes.isNotEmpty) "eyes": {for (var m in eyes.entries) m.key.name: m.value},
+        if (looked.isNotEmpty)
+          "looked": [
+            for (var k in looked) [k.frame, k.shape.name]
           ],
         if (voice case var v?) "voice": voiceTemplate(v).toJson(),
         if (speaks.isNotEmpty) "speaks": speaks,
@@ -798,6 +876,17 @@ class SpriteElement extends CanvasElement {
             if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
               (frame: (k[0] as num).toInt(), shape: MouthShape.fromName(k[1] as String))
       ]..sort((a, b) => a.frame.compareTo(b.frame)),
+      eyes: {
+        if (json["eyes"] case Map raw)
+          for (var shape in EyeShape.values)
+            if (raw[shape.name] case String a when a.isNotEmpty) shape: a
+      },
+      looked: [
+        if (json["looked"] case List raw)
+          for (var k in raw.take(_mostMouths))
+            if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
+              (frame: (k[0] as num).toInt(), shape: EyeShape.fromName(k[1] as String))
+      ]..sort((a, b) => a.frame.compareTo(b.frame)),
       voice: json["voice"] is Map<String, dynamic> ? SpeechSpec.fromJson(json["voice"]) : null,
       speaks: (jsonStr(json["speaks"]) ?? "").length <= 64 ? jsonStr(json["speaks"]) ?? "" : "",
       place: _placeOf(json["place"]),
@@ -828,6 +917,28 @@ Rect placedIn(SpriteElement layer, Rect box, {bool mirrored = false, SpriteFacin
       var p => Rect.fromLTWH(box.left + (mirrored ? 1 - p.right : p.left) * box.width, box.top + p.top * box.height,
           p.width * box.width, p.height * box.height),
     };
+
+/// isFacePart is whether [part] is a mouth or eyes -- by its map, or by its
+/// name while it has none yet: drawn small on the face, not over the body.
+bool isFacePart(SpriteElement part) =>
+    part.isMouth || part.isEyes || const {"mouth", "eyes"}.contains(part.name.trim().toLowerCase());
+
+/// sideDrawnAt is whether [part], on a sprite facing [facing] on [frame],
+/// has a side drawing of its own for what it shows: else, facing sideways,
+/// its front drawing is drawn narrowed (see the sprite painter).
+bool sideDrawnAt(SpriteElement part, int frame, int frameRate, SpriteFacing facing) {
+  if (facing != SpriteFacing.left && facing != SpriteFacing.right) return true;
+  var mouth = part.mouthOn(frame);
+  var look = mouth == null ? part.eyesOn(frame, frameRate) : null;
+  var a = mouth != null
+      ? part.actionNamed(mouth.action)
+      : look != null
+          ? part.actionNamed(look.action)
+          : part.actionAt(frame);
+  if (a == null) return true;
+  bool has(SpriteFacing f) => a.frames[f]?.isNotEmpty ?? false;
+  return has(SpriteFacing.left) || has(SpriteFacing.right);
+}
 
 /// turnedIn is how far layer [layer] is turned on a sprite facing [facing],
 /// in degrees: its side turn facing sideways, where it has a side place.
