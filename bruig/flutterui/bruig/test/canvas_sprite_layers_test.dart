@@ -222,6 +222,10 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey("spriteLayerAdd")));
     await tester.tap(find.byKey(const ValueKey("spriteLayerAdd")));
     await tester.pumpAndSettle();
+    // The "+" asks which kind of part: a mouth, eyes, or any other.
+    expect(find.byKey(const ValueKey("spriteLayerAdd-eyes")), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey("spriteLayerAdd-mouth")));
+    await tester.pumpAndSettle();
     expect(get().layers.single.name, "Mouth");
     expect(c.spriteLayerShown("stakey"), get().layers.single.id);
     expect(find.byKey(const ValueKey("spriteWalkGroup")), findsNothing, reason: "a layer moves with its sprite");
@@ -577,7 +581,8 @@ void main() {
       expect(await c.addStockMouths("s"), isNull);
       var e = c.document.elementById("s") as SpriteElement;
       var m = e.mouthLayer!;
-      expect(m.vectorFrames.length, 9);
+      expect(m.vectorFrames.length, 18, reason: "each shape from the front and from the side");
+      expect(m.actionNamed("wide")!.frames[SpriteFacing.right], [9 + MouthShape.wide.index]);
       expect(m.mouths.length, MouthShape.values.length);
       expect(m.action, "rest");
       expect(m.place!.width, closeTo(0.24, 1e-9));

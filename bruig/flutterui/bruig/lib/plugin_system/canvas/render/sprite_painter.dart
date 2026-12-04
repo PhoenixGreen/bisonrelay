@@ -102,15 +102,27 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
     return;
   }
   // Its layers over it, in the same box, turned as it is turned; placed as
-  // it faces, and a mouth not seen from behind.
+  // it faces and drawn as it faces (a mouth's side drawing facing
+  // sideways), and a mouth or eyes not seen from behind.
   var flipped = at?.$2 ?? false;
   var facing = e.directions ? e.facingAt(frame, dxAt: dxAt) : SpriteFacing.front;
   for (var layer in e.layers) {
     if (!layer.visible || !layer.hasFrames) continue;
-    if (facing == SpriteFacing.back && identical(layer, e.mouthLayer)) continue;
-    var l = layer.sheetFrameAt(frame, frameRate);
+    if (facing == SpriteFacing.back && (identical(layer, e.mouthLayer) || identical(layer, e.eyesLayer))) continue;
+    // A side drawing of its own, facing sideways: drawn as its own frames
+    // say, mirrored for the other side -- not again as the sprite is. Else
+    // as it always was, mirrored with the sprite.
+    var sideways = facing == SpriteFacing.left || facing == SpriteFacing.right;
+    var sided = sideways && sideDrawnAt(layer, frame, frameRate, facing);
+    var l = sided ? layer.sheetFrameAt(frame, frameRate, asFacing: facing) : layer.sheetFrameAt(frame, frameRate);
     if (l == null) continue;
+    var drawFlipped = sided ? l.$2 : flipped != l.$2;
     var spot = placedIn(layer, box, mirrored: flipped, facing: facing);
+    // A mouth or eyes with no side drawing, facing sideways: the front one,
+    // narrowed, as a face turned away shows less of them.
+    if (sideways && !sided && isFacePart(layer)) {
+      spot = Rect.fromCenter(center: spot.center, width: spot.width * 0.55, height: spot.height);
+    }
     // Turned about its middle, the other way with the sprite turned.
     var turn = layer.place == null ? 0.0 : turnedIn(layer, facing: facing) * (flipped ? -1 : 1);
     if (turn != 0) {
@@ -120,9 +132,9 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
       canvas.translate(-spot.center.dx, -spot.center.dy);
     }
     if (onion != null && onion.part == layer.id) {
-      _paintOnion(canvas, spot, layer, onion, flipped != l.$2, images);
+      _paintOnion(canvas, spot, layer, onion, drawFlipped, images);
     } else {
-      paintSpriteFrame(canvas, spot, layer, l.$1, flipped != l.$2, images);
+      paintSpriteFrame(canvas, spot, layer, l.$1, drawFlipped, images);
     }
     if (turn != 0) canvas.restore();
   }

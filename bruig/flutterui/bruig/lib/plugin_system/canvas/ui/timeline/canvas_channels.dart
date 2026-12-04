@@ -9,7 +9,6 @@ import 'package:bruig/plugin_system/canvas/ui/timeline/automation_lanes.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
-import 'package:bruig/plugin_system/canvas/model/lip_sync.dart' show MouthKey;
 import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/model/mix.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart'
@@ -210,7 +209,7 @@ class _CanvasChannelsState extends State<CanvasChannels> {
 
   /// _mouths are the lip syncs spoken with the sound being moved, as they
   /// were: moved with it, a character's voice on its own channel.
-  List<(String, List<MouthKey>)> _mouths = const [];
+  List<SpeakingWith> _mouths = const [];
 
   @override
   Widget build(BuildContext context) {
