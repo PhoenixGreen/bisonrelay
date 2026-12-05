@@ -565,8 +565,9 @@ void main() {
       });
 
       testWidgets(
-          "$name, turned: each turns about its own anchor as drawn, by the "
-          "angle swept about the group's middle", (tester) async {
+          "$name, turned: the two swing round the group's middle as one, "
+          "each anchor carried round it and each turned by the angle swept",
+          (tester) async {
         var s = await open(tester);
         var box = group(s);
         Offset anchorOf(ElementOnPage on) => on.place.place(on.box.topLeft +
@@ -587,17 +588,25 @@ void main() {
         var swept = (math.atan2(to.dy, to.dx) - math.atan2(arm.dy, arm.dx)) *
             180 /
             math.pi;
+        Offset swung(Offset p) {
+          var a = swept * math.pi / 180, d = p - box.center;
+          return box.center +
+              Offset(d.dx * math.cos(a) - d.dy * math.sin(a),
+                  d.dx * math.sin(a) + d.dy * math.cos(a));
+        }
+
         var drift = 0.0, turnOff = 0.0;
         for (var id in ["a", "b"]) {
-          drift =
-              math.max(drift, (anchorOf(on(s, id)) - anchors[id]!).distance);
+          drift = math.max(
+              drift, (anchorOf(on(s, id)) - swung(anchors[id]!)).distance);
           turnOff = math.max(
               turnOff,
               (s.c.document.elementById(id)!.rotation - turns[id]! - swept)
                   .abs());
         }
         expect(math.max(drift, turnOff), lessThan(_near),
-            reason: "an anchor drifts ${_n(drift)}, a turn is ${_n(turnOff)} "
+            reason:
+                "an anchor is ${_n(drift)} off its swing, a turn ${_n(turnOff)} "
                 "degrees off the ${_n(swept)} swept");
         undone(s);
       });

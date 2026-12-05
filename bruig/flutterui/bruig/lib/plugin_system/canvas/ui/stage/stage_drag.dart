@@ -932,11 +932,12 @@ extension StageDrag on CanvasStageState {
       _turnSeveralAsDrawn(doc, start, several);
       return;
     }
-    var bounds = _selectionBounds;
-    if (bounds == null) return;
-    var centre = bounds.center;
-    // One element turns about its anchor, which stays put.
-    if (controller.selection.length == 1) {
+    var several = start.rotation.length > 1;
+    // Several swing round the middle of the box they were in at the press,
+    // which stays put while they turn; one turns about its anchor.
+    var centre = several ? start.visualBox?.center : _selectionBounds?.center;
+    if (centre == null) return;
+    if (!several) {
       var one = document.elementById(controller.selection.first);
       if (one != null && !one.anchorCentred) {
         centre =
@@ -947,23 +948,45 @@ extension StageDrag on CanvasStageState {
     var from = math.atan2(_dragStart.dy - centre.dy, _dragStart.dx - centre.dx);
     var to = math.atan2(doc.dy - centre.dy, doc.dx - centre.dx);
     var degrees = (to - from) * 180 / math.pi;
+    // Stepped as a group, so the group keeps its shape.
+    if (several && _shiftHeld) degrees = steppedTurn(degrees);
 
     var next = document;
     for (var entry in start.rotation.entries) {
       var element = next.elementById(entry.key);
       if (element == null || element.locked) continue;
       var rotation = entry.value + degrees;
-      if (_shiftHeld) rotation = steppedTurn(rotation);
-      next = next.withElement(element.turnedTo(rotation));
+      if (!several) {
+        if (_shiftHeld) rotation = steppedTurn(rotation);
+        next = next.withElement(element.turnedTo(rotation));
+        continue;
+      }
+      // Turned about its own anchor, which stays put, then carried round
+      // the group's middle.
+      var was = start.elements[entry.key] ?? element;
+      var anchor = was.onPage(was.anchorIn(was.bounds));
+      var turned = was.turnedTo(rotation);
+      var by = _swung(anchor, centre, degrees) - anchor;
+      next = next.withElement(
+          turned.withBase(x: turned.base.x + by.dx, y: turned.base.y + by.dy));
     }
     controller.apply(next, transient: true);
   }
 
+  /// _swung is [p] turned [degrees] about [centre].
+  Offset _swung(Offset p, Offset centre, double degrees) {
+    var a = degrees * math.pi / 180, d = p - centre;
+    return centre +
+        Offset(d.dx * math.cos(a) - d.dy * math.sin(a),
+            d.dx * math.sin(a) + d.dy * math.cos(a));
+  }
+
   /// _turnSeveralAsDrawn turns several selected, laid out by [several] on a
   /// frame where any is drawn other than upright where it rests, as the
-  /// turning handle is dragged to [doc]: each by the angle swept about the
-  /// middle of the box round them as drawn, about its own anchor as drawn,
-  /// which stays there, as several upright and still turn about theirs.
+  /// turning handle is dragged to [doc]: they swing as one round the middle
+  /// of the box round them as drawn at the press, each turned by the angle
+  /// swept and its anchor as drawn carried round that middle, as several
+  /// upright and still swing.
   void _turnSeveralAsDrawn(
       Offset doc, _BoxStart start, Map<String, ElementOnPage> several) {
     var centre = start.severalBox?.center;
@@ -972,12 +995,12 @@ extension StageDrag on CanvasStageState {
             math.atan2(_dragStart.dy - centre.dy, _dragStart.dx - centre.dx)) *
         180 /
         math.pi;
+    if (_shiftHeld) degrees = steppedTurn(degrees);
     var next = document;
     for (var MapEntry(key: id, value: on) in several.entries) {
       var element = next.elementById(id);
       if (element == null || element.locked) continue;
       var rotation = (start.rotation[id] ?? element.rotation) + degrees;
-      if (_shiftHeld) rotation = steppedTurn(rotation);
       var anchor = on.drawn.anchorIn(on.box);
       var turned = on.drawn
           .withBase(rotation: rotation)
@@ -985,8 +1008,9 @@ extension StageDrag on CanvasStageState {
           .withCarryOf(on.place);
       var rest = _restOfDrawn(
           element,
-          on.box.shift(on.place
-              .uncarryWay(on.place.place(anchor) - turned.place(anchor))));
+          on.box.shift(on.place.uncarryWay(
+              _swung(on.place.place(anchor), centre, degrees) -
+                  turned.place(anchor))));
       next = next.withElement(
           element.withBase(rotation: rotation, x: rest.left, y: rest.top));
     }
