@@ -816,7 +816,28 @@ extension CanvasStaging on CanvasController {
     var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
     var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing);
     var dst = (part.place == null ? spriteFit : spriteFitCentred)(Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
-    var gap = math.max(16.0, dst.width * 0.1);
+    // Laid in a grid on the page, every one of them on it: as big as they
+    // are where that fits, smaller where it does not, the grid's shape the
+    // one that keeps them biggest (Ken: side by side, some ran off the page
+    // and could not be picked).
+    var page = _document.size.size;
+    var n = drawings.length;
+    var best = (cols: n, k: 0.0);
+    for (var cols = 1; cols <= n; cols++) {
+      var rows = (n / cols).ceil();
+      var gapShare = 0.1;
+      var k = math.min(1.0, math.min(
+          page.width * 0.92 / (cols * dst.width + (cols - 1) * dst.width * gapShare),
+          page.height * 0.92 / (rows * dst.height + (rows - 1) * dst.height * gapShare)));
+      // Of shapes keeping them as big, the widest: side by side where
+      // they all fit in a row.
+      if (k >= best.k) best = (cols: cols, k: k);
+    }
+    var cols = best.cols, rows = (n / cols).ceil();
+    var cellW = dst.width * best.k, cellH = dst.height * best.k;
+    var gap = cellW * 0.1;
+    var gridW = cols * cellW + (cols - 1) * gap, gridH = rows * cellH + (rows - 1) * gap;
+    var origin = Offset((page.width - gridW) / 2, (page.height - gridH) / 2);
     var edits = <FrameEdit>[];
     beginInteraction();
     for (var (i, (frame, read)) in drawings.indexed) {
@@ -831,7 +852,7 @@ extension CanvasStaging on CanvasController {
         mirrored: false,
         fresh: false,
       );
-      var spot = dst.translate((dst.width + gap) * i, 0);
+      var spot = Rect.fromLTWH(origin.dx + (i % cols) * (cellW + gap), origin.dy + (i ~/ cols) * (cellH + gap), cellW, cellH);
       addElement(VectorElement(
           ElementBase(
               id: edit.vector,

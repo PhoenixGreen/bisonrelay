@@ -143,6 +143,14 @@ extension CanvasPanels on CanvasController {
     notifyListeners();
   }
 
+  /// pickSpriteFramesMany picks [frames] of [part] to open together, in
+  /// place of those picked: an animation's frames, picked with it.
+  void pickSpriteFramesMany(String part, Iterable<int> frames) {
+    _panelState.framesSeveral = true;
+    _panelState.spriteFramesMany[part] = {...frames};
+    notifyListeners();
+  }
+
   /// spriteFrameEditsOpen are the sprite frames open on the canvas, the one
   /// being worked on first.
   List<FrameEdit> get spriteFrameEditsOpen => [

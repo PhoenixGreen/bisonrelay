@@ -708,11 +708,22 @@ void paintVectorGroup(
 /// paintVectorThumbnail draws [d], one layer of a drawing, alone and filling
 /// [size] for its Layers row: drawn even if hidden, so it still shows what
 /// it is.
-void paintVectorThumbnail(ui.Canvas canvas, Size size, VectorDrawn d) {
-  var r = d.outline
-      .getBounds()
-      .inflate(d.style.stroke == null ? 0 : d.style.strokeWidth / 2);
-  if (r.isEmpty || r.width <= 0 && r.height <= 0) return;
+void paintVectorThumbnail(ui.Canvas canvas, Size size, VectorDrawn d) =>
+    paintVectorThumbnails(canvas, size, [d]);
+
+/// paintVectorThumbnails draws [drawn] together, as they stand to each other,
+/// fitted to [size]: a merged layer of several shapes, each in its own fill
+/// and line.
+void paintVectorThumbnails(
+    ui.Canvas canvas, Size size, List<VectorDrawn> drawn) {
+  Rect? r;
+  for (var d in drawn) {
+    var b = d.outline
+        .getBounds()
+        .inflate(d.style.stroke == null ? 0 : d.style.strokeWidth / 2);
+    r = r == null ? b : r.expandToInclude(b);
+  }
+  if (r == null || r.isEmpty || r.width <= 0 && r.height <= 0) return;
   var w = math.max(r.width, 1e-6), h = math.max(r.height, 1e-6);
   var k = math.min(size.width / w, size.height / h) * 0.86;
   canvas.save();
@@ -720,7 +731,9 @@ void paintVectorThumbnail(ui.Canvas canvas, Size size, VectorDrawn d) {
   canvas.translate(size.width / 2, size.height / 2);
   canvas.scale(k);
   canvas.translate(-r.center.dx, -r.center.dy);
-  _paintGroup(canvas, d, evenHidden: true);
+  for (var d in drawn) {
+    _paintGroup(canvas, d, evenHidden: true);
+  }
   canvas.restore();
 }
 

@@ -316,6 +316,11 @@ class VectorShape {
   /// with, whole, as it is posed; empty for none. See bones.dart.
   final String bone;
 
+  /// layer joins this shape with the shapes beside it that share it into
+  /// one Layers row (a merge, keeping each shape's own fill and line); empty
+  /// for a row of its own. Kept in a saved drawing (vectorSvg).
+  final String layer;
+
   /// repeat draws copies of this shape in rows and columns, each coming in
   /// after the one before, or null for one. See vectorShown.
   final VectorRepeat? repeat;
@@ -355,6 +360,7 @@ class VectorShape {
     this.bind,
     this.name = "",
     this.bone = "",
+    this.layer = "",
   });
 
   VectorShape copyWith({
@@ -402,6 +408,7 @@ class VectorShape {
     bool clearBind = false,
     String? name,
     String? bone,
+    String? layer,
   }) =>
       VectorShape(
         paths: paths ?? this.paths,
@@ -436,6 +443,7 @@ class VectorShape {
         bind: clearBind ? null : bind ?? this.bind,
         name: name ?? this.name,
         bone: bone ?? this.bone,
+        layer: layer ?? this.layer,
       );
 
   /// mapColours maps the shape's fill and line (none stays none; the line
@@ -531,6 +539,7 @@ class VectorShape {
         if (bind != null) "bind": bind!.toJson(),
         if (name.isNotEmpty) "name": name,
         if (bone.isNotEmpty) "bone": bone,
+        if (layer.isNotEmpty) "layer": layer,
       };
 
   /// liveText is [text] while the shape is still its letters as laid out
@@ -605,6 +614,7 @@ class VectorShape {
       bind: VectorBind.fromJson(json["bind"]),
       name: (jsonStr(json["name"]) ?? "").length <= 80 ? jsonStr(json["name"]) ?? "" : "",
       bone: (jsonStr(json["bone"]) ?? "").length <= 40 ? jsonStr(json["bone"]) ?? "" : "",
+      layer: (jsonStr(json["layer"]) ?? "").length <= 40 ? jsonStr(json["layer"]) ?? "" : "",
       owns: json["animOwn"] is List
           ? {
               for (var n in json["animOwn"] as List)

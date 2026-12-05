@@ -137,4 +137,41 @@ void main() {
     expect(sprite(d).vectorFrames.length, 3);
     c.cancelSpriteFrameEdit();
   });
+
+  test("many frames open in a grid, every one on the page", () async {
+    var c = await withFrames();
+    addTearDown(c.dispose);
+    for (var k = 0; k < 6; k++) {
+      await c.drawNewSpriteFrame("s", "s");
+      var v =
+          c.document.elementById(c.spriteFrameEditing!.vector) as VectorElement;
+      c.replaceElement(v.copyWith(shapes: [_square(const Color(0xFF888888))]));
+      await c.finishSpriteFrameEdit();
+    }
+    expect(sprite(c).vectorFrames.length, 9);
+    // Big: nine in a row would run off the page.
+    c.replaceElement(sprite(c).withBase(width: 600, height: 900));
+    await c.editSpriteFrames("s", "s", [for (var k = 0; k < 9; k++) k]);
+    var page = Offset.zero & c.document.size.size;
+    var boxes = [
+      for (var f in c.spriteFrameEditsOpen)
+        () {
+          var v = c.document.elementById(f.vector) as VectorElement;
+          return Rect.fromLTWH(v.x, v.y, v.width, v.height);
+        }()
+    ];
+    expect(boxes.length, 9);
+    for (var b in boxes) {
+      expect(page.contains(b.topLeft) && page.contains(b.bottomRight - const Offset(0.01, 0.01)), isTrue,
+          reason: "$b is on the page $page");
+    }
+    expect(boxes.map((b) => b.top.round()).toSet().length, greaterThan(1),
+        reason: "in rows, not one long line");
+    for (var a = 0; a < boxes.length; a++) {
+      for (var b = a + 1; b < boxes.length; b++) {
+        expect(boxes[a].overlaps(boxes[b]), isFalse, reason: "none on another");
+      }
+    }
+    c.cancelSpriteFrameEdit();
+  });
 }

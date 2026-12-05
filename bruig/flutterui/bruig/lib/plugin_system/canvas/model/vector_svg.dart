@@ -56,6 +56,7 @@ String vectorSvg(Rect viewBox, List<VectorShape> shapes, {List<VectorBone> bones
     // Its name, read back by importSvg: a sprite's frames are kept as SVG.
     if (s.name.isNotEmpty) attrs.add('data-name="${_attr(s.name)}"');
     if (s.bone.isNotEmpty && bones.isNotEmpty) attrs.add('data-bone="${_attr(s.bone)}"');
+    if (s.layer.isNotEmpty) attrs.add('data-layer="${_attr(s.layer)}"');
     out.write("<path ${attrs.join(" ")}/>\n");
   }
   out.write("</svg>\n");

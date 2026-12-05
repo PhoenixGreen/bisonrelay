@@ -6,9 +6,10 @@ import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
-    show VectorTool;
+    show VectorTool, layerRows, withRowMoved, withRowSplit;
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_animations_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/vector_layers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,26 +67,106 @@ void main() {
   });
 
   test(
-      "shapes picked are merged into one, in the first one's place and colours",
+      "layers picked are merged into one named layer, each shape keeping its colours",
       () {
     var c = _editing();
     addTearDown(c.dispose);
     c.vectorTool = VectorTool.selectShapes;
     c.pickVectorItems({(shape: 0, part: 0), (shape: 2, part: 0)});
-    expect(c.mergeVectorItems(), isTrue);
+    expect(c.vectorPickedRows, {0, 2});
+    expect(c.mergeVectorRows("  Body "), isTrue);
     var shapes = _v(c).shapes!;
-    expect(shapes.length, 2);
-    expect(shapes.first.paths.length, 2, reason: "both outlines in one shape");
-    expect(shapes.first.fill, const Color(0xFFFF0000));
-    expect(shapes.last.fill, const Color(0xFF00FF00),
-        reason: "the one not picked stays");
-    expect(c.vectorItems.length, 1, reason: "the merged shape picked");
-    c.pickVectorItems({(shape: 0, part: 0)});
-    expect(c.mergeVectorItems(), isFalse,
-        reason: "one alone is nothing to merge");
+    expect(shapes.length, 3, reason: "no shape is lost");
+    expect(shapes.map((s) => s.fill), [
+      const Color(0xFF00FF00),
+      const Color(0xFFFF0000),
+      const Color(0xFF0000FF),
+    ], reason: "moved together to where the frontmost was, colours kept");
+    expect(shapes.every((s) => s.stroke == const Color(0xFF111111)), isTrue);
+    expect(shapes[1].layer, isNotEmpty);
+    expect(shapes[2].layer, shapes[1].layer);
+    expect(shapes[0].layer, isEmpty);
+    expect(shapes[1].name, "Body");
+    var rows = layerRows(_v(c));
+    expect(rows.length, 2);
+    expect((rows.last.start, rows.last.end, rows.last.drawn.length), (1, 3, 2));
+    expect(c.vectorItems, {(shape: 1, part: 0), (shape: 2, part: 0)},
+        reason: "the merged layer picked");
+    // A click on one of its shapes on the canvas picks the whole layer.
+    c.pickVectorItem((shape: 2, part: 0));
+    expect(c.vectorItems.length, 2);
+    expect(c.vectorPickedRows, {1});
+    // One layer alone is nothing to merge.
+    expect(c.mergeVectorRows("x"), isFalse);
+    // Moved as one; kept, and through a frame's SVG.
+    var moved = withRowMoved(_v(c), 1, 0);
+    expect(moved.shapes!.map((s) => s.fill).toList(), [
+      const Color(0xFFFF0000),
+      const Color(0xFF0000FF),
+      const Color(0xFF00FF00),
+    ]);
+    var back = VectorElement.fromJson(_v(c).props(), _v(c).base);
+    expect(back.shapes!.map((s) => s.layer), shapes.map((s) => s.layer));
+    var svg = importSvg(vectorSvg(const Rect.fromLTWH(0, 0, 100, 100), shapes))!;
+    expect(svg.shapes.map((s) => s.layer), shapes.map((s) => s.layer));
+    // Split, each its own layer again.
+    expect(layerRows(withRowSplit(_v(c), 1)).length, 3);
   });
 
-  testWidgets("the bar: pick several, then merge", (tester) async {
+  testWidgets(
+      "the Layers card: several picked light up, Merge asks a name, the row shows each colour",
+      (tester) async {
+    var c = _editing();
+    addTearDown(c.dispose);
+    setTestScreen(tester, const Size(1400, 900));
+    Widget card() => canvasApp(SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+            child: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) => VectorLayersList(
+                    controller: c,
+                    element: _v(c),
+                    onChanged: c.replaceElement)))));
+    await tester.pumpWidget(card());
+    await tester.tap(find.byKey(const ValueKey("vectorLayersPickSeveral")));
+    await tester.pump();
+    expect(c.vectorPickSeveral, isTrue);
+    await tester.tap(find.byKey(const ValueKey("vectorLayer-0")));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey("vectorLayer-2")));
+    await tester.pump();
+    expect(c.vectorTool, VectorTool.selectShapes,
+        reason: "boxed on the canvas, ready to move");
+    expect(c.vectorPickedRows, {0, 2}, reason: "both light up");
+    // Pressed again, one is taken out, and put back.
+    await tester.tap(find.byKey(const ValueKey("vectorLayer-2")));
+    await tester.pump();
+    expect(c.vectorPickedRows, {0});
+    await tester.tap(find.byKey(const ValueKey("vectorLayer-2")));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey("vectorLayersMerge")));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey("vectorMergeName")), "Head");
+    await tester.tap(find.text("Merge"));
+    await tester.pumpAndSettle();
+    var shapes = _v(c).shapes!;
+    expect(shapes[1].name, "Head");
+    expect(shapes[2].layer, shapes[1].layer);
+    expect(shapes[1].fill, const Color(0xFFFF0000));
+    expect(shapes[2].fill, const Color(0xFF0000FF));
+    expect(find.text("Head"), findsWidgets);
+    // Hidden as one.
+    await tester.tap(find.byKey(const ValueKey("vectorLayersOpen")));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey("vectorLayerShow-1")));
+    await tester.pump();
+    expect(_v(c).shapes!.map((s) => s.hidden), [false, true, true]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("the bar keeps Pick several; Merge has moved to Layers",
+      (tester) async {
     var c = _editing();
     addTearDown(c.dispose);
     setTestScreen(tester, const Size(1400, 400));
@@ -94,19 +175,8 @@ void main() {
     await tester
         .tap(find.byKey(const ValueKey("vectorQuickTool-selectShapes")));
     await tester.pump();
-    await tester
-        .ensureVisible(find.byKey(const ValueKey("vectorQuickPickSeveral")));
-    await tester.tap(find.byKey(const ValueKey("vectorQuickPickSeveral")));
-    await tester.pump();
-    expect(c.vectorPickSeveral, isTrue);
-    c.pickVectorItem((shape: 1, part: 0), toggle: true);
-    c.pickVectorItem((shape: 2, part: 0), toggle: true);
-    await tester.pump();
-    await tester.ensureVisible(find.byKey(const ValueKey("vectorQuickMerge")));
-    await tester.tap(find.byKey(const ValueKey("vectorQuickMerge")));
-    await tester.pump();
-    expect(_v(c).shapes!.length, 2);
-    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey("vectorQuickPickSeveral")), findsOneWidget);
+    expect(find.byKey(const ValueKey("vectorQuickMerge")), findsNothing);
   });
 
   testWidgets("a layer named in the Layers card shows by its name",
@@ -169,7 +239,7 @@ void main() {
     await tester
         .pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
     await tester.pumpAndSettle();
-    expect(find.text("Delete the Head part"), findsOneWidget);
+    expect(find.byKey(const ValueKey("spriteLayerRemove")), findsOneWidget, reason: "a bin by its name");
     await tester.ensureVisible(find.byKey(const ValueKey("spriteLayerRemove")));
     await tester.tap(find.byKey(const ValueKey("spriteLayerRemove")));
     await tester.pumpAndSettle();
@@ -179,5 +249,58 @@ void main() {
     await tester.pumpAndSettle();
     expect((c.document.elementById("b") as SpriteElement).layers, isEmpty);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("an animation pressed picks its frames in Frames, to edit together",
+      (tester) async {
+    var sprite = SpriteElement(
+        const ElementBase(id: "s", name: "Bodie", width: 100, height: 100),
+        vectorFrames: const ["a", "b", "c", "d"],
+        actions: const [
+          SpriteAction("Idle", frames: {SpriteFacing.front: [0]}),
+          SpriteAction("Walk", frames: {
+            SpriteFacing.front: [1, 2],
+            SpriteFacing.left: [3]
+          }),
+        ],
+        action: "Idle");
+    var c = CanvasController(const CanvasDocument().addElement(sprite));
+    addTearDown(c.dispose);
+    setTestScreen(tester, const Size(1400, 900));
+    await tester.pumpWidget(canvasApp(SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+            child: SpriteAnimations(
+                controller: c,
+                part: sprite,
+                now: c.replaceElement,
+                write: (_) {},
+                commit: () {})))));
+    await tester.tap(find.byKey(const ValueKey("spriteAnimCard-Walk")));
+    await tester.pump();
+    expect(c.spriteFramesSeveral, isTrue);
+    expect(c.spriteFramesPickedMany("s"), [1, 2, 3]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("the Layers header fits a narrow sidebar at a large text size",
+      (tester) async {
+    for (var scale in [1.0, 1.5]) {
+      var c = _editing();
+      addTearDown(c.dispose);
+      setTestScreen(tester, const Size(1400, 900));
+      setTestTextScale(tester, scale);
+      c.pickVectorItems({(shape: 0, part: 0), (shape: 1, part: 0)});
+      for (var width in [240.0, 300.0]) {
+        await tester.pumpWidget(canvasApp(SizedBox(
+            width: width,
+            child: SingleChildScrollView(
+                child: VectorLayersList(
+                    controller: c,
+                    element: _v(c),
+                    onChanged: c.replaceElement)))));
+        expect(tester.takeException(), isNull, reason: "$width at $scale");
+      }
+    }
   });
 }

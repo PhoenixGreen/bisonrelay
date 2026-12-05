@@ -1053,15 +1053,23 @@ extension CanvasVectors on CanvasController {
 
   /// pickVectorItem picks [item] alone -- or, with [toggle], adds it to
   /// what is picked or takes it out; null lets everything go.
+  ///
+  /// A shape merged into a layer brings the rest of its layer with it.
   void pickVectorItem(VectorItem? item, {bool toggle = false}) {
+    var e = editingVector;
+    var whole = item == null || e == null ? <VectorItem>{if (item != null) item} : layerItems(e, item);
     if (item == null) {
       _vectors.items = const {};
     } else if (toggle) {
       var next = {...vectorItems};
-      if (!next.remove(item)) next.add(item);
+      if (next.containsAll(whole)) {
+        next.removeAll(whole);
+      } else {
+        next.addAll(whole);
+      }
       _vectors.items = next;
     } else {
-      _vectors.items = {item};
+      _vectors.items = whole;
     }
     // The shape's own settings follow the last one picked.
     _vectors.shape = item?.shape ?? -1;
@@ -1089,41 +1097,83 @@ extension CanvasVectors on CanvasController {
     notifyListeners();
   }
 
-  /// mergeVectorItems makes the shapes picked with the shapes tool one shape:
-  /// every line and outline of them, in the first one's place and colours,
-  /// picked. Answers whether it did (two or more picked).
-  bool mergeVectorItems() {
+  /// vectorPickedRows is where each Layers row with a shape picked starts:
+  /// what the select shapes tool has picked, or else the one picked shape's
+  /// row. What the Layers panel lights up, and Merge merges.
+  Set<int> get vectorPickedRows {
     var e = editingVector;
-    var shapes = e?.shapes;
-    if (e == null || shapes == null) return false;
-    var picked = <int>{
-      for (var item in vectorItems) ...groupMembers(e, groupOf(e, item.shape)),
-    }.toList()
-      ..sort();
-    if (picked.length < 2) return false;
-    var first = shapes[picked.first];
-    var merged = first.copyWith(
-      paths: [
-        for (var i in picked) ...shapes[i].paths,
-      ],
-      clearCombine: true,
-    );
-    var next = <VectorShape>[
-      for (var (i, s) in shapes.indexed)
-        if (i == picked.first)
-          merged
-        else if (!picked.contains(i))
-          s,
-    ];
+    if (e == null) return const {};
+    var items = vectorItems;
+    if (items.isNotEmpty) {
+      return {
+        for (var i in items)
+          if (rowOf(e, i.shape) case var r?) r.start
+      };
+    }
+    var at = _vectors.shape;
+    if (at < 0 || at >= (e.shapes?.length ?? 0)) return const {};
+    if (rowOf(e, at) case var r?) return {r.start};
+    return const {};
+  }
+
+  /// pickVectorRow picks the Layers row starting at [start] for the select
+  /// shapes tool -- or, with [toggle], adds it to what is picked or takes it
+  /// out -- so it is boxed on the canvas, ready to move or merge.
+  void pickVectorRow(int start, {bool toggle = false}) {
+    var e = editingVector;
+    var row = e == null ? null : rowOf(e, start);
+    if (e == null || row == null) return;
+    var items = {for (var g in rowGroups(row)) (shape: g, part: 0)};
+    var next = <VectorItem>{};
+    if (toggle) {
+      // Already picked as the one shape, without the shapes tool: that
+      // counts as picked.
+      next = {...vectorItems};
+      if (next.isEmpty && _vectors.shape >= 0) {
+        if (rowOf(e, _vectors.shape) case var r? when r.start != start) {
+          next.addAll({for (var g in rowGroups(r)) (shape: g, part: 0)});
+        }
+      }
+      if (next.containsAll(items)) {
+        next.removeAll(items);
+      } else {
+        next.addAll(items);
+      }
+    } else {
+      next = items;
+    }
+    if (_vectors.tool != VectorTool.selectShapes) {
+      vectorTool = VectorTool.selectShapes;
+    }
+    _vectors.items = next;
+    _vectors.shape = next.isEmpty ? -1 : start;
     _vectors.picks = const {};
-    _vectors.items = {(shape: picked.first, part: 0)};
-    _vectors.shape = picked.first;
-    replaceElement(e.copyWith(shapes: next));
+    notifyListeners();
+  }
+
+  /// mergeVectorRows makes the Layers rows picked one layer called [name]:
+  /// their shapes side by side where the frontmost was, each keeping its own
+  /// fill and line, and the layer picked. Answers whether it did (two or
+  /// more rows picked).
+  bool mergeVectorRows(String name) {
+    var e = editingVector;
+    if (e == null) return false;
+    var rows = vectorPickedRows;
+    var made = withRowsMerged(e, rows, name);
+    if (made == null) return false;
+    var (next, at) = made;
+    var row = rowOf(next, at)!;
+    _vectors.picks = const {};
+    _vectors.items = {for (var g in rowGroups(row)) (shape: g, part: 0)};
+    _vectors.shape = at;
+    replaceElement(next);
     return true;
   }
 
   /// pickVectorItems picks [items] -- or, with [add], adds them.
   void pickVectorItems(Set<VectorItem> items, {bool add = false}) {
+    var e = editingVector;
+    if (e != null) items = {for (var i in items) ...layerItems(e, i)};
     _vectors.items = add ? {...vectorItems, ...items} : {...items};
     _vectors.shape = items.isEmpty ? _vectors.shape : items.first.shape;
     _vectors.picks = const {};

@@ -1,6 +1,7 @@
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_dialogs.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/image_layer_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
@@ -10,9 +11,11 @@ import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-// vector_layers.dart is a drawing's layers (a shape, or a combined run),
-// after ImageLayersList. Pressing one picks it and opens the drawing;
-// again lets it go.
+// vector_layers.dart is a drawing's layers (a shape, a combined run, or
+// several merged into one, each keeping its own fill and line), after
+// ImageLayersList. Pressing one picks it and opens the drawing; again lets
+// it go. With Pick several (or Shift), each press adds a layer or takes it
+// out, as picking shapes on the canvas does, and Merge makes them one.
 
 /// VectorLayersList is [element]'s layers. [onChanged] writes a change to
 /// the drawing as one step.
@@ -70,14 +73,54 @@ class _VectorLayersListState extends State<VectorLayersList> {
     // A pick left over from shapes since taken away (a layer deleted, an
     // undo) is no pick: read, it was past the end of the list.
     if (at < 0 || at >= (e.shapes?.length ?? 0)) return -1;
-    return groupOf(e, at);
+    return rowOf(e, at)?.start ?? -1;
   }
 
+  /// _on is where each layer lit up starts: every one with a shape picked,
+  /// on the canvas or here.
+  Set<int> get _on =>
+      controller.vectorEditing == e.id ? controller.vectorPickedRows : const {};
+
+  /// _several is whether a press adds a layer to those picked: Pick several
+  /// on (a pen display has no Shift), or Shift or Command held.
+  bool get _several =>
+      controller.vectorPickSeveral ||
+      HardwareKeyboard.instance.isShiftPressed ||
+      HardwareKeyboard.instance.isMetaPressed;
+
   /// _pick picks the layer starting at [start], opening the drawing, or if
-  /// already picked lets it go: every shape, as with none picked.
+  /// already picked lets it go: every shape, as with none picked. Picking
+  /// several, it is added or taken out, and boxed on the canvas.
   void _pick(int start) {
     if (controller.vectorEditing != e.id) controller.editVector(e.id);
-    controller.pickVectorShape(_picked == start ? -1 : start);
+    if (_several) {
+      controller.pickVectorRow(start, toggle: true);
+      return;
+    }
+    var only = _on.length == 1 && _on.contains(start);
+    if (controller.vectorTool == VectorTool.selectShapes) {
+      // Boxed on the canvas, as a click on it there would.
+      if (only) {
+        controller.pickVectorItem(null);
+      } else {
+        controller.pickVectorRow(start);
+      }
+      return;
+    }
+    if (controller.vectorItems.isNotEmpty) controller.pickVectorItem(null);
+    controller.pickVectorShape(only ? -1 : start);
+  }
+
+  /// _merge asks what to call the layers picked made one, then merges them.
+  Future<void> _merge(BuildContext context) async {
+    var name = await askForName(context,
+        title: "Merge ${_on.length} layers",
+        label: "Name of the merged layer",
+        ok: "Merge",
+        maxLength: 80,
+        fieldKey: const ValueKey("vectorMergeName"));
+    if (name == null) return;
+    controller.mergeVectorRows(name);
   }
 
   /// _pickAll picks the whole drawing (no layer, every shape), opening it.
@@ -94,24 +137,43 @@ class _VectorLayersListState extends State<VectorLayersList> {
   Widget _wholeThumb(double w, double h, ThemeNotifier theme) =>
       ThumbOnBackdrop(width: w, height: h, painter: _WholePainter(e));
 
-  /// _change is [e] with [edit] on the layer at [start], set on its first
-  /// shape, which speaks for a combined run.
-  void _change(int start, VectorShape Function(VectorShape) edit) =>
-      widget.onChanged(e.withShape(start, edit(e.shapes![start])));
-
-  /// _span is the layer's shapes from [start]: it and whatever is combined
-  /// into it.
-  (int, int) _span(int start) {
-    var starts = groupStarts(e);
-    var at = starts.indexOf(start);
-    var to = at + 1 < starts.length ? starts[at + 1] : e.shapes!.length;
-    return (start, to);
+  /// _change is [e] with [edit] on every shape of the layer at [start]
+  /// (hidden, locked): a merged layer's shapes all go together.
+  void _change(int start, VectorShape Function(VectorShape) edit) {
+    var (from, to) = _span(start);
+    var shapes = [...e.shapes!];
+    for (var i = from; i < to; i++) {
+      shapes[i] = edit(shapes[i]);
+    }
+    widget.onChanged(e.copyWith(shapes: shapes));
   }
 
-  void _remove(int start) {
-    var (from, to) = _span(start);
+  /// _span is the layer's shapes from [start]: it and whatever is combined
+  /// or merged with it.
+  (int, int) _span(int start) {
+    var row = rowOf(e, start);
+    return (start, row?.end ?? start + 1);
+  }
+
+  void _remove(int start) => _removeAll({start});
+
+  /// _removeAll takes out the layers starting at [starts].
+  void _removeAll(Set<int> starts) {
+    var spans = [for (var s in starts) _span(s)];
+    controller.pickVectorItem(null);
     controller.pickVectorShape(-1);
-    widget.onChanged(e.copyWith(shapes: [...e.shapes!]..removeRange(from, to)));
+    widget.onChanged(e.copyWith(shapes: [
+      for (var (i, s) in e.shapes!.indexed)
+        if (!spans.any((r) => i >= r.$1 && i < r.$2)) s
+    ]));
+  }
+
+  /// _removable is the layers lit up, unless one is locked: what Delete
+  /// takes out.
+  Set<int> get _removable {
+    var on = _on;
+    if (on.isEmpty || on.any((s) => e.shapes![s].locked)) return const {};
+    return on;
   }
 
   void _duplicate(int start) {
@@ -125,37 +187,39 @@ class _VectorLayersListState extends State<VectorLayersList> {
 
   /// _name is layer [index]'s name (drawing order, back first): its words
   /// while still text, or its number.
-  String _name(VectorDrawn d, int index) {
+  String _name(VectorRow r, int index) {
+    var d = r.drawn.first;
+    if (d.style.name.trim().isNotEmpty) return d.style.name.trim();
+    if (r.drawn.length > 1) return "Merged ${index + 1}";
     if (d.style.liveText case var t?) {
       var words = t.text.trim().replaceAll(RegExp(r"\s+"), " ");
       if (words.isNotEmpty) return words;
     }
-    if (d.style.name.trim().isNotEmpty) return d.style.name.trim();
     return d.combined ? "Combined ${index + 1}" : "Shape ${index + 1}";
   }
 
   @override
   Widget build(BuildContext context) {
     var theme = ThemeNotifier.of(context);
-    var groups = vectorDrawn(e.shapes ?? const <VectorShape>[]);
-    var starts = groupStarts(e);
-    var n = groups.length;
+    var rows = layerRows(e);
+    var n = rows.length;
     var muted = theme.colors.onSurfaceVariant;
     var picked = _picked;
+    var on = _on;
 
     // Backspace or Delete removes the picked layer, here, where the click
     // that picked it put the keys.
     return Focus(
       debugLabel: "vectorLayers",
       onKeyEvent: (node, event) {
-        if (event is! KeyDownEvent || picked < 0) {
+        if (event is! KeyDownEvent || _removable.isEmpty) {
           return KeyEventResult.ignored;
         }
         if (event.logicalKey != LogicalKeyboardKey.backspace &&
             event.logicalKey != LogicalKeyboardKey.delete) {
           return KeyEventResult.ignored;
         }
-        _remove(picked);
+        _removeAll(_removable);
         return KeyEventResult.handled;
       },
       child: Builder(
@@ -247,16 +311,18 @@ class _VectorLayersListState extends State<VectorLayersList> {
                           controller.vectorSolo = !controller.vectorSolo;
                         },
                       ),
-                      // Removes the picked layer, from the strip as well as
+                      // Removes the picked layers, from the strip as well as
                       // the list: a tablet has no Delete key.
                       CanvasIconButton(
                         key: const ValueKey("vectorLayersDelete"),
                         tight: true,
                         icon: Icons.delete_outline,
-                        tooltip: "Delete the picked layer",
-                        onPressed: picked < 0 || e.shapes![picked].locked
+                        tooltip: on.length > 1
+                            ? "Delete the ${on.length} picked layers"
+                            : "Delete the picked layer",
+                        onPressed: _removable.isEmpty
                             ? null
-                            : () => _remove(picked),
+                            : () => _removeAll(_removable),
                       ),
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
@@ -292,13 +358,52 @@ class _VectorLayersListState extends State<VectorLayersList> {
                         ),
                       ),
                     if (_list)
-                      _rows(context, theme, groups, starts, picked)
+                      _rows(context, theme, rows, picked, on)
                     else
-                      _strip(context, theme, groups, starts, picked),
+                      _strip(context, theme, rows, picked, on),
+                    // Several layers picked -- each press here or on the
+                    // canvas adds one, a pen display having no Shift -- and
+                    // made one, named, each shape keeping its fill and line.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      child: Wrap(spacing: 6, runSpacing: 6, children: [
+                        CanvasTextButton(
+                          key: const ValueKey("vectorLayersPickSeveral"),
+                          grow: false,
+                          icon: Icons.library_add_check_outlined,
+                          label: "Pick several",
+                          primary: controller.vectorPickSeveral,
+                          onPressed: () {
+                            if (controller.vectorEditing != e.id) {
+                              controller.editVector(e.id);
+                            }
+                            controller.vectorPickSeveral =
+                                !controller.vectorPickSeveral;
+                          },
+                        ),
+                        Builder(
+                          builder: (context) => CanvasTextButton(
+                            key: const ValueKey("vectorLayersMerge"),
+                            grow: false,
+                            icon: Icons.call_merge,
+                            label: on.length >= 2
+                                ? "Merge ${on.length}"
+                                : "Merge",
+                            tooltip: on.length >= 2
+                                ? ""
+                                : "Pick two or more layers to merge",
+                            onPressed:
+                                on.length >= 2 ? () => _merge(context) : null,
+                          ),
+                        ),
+                      ]),
+                    ),
                     // The picked layer's name: what it is called here, kept
                     // with the drawing, so a character's parts are found by
                     // name ("Left arm") rather than by number.
-                    if (picked >= 0 && picked < (e.shapes?.length ?? 0))
+                    if (picked >= 0 &&
+                        picked < (e.shapes?.length ?? 0) &&
+                        on.length <= 1)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                         child: CanvasTextField(
@@ -309,7 +414,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                           onCommit: () {
                             var name = (_typed ?? e.shapes![picked].name).trim();
                             _typed = null;
-                            if (name != e.shapes![picked].name) _change(picked, (s) => s.copyWith(name: name));
+                            if (name != e.shapes![picked].name) widget.onChanged(e.withShape(picked, e.shapes![picked].copyWith(name: name)));
                           },
                         ),
                       ),
@@ -319,14 +424,14 @@ class _VectorLayersListState extends State<VectorLayersList> {
     );
   }
 
-  Widget _thumb(VectorDrawn d, double w, double h, ThemeNotifier theme) =>
-      ThumbOnBackdrop(width: w, height: h, painter: _ThumbPainter(d));
+  Widget _thumb(VectorRow r, double w, double h, ThemeNotifier theme) =>
+      ThumbOnBackdrop(width: w, height: h, painter: _ThumbPainter(r.drawn));
 
   /// _strip is the layers in a line, front first.
   Widget _strip(BuildContext context, ThemeNotifier theme,
-      List<VectorDrawn> groups, List<int> starts, int picked) {
+      List<VectorRow> rows, int picked, Set<int> lit) {
     var accent = theme.colors.primary;
-    var all = picked < 0;
+    var all = lit.isEmpty;
     // The whole drawing first, outside the order: every shape at once.
     var whole = Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 6, 8),
@@ -366,14 +471,14 @@ class _VectorLayersListState extends State<VectorLayersList> {
       height: 84,
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         whole,
-        Expanded(child: _chips(context, theme, groups, starts, picked)),
+        Expanded(child: _chips(context, theme, rows, lit)),
       ]),
     );
   }
 
   Widget _chips(BuildContext context, ThemeNotifier theme,
-      List<VectorDrawn> groups, List<int> starts, int picked) {
-    var n = groups.length;
+      List<VectorRow> rows, Set<int> lit) {
+    var n = rows.length;
     var accent = theme.colors.primary;
     return SizedBox(
       height: 84,
@@ -384,17 +489,18 @@ class _VectorLayersListState extends State<VectorLayersList> {
         padding: const EdgeInsets.fromLTRB(0, 0, 8, 8),
         onReorderItem: (from, to) {
           controller.pickVectorShape(-1);
-          widget.onChanged(withGroupMoved(e, n - 1 - from, n - 1 - to));
+          widget.onChanged(withRowMoved(e, n - 1 - from, n - 1 - to));
         },
         children: [
           for (var row = 0; row < n; row++)
             Builder(
-                key: ValueKey("vectorLayerChip-${starts[n - 1 - row]}"),
+                key: ValueKey("vectorLayerChip-${rows[n - 1 - row].start}"),
                 builder: (context) {
                   var index = n - 1 - row;
-                  var d = groups[index];
-                  var start = starts[index];
-                  var on = start == picked;
+                  var r = rows[index];
+                  var d = r.drawn.first;
+                  var start = r.start;
+                  var on = lit.contains(start);
                   return ReorderableDelayedDragStartListener(
                       index: row,
                       child: Padding(
@@ -426,7 +532,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                                 ),
                                 child: Column(children: [
                                   Stack(children: [
-                                    _thumb(d, 60, 42, theme),
+                                    _thumb(r, 60, 42, theme),
                                     if (d.style.hidden || d.style.locked)
                                       Positioned(
                                         right: 2,
@@ -440,7 +546,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                                       ),
                                   ]),
                                   const SizedBox(height: 2),
-                                  Text(_name(d, index),
+                                  Text(_name(r, index),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -463,10 +569,10 @@ class _VectorLayersListState extends State<VectorLayersList> {
 
   /// _rows is the layers down the panel, front at the top.
   Widget _rows(BuildContext context, ThemeNotifier theme,
-      List<VectorDrawn> groups, List<int> starts, int picked) {
-    var n = groups.length;
+      List<VectorRow> rows, int picked, Set<int> lit) {
+    var n = rows.length;
     var muted = theme.colors.onSurfaceVariant;
-    var all = picked < 0;
+    var all = lit.isEmpty;
     // The whole drawing at the top, outside the order: every shape at once.
     var whole = Container(
       margin: const EdgeInsets.only(bottom: 2),
@@ -521,22 +627,25 @@ class _VectorLayersListState extends State<VectorLayersList> {
               buildDefaultDragHandles: false,
               onReorderItem: (from, to) {
                 controller.pickVectorShape(-1);
-                widget.onChanged(withGroupMoved(e, n - 1 - from, n - 1 - to));
+                widget.onChanged(withRowMoved(e, n - 1 - from, n - 1 - to));
               },
               children: [
                 for (var row = 0; row < n; row++)
-                  _row(context, theme, groups[n - 1 - row], starts[n - 1 - row],
-                      n - 1 - row, row, n, picked),
+                  _row(context, theme, rows[n - 1 - row], n - 1 - row, row, n,
+                      lit),
               ],
             ),
           ]),
     );
   }
 
-  Widget _row(BuildContext context, ThemeNotifier theme, VectorDrawn d,
-      int start, int index, int row, int n, int picked) {
+  Widget _row(BuildContext context, ThemeNotifier theme, VectorRow r,
+      int index, int row, int n, Set<int> lit) {
     var muted = theme.colors.onSurfaceVariant;
-    var on = start == picked;
+    var d = r.drawn.first;
+    var start = r.start;
+    var on = lit.contains(start);
+    var merged = r.drawn.length > 1;
     var style = d.style;
 
     Widget tap(String key, IconData icon, VoidCallback? onTap,
@@ -569,7 +678,12 @@ class _VectorLayersListState extends State<VectorLayersList> {
         );
 
     var details = [
-      if (style.liveText != null) "Text" else if (d.combined) "Combined",
+      if (merged)
+        "Merged · ${r.drawn.length} shapes"
+      else if (style.liveText != null)
+        "Text"
+      else if (d.combined)
+        "Combined",
       if (style.fill == null && style.stroke == null) "No paint",
       if (style.stroke != null) "line ${_width(style.strokeWidth)}",
     ].join(" · ");
@@ -605,7 +719,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
             ),
             Opacity(
               opacity: style.hidden ? 0.5 : 1,
-              child: _thumb(d, 40, 30, theme),
+              child: _thumb(r, 40, 30, theme),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -613,7 +727,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(_name(d, index),
+                  Text(_name(r, index),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -622,8 +736,11 @@ class _VectorLayersListState extends State<VectorLayersList> {
                           color:
                               style.hidden ? muted : theme.colors.onSurface)),
                   Row(children: [
-                    if (style.fill != null) swatch(style.fill),
-                    if (style.stroke != null) swatch(style.stroke),
+                    // A merged layer's own colours, a few of them.
+                    for (var c in {
+                      for (var g in r.drawn) ...[g.style.fill, g.style.stroke]
+                    }.whereType<Color>().take(merged ? 4 : 2))
+                      swatch(c),
                     Flexible(
                       child: Text(details,
                           maxLines: 1,
@@ -634,7 +751,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                 ],
               ),
             ),
-            if (on) ...[
+            if (on && lit.length == 1) ...[
               tap(
                   "vectorLayerUp-$start",
                   Icons.arrow_upward,
@@ -642,7 +759,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                       ? null
                       : () {
                           controller.pickVectorShape(-1);
-                          widget.onChanged(withGroupMoved(e, index, index + 1));
+                          widget.onChanged(withRowMoved(e, index, index + 1));
                         },
                   label: "Move up"),
               tap(
@@ -652,9 +769,13 @@ class _VectorLayersListState extends State<VectorLayersList> {
                       ? null
                       : () {
                           controller.pickVectorShape(-1);
-                          widget.onChanged(withGroupMoved(e, index, index - 1));
+                          widget.onChanged(withRowMoved(e, index, index - 1));
                         },
                   label: "Move down"),
+              if (merged)
+                tap("vectorLayerSplit", Icons.call_split,
+                    () => widget.onChanged(withRowSplit(e, start)),
+                    label: "Split into its shapes again"),
               tap("vectorLayerDuplicate", Icons.copy_all_outlined,
                   () => _duplicate(start),
                   label: "Duplicate"),
@@ -692,17 +813,26 @@ class _VectorLayersListState extends State<VectorLayersList> {
 
 /// _ThumbPainter draws one layer, alone, filling its tile.
 class _ThumbPainter extends CustomPainter {
-  final VectorDrawn d;
-  _ThumbPainter(this.d);
+  final List<VectorDrawn> drawn;
+  _ThumbPainter(this.drawn);
 
   @override
-  void paint(Canvas canvas, Size size) => paintVectorThumbnail(canvas, size, d);
+  void paint(Canvas canvas, Size size) =>
+      paintVectorThumbnails(canvas, size, drawn);
 
   @override
-  bool shouldRepaint(_ThumbPainter old) =>
-      !identical(old.d.style, d.style) ||
-      old.d.members.length != d.members.length ||
-      !identical(old.d.outline, d.outline);
+  bool shouldRepaint(_ThumbPainter old) {
+    if (old.drawn.length != drawn.length) return true;
+    for (var i = 0; i < drawn.length; i++) {
+      var a = old.drawn[i], b = drawn[i];
+      if (!identical(a.style, b.style) ||
+          a.members.length != b.members.length ||
+          !identical(a.outline, b.outline)) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 /// _WholePainter draws the whole drawing, filling its tile.

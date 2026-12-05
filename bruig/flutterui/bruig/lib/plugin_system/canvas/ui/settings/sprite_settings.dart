@@ -468,33 +468,34 @@ class _SpriteHeader extends StatelessWidget {
               width: 34,
               min: 34
             ),
-          ]),
-        ),
-      // Deleting it says what goes, and asks first when it has frames (Ken:
-      // a trash icon among the part's buttons read as nothing of the kind).
-      if (layer != null)
-        Builder(
-          builder: (context) => Align(
-            alignment: Alignment.centerLeft,
-            child: CanvasTextButton(
-              key: const ValueKey("spriteLayerRemove"),
-              label: "Delete the ${layer.name.isEmpty ? "part" : layer.name} part",
-              icon: Icons.delete_outline,
-              onPressed: () async {
-                var frames = layer.frameCount;
-                if (layer.hasFrames &&
-                    !await askToConfirm(context,
-                        title: "Delete ${layer.name.isEmpty ? "this part" : layer.name}?",
-                        message: "The part and its $frames frame${frames == 1 ? "" : "s"} go from this "
-                            "character. Undo brings them back.",
-                        confirm: "Delete")) {
-                  return;
-                }
-                controller.showSpriteLayer(e.id, null);
-                now(e.copyWith(layers: [for (var l in e.layers) if (l.id != layer.id) l]));
-              },
+            // Deleted with the bin by its name, asking first when it has
+            // frames (Undo brings it back).
+            (
+              Builder(
+                builder: (context) => CanvasIconButton(
+                  key: const ValueKey("spriteLayerRemove"),
+                  icon: Icons.delete_outline,
+                  tooltip: "Delete the ${layer.name.isEmpty ? "part" : layer.name} part",
+                  onPressed: () async {
+                    var frames = layer.frameCount;
+                    if (layer.hasFrames &&
+                        !await askToConfirm(context,
+                            title: "Delete ${layer.name.isEmpty ? "this part" : layer.name}?",
+                            message: "The part and its $frames frame${frames == 1 ? "" : "s"} go from this "
+                                "character. Undo brings them back.",
+                            confirm: "Delete")) {
+                      return;
+                    }
+                    controller.showSpriteLayer(e.id, null);
+                    now(e.copyWith(layers: [for (var l in e.layers) if (l.id != layer.id) l]));
+                  },
+                ),
+              ),
+              flex: 0,
+              width: 34,
+              min: 34
             ),
-          ),
+          ]),
         ),
     ]);
   }

@@ -97,8 +97,9 @@ extension StageBones on CanvasStageState {
   /// the bone tool is out -- at rest in Rig, posed in Pose.
   (EqualList<BoneMark>, Offset?) _boneMarks() {
     var e = controller.editingVector;
-    if (e == null || controller.vectorTool != VectorTool.bones)
+    if (e == null || controller.vectorTool != VectorTool.bones) {
       return (EqualList(const []), null);
+    }
     var space = _vectorSpace(e);
     var turns =
         boneTurns(e.bones, controller.vectorBoneRig ? BonePose.rest : e.pose);
