@@ -27,7 +27,6 @@ import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'dart:ui' show Size;
 
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart' show VectorTool;
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
