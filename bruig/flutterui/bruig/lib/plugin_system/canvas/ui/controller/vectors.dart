@@ -1038,6 +1038,9 @@ extension CanvasVectors on CanvasController {
     _vectors.combining = const {};
     _vectors.shapeMade = -1;
     _vectors.pickSeveral = false;
+    _vectors.bonePending = null;
+    _vectors.bonePendingParent = "";
+    _vectors.bonePicked = null;
   }
 
   /// vectorItems is what the select shapes tool has picked: whole shapes,
@@ -1476,6 +1479,16 @@ class _VectorState {
   /// pickSeveral is whether a click with the shapes tool adds to what is
   /// picked, as Shift does: on a pen display there is no Shift to hold.
   bool pickSeveral = false;
+
+  /// The bone tool's: building (Rig) or posing, the chain under way (its
+  /// last joint and bone), the bone picked, and which way a reached limb
+  /// bends. See bone_editing.dart.
+  bool boneRig = true;
+  Offset? bonePending;
+  String bonePendingParent = "";
+  String? bonePicked;
+  bool boneFlip = false;
+  bool boneTie = false;
 
   VectorTool lastSelect = VectorTool.select;
 }

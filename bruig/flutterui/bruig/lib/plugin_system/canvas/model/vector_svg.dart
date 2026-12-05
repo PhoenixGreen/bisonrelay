@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 
 // vector_svg.dart writes a drawing's shapes back out as an SVG file: each
@@ -10,13 +11,15 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 // rub-outs, which SVG has no plain way to say, are left out.
 
 /// vectorSvg is [shapes] as an SVG file over [viewBox].
-String vectorSvg(Rect viewBox, List<VectorShape> shapes) {
+String vectorSvg(Rect viewBox, List<VectorShape> shapes, {List<VectorBone> bones = const []}) {
   String n(double v) => (v * 100).round() / 100 == v.roundToDouble() ? "${v.round()}" : ((v * 100).round() / 100).toString();
   String colour(Color c) =>
       "#${[c.r, c.g, c.b].map((v) => (v * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, "0")).join()}";
   var out = StringBuffer()
     ..write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(viewBox.left)} ${n(viewBox.top)} '
-        '${n(viewBox.width)} ${n(viewBox.height)}" width="${n(viewBox.width)}" height="${n(viewBox.height)}">\n');
+        '${n(viewBox.width)} ${n(viewBox.height)}" width="${n(viewBox.width)}" height="${n(viewBox.height)}"'
+        // Its skeleton, read back by importSvg: a sprite's frame keeps its rig.
+        '${bones.isEmpty ? "" : ' data-bones="${_attr(bonesJson(bones))}"'}>\n');
   for (var s in shapes) {
     if (s.hidden) continue;
     var d = StringBuffer();
@@ -51,12 +54,14 @@ String vectorSvg(Rect viewBox, List<VectorShape> shapes) {
     }
     if (s.evenOdd) attrs.add('fill-rule="evenodd"');
     // Its name, read back by importSvg: a sprite's frames are kept as SVG.
-    if (s.name.isNotEmpty) {
-      var safe = s.name.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-      attrs.add('data-name="$safe"');
-    }
+    if (s.name.isNotEmpty) attrs.add('data-name="${_attr(s.name)}"');
+    if (s.bone.isNotEmpty && bones.isNotEmpty) attrs.add('data-bone="${_attr(s.bone)}"');
     out.write("<path ${attrs.join(" ")}/>\n");
   }
   out.write("</svg>\n");
   return out.toString();
 }
+
+/// _attr is [v] safe inside a double-quoted attribute.
+String _attr(String v) =>
+    v.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

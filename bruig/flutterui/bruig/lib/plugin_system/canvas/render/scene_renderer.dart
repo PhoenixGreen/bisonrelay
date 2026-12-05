@@ -989,7 +989,9 @@ void paintElement(
         } finally {
           _imageClock = was;
         }
-      case VectorElement e:
+      case VectorElement drawn:
+        // Posed by its skeleton, where it has one (see bones.dart).
+        var e = shownDrawing(drawn);
         if (_shapeByShape(e, pose)) {
           _paintVectorInTurn(canvas, bounds, e, pose, frame,
               (document?.frames ?? (1 << 30)) - 1);

@@ -167,6 +167,8 @@ extension StageDrag on CanvasStageState {
         _applyCorner(doc);
       case _DragMode.vectorPencil:
         _applyPencil(doc);
+      case _DragMode.vectorBone:
+        _dragBone(doc);
       case _DragMode.vectorKnife:
         if ((doc - _knife.last).distance * _scale >= 2) {
           setState(() => _knife = [..._knife, doc]);

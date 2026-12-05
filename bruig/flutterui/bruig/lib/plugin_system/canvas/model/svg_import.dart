@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 
 // svg_import.dart takes an .svg apart into the shapes a Vector element edits:
@@ -17,7 +18,11 @@ class SvgImport {
   /// dropped is what could not be kept, shown to the user: "text", say.
   final Set<String> dropped;
 
-  const SvgImport(this.viewBox, this.shapes, this.dropped);
+  /// bones are the skeleton a drawing saved here kept (data-bones on its
+  /// root): a sprite's frame keeps its rig. Empty for any other.
+  final List<VectorBone> bones;
+
+  const SvgImport(this.viewBox, this.shapes, this.dropped, {this.bones = const []});
 }
 
 /// importSvg takes [source] apart, or null where it cannot be read at all.
@@ -29,7 +34,10 @@ SvgImport? importSvg(String source) {
     if (root == null) return null;
     var svg = root.name == "svg" ? root : root.find("svg");
     if (svg == null) return null;
-    return _Importer(svg).run();
+    var read = _Importer(svg).run();
+    var bones = bonesFromJson(svg.attrs["data-bones"]);
+    if (bones.isEmpty) return read;
+    return SvgImport(read.viewBox, read.shapes, read.dropped, bones: bones);
   } catch (_) {
     return null;
   }
@@ -418,7 +426,7 @@ class _Importer {
         }
         var paths = _outline(n);
         if (paths == null || paths.isEmpty) break;
-        _add(paths, style, here, name: n.attrs["data-name"] ?? "");
+        _add(paths, style, here, name: n.attrs["data-name"] ?? "", bone: n.attrs["data-bone"] ?? "");
     }
   }
 
@@ -494,7 +502,7 @@ class _Importer {
     ]);
   }
 
-  void _add(List<_Run> runs, _Style s, _Matrix m, {String name = ""}) {
+  void _add(List<_Run> runs, _Style s, _Matrix m, {String name = "", String bone = ""}) {
     var fill = s.fill, stroke = s.stroke;
     if (fill != null) {
       fill = fill.withValues(alpha: fill.a * s.fillOpacity * s.opacity);
@@ -516,6 +524,7 @@ class _Importer {
       join: s.join,
       evenOdd: s.evenOdd,
       name: name.length <= 80 ? name : name.substring(0, 80),
+      bone: bone.length <= 40 ? bone : "",
     ));
   }
 }

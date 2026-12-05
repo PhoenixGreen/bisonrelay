@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/components/paint_spec.dart';
 
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
@@ -495,6 +496,24 @@ void _strokeDrawn(ui.Canvas canvas, VectorDrawn d, Paint paint,
         ..strokeWidth = shape.strokeWidth + extra
         ..strokeCap = shape.cap
         ..strokeJoin = shape.join);
+}
+
+/// vectorRestOf, set while a drawing's skeleton is being built, says to
+/// draw that drawing at rest rather than posed: bones are built on the
+/// rest pose (see bones.dart).
+bool Function(VectorElement e)? vectorRestOf;
+
+final Expando<VectorElement> _shownKept = Expando<VectorElement>();
+
+/// shownDrawing is [e] as it is drawn: posed by its skeleton (each shape
+/// tied to a bone moved with it), or as it is with none.
+VectorElement shownDrawing(VectorElement e) {
+  if (e.bones.isEmpty || e.pose.isRest || (vectorRestOf?.call(e) ?? false)) return e;
+  var kept = _shownKept[e];
+  if (kept != null) return kept;
+  var shown = e.copyWith(shapes: e.posedShapes, pose: BonePose.rest);
+  _shownKept[e] = shown;
+  return shown;
 }
 
 /// paintVector draws [e] fitted into [box].
