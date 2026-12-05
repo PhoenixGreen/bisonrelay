@@ -203,6 +203,22 @@ class VectorQuickTools extends StatelessWidget {
               onChanged: (v) => set((s) => s.copyWith(strokeWidth: v)),
             ),
           ],
+          // Several shapes picked at once, without Shift; then made one.
+          if (tool == VectorTool.selectShapes) ...[
+            _Toggle(
+              key: const ValueKey("vectorQuickPickSeveral"),
+              icon: Icons.library_add_check_outlined,
+              tip: c.vectorPickSeveral ? "Picking several: each tap adds or takes one" : "Pick several",
+              on: c.vectorPickSeveral,
+              onTap: () => c.vectorPickSeveral = !c.vectorPickSeveral,
+            ),
+            _Button(
+              key: const ValueKey("vectorQuickMerge"),
+              icon: Icons.call_merge,
+              label: "Merge",
+              onTap: c.vectorItems.length >= 2 ? () => c.mergeVectorItems() : null,
+            ),
+          ],
           if (tool != VectorTool.pen)
             _Button(
               key: const ValueKey("vectorQuickDelete"),

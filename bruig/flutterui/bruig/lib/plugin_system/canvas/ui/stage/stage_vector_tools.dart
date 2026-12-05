@@ -335,8 +335,10 @@ extension StageVectorTools on CanvasStageState {
       }
     }
     var under = itemAt(e, doc, reach, space: space);
+    // Shift, or Pick several (a pen display has no Shift), adds to them.
+    var several = _shiftHeld || controller.vectorPickSeveral;
     if (under != null) {
-      if (_shiftHeld) {
+      if (several) {
         controller.pickVectorItem(under, toggle: true);
         return;
       }
@@ -345,11 +347,11 @@ extension StageVectorTools on CanvasStageState {
       if (now != null) hold(now, null);
       return;
     }
-    if (box != null && box.contains(space.toDrawing(doc)) && !_shiftHeld) {
+    if (box != null && box.contains(space.toDrawing(doc)) && !several) {
       return hold(box, null);
     }
     // Empty space: a box picks every shape it touches.
-    if (!_shiftHeld) controller.pickVectorItem(null);
+    if (!several) controller.pickVectorItem(null);
     _dragStart = doc;
     setState(() => _marquee = Rect.fromPoints(doc, doc));
     _mode = _DragMode.vectorItemsBox;

@@ -88,6 +88,9 @@ class _VectorLayersListState extends State<VectorLayersList> {
 
   // On the backdrop chosen for frame tiles (ThumbBackdrop): a dark pencil
   // is lost on a dark panel.
+  /// _typed is the name being typed for the picked layer, until committed.
+  String? _typed;
+
   Widget _wholeThumb(double w, double h, ThemeNotifier theme) =>
       ThumbOnBackdrop(width: w, height: h, painter: _WholePainter(e));
 
@@ -127,6 +130,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
       var words = t.text.trim().replaceAll(RegExp(r"\s+"), " ");
       if (words.isNotEmpty) return words;
     }
+    if (d.style.name.trim().isNotEmpty) return d.style.name.trim();
     return d.combined ? "Combined ${index + 1}" : "Shape ${index + 1}";
   }
 
@@ -291,6 +295,24 @@ class _VectorLayersListState extends State<VectorLayersList> {
                       _rows(context, theme, groups, starts, picked)
                     else
                       _strip(context, theme, groups, starts, picked),
+                    // The picked layer's name: what it is called here, kept
+                    // with the drawing, so a character's parts are found by
+                    // name ("Left arm") rather than by number.
+                    if (picked >= 0 && picked < (e.shapes?.length ?? 0))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        child: CanvasTextField(
+                          key: ValueKey("vectorLayerName-$picked"),
+                          label: "Name",
+                          value: e.shapes![picked].name,
+                          onChanged: (v) => _typed = v,
+                          onCommit: () {
+                            var name = (_typed ?? e.shapes![picked].name).trim();
+                            _typed = null;
+                            if (name != e.shapes![picked].name) _change(picked, (s) => s.copyWith(name: name));
+                          },
+                        ),
+                      ),
                   ],
                 ),
               ))),

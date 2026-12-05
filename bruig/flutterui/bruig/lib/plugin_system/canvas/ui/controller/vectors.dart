@@ -1037,6 +1037,7 @@ extension CanvasVectors on CanvasController {
     _vectors.penFrom = null;
     _vectors.combining = const {};
     _vectors.shapeMade = -1;
+    _vectors.pickSeveral = false;
   }
 
   /// vectorItems is what the select shapes tool has picked: whole shapes,
@@ -1074,6 +1075,49 @@ extension CanvasVectors on CanvasController {
   bool get _picksShapes =>
       _vectors.tool == VectorTool.selectShapes ||
       (_vectors.tool == VectorTool.align && vectorAlignsShapes);
+
+  /// vectorPickSeveral is whether a click with the shapes tool adds a shape
+  /// to those picked, or takes it out, as Shift and a click do.
+  bool get vectorPickSeveral => _vectors.pickSeveral;
+
+  set vectorPickSeveral(bool on) {
+    if (_vectors.pickSeveral == on) return;
+    _vectors.pickSeveral = on;
+    notifyListeners();
+  }
+
+  /// mergeVectorItems makes the shapes picked with the shapes tool one shape:
+  /// every line and outline of them, in the first one's place and colours,
+  /// picked. Answers whether it did (two or more picked).
+  bool mergeVectorItems() {
+    var e = editingVector;
+    var shapes = e?.shapes;
+    if (e == null || shapes == null) return false;
+    var picked = <int>{
+      for (var item in vectorItems) ...groupMembers(e, groupOf(e, item.shape)),
+    }.toList()
+      ..sort();
+    if (picked.length < 2) return false;
+    var first = shapes[picked.first];
+    var merged = first.copyWith(
+      paths: [
+        for (var i in picked) ...shapes[i].paths,
+      ],
+      clearCombine: true,
+    );
+    var next = <VectorShape>[
+      for (var (i, s) in shapes.indexed)
+        if (i == picked.first)
+          merged
+        else if (!picked.contains(i))
+          s,
+    ];
+    _vectors.picks = const {};
+    _vectors.items = {(shape: picked.first, part: 0)};
+    _vectors.shape = picked.first;
+    replaceElement(e.copyWith(shapes: next));
+    return true;
+  }
 
   /// pickVectorItems picks [items] -- or, with [add], adds them.
   void pickVectorItems(Set<VectorItem> items, {bool add = false}) {
@@ -1191,6 +1235,7 @@ extension CanvasVectors on CanvasController {
     // A sprite's frame open on the canvas keeps the frame's own box: fitted
     // to what is drawn, the frame would be saved cropped and moved.
     if (_panelState.frameEdit?.vector == e.id) return;
+    if (_panelState.frameEditsOthers.any((f) => f.vector == e.id)) return;
     var fitted = boxedToDrawing(e);
     if (identical(fitted, e)) return;
     apply(_document.withElement(fitted));
@@ -1219,6 +1264,11 @@ extension CanvasVectors on CanvasController {
     _selection = {id};
     _leaveVectorIfUnpicked();
     _focusedPlayer = null;
+    // One of several sprite frames open together, tapped: drawn on now.
+    if (_panelState.frameEditsOthers.any((f) => f.vector == id)) {
+      switchSpriteFrameEdit(id);
+      return;
+    }
     notifyListeners();
   }
 
@@ -1422,6 +1472,10 @@ class _VectorState {
   bool tintFill = true;
 
   Set<VectorItem> items = const {};
+
+  /// pickSeveral is whether a click with the shapes tool adds to what is
+  /// picked, as Shift does: on a pen display there is no Shift to hold.
+  bool pickSeveral = false;
 
   VectorTool lastSelect = VectorTool.select;
 }

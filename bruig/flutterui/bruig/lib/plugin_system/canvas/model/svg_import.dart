@@ -418,7 +418,7 @@ class _Importer {
         }
         var paths = _outline(n);
         if (paths == null || paths.isEmpty) break;
-        _add(paths, style, here);
+        _add(paths, style, here, name: n.attrs["data-name"] ?? "");
     }
   }
 
@@ -494,7 +494,7 @@ class _Importer {
     ]);
   }
 
-  void _add(List<_Run> runs, _Style s, _Matrix m) {
+  void _add(List<_Run> runs, _Style s, _Matrix m, {String name = ""}) {
     var fill = s.fill, stroke = s.stroke;
     if (fill != null) {
       fill = fill.withValues(alpha: fill.a * s.fillOpacity * s.opacity);
@@ -515,6 +515,7 @@ class _Importer {
       cap: s.cap,
       join: s.join,
       evenOdd: s.evenOdd,
+      name: name.length <= 80 ? name : name.substring(0, 80),
     ));
   }
 }

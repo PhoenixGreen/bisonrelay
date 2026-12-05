@@ -23,7 +23,8 @@ typedef SpeakingWith = (String, List<MouthKey>, List<EyeKey>);
 
 /// frameEditJson is [f] as the mark on its drawing (ElementBase.frameOf):
 /// everything but the drawing's own id.
-String frameEditJson(FrameEdit f) => jsonEncode({
+String frameEditJson(FrameEdit f, {bool aside = false}) => jsonEncode({
+      if (aside) "aside": true,
       "sprite": f.sprite,
       "part": f.part,
       "frame": f.frame,
@@ -33,6 +34,18 @@ String frameEditJson(FrameEdit f) => jsonEncode({
       "mirrored": f.mirrored,
       "fresh": f.fresh,
     });
+
+/// frameEditAside is whether the mark [json] says its drawing was one of
+/// several frames open at once, laid aside from the sprite (see
+/// CanvasController.editSpriteFrames).
+bool frameEditAside(String json) {
+  try {
+    var m = jsonDecode(json);
+    return m is Map && m["aside"] == true;
+  } catch (_) {
+    return false;
+  }
+}
 
 /// frameEditFromJson reads the mark on drawing [vector], or null.
 FrameEdit? frameEditFromJson(String json, String vector) {
@@ -105,6 +118,37 @@ extension CanvasPanels on CanvasController {
     }
     notifyListeners();
   }
+
+  /// spriteFramesSeveral is whether a click on a frame in a part's Frames
+  /// adds it to the frames picked (or takes it out), to open them on the
+  /// canvas together -- a pen display has no Shift to hold.
+  bool get spriteFramesSeveral => _panelState.framesSeveral;
+
+  set spriteFramesSeveral(bool on) {
+    if (_panelState.framesSeveral == on) return;
+    _panelState.framesSeveral = on;
+    if (!on) _panelState.spriteFramesMany.clear();
+    notifyListeners();
+  }
+
+  /// spriteFramesPickedMany are the frames of [part] picked to open
+  /// together, in frame order.
+  List<int> spriteFramesPickedMany(String part) => [...(_panelState.spriteFramesMany[part] ?? const <int>{})]..sort();
+
+  /// toggleSpriteFrameMany adds frame [i] of [part] to those picked to open
+  /// together, or takes it out.
+  void toggleSpriteFrameMany(String part, int i) {
+    var set = _panelState.spriteFramesMany.putIfAbsent(part, () => {});
+    if (!set.remove(i)) set.add(i);
+    notifyListeners();
+  }
+
+  /// spriteFrameEditsOpen are the sprite frames open on the canvas, the one
+  /// being worked on first.
+  List<FrameEdit> get spriteFrameEditsOpen => [
+        if (_panelState.frameEdit case var f?) f,
+        ..._panelState.frameEditsOthers,
+      ];
 
   /// spriteShapeChoosing is the mouth shape of [part] whose frame is being
   /// chosen, or null.
@@ -404,6 +448,18 @@ class _PanelState {
   /// frameEditSaving is that frame being saved, once finished.
   Future<void>? frameEditSaving;
 
+  /// frameEditsOthers are the other frames open with [frameEdit], each its
+  /// own drawing on the canvas (CanvasController.editSpriteFrames).
+  List<FrameEdit> frameEditsOthers = [];
+
+  /// frameEditAside are the drawings of frames opened together: laid aside
+  /// from the sprite, so where they stand says nothing of where a part sits.
+  final Set<String> frameEditAside = {};
+
+  /// framesSeveral and spriteFramesMany: see spriteFramesSeveral.
+  bool framesSeveral = false;
+  final Map<String, Set<int>> spriteFramesMany = {};
+
   TimelineTool timelineTool = TimelineTool.select;
 
   /// settingsShut is, by editor ("roll" a piano roll, "clip" a slot's
@@ -437,6 +493,10 @@ class _PanelState {
     spriteShapes.clear();
     frameEdit = null;
     frameEditSaving = null;
+    frameEditsOthers = [];
+    frameEditAside.clear();
+    spriteFramesMany.clear();
+    framesSeveral = false;
     analysing.clear();
     abOther.clear();
     abSets.clear();
