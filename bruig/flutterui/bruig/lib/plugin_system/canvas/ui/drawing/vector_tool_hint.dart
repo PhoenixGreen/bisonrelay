@@ -193,6 +193,10 @@ class SpriteFrameEditBar extends StatelessWidget {
               ? sprite.layerById(f.part)?.name ?? "layer"
               : "";
           var drawing = controller.editingVector?.id == f.vector;
+          // Every frame open, in frame order, and where this one is in it.
+          var open = controller.spriteFrameEditsOpen;
+          var order = [...open]..sort((a, b) => a.frame.compareTo(b.frame));
+          var at = order.indexWhere((o) => o.vector == f.vector);
           var line = layer && !drawing
               ? "Drag to move, corners to size, the handle to turn"
               : vectorToolLine(controller.vectorTool);
@@ -233,9 +237,25 @@ class SpriteFrameEditBar extends StatelessWidget {
                         color: theme.colors.onSurface)),
               ),
               const SizedBox(width: 8),
+              // Several frames open together: which of them, and the way to
+              // the one before or after (a tap on one on the canvas too).
+              if (open.length > 1) ...[
+                _Step(
+                  key: const ValueKey("spriteFrameEditPrev"),
+                  icon: Icons.chevron_left,
+                  onTap: () => controller.switchSpriteFrameEdit(order[(at - 1 + order.length) % order.length].vector),
+                ),
+                Text("${at + 1} of ${order.length}",
+                    style: TextStyle(fontSize: 11.5, color: theme.colors.onSurfaceVariant)),
+                _Step(
+                  key: const ValueKey("spriteFrameEditNext"),
+                  icon: Icons.chevron_right,
+                  onTap: () => controller.switchSpriteFrameEdit(order[(at + 1) % order.length].vector),
+                ),
+                const SizedBox(width: 6),
+              ],
               if (drawing)
-                Flexible(
-                    flex: 6, child: VectorQuickTools(controller: controller))
+                Flexible(child: VectorQuickTools(controller: controller))
               else
                 Flexible(
                   flex: 3,
@@ -263,7 +283,7 @@ class SpriteFrameEditBar extends StatelessWidget {
               const SizedBox(width: 6),
               _Pill(
                 key: const ValueKey("spriteFrameEditSave"),
-                label: "Save frame",
+                label: open.length > 1 ? "Save frames" : "Save frame",
                 icon: Icons.check,
                 primary: true,
                 onTap: controller.finishSpriteFrameEdit,
@@ -271,5 +291,19 @@ class SpriteFrameEditBar extends StatelessWidget {
             ]),
           );
         },
+      );
+}
+
+/// _Step is a small round arrow on the frame's bar.
+class _Step extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  const _Step({required this.icon, required this.onTap, super.key});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(width: 26, height: 26, child: Icon(icon, size: 18, color: ThemeNotifier.of(context).colors.onSurface)),
       );
 }

@@ -576,6 +576,8 @@ extension CanvasStaging on CanvasController {
   SpriteOnion? _spriteOnion(SpriteElement e) {
     var f = _panelState.frameEdit;
     if (f == null || f.sprite != e.id) return null;
+    // Several open side by side: each is seen beside the others instead.
+    if (_panelState.frameEditsOthers.isNotEmpty) return null;
     var part = f.part == e.id ? e : e.layerById(f.part);
     if (part == null) return null;
     var (before, after) = onionFrames(part, f.frame);
@@ -752,21 +754,24 @@ extension CanvasStaging on CanvasController {
   /// (ElementBase.frameOf). A mark whose sprite or part has gone is taken
   /// off, leaving an ordinary drawing; a second is too.
   void _resumeSpriteFrameEdit() {
-    FrameEdit? found;
+    var found = <FrameEdit>[];
     for (var e in _document.elements.whereType<VectorElement>().toList()) {
       if (e.base.frameOf.isEmpty) continue;
-      var f = found == null ? frameEditFromJson(e.base.frameOf, e.id) : null;
+      var f = frameEditFromJson(e.base.frameOf, e.id);
       var sprite = f == null ? null : _document.elementById(f.sprite);
       var whole = sprite is SpriteElement && (f!.part == sprite.id || sprite.layerById(f.part) != null);
-      if (whole) {
-        found = f;
+      // Several open together, of one sprite: all of them again.
+      if (whole && (found.isEmpty || (found.first.sprite == f.sprite && found.first.part == f.part))) {
+        found.add(f);
+        if (frameEditAside(e.base.frameOf)) _panelState.frameEditAside.add(e.id);
         continue;
       }
       // Nothing to go back to: a drawing of its own.
       _document = _document.withElement(e.rebase(e.base.copyWith(frameOf: "")));
     }
-    var f = found;
-    if (f == null) return;
+    if (found.isEmpty) return;
+    var f = found.first;
+    _panelState.frameEditsOthers = found.sublist(1);
     _panelState.frameEdit = f;
     spriteOnionOf = _onionHook;
     // As it opened: the body's frame to draw on, a layer's picked.
@@ -777,6 +782,96 @@ extension CanvasStaging on CanvasController {
     }
   }
 
+  /// editSpriteFrames opens [frames] of part [partId] of sprite [spriteId] on
+  /// the canvas together: each its own drawing, the first where the frame
+  /// stands and the rest side by side after it, each to be moved where it is
+  /// wanted (over a lesson's guide, say) and drawn on in turn -- a tap on one
+  /// (or switchSpriteFrameEdit) moves to it. Saved together
+  /// (finishSpriteFrameEdit) or let go together. Where they stand changes
+  /// nothing of the sprite. One frame is editSpriteFrame. Answers what
+  /// stopped it.
+  Future<String?> editSpriteFrames(String spriteId, String partId, List<int> frames) async {
+    if (frames.length <= 1) return frames.isEmpty ? null : editSpriteFrame(spriteId, partId, frames.first);
+    var e = _document.elementById(spriteId);
+    if (e is! SpriteElement) return null;
+    var part = partId == e.id ? e : e.layerById(partId);
+    if (part == null || !part.drawsVectors) return "Only drawn frames can be opened together.";
+    if (_panelState.frameEdit != null) await finishSpriteFrameEdit();
+    var loads = _loads;
+    var drawings = <(int, SvgImport)>[];
+    for (var frame in frames) {
+      if (frame < 0 || frame >= part.frameCount) continue;
+      var bytes = await CanvasMedia.load(MediaKind.vector, part.vectorFrames[frame]);
+      if (!_stillOn(loads)) return null;
+      var read = bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true));
+      if (read == null) return "Frame ${frame + 1}'s drawing could not be read.";
+      drawings.add((frame, read));
+    }
+    var now = _document.elementById(spriteId);
+    if (now is! SpriteElement || drawings.isEmpty) return null;
+    part = partId == now.id ? now : now.layerById(partId);
+    if (part == null) return null;
+    var at = placeAt(now, _frame);
+    var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
+    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing);
+    var dst = (part.place == null ? spriteFit : spriteFitCentred)(Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
+    var gap = math.max(16.0, dst.width * 0.1);
+    var edits = <FrameEdit>[];
+    beginInteraction();
+    for (var (i, (frame, read)) in drawings.indexed) {
+      FrameEdit edit = (
+        sprite: spriteId,
+        part: partId,
+        frame: frame,
+        vector: newElementId(),
+        opacity: now.opacity,
+        locked: now.locked,
+        facing: facing,
+        mirrored: false,
+        fresh: false,
+      );
+      var spot = dst.translate((dst.width + gap) * i, 0);
+      addElement(VectorElement(
+          ElementBase(
+              id: edit.vector,
+              name: "Frame ${frame + 1} of ${now.name.isEmpty ? "the sprite" : now.name}",
+              x: spot.left,
+              y: spot.top,
+              width: spot.width,
+              height: spot.height,
+              lockAspect: true,
+              frameOf: frameEditJson(edit, aside: true)),
+          viewBox: read.viewBox,
+          shapes: read.shapes));
+      _panelState.frameEditAside.add(edit.vector);
+      edits.add(edit);
+    }
+    replaceElement(now.withBase(opacity: now.opacity * 0.6, locked: true));
+    endInteraction();
+    _panelState.frameEdit = edits.first;
+    _panelState.frameEditsOthers = edits.sublist(1);
+    spriteOnionOf = _onionHook;
+    editVector(edits.first.vector);
+    return null;
+  }
+
+  /// switchSpriteFrameEdit moves to the frame open as drawing [vector], one
+  /// of several open together: drawn on from now, the one before kept open.
+  void switchSpriteFrameEdit(String vector) {
+    var others = _panelState.frameEditsOthers;
+    var at = others.indexWhere((f) => f.vector == vector);
+    var was = _panelState.frameEdit;
+    if (at < 0 || was == null) return;
+    var to = others[at];
+    _panelState.frameEditsOthers = [...others]..[at] = was;
+    _panelState.frameEdit = to;
+    // The tool in hand carries over: drawing frame after frame, the pencil
+    // stays the pencil.
+    var tool = _vectors.tool;
+    editVector(to.vector);
+    if (tool != VectorTool.select) vectorTool = tool;
+  }
+
   /// cancelSpriteFrameEdit lets go of the frame being edited: its drawing
   /// taken off the canvas, the frame and the sprite as they were.
   void cancelSpriteFrameEdit() {
@@ -784,9 +879,15 @@ extension CanvasStaging on CanvasController {
     if (f == null) return;
     if (_vectorEditing == f.vector) editVector(null);
     _panelState.frameEdit = null;
+    var others = _panelState.frameEditsOthers;
+    _panelState.frameEditsOthers = [];
+    _panelState.frameEditAside.clear();
     if (spriteOnionOf == _onionHook) spriteOnionOf = null;
     beginInteraction();
     if (_document.elementById(f.vector) != null) deleteElement(f.vector);
+    for (var o in others) {
+      if (_document.elementById(o.vector) != null) deleteElement(o.vector);
+    }
     if (_document.elementById(f.sprite) case SpriteElement e) {
       replaceElement(e.withBase(opacity: f.opacity, locked: f.locked));
     }
@@ -808,9 +909,18 @@ extension CanvasStaging on CanvasController {
     // its own box: see _fitEditedVector).
     if (_vectorEditing == f.vector) editVector(null);
     _panelState.frameEdit = null;
+    // Several open together: each saved, one after another.
+    var all = [f, ..._panelState.frameEditsOthers];
+    _panelState.frameEditsOthers = [];
     if (spriteOnionOf == _onionHook) spriteOnionOf = null;
-    return _panelState.frameEditSaving =
-        _saveSpriteFrameEdit(f).whenComplete(() => _panelState.frameEditSaving = null);
+    Future<void> saveAll() async {
+      for (var one in all) {
+        await _saveSpriteFrameEdit(one);
+      }
+      _panelState.frameEditAside.clear();
+    }
+
+    return _panelState.frameEditSaving = saveAll().whenComplete(() => _panelState.frameEditSaving = null);
   }
 
   Future<void> _saveSpriteFrameEdit(FrameEdit f) async {
@@ -884,7 +994,7 @@ extension CanvasStaging on CanvasController {
         }
         // A layer: where its drawing was put, as shares of the sprite -- the
         // drawing's own bounds, where its one frame was fitted to them.
-        if (f.part != e.id && v is VectorElement) {
+        if (f.part != e.id && v is VectorElement && !_panelState.frameEditAside.contains(f.vector)) {
           if (fitted != null) {
             edited = edited.copyWith(sheetW: viewBox.width.round(), sheetH: viewBox.height.round());
             // Turned or slanted with the sprite, the fitted part keeps its

@@ -50,6 +50,11 @@ String vectorSvg(Rect viewBox, List<VectorShape> shapes) {
       attrs.add('stroke-linejoin="${switch (s.join) { StrokeJoin.round => "round", StrokeJoin.bevel => "bevel", _ => "miter" }}"');
     }
     if (s.evenOdd) attrs.add('fill-rule="evenodd"');
+    // Its name, read back by importSvg: a sprite's frames are kept as SVG.
+    if (s.name.isNotEmpty) {
+      var safe = s.name.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      attrs.add('data-name="$safe"');
+    }
     out.write("<path ${attrs.join(" ")}/>\n");
   }
   out.write("</svg>\n");

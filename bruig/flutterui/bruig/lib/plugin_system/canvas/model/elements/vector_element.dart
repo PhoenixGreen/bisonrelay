@@ -307,6 +307,10 @@ class VectorShape {
   final VectorHead headEnd;
   final double headSize;
 
+  /// name is what the shape is called in the Layers panel ("Left arm"), or
+  /// empty to be numbered there. Kept in a saved drawing (vectorSvg).
+  final String name;
+
   /// repeat draws copies of this shape in rows and columns, each coming in
   /// after the one before, or null for one. See vectorShown.
   final VectorRepeat? repeat;
@@ -344,6 +348,7 @@ class VectorShape {
     this.headSize = 4,
     this.repeat,
     this.bind,
+    this.name = "",
   });
 
   VectorShape copyWith({
@@ -389,6 +394,7 @@ class VectorShape {
     bool clearRepeat = false,
     VectorBind? bind,
     bool clearBind = false,
+    String? name,
   }) =>
       VectorShape(
         paths: paths ?? this.paths,
@@ -421,6 +427,7 @@ class VectorShape {
         headSize: headSize ?? this.headSize,
         repeat: clearRepeat ? null : repeat ?? this.repeat,
         bind: clearBind ? null : bind ?? this.bind,
+        name: name ?? this.name,
       );
 
   /// mapColours maps the shape's fill and line (none stays none; the line
@@ -514,6 +521,7 @@ class VectorShape {
         if (headSize != 4) "headSize": headSize,
         if (repeat != null) "repeat": repeat!.toJson(),
         if (bind != null) "bind": bind!.toJson(),
+        if (name.isNotEmpty) "name": name,
       };
 
   /// liveText is [text] while the shape is still its letters as laid out
@@ -586,6 +594,7 @@ class VectorShape {
       headSize: jsonDouble(json["headSize"], 4),
       repeat: VectorRepeat.fromJson(json["repeat"]),
       bind: VectorBind.fromJson(json["bind"]),
+      name: (jsonStr(json["name"]) ?? "").length <= 80 ? jsonStr(json["name"]) ?? "" : "",
       owns: json["animOwn"] is List
           ? {
               for (var n in json["animOwn"] as List)

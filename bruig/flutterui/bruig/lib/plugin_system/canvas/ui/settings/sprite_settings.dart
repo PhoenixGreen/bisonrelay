@@ -23,6 +23,7 @@ import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_dialogs.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_export.dart';
@@ -467,21 +468,33 @@ class _SpriteHeader extends StatelessWidget {
               width: 34,
               min: 34
             ),
-            (
-              CanvasIconButton(
-                key: const ValueKey("spriteLayerRemove"),
-                icon: Icons.delete_outline,
-                tooltip: "Take off",
-                onPressed: () {
-                  controller.showSpriteLayer(e.id, null);
-                  now(e.copyWith(layers: [for (var l in e.layers) if (l.id != layer.id) l]));
-                },
-              ),
-              flex: 0,
-              width: 34,
-              min: 34
-            ),
           ]),
+        ),
+      // Deleting it says what goes, and asks first when it has frames (Ken:
+      // a trash icon among the part's buttons read as nothing of the kind).
+      if (layer != null)
+        Builder(
+          builder: (context) => Align(
+            alignment: Alignment.centerLeft,
+            child: CanvasTextButton(
+              key: const ValueKey("spriteLayerRemove"),
+              label: "Delete the ${layer.name.isEmpty ? "part" : layer.name} part",
+              icon: Icons.delete_outline,
+              onPressed: () async {
+                var frames = layer.frameCount;
+                if (layer.hasFrames &&
+                    !await askToConfirm(context,
+                        title: "Delete ${layer.name.isEmpty ? "this part" : layer.name}?",
+                        message: "The part and its $frames frame${frames == 1 ? "" : "s"} go from this "
+                            "character. Undo brings them back.",
+                        confirm: "Delete")) {
+                  return;
+                }
+                controller.showSpriteLayer(e.id, null);
+                now(e.copyWith(layers: [for (var l in e.layers) if (l.id != layer.id) l]));
+              },
+            ),
+          ),
         ),
     ]);
   }
@@ -674,7 +687,11 @@ class _FramesGroupState extends State<_FramesGroup> {
 
   /// _edit opens frame [i] on the canvas to edit.
   Future<void> _edit(int i) async {
-    var problem = await editSpriteFrame(c, widget.sprite, s, i);
+    // Several picked together: all of them open on the canvas, side by side.
+    var many = c.spriteFramesSeveral ? c.spriteFramesPickedMany(s.id) : const <int>[];
+    var problem = many.length >= 2
+        ? await c.editSpriteFrames(widget.sprite.id, s.id, many)
+        : await editSpriteFrame(c, widget.sprite, s, i);
     if (mounted) setState(() => _said = problem ?? "");
   }
 
@@ -735,11 +752,18 @@ class _FramesGroupState extends State<_FramesGroup> {
           padding: const EdgeInsets.only(right: 4),
           child: CanvasIconButton(key: ValueKey(key), icon: icon, tooltip: tip, active: lit, onPressed: onTap),
         );
+    // Wrapped onto a second line short of room, never past the edge.
     return Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Row(children: [
+      child: Wrap(runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
         button("spriteFrameEdit", Icons.edit_outlined, "Edit it on the canvas", has ? () => _edit(picked) : null,
             lit: has),
+        // Pick several frames, then Edit opens them all on the canvas.
+        if (drawn)
+          button("spriteFramesSeveral", Icons.library_add_check_outlined,
+              c.spriteFramesSeveral ? "Picking several: Edit opens them together" : "Pick several to edit together",
+              () => c.spriteFramesSeveral = !c.spriteFramesSeveral,
+              lit: c.spriteFramesSeveral),
         if (drawn) ...[
           button("spriteFrameDuplicate", Icons.copy_outlined, "Copy it", has
               ? () {
@@ -762,7 +786,6 @@ class _FramesGroupState extends State<_FramesGroup> {
         button("spriteThumbBackdrop", thumbBackdropIcon(spriteThumbBackdrop.value), "Frame background: ${spriteThumbBackdrop.value.label}", () => setState(nextSpriteThumbBackdrop)),
         // No "Frame 3" here: the tile picked says which (Ken: it only ever
         // showed as "Fr...").
-        const Spacer(),
         PopupMenuButton<String>(
           key: const ValueKey("spriteFramesAdd"),
           tooltip: "",
@@ -827,6 +850,13 @@ class _FramesGroupState extends State<_FramesGroup> {
       c.pickSpriteFrame(s.id, i);
       return;
     }
+    // Picking several (a pen display has no Shift): each click adds one
+    // or takes it out, the last clicked picked.
+    if (c.spriteFramesSeveral && s.drawsVectors) {
+      c.toggleSpriteFrameMany(s.id, i);
+      c.pickSpriteFrame(s.id, i);
+      return;
+    }
     c.pickSpriteFrame(s.id, c.spriteFramePicked(s.id) == i ? -1 : i);
   }
 
@@ -836,6 +866,7 @@ class _FramesGroupState extends State<_FramesGroup> {
     var picked = c.spriteFramePicked(s.id);
     var choosing = c.spriteShapeChoosing(s.id);
     var drawn = s.drawsVectors;
+    var many = c.spriteFramesSeveral ? c.spriteFramesPickedMany(s.id) : const <int>[];
     return CanvasControlGroup(
       key: const ValueKey("spriteFramesGroup"),
       label: "Frames",
@@ -863,8 +894,8 @@ class _FramesGroupState extends State<_FramesGroup> {
                       color: theme.colors.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(5),
                       border: Border.all(
-                          width: i == picked || choosing != null ? 2 : 1,
-                          color: i == picked
+                          width: i == picked || choosing != null || many.contains(i) ? 2 : 1,
+                          color: i == picked || many.contains(i)
                               ? theme.colors.primary
                               : choosing != null
                                   ? theme.colors.tertiary
@@ -877,6 +908,12 @@ class _FramesGroupState extends State<_FramesGroup> {
                           bottom: 1,
                           child: Text("${i + 1}",
                               style: TextStyle(fontSize: 9.5, color: theme.colors.onSurfaceVariant))),
+                      // One of several picked to open together: ticked.
+                      if (many.contains(i))
+                        Positioned(
+                            left: 3,
+                            top: 3,
+                            child: Icon(Icons.check_circle, size: 14, color: theme.colors.primary)),
                       // The frame picked: edited from here.
                       if (i == picked && choosing == null)
                         Positioned(
