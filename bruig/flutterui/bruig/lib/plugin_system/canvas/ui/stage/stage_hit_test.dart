@@ -84,9 +84,10 @@ class StageHitTest {
   /// placed is [e], or its copy [instance], as the painter lays it out now
   /// (placeOnPage). An element nothing moves but its own keys is laid out by
   /// its keys' pose alone, which is what placeOnPage would find, without
-  /// working out a whole pose at every move of the pointer.
+  /// working out a whole pose at every move of the pointer. One docked in a
+  /// layout is carried by the layout's motion, so it asks placeOnPage.
   ElementOnPage placed(CanvasElement e, {int? instance}) {
-    if (instance != null || movesAtAll(e)) {
+    if (instance != null || movesAtAll(e) || e.base.dock.isNotEmpty) {
       return placeOnPage(e, frame, document, live, instance: instance);
     }
     var pose = e.poseAt(frame);

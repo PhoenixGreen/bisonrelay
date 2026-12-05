@@ -7,6 +7,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
+    show ElementOnPage, placeOnPage;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/text_animator.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
@@ -218,7 +220,10 @@ Rect? _inkBox(List<InkRun> runs) {
 /// backgrounds, and anything covering the whole box (a panel behind a
 /// headline is a background). Rectangles are in document space, spread by
 /// the gap. Nothing is left out for being tall (a picture beside a column
-/// usually is); wrapFits catches what really covers the words.
+/// usually is); wrapFits catches what really covers the words. Each is gone
+/// round where the painter draws it on [frame] (placeOnPage): moved, turned,
+/// slanted, sized, squashed, spun and carried by a layout it is docked in,
+/// each copy of one reused where that copy is.
 ///
 /// [images] is where a picture's ink is read from; without it (a model
 /// test, or before decoding) a picture is its box.
@@ -248,34 +253,70 @@ List<WrapShape> wrapObstacles(
       continue;
     }
 
-    var at = other.boundsAt(frame);
-    var box = at.inflate(e.wrap.gap);
-    var outline = _outlineOf(other, at);
-    // A turned or slanted outline reaches past the box it was given, and
-    // the words go round all of it.
-    if (outline != null) {
-      box = box.expandToInclude(outline.getBounds().inflate(e.wrap.gap));
+    var copies = other.base.motion.instances?.count ?? 0;
+    for (var i in copies > 0 ? List.generate(copies, (i) => i) : [null]) {
+      var shape = _obstacle(
+          placeOnPage(other, frame, doc, null, instance: i), e.wrap.gap,
+          images: images);
+      if (shape != null && shape.bounds.overlaps(inner)) out.add(shape);
     }
-    if (!box.overlaps(inner)) continue;
-    if (other is ImageElement) {
-      out.add(_pictureShape(other, at, box, e.wrap.gap, images));
-      continue;
-    }
-    out.add(WrapShape(box, path: outline, gap: e.wrap.gap));
   }
   return out;
 }
 
-/// _pictureShape is a picture as an obstacle: its ink once read, else its
-/// box, always its box if turned (the profile is rows of the unturned
-/// picture).
-WrapShape _pictureShape(
-    ImageElement e, Rect at, Rect box, double gap, CanvasImageSource? images) {
+/// _obstacle is [on], an element as the painter lays it out on a frame, as
+/// something the words go round, [gap] away: a shape by its outline laid on
+/// the page by its place, a picture by its ink where it is drawn upright and
+/// otherwise its box laid so, anything else by its box's corners laid so.
+/// Upright and at rest, an element is its box, as it always was.
+WrapShape? _obstacle(ElementOnPage on, double gap,
+    {CanvasImageSource? images}) {
+  var other = on.drawn, place = on.place, at = on.box;
+  if (other is ShapeElement) {
+    var outline = place.placePath(shapeOutline(other, at));
+    // Turned or slanted as it rests, an outline reaches past the box it was
+    // given, and the words go round all of it; moved on this frame, the box
+    // it was given is wherever it is drawn.
+    var given = place.turnsAndSlantsOnly ? at : place.reach(at);
+    var box =
+        given.inflate(gap).expandToInclude(outline.getBounds().inflate(gap));
+    return WrapShape(box, path: outline, gap: gap);
+  }
+  if (other is ImageElement) {
+    if (_pictureShape(other, place, at, gap, images) case var shape?) {
+      return shape;
+    }
+  }
+  if (place.leavesAlone) return WrapShape(at.inflate(gap), gap: gap);
+  var corners = place.corners(at);
+  var box = place.reach(at).inflate(gap);
+  // Drawn upright, its box is all the outline it has.
+  if (_upright(corners)) return WrapShape(box, gap: gap);
+  return WrapShape(box, path: Path()..addPolygon(corners, true), gap: gap);
+}
+
+/// _upright is whether [corners], a box's four laid on the page in order
+/// round it, are an upright rectangle's.
+bool _upright(List<Offset> corners) =>
+    (corners[0].dy - corners[1].dy).abs() < 1e-9 &&
+    (corners[0].dx - corners[3].dx).abs() < 1e-9;
+
+/// _pictureShape is a picture as an obstacle, its ink once read, where it
+/// is drawn upright and sized alike both ways (the profile is rows of the
+/// upright picture); null where it is not, or its ink is not read, which
+/// leaves it its box.
+WrapShape? _pictureShape(ImageElement e, ElementPlace place, Rect rest,
+    double gap, CanvasImageSource? images) {
   var ink = images?.resolveOutline(e.assetId, e.removal);
   var image = images?.resolve(e.assetId, e.removal);
-  if (ink == null || image == null || e.rotationRadians != 0) {
-    return WrapShape(box, gap: gap);
+  if (ink == null || image == null) return null;
+  var at = rest;
+  if (!place.leavesAlone) {
+    var corners = place.corners(rest);
+    if (!_upright(corners)) return null;
+    at = Rect.fromPoints(corners[0], corners[2]);
   }
+  var box = at.inflate(gap);
 
   // Where the picture is drawn in its element, and which part: a crop or a
   // cover fit means they differ.
@@ -287,16 +328,6 @@ WrapShape _pictureShape(
       shown: placed.src,
       picture: size,
       gap: gap);
-}
-
-/// _outlineOf is an element's own shape in document space, or null where
-/// its shape is its box: a shape's outline (shapeOutline) turned and
-/// slanted about its middle as paintElement draws it at rest. Pictures are
-/// handled by _pictureShape.
-Path? _outlineOf(CanvasElement e, Rect at) {
-  if (e is! ShapeElement) return null;
-  return BoxFrame(e.rotation, e.base.skewX, e.base.skewY)
-      .placePath(shapeOutline(e, at), at.center);
 }
 
 /// _sameChain is whether [other] shares its words with [e], in either

@@ -919,7 +919,9 @@ extension CanvasStaging on CanvasController {
     var trial = Rect.fromLTWH(0, 0, w, h);
     var sized = e.rebase(e.base.copyWith(x: 0, y: 0, width: w, height: h));
     var lands = sized.placedIn(trial, on.pose).place(trial.center) - trial.center;
-    var middle = drawnMiddle - lands;
+    // Taken back through what a layout the sprite is docked in carries it by,
+    // which a box of any size is carried by alike.
+    var middle = on.place.uncarry(drawnMiddle) - lands;
     return Rect.fromCenter(center: middle, width: w, height: h);
   }
 
