@@ -390,6 +390,10 @@ ui.Image _blurred(ui.Image image, double sigma) {
   return made;
 }
 
+/// blursKeptForTest is how many whole-picture blurs are kept.
+@visibleForTesting
+int get blursKeptForTest => _blurs.length;
+
 /// _alongPath is [points] walked at [spacing], each with its pressure.
 List<(Offset, double)> _alongPath(
     List<Offset> points, List<double> pressure, double spacing) {

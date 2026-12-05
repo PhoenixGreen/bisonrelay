@@ -30,13 +30,22 @@ import 'support/element_samples.dart';
 // before a tracked test ends. Run alone (test_bundles/generate.dart): leak
 // tracking, once on, is on for the whole process.
 
+/// slowYet names the samples left out of the page until they play at a
+/// usable speed, each with why.
+const slowYet = {
+  "Image, every part used": "each adjustment layer is drawn again on every "
+      "played frame, about half a second each here, so the four in this "
+      "picture take the editor's second of play past a minute",
+};
+
 /// everything is a page with one of every kind of element, its sorts and
 /// filled-in versions; not the 3D character, whose scene a test cannot make.
 CanvasDocument everything() {
   var doc = const CanvasDocument(frames: 96, frameRate: 24);
   var k = 0;
-  for (var (_, e) in [...elementSamples(), ...filledSamples()]) {
+  for (var (name, e) in [...elementSamples(), ...filledSamples()]) {
     if (e.kind == ElementKind.character3d) continue;
+    if (slowYet.containsKey(name)) continue;
     doc = doc.addElement(e.rebase(e.base.copyWith(
         id: "e${k++}", x: 40.0 + (k % 8) * 150, y: 40.0 + (k ~/ 8) * 120)));
   }

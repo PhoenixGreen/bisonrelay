@@ -17,6 +17,14 @@ import 'package:flutter_test/flutter_test.dart';
 // check into a repository. Each case below is the smallest picture that has
 // the property being tested.
 
+/// _failingYet are the tests here that the code does not pass yet, each with
+/// why: skipped until it does.
+const _failingYet = {
+  "the copy a big picture is shrunk to is let go of once it is read":
+      "_atWorkingSize's picture is read for its pixels and dropped, never "
+          "disposed",
+};
+
 void main() {
   /// picture builds RGBA pixels from a paint function.
   Uint8List picture(int width, int height, Color Function(int x, int y) at) {
@@ -1089,6 +1097,44 @@ void main() {
       expect(scaleForWork(workingSize, workingSize), 1);
       expect(scaleForWork(workingSize + 1, 10), lessThan(1));
     });
+
+    test("the copy a big picture is shrunk to is let go of once it is read",
+        () async {
+      var width = workingSize * 2, height = 20;
+      var pixels = Uint8List(width * height * 4)
+        ..fillRange(0, width * height * 4, 200);
+      var made = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+          pixels, width, height, ui.PixelFormat.rgba8888, made.complete);
+      var big = await made.future;
+      addTearDown(big.dispose);
+      clearWorkingPixels();
+      var created = <ui.Image>[], disposed = <ui.Image>[];
+      var wasCreate = ui.Image.onCreate, wasDispose = ui.Image.onDispose;
+      ui.Image.onCreate = created.add;
+      ui.Image.onDispose = disposed.add;
+      ui.Image? preview;
+      try {
+        preview = await strokePreview(
+            big,
+            const RemovalStroke(
+                points: [Offset(0.5, 0.5)], radius: 0.1, keep: false));
+      } finally {
+        ui.Image.onCreate = wasCreate;
+        ui.Image.onDispose = wasDispose;
+      }
+      expect(preview, isNotNull);
+      var left = [
+        for (var image in created)
+          if (!identical(image, preview) && !disposed.contains(image)) image
+      ];
+      expect(left, isEmpty,
+          reason: "${left.map((i) => "${i.width} by ${i.height}")}");
+      preview!.dispose();
+      clearWorkingPixels();
+    },
+        skip: _failingYet[
+            "the copy a big picture is shrunk to is let go of once it is read"]);
 
     test("a stroke lands in the same place at either size", () {
       // The brush's measurements are fractions of the picture rather than

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
@@ -11,6 +12,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -58,6 +60,17 @@ Future<ui.Image> _picture(int w, int h, List<int> Function(int x, int y) f) {
 }
 
 const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
+
+/// _failingYet are the tests here that the code does not pass yet, each with
+/// why: skipped until it does.
+const _failingYet = {
+  "a blur by the edge of an unclipped picture fades out, not cut short":
+      "the room an effect is drawn in counts a blur's amount once, though "
+          "its tail runs to one and a half times it",
+  "an effect reaching a long way is drawn at no more than 16 megapixels":
+      "the raster size has a floor of 0.05 of a unit, which past 81,920 "
+          "units wins over the 4096-a-side cap",
+};
 
 void main() {
   group("saving", () {
@@ -299,6 +312,70 @@ void main() {
       var left = at(p, 30, 50);
       expect(left[0], greaterThan(200));
     });
+
+    test("a blur by the edge of an unclipped picture fades out, not cut short",
+        () async {
+      // Black on a white page, 200 across on a page of 400: a blur of 200
+      // thousandths is a sigma of 20, reaching some 60 past the edge.
+      var e = ImageElement(
+          const ElementBase(id: "i", x: 100, y: 100, width: 200, height: 200),
+          assetId: "black",
+          fit: ImageFit.stretch,
+          layers: [
+            ImageLayer.base.copyWith(effects: [
+              const LayerEffect(kind: EffectKind.blur).withValue("amount", 200),
+            ]),
+          ]);
+      var document = CanvasDocument(
+          size: const CanvasSize(width: 400, ratio: CanvasRatio.square),
+          elements: [
+            const ShapeElement(
+                ElementBase(id: "page", x: 0, y: 0, width: 400, height: 400),
+                fill: Color(0xFFFFFFFF)),
+            e,
+          ]);
+      var image = await renderFrame(document, images: images);
+      var raw =
+          (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
+              .buffer
+              .asUint8List();
+      image.dispose();
+      int red(int x, int y) => raw[(y * 400 + x) * 4];
+      expect(red(336, 200), lessThan(252), reason: "the blur's tail");
+      expect(red(344, 200), lessThan(254),
+          reason: "still fading, 44 past the edge");
+    },
+        skip: _failingYet[
+            "a blur by the edge of an unclipped picture fades out, not cut "
+                "short"]);
+
+    test("an effect reaching a long way is drawn at no more than 16 megapixels",
+        () async {
+      // A motion blur 500,000 thousandths long: 50,000 units on a picture
+      // 100 across.
+      var e =
+          ImageElement(_box, assetId: "white", fit: ImageFit.stretch, layers: [
+        ImageLayer.base.copyWith(effects: const [
+          LayerEffect(
+              kind: EffectKind.motionBlur, values: {"distance": 500000}),
+        ]),
+      ]);
+      var made = <(int, int)>[];
+      var was = ui.Image.onCreate;
+      ui.Image.onCreate = (image) => made.add((image.width, image.height));
+      try {
+        await render(e);
+      } finally {
+        ui.Image.onCreate = was;
+      }
+      for (var (w, h) in made) {
+        expect(w * h, lessThanOrEqualTo(16e6), reason: "$w by $h");
+        expect(math.max(w, h), lessThanOrEqualTo(4096), reason: "$w by $h");
+      }
+    },
+        skip: _failingYet[
+            "an effect reaching a long way is drawn at no more than 16 "
+                "megapixels"]);
 
     test("an effect switched off does nothing", () async {
       var plain = await render(onWhite(const []));
