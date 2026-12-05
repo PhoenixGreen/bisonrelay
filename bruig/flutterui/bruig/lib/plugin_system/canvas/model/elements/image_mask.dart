@@ -1,6 +1,8 @@
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 
 // image_mask.dart is the mask every picture (the element's and each picture
 // layer) has: a found subject, then marks painted, lassoed and faded by
@@ -91,16 +93,12 @@ class MaskMark {
   static double _round(double v) => (v * 100000).round() / 100000;
 
   factory MaskMark.fromJson(Map<String, dynamic> json) {
-    var points = fractionsFromJson(json["p"]);
+    var points = markPointsFromJson(json["p"]);
     return MaskMark(
       kind: MaskMarkKind.fromName(jsonStr(json["k"])),
       points: points,
       hide: !jsonBool(json["show"], false),
-      pressure: [
-        if (json["pr"] case List raw)
-          for (var v in raw)
-            if (v is num) v.toDouble().clamp(0.0, 1.0)
-      ],
+      pressure: pressuresFromJson(json["pr"], points.length),
       radius: jsonDouble(json["r"], 0.03).clamp(0.0005, 1.0),
       hardness: jsonDouble(json["h"], 0.6).clamp(0.0, 1.0),
       strength: jsonDouble(json["s"], 1).clamp(0.0, 1.0),
@@ -246,12 +244,10 @@ class ImageMask {
       };
 
   factory ImageMask.fromJson(Map<String, dynamic> json) => ImageMask(
-        subject: jsonString(json["subject"], _defaults.subject),
-        marks: [
-          if (json["marks"] case List raw)
-            for (var m in raw)
-              if (m is Map<String, dynamic>) MaskMark.fromJson(m)
-        ],
+        // A picture-store id.
+        subject: jsonId(json["subject"], _defaults.subject),
+        marks:
+            jsonObjects(json["marks"], MaskMark.fromJson, most: maxMaskMarks),
         refine: jsonSpec(json["refine"], MaskRefine.fromJson, _defaults.refine),
         invert: jsonBool(json["invert"], false),
         on: !jsonBool(json["off"], false),

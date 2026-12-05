@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 
@@ -54,7 +55,9 @@ class ReceivedImageAction {
     return (null, "That action has nothing in it.");
   }
   var name = jsonString(json["name"], "").trim();
-  if (name.length > 80) name = name.substring(0, 80);
+  if (name.length > maxLookNameLength) {
+    name = name.substring(0, maxLookNameLength);
+  }
   if (name.isEmpty) name = "Action";
   var data = cleanLookData(json["data"] as Map<String, dynamic>);
   if (lookSteps(data) == 0) {
@@ -65,7 +68,9 @@ class ReceivedImageAction {
 
 /// cleanLookData is [data] (see lookData) as the app itself would write it:
 /// worn by a stand-in picture and read off again, so only what a look can
-/// hold is kept, every number within its range.
+/// hold is kept, and every number of a layer, an adjustment, an effect, a
+/// texture and a copy within its range. A colour layer's fill is read as
+/// every fill is (PaintSpec).
 Map<String, dynamic> cleanLookData(Map<String, dynamic> data) {
   const stand = ImageElement(
       ElementBase(id: "stand-in", width: 1000, height: 1000),

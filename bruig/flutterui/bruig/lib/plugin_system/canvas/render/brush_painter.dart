@@ -480,15 +480,7 @@ void paintRetouchUnder(
       if (s.kind.retouches) s
   ];
   if (marks.isEmpty || frame.isEmpty) return;
-  var most = math.min(4096 / math.max(frame.width, frame.height),
-      math.sqrt(16e6 / (frame.width * frame.height)));
-  if (RasterCache.drafting) {
-    most = math.min(
-        most, RasterCache.draftSide / math.max(frame.width, frame.height));
-  }
-  var scale = math.max(0.05, math.min(deviceScaleOf(canvas), most));
-  var w = math.max(1, (frame.width * scale).ceil());
-  var h = math.max(1, (frame.height * scale).ceil());
+  var (w, h) = rasterSize(frame.size, deviceScaleOf(canvas));
   var made = key == null
       ? null
       : RasterCache.instance.sized(key, [frame.size, ...from], w, h);
@@ -535,16 +527,8 @@ void paintRetouchKept(ui.Canvas canvas, ui.Image image, Size size,
   var key = "retouch|${identityHashCode(image)}|"
       "${identityHashCode(settled.first)}";
   var from = <Object?>[image, size, ...settled];
-  var most = math.min(
-      1.0,
-      math.min(4096 / math.max(size.width, size.height),
-          math.sqrt(16e6 / (size.width * size.height))));
-  if (RasterCache.drafting) {
-    most = math.min(
-        most, RasterCache.draftSide / math.max(size.width, size.height));
-  }
-  var w = math.max(1, (size.width * most).ceil());
-  var h = math.max(1, (size.height * most).ceil());
+  // [size] is the picture's own pixels: never more than one a pixel.
+  var (w, h) = rasterSize(size, 1);
   var kept = RasterCache.instance.sized(key, from, w, h);
   if (kept == null) {
     // Most likely a stroke was just added: work only it onto the cached result.

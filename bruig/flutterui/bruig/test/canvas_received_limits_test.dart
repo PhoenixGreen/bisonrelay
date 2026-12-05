@@ -14,26 +14,6 @@ import 'package:flutter_test/flutter_test.dart';
 // for is held to what the editor could have made, and a wrong type in one
 // place costs that one setting, not the whole canvas.
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "a picture's removal strokes and hints are only so many":
-      "BackgroundRemoval.fromJson reads every stroke and hint sent",
-  "a removal stroke's brush is held to what the panel can set":
-      "RemovalStroke.fromJson keeps any radius, hardness and snap",
-  "a removal's edge is held to what the panel can set":
-      "BackgroundRemoval.fromJson keeps any edge",
-  "a mask's marks are only so many, and a mark's pressures no more than "
-      "its points": "ImageMask.fromJson reads every mark, and MaskMark and "
-      "StrokeMark every pressure",
-  "a received picture's layers are only so many":
-      "ImageElement.fromJson reads every layer; each adjustment layer is a "
-          "level of recursion in the painter",
-  "an adjustment's, an effect's and a texture's numbers are held to their "
-          "ranges":
-      "their fromJson keep any number under any name; only withValue clamps",
-};
-
 void main() {
   test("a chain of devices is read only so long", () {
     var many = [
@@ -121,9 +101,7 @@ void main() {
           {"mode": "learn", "strokes": many, "hints": many});
       expect(removal.strokes.length, lessThanOrEqualTo(maxStrokes));
       expect(removal.hints.length, lessThanOrEqualTo(maxStrokes));
-    },
-        skip: _failingYet[
-            "a picture's removal strokes and hints are only so many"]);
+    });
 
     test("a removal stroke's brush is held to what the panel can set", () {
       var wide = RemovalStroke.fromJson({
@@ -144,16 +122,14 @@ void main() {
       expect(none.radius, greaterThan(0));
       expect(none.hardness, greaterThanOrEqualTo(0));
       expect(none.snap, greaterThanOrEqualTo(0));
-    },
-        skip: _failingYet[
-            "a removal stroke's brush is held to what the panel can set"]);
+    });
 
     test("a removal's edge is held to what the panel can set", () {
       expect(BackgroundRemoval.fromJson({"edge": 1e9}).edge,
           inInclusiveRange(0, 1));
       expect(BackgroundRemoval.fromJson({"edge": -5}).edge,
           inInclusiveRange(0, 1));
-    }, skip: _failingYet["a removal's edge is held to what the panel can set"]);
+    });
 
     test(
         "a mask's marks are only so many, and a mark's pressures no more than "
@@ -176,14 +152,11 @@ void main() {
       expect(pressed.pressure.length, lessThanOrEqualTo(pressed.points.length));
       var stroke = StrokeMark.fromJson(mark);
       expect(stroke.pressure.length, lessThanOrEqualTo(stroke.points.length));
-    },
-        skip: _failingYet[
-            "a mask's marks are only so many, and a mark's pressures no more "
-                "than its points"]);
+    });
 
     test("a received picture's layers are only so many", () {
-      // An action brings at most 48, "since each layer is drawn again for
-      // every one over it"; the picture's own layers should be no more.
+      // Each adjustment layer is a level of recursion in the painter, and
+      // draws again everything under it.
       var picture = elementFromJson({
         "kind": "image",
         "id": "i",
@@ -198,8 +171,8 @@ void main() {
             },
         ],
       }) as ImageElement;
-      expect(picture.stack.length, lessThanOrEqualTo(48));
-    }, skip: _failingYet["a received picture's layers are only so many"]);
+      expect(picture.stack.length, lessThanOrEqualTo(maxPictureLayers));
+    });
 
     test(
         "an adjustment's, an effect's and a texture's numbers are held to "
@@ -222,9 +195,123 @@ void main() {
         "v": {"scale": 1e9},
       });
       expect(texture.value("scale"), inInclusiveRange(5, 400));
-    },
-        skip: _failingYet[
-            "an adjustment's, an effect's and a texture's numbers are held "
-                "to their ranges"]);
+    });
+
+    test("a switch among an adjustment's numbers is on or off", () {
+      var adjust = ImageAdjustment.fromJson({
+        "k": "photoFilter",
+        "v": {"keepLight": 7, "colourise": -3},
+      });
+      expect(adjust.values["keepLight"], 1);
+      expect(adjust.values["colourise"], 0);
+    });
+
+    test("a setting left from a layer's kind before is neither drawn nor saved",
+        () {
+      var sharpened = const ImageAdjustment(kind: AdjustKind.sharpen)
+          .withValue("amount", 2)
+          .withValue("radius", 10);
+      var noise = sharpened.copyWith(kind: AdjustKind.noise);
+      expect(noise.value("amount"), inInclusiveRange(0, 1));
+      var saved = noise.toJson()["v"] as Map;
+      expect(saved.containsKey("radius"), isFalse);
+      expect(saved["amount"], inInclusiveRange(0, 1));
+    });
+
+    test(
+        "a mask's mark and a removal's stroke are cut off past a long way, as "
+        "a painted one is", () {
+      // Back and forth across the frame, far further than any hand would go.
+      var zigzag = <num>[];
+      for (var i = 0; i < 20000; i++) {
+        zigzag
+          ..add(i.isEven ? 0.0 : 1.0)
+          ..add(0.5);
+      }
+      double gone(List<Offset> points) {
+        var d = 0.0;
+        for (var i = 1; i < points.length; i++) {
+          d += (points[i] - points[i - 1]).distance;
+        }
+        return d;
+      }
+
+      expect(gone(MaskMark.fromJson({"k": "brush", "p": zigzag}).points),
+          lessThanOrEqualTo(201));
+      expect(gone(RemovalStroke.fromJson({"p": zigzag}).points),
+          lessThanOrEqualTo(201));
+    });
+
+    test("a picture's ids are read as ids, and its names as names", () {
+      var long = "x" * 100000;
+      var picture = elementFromJson({
+        "kind": "image",
+        "id": "i",
+        "asset": long,
+        "mask": {"subject": long},
+        "layers": [
+          {"id": "base", "k": "base"},
+          {
+            "id": long,
+            "k": "adjustment",
+            "name": long,
+            "adjust": {"k": "colourTable", "table": long},
+          },
+        ],
+      }) as ImageElement;
+      expect(picture.assetId.length, lessThanOrEqualTo(200));
+      expect(picture.mask.subject.length, lessThanOrEqualTo(200));
+      var layer = picture.stack.last;
+      expect(layer.id.length, lessThanOrEqualTo(200));
+      expect(layer.name.length, lessThanOrEqualTo(1000));
+      expect(layer.adjust.table.length, lessThanOrEqualTo(200));
+    });
+
+    test(
+        "a picture's colours, a layer's timing and place, a warp's points and "
+        "a pen's lean are held to what can be drawn", () {
+      var picture = elementFromJson({
+        "kind": "image",
+        "id": "i",
+        "asset": "a",
+        "sat": 1e9,
+        "bri": -5,
+        "warp": {
+          "c": 1,
+          "r": 1,
+          "p": [0, 0, 1e9, 0, 0, -1e9, 1, 1],
+        },
+        "layers": [
+          {
+            "id": "base",
+            "k": "base",
+            "place": [-1e12, 0, 1e12, 1e12],
+          },
+          {
+            "id": "fill",
+            "k": "fill",
+            "gap": 1e12,
+            "len": -5,
+          },
+        ],
+      }) as ImageElement;
+      expect(picture.saturation, inInclusiveRange(0, 4));
+      expect(picture.brightness, inInclusiveRange(0, 4));
+      for (var p in picture.warp.points) {
+        expect(p.dx.abs(), lessThanOrEqualTo(1001));
+        expect(p.dy.abs(), lessThanOrEqualTo(1001));
+      }
+      var place = picture.stack.first.place;
+      expect(place.left.abs(), lessThanOrEqualTo(1e6));
+      expect(place.width, lessThanOrEqualTo(1e6));
+      var fill = picture.stack.last;
+      expect(fill.cueGap, lessThanOrEqualTo(144000));
+      expect(fill.cueLength, greaterThanOrEqualTo(1));
+      var stroke = StrokeMark.fromJson({
+        "p": [0.1, 0.1, 0.2, 0.2],
+        "tl": [50, -50, 0, 0],
+      });
+      expect(stroke.tilt.first, const Offset(1, -1));
+    });
   });
 }

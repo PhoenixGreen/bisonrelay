@@ -79,20 +79,11 @@ void clearEffectRasters() {
 }
 
 /// _raster is [content] (covering [room]) as pixels at the size [canvas] is
-/// drawn at, capped at 4096 a side and 16 megapixels. With a [key] it is kept
-/// in [RasterCache] against [from]; without, the last few are kept in [_loose].
+/// drawn at, within rasterSize's cap. With a [key] it is kept in
+/// [RasterCache] against [from]; without, the last few are kept in [_loose].
 (ui.Image, Rect) _raster(ui.Canvas canvas, Rect room, ui.Picture content,
     String? key, List<Object?> from) {
-  var scale = deviceScaleOf(canvas);
-  var most = math.min(4096 / math.max(room.width, room.height),
-      math.sqrt(16e6 / (room.width * room.height)));
-  if (RasterCache.drafting) {
-    most = math.min(
-        most, RasterCache.draftSide / math.max(room.width, room.height));
-  }
-  scale = math.max(0.05, math.min(scale, most));
-  var w = math.max(1, (room.width * scale).ceil());
-  var h = math.max(1, (room.height * scale).ceil());
+  var (w, h) = rasterSize(room.size, deviceScaleOf(canvas));
   var made = key == null
       ? null
       : RasterCache.instance.sized(key, [room.size, ...from], w, h);

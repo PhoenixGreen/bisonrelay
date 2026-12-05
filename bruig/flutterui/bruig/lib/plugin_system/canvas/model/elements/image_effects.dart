@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
@@ -78,14 +79,7 @@ class LayerEffect {
 
   Color get colour => _colour ?? kind.startColour;
 
-  double value(String key) {
-    var given = values[key];
-    if (given != null) return given;
-    for (var p in kind.params) {
-      if (p.key == key) return p.initial;
-    }
-    return 0;
-  }
+  double value(String key) => ParamValues.value(kind.params, values, key);
 
   LayerEffect copyWith(
           {bool? on, Map<String, double>? values, Color? colour}) =>
@@ -105,34 +99,34 @@ class LayerEffect {
     return next == c ? this : copyWith(colour: next);
   }
 
-  LayerEffect withValue(String key, double v) {
-    for (var p in kind.params) {
-      if (p.key == key) v = v.clamp(p.min, p.max).toDouble();
-    }
-    return copyWith(values: {...values, key: v});
+  LayerEffect withValue(String key, double v) =>
+      copyWith(values: ParamValues.withValue(kind.params, values, key, v));
+
+  Map<String, dynamic> toJson() {
+    var kept = ParamValues.within(kind.params, values);
+    return {
+      "k": kind.name,
+      if (!on) "off": true,
+      if (kept.isNotEmpty) "v": kept,
+      if (_colour != null) "c": colorToJson(_colour),
+    };
   }
 
-  Map<String, dynamic> toJson() => {
-        "k": kind.name,
-        if (!on) "off": true,
-        if (values.isNotEmpty) "v": values,
-        if (_colour != null) "c": colorToJson(_colour),
-      };
-
-  factory LayerEffect.fromJson(Map<String, dynamic> json) => LayerEffect(
-        kind: EffectKind.fromName(jsonString(json["k"], "")),
-        on: !jsonBool(json["off"], false),
-        values: _numbers(json["v"]),
-        colour: json["c"] == null ? null : colorFromJson(json["c"]),
-      );
+  factory LayerEffect.fromJson(Map<String, dynamic> json) {
+    var kind = EffectKind.fromName(jsonStr(json["k"]));
+    return LayerEffect(
+      kind: kind,
+      on: !jsonBool(json["off"], false),
+      values: ParamValues.fromJson(kind.params, json["v"]),
+      colour: json["c"] == null ? null : colorFromJson(json["c"]),
+    );
+  }
 }
 
-Map<String, double> _numbers(Object? raw) => {
-      if (raw is Map)
-        for (var e in raw.entries)
-          if (e.key is String && e.value is num && (e.value as num).isFinite)
-            e.key as String: (e.value as num).toDouble()
-    };
+/// layerEffectsFromJson reads a layer's effects, no more than
+/// [maxLayerEffects] of them.
+List<LayerEffect> layerEffectsFromJson(Object? raw) =>
+    jsonObjects(raw, LayerEffect.fromJson, most: maxLayerEffects);
 
 /// TextureKind is what a texture layer draws. [mode] is the texture
 /// shader's mode, as an adjustment's is.
@@ -232,14 +226,7 @@ class TextureSpec {
   Color get colour => _colour ?? kind.startColour;
   Color get second => _second ?? kind.startSecond;
 
-  double value(String key) {
-    var given = values[key];
-    if (given != null) return given;
-    for (var p in kind.params) {
-      if (p.key == key) return p.initial;
-    }
-    return 0;
-  }
+  double value(String key) => ParamValues.value(kind.params, values, key);
 
   TextureSpec copyWith({
     TextureKind? kind,
@@ -268,26 +255,28 @@ class TextureSpec {
     return copyWith(colour: colour, second: second);
   }
 
-  TextureSpec withValue(String key, double v) {
-    for (var p in kind.params) {
-      if (p.key == key) v = v.clamp(p.min, p.max).toDouble();
-    }
-    return copyWith(values: {...values, key: v});
+  TextureSpec withValue(String key, double v) =>
+      copyWith(values: ParamValues.withValue(kind.params, values, key, v));
+
+  Map<String, dynamic> toJson() {
+    var kept = ParamValues.within(kind.params, values);
+    return {
+      "k": kind.name,
+      if (kept.isNotEmpty) "v": kept,
+      if (_colour != null) "c": colorToJson(_colour),
+      if (_second != null) "c2": colorToJson(_second),
+      if (seed != _defaults.seed) "seed": seed,
+    };
   }
 
-  Map<String, dynamic> toJson() => {
-        "k": kind.name,
-        if (values.isNotEmpty) "v": values,
-        if (_colour != null) "c": colorToJson(_colour),
-        if (_second != null) "c2": colorToJson(_second),
-        if (seed != _defaults.seed) "seed": seed,
-      };
-
-  factory TextureSpec.fromJson(Map<String, dynamic> json) => TextureSpec(
-        kind: TextureKind.fromName(jsonStr(json["k"])),
-        values: _numbers(json["v"]),
-        colour: json["c"] == null ? null : colorFromJson(json["c"]),
-        second: json["c2"] == null ? null : colorFromJson(json["c2"]),
-        seed: jsonDouble(json["seed"], _defaults.seed.toDouble()).round(),
-      );
+  factory TextureSpec.fromJson(Map<String, dynamic> json) {
+    var kind = TextureKind.fromName(jsonStr(json["k"]));
+    return TextureSpec(
+      kind: kind,
+      values: ParamValues.fromJson(kind.params, json["v"]),
+      colour: json["c"] == null ? null : colorFromJson(json["c"]),
+      second: json["c2"] == null ? null : colorFromJson(json["c2"]),
+      seed: jsonDouble(json["seed"], _defaults.seed.toDouble()).round(),
+    );
+  }
 }

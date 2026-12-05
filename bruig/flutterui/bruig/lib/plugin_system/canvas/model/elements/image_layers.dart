@@ -5,6 +5,7 @@ import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
     show Keyframe;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
@@ -362,9 +363,9 @@ class ImageLayer {
     return ImageLayer(
       id: kind == LayerKind.base
           ? baseLayerId
-          : jsonString(json["id"], newElementId()),
+          : jsonId(json["id"], newElementId()),
       kind: kind,
-      name: jsonString(json["name"], ""),
+      name: jsonLabel(json["name"], ""),
       visible: !jsonBool(json["hide"], false),
       locked: jsonBool(json["lock"], false),
       loop: jsonSpec(json["loop"], ElementLoop.fromJson, const ElementLoop()),
@@ -379,26 +380,39 @@ class ImageLayer {
           json["adjust"], ImageAdjustment.fromJson, const ImageAdjustment()),
       texture:
           jsonSpec(json["texture"], TextureSpec.fromJson, const TextureSpec()),
-      effects: [
-        // Each effect can draw the layer again, so a received file is capped.
-        if (json["fx"] case List raw)
-          for (var f in raw.take(16))
-            if (f is Map<String, dynamic>) LayerEffect.fromJson(f)
-      ],
+      effects: layerEffectsFromJson(json["fx"]),
       strokes: strokesFromJson(json["strokes"]),
       cue: VectorCue.values.where((c) => c.name == json["cue"]).firstOrNull ??
           VectorCue.together,
-      cueGap: jsonDouble(json["gap"], 0).round(),
-      cueLength: json["len"] is num ? (json["len"] as num).round() : null,
+      // A layer comes in within the longest a scene runs.
+      cueGap: jsonDouble(json["gap"], 0)
+          .clamp(-maxFrameCount.toDouble(), maxFrameCount.toDouble())
+          .round(),
+      cueLength: jsonNum(json["len"]) == null
+          ? null
+          : jsonDouble(json["len"], 1)
+              .clamp(1.0, maxFrameCount.toDouble())
+              .round(),
       mask: jsonSpec(json["mask"], ImageMask.fromJson, const ImageMask()),
       basePlace: switch (json["place"]) {
-        [num l, num t, num w, num h] =>
-          Rect.fromLTWH(l.toDouble(), t.toDouble(), w.toDouble(), h.toDouble()),
+        [num l, num t, num w, num h]
+            when l.isFinite && t.isFinite && w.isFinite && h.isFinite =>
+          Rect.fromLTWH(
+              l.toDouble().clamp(-maxLayerPlace, maxLayerPlace),
+              t.toDouble().clamp(-maxLayerPlace, maxLayerPlace),
+              w.toDouble().clamp(0.0, maxLayerPlace),
+              h.toDouble().clamp(0.0, maxLayerPlace)),
         _ => null,
       },
     );
   }
 }
+
+/// maxLayerPlace is how far, in [layerUnits], a base picture's place is
+/// read as lying from its frame, and how large: a thousand frames, far past
+/// where a picture is moved or grown to by hand, and few enough that what
+/// it makes the frame grow to stays a size that can be drawn.
+const double maxLayerPlace = 1000 * layerUnits;
 
 /// layerRect is where [place], in layer units, is in a frame drawn at
 /// [inner], before any turn; layerPlace is the reverse.
@@ -736,7 +750,7 @@ ImageLayer pictureCopy(ImageElement e,
 
 /// _copyKeys are a copy's own picture settings an action keeps: how it is
 /// coloured, never which picture.
-const _copyKeys = {"filter", "sat", "bri", "tint", "overlay", "blend"};
+const _copyKeys = {"filter", "sat", "bri", "tint", "overlay", "overlayBlend"};
 
 /// lookData is [e]'s look for other pictures: its [inLook] layers, each
 /// under or over the base, and the base's blend, opacity, effects. [only]
@@ -798,7 +812,7 @@ Map<String, dynamic> lookData(ImageElement e, {Set<String>? only}) {
   if (data["layers"] case List raw) {
     // Each layer is drawn again for every one over it: a received action
     // is kept to as many as a person would make.
-    for (var item in raw.take(48)) {
+    for (var item in raw.take(maxImageLayers)) {
       if (item is! Map<String, dynamic>) continue;
       ImageLayer? layer;
       if (item["copy"] is Map) {
@@ -874,11 +888,7 @@ ImageElement withLookApplied(ImageElement e, Map<String, dynamic> data,
   var base = data["base"] is Map<String, dynamic>
       ? data["base"] as Map<String, dynamic>
       : const <String, dynamic>{};
-  var effects = [
-    if (base["fx"] case List fx)
-      for (var f in fx.take(16))
-        if (f is Map<String, dynamic>) LayerEffect.fromJson(f)
-  ];
+  var effects = layerEffectsFromJson(base["fx"]);
   var stack = <ImageLayer>[];
   for (var l in kept) {
     if (l.isBase) {
@@ -894,7 +904,8 @@ ImageElement withLookApplied(ImageElement e, Map<String, dynamic> data,
                   ? null
                   : LayerBlend.fromName(jsonStr(base["blend"])),
               opacity: base["op"] == null ? null : jsonDouble(base["op"], 1),
-              effects: [...l.effects, ...effects].take(16).toList(),
+              effects:
+                  [...l.effects, ...effects].take(maxLayerEffects).toList(),
             ));
     } else {
       stack.add(l);

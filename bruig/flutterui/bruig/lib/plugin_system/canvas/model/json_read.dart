@@ -105,14 +105,12 @@ Color colorFromJson(Object? v, [Color fallback = const Color(0xFFFFFFFF)]) =>
     v is num && v.isFinite ? Color(v.toInt() & 0xFFFFFFFF) : fallback;
 
 /// fractionsFromJson reads a flat [x, y, ...] list of points as fractions of
-/// a picture: within a width either side, and at most 100,000, so a sent
+/// a picture: within a width either side, and at most [most], so a sent
 /// stroke cannot ask for billions of dabs.
-List<Offset> fractionsFromJson(Object? flat) {
+List<Offset> fractionsFromJson(Object? flat, {int most = maxListLength}) {
   var points = <Offset>[];
   if (flat is! List) return points;
-  for (var i = 0;
-      i + 1 < flat.length && points.length < maxListLength;
-      i += 2) {
+  for (var i = 0; i + 1 < flat.length && points.length < most; i += 2) {
     var x = flat[i], y = flat[i + 1];
     if (x is num && y is num && x.isFinite && y.isFinite) {
       points.add(

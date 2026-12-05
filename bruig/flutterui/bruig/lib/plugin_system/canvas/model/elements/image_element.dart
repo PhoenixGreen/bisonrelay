@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_warp.dart';
@@ -112,14 +113,16 @@ class RemovalStroke {
         if (fillInside) "inside": true,
       };
 
+  // Its brush within what the panel sets (a radius of 0.005 to 0.6, cling
+  // to 0.6), with room either side for what older builds set.
   factory RemovalStroke.fromJson(Map<String, dynamic> json) {
-    var points = fractionsFromJson(json["p"]);
+    var points = markPointsFromJson(json["p"]);
     return RemovalStroke(
       points: points,
-      radius: jsonDouble(json["r"], 0.05),
+      radius: jsonDouble(json["r"], 0.05).clamp(0.0005, 1.0),
       keep: jsonBool(json["keep"], false),
-      hardness: jsonDouble(json["hard"], 0.35),
-      snap: jsonDouble(json["snap"], 0),
+      hardness: jsonDouble(json["hard"], 0.35).clamp(0.0, 1.0),
+      snap: jsonDouble(json["snap"], 0).clamp(0.0, 1.0),
       fill: jsonBool(json["fill"], false),
       fillInside: jsonBool(json["inside"], false),
     );
@@ -244,18 +247,12 @@ class BackgroundRemoval {
         softness: jsonDouble(json["soft"], _defaults.softness).clamp(0.0, 1.0),
         threshold: jsonDouble(json["thr"], _defaults.threshold).clamp(0.0, 1.0),
         invert: jsonBool(json["invert"], false),
-        edge: jsonDouble(json["edge"], _defaults.edge),
-        strokes: [
-          if (json["strokes"] case List raw)
-            for (var stroke in raw)
-              if (stroke is Map<String, dynamic>)
-                RemovalStroke.fromJson(stroke),
-        ],
-        hints: [
-          if (json["hints"] case List raw)
-            for (var hint in raw)
-              if (hint is Map<String, dynamic>) RemovalStroke.fromJson(hint),
-        ],
+        // The panel sets 0.005 to 0.5.
+        edge: jsonDouble(json["edge"], _defaults.edge).clamp(0.0, 1.0),
+        strokes: jsonObjects(json["strokes"], RemovalStroke.fromJson,
+            most: maxRemovalStrokes),
+        hints: jsonObjects(json["hints"], RemovalStroke.fromJson,
+            most: maxRemovalStrokes),
       );
 }
 
@@ -806,7 +803,8 @@ class ImageElement extends CanvasElement {
         if (filter != _defaults.filter) "filter": filter.name,
         if (outline.on) "outline": outline.toJson(),
         if (blend != _defaults.blend) "overlay": colorToJson(overlay),
-        if (blend != _defaults.blend) "blend": blend.name,
+        // Not "blend": that key is the element's own (ElementBase.blend).
+        if (blend != _defaults.blend) "overlayBlend": blend.name,
         if (animation.any) "anim": animation.toJson(),
         // Only when layered, so a plain picture saves without layers.
         if (layered) "layers": [for (var l in stack) l.toJson()],
@@ -816,45 +814,53 @@ class ImageElement extends CanvasElement {
         if (clip != _clippedBefore(frame, box)) "clip": clip,
       };
 
-  factory ImageElement.fromJson(Map<String, dynamic> json, ElementBase b) =>
-      ImageElement(b,
-          assetId: jsonString(json["asset"], _defaults.assetId),
-          fit: ImageFit.fromName(jsonStr(json["fit"])),
-          box: jsonSpec(json["box"], BoxSpec.fromJson, _defaults.box),
-          removal: jsonSpec(
-              json["removal"], BackgroundRemoval.fromJson, _defaults.removal),
-          tint: colorFromJson(json["tint"], _defaults.tint),
-          saturation: jsonDouble(json["sat"], _defaults.saturation),
-          brightness: jsonDouble(json["bri"], _defaults.brightness),
-          crop: jsonSpec(json["crop"], ImageCrop.fromJson, _defaults.crop),
-          framing: jsonSpec(
-              json["framing"], ImageFraming.fromJson, _defaults.framing),
-          warp: jsonSpec(json["warp"], ImageWarp.fromJson, _defaults.warp),
-          frame: json["frame"] is String
-              ? ShapeKind.fromName(jsonStr(json["frame"]))
-              : null,
-          filter: ImageFilterPreset.fromName(jsonStr(json["filter"])),
-          outline: jsonSpec(
-              json["outline"], ImageOutline.fromJson, _defaults.outline),
-          overlay: colorFromJson(json["overlay"], _defaults.overlay),
-          blend: OverlayBlend.fromName(jsonStr(json["blend"])),
-          animation: jsonSpec(
-              json["anim"], ElementAnimation.fromJson, _defaults.animation),
-          layers: [
-            if (json["layers"] case List raw)
-              for (var l in raw)
-                if (l is Map<String, dynamic>)
-                  if (ImageLayer.fromJson(l) case var layer?) layer,
-          ],
-          mask: jsonSpec(json["mask"], ImageMask.fromJson, _defaults.mask),
-          retouch: strokesFromJson(json["retouch"]),
-          scaleContent: jsonBool(json["scaleContent"], false),
-          clip: json.containsKey("clip")
-              ? jsonBool(json["clip"], false)
-              : _clippedBefore(
-                  json["frame"] is String ? ShapeKind.rectangle : null,
-                  jsonSpec(json["box"], BoxSpec.fromJson,
-                      const BoxSpec(padding: 0))));
+  factory ImageElement.fromJson(Map<String, dynamic> json, ElementBase b) {
+    // Older saves wrote the overlay's blend as "blend", over the element's
+    // own, which was lost: one with an overlay and no "overlayBlend" is
+    // one of those, and its picture is laid on the page in Normal.
+    var olderOverlay =
+        json.containsKey("overlay") && !json.containsKey("overlayBlend");
+    if (olderOverlay) b = b.copyWith(blend: LayerBlend.normal);
+    return ImageElement(b,
+        assetId: jsonId(json["asset"], _defaults.assetId),
+        fit: ImageFit.fromName(jsonStr(json["fit"])),
+        box: jsonSpec(json["box"], BoxSpec.fromJson, _defaults.box),
+        removal: jsonSpec(
+            json["removal"], BackgroundRemoval.fromJson, _defaults.removal),
+        tint: colorFromJson(json["tint"], _defaults.tint),
+        // As far as the picture's colours are drawn (lookMatrix).
+        saturation:
+            jsonDouble(json["sat"], _defaults.saturation).clamp(0.0, 4.0),
+        brightness:
+            jsonDouble(json["bri"], _defaults.brightness).clamp(0.0, 4.0),
+        crop: jsonSpec(json["crop"], ImageCrop.fromJson, _defaults.crop),
+        framing:
+            jsonSpec(json["framing"], ImageFraming.fromJson, _defaults.framing),
+        warp: jsonSpec(json["warp"], ImageWarp.fromJson, _defaults.warp),
+        frame: json["frame"] is String
+            ? ShapeKind.fromName(jsonStr(json["frame"]))
+            : null,
+        filter: ImageFilterPreset.fromName(jsonStr(json["filter"])),
+        outline:
+            jsonSpec(json["outline"], ImageOutline.fromJson, _defaults.outline),
+        overlay: colorFromJson(json["overlay"], _defaults.overlay),
+        blend: OverlayBlend.fromName(
+            jsonStr(json[olderOverlay ? "blend" : "overlayBlend"])),
+        animation: jsonSpec(
+            json["anim"], ElementAnimation.fromJson, _defaults.animation),
+        layers: jsonList(json["layers"],
+            (l) => l is Map<String, dynamic> ? ImageLayer.fromJson(l) : null,
+            most: maxPictureLayers),
+        mask: jsonSpec(json["mask"], ImageMask.fromJson, _defaults.mask),
+        retouch: strokesFromJson(json["retouch"]),
+        scaleContent: jsonBool(json["scaleContent"], false),
+        clip: json.containsKey("clip")
+            ? jsonBool(json["clip"], false)
+            : _clippedBefore(
+                json["frame"] is String ? ShapeKind.rectangle : null,
+                jsonSpec(
+                    json["box"], BoxSpec.fromJson, const BoxSpec(padding: 0))));
+  }
 
   /// grownToFit is this picture with its frame grown to take in everything
   /// drawn in it, each layer kept in place on the page. Never smaller (a

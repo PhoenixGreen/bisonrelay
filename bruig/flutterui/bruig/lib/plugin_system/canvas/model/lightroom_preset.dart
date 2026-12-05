@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/painting.dart' show HSLColor;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
@@ -29,45 +30,6 @@ class LightroomPreset {
   final List<String> left;
   const LightroomPreset(this.name, this.data, this.left);
 }
-
-/// _carried are the settings read; any other non-zero setting is left.
-const _carried = {
-  "Exposure2012",
-  "Contrast2012",
-  "Highlights2012",
-  "Shadows2012",
-  "Whites2012",
-  "Blacks2012",
-  "Clarity2012",
-  "Dehaze",
-  "Vibrance",
-  "Saturation",
-  "IncrementalTemperature",
-  "IncrementalTint",
-  "Temperature",
-  "Tint",
-  "ConvertToGrayscale",
-  "GrainAmount",
-  "GrainSize",
-  "PostCropVignetteAmount",
-  "PostCropVignetteMidpoint",
-  "PostCropVignetteFeather",
-  "SplitToningShadowHue",
-  "SplitToningShadowSaturation",
-  "SplitToningHighlightHue",
-  "SplitToningHighlightSaturation",
-  "SplitToningBalance",
-  "ColorGradeMidtoneHue",
-  "ColorGradeMidtoneSat",
-  "ColorGradeShadowLum",
-  "ColorGradeMidtoneLum",
-  "ColorGradeHighlightLum",
-  "ColorGradeBlending",
-  "ColorGradeGlobalHue",
-  "ColorGradeGlobalSat",
-  "ColorGradeGlobalLum",
-  "ColorGradeBalance",
-};
 
 /// _bookkeeping are settings that say how a preset is kept, not what it
 /// does; never named as left out.
@@ -106,7 +68,7 @@ const _bookkeeping = {
   "Look",
   "Amount",
   "ToneMapStrength",
-  "ConvertToGrayscale",
+  "ToneCurveName",
 };
 
 const _bands = [
@@ -133,8 +95,14 @@ const _bands = [
   for (var m in RegExp(r"<crs:(\w+)>([^<]*)</crs:\1>").allMatches(text)) {
     settings[m.group(1)!] = m.group(2)!.trim();
   }
-  double n(String key) =>
-      double.tryParse((settings[key] ?? "").replaceAll("+", "")) ?? 0;
+  // Each setting is noted as it is read, so what is named as left out is
+  // exactly what was not.
+  var read = <String>{};
+  double n(String key) {
+    read.add(key);
+    return double.tryParse((settings[key] ?? "").replaceAll("+", "")) ?? 0;
+  }
+
   bool has(String key) => n(key) != 0;
 
   var name = RegExp(r"<crs:Name>\s*<rdf:Alt>\s*<rdf:li[^>]*>([^<]*)</rdf:li>")
@@ -143,7 +111,9 @@ const _bands = [
           ?.trim() ??
       "";
   if (name.isEmpty) name = fallback;
-  if (name.length > 80) name = name.substring(0, 80);
+  if (name.length > maxLookNameLength) {
+    name = name.substring(0, maxLookNameLength);
+  }
 
   var layers = <ImageLayer>[];
   void adjust(AdjustKind kind, Map<String, double> values) {
@@ -159,6 +129,7 @@ const _bands = [
     layers.add(ImageLayer.adjusting(kind).copyWith(adjust: a));
   }
 
+  read.add("ConvertToGrayscale");
   if ((settings["ConvertToGrayscale"] ?? "").toLowerCase() == "true") {
     layers.add(ImageLayer.adjusting(AdjustKind.blackWhite));
   }
@@ -199,7 +170,7 @@ const _bands = [
       Offset(1, math.min(1.0, 1 + w * 0.1)),
     ])));
   }
-  _curves(text, layers);
+  read.addAll(_curves(text, layers));
   adjust(AdjustKind.clarity, {
     "clarity": n("Clarity2012") / 100,
     "dehaze": n("Dehaze") / 100,
@@ -250,6 +221,13 @@ const _bands = [
     "highsGreen": highs.$2,
     "highsBlue": highs.$3,
   });
+  // A grain's size, and a vignette's shape, do nothing without an amount,
+  // in Lightroom as here: read, they are not named as left out.
+  read.addAll(const {
+    "GrainSize",
+    "PostCropVignetteMidpoint",
+    "PostCropVignetteFeather"
+  });
   if (has("GrainAmount")) {
     var grain = ImageLayer.texturing(TextureKind.grain);
     layers.add(grain.copyWith(
@@ -284,10 +262,8 @@ const _bands = [
 
   var left = <String>{
     for (var e in settings.entries)
-      if (!_carried.contains(e.key) &&
+      if (!read.contains(e.key) &&
           !_bookkeeping.contains(e.key) &&
-          !RegExp(r"^(Hue|Saturation|Luminance)Adjustment").hasMatch(e.key) &&
-          !e.key.startsWith("ToneCurve") &&
           e.value.isNotEmpty &&
           e.value != "0" &&
           e.value != "+0" &&
@@ -309,8 +285,9 @@ const _bands = [
 }
 
 /// _curves adds the preset's tone curves to [layers]: the whole curve and
-/// each channel's, 0 to 255 in the file.
-void _curves(String text, List<ImageLayer> layers) {
+/// each channel's, 0 to 255 in the file. It is the settings it read.
+Set<String> _curves(String text, List<ImageLayer> layers) {
+  var read = <String>{};
   var a = const ImageAdjustment(kind: AdjustKind.curves);
   var any = false;
   for (var (suffix, channel) in [
@@ -324,12 +301,16 @@ void _curves(String text, List<ImageLayer> layers) {
             dotAll: true)
         .firstMatch(text)
         ?.group(1);
+    read.add("ToneCurvePV2012$suffix");
     if (block == null) continue;
+    // A point that is not two numbers ("1.2.3") is skipped, not the curve.
     var points = <Offset>[
       for (var m in RegExp(r"<rdf:li>\s*([\d.]+)\s*,\s*([\d.]+)\s*</rdf:li>")
           .allMatches(block)
-          .take(64))
-        Offset(double.parse(m.group(1)!) / 255, double.parse(m.group(2)!) / 255)
+          .take(maxCurvePoints))
+        if ((double.tryParse(m.group(1)!), double.tryParse(m.group(2)!))
+            case (var x?, var y?))
+          Offset(x / 255, y / 255)
     ];
     var straight = points.every((p) => (p.dx - p.dy).abs() < 1e-6);
     if (points.length < 2 || straight) continue;
@@ -339,6 +320,7 @@ void _curves(String text, List<ImageLayer> layers) {
   if (any) {
     layers.add(ImageLayer.adjusting(AdjustKind.curves).copyWith(adjust: a));
   }
+  return read;
 }
 
 /// _plain is a setting's name in words: "LensProfileEnable" is "lens

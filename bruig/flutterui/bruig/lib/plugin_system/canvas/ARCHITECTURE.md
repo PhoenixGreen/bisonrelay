@@ -93,7 +93,14 @@ huge, and read it through these helpers, never with a cast that throws.
 
 The readers and the limits on one field are in `model/json_read.dart`
 (`jsonString`, `jsonList`, `maxTextLength`...); the limits on a whole canvas
-(scenes, elements, frames) are in `model/canvas_limits.dart`.
+(scenes, elements, frames) and on what one picture holds (its layers,
+effects, strokes, mask marks, removal strokes, a mark's points, a curve's
+points) are in `model/canvas_limits.dart`. A picture's adjustment, effect
+and texture numbers are read through `ParamValues`
+(`model/elements/image_adjustment.dart`), which keeps only the keys a kind's
+`AdjustParam`s name, each within its range; what it keeps is what is drawn
+and what is saved, so a setting left over from the kind a layer was before
+goes too.
 
 Three things about the saved form that are easy to get wrong:
 
@@ -993,7 +1000,10 @@ how a panel is laid out.
 
 Drawing is cached where it is expensive: procedural backgrounds
 (`ProceduralCache`), rasterised elements during a gesture (`RasterCache`) and
-pictures (`CanvasImageStore`).
+pictures (`CanvasImageStore`). Every raster made of a picture (a warp, an
+adjustment, an effect, retouching) is sized by `rasterSize` in
+`render/raster_cache.dart`: at the canvas's scale, never past 4096 pixels a
+side or 16 megapixels however large what is drawn.
 
 ### Keys
 

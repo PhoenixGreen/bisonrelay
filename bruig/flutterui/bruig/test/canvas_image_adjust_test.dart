@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
@@ -73,6 +74,54 @@ const _failingYet = {
 };
 
 void main() {
+  group("raster size", () {
+    // The sum every raster of a picture was sized by before there was one
+    // rasterSize: at the sizes a picture is drawn at it must give the same.
+    (int, int) before(ui.Size room, double device) {
+      var most = math.min(4096 / math.max(room.width, room.height),
+          math.sqrt(16e6 / (room.width * room.height)));
+      var scale = math.max(0.05, math.min(device, most));
+      return (
+        math.max(1, (room.width * scale).ceil()),
+        math.max(1, (room.height * scale).ceil())
+      );
+    }
+
+    test("at the sizes a picture is drawn at, it is the size it always was",
+        () {
+      for (var room in const [
+        ui.Size(100, 100),
+        ui.Size(160, 80),
+        ui.Size(1920, 1080),
+        ui.Size(3000, 2000),
+        ui.Size(4000, 3000),
+        ui.Size(0.5, 900),
+        ui.Size(81000, 10),
+      ]) {
+        for (var device in const [0.01, 0.3, 1.0, 2.0, 3.5]) {
+          expect(rasterSize(room, device), before(room, device),
+              reason: "$room at $device");
+        }
+      }
+    });
+
+    test(
+        "a room of any size is drawn at no more than 4096 a side and 16 "
+        "megapixels", () {
+      for (var room in const [
+        ui.Size(1e6, 1e6),
+        ui.Size(1e9, 1),
+        ui.Size(90000, 100),
+        ui.Size(5000, 5000),
+      ]) {
+        var (w, h) = rasterSize(room, 2);
+        expect(math.max(w, h), lessThanOrEqualTo(4096), reason: "$room");
+        expect(w * h, lessThanOrEqualTo(16e6), reason: "$room");
+        expect(math.min(w, h), greaterThanOrEqualTo(1), reason: "$room");
+      }
+    });
+  });
+
   group("saving", () {
     test("an adjustment layer comes back as it was", () {
       var layer = ImageLayer.adjusting(AdjustKind.curves).copyWith(
