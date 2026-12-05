@@ -3,6 +3,10 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
+    show Keyframe;
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart'
+    show ElementPlace;
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_brush.dart';
@@ -94,38 +98,82 @@ class VectorHit {
 }
 
 /// VectorSpace turns the drawing's own units into the canvas's and back, for
-/// one element as it stands: its box, its fit, and its turn.
+/// one element where it is drawn: fitted into its box [box], and the box
+/// laid on the page by [place]. On the stage the place is the painter's on
+/// the frame shown, so a drawing's points, handles, outlines and every
+/// vector tool land where it is drawn however the frame moves, turns,
+/// slants, sizes, squashes or spins it; with no frame, [VectorSpace.atRest].
+/// Every edit here that takes a point on the canvas takes the space the
+/// drawing is drawn in, and without one works where the drawing rests.
 class VectorSpace {
   final VectorElement e;
+
+  /// place is where the element's box is laid on the page.
+  final ElementPlace place;
   final ({double sx, double sy, double dx, double dy}) _p;
   final Offset _centre;
   final double _cos, _sin;
 
-  VectorSpace(this.e)
-      : _p = e.placement(e.bounds, e.viewBox),
-        _centre = e.bounds.center,
-        _cos = math.cos(e.rotation * math.pi / 180),
-        _sin = math.sin(e.rotation * math.pi / 180);
+  // Turned as it rests and no more, the drawing is worked about its middle
+  // by that turn alone, so a drawing at rest gives the very same numbers
+  // whichever way it is asked; anything else goes through the place.
+  final bool _turnedOnly;
+
+  VectorSpace(this.e, this.place, Rect box)
+      : _p = e.placement(box, e.viewBox),
+        _centre = place.centre,
+        _cos = math.cos(place.frame.rotation * math.pi / 180),
+        _sin = math.sin(place.frame.rotation * math.pi / 180),
+        _turnedOnly = place.turnsAndSlantsOnly && !place.frame.slanted;
+
+  /// atRest is [e] where it rests, turned and slanted as it rests: what asks
+  /// with no frame (the model's own tests, the drawing as it is saved).
+  VectorSpace.atRest(VectorElement e)
+      : this(e, e.placedBy(Keyframe.rest), e.bounds);
 
   Offset toCanvas(Offset v) {
-    var at = Offset(v.dx * _p.sx + _p.dx, v.dy * _p.sy + _p.dy) - _centre;
+    var inBox = Offset(v.dx * _p.sx + _p.dx, v.dy * _p.sy + _p.dy);
+    if (!_turnedOnly) return place.place(inBox);
+    var at = inBox - _centre;
     return _centre +
         Offset(at.dx * _cos - at.dy * _sin, at.dx * _sin + at.dy * _cos);
   }
 
   Offset toDrawing(Offset c) {
-    var at = c - _centre;
-    var un = _centre +
-        Offset(at.dx * _cos + at.dy * _sin, -at.dx * _sin + at.dy * _cos);
+    Offset un;
+    if (_turnedOnly) {
+      var at = c - _centre;
+      un = _centre +
+          Offset(at.dx * _cos + at.dy * _sin, -at.dx * _sin + at.dy * _cos);
+    } else {
+      un = place.unplace(c);
+    }
     return Offset((un.dx - _p.dx) / (_p.sx == 0 ? 1 : _p.sx),
         (un.dy - _p.dy) / (_p.sy == 0 ? 1 : _p.sy));
   }
 
+  /// applyTo lays [canvas] out so that what is drawn next in the drawing's
+  /// units lands where the drawing is drawn: an outline over it.
+  void applyTo(Canvas canvas) {
+    place.applyTo(canvas);
+    canvas.translate(_p.dx, _p.dy);
+    canvas.scale(_p.sx, _p.sy);
+  }
+
+  /// pageUnit is how long, at the least, one of the drawing's units is drawn
+  /// on the page: what a hairline over it is drawn thin by.
+  double get pageUnit {
+    var grows = place.stretch;
+    return math.max(1e-6, math.min(_p.sx, _p.sy)) * (grows <= 0 ? 1 : grows);
+  }
+
   /// unitsPer is how many of the drawing's units one canvas unit is, for
-  /// turning a reach on the canvas into one in the drawing.
+  /// turning a reach on the canvas into one in the drawing: shrunk by what
+  /// the frame grows the drawing by, so the reach drawn is the reach asked.
   double get unitsPer {
     var s = math.min(_p.sx.abs(), _p.sy.abs());
-    return s == 0 ? 1 : 1 / s;
+    var grows = place.stretch;
+    return (s == 0 ? 1 : 1 / s) / (grows == 0 ? 1 : grows);
   }
 }
 
@@ -135,11 +183,12 @@ class VectorSpace {
 VectorHit? hitVector(VectorElement e, Offset canvasPoint, double reach,
     {required int shape,
     VectorPick? picked,
-    Set<VectorPick> picks = const {}}) {
+    Set<VectorPick> picks = const {},
+    VectorSpace? space}) {
   var shapes = e.shapes;
   if (shapes == null) return null;
-  var space = VectorSpace(e);
-  bool near(Offset v) => (space.toCanvas(v) - canvasPoint).distance <= reach;
+  var drawn = space ?? VectorSpace.atRest(e);
+  bool near(Offset v) => (drawn.toCanvas(v) - canvasPoint).distance <= reach;
   // Handles first, so one lying on its own point can still be pulled out.
   if (picked != null) {
     var node = _nodeAt(e, picked);
@@ -190,10 +239,11 @@ bool shapeHeld(VectorElement e, int index) {
 
 /// shapeAt is the topmost shape of [e] not held, under [canvasPoint] (inside
 /// its fill or within [reach] of its stroke), or -1.
-int shapeAt(VectorElement e, Offset canvasPoint, double reach) {
+int shapeAt(VectorElement e, Offset canvasPoint, double reach,
+    {VectorSpace? space}) {
   var shapes = e.shapes;
   if (shapes == null) return -1;
-  var space = VectorSpace(e);
+  space ??= VectorSpace.atRest(e);
   var at = space.toDrawing(canvasPoint);
   var slack = reach * space.unitsPer;
   for (var i = shapes.length - 1; i >= 0; i--) {
@@ -246,10 +296,11 @@ VectorElement movedVector(
     VectorElement e, VectorPick pick, VectorPart part, Offset canvasPoint,
     {bool breakHandles = false,
     VectorHandleDrag drag = VectorHandleDrag.any,
-    bool snap = false}) {
+    bool snap = false,
+    VectorSpace? space}) {
   var node = _nodeAt(e, pick);
   if (node == null) return e;
-  var to = VectorSpace(e).toDrawing(canvasPoint);
+  var to = (space ?? VectorSpace.atRest(e)).toDrawing(canvasPoint);
   switch (part) {
     case VectorPart.point:
       return withPointsMoved(e, {pick}, to - node.point);
@@ -465,10 +516,11 @@ Set<VectorPick> joinedTo(VectorElement e, Set<VectorPick> picks) {
 /// nearestSegment is the segment of [shape] nearest [canvasPoint] within
 /// [reach], as its run, starting point and how far along; or null.
 (int path, int from, double t)? nearestSegment(
-    VectorElement e, int shape, Offset canvasPoint, double reach) {
+    VectorElement e, int shape, Offset canvasPoint, double reach,
+    {VectorSpace? space}) {
   var shapes = e.shapes;
   if (shapes == null || shape < 0 || shape >= shapes.length) return null;
-  var space = VectorSpace(e);
+  space ??= VectorSpace.atRest(e);
   (int, int, double)? best;
   var bestDistance = reach;
   var paths = shapes[shape].paths;
@@ -761,8 +813,9 @@ VectorShape _strokesMoved(VectorShape s, Offset by) => s.copyWith(
     );
 
 /// picksIn is every point of [e] inside the dragged box [canvasRect].
-Set<VectorPick> picksIn(VectorElement e, Rect canvasRect) {
-  var space = VectorSpace(e);
+Set<VectorPick> picksIn(VectorElement e, Rect canvasRect,
+    {VectorSpace? space}) {
+  space ??= VectorSpace.atRest(e);
   return {
     for (var (s, shape) in (e.shapes ?? const <VectorShape>[]).indexed)
       if (!shapeHeld(e, s))
@@ -775,9 +828,9 @@ Set<VectorPick> picksIn(VectorElement e, Rect canvasRect) {
 
 /// picksBox is the canvas box round the points in [picks], or null for fewer
 /// than two: the box a press in its middle drags them all by.
-Rect? picksBox(VectorElement e, Set<VectorPick> picks) {
+Rect? picksBox(VectorElement e, Set<VectorPick> picks, {VectorSpace? space}) {
   if (picks.length < 2) return null;
-  var space = VectorSpace(e);
+  space ??= VectorSpace.atRest(e);
   Rect? box;
   for (var pick in picks) {
     var node = _nodeAt(e, pick);
@@ -991,9 +1044,9 @@ Set<VectorPick> allPicks(VectorElement e) => {
 /// so hundreds of readings become a few dozen points.
 VectorShape? pencilShape(VectorElement e, List<PenSample> samples,
     VectorBrush brush, Color colour, double width,
-    {Color? fillColour}) {
+    {Color? fillColour, VectorSpace? space}) {
   if (samples.isEmpty) return null;
-  var space = VectorSpace(e);
+  space ??= VectorSpace.atRest(e);
   var pts = [for (var s in samples) space.toDrawing(s.at)];
 
   // Steadied: each point eased towards where the pen is, the last left
@@ -1112,16 +1165,16 @@ VectorShape? pencilShape(VectorElement e, List<PenSample> samples,
 /// both, each with its brush, a broad nib's angle mirrored too.
 List<(List<PenSample>, VectorBrush)> mirroredStrokes(
     VectorElement e, List<PenSample> samples, VectorBrush brush,
-    {bool across = false, bool down = false}) {
-  var space = VectorSpace(e);
+    {bool across = false, bool down = false, VectorSpace? space}) {
+  var drawn = space ?? VectorSpace.atRest(e);
   var c = e.viewBox.center;
   List<PenSample> reflect(bool x, bool y) => [
         for (var s in samples)
           (() {
-            var d = space.toDrawing(s.at);
+            var d = drawn.toDrawing(s.at);
             var m =
                 Offset(x ? 2 * c.dx - d.dx : d.dx, y ? 2 * c.dy - d.dy : d.dy);
-            return PenSample(space.toCanvas(m),
+            return PenSample(drawn.toCanvas(m),
                 pressure: s.pressure, tilt: s.tilt, time: s.time);
           })(),
       ];
@@ -1179,11 +1232,11 @@ List<int> _simplified(List<Offset> pts, List<double> halves, double tolerance) {
 }
 
 /// withoutShapesAt is [e] without every shape under [canvasPoint]: the eraser.
-VectorElement withoutShapesAt(
-    VectorElement e, Offset canvasPoint, double reach) {
+VectorElement withoutShapesAt(VectorElement e, Offset canvasPoint, double reach,
+    {VectorSpace? space}) {
   var next = e;
   while (true) {
-    var hit = shapeAt(next, canvasPoint, reach);
+    var hit = shapeAt(next, canvasPoint, reach, space: space);
     if (hit < 0) return next;
     var shapes = [...next.shapes!]..removeAt(hit);
     // One combined into it is a shape of its own now.
@@ -1514,8 +1567,8 @@ VectorElement blankDrawing(VectorElement e) => e.copyWith(
 /// branch.
 (VectorElement, VectorPick) withPenPoint(
     VectorElement e, VectorPick? from, Offset canvasPoint,
-    {VectorShape? like}) {
-  var at = VectorSpace(e).toDrawing(canvasPoint);
+    {VectorShape? like, VectorSpace? space}) {
+  var at = (space ?? VectorSpace.atRest(e)).toDrawing(canvasPoint);
   var shapes = [...?e.shapes];
   var node = from == null ? null : _nodeAt(e, from);
   if (from != null && node != null) {
@@ -1664,10 +1717,11 @@ VectorElement withoutErasures(VectorElement e) => e.copyWith(shapes: [
 /// withPenHandles is the point at [pick] given a smooth pair of handles, the
 /// out one pulled to [canvasPoint]: dragging as a point is put down.
 VectorElement withPenHandles(
-    VectorElement e, VectorPick pick, Offset canvasPoint) {
+    VectorElement e, VectorPick pick, Offset canvasPoint,
+    {VectorSpace? space}) {
   var node = _nodeAt(e, pick);
   if (node == null) return e;
-  var d = VectorSpace(e).toDrawing(canvasPoint) - node.point;
+  var d = (space ?? VectorSpace.atRest(e)).toDrawing(canvasPoint) - node.point;
   return withVectorNode(
       e,
       pick,
@@ -1691,8 +1745,9 @@ VectorElement withPenClosed(VectorElement e, VectorPick run) {
 
 /// pointsNear is every point of [e] not on a held shape within [reach] of
 /// [canvasPoint].
-Set<VectorPick> pointsNear(VectorElement e, Offset canvasPoint, double reach) {
-  var space = VectorSpace(e);
+Set<VectorPick> pointsNear(VectorElement e, Offset canvasPoint, double reach,
+    {VectorSpace? space}) {
+  space ??= VectorSpace.atRest(e);
   return {
     for (var (s, shape) in (e.shapes ?? const <VectorShape>[]).indexed)
       if (!shapeHeld(e, s))
@@ -1705,8 +1760,9 @@ Set<VectorPick> pointsNear(VectorElement e, Offset canvasPoint, double reach) {
 
 /// anyPointAt is the nearest point of any shape of [e] within [reach] of
 /// [canvasPoint], or null.
-VectorPick? anyPointAt(VectorElement e, Offset canvasPoint, double reach) {
-  var space = VectorSpace(e);
+VectorPick? anyPointAt(VectorElement e, Offset canvasPoint, double reach,
+    {VectorSpace? space}) {
+  space ??= VectorSpace.atRest(e);
   VectorPick? best;
   var nearest = reach;
   for (var (s, shape) in (e.shapes ?? const <VectorShape>[]).indexed) {

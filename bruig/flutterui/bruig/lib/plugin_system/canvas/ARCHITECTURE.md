@@ -489,6 +489,34 @@ their pixels and cells are worked out, so their sessions
 that box. `test/canvas_picture_tools_on_page_test.dart` holds each tool to
 it under each motion.
 
+A drawing's own tools work in its box too. `VectorSpace`
+(`ui/drawing/vector_editing.dart`) is a drawing's units fitted into its box
+and the place that lays the box on the page: the stage builds it from
+`placed` (`_vectorSpace`), and every edit that takes a point of the page
+(what a press takes hold of, a point or handle dragged, the pen, pencil,
+eraser, tint, corner, knife, shapes and text tools, the boxes that pick
+points or shapes, the quick fill) takes that space and, given none, works
+where the drawing rests (`VectorSpace.atRest`). So a drawing's points,
+handles and outlines (`paintVectorEditing`, laid out by `VectorSpace.applyTo`
+from the place and box in the painter's inputs) and every tool land where
+it is drawn, however the frame moves, turns, slants, sizes, squashes or
+spins it. Turned as it rests and no more, it is worked about the box's
+middle by that turn alone, so a drawing at rest gives the very same numbers
+either way. A reach asked on the page (a handle's, a brush's width, a
+paste's step, a corner's size, a new text's size) is turned into the
+drawing's units by `unitsPer`, which is shrunk by the place's `stretch`, so
+that it is that reach as drawn; the controller asks through
+`vectorSpaceOf`, at its own frame. A sprite's frame opened on the canvas to
+draw on (`editSpriteFrame`, `drawNewSpriteFrame`, and drawings made a
+part's frames by `framesFromDrawings`) is laid over the sprite where the
+painter draws it (`_spriteOnFrame`, `_overSprite`: the part's box laid on
+the page by `ElementPlace.boxOnPage`, so turned and slanted with it) and
+taken back into the sprite's box when saved (`_backOnSprite`, and
+`_restUnder` for a body made to fit what was drawn); a sprite moved and no
+more keeps the arithmetic it always had. A walk is keyed from the keys'
+place alone (`placeAt`). `test/canvas_vector_tools_on_page_test.dart` holds
+each tool and the sprite frame to it under each motion.
+
 A lone element's selection box, or one picked copy's, is its own box laid on
 the page by that place (`_placedBox`, by `ElementPlace.boxOnPage`): a box
 and a turn and slant about its middle, which is what any place makes of a

@@ -359,6 +359,12 @@ typedef StageToolMarks = ({
 /// shape and point.
 typedef StageVectorEdit = ({
   VectorElement element,
+
+  /// place and box are where the painter lays the drawing out on the frame
+  /// shown: its box, and the place that lays it on the page, which every
+  /// mark of it is laid on by.
+  ElementPlace place,
+  Rect box,
   int shape,
   VectorPick? pick,
   EqualSet<VectorPick> picks,

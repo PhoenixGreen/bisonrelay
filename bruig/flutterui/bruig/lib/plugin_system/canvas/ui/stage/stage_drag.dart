@@ -150,7 +150,7 @@ extension StageDrag on CanvasStageState {
       case _DragMode.vectorPoints:
         var before = _vectorBefore;
         if (before != null) {
-          var space = VectorSpace(before);
+          var space = _vectorSpace(before);
           var by = space.toDrawing(doc) - space.toDrawing(_vectorFrom);
           controller.replaceElement(
               withPointsMoved(before, controller.vectorPicks, by),
@@ -182,7 +182,8 @@ extension StageDrag on CanvasStageState {
         if (_onPage(doc)) _carryStroke(doc);
       case _DragMode.vectorErase:
         if (controller.editingVector case var e?) {
-          var next = withoutShapesAt(e, doc, _eraseReach);
+          var next =
+              withoutShapesAt(e, doc, _eraseReach, space: _vectorSpace(e));
           if (!identical(next, e)) {
             controller.replaceElement(next, transient: true);
           }
@@ -195,7 +196,8 @@ extension StageDrag on CanvasStageState {
           var pulled = (doc - _vectorFrom).distance * _scale >=
               CanvasStageState._penPullMin;
           controller.replaceElement(
-              withPenHandles(e, pick, pulled ? doc : _vectorFrom),
+              withPenHandles(e, pick, pulled ? doc : _vectorFrom,
+                  space: _vectorSpace(e)),
               transient: true);
         }
       case _DragMode.imageFrame:

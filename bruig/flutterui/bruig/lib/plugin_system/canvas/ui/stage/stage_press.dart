@@ -642,7 +642,7 @@ extension StagePress on CanvasStageState {
         var e = controller.editingVector;
         if (!mounted || e == null || e.id != element.id) return;
         var reach = handleReach(e.handleSize) / _scale;
-        var shape = shapeAt(e, at, reach);
+        var shape = shapeAt(e, at, reach, space: _vectorSpace(e));
         if (shape >= 0) controller.pickVectorShape(shape);
       }));
       return true;

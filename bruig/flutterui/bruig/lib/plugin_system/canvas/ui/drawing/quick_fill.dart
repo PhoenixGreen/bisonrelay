@@ -16,9 +16,10 @@ import 'package:flutter/painting.dart';
 /// [colour], or null where no lines close round it. [gap] is the widest
 /// opening, in the drawing's units, still counted as closed. The fill goes
 /// under the first shape with a line, so under the ink and over a background.
+/// [space] is where the drawing is drawn; without it, where it rests.
 Future<VectorElement?> quickFilled(
     VectorElement e, Offset canvasPoint, Color colour,
-    {double gap = 0}) async {
+    {double gap = 0, VectorSpace? space}) async {
   var shapes = e.shapes;
   if (shapes == null || shapes.isEmpty) return null;
   var lined = [
@@ -81,7 +82,7 @@ Future<VectorElement?> quickFilled(
   }
 
   // Flooded out from the click.
-  var at = VectorSpace(e).toDrawing(canvasPoint);
+  var at = (space ?? VectorSpace.atRest(e)).toDrawing(canvasPoint);
   var sx = ((at.dx - area.left) * scale).floor();
   var sy = ((at.dy - area.top) * scale).floor();
   if (sx < 0 || sy < 0 || sx >= w || sy >= h || wall[sy * w + sx] == 1) {

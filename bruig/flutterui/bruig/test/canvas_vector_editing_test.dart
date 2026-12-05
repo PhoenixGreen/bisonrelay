@@ -66,7 +66,7 @@ const curve = '<path d="M0 50 C0 0 100 0 100 50" stroke="blue" fill="none"/>';
 /// over: a tint, or with [rubOut] a rub-out.
 VectorElement painted(VectorElement e, VectorTint like, Offset from, Offset to,
     {bool rubOut = false}) {
-  var space = VectorSpace(e);
+  var space = VectorSpace.atRest(e);
   var pts = [
     for (var k = 0; k <= 20; k++)
       space.toDrawing(Offset.lerp(from, to, k / 20)!)
@@ -106,7 +106,7 @@ void main() {
   group("where a point is", () {
     test("on the canvas and back, turned too", () {
       var e = drawing(square, rotation: 90);
-      var space = VectorSpace(e);
+      var space = VectorSpace.atRest(e);
       var at = space.toCanvas(const Offset(10, 10));
       // Turned a quarter, clockwise, about the box's centre (150, 150):
       // (-40, -40) from the centre goes to (40, -40).
@@ -1323,7 +1323,7 @@ void main() {
       await tester.pumpAndSettle();
       var shapes = now(c).shapes!;
       expect(shapes, hasLength(3));
-      var space = VectorSpace(now(c));
+      var space = VectorSpace.atRest(now(c));
       for (var s in shapes.skip(1)) {
         for (var n in s.paths.single.nodes) {
           expect(space.toCanvas(n.point).dy, lessThanOrEqualTo(bottom + 0.5));
@@ -2896,8 +2896,8 @@ void main() {
       for (var (i, shape) in before.shapes!.indexed) {
         for (var (p, path) in shape.paths.indexed) {
           for (var (n, node) in path.nodes.indexed) {
-            var was = VectorSpace(before).toCanvas(node.point);
-            var now = VectorSpace(after)
+            var was = VectorSpace.atRest(before).toCanvas(node.point);
+            var now = VectorSpace.atRest(after)
                 .toCanvas(after.shapes![i].paths[p].nodes[n].point);
             expect((now - was).distance, lessThan(1e-6),
                 reason: "point $i/$p/$n stays where it was on the page");

@@ -156,7 +156,7 @@ import 'package:bruig/plugin_system/canvas/render/code_run_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/code_task_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_store.dart';
 import 'package:bruig/plugin_system/canvas/render/metronome_painter.dart' show MetronomeShow;
-import 'package:bruig/plugin_system/canvas/render/motion_document.dart' show cameraFraming, designedNow, cameraHalfExtents, cameraLookAt, LiveMotion, MotionPreview, MovedElement, PointerLive, cameraOf, facesPointer, isStageScene, motionSoundPeaks, placedPlaying, poseWithMotion, sceneFraming, settledFrameOf;
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart' show cameraFraming, designedNow, cameraHalfExtents, cameraLookAt, LiveMotion, MotionPreview, MovedElement, PointerLive, cameraOf, facesPointer, isStageScene, motionSoundPeaks, placedPlaying, ElementOnPage, placeOnPage, poseWithMotion, sceneFraming, settledFrameOf;
 import 'package:bruig/plugin_system/canvas/render/play_task_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart';

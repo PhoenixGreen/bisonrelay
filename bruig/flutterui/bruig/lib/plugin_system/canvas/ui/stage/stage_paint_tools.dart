@@ -58,11 +58,12 @@ void _paintWarp(Canvas canvas, StageWarp w, Offset Function(Offset) screen) {
 }
 
 /// paintShapeBox draws the box round the shape the shapes tool picked, in
-/// the drawing's units [box], with move and resize handles.
+/// the drawing's units [box], with move and resize handles, on the drawing
+/// where [space] says it is drawn.
 void paintShapeBox(
-    Canvas canvas, VectorElement e, Rect box, double scale, Offset origin,
+    Canvas canvas, VectorSpace space, Rect box, double scale, Offset origin,
     {bool turnable = false}) {
-  var space = VectorSpace(e);
+  var e = space.e;
   Offset screen(Offset p) => space.toCanvas(p) * scale + origin;
   var colour = e.handleColor;
   var corners = [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft]
@@ -184,11 +185,12 @@ void paintLayerBoxes(Canvas canvas, StageLayers layers,
 }
 
 /// paintMirrorLines draws the pencil's dashed mirror lines through the
-/// middle of the drawing [e], so a stroke's mirror can be foreseen.
-void paintMirrorLines(Canvas canvas, VectorElement e, bool across, bool down,
+/// middle of the drawing, where [space] says it is drawn, so a stroke's
+/// mirror can be foreseen.
+void paintMirrorLines(Canvas canvas, VectorSpace space, bool across, bool down,
     double scale, Offset origin) {
   if (!across && !down) return;
-  var space = VectorSpace(e);
+  var e = space.e;
   var v = e.viewBox;
   // A little past the drawing, so it reads as a line, not an edge.
   var r = v.inflate(math.max(v.width, v.height) * 0.1);
@@ -212,26 +214,21 @@ void paintMirrorLines(Canvas canvas, VectorElement e, bool across, bool down,
 /// paintVectorControls draws a drawing being edited: every shape's outline
 /// faint, the picked shape's lit with its points, the points of any shape
 /// with points picked, and the handles of a single picked point.
-/// [everyShape] shows every shape's points, while a box is dragged.
-void paintVectorControls(Canvas canvas, VectorElement e, int picked,
+/// [everyShape] shows every shape's points, while a box is dragged. All of
+/// it lies where [space] says the drawing is drawn.
+void paintVectorControls(Canvas canvas, VectorSpace space, int picked,
     VectorPick? pick, Set<VectorPick> picks, double scale, Offset origin,
     {bool everyShape = false, Set<int>? combining}) {
+  var e = space.e;
   var shapes = e.shapes;
   if (shapes == null) return;
-  var space = VectorSpace(e);
   var colour = e.handleColor;
   Offset screen(Offset v) => space.toCanvas(v) * scale + origin;
 
-  // Through the drawing's own placement and turn, so outlines lie on it.
-  var place = e.placement(e.bounds, e.viewBox);
-  var centre = e.bounds.center;
+  // Laid out as the painter lays the drawing out, so outlines lie on it.
   saveInDocument(canvas, scale, origin);
-  canvas.translate(centre.dx, centre.dy);
-  canvas.rotate(e.rotation * math.pi / 180);
-  canvas.translate(-centre.dx, -centre.dy);
-  canvas.translate(place.dx, place.dy);
-  canvas.scale(place.sx, place.sy);
-  var hair = 1 / (scale * math.max(1e-6, math.min(place.sx, place.sy)));
+  space.applyTo(canvas);
+  var hair = 1 / (scale * space.pageUnit);
   // Combining picks whole shapes, so outlines only, with the picked ones
   // and every shape combined into them lit.
   if (combining != null) {
@@ -275,7 +272,7 @@ void paintVectorControls(Canvas canvas, VectorElement e, int picked,
   if (shown.isEmpty) return;
   // The faint box round several picked points, where a press takes them
   // all.
-  if (picksBox(e, picks) case var box?) {
+  if (picksBox(e, picks, space: space) case var box?) {
     var r = onScreen(box, scale, origin).inflate(e.handleSize);
     canvas.drawRect(r, Paint()..color = colour.withValues(alpha: 0.08));
     canvas.drawRect(
@@ -398,16 +395,17 @@ void paintKnife(
 /// and unless bare, the drawing's outlines, points and handles.
 void paintVectorEditing(
     Canvas canvas, StageVectorEdit editing, double scale, Offset origin) {
+  var space = VectorSpace(editing.element, editing.place, editing.box);
   // Bare while painting (tint, or the pencil with points hidden).
   if (editing.mirror case var m?) {
-    paintMirrorLines(canvas, editing.element, m.across, m.down, scale, origin);
+    paintMirrorLines(canvas, space, m.across, m.down, scale, origin);
   }
   if (editing.shapeBox case var box?) {
-    paintShapeBox(canvas, editing.element, box, scale, origin,
+    paintShapeBox(canvas, space, box, scale, origin,
         turnable: editing.turnable);
   }
   if (editing.bare) return;
-  paintVectorControls(canvas, editing.element, editing.shape, editing.pick,
+  paintVectorControls(canvas, space, editing.shape, editing.pick,
       {...editing.picks, ...editing.boxed}, scale, origin,
       everyShape: editing.boxing, combining: editing.combining);
 }

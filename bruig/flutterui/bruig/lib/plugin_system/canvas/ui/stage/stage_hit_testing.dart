@@ -36,6 +36,22 @@ extension StageHitTesting on CanvasStageState {
             box.height == 0 ? 0 : p.dy / box.height * rest.height);
   }
 
+  /// _vectorSpace is drawing [e]'s own units where the painter draws it on
+  /// this frame: [on], or as the stage lays it out now. What every vector
+  /// tool and mark takes a point through.
+  VectorSpace _vectorSpace(VectorElement e, [ElementOnPage? on]) {
+    var at = on ?? _hit.placed(e);
+    return VectorSpace(e, at.place, at.box);
+  }
+
+  /// _onDrawing is whether document point [doc] is on drawing [e] where it
+  /// is drawn on this frame: inside its box as laid on the page. A press
+  /// off it ends the editing.
+  bool _onDrawing(VectorElement e, Offset doc) {
+    var inside = _hit.inBox(e, doc);
+    return inside != null && inside.on.box.contains(inside.point);
+  }
+
   /// _directed is whether the page is seen through the scene's camera:
   /// while it plays, or in camera view, unless the master is edited.
   bool get _directed =>
