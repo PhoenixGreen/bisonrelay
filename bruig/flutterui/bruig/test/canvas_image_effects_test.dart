@@ -67,9 +67,6 @@ const _failingYet = {
   "a blur by the edge of an unclipped picture fades out, not cut short":
       "the room an effect is drawn in counts a blur's amount once, though "
           "its tail runs to one and a half times it",
-  "an effect reaching a long way is drawn at no more than 16 megapixels":
-      "the raster size has a floor of 0.05 of a unit, which past 81,920 "
-          "units wins over the 4096-a-side cap",
 };
 
 void main() {
@@ -351,14 +348,17 @@ void main() {
 
     test("an effect reaching a long way is drawn at no more than 16 megapixels",
         () async {
-      // A motion blur 500,000 thousandths long: 50,000 units on a picture
-      // 100 across.
+      // A motion blur asked to reach 500,000 thousandths, on a picture whose
+      // base is placed 900 frames across: a blurred layer 90,000 units wide
+      // on a picture 100 across.
       var e =
           ImageElement(_box, assetId: "white", fit: ImageFit.stretch, layers: [
-        ImageLayer.base.copyWith(effects: const [
-          LayerEffect(
-              kind: EffectKind.motionBlur, values: {"distance": 500000}),
-        ]),
+        ImageLayer.base.copyWith(
+            basePlace: const Rect.fromLTWH(0, 0, 900000, 1000),
+            effects: const [
+              LayerEffect(
+                  kind: EffectKind.motionBlur, values: {"distance": 500000}),
+            ]),
       ]);
       var made = <(int, int)>[];
       var was = ui.Image.onCreate;
@@ -372,10 +372,8 @@ void main() {
         expect(w * h, lessThanOrEqualTo(16e6), reason: "$w by $h");
         expect(math.max(w, h), lessThanOrEqualTo(4096), reason: "$w by $h");
       }
-    },
-        skip: _failingYet[
-            "an effect reaching a long way is drawn at no more than 16 "
-                "megapixels"]);
+      expect(made, isNotEmpty, reason: "the effect is rasterised");
+    });
 
     test("an effect switched off does nothing", () async {
       var plain = await render(onWhite(const []));

@@ -282,17 +282,7 @@ void paintAdjusted(
     return;
   }
   CanvasPerf.count(key == null ? "adjust (not kept)" : "adjust");
-  var scale = deviceScaleOf(canvas);
-  // At most 4096 on a side and 16 megapixels.
-  var most = math.min(4096 / math.max(room.width, room.height),
-      math.sqrt(16e6 / (room.width * room.height)));
-  if (RasterCache.drafting) {
-    most = math.min(
-        most, RasterCache.draftSide / math.max(room.width, room.height));
-  }
-  scale = math.max(0.05, math.min(scale, most));
-  var w = math.max(1, (room.width * scale).ceil());
-  var h = math.max(1, (room.height * scale).ceil());
+  var (w, h) = rasterSize(room.size, deviceScaleOf(canvas));
   // Keyed by layer, not position, so moving does not re-rasterise.
   var made = key == null
       ? null

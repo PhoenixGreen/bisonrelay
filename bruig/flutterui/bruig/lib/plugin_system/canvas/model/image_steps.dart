@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
@@ -36,7 +37,7 @@ ImageSteps imageStepsFrom(Object? raw) {
   if (raw is! List) {
     return const ImageSteps({}, ["Steps are a list."]);
   }
-  for (var (i, item) in raw.take(48).indexed) {
+  for (var (i, item) in raw.take(maxImageLayers).indexed) {
     if (item is! Map) {
       problems.add("Step ${i + 1} is not an object.");
       continue;
@@ -56,7 +57,7 @@ ImageSteps imageStepsFrom(Object? raw) {
   }
   var e = _stand.withLayers([
     ...under,
-    ImageLayer.base.copyWith(effects: effects.take(16).toList()),
+    ImageLayer.base.copyWith(effects: effects.take(maxLayerEffects).toList()),
     ...over,
   ]);
   return ImageSteps(lookData(e), problems);
@@ -129,7 +130,7 @@ PaintSpec? _fade(Object? v) {
       }
       if (step["points"] is List) {
         var points = <Offset>[
-          for (var p in (step["points"] as List).take(64))
+          for (var p in (step["points"] as List).take(maxCurvePoints))
             if (p case [num x, num y]) Offset(x.toDouble(), y.toDouble())
         ];
         var channel = CurveChannel.values
@@ -141,7 +142,8 @@ PaintSpec? _fade(Object? v) {
       return (ImageLayer.adjusting(k).copyWith(adjust: a), null, problem);
     case "curve":
       var points = <Offset>[
-        for (var p in (step["points"] is List ? step["points"] as List : []))
+        for (var p in (step["points"] is List ? step["points"] as List : [])
+            .take(maxCurvePoints))
           if (p case [num x, num y]) Offset(x.toDouble(), y.toDouble())
       ];
       if (points.length < 2) return (null, null, "a curve needs two points.");
@@ -190,7 +192,7 @@ PaintSpec? _fade(Object? v) {
             flipY: step["flipY"] == true ? true : null,
             effects: [
               if (step["effects"] case List list)
-                for (var f in list.take(8))
+                for (var f in list.take(maxLayerEffects))
                   if (f is Map) _effect(Map<String, dynamic>.from(f)).$1
             ].whereType<LayerEffect>().toList()),
         null,

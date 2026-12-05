@@ -88,19 +88,7 @@ const unboundedYet = {
 
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
-const samplesFailingYet = {
-  "Image, every part used": {
-    "reads back as it was written":
-        "a picture's overlay blend is saved under the key the element's own "
-            "blend is saved under, so it comes back as both",
-    "a received file cannot make it huge":
-        "a picture's removal strokes and hints and its mask's marks are read "
-            "at any length",
-    "a received list of a million good entries is cut":
-        "a picture's layers, removal strokes and hints, its mask's marks and "
-            "their pressures are read at any length",
-  },
-};
+const samplesFailingYet = <String, Map<String, String>>{};
 
 void main() {
   for (var (name, element) in [...elementSamples(), ...filledSamples()]) {

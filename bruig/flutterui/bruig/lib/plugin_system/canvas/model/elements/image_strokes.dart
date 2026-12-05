@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
 // image_strokes.dart is brushwork: paint on a paint layer, and retouching
@@ -341,7 +342,7 @@ class StrokeMark {
       };
 
   factory StrokeMark.fromJson(Map<String, dynamic> json) {
-    var points = _withinReach(fractionsFromJson(json["p"]));
+    var points = markPointsFromJson(json["p"]);
     var src = json["src"];
     var rawTilt = json["tl"];
     var tilt = <Offset>[];
@@ -350,7 +351,10 @@ class StrokeMark {
           i + 1 < rawTilt.length && tilt.length < points.length;
           i += 2) {
         var x = rawTilt[i], y = rawTilt[i + 1];
-        if (x is num && y is num) tilt.add(Offset(x.toDouble(), y.toDouble()));
+        if (x is num && y is num && x.isFinite && y.isFinite) {
+          tilt.add(Offset(
+              x.toDouble().clamp(-1.0, 1.0), y.toDouble().clamp(-1.0, 1.0)));
+        }
       }
     }
     return StrokeMark(
@@ -358,11 +362,7 @@ class StrokeMark {
       tilt: tilt,
       kind: StrokeKind.fromName(jsonStr(json["k"])),
       points: points,
-      pressure: [
-        if (json["pr"] case List raw)
-          for (var v in raw)
-            if (v is num) v.toDouble().clamp(0.0, 1.0)
-      ],
+      pressure: pressuresFromJson(json["pr"], points.length),
       radius: jsonDouble(json["r"], 0.02).clamp(0.0005, 1.0),
       hardness: jsonDouble(json["h"], 0.6).clamp(0.0, 1.0),
       strength: jsonDouble(json["s"], 1).clamp(0.0, 1.0),
@@ -376,18 +376,23 @@ class StrokeMark {
 
 /// strokesFromJson reads a list of strokes, skipping what is not one, and
 /// no more than [maxStrokes] of them.
-List<StrokeMark> strokesFromJson(Object? raw) => [
-      if (raw is List)
-        for (var s in raw.take(maxStrokes))
-          if (s is Map<String, dynamic>) StrokeMark.fromJson(s)
-    ];
+List<StrokeMark> strokesFromJson(Object? raw) =>
+    jsonObjects(raw, StrokeMark.fromJson, most: maxStrokes);
 
-/// maxStrokes is the most strokes a layer is read with.
-const int maxStrokes = 20000;
+/// markPointsFromJson reads the points of a stroke, a mask's mark or a
+/// background removal's stroke: no more than [maxMarkPoints], and cut off
+/// once the line through them has gone [_longest] frame-widths. Each is
+/// laid down a dab every half pixel, and a received one zig-zagging across
+/// the frame could be a billion of them.
+List<Offset> markPointsFromJson(Object? flat) =>
+    _withinReach(fractionsFromJson(flat, most: maxMarkPoints));
 
-/// _withinReach is [points] cut off once the line through them has gone
-/// [_longest] frame-widths: the brush lays a dab every half pixel, and a
-/// received stroke zig-zagging across the frame could be a billion of them.
+/// pressuresFromJson reads a pen's pressure at each of [points] points, 0
+/// to 1: never more than there are points.
+List<double> pressuresFromJson(Object? raw, int points) => jsonList(
+    raw, (v) => v is num && v.isFinite ? v.toDouble().clamp(0.0, 1.0) : null,
+    most: points);
+
 List<Offset> _withinReach(List<Offset> points) {
   var gone = 0.0;
   for (var i = 1; i < points.length; i++) {

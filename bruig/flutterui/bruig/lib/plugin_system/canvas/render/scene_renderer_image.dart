@@ -264,15 +264,7 @@ void _paintWarped(ui.Canvas canvas, Rect inner, ImageElement e, ui.Image image,
     CanvasImageSource? images) {
   var room = inner.inflate(_outlineRoom(e));
   if (room.isEmpty) return;
-  var most = math.min(4096 / math.max(room.width, room.height),
-      math.sqrt(16e6 / (room.width * room.height)));
-  if (RasterCache.drafting) {
-    most = math.min(
-        most, RasterCache.draftSide / math.max(room.width, room.height));
-  }
-  var scale = math.max(0.05, math.min(deviceScaleOf(canvas), most));
-  var w = math.max(1, (room.width * scale).ceil());
-  var h = math.max(1, (room.height * scale).ceil());
+  var (w, h) = rasterSize(room.size, deviceScaleOf(canvas));
   // Kept against everything the picture is drawn from but the warp; and
   // not kept while anything it draws is still loading.
   var key = "warp|${identityHashCode(image)}|${room.size}";

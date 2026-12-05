@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 
 // colour_cube.dart is a colour table (a "3D LUT"): for every colour, the
 // colour it becomes, given at n points a side and read between them. It is
@@ -136,7 +137,9 @@ class CubeFile {
     switch (parts.first.toUpperCase()) {
       case "TITLE":
         title = line.substring(5).trim().replaceAll('"', "");
-        if (title.length > 80) title = title.substring(0, 80);
+        if (title.length > maxLookNameLength) {
+          title = title.substring(0, maxLookNameLength);
+        }
       case "LUT_3D_SIZE":
         size3 = int.tryParse(parts.elementAtOrNull(1) ?? "") ?? 0;
       case "LUT_1D_SIZE":

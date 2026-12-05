@@ -86,15 +86,6 @@ Future<List<int>> _pixel(
 
 const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "an overlay's blend comes back as the overlay's, not the picture's own":
-      "a picture's overlay blend is saved as \"blend\", the key the "
-          "element's own blend (its chain's Output) is saved under, so each "
-          "is read back as the other",
-};
-
 void main() {
   test("a layer's blend is read by its name, and an unknown one is normal", () {
     expect(LayerBlend.fromName("colorDodge"), LayerBlend.colorDodge);
@@ -145,10 +136,35 @@ void main() {
       back = elementFromJson(blended.toJson()) as ImageElement;
       expect(back.base.blend, LayerBlend.multiply);
       expect(back.blend, OverlayBlend.none, reason: "no overlay made up");
-    },
-        skip: _failingYet[
-            "an overlay's blend comes back as the overlay's, not the "
-                "picture's own"]);
+    });
+
+    test(
+        "a picture saved with its overlay's blend under \"blend\" reads as "
+        "it was drawn", () {
+      // Saved so, the overlay's blend took the key over the element's own,
+      // which was lost: the picture was laid on the page in Normal.
+      var old = elementFromJson({
+        "kind": "image",
+        "id": "i",
+        "w": 100,
+        "h": 100,
+        "asset": "red",
+        "overlay": 0x80FF0000,
+        "blend": "softLight",
+      }) as ImageElement;
+      expect(old.blend, OverlayBlend.softLight);
+      expect(old.base.blend, LayerBlend.normal);
+      var plain = elementFromJson({
+        "kind": "image",
+        "id": "i",
+        "w": 100,
+        "h": 100,
+        "asset": "red",
+        "blend": "multiply",
+      }) as ImageElement;
+      expect(plain.base.blend, LayerBlend.multiply);
+      expect(plain.blend, OverlayBlend.none);
+    });
 
     test("a picture with no layers is written as it always was", () {
       var e = const ImageElement(_box, assetId: "red");

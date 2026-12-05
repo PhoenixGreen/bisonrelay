@@ -205,6 +205,37 @@ double deviceScaleOf(ui.Canvas canvas) {
   return math.max(sx, sy) * math.max(1.0, dpr);
 }
 
+/// maxRasterSide and maxRasterPixels are the largest a picture is
+/// rasterised at, a side and in all: what an engine's textures take
+/// everywhere, and 64 megabytes at most.
+const int maxRasterSide = 4096, maxRasterPixels = 16000000;
+
+/// rasterSize is the pixels, across and down, that a [room] in canvas units
+/// is rasterised at on a canvas drawn at [deviceScale] pixels a unit: at
+/// that scale (no less than a twentieth of a pixel a unit, so a tiny
+/// thumbnail keeps some detail), and no larger than [maxRasterSide] a side
+/// and [maxRasterPixels] in all however large the room; while drafting, no
+/// larger than [RasterCache.draftSide]. Every raster of a picture is sized
+/// here, so the cap is the same everywhere one is made.
+(int, int) rasterSize(ui.Size room, double deviceScale) {
+  if (room.isEmpty) return (1, 1);
+  var longest = math.max(room.width, room.height);
+  var most = math.min(maxRasterSide / longest,
+      math.sqrt(maxRasterPixels / (room.width * room.height)));
+  if (RasterCache.drafting) {
+    most = math.min(most, RasterCache.draftSide / longest);
+  }
+  var scale = math.min(most, math.max(0.05, deviceScale));
+  var w = math.max(1, (room.width * scale).ceil());
+  var h = math.max(1, (room.height * scale).ceil());
+  if (w > maxRasterSide || h > maxRasterSide || w * h > maxRasterPixels) {
+    // Rounded up, a room at the cap can come out a pixel over it.
+    w = (room.width * scale).floor().clamp(1, maxRasterSide);
+    h = (room.height * scale).floor().clamp(1, maxRasterSide);
+  }
+  return (w, h);
+}
+
 /// _recordedAt is, for a canvas made by recordedFor, the device scale of the
 /// canvas its picture is for.
 final Expando<double> _recordedAt = Expando();

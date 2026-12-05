@@ -53,19 +53,33 @@ ImageElement _glow() {
   ]);
 }
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "a curve point that is not a number is skipped, not the whole preset":
-      "the curve reader parses every run of digits and dots with "
-          "double.parse, which throws on 1.2.3",
-  "what is read is never named as left out, and what is not read always is":
-      "the list of settings carried is written by hand, and is wrong both "
-          "ways",
-};
-
 void main() {
   group("steps", () {
+    test("a copy's overlay saved in an older action comes back", () {
+      // Older actions kept a copy's overlay blend as "blend".
+      var data = {
+        "base": <String, dynamic>{},
+        "layers": [
+          {
+            "k": "picture",
+            "copy": {"overlay": 0x80FF0000, "blend": "screen"},
+            "shift": [0, 0, 1, 1],
+          },
+        ],
+      };
+      var done = withLookApplied(_photo("o", "harbour"), data);
+      var copy = done.stack.firstWhere((l) => l.kind == LayerKind.picture);
+      expect(copy.look!.blend, OverlayBlend.screen);
+      var again = withLookApplied(_photo("p", "harbour"), lookData(done));
+      expect(
+          again.stack
+              .firstWhere((l) => l.kind == LayerKind.picture)
+              .look!
+              .blend,
+          OverlayBlend.screen,
+          reason: "and goes on in a new one");
+    });
+
     test("a copy of the picture is kept as a copy, never as that picture", () {
       var e = _glow();
       expect(isPictureCopy(e, e.stack[1]), isTrue);
@@ -289,10 +303,7 @@ void main() {
           "x");
       expect(problem, isNull);
       expect(read, isNotNull);
-    },
-        skip: _failingYet[
-            "a curve point that is not a number is skipped, not the whole "
-                "preset"]);
+    });
 
     test(
         "what is read is never named as left out, and what is not read always is",
@@ -308,10 +319,7 @@ void main() {
       expect(read.left, contains("color grade global sat"));
       expect(read.left, contains("color grade blending"));
       expect(read.left, contains("color grade shadow lum"));
-    },
-        skip: _failingYet[
-            "what is read is never named as left out, and what is not read "
-                "always is"]);
+    });
 
     test("what is not a preset, or has nothing to do, is turned away", () {
       expect(readLightroomPreset("<html></html>", "x").$1, isNull);

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
@@ -23,6 +24,80 @@ class AdjustParam {
   const AdjustParam(this.key, this.label, this.min, this.max, this.initial,
       {this.decimals = 0, this.percent = true});
 }
+
+/// ParamValues is how the numbers set by a kind's AdjustParams are kept: by
+/// an adjustment, an effect and a texture alike. Only a key a param names
+/// (or one of [switches], nought or one) is kept, each within its range, so
+/// a received file's numbers are numbers the panel could have set, and a
+/// setting left over from the kind a layer was before is neither drawn nor
+/// saved.
+class ParamValues {
+  ParamValues._();
+
+  /// fromJson is [raw]'s numbers for [params].
+  static Map<String, double> fromJson(List<AdjustParam> params, Object? raw,
+          {Set<String> switches = const {}}) =>
+      raw is Map
+          ? within(
+              params,
+              {
+                for (var e in raw.entries)
+                  if (e.key is String &&
+                      e.value is num &&
+                      (e.value as num).isFinite)
+                    e.key as String: (e.value as num).toDouble()
+              },
+              switches: switches)
+          : const {};
+
+  /// within is [values] with only the keys [params] and [switches] name,
+  /// each in its range: what is saved, and what reading it gives back.
+  static Map<String, double> within(
+          List<AdjustParam> params, Map<String, double> values,
+          {Set<String> switches = const {}}) =>
+      {
+        for (var e in values.entries)
+          if (_held(params, e.key, e.value, switches) case var v?) e.key: v
+      };
+
+  /// value is setting [key] of [values] as it is drawn, or as [params]
+  /// start it; nought for a key they do not name.
+  static double value(
+      List<AdjustParam> params, Map<String, double> values, String key,
+      {Set<String> switches = const {}}) {
+    var given = values[key];
+    if (given != null) {
+      if (_held(params, key, given, switches) case var v?) return v;
+    }
+    for (var p in params) {
+      if (p.key == key) return p.initial;
+    }
+    return 0;
+  }
+
+  /// withValue is [values] with [key] set to [v] within its range, or as
+  /// they were for a key [params] and [switches] do not name.
+  static Map<String, double> withValue(List<AdjustParam> params,
+      Map<String, double> values, String key, double v,
+      {Set<String> switches = const {}}) {
+    var held = _held(params, key, v, switches);
+    return held == null ? values : {...values, key: held};
+  }
+
+  static double? _held(
+      List<AdjustParam> params, String key, double v, Set<String> switches) {
+    if (!v.isFinite) return null;
+    for (var p in params) {
+      if (p.key == key) return v.clamp(p.min, p.max).toDouble();
+    }
+    return switches.contains(key) ? v.clamp(0.0, 1.0).toDouble() : null;
+  }
+}
+
+/// adjustSwitches are the settings an adjustment holds among its numbers
+/// that are on or off, not set along a range: Colourise for hue and
+/// saturation, Keep brightness for a photo filter and a colour balance.
+const adjustSwitches = {"keepLight", "colourise"};
 
 /// AdjustKind is what an adjustment layer does. The shader is told [mode],
 /// not the index, so the list can be reordered and grow in the middle.
@@ -307,14 +382,8 @@ class ImageAdjustment {
   static const _defaults = ImageAdjustment();
 
   /// value is setting [key] as it is, or as the kind starts it.
-  double value(String key) {
-    var given = values[key];
-    if (given != null) return given;
-    for (var p in kind.params) {
-      if (p.key == key) return p.initial;
-    }
-    return 0;
-  }
+  double value(String key) =>
+      ParamValues.value(kind.params, values, key, switches: adjustSwitches);
 
   /// curve is [channel]'s curve, the straight line where it has none.
   List<Offset> curve(CurveChannel channel) =>
@@ -355,12 +424,9 @@ class ImageAdjustment {
   }
 
   /// withValue is this with [key] set to [v], within its kind's range.
-  ImageAdjustment withValue(String key, double v) {
-    for (var p in kind.params) {
-      if (p.key == key) v = v.clamp(p.min, p.max).toDouble();
-    }
-    return copyWith(values: {...values, key: v});
-  }
+  ImageAdjustment withValue(String key, double v) => copyWith(
+      values: ParamValues.withValue(kind.params, values, key, v,
+          switches: adjustSwitches));
 
   /// withCurve is this with [channel]'s curve [points], sorted, in the square.
   ImageAdjustment withCurve(CurveChannel channel, List<Offset> points) {
@@ -370,34 +436,31 @@ class ImageAdjustment {
     return copyWith(curves: {...curves, channel: sorted});
   }
 
-  Map<String, dynamic> toJson() => {
-        "k": kind.name,
-        if (values.isNotEmpty) "v": values,
-        if (kind.usesColour) "c": colorToJson(colour),
-        if (kind == AdjustKind.gradientMap) "fade": fade.toJson(),
-        if (curves.isNotEmpty)
-          "curves": {
-            for (var e in curves.entries)
-              e.key.name: [
-                for (var p in e.value) ...[p.dx, p.dy]
-              ]
-          },
-        if (kind == AdjustKind.colourTable && table.isNotEmpty) "table": table,
-        if (kind == AdjustKind.colourTable && cube != null)
-          "cube": cube!.toJson(),
-        if (kind == AdjustKind.colourTable && tableName.isNotEmpty)
-          "tableName": tableName,
-      };
+  Map<String, dynamic> toJson() {
+    var kept =
+        ParamValues.within(kind.params, values, switches: adjustSwitches);
+    return {
+      "k": kind.name,
+      if (kept.isNotEmpty) "v": kept,
+      if (kind.usesColour) "c": colorToJson(colour),
+      if (kind == AdjustKind.gradientMap) "fade": fade.toJson(),
+      if (curves.isNotEmpty)
+        "curves": {
+          for (var e in curves.entries)
+            e.key.name: [
+              for (var p in e.value) ...[p.dx, p.dy]
+            ]
+        },
+      if (kind == AdjustKind.colourTable && table.isNotEmpty) "table": table,
+      if (kind == AdjustKind.colourTable && cube != null)
+        "cube": cube!.toJson(),
+      if (kind == AdjustKind.colourTable && tableName.isNotEmpty)
+        "tableName": tableName,
+    };
+  }
 
   factory ImageAdjustment.fromJson(Map<String, dynamic> json) {
-    var values = <String, double>{};
-    if (json["v"] case Map raw) {
-      for (var e in raw.entries) {
-        if (e.key is String && e.value is num) {
-          values[e.key as String] = (e.value as num).toDouble();
-        }
-      }
-    }
+    var kind = AdjustKind.fromName(jsonStr(json["k"]));
     var curves = <CurveChannel, List<Offset>>{};
     if (json["curves"] case Map raw) {
       for (var e in raw.entries) {
@@ -405,10 +468,11 @@ class ImageAdjustment {
             CurveChannel.values.where((c) => c.name == e.key).firstOrNull;
         if (channel == null || e.value is! List) continue;
         var flat = e.value as List;
-        // On the unit square, left to right, and only so many: a curve is
-        // sampled a thousand times to be drawn, each sample a walk along it.
+        // On the unit square, left to right, and only so many.
         var points = <Offset>[];
-        for (var i = 0; i + 1 < flat.length && points.length < 64; i += 2) {
+        for (var i = 0;
+            i + 1 < flat.length && points.length < maxCurvePoints;
+            i += 2) {
           if (flat[i] is num && flat[i + 1] is num) {
             points.add(Offset((flat[i] as num).toDouble().clamp(0.0, 1.0),
                 (flat[i + 1] as num).toDouble().clamp(0.0, 1.0)));
@@ -419,21 +483,22 @@ class ImageAdjustment {
       }
     }
     return ImageAdjustment(
-      kind: AdjustKind.fromName(jsonStr(json["k"])),
-      values: values,
+      kind: kind,
+      values: ParamValues.fromJson(kind.params, json["v"],
+          switches: adjustSwitches),
       colour: colorFromJson(json["c"], _defaults.colour),
       fade: json["fade"] == null
           ? const ImageAdjustment().fade
           : PaintSpec.fromJson(json["fade"], const Color(0xFF14213D)),
       curves: curves,
-      table: jsonString(json["table"], _defaults.table),
+      // A film table's id, by name.
+      table: jsonId(json["table"], _defaults.table),
       cube: ColourCube.fromJson(json["cube"]),
-      tableName: _short(jsonString(json["tableName"], _defaults.tableName)),
+      tableName: jsonString(json["tableName"], _defaults.tableName,
+          most: maxLookNameLength),
     );
   }
 }
-
-String _short(String s) => s.length <= 80 ? s : s.substring(0, 80);
 
 /// curveAt is [points]'s curve at [x]: Fritsch-Carlson monotone cubic, so
 /// it never overshoots between two points.

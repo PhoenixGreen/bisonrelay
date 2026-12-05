@@ -1,7 +1,8 @@
 // canvas_limits.dart is the sizes and counts a canvas is held to, as it is
 // made here and as a received one is read: how long a scene may run, how
-// many scenes, elements and guides there may be. The limits on a single field (a
-// string's length, a list's count) are with the readers, in json_read.dart.
+// many scenes, elements and guides there may be, and how much one picture
+// may hold. The limits every field shares (a string's length, a list's
+// count where its field sets none) are with the readers, in json_read.dart.
 
 /// defaultFrameRate is the rate a canvas for a screen runs at.
 const int defaultFrameRate = 24;
@@ -45,3 +46,41 @@ const int audioFrameRate = 120;
 /// end to end. It must stay well above [maxFrameCount], or a run of long
 /// scenes is cut short.
 const int maxSequenceFrames = maxFrameCount * 100;
+
+// A picture. Each of these is drawn, worked out or rasterised for every
+// layer, stroke or mark a picture holds, so a received one is read with no
+// more than these: far more than anyone makes, and few enough that one
+// picture cannot cost what a thousand should.
+
+/// maxImageLayers is the most layers an action done to a picture brings,
+/// and maxPictureLayers the most a picture is read with: each layer is drawn
+/// again for every adjustment over it. A picture holds more than one action
+/// can, since layers are added by hand and action after action is done to
+/// it, and nothing in the editor stops at a number.
+const int maxImageLayers = 48, maxPictureLayers = 256;
+
+/// maxLayerEffects is the most effects on one layer: each can draw the
+/// layer again.
+const int maxLayerEffects = 16;
+
+/// maxStrokes is the most paint or retouching strokes a layer or picture
+/// is read with, and maxMaskMarks the most marks on a mask; each is laid
+/// down a dab at a time.
+const int maxStrokes = 20000, maxMaskMarks = 20000;
+
+/// maxRemovalStrokes is the most brush strokes, and the most hints, a
+/// background removal is read with: they are worked pixel by pixel each
+/// time the cut-out is made, so they are held tighter than paint.
+const int maxRemovalStrokes = 2000;
+
+/// maxMarkPoints is the most points a stroke or a mark is read with; its
+/// pressures and tilts are no more than its points.
+const int maxMarkPoints = 100000;
+
+/// maxCurvePoints is the most points a curve is read with: a curve is
+/// sampled a thousand times to be drawn, each sample a walk along it.
+const int maxCurvePoints = 64;
+
+/// maxLookNameLength is the most characters a name an action, a preset or a
+/// colour table gives itself is read with: it is shown in a list.
+const int maxLookNameLength = 80;
