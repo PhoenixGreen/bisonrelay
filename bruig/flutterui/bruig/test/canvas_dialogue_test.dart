@@ -109,11 +109,11 @@ void main() {
   test("a pause no stop explains falls between words, never inside one", () {
     // Voice, a pause with no comma, voice: three words.
     var sound = Float32List((mixRate * 1.3).round());
-    var loud = (int a, int b) {
+    void loud(int a, int b) {
       for (var i = a; i < b; i++) {
         sound[i] = (i % 40 < 20) ? 0.3 : -0.3;
       }
-    };
+    }
     loud(0, (mixRate * 0.5).round());
     loud((mixRate * 0.8).round(), sound.length);
     var timed = timeWords(sound, ["Stakey", "wrote", "it"]).words;

@@ -230,7 +230,7 @@ void main() {
     c.replaceElement(get().withSpoken(edited));
     await c.lipSync(get(), voice(), only: (from: 50, to: 80));
     var after = get().mouthLayer!.spoken;
-    expect([for (var k in after) if (k.frame < 40) k.shape].toSet(), {MouthShape.wide}, reason: "kept");
+    expect({for (var k in after) if (k.frame < 40) k.shape}, {MouthShape.wide}, reason: "kept");
     expect(after.where((k) => k.frame >= 50 && k.frame < 80), isNotEmpty);
     expect(get().speaks, "v");
   });
