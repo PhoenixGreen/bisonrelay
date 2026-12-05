@@ -175,9 +175,9 @@ typedef InkRun = ({List<Offset> points, double reach, bool closed});
 
 /// inkOfStroke is [e]'s stroke as it is drawn on [frame] of [doc]: its
 /// curve, reaching half its width either side, and what is drawn on its
-/// ends, solid ones to their edge and hollow ones and bars half the width
-/// past it, all as wide as the pose draws them (strokeOnPage). Empty where
-/// it draws nothing.
+/// ends, each by the outline round its ink (EndMark.ink, a hollow one's
+/// and a bar's edge included), all as wide as the pose draws them
+/// (strokeOnPage). Empty where it draws nothing.
 List<InkRun> inkOfStroke(StrokedElement e, CanvasDocument? doc, int frame) {
   var drawn = strokeOnPage(e, frame, doc);
   if (drawn == null) return const [];
@@ -186,17 +186,10 @@ List<InkRun> inkOfStroke(StrokedElement e, CanvasDocument? doc, int frame) {
   var runs = <InkRun>[(points: drawn.curve, reach: half, closed: false)];
   for (var mark
       in strokeEndMarks(drawn.shaped.curve, drawn.shaped.drawnStroke)) {
-    var edge = mark.solid ? 0.0 : half;
-    var corners = mark.corners.isNotEmpty
-        ? mark.corners
-        : [
-            for (var k = 0; k < 16; k++)
-              mark.at + Offset.fromDirection(k * math.pi / 8, mark.radius),
-          ];
     runs.add((
-      points: [for (var c in corners) place.place(c)],
-      reach: edge,
-      closed: mark.end != LineEnd.bar,
+      points: [for (var c in mark.ink) place.place(c)],
+      reach: 0,
+      closed: true,
     ));
   }
   return runs;

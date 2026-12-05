@@ -721,9 +721,24 @@ class CanvasStageState extends State<CanvasStage>
   _Pinch? _pinch;
 
   /// _onKey is the canvas's keyboard: the lines of canvasShortcuts heard
-  /// while the canvas has it, then the page's (stage_keys.dart).
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) =>
-      canvasKey(controller, event, reach: ShortcutReach.canvas);
+  /// while the canvas has it, then the page's (stage_keys.dart). While a
+  /// gesture is under way none of them is done, but for Escape, which
+  /// cancels it (gestureKey).
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) => gestureUnderWay
+      ? gestureKey(controller, event, cancel: _cancelGesture)
+      : canvasKey(controller, event, reach: ShortcutReach.canvas);
+
+  /// _cancelGesture ends the gesture under way as if the system had taken
+  /// the pointer, having first put back what it changed, so the undo step
+  /// it opened closes on nothing. The rest of the press, its moves and its
+  /// release, is not heard: it began nothing now.
+  void _cancelGesture() {
+    if (!gestureUnderWay) return;
+    _gesturePointer = null;
+    controller.revertInteraction();
+    var at = _pointer?.localPosition ?? _pressedAt;
+    _onPointerUp(PointerCancelEvent(position: at), cancelled: true);
+  }
 
   @override
   Widget build(BuildContext context) {

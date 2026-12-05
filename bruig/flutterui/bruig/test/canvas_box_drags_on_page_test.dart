@@ -15,6 +15,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart'
+    show reachOnPage;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
@@ -454,5 +456,151 @@ void main() {
               "${_n(off)} off the line to the pointer");
       _undone(s, e);
     });
+  });
+
+  // Two selected, each moved its own way on the frame (the first by one
+  // motion, the second by the motion three further on): the group's box is
+  // the upright box round both as drawn, which the handles show; a resize
+  // scales each one's drawn place about the side of that box held, and a
+  // turn turns each about its own anchor as drawn by the angle swept about
+  // the group's middle. Both at rest is the control: upright and still,
+  // they have always been resized and turned so.
+  group("two selected, each moved its own way", () {
+    var motions = _motions();
+    for (var (i, j) in [
+      (0, 0),
+      for (var i = 0; i < motions.length; i++) (i, (i + 3) % motions.length),
+    ]) {
+      var (aWhat, aBase, aLoop, _) = motions[i];
+      var (bWhat, bBase, bLoop, _) = motions[j];
+      var a = _shape(aBase.copyWith(id: "a", x: 30, y: 40), aLoop);
+      var b = _shape(bBase.copyWith(id: "b", x: 160, y: 160), bLoop);
+      var name = "the first $aWhat, the second $bWhat";
+
+      Future<_Stage> open(WidgetTester tester) async {
+        var c = CanvasController(_pageOf([a, b]));
+        addTearDown(c.dispose);
+        c.frame = _midway;
+        c.selectOnly("a");
+        c.toggleSelected("b");
+        var key = GlobalKey<CanvasStageState>();
+        const viewport = Size(800, 600);
+        setTestScreen(tester, viewport);
+        await tester.pumpWidget(canvasApp(SizedBox(
+            width: viewport.width,
+            height: viewport.height,
+            child: CanvasStage(key: key, controller: c))));
+        await tester.pumpAndSettle();
+        return _Stage(c, key.currentState!);
+      }
+
+      ElementOnPage on(_Stage s, String id) => placeOnPage(
+          s.c.document.elementById(id)!, _midway, s.c.document, null);
+      Offset middle(ElementOnPage on) => on.place.place(on.box.center);
+      Rect group(_Stage s) => [
+            for (var id in ["a", "b"])
+              reachOnPage(s.c.document.elementById(id)!, _midway, s.c.document)!
+          ].reduce((x, y) => x.expandToInclude(y));
+      void undone(_Stage s) {
+        s.c.undo();
+        expect(s.c.document.elementById("a"), a, reason: "one undo");
+        expect(s.c.document.elementById("b"), b, reason: "puts both back");
+        expect(s.c.canUndo, isFalse, reason: "and it was one step");
+      }
+
+      testWidgets(
+          "$name, a corner pulled: the group's box grows about the corner "
+          "held, each where the scale puts it", (tester) async {
+        var s = await open(tester);
+        var box = group(s);
+        var from = s.toDoc(s.stage.handleAt(StageHandle.bottomRight));
+        expect((from - box.bottomRight).distance, lessThan(_near),
+            reason: "the handles are on the box round both as drawn");
+        var middles = {
+          for (var id in ["a", "b"]) id: middle(on(s, id))
+        };
+        // Held in proportion, as several are: by how far it goes across.
+        var by = Offset(box.width * 0.2, box.height * 0.1);
+        await _drag(tester, s, from, by);
+
+        const grown = 1.2;
+        Offset scaled(Offset p) => box.topLeft + (p - box.topLeft) * grown;
+        var after = group(s);
+        var drift = (after.topLeft - box.topLeft).distance;
+        var off = (after.bottomRight - scaled(box.bottomRight)).distance;
+        var worst = 0.0;
+        for (var id in ["a", "b"]) {
+          worst = math.max(
+              worst, (middle(on(s, id)) - scaled(middles[id]!)).distance);
+        }
+        expect(math.max(drift, math.max(off, worst)), lessThan(_near),
+            reason: "the held corner drifts ${_n(drift)}, the pulled one is "
+                "${_n(off)} off, a middle ${_n(worst)} off");
+        undone(s);
+      });
+
+      testWidgets(
+          "$name, a side pulled with Shift: each is stretched across where "
+          "it is drawn, the side held", (tester) async {
+        var s = await open(tester);
+        var box = group(s);
+        var from = s.toDoc(s.stage.handleAt(StageHandle.centerRight));
+        var middles = {
+          for (var id in ["a", "b"]) id: middle(on(s, id))
+        };
+        var by = Offset(box.width * 0.25, 0);
+        await _drag(tester, s, from, by, shift: true);
+
+        var across = (box.width + by.dx) / box.width;
+        Offset scaled(Offset p) =>
+            Offset(box.left + (p.dx - box.left) * across, p.dy);
+        var worst = 0.0;
+        for (var id in ["a", "b"]) {
+          worst = math.max(
+              worst, (middle(on(s, id)) - scaled(middles[id]!)).distance);
+        }
+        expect(worst, lessThan(_near),
+            reason: "a middle is ${_n(worst)} from where the stretch puts it");
+        undone(s);
+      });
+
+      testWidgets(
+          "$name, turned: each turns about its own anchor as drawn, by the "
+          "angle swept about the group's middle", (tester) async {
+        var s = await open(tester);
+        var box = group(s);
+        Offset anchorOf(ElementOnPage on) => on.place.place(on.box.topLeft +
+            Offset(on.box.width * on.drawn.base.anchorX,
+                on.box.height * on.drawn.base.anchorY));
+        var anchors = {
+          for (var id in ["a", "b"]) id: anchorOf(on(s, id))
+        };
+        var turns = {
+          for (var id in ["a", "b"]) id: s.c.document.elementById(id)!.rotation
+        };
+        var knob = s.toDoc(s.stage.handleAt(StageHandle.rotate));
+        var arm = knob - box.center;
+        var by = Offset(-arm.dy, arm.dx) * 0.3;
+        await _drag(tester, s, knob, by);
+
+        var to = knob + by - box.center;
+        var swept = (math.atan2(to.dy, to.dx) - math.atan2(arm.dy, arm.dx)) *
+            180 /
+            math.pi;
+        var drift = 0.0, turnOff = 0.0;
+        for (var id in ["a", "b"]) {
+          drift =
+              math.max(drift, (anchorOf(on(s, id)) - anchors[id]!).distance);
+          turnOff = math.max(
+              turnOff,
+              (s.c.document.elementById(id)!.rotation - turns[id]! - swept)
+                  .abs());
+        }
+        expect(math.max(drift, turnOff), lessThan(_near),
+            reason: "an anchor drifts ${_n(drift)}, a turn is ${_n(turnOff)} "
+                "degrees off the ${_n(swept)} swept");
+        undone(s);
+      });
+    }
   });
 }

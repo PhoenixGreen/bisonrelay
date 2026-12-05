@@ -954,6 +954,18 @@ class CanvasController extends ChangeNotifier {
     _interaction ??= _document;
   }
 
+  /// revertInteraction puts the document back as it was when the gesture
+  /// under way began, its step still open, so that [endInteraction] then
+  /// records nothing: a gesture cancelled with Escape. What the gesture does
+  /// as it is cancelled lands in that step.
+  void revertInteraction() {
+    var before = _interaction;
+    if (before == null || identical(before, _document)) return;
+    var was = _document;
+    _document = before;
+    _afterHistoryStep(was);
+  }
+
   /// endInteraction closes the gesture as one undo step, if anything changed.
   void endInteraction() {
     var before = _interaction;

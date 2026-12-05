@@ -170,8 +170,25 @@ extension StageElementControls on CanvasStageState {
     );
   }
 
-  /// _applyCounterPiece moves [piece] of counter [id] to [doc].
-  void _applyCounterPiece(String id, CounterPiece piece, Offset doc) {
+  /// _counterPieceGrab is how far [piece] of [e] is placed from the press
+  /// at [doc], in its box as drawn on this frame: kept through the drag, so
+  /// the piece goes as far as the pointer from where it was, rather than
+  /// putting its middle under the pointer.
+  Offset _counterPieceGrab(CounterElement e, CounterPiece piece, Offset doc) {
+    var inside = _hit.inBox(e, doc);
+    if (inside == null) return Offset.zero;
+    var (:on, :point) = inside;
+    var inner = e.box.inner(on.box);
+    var at = e.pieceAt(piece);
+    return inner.center +
+        Offset(at.dx * inner.width, at.dy * inner.height) -
+        point;
+  }
+
+  /// _applyCounterPiece moves [piece] of counter [id] to [doc], [grab] from
+  /// it in its box (see _counterPieceGrab).
+  void _applyCounterPiece(
+      String id, CounterPiece piece, Offset doc, Offset grab) {
     var element = document.elementById(id);
     if (element is! CounterElement) return;
 
@@ -181,10 +198,11 @@ extension StageElementControls on CanvasStageState {
     var (:on, :point) = inside;
     var inner = element.box.inner(on.box);
     if (inner.width <= 0 || inner.height <= 0) return;
+    var to = point + grab;
     // A fraction of the box from its middle, so it stays put on resize.
     var at = Offset(
-      ((point.dx - inner.center.dx) / inner.width).clamp(-1.0, 1.0),
-      ((point.dy - inner.center.dy) / inner.height).clamp(-1.0, 1.0),
+      ((to.dx - inner.center.dx) / inner.width).clamp(-1.0, 1.0),
+      ((to.dy - inner.center.dy) / inner.height).clamp(-1.0, 1.0),
     );
     controller.replaceElement(element.withPieceAt(piece, at), transient: true);
   }
@@ -313,13 +331,17 @@ extension StageElementControls on CanvasStageState {
 /// _CounterPieceDrag is one of a selected counter's loosely placed pieces
 /// moved inside it. One undo step.
 class _CounterPieceDrag extends StageGesture with _CarriesClicks {
-  _CounterPieceDrag(this.counterId, this.piece, {this.click});
+  _CounterPieceDrag(this.counterId, this.piece, this.grab, {this.click});
 
   /// counterId is the counter's.
   final String counterId;
 
   /// piece is which of its pieces.
   final CounterPiece piece;
+
+  /// grab is where the piece is from the press, in its box: the distance it
+  /// keeps from the pointer.
+  final Offset grab;
 
   /// click is the press of the live button the piece is, if it is one:
   /// made if the press is let go where it began.
@@ -336,5 +358,5 @@ class _CounterPieceDrag extends StageGesture with _CarriesClicks {
 
   @override
   void move(CanvasStageState stage, Offset at, Offset doc) =>
-      stage._applyCounterPiece(counterId, piece, doc);
+      stage._applyCounterPiece(counterId, piece, doc, grab);
 }

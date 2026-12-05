@@ -45,12 +45,24 @@ Rect visualBoundsOf(CanvasElement element, CanvasDocument? doc, int frame,
     var drawn = strokeOnPage(element, frame, doc, live);
     var box = _boundsOfPoints(drawn?.curve);
     if (drawn == null || box == null) return moved();
-    // Room for the stroke, centred on the curve, and for the ends it draws
-    // (LineEnd.reach), both as wide as the pose draws them.
+    // Room for the stroke, centred on the curve, and as far as the ends it
+    // draws reach from its tips (EndMark.reach, measured on each mark), both
+    // as wide as the pose draws them; then round each mark's ink laid on
+    // the page, which a slant can carry further than that.
     var stroke = element.drawnStroke;
-    return box.inflate(math.max(stroke.strokeWidth, 1) *
-        drawn.place.stretch *
-        math.max(stroke.endReach, 1.5));
+    var width = math.max(stroke.strokeWidth, 1);
+    var marks = strokeEndMarks(drawn.shaped.curve, stroke);
+    var reach = marks.fold(0.0, (far, m) => math.max(far, m.reach));
+    var room = box.inflate(drawn.place.stretch *
+        width *
+        math.max(reach / math.max(stroke.strokeWidth, 1e-9), 1.5));
+    for (var mark in marks) {
+      for (var p in mark.ink) {
+        var at = drawn.place.place(p);
+        room = room.expandToInclude(Rect.fromLTWH(at.dx, at.dy, 0, 0));
+      }
+    }
+    return room;
   }
 
   // A mirrored page number is drawn across the page: see drawnBox.

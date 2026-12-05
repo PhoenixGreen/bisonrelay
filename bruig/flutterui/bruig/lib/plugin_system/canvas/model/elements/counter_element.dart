@@ -362,6 +362,14 @@ class CounterElement extends CanvasElement {
         CounterSource.clock => CounterMode.clock,
       };
 
+  /// pieceAt is where [piece] is placed, a fraction of the box from its
+  /// middle, as [withPieceAt] sets it.
+  Offset pieceAt(CounterPiece piece) => switch (piece) {
+        CounterWords(after: false) => beforeAt,
+        CounterWords(after: true) => afterAt,
+        CounterButtonPiece(:var index) => placedButton(index),
+      };
+
   /// withPieceAt is this with [piece] placed at [at], a fraction of the box
   /// from its middle (see [beforeAt]).
   CounterElement withPieceAt(CounterPiece piece, Offset at) => switch (piece) {

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show FontLoader;
+import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -302,6 +302,72 @@ void main() {
           s.toStagePoint(Offset.zero).dx;
       expect(visualBoundsOf(now(), c.document, c.frame).left,
           closeTo(660 + 40 / scale, 0.5));
+      c.leavePage();
+    });
+
+    /// picked is the book on a stage with the page number selected by a
+    /// press where it is drawn, and how many screen points a page unit is.
+    Future<(CanvasController, CanvasStageState, double)> picked(
+        WidgetTester tester) async {
+      var c = CanvasController(left());
+      addTearDown(c.dispose);
+      var s = await stage(tester, c);
+      await tester.pumpAndSettle();
+      await tester.tapAt(_onScreen(tester, s, const Offset(720, 330)));
+      await tester.pumpAndSettle();
+      expect(c.selection, contains("n"));
+      var scale = s.toStagePoint(const Offset(1, 0)).dx -
+          s.toStagePoint(Offset.zero).dx;
+      return (c, s, scale);
+    }
+
+    Rect drawn(CanvasController c) =>
+        visualBoundsOf(c.document.elementById("n")!, c.document, c.frame);
+
+    Future<void> pull(
+        WidgetTester tester, CanvasStageState s, Offset from, Offset by) async {
+      var g = await tester.startGesture(_onScreen(tester, s, from));
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await g.moveBy(by / 4);
+        await tester.pump();
+      }
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    for (var (side, at, by) in const [
+      ("right", Offset(780, 330), Offset(40, 0)),
+      ("left", Offset(660, 330), Offset(-40, 0)),
+    ]) {
+      testWidgets(
+          "is resized by its $side handle where it is drawn, "
+          "the side drawn opposite held", (tester) async {
+        var (c, s, scale) = await picked(tester);
+        await pull(tester, s, at, by);
+        var box = drawn(c);
+        var grown = 40 / scale;
+        if (side == "right") {
+          expect(box.left, closeTo(660, 0.5), reason: "held: $box");
+          expect(box.right, closeTo(780 + grown, 0.5), reason: "$box");
+        } else {
+          expect(box.right, closeTo(780, 0.5), reason: "held: $box");
+          expect(box.left, closeTo(660 - grown, 0.5), reason: "$box");
+        }
+        c.leavePage();
+      });
+    }
+
+    testWidgets("is nudged by the arrow keys the way they point, as drawn",
+        (tester) async {
+      var (c, _, _) = await picked(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(drawn(c).left, closeTo(661, 0.01), reason: "one to the right");
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(drawn(c).left, closeTo(659, 0.01), reason: "two to the left");
       c.leavePage();
     });
   });

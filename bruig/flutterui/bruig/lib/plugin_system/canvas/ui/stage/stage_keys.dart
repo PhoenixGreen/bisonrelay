@@ -132,6 +132,28 @@ KeyEventResult canvasKey(CanvasController c, KeyEvent event,
   }
 }
 
+/// gestureKey is [event] heard by the canvas while a gesture is under way
+/// on it (a drag of the selection, a stroke, a marquee): no line of
+/// canvasShortcuts is done, since one would act on a document the gesture
+/// is still changing (an undo taking back half a drag, a nudge the next
+/// move overwrites, a deletion from under the pointer). Escape alone does
+/// something: [cancel], which ends the gesture and puts back what it
+/// changed. A key a line would answer is taken, so the page round the
+/// canvas does not do it either; any other is left to it.
+KeyEventResult gestureKey(CanvasController c, KeyEvent event,
+    {required void Function() cancel}) {
+  if (c.gaming) return KeyEventResult.handled;
+  if (isTypingInAField()) return KeyEventResult.ignored;
+  var key = event.logicalKey;
+  if (_escape.contains(key)) {
+    if (event is KeyDownEvent) cancel();
+    return KeyEventResult.handled;
+  }
+  return canvasShortcuts.any((line) => line.keys.contains(key))
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+}
+
 /// _lineFor is the first line of canvasShortcuts that [key] means now, with
 /// the modifiers held, heard from [reach].
 CanvasShortcut? _lineFor(

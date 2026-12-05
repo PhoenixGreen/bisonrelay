@@ -413,9 +413,29 @@ extension CanvasElementEditing on CanvasController {
     var next = _document;
     for (var element in selectedElements) {
       if (element.locked) continue;
-      next = next.withElement(_moved(element, dx, dy));
+      var by = _nudgeOf(element, Offset(dx, dy));
+      next = next.withElement(_moved(element, by.dx, by.dy));
     }
     apply(next, transient: transient);
+  }
+
+  /// _nudgeOf is how far [element]'s own values move for what is drawn of
+  /// it to move [by] on the page, the way an arrow points: a page number
+  /// drawn mirrored across the page moves the other way across
+  /// (CounterElement.drawnBox), and one docked in a layout that carries it
+  /// on this frame, turned or sized, moves by the step taken back through
+  /// that carry (ElementPlace.uncarryWay), as a drag of it does.
+  Offset _nudgeOf(CanvasElement element, Offset by) {
+    if (element is CounterElement &&
+        element.mirroredOn(leftHand: _document.pageIsLeftHand)) {
+      by = Offset(-by.dx, by.dy);
+    }
+    if (element.base.dock.isNotEmpty) {
+      by = placeOnPage(element, _frame, _document, liveMotion)
+          .place
+          .uncarryWay(by);
+    }
+    return by;
   }
 
   /// _nudgedPiece is the one selected text with its picked picture moved

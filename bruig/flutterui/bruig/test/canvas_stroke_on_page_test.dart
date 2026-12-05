@@ -17,6 +17,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
+import 'package:bruig/plugin_system/canvas/render/paint_util.dart'
+    show strokeEndMarks;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
@@ -414,10 +416,12 @@ void main() {
           var reach = ended.strokeWidth / 2 + strokeHitSlop + 1.5;
           // A hollow end is pressed inside, as a shape with no fill is.
           var curve = curveOfElement(ended)!;
+          var markReach = strokeEndMarks(ended.curve, ended.drawnStroke)
+              .fold(0.0, (far, m) => math.max(far, m.reach));
           bool inHollow(Offset p) =>
               end.name.startsWith("hollow") &&
-              [curve.first, curve.last].any((tip) =>
-                  (p - tip).distance <= ended.strokeWidth * 2.5 * end.reach);
+              [curve.first, curve.last]
+                  .any((tip) => (p - tip).distance <= markReach);
           for (var y = 2.0; y < _page; y += 4) {
             for (var x = 2.0; x < _page; x += 4) {
               var p = Offset(x, y);

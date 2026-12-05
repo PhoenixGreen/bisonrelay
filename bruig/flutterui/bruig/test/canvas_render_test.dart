@@ -653,8 +653,12 @@ void main() {
     });
 
     test("a bar reaches less far than an arrow", () {
-      expect(LineEnd.bar.reach, lessThan(LineEnd.arrow.reach));
-      expect(LineEnd.none.reach, 0);
+      var barred =
+          visualBoundsOf(line(start: LineEnd.bar, end: LineEnd.bar), null, 0);
+      var plain =
+          visualBoundsOf(line(start: LineEnd.none, end: LineEnd.none), null, 0);
+      expect(barred.height, lessThan(visualBoundsOf(line(), null, 0).height));
+      expect(barred.height, greaterThan(plain.height));
     });
 
     test("each end is its own setting and survives a round trip", () {

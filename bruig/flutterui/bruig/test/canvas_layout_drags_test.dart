@@ -374,7 +374,9 @@ void main() {
     });
   });
 
-  group("a cell taken out with Delete while a drag is under way", () {
+  // Delete waits while a drag is under way, as every key of the page does:
+  // the cell dragged is not taken from under the pointer.
+  group("Delete pressed while a drag is under way", () {
     for (var (name, layout, pick, at) in [
       (
         "a cut moved",
@@ -393,17 +395,18 @@ void main() {
       ),
       ("a Free cell moved", _free, first.id, middle),
     ]) {
-      testWidgets("$name: the cell stays out", (tester) async {
+      testWidgets("$name: the cell stays in, and the drag goes on",
+          (tester) async {
         var (c, s) = await pump(tester, layout(), pick);
         var was = now(c).props();
         await drag(tester, at(s), Offset(-100 * scaleOf(s), 0),
             between: () async {
           await tester.sendKeyEvent(LogicalKeyboardKey.delete);
           await tester.pump();
-          expect(now(c).cellById(pick), isNull, reason: "taken out");
+          expect(now(c).cellById(pick), isNotNull, reason: "not taken out");
         });
-        expect(now(c).cellById(pick), isNull,
-            reason: "the drag's next step does not put it back");
+        expect(now(c).cellById(pick), isNotNull, reason: "still there");
+        expect(now(c).props(), isNot(was), reason: "the drag moved it");
         settled(s, c, "let go");
         c.undo();
         expect(now(c).props(), was, reason: "one undo puts it all back");

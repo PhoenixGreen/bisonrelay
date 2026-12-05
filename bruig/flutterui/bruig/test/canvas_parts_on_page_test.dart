@@ -295,21 +295,69 @@ final List<_Kind> _kinds = [
       var word = laid.pieces(drawn).firstWhere(
           (p) => p.$1 is CounterWords && !(p.$1 as CounterWords).after);
       var from = s.drawn(word.$2.center);
+      // The word's place is a share of the inner box from its middle.
+      Offset placed(CounterElement counter) {
+        var now = s.on;
+        var inner = counter.box.inner(now.box);
+        return now.place.place(inner.center +
+            Offset(counter.beforeAt.dx * inner.width,
+                counter.beforeAt.dy * inner.height));
+      }
+
+      var start = placed(drawn);
       const by = Offset(30, 20);
       var was = s.now;
       await _drag(tester, s, from, by);
       _stayed(s, was);
       var after = s.now as CounterElement;
       expect(after.beforeAt, isNot(drawn.beforeAt), reason: "the word moved");
-      // The word's place is a share of the inner box from its middle: it
-      // goes under the pointer, as drawn.
-      var now = s.on;
-      var inner = after.box.inner(now.box);
-      var at = now.place.place(inner.center +
-          Offset(after.beforeAt.dx * inner.width,
-              after.beforeAt.dy * inner.height));
-      expect((at - (from + by)).distance, lessThan(_near),
-          reason: "under the pointer: $at, pointer at ${from + by}");
+      // It goes as far as the pointer, as drawn.
+      var at = placed(after);
+      expect((at - (start + by)).distance, lessThan(_near),
+          reason: "moved by the pointer's travel: ${at - start}");
+    },
+  ),
+  _Kind(
+    "a counter's loose word, taken off its middle",
+    (c) => _put(
+        c,
+        const CounterElement(
+            ElementBase(id: "e", x: 300, y: 300, width: 320, height: 200),
+            keyed: false,
+            loose: true,
+            before: "Score",
+            beforeAt: Offset(-0.3, -0.25))),
+    (e, loop) =>
+        (e as CounterElement).copyWith(animation: ElementAnimation(loop: loop)),
+    (tester, s) async {
+      // Where the word's place (a share of the inner box from its middle)
+      // is drawn now.
+      Offset placed() {
+        var now = s.on;
+        var counter = now.drawn as CounterElement;
+        var inner = counter.box.inner(now.box);
+        return now.place.place(inner.center +
+            Offset(counter.beforeAt.dx * inner.width,
+                counter.beforeAt.dy * inner.height));
+      }
+
+      var on = s.on;
+      var drawn = on.drawn as CounterElement;
+      var laid = counterLaidOut(drawn, on.box, s.c.counterValue(drawn))!;
+      var word = laid.pieces(drawn).firstWhere(
+          (p) => p.$1 is CounterWords && !(p.$1 as CounterWords).after);
+      // Taken towards its lower right, not at its middle.
+      var from = s.drawn(
+          word.$2.center + Offset(word.$2.width * 0.3, word.$2.height * 0.25));
+      var start = placed();
+      const by = Offset(30, 20);
+      var was = s.now;
+      await _drag(tester, s, from, by);
+      _stayed(s, was);
+      // The word goes as far as the pointer, from where it was: it does not
+      // jump its middle to the pointer.
+      expect((placed() - (start + by)).distance, lessThan(_near),
+          reason: "moved by the pointer's travel: ${placed() - start}");
     },
   ),
   _Kind(

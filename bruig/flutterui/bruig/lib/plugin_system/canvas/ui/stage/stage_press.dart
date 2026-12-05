@@ -597,8 +597,9 @@ extension StagePress on CanvasStageState {
         controller.beginInteraction();
         _dragStart = doc;
         var click = at >= 0 ? _CounterClick(element, at) : null;
-        setState(() =>
-            _gesture = _CounterPieceDrag(element.id, piece, click: click));
+        var grab = _counterPieceGrab(element, piece, doc);
+        setState(() => _gesture =
+            _CounterPieceDrag(element.id, piece, grab, click: click));
         return true;
       }
       if (at >= 0) {
