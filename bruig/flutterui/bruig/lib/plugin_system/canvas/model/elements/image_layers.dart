@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
+    show Keyframe;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
@@ -433,23 +435,29 @@ Rect placeFor(Rect inner, Size picture) {
 }
 
 /// LayerSpace maps between the canvas and a picture layer of an element:
-/// the element's turn about its own centre, then the layer's about its own.
+/// the element laid on the page where it is drawn ([place], its box [box]),
+/// then the layer's turn about its own middle. On the stage the place is the
+/// painter's on the frame shown, so a layer's handles, a press on it and a
+/// brush on it land where it is drawn however the frame moves, turns, sizes
+/// or squashes the picture; with no frame, [LayerSpace.atRest].
 class LayerSpace {
   final Rect inner;
   final Rect rect;
-  final Offset _elementCentre;
 
-  /// _elementFrame is the element's turn and slant (see BoxFrame), so a
-  /// press on a slanted picture lands where it is drawn.
-  final BoxFrame _elementFrame;
+  /// place is where the element's box is laid on the page.
+  final ElementPlace place;
   final double _layerTurn;
 
-  LayerSpace(ImageElement e, ImageLayer layer)
-      : inner = e.box.inner(e.bounds),
-        rect = layerRect(e.box.inner(e.bounds), layer.place),
-        _elementCentre = e.bounds.center,
-        _elementFrame = BoxFrame(e.rotation, e.base.skewX, e.base.skewY),
+  LayerSpace(ImageElement e, ImageLayer layer, this.place, Rect box)
+      : inner = e.box.inner(box),
+        rect = layerRect(e.box.inner(box), layer.place),
         _layerTurn = layer.turn * math.pi / 180;
+
+  /// atRest is [e]'s layer [layer] where the element rests, turned and
+  /// slanted as it rests: what asks with no frame (the model, the masks
+  /// worked out off the stage).
+  LayerSpace.atRest(ImageElement e, ImageLayer layer)
+      : this(e, layer, e.placedBy(Keyframe.rest), e.bounds);
 
   static Offset _turned(Offset p, Offset about, double a) {
     var d = p - about;
@@ -459,11 +467,16 @@ class LayerSpace {
 
   /// toFrame and fromFrame map canvas points to and from the element's
   /// unturned space ([inner], [rect]); toLayer and fromLayer the layer's.
-  Offset toFrame(Offset canvasPoint) =>
-      _elementCentre + _elementFrame.invert(canvasPoint - _elementCentre);
+  /// Where only its own turn and slant lay the box out, as it rests, they
+  /// are worked about its middle by that turn and slant alone, so a picture
+  /// at rest gives the very same numbers whichever way it is asked.
+  Offset toFrame(Offset canvasPoint) => place.turnsAndSlantsOnly
+      ? place.centre + place.frame.invert(canvasPoint - place.centre)
+      : place.unplace(canvasPoint);
 
-  Offset fromFrame(Offset p) =>
-      _elementCentre + _elementFrame.apply(p - _elementCentre);
+  Offset fromFrame(Offset p) => place.turnsAndSlantsOnly
+      ? place.centre + place.frame.apply(p - place.centre)
+      : place.place(p);
 
   Offset toLayer(Offset canvasPoint) =>
       _turned(toFrame(canvasPoint), rect.center, -_layerTurn);
@@ -501,13 +514,18 @@ class LayerSpace {
 }
 
 /// layerAt is [e]'s topmost shown picture layer under [canvasPoint], or
-/// the base; layers [locked] marks are pressed through.
+/// the base; layers [locked] marks are pressed through. The element's box
+/// is [box] laid on the page by [place], where it is drawn (see LayerSpace);
+/// without them, where it rests.
 ImageLayer layerAt(ImageElement e, Offset canvasPoint,
-    {bool Function(ImageLayer)? locked}) {
+    {bool Function(ImageLayer)? locked, ElementPlace? place, Rect? box}) {
   for (var layer in e.stack.reversed) {
     if (!layer.visible || layer.kind != LayerKind.picture) continue;
     if (locked?.call(layer) ?? layer.locked) continue;
-    if (LayerSpace(e, layer).contains(canvasPoint)) return layer;
+    var space = place == null || box == null
+        ? LayerSpace.atRest(e, layer)
+        : LayerSpace(e, layer, place, box);
+    if (space.contains(canvasPoint)) return layer;
   }
   return e.stack.firstWhere((l) => l.isBase);
 }

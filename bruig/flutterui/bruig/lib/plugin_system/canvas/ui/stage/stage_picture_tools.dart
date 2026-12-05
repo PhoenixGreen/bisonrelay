@@ -15,7 +15,9 @@ extension StagePictureTools on CanvasStageState {
   /// _paintStrokeAt adds a point to [stroke] ([_commitStroke] commits it on
   /// pointer up). Points are stored in picture coordinates, so the stroke
   /// stays put when the element is resized, refitted or recropped;
-  /// ImagePlacement converts, as the painter does.
+  /// ImagePlacement converts, as the painter does, in the picture's box,
+  /// which the point is taken into from where the painter lays it out on
+  /// this frame.
   void _paintStrokeAt(_RetouchStroke stroke, Offset doc, {bool start = false}) {
     var picture = document.elementById(stroke.pictureId);
     if (picture is! ImageElement) return;
@@ -23,20 +25,27 @@ extension StagePictureTools on CanvasStageState {
     var image = controller.images.original(picture.assetId);
     if (image == null) return;
 
-    var inner = picture.box.inner(_hit.posed(picture));
+    // Drawn flat, no point is on it.
+    var inside = _hit.inBox(picture, doc);
+    if (inside == null) return;
+    var inner = picture.box.inner(inside.on.box);
     var size = Size(image.width.toDouble(), image.height.toDouble());
     var placement = placeImage(size, inner, picture.fit,
         crop: picture.crop, framing: picture.framing);
-    var at = placement.toImage(doc, size);
+    var at = placement.toImage(inside.point, size);
     // Off the picture the stroke touches nothing but goes on.
     if (at == null) return;
 
     if (start) {
       // The brush is a fraction of the picture's shorter side, converted once
-      // to canvas units for the preview.
+      // to canvas units for the preview: box units, grown as the place grows
+      // the picture on the page.
       var shorter = math.min(size.width, size.height);
       var scale = placement.scaleToImage();
-      stroke.radius = controller.brushSize * shorter / (scale == 0 ? 1 : scale);
+      stroke.radius = controller.brushSize *
+          shorter /
+          (scale == 0 ? 1 : scale) *
+          inside.on.place.stretch;
     }
 
     setState(() {
@@ -47,6 +56,19 @@ extension StagePictureTools on CanvasStageState {
 
   /// _layerReach is how near a layer handle, in document units, a press is.
   double get _layerReach => handleReach() / _scale;
+
+  /// _layerSpace is [e]'s layer [layer] where the painter draws [e] on this
+  /// frame: [on], or as the stage lays it out now.
+  LayerSpace _layerSpace(ImageElement e, ImageLayer layer,
+      [ElementOnPage? on]) {
+    var at = on ?? _hit.placed(e);
+    return LayerSpace(e, layer, at.place, at.box);
+  }
+
+  /// _brushGrows is how much longer on the page than in its box the painter
+  /// draws [on]: what a brush's ring, given in box units, is drawn grown by.
+  double _brushGrows(ElementOnPage on) =>
+      on.place.stretch <= 0 ? 1.0 : on.place.stretch;
 
   /// _layerKnob is [space]'s turning knob, above the middle of its top.
   Offset _layerKnob(LayerSpace space) {
@@ -66,19 +88,21 @@ extension StagePictureTools on CanvasStageState {
     if (e == null) return null;
     if (controller.warpLayer case var id?) return _warpView(e, id);
     var picked = controller.pickedLayer;
+    var placed = _hit.placed(e);
+    var grows = _brushGrows(placed);
     // A brush in hand: its ring and, cloning, where it copies from.
     if (controller.imageTool.paints && picked != null) {
       var tool = controller.imageTool;
       var hover = _toDocument(_hoverAt);
       if (!tool.retouches) {
-        var inner = e.box.inner(e.bounds);
+        var inner = e.box.inner(placed.box);
         return StageLayers(ring: (
           hover,
-          controller.paintSize * math.min(inner.width, inner.height)
+          controller.paintSize * math.min(inner.width, inner.height) * grows
         ));
       }
       var on = controller.retouchesFrame
-          ? LayerPicture.frame(e, picked)
+          ? LayerPicture.frame(e, picked, place: placed.place, box: placed.box)
           : _maskPicture(e);
       if (on == null) return const StageLayers();
       Offset? marker;
@@ -90,7 +114,7 @@ extension StagePictureTools on CanvasStageState {
       }
       return StageLayers(ring: (
         hover,
-        controller.paintSize * on.shortSide * on.canvasPerPixel
+        controller.paintSize * on.shortSide * on.canvasPerPixel * grows
       ), marker: marker);
     }
     // A mask tool in hand: no boxes, just the picture, its mask and the ring.
@@ -123,13 +147,19 @@ extension StagePictureTools on CanvasStageState {
             ? null
             : (
                 [for (var f in _quickTrail) on.fromPicture(f)],
-                controller.maskBrushSize * on.shortSide * on.canvasPerPixel,
+                controller.maskBrushSize *
+                    on.shortSide *
+                    on.canvasPerPixel *
+                    grows,
                 _quickSubtract,
               ),
         ring: brushes && on != null
             ? (
                 _toDocument(_hoverAt),
-                controller.maskBrushSize * on.shortSide * on.canvasPerPixel
+                controller.maskBrushSize *
+                    on.shortSide *
+                    on.canvasPerPixel *
+                    grows
               )
             : null,
       );
@@ -141,12 +171,12 @@ extension StagePictureTools on CanvasStageState {
             l.visible &&
             l.id != picked?.id &&
             !also.contains(l.id))
-          LayerSpace(e, l).corners
+          _layerSpace(e, l, placed).corners
     ];
     var chosen = [
       for (var l in e.stack)
         if (l.kind == LayerKind.picture && l.visible && also.contains(l.id))
-          LayerSpace(e, l).corners
+          _layerSpace(e, l, placed).corners
     ];
     // Layered, the base picture has its own place (see ImageLayer.basePlace)
     // and is handled as a picture layer, without the knob: it turns with the
@@ -154,8 +184,8 @@ extension StagePictureTools on CanvasStageState {
     var handled = picked != null &&
         (picked.kind == LayerKind.picture || (picked.isBase && e.layered));
     if (!handled) {
-      var inner = e.box.inner(e.bounds);
-      var space = LayerSpace(e, ImageLayer.base);
+      var inner = e.box.inner(placed.box);
+      var space = _layerSpace(e, ImageLayer.base, placed);
       return StageLayers(
           others: others,
           chosen: chosen,
@@ -166,7 +196,7 @@ extension StagePictureTools on CanvasStageState {
             inner.bottomLeft
           ].map(space.fromFrame).toList());
     }
-    var space = LayerSpace(e, picked);
+    var space = _layerSpace(e, picked, placed);
     var held = controller.layerLocked(picked);
     return StageLayers(
       others: others,
@@ -180,7 +210,7 @@ extension StagePictureTools on CanvasStageState {
   }
 
   List<Offset> _warpPoints(ImageElement e, String id) {
-    var (toDoc, _) = warpSpace(e, id);
+    var (toDoc, _) = warpSpace(e, id, _hit.placed(e));
     return [for (var f in controller.warpOf(e, id).grid) toDoc(f)];
   }
 
@@ -211,7 +241,7 @@ extension StagePictureTools on CanvasStageState {
 
   StageLayers _warpView(ImageElement e, String id) {
     var warp = controller.warpOf(e, id);
-    var (toDoc, _) = warpSpace(e, id);
+    var (toDoc, _) = warpSpace(e, id, _hit.placed(e));
     var g = warp.grid;
     var points = [for (var f in g) toDoc(f)];
     const fine = 12;
@@ -318,7 +348,7 @@ extension StagePictureTools on CanvasStageState {
       setState(() => _marquee = Rect.fromPoints(_warpGrab, doc));
       return;
     }
-    var (toDoc, toFrac) = warpSpace(e, id);
+    var (toDoc, toFrac) = warpSpace(e, id, _hit.placed(e));
     var start = [for (var f in _warpStartPoints) toDoc(f)];
     Offset carried(Offset p) {
       switch (_mode) {
@@ -388,7 +418,7 @@ extension StagePictureTools on CanvasStageState {
         (picked.kind == LayerKind.picture || (picked.isBase && e.layered)) &&
         picked.visible &&
         !controller.layerLocked(picked)) {
-      var space = LayerSpace(e, picked);
+      var space = _layerSpace(e, picked);
       if (!picked.isBase && (doc - _layerKnob(space)).distance <= _layerReach) {
         return _holdLayer(picked, _DragMode.imageLayerTurn, -1);
       }
@@ -398,7 +428,9 @@ extension StagePictureTools on CanvasStageState {
         }
       }
     }
-    var under = layerAt(e, doc, locked: controller.layerLocked);
+    var placed = _hit.placed(e);
+    var under = layerAt(e, doc,
+        locked: controller.layerLocked, place: placed.place, box: placed.box);
     if (!under.isBase) {
       // Shift or Command toggles it into the picks; a press on one already
       // picked keeps the others, so they move together.
@@ -424,7 +456,7 @@ extension StagePictureTools on CanvasStageState {
     // Layered, the base picture moves about the frame like a picture layer.
     if (e.layered) {
       var base = e.layerById(baseLayerId)!;
-      if (LayerSpace(e, base).contains(doc)) {
+      if (_layerSpace(e, base, placed).contains(doc)) {
         return _holdLayer(base, _DragMode.imageLayerMove, -1);
       }
       _mode = _DragMode.none;
@@ -446,13 +478,18 @@ extension StagePictureTools on CanvasStageState {
   /// _maskPicture is where the picked layer draws its picture, once loaded.
   LayerPicture? _maskPicture(ImageElement e) {
     var picked = controller.pickedLayer;
-    if (picked != null && picked.framed) return LayerPicture.frame(e, picked);
+    var placed = _hit.placed(e);
+    if (picked != null && picked.framed) {
+      return LayerPicture.frame(e, picked,
+          place: placed.place, box: placed.box);
+    }
     var look = lookOf(e, controller.imageLayer);
     if (look == null || !look.hasImage) return null;
     var image = controller.images.original(look.assetId);
     if (image == null) return null;
     return LayerPicture.of(e, controller.imageLayer,
-        Size(image.width.toDouble(), image.height.toDouble()));
+        Size(image.width.toDouble(), image.height.toDouble()),
+        place: placed.place, box: placed.box);
   }
 
   /// _pressMask is a press with a mask tool: a click for a subject, or a
@@ -556,7 +593,7 @@ extension StagePictureTools on CanvasStageState {
   }
 
   Offset _frameFraction(ImageElement e, Offset doc) {
-    var space = LayerSpace(e, ImageLayer.base);
+    var space = _layerSpace(e, ImageLayer.base);
     var p = space.toFrame(doc) - space.inner.topLeft;
     return Offset(p.dx / math.max(1e-9, space.inner.width),
         p.dy / math.max(1e-9, space.inner.height));
@@ -599,8 +636,10 @@ extension StagePictureTools on CanvasStageState {
     // Across the whole frame, strokes belong to a paint layer, in fractions
     // of the frame; on one picture, to it, in fractions of it.
     var whole = controller.retouchesFrame;
+    var placed = _hit.placed(e);
     var on = whole
-        ? LayerPicture.frame(e, controller.pickedLayer ?? ImageLayer.base)
+        ? LayerPicture.frame(e, controller.pickedLayer ?? ImageLayer.base,
+            place: placed.place, box: placed.box)
         : _maskPicture(e);
     if (on == null) return _containsPoint(e, doc);
     var f = on.toPicture(doc);
@@ -717,7 +756,7 @@ extension StagePictureTools on CanvasStageState {
     var e = controller.editingImage, was = _layerStart;
     if (e == null || was == null) return;
     var start = e.withLayer(was.id, (_) => was);
-    var space = LayerSpace(start, was);
+    var space = _layerSpace(start, was);
     var carried = e;
     ImageLayer next;
     switch (_mode) {

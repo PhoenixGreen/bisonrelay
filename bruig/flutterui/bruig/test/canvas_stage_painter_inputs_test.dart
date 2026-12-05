@@ -295,8 +295,10 @@ void main() {
                   "tools.framing.frame",
                   const Rect.fromLTWH(1, 1, 2, 2),
                   const Rect.fromLTWH(1, 1, 3, 2)),
-              rotation: pick("tools.framing.rotation", 0.0, 1.0),
-              pivot: pick("tools.framing.pivot", null, Offset.zero),
+              place: pick(
+                  "tools.framing.place",
+                  ElementPlace(centre: Offset.zero, frame: BoxFrame(0, 0, 0)),
+                  ElementPlace(centre: Offset.zero, frame: BoxFrame(1, 0, 0))),
               flipX: pick("tools.framing.flipX", false, true),
               flipY: pick("tools.framing.flipY", false, true),
             ),
@@ -314,6 +316,10 @@ void main() {
                   const Rect.fromLTWH(0, 0, 1, 2)),
               dst: pick("retouch.preview.dst", const Rect.fromLTWH(0, 0, 4, 4),
                   const Rect.fromLTWH(0, 0, 5, 4)),
+              place: pick(
+                  "retouch.preview.place",
+                  ElementPlace(centre: Offset.zero, frame: BoxFrame(0, 0, 0)),
+                  ElementPlace(centre: Offset.zero, frame: BoxFrame(1, 0, 0))),
             ),
             null),
         // Grown in place, so never compared: its length stands in.

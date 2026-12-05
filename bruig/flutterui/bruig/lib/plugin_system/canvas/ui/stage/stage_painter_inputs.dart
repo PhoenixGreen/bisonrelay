@@ -392,16 +392,14 @@ typedef StageFraming = ({
   Rect src,
   Rect dst,
 
-  /// frame is the element's rectangle: the part of [dst] kept, drawn at full
-  /// strength by the renderer underneath.
+  /// frame is the picture's rectangle in the element's box: the part of
+  /// [dst] kept, drawn at full strength by the renderer underneath.
   Rect frame,
 
-  /// rotation is the element's, in radians.
-  double rotation,
-
-  /// pivot is the middle of the element's frame, which is not the picture's
-  /// middle in a frame grown round layers.
-  Offset? pivot,
+  /// place is where the painter lays the element's box on the page on the
+  /// frame shown, which [src], [dst] and [frame] are laid on by, so the
+  /// picture moved in its frame sits on the picture as drawn.
+  ElementPlace place,
   bool flipX,
   bool flipY,
 });
@@ -413,8 +411,9 @@ typedef StageRetouchMarks = ({
   /// rectangle and where it is drawn in canvas units; null when nothing is
   /// held. A placement, not a destination: "fill the box" crops the
   /// picture, so stretching the preview into the element would misplace
-  /// the tint.
-  ({ui.Image image, Rect src, Rect dst})? preview,
+  /// the tint. [dst] is in the picture's box, which [place] lays on the page
+  /// where the painter draws it on the frame shown.
+  ({ui.Image image, Rect src, Rect dst, ElementPlace place})? preview,
 
   /// stroke is the retouching stroke being drawn, in canvas coordinates,
   /// with radius its width and keeps which way it works. Drawn here because

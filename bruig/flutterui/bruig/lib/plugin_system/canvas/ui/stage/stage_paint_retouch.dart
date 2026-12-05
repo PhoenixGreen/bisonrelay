@@ -16,16 +16,26 @@ void paintRetouchMarks(
   // preview and result cannot drift apart (see strokePreview).
   if (retouch.preview case var preview?) {
     var to = preview.dst;
-    canvas.drawImageRect(
-        preview.image,
-        preview.src,
-        Rect.fromLTRB(
-          to.left * scale + origin.dx,
-          to.top * scale + origin.dy,
-          to.right * scale + origin.dx,
-          to.bottom * scale + origin.dy,
-        ),
-        Paint()..filterQuality = FilterQuality.medium);
+    var paint = Paint()..filterQuality = FilterQuality.medium;
+    if (preview.place.leavesAlone) {
+      canvas.drawImageRect(
+          preview.image,
+          preview.src,
+          Rect.fromLTRB(
+            to.left * scale + origin.dx,
+            to.top * scale + origin.dy,
+            to.right * scale + origin.dx,
+            to.bottom * scale + origin.dy,
+          ),
+          paint);
+    } else {
+      // Laid on the page as the picture is drawn: turned, slanted, sized
+      // or moved with it.
+      saveInDocument(canvas, scale, origin);
+      preview.place.applyTo(canvas);
+      canvas.drawImageRect(preview.image, preview.src, to, paint);
+      canvas.restore();
+    }
   }
 
   // The stroke being drawn, inside the page clip, or it runs over the

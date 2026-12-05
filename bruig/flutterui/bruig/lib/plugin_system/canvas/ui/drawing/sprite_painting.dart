@@ -91,7 +91,8 @@ class SpritePaintSession extends ChangeNotifier {
   }
 
   /// pixelAt is the sheet's pixel under [doc] in the frame painted, or
-  /// null off it.
+  /// null off it. [doc] is a point of the sprite's box where it rests: the
+  /// stage takes the pointer back into it from where the sprite is drawn.
   (int, int)? pixelAt(SpriteElement e, ui.Offset doc) {
     var src = e.frameRect(frame.clamp(0, math.max(0, e.frameCount - 1)).toInt());
     var dst = spriteFit(src.size, e.bounds);
@@ -103,7 +104,8 @@ class SpritePaintSession extends ChangeNotifier {
   (int, int)? _from;
   bool _changed = false;
 
-  /// strokeStart puts the pen down at [doc].
+  /// strokeStart puts the pen down at [doc], in the sprite's resting box
+  /// (see [pixelAt]).
   Future<void> strokeStart(ui.Offset doc) async {
     var e = sprite;
     if (e == null) return;
@@ -132,7 +134,7 @@ class SpritePaintSession extends ChangeNotifier {
 
   SpritePixels? _lineBase;
 
-  /// strokeTo carries the pen on to [doc].
+  /// strokeTo carries the pen on to [doc], in the sprite's resting box.
   Future<void> strokeTo(ui.Offset doc) async {
     var e = sprite, p = _pixels, from = _from;
     if (e == null || p == null || from == null) return;

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -950,8 +951,9 @@ void main() {
                 src: const Rect.fromLTWH(0, 0, 64, 48),
                 dst: const Rect.fromLTWH(200, 120, 800, 600),
                 frame: const Rect.fromLTWH(350, 250, 400, 300),
-                rotation: 0.3,
-                pivot: null,
+                place: ElementPlace(
+                    centre: const Offset(550, 400),
+                    frame: BoxFrame(0.3 * 180 / math.pi, 0, 0)),
                 flipX: true,
                 flipY: false,
               ))));
@@ -986,6 +988,9 @@ void main() {
                     image: image,
                     src: const Rect.fromLTWH(8, 4, 48, 40),
                     dst: const Rect.fromLTWH(400, 250, 300, 250),
+                    place: ElementPlace(
+                        centre: const Offset(550, 375),
+                        frame: BoxFrame(0, 0, 0)),
                   ),
                   stroke: NotCompared(stroke),
                   strokeLength: stroke.length,

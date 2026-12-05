@@ -466,6 +466,29 @@ panel's live preview are still laid upright where the panel's box is moved
 and sized to (`StageHitTest.posed`). `test/canvas_parts_on_page_test.dart`
 holds each part to it under each motion.
 
+A picture's own tools work in its box the same way. `LayerSpace`
+(`model/elements/image_layers.dart`) is a layer's rectangle in the box and
+the place that lays the box on the page: the stage builds it from `placed`,
+so a layer's outline, handles and knob, a press on a layer (`layerAt`), the
+warp grid's points and a drag of them (`warpSpace`, and an arrow's nudge,
+from `placeOnPage` at the controller's frame), a brush's, a mask's or a
+retouch's dab (`LayerPicture`, `image_masking.dart`) all land on the pixel
+drawn under the pointer, however the frame moves, turns, slants, sizes,
+squashes or spins the picture. Turned and slanted as it rests and no more,
+it works about the box's middle by that turn and slant alone, so a picture
+at rest gives the very same numbers either way; with no frame (the model's own tests) it is
+`LayerSpace.atRest`. Reframing measures the drag in the box
+(`_applyFraming`), and the faint whole picture behind it is laid on by the
+same place (`StageFraming.place`), as the retouching brush's held preview
+is (`StageRetouchMarks.preview`); the retouching stroke takes each point
+into the box (`inBox`). A brush's ring, given in box units, is drawn grown
+by the place's `stretch`. A sprite being painted and a tile map being
+painted take the pointer into their resting box (`_ownBoxPoint`), where
+their pixels and cells are worked out, so their sessions
+(`sprite_painting.dart`, `tile_painting.dart`) only ever see points of
+that box. `test/canvas_picture_tools_on_page_test.dart` holds each tool to
+it under each motion.
+
 A lone element's selection box, or one picked copy's, is its own box laid on
 the page by that place (`_placedBox`, by `ElementPlace.boxOnPage`): a box
 and a turn and slant about its middle, which is what any place makes of a

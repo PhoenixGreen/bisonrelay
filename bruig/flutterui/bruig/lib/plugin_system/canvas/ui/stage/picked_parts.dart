@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 
 // picked_parts.dart is the parts picked inside one selected element (warp
@@ -23,12 +24,13 @@ List<CanvasElement> chosenOf(CanvasController c) => [
     ];
 
 /// warpSpace maps the warp grid of layer [id] of [e] between fractions of
-/// the picture's box and canvas points, and back, through the element's turn
-/// and slant and the layer's turn and mirror.
+/// the picture's box and canvas points, and back, through [on], where the
+/// painter lays the element out on the frame shown, and the layer's turn
+/// and mirror.
 (Offset Function(Offset), Offset Function(Offset)) warpSpace(
-    ImageElement e, String id) {
+    ImageElement e, String id, ElementOnPage on) {
   var layer = e.layerById(id) ?? ImageLayer.base;
-  var space = LayerSpace(e, layer);
+  var space = LayerSpace(e, layer, on.place, on.box);
   var r = space.rect;
   Offset mirror(Offset f) =>
       Offset(layer.flipX ? 1 - f.dx : f.dx, layer.flipY ? 1 - f.dy : f.dy);
@@ -51,12 +53,14 @@ List<CanvasElement> chosenOf(CanvasController c) => [
 bool nudgingWarp(CanvasController c) =>
     c.editingImage != null && c.warpLayer != null && c.warpPicks.isNotEmpty;
 
-/// nudgeWarpPicks moves the picked warp grid points by [by], in canvas units;
-/// nothing unless nudgingWarp.
+/// nudgeWarpPicks moves the picked warp grid points by [by], in canvas units,
+/// across the page as the picture is drawn on the frame shown; nothing
+/// unless nudgingWarp.
 void nudgeWarpPicks(CanvasController c, Offset by) {
   var e = c.editingImage, id = c.warpLayer;
   if (e == null || id == null || c.warpPicks.isEmpty) return;
-  var (toDoc, toFrac) = warpSpace(e, id);
+  var (toDoc, toFrac) =
+      warpSpace(e, id, placeOnPage(e, c.frame, c.document, c.liveMotion));
   var picks = c.warpPicks;
   c.changeWarp((w) => w.withPoints([
         for (var (k, f) in w.grid.indexed)

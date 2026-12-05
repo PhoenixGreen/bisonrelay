@@ -167,7 +167,13 @@ extension StageRelease on CanvasStageState {
     // For a Look at that faces the pointer. It moves what faces it, so the
     // element hit below, after it, may not be the one _hoverCode hit.
     controller.stagePointer = doc;
-    controller.tilePaint?.hoverAt(doc);
+    // The cell under the pointer as the map is drawn on this frame.
+    if (controller.tilePaint case var tiles?) {
+      tiles.hoverAt(switch (tiles.map) {
+        var m? => _ownBoxPoint(m, doc),
+        null => doc,
+      });
+    }
     if (controller.editingImage != null &&
         (controller.imageTool == ImageTool.brush ||
             controller.imageTool == ImageTool.quick ||

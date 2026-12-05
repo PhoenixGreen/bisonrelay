@@ -8,16 +8,22 @@ part of 'canvas_stage.dart';
 // and build are in canvas_stage.dart.
 
 extension StageRetouch on CanvasStageState {
-  /// _previewPlacement is where the held stroke's preview is drawn.
-  ImagePlacement? _previewPlacement() {
+  /// _previewPlacement is where the held stroke's preview is drawn: in the
+  /// picture's box, and the place the painter lays that box on the page by
+  /// on the frame shown.
+  (ImagePlacement, ElementPlace)? _previewPlacement() {
     var id = controller.pendingPicture;
     if (id == null || _preview == null) return null;
     var picture = document.elementById(id);
     if (picture is! ImageElement) return null;
-    var inner = picture.box.inner(_hit.posed(picture));
+    var on = _hit.placed(picture);
+    var inner = picture.box.inner(on.box);
     var size = Size(_preview!.width.toDouble(), _preview!.height.toDouble());
-    return placeImage(size, inner, picture.fit,
-        crop: picture.crop, framing: picture.framing);
+    return (
+      placeImage(size, inner, picture.fit,
+          crop: picture.crop, framing: picture.framing),
+      on.place
+    );
   }
 
   /// _refreshPreview rebuilds the held stroke's preview when the stroke or
