@@ -348,39 +348,23 @@ class StageHitTest {
   }
 
   /// _onEnds is whether [at] is on what [drawn] draws on its ends: inside
-  /// one, or near enough its edge to pick it (a hollow one's edge, or a bar,
-  /// being drawn the stroke's width). Its curve's two ends are asked about
-  /// only when [at] is in their reach.
+  /// the outline round one's ink (EndMark.ink: a hollow one's middle, its
+  /// edge, a bar's width), or within the pointer's slop of it. A mark is
+  /// looked at only when [at] is within its reach.
   bool _onEnds(StrokeOnPage drawn, Offset at) {
     var e = drawn.shaped;
-    var curve = drawn.curve;
-    var stroke = e.drawnStroke;
     // In the curve's own space, before it is laid on the page, where the
-    // marks are worked out and their reach is measured: the pointer's slop
-    // shrinks there by as much as the pose grows the stroke.
+    // marks are worked out: the pointer's slop shrinks there by as much as
+    // the pose grows the stroke.
     var stretch = drawn.place.stretch <= 0 ? 1.0 : drawn.place.stretch;
     var slop = _strokeReach(0) / stretch;
-    var edge = math.max(e.strokeWidth / 2, 0) + slop;
     var local = drawn.place.unplace(at);
-    bool within(LineEnd end, Offset tip) =>
-        end != LineEnd.none &&
-        (local - drawn.place.unplace(tip)).distance <=
-            e.strokeWidth * stroke.endSize * end.reach + edge;
-    if (!within(stroke.startEnd, curve.first) &&
-        !within(stroke.endEnd, curve.last)) {
-      return false;
-    }
-    for (var mark in strokeEndMarks(e.curve, stroke)) {
-      var reach = mark.solid ? slop : edge;
-      if (mark.corners.isEmpty) {
-        if ((local - mark.at).distance <= mark.radius + reach) return true;
-        continue;
+    for (var mark in strokeEndMarks(e.curve, e.drawnStroke)) {
+      if ((local - mark.at).distance > mark.reach + slop) continue;
+      if (mark.inkPath.contains(local)) return true;
+      if (_nearPolyline([...mark.ink, mark.ink.first], local, slop)) {
+        return true;
       }
-      if (mark.end != LineEnd.bar && mark.outline.contains(local)) return true;
-      var ring = mark.end == LineEnd.bar
-          ? mark.corners
-          : [...mark.corners, mark.corners.first];
-      if (_nearPolyline(ring, local, reach)) return true;
     }
     return false;
   }

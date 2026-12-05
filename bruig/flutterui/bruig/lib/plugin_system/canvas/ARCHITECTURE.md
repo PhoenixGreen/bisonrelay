@@ -353,10 +353,17 @@ is in `EndShape`, which the drawing and the cut-back both read: an end's
 `LineEnd.cover` is how far back its own ink reaches along the stroke's
 middle (a hollow end's back edge, a solid end's a hair inside it), and
 `StrokeSpec.cutBack` stops the stroke there, less what a round or square
-cap reaches past the cut. `test/canvas_stroke_ends_test.dart` draws every
+cap reaches past the cut. How far a mark reaches is never kept beside its
+sizes: it is measured on the mark as drawn (`EndMark.ink`, the outline round
+everything it inks, a hollow mark's edge pushed out to where its mitred
+corners meet and a bar's line its edge's width; `EndMark.reach`, how far
+that goes from the tip), and the selection box (`visualBoundsOf`), the
+press and words wrapped beside the stroke all take it.
+`test/canvas_stroke_ends_test.dart` draws every
 end at several widths, sizes and caps and holds the stroke to meeting it
-with no gap and showing through no hollow one, and a path's ends to a
-line's.
+with no gap and showing through no hollow one, a path's ends to a
+line's, and every inked pixel of every end, level and sloping, to lying
+inside the selection box and being pressed.
 
 A stroke's fade is laid over the stroke as drawn, the curve's bounds grown
 by half its width, so it runs across the thickness of a level or upright
@@ -580,7 +587,25 @@ box, size, slant or turn, never a pose. An element as it rests, turned or
 slanted or neither, is resized, slanted and turned by the arithmetic it
 always was (`turnedTo` keeps its anchor where its turn and slant draw it).
 One copy of several is sized and turned by its own values about its
-anchor as that copy is drawn (`_beginCopyBox`).
+anchor as that copy is drawn (`_beginCopyBox`). A page number drawn mirrored
+across the page is resized where it is drawn the same way, its rest written
+back across the page (`_restOfDrawn`).
+
+Several selected, where any is drawn other than upright where it rests
+(turned or slanted, or moved, turned, sized or squashed on the frame, or a
+mirrored page number), are worked on as the painter laid each out at the
+press (`_BoxStart.several`, from `_severalPlaced`), round the upright box
+round them as drawn, which the handles are on (`severalBox`). A resize
+(`_resizeSeveralAsDrawn`) lays the stretch that takes that box to where it
+is pulled on each: its middle as drawn goes where the stretch puts it, and
+its box grows by as much as the stretch lengthens its sides as drawn, so a
+turned one keeps its turn; held in proportion, as several are, that is the
+group exactly grown about the corner or side held. A turn
+(`_turnSeveralAsDrawn`) turns each by the angle swept about the box's middle,
+about its own anchor as drawn, which stays put. Each writes its resting box
+and turn through its own place, never a pose. Several upright and still,
+and any selection holding something that keeps a box of its own or is
+reused, are sized and turned by their resting boxes as they always were.
 
 The anchor's mark is drawn, and pressed, where the place draws the anchor
 (`_anchorDrawn`), and a drag puts it under the pointer through the place
@@ -617,7 +642,8 @@ as it is, while the whole stroke dragged is posed or moved as any element is
 (`CanvasController.movedTo`). A follower's baked place (`positionAtFrame`)
 is on the page, on the path as it rests. The press takes what is drawn on
 the ends where it is drawn: `strokeEndMarks` (`render/paint_util_stroke.dart`)
-is the outline of each end, which `paintStroke` draws by.
+is the outline of each end, which `paintStroke` draws by, and the outline
+round its ink (`EndMark.ink`), which the press takes.
 
 Words wrapped beside anything go round it where it is drawn on the frame
 (`wrapObstacles`, by `placeOnPage`): a shape by its outline laid on the page
@@ -628,7 +654,7 @@ one docked in a layout where the layout carries it. Upright and at rest an
 element is its box, as it always was. Words wrapped beside a line or a path
 go round its stroke as drawn on the
 frame (`inkOfStroke`, `text_wrap.dart`): its curve with half its width either
-side, and the marks on its ends, as runs of points with a reach that
+side, and the outline round each end mark's ink (`EndMark.ink`), as runs of points with a reach that
 `WrapShape.spanIn` measures each band of words against, as a square brush,
 never less than the ink.
 
@@ -693,7 +719,9 @@ takes what is docked in it the same way, and its press, box, handles,
 outlines and tools follow, since they ask the same answer. A drag of it
 on such a frame writes its own rest, the travel taken back through the
 carry (`uncarry`, `uncarryWay`; `withCarryOf` for a place worked out
-afresh). A layout hidden, or an element let out over its cell's edge, is
+afresh), and so does an arrow's nudge (`_nudgeOf` in
+`controller/element_editing.dart`), so what is drawn goes the way the arrow
+points. A layout hidden, or an element let out over its cell's edge, is
 carried all the same. Panel mode's outlines are the cells on the frame the
 page is read at, everything arrived (`settledFrameOf`); and the stage's
 marks, presses and drags are on and taken back through the layout's frame
@@ -765,8 +793,11 @@ fit by the same call that draws them (`layOutRuns`, beside
 `paintRunsInBox`), so a case or a gap cannot be measured one way and drawn
 another. A mirrored page number on a left-hand page is drawn across the
 page (`CounterElement.drawnBox`); the renderer (`placeOnPage`, the box it
-lays the element out in), the selection box and the press all ask it, and a
-move drag takes it the way the pointer goes.
+lays the element out in), the selection box and the press all ask it; a
+move drag takes it the way the pointer goes, a resize holds the side drawn
+opposite, and an arrow nudges what is drawn the way it points. A loose piece
+dragged keeps the distance from the pointer it was taken at
+(`_counterPieceGrab`), so it does not jump its middle to the pointer.
 
 ### A camera, a metronome and a button
 
@@ -998,7 +1029,15 @@ Two things take the keyboard for themselves before the table: a field being
 typed in, the text editor on the canvas among them
 (`ui/stage/canvas_text_editor.dart`; see `isTypingInAField` in
 `ui/controls.dart`), and a running game, which has every key
-(`CanvasController.gameKey` in `ui/controller/game.dart`). Panels with
+(`CanvasController.gameKey` in `ui/controller/game.dart`). While a gesture
+is under way on the canvas (`gestureUnderWay`: a drag of the selection, a
+stroke, a marquee) the canvas hands its keys to `gestureKey` instead, and no
+line of the table is done, since each would act on a document the gesture
+is still changing; a key a line would answer is taken, so the page does not
+do it either. Escape alone acts: it cancels the gesture
+(`_cancelGesture`), the document put back as the gesture found it
+(`CanvasController.revertInteraction`) so its undo step closes on nothing,
+and the rest of the press is not heard. Panels with
 focus of their own (the piano roll, the curves, the Data Studio, the keys
 strip and others) answer their own keys before the page's.
 

@@ -39,11 +39,12 @@ sealed class StageGesture {
   void release(CanvasStageState stage, Offset at,
       {required bool travelled, required bool clicked});
 
-  /// cancel is the system taking the pointer away. The gesture ends without
-  /// the click, drop or selection a release would make. What a drag has
-  /// already changed is kept, and a case that must tidy that up (a guide
-  /// dragged off the page, a path whose follower is re-made) does so here
-  /// as in [release].
+  /// cancel is the system taking the pointer away, or Escape pressed while
+  /// it runs. The gesture ends without the click, drop or selection a
+  /// release would make. What a drag has already changed is kept (Escape
+  /// puts the document back first: _cancelGesture), and a case that must
+  /// tidy that up (a guide dragged off the page, a path whose follower is
+  /// re-made) does so here as in [release].
   void cancel(CanvasStageState stage);
 
   /// endsRelease is whether, once it has ended, the rest of _onPointerUp is
@@ -477,6 +478,7 @@ class _BoxStart {
     required this.seen,
     required this.rotation,
     this.placed,
+    this.several,
     required this.snapper,
   });
 
@@ -509,6 +511,16 @@ class _BoxStart {
   /// frame, which a resize, slant or turn of it works from; null for several
   /// and for what keeps a box of its own (see _lonePlaced).
   final ElementOnPage? placed;
+
+  /// several is each of several selected as the painter laid it out on this
+  /// frame, by id, which a resize or turn of them works from where any is
+  /// drawn other than upright where it rests; null otherwise (see
+  /// _severalPlaced). severalBox is the upright box round them as drawn,
+  /// which the handles are on.
+  final Map<String, ElementOnPage>? several;
+  late final Rect? severalBox = several == null
+      ? null
+      : _unionOf([for (var on in several!.values) on.place.reach(on.box)]);
 
   /// snapper is what a move or a resize lands on: the page, the grid, the
   /// guides and everything not selected, as they were at the press.

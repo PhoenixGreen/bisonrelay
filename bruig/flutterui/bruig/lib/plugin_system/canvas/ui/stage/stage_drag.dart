@@ -266,6 +266,7 @@ extension StageDrag on CanvasStageState {
         for (var e in controller.selectedElements) e.id: e.rotation,
       },
       placed: _lonePlaced(),
+      several: _severalPlaced(),
       snapper: Snapper(document.guides, document.size.size,
           others: _otherBounds(moving)),
     );
@@ -282,6 +283,34 @@ extension StageDrag on CanvasStageState {
     if (_oneCopy != null || _loneBox == null) return null;
     var e = _chosen.single;
     return _hit.placed(e, instance: e.base.motion.instances == null ? null : 0);
+  }
+
+  /// _severalPlaced is each of several selected as the painter lays it out
+  /// on this frame, by id: what a resize or turn of them works from. Null
+  /// for one, and where every one is upright and still where it rests
+  /// (resized and turned by their resting boxes, as they always were), and
+  /// where any keeps an answer of its own (placesItsBox) or is reused, its
+  /// box round its copies.
+  Map<String, ElementOnPage>? _severalPlaced() {
+    var chosen = _chosen;
+    if (chosen.length < 2 || _oneCopy != null) return null;
+    var placed = <String, ElementOnPage>{};
+    var still = true;
+    for (var e in chosen) {
+      if (!placesItsBox(e, document, controller.frame) ||
+          e.base.motion.instances != null) {
+        return null;
+      }
+      var on = _hit.placed(e);
+      placed[e.id] = on;
+      still = still &&
+          on.place.turnsAndSlantsOnly &&
+          on.drawn.rotation == 0 &&
+          on.drawn.base.skewX == 0 &&
+          on.drawn.base.skewY == 0 &&
+          _restOfDrawn(on.drawn, on.box) == on.box;
+    }
+    return still ? null : placed;
   }
 
   /// _otherBounds is everything not dragged, locked included, to snap to:
@@ -565,15 +594,23 @@ extension StageDrag on CanvasStageState {
   SnapLines _applyResize(Offset delta, StageHandle handle, _BoxStart start) {
     if (_applyLineEnd(handle, delta, start)) return SnapLines.none;
     if (_applyCameraZoom(handle, delta, start)) return SnapLines.none;
-    // A lone element turned, slanted or moved on this frame is sized where
-    // it is drawn. Several, an upright element nothing moves, and what keeps
-    // a box of its own are sized by their boxes as they rest.
+    // A lone element turned, slanted or moved on this frame, or a page
+    // number drawn mirrored across the page from its box, is sized where it
+    // is drawn. Several, an upright element nothing moves, and what keeps a
+    // box of its own are sized by their boxes as they rest.
     if (start.placed case var on?
         when !on.place.turnsAndSlantsOnly ||
             on.drawn.rotation != 0 ||
             on.drawn.base.skewX != 0 ||
-            on.drawn.base.skewY != 0) {
+            on.drawn.base.skewY != 0 ||
+            _restOfDrawn(on.drawn, on.box) != on.box) {
       return _resizeAsDrawn(delta, handle, start, on);
+    }
+
+    // Several where any is drawn other than upright where it rests: sized
+    // where each is drawn.
+    if (start.several case var several?) {
+      return _resizeSeveralAsDrawn(delta, handle, start, several);
     }
 
     // One box for the whole drag, so things resized together keep their sizes
@@ -770,6 +807,81 @@ extension StageDrag on CanvasStageState {
     return caught;
   }
 
+  /// _resizeSeveralAsDrawn resizes several selected, laid out by [several]
+  /// on a frame where any is drawn other than upright where it rests, by
+  /// [handle] dragged [delta]. The box pulled is the upright box round them
+  /// as drawn (the one the handles are on), and the stretch that takes it to
+  /// where it is pulled is laid on each: its middle as drawn goes where the
+  /// stretch puts it, and its box grows by as much as the stretch lengthens
+  /// its own sides as they are drawn, so a turned one keeps its turn. Held
+  /// in proportion, as several are unless Shift frees them, that is exactly
+  /// the group grown; stretched one way, a turned one is not skewed to
+  /// follow. Each writes its resting box through its own place, never a
+  /// pose.
+  SnapLines _resizeSeveralAsDrawn(Offset delta, StageHandle handle,
+      _BoxStart start, Map<String, ElementOnPage> several) {
+    var group = start.severalBox;
+    if (group == null) return SnapLines.none;
+
+    var caught = SnapLines.none;
+    if (_snapReach case var reach?) {
+      var snap = start.snapper.edges(group.shift(delta),
+          left: handle.movesLeft,
+          top: handle.movesTop,
+          right: handle.movesRight,
+          bottom: handle.movesBottom,
+          reach: reach);
+      delta += snap.nudge;
+      caught = snap.lines;
+    }
+
+    var first = document.elementById(several.keys.first);
+    var (keep, inside) = _resizeHolds(first, several: true);
+    var (left, top, right, bottom) = _resizedEdges(
+        group,
+        handle,
+        group.left + (handle.movesLeft ? delta.dx : 0),
+        group.top + (handle.movesTop ? delta.dy : 0),
+        group.right + (handle.movesRight ? delta.dx : 0),
+        group.bottom + (handle.movesBottom ? delta.dy : 0),
+        keep: keep);
+    var sx = group.width == 0 ? 1.0 : (right - left) / group.width;
+    var sy = group.height == 0 ? 1.0 : (bottom - top) / group.height;
+    Offset stretched(Offset p) =>
+        Offset(left + (p.dx - group.left) * sx, top + (p.dy - group.top) * sy);
+    // How much longer the stretch makes [side], a way across the page.
+    double longer(Offset side) => side.distance == 0
+        ? 1
+        : Offset(side.dx * sx, side.dy * sy).distance / side.distance;
+
+    var next = document;
+    for (var MapEntry(key: id, value: on) in several.entries) {
+      var element = next.elementById(id);
+      if (element == null || element.locked || on.place.flattens) continue;
+      var box = on.box, place = on.place;
+      var middle = place.place(box.center);
+      var width = math.max(
+          1.0, box.width * longer(place.place(box.centerRight) - middle));
+      var height = math.max(
+          1.0, box.height * longer(place.place(box.bottomCenter) - middle));
+      var sized =
+          Rect.fromCenter(center: box.center, width: width, height: height);
+      var laid = on.drawn.placedIn(sized, on.pose).withCarryOf(place);
+      var shift = place.uncarryWay(stretched(middle) - laid.place(box.center));
+      var rest = _restOfDrawn(element, sized.shift(shift));
+      var from = start.elements[id] ?? element;
+      next = next.withElement((inside ? from.scaledBy(sx) : element).withBase(
+        x: rest.left,
+        y: rest.top,
+        width: rest.width,
+        height: rest.height,
+        typeScale: inside ? from.base.typeScale * sx : null,
+      ));
+    }
+    controller.apply(next, transient: true);
+    return caught;
+  }
+
   /// _restingAfterResize is where an element resized to [width] by
   /// [height] rests, its box at the drag's start resting at [rest] and drawn
   /// at [posed] on this frame: [posed] laid out in the dragged box [group],
@@ -816,6 +928,10 @@ extension StageDrag on CanvasStageState {
       _turnAsDrawn(doc, start, on);
       return;
     }
+    if (start.several case var several?) {
+      _turnSeveralAsDrawn(doc, start, several);
+      return;
+    }
     var bounds = _selectionBounds;
     if (bounds == null) return;
     var centre = bounds.center;
@@ -839,6 +955,40 @@ extension StageDrag on CanvasStageState {
       var rotation = entry.value + degrees;
       if (_shiftHeld) rotation = steppedTurn(rotation);
       next = next.withElement(element.turnedTo(rotation));
+    }
+    controller.apply(next, transient: true);
+  }
+
+  /// _turnSeveralAsDrawn turns several selected, laid out by [several] on a
+  /// frame where any is drawn other than upright where it rests, as the
+  /// turning handle is dragged to [doc]: each by the angle swept about the
+  /// middle of the box round them as drawn, about its own anchor as drawn,
+  /// which stays there, as several upright and still turn about theirs.
+  void _turnSeveralAsDrawn(
+      Offset doc, _BoxStart start, Map<String, ElementOnPage> several) {
+    var centre = start.severalBox?.center;
+    if (centre == null) return;
+    var degrees = (math.atan2(doc.dy - centre.dy, doc.dx - centre.dx) -
+            math.atan2(_dragStart.dy - centre.dy, _dragStart.dx - centre.dx)) *
+        180 /
+        math.pi;
+    var next = document;
+    for (var MapEntry(key: id, value: on) in several.entries) {
+      var element = next.elementById(id);
+      if (element == null || element.locked) continue;
+      var rotation = (start.rotation[id] ?? element.rotation) + degrees;
+      if (_shiftHeld) rotation = steppedTurn(rotation);
+      var anchor = on.drawn.anchorIn(on.box);
+      var turned = on.drawn
+          .withBase(rotation: rotation)
+          .placedIn(on.box, on.pose)
+          .withCarryOf(on.place);
+      var rest = _restOfDrawn(
+          element,
+          on.box.shift(on.place
+              .uncarryWay(on.place.place(anchor) - turned.place(anchor))));
+      next = next.withElement(
+          element.withBase(rotation: rotation, x: rest.left, y: rest.top));
     }
     controller.apply(next, transient: true);
   }

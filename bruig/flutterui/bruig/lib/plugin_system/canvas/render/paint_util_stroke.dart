@@ -89,13 +89,15 @@ List<EndMark> _marksOn(ui.PathMetric metric, StrokeSpec stroke) {
   var startTangent = metric.getTangentForOffset(0)!;
   var endTangent = metric.getTangentForOffset(metric.length)!;
   var w = stroke.strokeWidth * stroke.endSize;
+  var edge = stroke.strokeWidth;
   return [
     // The start's end points back out of the stroke: the curve reversed.
     if (EndMark.of(stroke.startEnd, startTangent.position,
-            heading(startTangent) + math.pi, w)
+            heading(startTangent) + math.pi, w, edge)
         case var mark?)
       mark,
-    if (EndMark.of(stroke.endEnd, endTangent.position, heading(endTangent), w)
+    if (EndMark.of(
+            stroke.endEnd, endTangent.position, heading(endTangent), w, edge)
         case var mark?)
       mark,
   ];
@@ -106,21 +108,25 @@ List<EndMark> _marksOn(ui.PathMetric metric, StrokeSpec stroke) {
 /// square however bent the curve), [w] its end width (EndShape). Its
 /// outline is [corners], closed but for a bar's two ends, or a circle of
 /// [radius] about [at]. A [solid] one is filled; the rest are drawn as an
-/// edge the stroke's width.
+/// edge [edgeWidth] wide, the stroke's width. All it inks is inside [ink],
+/// and [reach] is how far that goes from [at]: what the selection box, the
+/// press and wrapped words take, so they hold the mark as it is drawn.
 class EndMark {
   final LineEnd end;
   final Offset at;
   final double angle;
   final double w;
+  final double edgeWidth;
   final List<Offset> corners;
   final double radius;
 
-  EndMark._(this.end, this.at, this.angle, this.w, this.corners,
+  EndMark._(this.end, this.at, this.angle, this.w, this.edgeWidth, this.corners,
       {this.radius = 0});
 
-  /// of is [end]'s mark on [at] heading along [angle], [w] wide; null for
-  /// no end.
-  static EndMark? of(LineEnd end, Offset at, double angle, double w) {
+  /// of is [end]'s mark on [at] heading along [angle], [w] wide and edged
+  /// [edgeWidth] wide where it is drawn as an edge; null for no end.
+  static EndMark? of(
+      LineEnd end, Offset at, double angle, double w, double edgeWidth) {
     var along = Offset(math.cos(angle), math.sin(angle));
     var across = Offset(-along.dy, along.dx);
     var back = angle + math.pi;
@@ -128,7 +134,7 @@ class EndMark {
         math.cos(back + side * EndShape.arrowSpread) * length,
         math.sin(back + side * EndShape.arrowSpread) * length);
     EndMark mark(List<Offset> corners, {double radius = 0}) =>
-        EndMark._(end, at, angle, w, corners, radius: radius);
+        EndMark._(end, at, angle, w, edgeWidth, corners, radius: radius);
 
     switch (end) {
       case LineEnd.none:
@@ -190,6 +196,48 @@ class EndMark {
           false,
       };
 
+  /// ink is the outline round everything this mark inks, a closed run of
+  /// points about [at]: a solid one's own corners, or its circle with the
+  /// circle inside it; a hollow one's corners pushed out by half its edge
+  /// to where the edge's mitred joins meet (drawn as _paintEnd's outline
+  /// paint joins them), so a sharp corner's point is in; a bar's line as
+  /// wide as its edge, its ends cut square.
+  late final List<Offset> ink = _inkRound();
+
+  /// reach is how far [ink] goes from [at], in any direction.
+  late final double reach =
+      ink.fold(0.0, (far, p) => math.max(far, (p - at).distance));
+
+  /// inkPath is [ink] as a closed path.
+  Path get inkPath {
+    var path = Path()..moveTo(ink.first.dx, ink.first.dy);
+    for (var p in ink.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    return path..close();
+  }
+
+  List<Offset> _inkRound() {
+    var half = solid ? 0.0 : edgeWidth / 2;
+    if (corners.isEmpty) {
+      // A many-sided figure whose sides touch the circle, so all of the
+      // circle is inside it.
+      const sides = 32;
+      var r = (radius + half) / math.cos(math.pi / sides);
+      return [
+        for (var k = 0; k < sides; k++)
+          at + Offset.fromDirection(k * 2 * math.pi / sides, r),
+      ];
+    }
+    if (end == LineEnd.bar) {
+      var along = Offset(math.cos(angle), math.sin(angle)) * half;
+      var a = corners.first, b = corners.last;
+      return [a - along, b - along, b + along, a + along];
+    }
+    if (half == 0) return corners;
+    return _mitredOut(corners, half);
+  }
+
   /// outline is [corners] as a path, closed but for a bar.
   Path get outline {
     var path = Path()..moveTo(corners.first.dx, corners.first.dy);
@@ -198,6 +246,47 @@ class EndMark {
     }
     return end == LineEnd.bar ? path : (path..close());
   }
+}
+
+/// _mitreLimit is how long a mitred join may be against the edge's width
+/// before it is cut off square: Flutter's own, which _paintEnd draws by.
+const double _mitreLimit = 4;
+
+/// _mitredOut is the outer edge of a stroke [half] wide either side of the
+/// closed, convex run [corners]: each corner pushed out to where the two
+/// sides' outer edges meet, or, past the mitre limit, the two ends of the
+/// cut across it.
+List<Offset> _mitredOut(List<Offset> corners, double half) {
+  var middle = corners.reduce((a, b) => a + b) / corners.length.toDouble();
+  // The outward normal of the side from [a] to [b].
+  Offset outward(Offset a, Offset b) {
+    var d = b - a;
+    var length = d.distance;
+    if (length == 0) return Offset.zero;
+    var n = Offset(d.dy, -d.dx) / length;
+    var mid = (a + b) / 2;
+    var away = mid - middle;
+    return n.dx * away.dx + n.dy * away.dy < 0 ? -n : n;
+  }
+
+  var count = corners.length;
+  var out = <Offset>[];
+  for (var i = 0; i < count; i++) {
+    var p = corners[i];
+    var n1 = outward(corners[(i - 1 + count) % count], p);
+    var n2 = outward(p, corners[(i + 1) % count]);
+    var m = n1 + n2;
+    var mm = m.dx * m.dx + m.dy * m.dy;
+    // The mitre's length against the edge's width is 2 / |m|.
+    if (mm == 0 || 2 / math.sqrt(mm) > _mitreLimit) {
+      out
+        ..add(p + n1 * half)
+        ..add(p + n2 * half);
+    } else {
+      out.add(p + m * (2 * half / mm));
+    }
+  }
+  return out;
 }
 
 /// _paintEnd draws one end's [mark]: a solid one in [fill], a hollow one or

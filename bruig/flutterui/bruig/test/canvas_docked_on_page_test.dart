@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
@@ -405,6 +406,34 @@ void main() {
               reason: "its middle lands at $landed, the pointer at "
                   "${from + by}");
           _undone(s, e);
+        });
+
+        testWidgets(
+            "$name: nudged by the arrow keys, what is drawn goes the way each "
+            "points", (tester) async {
+          var s = await _open(tester, doc);
+          var middle = const Offset(0.5, 0.5);
+          var from = _drawnAt(doc, e, _share(e.bounds, middle));
+          // A press on it gives the canvas the keyboard.
+          await tester.tapAt(s.toScreen(from));
+          await tester.pumpAndSettle();
+          expect(s.c.selection, {"e"});
+          Offset drawn() =>
+              _drawnAt(s.c.document, s.now, _share(s.now.bounds, middle));
+          for (var (key, way) in const [
+            (LogicalKeyboardKey.arrowRight, Offset(1, 0)),
+            (LogicalKeyboardKey.arrowDown, Offset(1, 1)),
+            (LogicalKeyboardKey.arrowLeft, Offset(0, 1)),
+            (LogicalKeyboardKey.arrowUp, Offset(0, 0)),
+          ]) {
+            await tester.sendKeyEvent(key);
+            await tester.pumpAndSettle();
+            expect((drawn() - (from + way)).distance, lessThan(0.01),
+                reason: "after $key its middle is drawn at ${drawn()}, "
+                    "${from + way} wanted");
+          }
+          expect(s.c.document.elementById("L"), layout,
+              reason: "the element was moved, not its layout");
         });
       }
     }

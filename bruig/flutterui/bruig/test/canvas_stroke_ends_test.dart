@@ -451,4 +451,55 @@ void main() {
       expect(pressed(path, const Offset(120.5, 107.5)), isTrue);
     });
   });
+
+  group("an end's ink is inside the selection box and pressed", () {
+    // Level and on a slope, so an end's corners and the points its edge is
+    // mitred to meet reach out from its tip along every side of the box, at
+    // end size 1, where the edge a hollow end is drawn with counts for most.
+    const courses = {
+      "level": (Offset(60.5, 120.5), Offset(170.5, 120.5)),
+      "sloping": (Offset(60.5, 170.5), Offset(170.5, 90.5)),
+    };
+    LineElement lineOf(LineEnd end, double width, (Offset, Offset) course) =>
+        (const LineElement(ElementBase(id: "d")).withEnds(course.$1, course.$2))
+            .withStroke(_plain(width: width)
+                .copyWith(startEnd: end, endEnd: end, endSize: 1));
+    CanvasDocument docOf(CanvasElement e) => CanvasDocument(
+        size: const CanvasSize(width: _page, ratio: CanvasRatio.square),
+        elements: [e]);
+
+    for (var end in LineEnd.values) {
+      if (end == LineEnd.none) continue;
+      for (var width in const [2.0, 5.0, 10.0]) {
+        for (var MapEntry(key: name, value: course) in courses.entries) {
+          test("${end.name} at width $width, $name", () async {
+            var line = lineOf(end, width, course);
+            var picture = await _draw(line);
+            var box = visualBoundsOf(line, docOf(line), 0);
+            var hit = StageHitTest(document: docOf(line), frame: 0, scale: 1);
+            var outside = 0.0;
+            var unpressed = <Offset>[];
+            for (var y = 0; y < _page; y++) {
+              for (var x = 0; x < _page; x++) {
+                if (!picture.inked(x, y)) continue;
+                // A pixel touched by ink at all is inside if the box overlaps
+                // it: its far edge measured, so a pixel the box only grazes
+                // counts as held.
+                var pixel = Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1);
+                var past = math.max(
+                    math.max(box.left - pixel.right, pixel.left - box.right),
+                    math.max(box.top - pixel.bottom, pixel.top - box.bottom));
+                outside = math.max(outside, past);
+                var centre = Offset(x + 0.5, y + 0.5);
+                if (!hit.contains(line, centre)) unpressed.add(centre);
+              }
+            }
+            expect(outside, lessThanOrEqualTo(0),
+                reason: "ink ${outside.toStringAsFixed(2)} outside the box");
+            expect(unpressed, isEmpty);
+          });
+        }
+      }
+    }
+  });
 }

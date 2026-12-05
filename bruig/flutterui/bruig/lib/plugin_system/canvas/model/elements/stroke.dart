@@ -70,25 +70,6 @@ enum LineEnd {
   static LineEnd fromName(String? name) =>
       values.firstWhere((e) => e.name == name, orElse: () => LineEnd.none);
 
-  /// reach is how far this mark reaches from the stroke's end in any
-  /// direction, in end widths (see EndShape), for the selection box to
-  /// allow for (StrokeSpec.endReach). An arrow's is its barb and a bar's its
-  /// reach across. A circle's, a square's and a diamond's are rounded up
-  /// past the mark's own size (a radius of 1.2, a half-diagonal of about
-  /// 1.56, a half-length of 1.7), but not by the edge a hollow one is drawn
-  /// with, half the stroke's width outside it.
-  double get reach => switch (this) {
-        LineEnd.none => 0,
-        LineEnd.bar => EndShape.barReach,
-        LineEnd.circle || LineEnd.hollowCircle => 1.4,
-        LineEnd.square => 1.6,
-        LineEnd.diamond || LineEnd.hollowDiamond => 2.4,
-        LineEnd.arrow ||
-        LineEnd.openArrow ||
-        LineEnd.hollowArrow =>
-          EndShape.arrowBarb,
-      };
-
   /// cover is how far back from the stroke's end this decoration's ink
   /// reaches along the stroke's middle, in end widths: where the stroke's
   /// own ink stops (StrokeSpec.cutBack), so there is no gap before the end
@@ -111,7 +92,9 @@ enum LineEnd {
 /// EndShape is the size of each mark drawn on a stroke's end, in end widths
 /// (the stroke's width times its end size): the one place both the drawing
 /// (paintStroke) and the cut-back under each mark (LineEnd.cover) read
-/// them, since the stroke must stop where the mark begins.
+/// them, since the stroke must stop where the mark begins. How far a mark
+/// reaches, for its selection box, its press and words wrapped beside it,
+/// is measured on the mark as drawn (EndMark.reach), never kept here.
 abstract final class EndShape {
   /// arrowSpread is the half-angle between an arrow's axis and each barb,
   /// in radians.
@@ -226,10 +209,6 @@ class StrokeSpec {
     var cap = this.cap == LineStrokeCap.flat ? 0.0 : strokeWidth / 2;
     return end.cover * strokeWidth * endSize + cap;
   }
-
-  /// endReach is how far past the stroke its ends reach, as a multiple of
-  /// its width: the further of the two.
-  double get endReach => math.max(startEnd.reach, endEnd.reach) * endSize;
 
   /// mapColours is this stroke with its colour and fade put through [f]:
   /// itself where nothing changes. See ColourMap.
