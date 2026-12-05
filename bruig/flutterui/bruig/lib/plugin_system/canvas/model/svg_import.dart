@@ -426,7 +426,7 @@ class _Importer {
         }
         var paths = _outline(n);
         if (paths == null || paths.isEmpty) break;
-        _add(paths, style, here, name: n.attrs["data-name"] ?? "", bone: n.attrs["data-bone"] ?? "");
+        _add(paths, style, here, name: n.attrs["data-name"] ?? "", bone: n.attrs["data-bone"] ?? "", layer: n.attrs["data-layer"] ?? "");
     }
   }
 
@@ -502,7 +502,7 @@ class _Importer {
     ]);
   }
 
-  void _add(List<_Run> runs, _Style s, _Matrix m, {String name = "", String bone = ""}) {
+  void _add(List<_Run> runs, _Style s, _Matrix m, {String name = "", String bone = "", String layer = ""}) {
     var fill = s.fill, stroke = s.stroke;
     if (fill != null) {
       fill = fill.withValues(alpha: fill.a * s.fillOpacity * s.opacity);
@@ -525,6 +525,7 @@ class _Importer {
       evenOdd: s.evenOdd,
       name: name.length <= 80 ? name : name.substring(0, 80),
       bone: bone.length <= 40 ? bone : "",
+      layer: layer.length <= 40 ? layer : "",
     ));
   }
 }

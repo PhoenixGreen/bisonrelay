@@ -1278,6 +1278,119 @@ VectorElement withGroupMoved(VectorElement e, int from, int to) {
   return e.copyWith(shapes: [for (var g in groups) ...g]);
 }
 
+/// VectorRow is one row of the Layers panel: [e]'s shapes from [start] up to
+/// [end], drawn as [drawn] -- one group (a shape and those combined into
+/// it), or several merged into a layer (VectorShape.layer), each in its own
+/// fill and line.
+typedef VectorRow = ({int start, int end, List<VectorDrawn> drawn});
+
+/// layerRows is [e]'s Layers rows, back first: groups side by side sharing
+/// a layer make one row.
+List<VectorRow> layerRows(VectorElement e) {
+  var shapes = e.shapes ?? const <VectorShape>[];
+  var out = <VectorRow>[];
+  var i = 0;
+  for (var d in vectorDrawn(shapes)) {
+    var end = i + d.members.length;
+    var layer = d.style.layer;
+    if (layer.isNotEmpty &&
+        out.isNotEmpty &&
+        shapes[out.last.start].layer == layer) {
+      var last = out.removeLast();
+      out.add((start: last.start, end: end, drawn: [...last.drawn, d]));
+    } else {
+      out.add((start: i, end: end, drawn: [d]));
+    }
+    i = end;
+  }
+  return out;
+}
+
+/// rowOf is the row of [e] holding shape [index], or null.
+VectorRow? rowOf(VectorElement e, int index) {
+  for (var r in layerRows(e)) {
+    if (index >= r.start && index < r.end) return r;
+  }
+  return null;
+}
+
+/// rowGroups is where each group in [row] starts: what the select shapes
+/// tool picks for it.
+List<int> rowGroups(VectorRow row) {
+  var out = <int>[];
+  var i = row.start;
+  for (var d in row.drawn) {
+    out.add(i);
+    i += d.members.length;
+  }
+  return out;
+}
+
+/// withRowMoved moves row [from] to [to], all its shapes together.
+VectorElement withRowMoved(VectorElement e, int from, int to) {
+  var rows = layerRows(e);
+  if (from < 0 || from >= rows.length || to < 0 || to >= rows.length) {
+    return e;
+  }
+  if (from == to) return e;
+  var shapes = e.shapes!;
+  var runs = [for (var r in rows) shapes.sublist(r.start, r.end)];
+  runs.insert(to, runs.removeAt(from));
+  return e.copyWith(shapes: [for (var r in runs) ...r]);
+}
+
+/// withRowsMerged makes the rows holding [picked] (shape indices) one layer
+/// called [name]: their shapes moved together, in order, to where the
+/// frontmost of them was, each keeping its own fill, line and everything
+/// else. Returns the drawing and where the layer starts, or null with fewer
+/// than two rows picked.
+(VectorElement, int)? withRowsMerged(
+    VectorElement e, Iterable<int> picked, String name) {
+  var shapes = e.shapes ?? const <VectorShape>[];
+  var rows = layerRows(e);
+  var chosen = [
+    for (var r in rows)
+      if (picked.any((i) => i >= r.start && i < r.end)) r
+  ];
+  if (chosen.length < 2) return null;
+  var used = {for (var s in shapes) s.layer};
+  var n = 1;
+  while (used.contains("m$n")) {
+    n++;
+  }
+  var id = "m$n";
+  var merged = <VectorShape>[
+    for (var r in chosen)
+      for (var i = r.start; i < r.end; i++) shapes[i].copyWith(layer: id),
+  ];
+  var trimmed = name.trim();
+  merged[0] = merged[0].copyWith(name: trimmed.length > 80 ? trimmed.substring(0, 80) : trimmed);
+  var out = <VectorShape>[];
+  var at = 0;
+  var starts = {for (var r in chosen) r.start};
+  for (var r in rows) {
+    if (!starts.contains(r.start)) {
+      out.addAll(shapes.sublist(r.start, r.end));
+    } else if (r.start == chosen.last.start) {
+      at = out.length;
+      out.addAll(merged);
+    }
+  }
+  return (e.copyWith(shapes: out), at);
+}
+
+/// withRowSplit gives each group of the merged row starting at [start] a
+/// row of its own again.
+VectorElement withRowSplit(VectorElement e, int start) {
+  var row = rowOf(e, start);
+  if (row == null || row.drawn.length < 2) return e;
+  var shapes = [...e.shapes!];
+  for (var i = row.start; i < row.end; i++) {
+    shapes[i] = shapes[i].copyWith(layer: "");
+  }
+  return e.copyWith(shapes: shapes);
+}
+
 /// withCue is [e] with group [group]'s cue and gap set.
 VectorElement withCue(VectorElement e, int group,
     {VectorCue? cue, int? gap, int? at}) {

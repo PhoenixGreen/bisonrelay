@@ -119,7 +119,9 @@ extension CanvasBones on CanvasController {
         bone == null ||
         shapes == null ||
         shape < 0 ||
-        shape >= shapes.length) return;
+        shape >= shapes.length) {
+      return;
+    }
     var group = groupMembers(e, groupOf(e, shape));
     var tied = shapes[group.first].bone == bone;
     _withBones(e.copyWith(shapes: [
@@ -269,16 +271,18 @@ extension CanvasBones on CanvasController {
   Future<String?> poseToNewFrame() async {
     var f = _panelState.frameEdit;
     var v = f == null ? null : _document.elementById(f.vector);
-    if (f == null || v is! VectorElement)
+    if (f == null || v is! VectorElement) {
       return "Open a sprite's frame to pose first.";
+    }
     if (v.pose.isRest) return "Pose it first: drag a bone in Pose.";
     var loads = _loads;
     var baked = v.baked;
     var id = await CanvasMedia.saveVector(utf8.encode(vectorSvg(
         baked.viewBox, baked.shapes ?? const [],
         bones: baked.bones)));
-    if (!_stillOn(loads) || id == null)
+    if (!_stillOn(loads) || id == null) {
       return id == null ? "The frame could not be kept." : null;
+    }
     var e = _document.elementById(f.sprite);
     if (e is! SpriteElement) return null;
     var part = f.part == e.id ? e : e.layerById(f.part);

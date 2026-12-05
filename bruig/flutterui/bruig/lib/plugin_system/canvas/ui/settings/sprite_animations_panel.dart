@@ -145,7 +145,15 @@ class _SpriteAnimationsState extends State<SpriteAnimations> {
         child: InkWell(
           key: ValueKey("spriteAnimCard-${a.name}"),
           borderRadius: BorderRadius.circular(10),
-          onTap: on ? null : () => widget.now(s.copyWith(action: a.name)),
+          onTap: () {
+            if (!on) widget.now(s.copyWith(action: a.name));
+            // Its frames picked in Frames too, ticked, to edit together
+            // (Edit): the frames it plays, every way it faces. Pressed again,
+            // picked again.
+            if (s.drawsVectors) {
+              widget.controller.pickSpriteFramesMany(s.id, {for (var list in a.frames.values) ...list});
+            }
+          },
           child: Container(
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(

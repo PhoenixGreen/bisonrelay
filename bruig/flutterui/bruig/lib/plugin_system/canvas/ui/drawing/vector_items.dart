@@ -190,6 +190,17 @@ VectorElement withItemsAligned(
   return next;
 }
 
+/// layerItems is [item] with the rest of its merged layer (layerRows): a
+/// whole shape picks its whole Layers row. A piece of a cut shape is itself.
+Set<VectorItem> layerItems(VectorElement e, VectorItem item) {
+  var shapes = e.shapes ?? const <VectorShape>[];
+  if (item.shape < 0 || item.shape >= shapes.length) return {item};
+  if (_cut(shapes[item.shape])) return {item};
+  var row = rowOf(e, item.shape);
+  if (row == null || row.drawn.length < 2) return {item};
+  return {for (var g in rowGroups(row)) (shape: g, part: 0)};
+}
+
 /// liveItems is [items] that are still in [e]: a shape taken out, or put
 /// back together, leaves nothing to pick.
 Set<VectorItem> liveItems(VectorElement e, Set<VectorItem> items) {
