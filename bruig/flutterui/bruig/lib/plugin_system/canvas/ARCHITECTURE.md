@@ -601,11 +601,15 @@ is pulled on each: its middle as drawn goes where the stretch puts it, and
 its box grows by as much as the stretch lengthens its sides as drawn, so a
 turned one keeps its turn; held in proportion, as several are, that is the
 group exactly grown about the corner or side held. A turn
-(`_turnSeveralAsDrawn`) turns each by the angle swept about the box's middle,
-about its own anchor as drawn, which stays put. Each writes its resting box
-and turn through its own place, never a pose. Several upright and still,
-and any selection holding something that keeps a box of its own or is
-reused, are sized and turned by their resting boxes as they always were.
+(`_turnSeveralAsDrawn`) swings them as one round the box's middle at the
+press: each is turned by the angle swept, and its anchor as drawn is
+carried round that middle. Each writes its resting box and turn through its
+own place, never a pose. Several upright and still, and any selection
+holding something that keeps a box of its own or is reused, are sized by
+their resting boxes as they always were, and swing round the middle of the
+box their handles were on at the press, each turned about its anchor and
+carried round (`_swung`). With Shift, several step the angle swept, not
+each one's turn, so the group keeps its shape.
 
 The anchor's mark is drawn, and pressed, where the place draws the anchor
 (`_anchorDrawn`), and a drag puts it under the pointer through the place
