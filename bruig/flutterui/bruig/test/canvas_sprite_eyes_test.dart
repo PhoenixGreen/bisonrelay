@@ -12,6 +12,8 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_settings.dart'
+    show spriteShapesSide;
 import 'package:bruig/plugin_system/canvas/ui/timeline/sprite_timeline.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -267,6 +269,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     CanvasSection.openAll = true;
     addTearDown(() => CanvasSection.openAll = false);
+    // The cards' Front or Side is the panel's, kept for the session: put
+    // back, or the next test's cards open on the side.
+    addTearDown(() => spriteShapesSide.value = false);
     var c = CanvasController(CanvasDocument(frames: 96).addElement(_body()));
     addTearDown(c.dispose);
     c.selectOnly("body");
