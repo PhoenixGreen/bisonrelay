@@ -266,6 +266,10 @@ void main() {
             "tools.vector",
             (
               element: pick("tools.vector.element", drawing, otherDrawing),
+              place: pick("tools.vector.place", drawing.placedBy(Keyframe.rest),
+                  drawing.placedBy(const Keyframe(frame: 0, dx: 4))),
+              box: pick("tools.vector.box", const Rect.fromLTWH(0, 0, 4, 4),
+                  const Rect.fromLTWH(0, 0, 5, 4)),
               shape: pick("tools.vector.shape", 0, 1),
               pick: pick("tools.vector.pick", null, const VectorPick(0, 0, 0)),
               picks: EqualSet(pick("tools.vector.picks",

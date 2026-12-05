@@ -1226,6 +1226,10 @@ class ElementPlace {
   bool get turnsAndSlantsOnly =>
       shift == Offset.zero && !_squashed && !_posed && !_looped;
 
+  /// movesOnly is whether nothing but the pose's move lays the box out: an
+  /// upright element moved and no more, whose box is its resting one moved.
+  bool get movesOnly => !_squashed && !_posed && !_looped && frame.upright;
+
   /// flattens is whether the box is drawn flat, to a line or a point, so a
   /// point on the page cannot be taken back into it.
   bool get flattens =>

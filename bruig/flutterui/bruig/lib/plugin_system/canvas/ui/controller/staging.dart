@@ -155,10 +155,48 @@ extension CanvasStaging on CanvasController {
   }
 
   /// placeAt is where [e]'s box is on [frame]: its resting place moved by
-  /// its keyframes.
+  /// its keyframes. A walk is keyed from it, so it is the keys' place alone;
+  /// a drawing laid over a sprite goes by [_spriteOnFrame].
   Offset placeAt(CanvasElement e, int frame) {
     var k = e.track?.at(frame);
     return Offset(e.x + (k?.dx ?? 0), e.y + (k?.dy ?? 0));
+  }
+
+  /// _spriteOnFrame is sprite [e] as the painter lays it out on this frame
+  /// (placeOnPage): a drawing laid over one of its frames to be edited, or
+  /// drawn over it to be made one, is laid on and read back through [on], so
+  /// it lies on the sprite as drawn however the frame moves, turns, slants,
+  /// sizes, squashes or spins it. [box] is the box its frames are laid out
+  /// in. Moved and no more (or drawn flat, where nothing could be laid on
+  /// it), [on] is null and [box] is its resting box moved: the very numbers
+  /// a sprite moved by its keys always had.
+  ({Rect box, ElementOnPage? on}) _spriteOnFrame(SpriteElement e) {
+    var on = placeOnPage(e, _frame, _document, liveMotion);
+    if (on.place.movesOnly || on.place.flattens) {
+      var by = on.place.flattens ? Offset.zero : on.place.shift;
+      return (box: Rect.fromLTWH(e.x + by.dx, e.y + by.dy, e.width, e.height), on: null);
+    }
+    return (box: on.box, on: on);
+  }
+
+  /// _overSprite is [r], a rectangle of a sprite's box turned [turn] degrees
+  /// about its middle, where [on] draws the sprite: the box, and the turn and
+  /// slant, a drawing is given to lie over that part of it.
+  (Rect, BoxFrame) _overSprite(ElementOnPage? on, Rect r, double turn) =>
+      on == null ? (r, BoxFrame(turn, 0, 0)) : on.place.boxOnPage(r, turn: turn);
+
+  /// _backOnSprite is drawing [v]'s box taken back into the box of the sprite
+  /// [on] draws: the rectangle there and its turn in degrees. A part has no
+  /// slant, so what the drawing was slanted by is let go.
+  (Rect, double) _backOnSprite(ElementOnPage on, VectorElement v) {
+    var c = v.bounds.center, f = v.boxFrame;
+    var middle = on.place.unplace(c);
+    var across = on.place.unplace(c + f.apply(Offset(v.width / 2, 0))) - middle;
+    var down = on.place.unplace(c + f.apply(Offset(0, v.height / 2))) - middle;
+    var angle = math.atan2(across.dy, across.dx);
+    // Its height is what of the way down is square to the way across.
+    var up = (down.dy * math.cos(angle) - down.dx * math.sin(angle)).abs();
+    return (Rect.fromCenter(center: middle, width: across.distance * 2, height: up * 2), angle * 180 / math.pi);
   }
 
   /// walkStartOf is where and when sprite [id]'s walk was started, or null.
@@ -357,15 +395,20 @@ extension CanvasStaging on CanvasController {
       action: fresh || part.actionNamed(part.action) == null ? actions.first.name : null,
       directions: !layer && faces ? true : null,
     );
-    var at = placeAt(now, _frame);
-    var box = Rect.fromLTWH(at.dx, at.dy, now.width, now.height);
+    var (:box, :on) = _spriteOnFrame(now);
     var all = drawn.map((d) => d.$4).reduce((a, b) => a.expandToInclude(b));
     if (layer) {
-      // Drawn over the sprite: there. Else, a fresh mouth on the face.
-      if (all.overlaps(box) && box.width > 0 && box.height > 0) {
+      // Drawn over the sprite as it is drawn: there, its middle taken into
+      // the sprite's box and its size shrunk as the frame grows the sprite.
+      // Else, a fresh mouth on the face.
+      var over = on == null ? box : on.place.reach(box);
+      var middle = on == null ? all.center : on.place.unplace(all.center);
+      var grows = on == null || on.place.stretch <= 0 ? 1.0 : on.place.stretch;
+      var pw = w / grows, ph = h / grows;
+      if (all.overlaps(over) && box.width > 0 && box.height > 0) {
         made = made.copyWith(
-            place: Rect.fromLTWH((all.center.dx - w / 2 - box.left) / box.width,
-                (all.center.dy - h / 2 - box.top) / box.height, w / box.width, h / box.height));
+            place: Rect.fromLTWH((middle.dx - pw / 2 - box.left) / box.width,
+                (middle.dy - ph / 2 - box.top) / box.height, pw / box.width, ph / box.height));
       } else if (made.place == null) {
         made = made.copyWith(place: _faceSpot(now, w, h));
       }
@@ -569,19 +612,20 @@ extension CanvasStaging on CanvasController {
     if (!_stillOn(loads)) return null;
     var read = bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true));
     if (read == null) return "That frame's drawing could not be read.";
-    // As the sprite draws the frame now: its box where its keys have it.
+    // As the sprite draws the frame now: where the painter lays it out.
     var now = _document.elementById(spriteId);
     if (now is! SpriteElement) return null;
-    var at = placeAt(now, _frame);
+    var (box: drawnIn, :on) = _spriteOnFrame(now);
     // A layer where it is placed on the body, a mouth on the face, turned
     // as it is drawn.
     var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
     var mirrored = now.sheetFrameAt(_frame, math.max(1, _document.frameRate))?.$2 ?? false;
     var layer = partId != now.id;
-    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing, mirrored: mirrored);
-    var dst = (part.place == null ? spriteFit : spriteFitCentred)(
+    var box = placedIn(part, drawnIn, facing: facing, mirrored: mirrored);
+    var fitted = (part.place == null ? spriteFit : spriteFitCentred)(
         Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
-    var turn = part.place == null ? 0.0 : turnedIn(part, facing: facing) * (mirrored ? -1 : 1);
+    var (dst, laid) = _overSprite(
+        on, fitted, part.place == null ? 0.0 : turnedIn(part, facing: facing) * (mirrored ? -1 : 1));
     FrameEdit edit = (
       sprite: spriteId,
       part: partId,
@@ -602,9 +646,13 @@ extension CanvasStaging on CanvasController {
             y: dst.top,
             width: dst.width,
             height: dst.height,
-            rotation: turn,
+            rotation: laid.rotation,
+            skewX: laid.skewX,
+            skewY: laid.skewY,
             lockAspect: true),
         viewBox: read.viewBox,
+        // Squashed, the box's sides keep the frame's share of the drawing.
+        fit: on == null ? VectorFit.contain : VectorFit.stretch,
         shapes: read.shapes);
     beginInteraction();
     addElement(v);
@@ -653,10 +701,11 @@ extension CanvasStaging on CanvasController {
     var own = part.hasFrames || face;
     var w = own ? part.sheetW.toDouble() : math.max(16.0, now.width.roundToDouble());
     var h = own ? part.sheetH.toDouble() : math.max(16.0, now.height.roundToDouble());
-    var at = placeAt(now, _frame);
+    var (box: drawnIn, :on) = _spriteOnFrame(now);
     var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
-    var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing);
-    var dst = (part.place == null ? spriteFit : spriteFitCentred)(Size(w, h), box);
+    var box = placedIn(part, drawnIn, facing: facing);
+    var (dst, laid) = _overSprite(on, (part.place == null ? spriteFit : spriteFitCentred)(Size(w, h), box),
+        part.place == null ? 0 : turnedIn(part, facing: facing));
     FrameEdit edit = (
       sprite: spriteId,
       part: partId,
@@ -678,9 +727,12 @@ extension CanvasStaging on CanvasController {
             y: dst.top,
             width: dst.width,
             height: dst.height,
-            rotation: part.place == null ? 0 : turnedIn(part, facing: facing),
+            rotation: laid.rotation,
+            skewX: laid.skewX,
+            skewY: laid.skewY,
             lockAspect: true),
         viewBox: Rect.fromLTWH(0, 0, w, h),
+        fit: on == null ? VectorFit.contain : VectorFit.stretch,
         shapes: const []);
     beginInteraction();
     addElement(v);
@@ -782,12 +834,15 @@ extension CanvasStaging on CanvasController {
     Rect? fitted;
     var before = _document.elementById(f.sprite);
     var partBefore = before is! SpriteElement ? null : (f.part == f.sprite ? before : before.layerById(f.part));
+    // Turned on the sprite: the drawing's turn against the sprite's as drawn.
+    var onBefore = before is SpriteElement ? _spriteOnFrame(before).on : null;
+    bool unturned(VectorElement v) => onBefore == null ? v.rotation == 0 : _backOnSprite(onBefore, v).$2.abs() < 1e-6;
     if (partBefore != null &&
         v is VectorElement &&
         shapes != null &&
         // Not a mouth or eyes: their frames keep one size, so each shape
         // keeps its size against the others.
-        (f.part == f.sprite || (v.rotation == 0 && !isFacePart(partBefore)))) {
+        (f.part == f.sprite || (unturned(v) && !isFacePart(partBefore)))) {
       var only = f.fresh ? !partBefore.hasFrames : partBefore.drawsVectors && partBefore.frameCount == 1;
       var b = only ? shapesBounds(shapes) : null;
       if (b != null && !b.isEmpty) {
@@ -816,23 +871,26 @@ extension CanvasStaging on CanvasController {
                 : f.frame < part.vectorFrames.length
                     ? part.copyWith(vectorFrames: [...part.vectorFrames]..[f.frame] = id)
                     : part;
-        if (fitted != null && f.part == e.id) {
+        var (box: drawnIn, :on) = _spriteOnFrame(shown);
+        if (fitted != null && f.part == e.id && v is VectorElement) {
           // Its one frame's new size, and the sprite where it was drawn.
-          var at = placeAt(shown, _frame);
           edited = edited.copyWith(sheetW: viewBox.width.round(), sheetH: viewBox.height.round());
+          var rest = on == null
+              ? Rect.fromLTWH(edited.x + fitted.left - drawnIn.left, edited.y + fitted.top - drawnIn.top, fitted.width,
+                  fitted.height)
+              : _restUnder(shown, on, v, fitted);
           edited = edited.rebase(edited.base.copyWith(
-              x: edited.x + fitted.left - at.dx,
-              y: edited.y + fitted.top - at.dy,
-              width: fitted.width,
-              height: fitted.height,
-              lockAspect: true)) as SpriteElement;
+              x: rest.left, y: rest.top, width: rest.width, height: rest.height, lockAspect: true)) as SpriteElement;
         }
         // A layer: where its drawing was put, as shares of the sprite -- the
         // drawing's own bounds, where its one frame was fitted to them.
         if (f.part != e.id && v is VectorElement) {
           if (fitted != null) {
             edited = edited.copyWith(sheetW: viewBox.width.round(), sheetH: viewBox.height.round());
-            v = v.rebase(v.base.copyWith(x: fitted.left, y: fitted.top, width: fitted.width, height: fitted.height));
+            // Turned or slanted with the sprite, the fitted part keeps its
+            // middle where it is drawn.
+            var middle = on == null ? fitted.topLeft : v.boxFrame.place(fitted.center, v.bounds.center) - fitted.size.center(Offset.zero);
+            v = v.rebase(v.base.copyWith(x: middle.dx, y: middle.dy, width: fitted.width, height: fitted.height));
           }
           edited = _placedFrom(shown, edited, v, f);
         }
@@ -844,6 +902,25 @@ extension CanvasStaging on CanvasController {
     selectOnly(f.sprite);
     // The frame just made, picked: added to an animation from there.
     if (f.fresh && id != null) pickSpriteFrame(f.part, f.frame);
+  }
+
+  /// _restUnder is the resting box sprite [e] is given so that the part
+  /// [fitted] of drawing [v] laid over it (where [on] draws it) is its frame
+  /// and stays where it is drawn: as large as that part is in the sprite's
+  /// box, and put where, laid on by the same pose, its middle lands on that
+  /// part's middle as drawn. A box of one size is laid on the same way
+  /// wherever it is, so where a box at the page's corner lands says where
+  /// to put it.
+  Rect _restUnder(SpriteElement e, ElementOnPage on, VectorElement v, Rect fitted) {
+    var (back, _) = _backOnSprite(on, v);
+    var kx = v.width == 0 ? 1.0 : back.width / v.width, ky = v.height == 0 ? 1.0 : back.height / v.height;
+    var w = fitted.width * kx, h = fitted.height * ky;
+    var drawnMiddle = v.boxFrame.place(fitted.center, v.bounds.center);
+    var trial = Rect.fromLTWH(0, 0, w, h);
+    var sized = e.rebase(e.base.copyWith(x: 0, y: 0, width: w, height: h));
+    var lands = sized.placedIn(trial, on.pose).place(trial.center) - trial.center;
+    var middle = drawnMiddle - lands;
+    return Rect.fromCenter(center: middle, width: w, height: h);
   }
 
   /// _withNewFrame is [part] with drawing [id] added as its last frame: its
@@ -868,10 +945,22 @@ extension CanvasStaging on CanvasController {
   /// sprite [e]: its box as shares of the sprite's, its turn -- the side's
   /// place when it was edited facing sideways, mirrored back facing left.
   SpriteElement _placedFrom(SpriteElement e, SpriteElement layer, VectorElement v, FrameEdit f) {
-    var at = placeAt(e, _frame);
+    var (box: drawnIn, :on) = _spriteOnFrame(e);
     if (e.width <= 0 || e.height <= 0) return layer;
-    var r = Rect.fromLTWH((v.x - at.dx) / e.width, (v.y - at.dy) / e.height, v.width / e.width, v.height / e.height);
-    var turn = v.rotation;
+    Rect r;
+    double turn;
+    if (on == null) {
+      var at = drawnIn.topLeft;
+      r = Rect.fromLTWH((v.x - at.dx) / e.width, (v.y - at.dy) / e.height, v.width / e.width, v.height / e.height);
+      turn = v.rotation;
+    } else {
+      // Taken back through where the sprite is drawn into its own box.
+      var (back, t) = _backOnSprite(on, v);
+      var b = on.box;
+      r = Rect.fromLTWH(
+          (back.left - b.left) / b.width, (back.top - b.top) / b.height, back.width / b.width, back.height / b.height);
+      turn = t;
+    }
     if (f.mirrored) {
       r = Rect.fromLTWH(1 - r.right, r.top, r.width, r.height);
       turn = -turn;

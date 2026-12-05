@@ -8,6 +8,15 @@ extension CanvasVectors on CanvasController {
   /// point, or null; vectorShape its shape picked, vectorPicks its points.
   String? get vectorEditing => _vectorEditing;
 
+  /// vectorSpaceOf is drawing [e] where the painter draws it on this frame:
+  /// what a reach asked on the page (a paste's step, a corner's size, a new
+  /// text's size) is turned into the drawing's units through, so that it is
+  /// that reach as drawn.
+  VectorSpace vectorSpaceOf(VectorElement e) {
+    var on = placeOnPage(e, _frame, _document, liveMotion);
+    return VectorSpace(e, on.place, on.box);
+  }
+
   int get vectorShape => _vectors.shape;
 
   Set<VectorPick> get vectorPicks => _vectors.picks;
@@ -157,7 +166,7 @@ extension CanvasVectors on CanvasController {
     _vectors.picks = picks;
     _vectors.shape = pick.shape;
     _vectors.cornerRound = true;
-    _vectors.cornerSize = (reach / VectorSpace(e).unitsPer).roundToDouble();
+    _vectors.cornerSize = (reach / vectorSpaceOf(e).unitsPer).roundToDouble();
     notifyListeners();
     return true;
   }
@@ -182,7 +191,7 @@ extension CanvasVectors on CanvasController {
   bool _shapeCorner(VectorElement before, VectorPick at,
       {bool transient = false}) {
     var done = withCornered(
-        before, at, _vectors.cornerSize * VectorSpace(before).unitsPer,
+        before, at, _vectors.cornerSize * vectorSpaceOf(before).unitsPer,
         round: _vectors.cornerRound);
     if (done == null) return false;
     var (after, picks) = done;
@@ -246,7 +255,7 @@ extension CanvasVectors on CanvasController {
     var e = editingVector;
     if (e == null || _vectors.copiedShapes.isEmpty) return false;
     _vectors.pastes++;
-    var step = 10 * VectorSpace(e).unitsPer * _vectors.pastes;
+    var step = 10 * vectorSpaceOf(e).unitsPer * _vectors.pastes;
     var (next, picks) =
         withPasted(e, _vectors.copiedShapes, Offset(step, step));
     // Picking shapes, what is pasted is picked as shapes -- its box to move
@@ -564,7 +573,7 @@ extension CanvasVectors on CanvasController {
         : null;
     var t = s?.liveText;
     if (e != null && t != null) {
-      var px = VectorSpace(e).unitsPer;
+      var px = vectorSpaceOf(e).unitsPer;
       retypeVectorText(
           i,
           t.copyWith(
@@ -612,7 +621,7 @@ extension CanvasVectors on CanvasController {
         family: style.family,
         weight: style.weight,
         italic: style.italic,
-        size: style.size * VectorSpace(e).unitsPer,
+        size: style.size * vectorSpaceOf(e).unitsPer,
         spacing: style.spacing,
         leading: style.leading,
         align: style.align,

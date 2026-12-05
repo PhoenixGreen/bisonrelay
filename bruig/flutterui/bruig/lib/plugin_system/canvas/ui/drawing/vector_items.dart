@@ -29,13 +29,15 @@ List<(int, bool Function(VectorPath))> _itemRuns(
 }
 
 /// itemAt is the item at [canvasPoint] -- the piece of a cut shape under
-/// it, or the whole shape -- or null.
-VectorItem? itemAt(VectorElement e, Offset canvasPoint, double reach) {
-  var under = shapeAt(e, canvasPoint, reach);
+/// it, or the whole shape -- or null. [space] is where the drawing is drawn;
+/// without it, where it rests.
+VectorItem? itemAt(VectorElement e, Offset canvasPoint, double reach,
+    {VectorSpace? space}) {
+  space ??= VectorSpace.atRest(e);
+  var under = shapeAt(e, canvasPoint, reach, space: space);
   if (under < 0) return null;
   var s = e.shapes![under];
   if (_cut(s)) {
-    var space = VectorSpace(e);
     var part = partAt(s, space.toDrawing(canvasPoint), reach * space.unitsPer);
     if (part != null) return (shape: under, part: part);
   }
@@ -235,9 +237,11 @@ Set<VectorItem> allItems(VectorElement e) {
   };
 }
 
-/// itemsIn is every item of [e] whose canvas box overlaps [canvasRect].
-Set<VectorItem> itemsIn(VectorElement e, Rect canvasRect) {
-  var space = VectorSpace(e);
+/// itemsIn is every item of [e] whose canvas box overlaps [canvasRect], [e]
+/// drawn in [space] (without it, where it rests).
+Set<VectorItem> itemsIn(VectorElement e, Rect canvasRect,
+    {VectorSpace? space}) {
+  space ??= VectorSpace.atRest(e);
   return {
     for (var item in allItems(e))
       if (itemExtent(e, item) case var b?)

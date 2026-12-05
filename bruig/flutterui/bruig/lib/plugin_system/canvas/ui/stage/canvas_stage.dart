@@ -985,8 +985,11 @@ class CanvasStageState extends State<CanvasStage>
     if (v == null) return null;
     // While a box is dragged, all points show.
     var boxing = _mode == _DragMode.vectorMarquee && _marquee != null;
+    var on = _hit.placed(v);
     return (
       element: v,
+      place: on.place,
+      box: on.box,
       shape: controller.vectorShape,
       pick: controller.vectorPick,
       picks: EqualSet(controller.vectorPicks),
@@ -1018,7 +1021,9 @@ class CanvasStageState extends State<CanvasStage>
           ? EqualSet(controller.vectorCombining)
           : null,
       boxing: boxing,
-      boxed: EqualSet(boxing ? picksIn(v, _marquee!) : const <VectorPick>{}),
+      boxed: EqualSet(boxing
+          ? picksIn(v, _marquee!, space: _vectorSpace(v, on))
+          : const <VectorPick>{}),
     );
   }
 

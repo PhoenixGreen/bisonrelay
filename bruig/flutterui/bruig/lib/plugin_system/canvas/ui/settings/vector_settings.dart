@@ -1607,7 +1607,8 @@ class _PenMeterState extends State<_PenMeter> {
 /// _textSettings is the text tool's row: type and colour of the text being
 /// typed or picked, and of new text.
 List<Widget> _textSettings(VectorElement e, CanvasController controller) {
-  var px = VectorSpace(e).unitsPer;
+  // In page units as drawn, as the controller sets it.
+  var px = controller.vectorSpaceOf(e).unitsPer;
   var t = controller.typedText;
   var style = t == null
       ? controller.vectorTextStyle

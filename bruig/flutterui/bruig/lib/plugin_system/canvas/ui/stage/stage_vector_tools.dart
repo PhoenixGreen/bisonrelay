@@ -16,6 +16,9 @@ extension StageVectorTools on CanvasStageState {
   /// the press goes on.
   bool _pressVector(VectorElement e, Offset doc) {
     var reach = handleReach(e.handleSize) / _scale;
+    // Where the drawing is drawn on this frame, which every point is taken
+    // into and every reach measured on.
+    var space = _vectorSpace(e);
     var twice = clock.now().difference(_lastClickAt) <
         CanvasStageState._doubleClickWindow;
     // A double-click here is two clicks on one spot.
@@ -38,9 +41,10 @@ extension StageVectorTools on CanvasStageState {
         penHit = hitVector(e, doc, reach,
             shape: controller.vectorShape,
             picked: controller.vectorPick,
-            picks: controller.vectorPicks);
+            picks: controller.vectorPicks,
+            space: space);
         if (penHit == null) {
-          if (anyPointAt(e, doc, reach) case var on?) {
+          if (anyPointAt(e, doc, reach, space: space) case var on?) {
             penHit = VectorHit(on, VectorPart.point);
           }
         }
@@ -63,13 +67,13 @@ extension StageVectorTools on CanvasStageState {
         _pressItems(e, doc, reach);
         return true;
       case VectorTool.text:
-        var under = shapeAt(e, doc, reach);
+        var under = shapeAt(e, doc, reach, space: space);
         var shapes = e.shapes ?? const <VectorShape>[];
         if (under >= 0 && shapes[under].liveText != null) {
           controller.startVectorTyping(under);
           _typingFor = -2;
         } else {
-          controller.newVectorText(VectorSpace(e).toDrawing(doc));
+          controller.newVectorText(space.toDrawing(doc));
           _typingFor = -2;
         }
         _mode = _DragMode.none;
@@ -113,7 +117,8 @@ extension StageVectorTools on CanvasStageState {
         hitVector(e, doc, reach,
             shape: controller.vectorShape,
             picked: controller.vectorPick,
-            picks: controller.vectorPicks);
+            picks: controller.vectorPicks,
+            space: space);
     var pen = controller.vectorTool == VectorTool.pen;
     if (hit != null) {
       var point = hit.part == VectorPart.point;
@@ -147,7 +152,7 @@ extension StageVectorTools on CanvasStageState {
     // Inside the box round several picked points drags them all, by their
     // middle as well as any one of them.
     if (!twice && !_shiftHeld) {
-      var box = picksBox(e, controller.vectorPicks);
+      var box = picksBox(e, controller.vectorPicks, space: space);
       // As far out as the box is drawn: a handle's width round the points.
       if (box != null && box.inflate(e.handleSize / _scale).contains(doc)) {
         _vectorBefore = e;
@@ -163,13 +168,12 @@ extension StageVectorTools on CanvasStageState {
     if (twice && sameSpot) {
       var shape = controller.vectorShape >= 0
           ? controller.vectorShape
-          : shapeAt(e, doc, reach);
+          : shapeAt(e, doc, reach, space: space);
       var shapes = e.shapes ?? const <VectorShape>[];
       if (shape >= 0 && shape < shapes.length) {
-        var space = VectorSpace(e);
         var onLine = math.max(
             shapes[shape].strokeWidth / 2 / space.unitsPer, reach * 0.5);
-        var at = nearestSegment(e, shape, doc, onLine);
+        var at = nearestSegment(e, shape, doc, onLine, space: space);
         if (at != null) {
           var (next, pick) = withPointAdded(e, shape, at.$1, at.$2, at.$3);
           controller.replaceElement(next);
@@ -178,10 +182,10 @@ extension StageVectorTools on CanvasStageState {
           return true;
         }
       }
-      var under = shapeAt(e, doc, reach);
+      var under = shapeAt(e, doc, reach, space: space);
       if (under >= 0) {
-        controller.pickVectorPoints(
-            connectedPicks(e, under, VectorSpace(e).toDrawing(doc)));
+        controller
+            .pickVectorPoints(connectedPicks(e, under, space.toDrawing(doc)));
         _mode = _DragMode.none;
         return true;
       }
@@ -189,10 +193,9 @@ extension StageVectorTools on CanvasStageState {
     // A shape cut into pieces: a press picks a piece's points, and a drag
     // moves it alone. See vector_cut.dart.
     if (!twice && !_shiftHeld && controller.vectorTool == VectorTool.select) {
-      var under = shapeAt(e, doc, reach);
+      var under = shapeAt(e, doc, reach, space: space);
       var shapes = e.shapes ?? const <VectorShape>[];
       if (under >= 0 && partsOf(shapes[under]).length > 1) {
-        var space = VectorSpace(e);
         var shape = shapes[under];
         if (partAt(shape, space.toDrawing(doc), reach * space.unitsPer)
             case var part?) {
@@ -212,10 +215,10 @@ extension StageVectorTools on CanvasStageState {
     }
     // Anywhere else starts a box to pick points; released without moving it
     // is a click, which on a shape picks the shape. See _onPointerUp.
-    _vectorShapeUnder = shapeAt(e, doc, reach);
+    _vectorShapeUnder = shapeAt(e, doc, reach, space: space);
     // A box from off the drawing can sweep up its edge points; a still click
     // off it finishes editing. The picks stay until the box is let go.
-    _vectorPressedOutside = !_visualBounds(e).contains(doc);
+    _vectorPressedOutside = !_onDrawing(e, doc);
     _dragStart = doc;
     setState(() => _marquee = Rect.fromPoints(doc, doc));
     _mode = _DragMode.vectorMarquee;
@@ -274,7 +277,8 @@ extension StageVectorTools on CanvasStageState {
     controller.beginInteraction();
     if (controller.vectorEraseWhole) {
       _eraseReach = math.max(reach, controller.vectorEraseSize / 2 / _scale);
-      controller.replaceElement(withoutShapesAt(e, doc, _eraseReach),
+      controller.replaceElement(
+          withoutShapesAt(e, doc, _eraseReach, space: _vectorSpace(e)),
           transient: true);
       _mode = _DragMode.vectorErase;
       return;
@@ -286,7 +290,7 @@ extension StageVectorTools on CanvasStageState {
             points: const [],
             paint: const PaintSpec(Color(0xFF000000)),
             width:
-                controller.vectorEraseSize / _scale * VectorSpace(e).unitsPer,
+                controller.vectorEraseSize / _scale * _vectorSpace(e).unitsPer,
             soft: controller.vectorEraseSoft,
             line: controller.vectorEraseLine,
             fill: controller.vectorEraseFill,
@@ -307,7 +311,7 @@ extension StageVectorTools on CanvasStageState {
   /// it); inside the box, everything picked is held; elsewhere, nothing.
   void _pressItems(VectorElement e, Offset doc, double reach) {
     _mode = _DragMode.none;
-    var space = VectorSpace(e);
+    var space = _vectorSpace(e);
     var items = controller.vectorItems;
     var box = itemsExtent(e, items);
     void hold(Rect box, int? handle) {
@@ -330,7 +334,7 @@ extension StageVectorTools on CanvasStageState {
         }
       }
     }
-    var under = itemAt(e, doc, reach);
+    var under = itemAt(e, doc, reach, space: space);
     if (under != null) {
       if (_shiftHeld) {
         controller.pickVectorItem(under, toggle: true);
@@ -358,7 +362,7 @@ extension StageVectorTools on CanvasStageState {
   void _dragItems(Offset doc) {
     var before = _vectorBefore;
     if (before == null) return;
-    var space = VectorSpace(before);
+    var space = _vectorSpace(before);
     var at = space.toDrawing(doc);
     var from = space.toDrawing(_shapeFrom);
     var box = _itemsBox;
@@ -389,7 +393,7 @@ extension StageVectorTools on CanvasStageState {
     var group = groupStarts(e).indexOf(groupOf(e, picked));
     var box = groupExtent(e, group);
     if (group < 0 || box == null) return null;
-    var space = VectorSpace(e);
+    var space = _vectorSpace(e);
     for (var (i, h) in boxHandles(box).indexed) {
       if ((space.toCanvas(h) - doc).distance * _scale <= 7) {
         return (group, box, i);
@@ -405,7 +409,7 @@ extension StageVectorTools on CanvasStageState {
   void _fitShape(Offset doc) {
     var before = _vectorBefore;
     if (before == null) return;
-    var space = VectorSpace(before);
+    var space = _vectorSpace(before);
     var at = space.toDrawing(doc);
     var box = _shapeBox;
     var next = _shapeHandle == null
@@ -448,7 +452,7 @@ extension StageVectorTools on CanvasStageState {
       b = a + d;
       if (alt) a = a - d;
     }
-    var space = VectorSpace(before);
+    var space = _vectorSpace(before);
     var from = space.toDrawing(a), to = space.toDrawing(b);
     var box = Rect.fromPoints(from, to);
     var shape = shapeOf(kind, box,
@@ -487,7 +491,7 @@ extension StageVectorTools on CanvasStageState {
       var at =
           _typing.selection.baseOffset.clamp(0, laid.carets.length - 1).toInt();
       var p = laid.carets[at];
-      var space = VectorSpace(e);
+      var space = _vectorSpace(e);
       return (
         space.toCanvas(p - Offset(0, laid.ascent)),
         space.toCanvas(p + Offset(0, laid.descent)),
@@ -586,7 +590,7 @@ extension StageVectorTools on CanvasStageState {
     setState(() => _knife = const []);
     var e = controller.editingVector;
     if (!apply || e == null || line.length < 2) return;
-    var space = VectorSpace(e);
+    var space = _vectorSpace(e);
     var drawn = simplifiedKnife([for (var p in line) space.toDrawing(p)],
         0.5 / _scale * space.unitsPer);
     var gap = controller.vectorKnifeGap * space.unitsPer;
@@ -611,7 +615,8 @@ extension StageVectorTools on CanvasStageState {
   void _pressQuickFill(VectorElement e, Offset doc, double reach) {
     _mode = _DragMode.none;
     var colour = controller.vectorPencilFill;
-    var hit = shapeAt(e, doc, reach);
+    var space = _vectorSpace(e);
+    var hit = shapeAt(e, doc, reach, space: space);
     if (hit >= 0) {
       var s = e.shapes![hit];
       if (s.fill != null && s.stroke == null) {
@@ -619,9 +624,9 @@ extension StageVectorTools on CanvasStageState {
         return;
       }
     }
-    var gap = controller.vectorFillGap / _scale * VectorSpace(e).unitsPer;
+    var gap = controller.vectorFillGap / _scale * space.unitsPer;
     var snack = SnackBarModel.of(context);
-    quickFilled(e, doc, colour, gap: gap).then((next) {
+    quickFilled(e, doc, colour, gap: gap, space: space).then((next) {
       // Only onto the drawing it was worked out from: later edits win.
       if (!mounted || !identical(controller.editingVector, e)) return;
       if (next == null) {
@@ -642,7 +647,7 @@ extension StageVectorTools on CanvasStageState {
       _mode = _DragMode.none;
       return;
     }
-    var space = VectorSpace(e);
+    var space = _vectorSpace(e);
     _vectorBefore = e;
     _penInto = controller.vectorSelectedShapes;
     _penWidth = controller.vectorBrush.size / _scale * space.unitsPer;
@@ -697,7 +702,7 @@ extension StageVectorTools on CanvasStageState {
     }
     var merged = Path.combine(PathOperation.union, into, stroke);
     var paths =
-        vectorPathsOf(merged, tolerance: 0.35 * VectorSpace(before).unitsPer);
+        vectorPathsOf(merged, tolerance: 0.35 * _vectorSpace(before).unitsPer);
     if (paths.isEmpty) return;
     controller.replaceElement(
         before.copyWith(shapes: [
@@ -723,16 +728,18 @@ extension StageVectorTools on CanvasStageState {
   void _drawPencil() {
     var before = _vectorBefore;
     if (before == null) return;
+    var space = _vectorSpace(before);
     // The stroke and its mirror images, each its own line.
     var drawn = [
       for (var run in _penRuns)
         for (var (samples, brush) in mirroredStrokes(
             before, run, controller.vectorBrush,
             across: controller.vectorMirrorAcross,
-            down: controller.vectorMirrorDown))
+            down: controller.vectorMirrorDown,
+            space: space))
           if (pencilShape(before, samples, brush, controller.vectorPencilColour,
                   _penWidth,
-                  fillColour: controller.vectorPencilFill)
+                  fillColour: controller.vectorPencilFill, space: space)
               case var shape?)
             shape,
     ];
@@ -800,11 +807,12 @@ extension StageVectorTools on CanvasStageState {
       case StylusAction.erase:
         _eraseReach = math.max(reach, controller.vectorBrush.size / 2 / _scale);
         controller.beginInteraction();
-        controller.replaceElement(withoutShapesAt(e, doc, _eraseReach),
+        controller.replaceElement(
+            withoutShapesAt(e, doc, _eraseReach, space: _vectorSpace(e)),
             transient: true);
         _mode = _DragMode.vectorErase;
       case StylusAction.pickColour:
-        var hit = shapeAt(e, doc, reach);
+        var hit = shapeAt(e, doc, reach, space: _vectorSpace(e));
         if (hit >= 0) {
           var s = e.shapes![hit];
           if ((s.stroke ?? s.fill) case var c?) {
@@ -829,9 +837,10 @@ extension StageVectorTools on CanvasStageState {
   /// goes on shaping it. Off any point it declines, and the press picks as
   /// the select tool would.
   bool _pressCorner(VectorElement e, Offset doc, double reach) {
-    var on = anyPointAt(e, doc, reach);
+    var space = _vectorSpace(e);
+    var on = anyPointAt(e, doc, reach, space: space);
     if (controller.vectorCornerPoint case var was?) {
-      var at = VectorSpace(e).toCanvas(was);
+      var at = space.toCanvas(was);
       if ((on != null && controller.vectorPicks.contains(on)) ||
           (doc - at).distance <= reach * 2) {
         controller.beginInteraction();
@@ -847,7 +856,7 @@ extension StageVectorTools on CanvasStageState {
     if (controller.adoptCorner(on)) {
       if (controller.vectorCornerPoint case var was?) {
         controller.beginInteraction();
-        _cornerFrom = VectorSpace(e).toCanvas(was);
+        _cornerFrom = space.toCanvas(was);
         _mode = _DragMode.vectorCorner;
       }
       return true;
@@ -859,7 +868,7 @@ extension StageVectorTools on CanvasStageState {
       controller.endInteraction();
       return true;
     }
-    _cornerFrom = VectorSpace(e).toCanvas(node.point);
+    _cornerFrom = space.toCanvas(node.point);
     _mode = _DragMode.vectorCorner;
     return true;
   }
@@ -875,10 +884,10 @@ extension StageVectorTools on CanvasStageState {
   /// unpicks all; off the drawing it finishes editing.
   void _pressCombine(VectorElement e, Offset doc, double reach) {
     _mode = _DragMode.none;
-    var hit = shapeAt(e, doc, reach);
+    var hit = shapeAt(e, doc, reach, space: _vectorSpace(e));
     if (hit >= 0) {
       controller.toggleCombining(groupOf(e, hit));
-    } else if (_visualBounds(e).contains(doc)) {
+    } else if (_onDrawing(e, doc)) {
       controller.clearCombining();
     } else {
       controller.editVector(null);
@@ -895,7 +904,7 @@ extension StageVectorTools on CanvasStageState {
       return false;
     }
     var run = shapes[from.shape].paths[from.path];
-    var first = VectorSpace(e).toCanvas(run.nodes.first.point);
+    var first = _vectorSpace(e).toCanvas(run.nodes.first.point);
     if (run.closed ||
         run.nodes.length < 3 ||
         from.node != run.nodes.length - 1 ||
@@ -929,7 +938,8 @@ extension StageVectorTools on CanvasStageState {
             join: StrokeJoin.round);
     controller.beginInteraction();
     _vectorFrom = doc;
-    var (next, pick) = withPenPoint(e, from, doc, like: like);
+    var (next, pick) =
+        withPenPoint(e, from, doc, like: like, space: _vectorSpace(e));
     controller.replaceElement(next, transient: true);
     controller.penFrom(pick);
     controller.pickVectorPoint(pick);
@@ -944,7 +954,8 @@ extension StageVectorTools on CanvasStageState {
     // line's points as a brush would.
     var near = math.max(reach, CanvasStageState._thicknessReach / _scale);
     var picks = controller.vectorPicks;
-    var hit = anyPointAt(e, doc, reach);
+    var space = _vectorSpace(e);
+    var hit = anyPointAt(e, doc, reach, space: space);
     if (hit != null && _shiftHeld) {
       controller.pickVectorPoint(hit, toggle: true);
       _mode = _DragMode.none;
@@ -957,7 +968,7 @@ extension StageVectorTools on CanvasStageState {
     } else if (picks.isNotEmpty) {
       those = picks;
     } else {
-      var nearest = anyPointAt(e, doc, near);
+      var nearest = anyPointAt(e, doc, near, space: space);
       those = nearest == null ? const {} : {nearest};
     }
     // Only a drag with nothing picked sweeps up the points it passes.
@@ -985,7 +996,7 @@ extension StageVectorTools on CanvasStageState {
     var factor = math.pow(2, (moved.dx - moved.dy) / 150).toDouble();
     // A point passed near joins in from its own width.
     for (var over in _sweeping
-        ? pointsNear(before, doc, _scaleReach)
+        ? pointsNear(before, doc, _scaleReach, space: _vectorSpace(before))
         : const <VectorPick>{}) {
       if (_widths.containsKey(over)) continue;
       for (var p in joinedTo(before, {over})) {
@@ -1003,7 +1014,7 @@ extension StageVectorTools on CanvasStageState {
     _mode = _DragMode.vectorTint;
     // Off the drawing nothing paints until the brush reaches it; a still
     // release is a click off it. The brush never picks.
-    if (!_visualBounds(e).contains(doc)) {
+    if (!_onDrawing(e, doc)) {
       _tintWaiting = doc;
       return true;
     }
@@ -1021,7 +1032,7 @@ extension StageVectorTools on CanvasStageState {
       };
 
   void _startTint(VectorElement e, Offset doc) {
-    var space = VectorSpace(e);
+    var space = _vectorSpace(e);
     var unit =
         (space.toDrawing(doc + const Offset(1, 0)) - space.toDrawing(doc))
             .distance;
@@ -1054,7 +1065,7 @@ extension StageVectorTools on CanvasStageState {
 
   void _startStroke(VectorElement e, Offset doc, VectorTint like,
       {bool rubOut = false}) {
-    var at = VectorSpace(e).toDrawing(doc);
+    var at = _vectorSpace(e).toDrawing(doc);
     _vectorBefore = e;
     _strokeRubs = rubOut;
     _stroke = VectorTint(
@@ -1081,7 +1092,7 @@ extension StageVectorTools on CanvasStageState {
   void _carryStroke(Offset doc) {
     var before = _vectorBefore, stroke = _stroke;
     if (before == null || stroke == null) return;
-    var at = VectorSpace(before).toDrawing(doc);
+    var at = _vectorSpace(before).toDrawing(doc);
     if ((at - stroke.points.last).distance < stroke.width / 10) return;
     _stroke = stroke.withPoint(at);
     _strokeOn = {
@@ -1156,7 +1167,8 @@ extension StageVectorTools on CanvasStageState {
         movedVector(e, pick, _vectorPart, doc,
             breakHandles: HardwareKeyboard.instance.isAltPressed,
             drag: controller.vectorHandleDrag,
-            snap: controller.vectorHandleSnap || _shiftHeld),
+            snap: controller.vectorHandleSnap || _shiftHeld,
+            space: _vectorSpace(e)),
         transient: true);
   }
 }

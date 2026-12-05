@@ -42,7 +42,7 @@ extension StageRelease on CanvasStageState {
       if (cancelled) {
         // Taken away: nothing is picked and the editing goes on.
       } else if (box != null && e != null && box.width > 2 && box.height > 2) {
-        var inside = picksIn(e, box);
+        var inside = picksIn(e, box, space: _vectorSpace(e));
         controller.pickVectorPoints(
             _shiftHeld ? {...controller.vectorPicks, ...inside} : inside);
       } else if (_vectorShapeUnder >= 0 && !_travelled) {
@@ -110,7 +110,8 @@ extension StageRelease on CanvasStageState {
       var box = _marquee;
       var e = controller.editingVector;
       if (!cancelled && box != null && e != null && _travelled) {
-        controller.pickVectorItems(itemsIn(e, box), add: _shiftHeld);
+        controller.pickVectorItems(itemsIn(e, box, space: _vectorSpace(e)),
+            add: _shiftHeld);
       }
       setState(() => _marquee = null);
     }
