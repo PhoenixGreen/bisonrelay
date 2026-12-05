@@ -21,6 +21,7 @@ import 'package:bruig/plugin_system/canvas/ui/picking/image_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/recent_pictures.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_sections.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/bone_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/tablet_input.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
@@ -199,6 +200,7 @@ List<Widget> vectorSettings(
     VectorTool.shapes: "Add shape",
     VectorTool.knife: "Knife",
     VectorTool.text: "Text",
+    VectorTool.bones: "Bones",
   };
   // The align tool lights the select tool whose picks it lines up, as well
   // as itself.
@@ -224,6 +226,7 @@ List<Widget> vectorSettings(
       VectorTool.shapes,
       VectorTool.knife,
       VectorTool.text,
+      VectorTool.bones,
     ])
       (tool, vectorToolIcon(tool), short[tool]!),
   ];
@@ -663,6 +666,8 @@ List<Widget> _toolSettings(VectorElement e, CanvasController controller) {
       return [_brushPicker(controller)];
     case VectorTool.text:
       return _textSettings(e, controller);
+    case VectorTool.bones:
+      return boneToolSettings(controller, e);
     case VectorTool.knife:
       return [
         CanvasNumberField(
@@ -1268,6 +1273,12 @@ String _toolHint(VectorTool tool) => switch (tool) {
           "click text to type into it again. It stays text -- its font and "
           "size can be changed -- until its points are edited with another "
           "tool, when it becomes a shape like any other.",
+      VectorTool.bones => "Bones move a character's parts without drawing them again. In Rig, tap where a "
+          "joint goes, then the next: each pair makes a bone, hanging from the one before; tap a bone's end "
+          "to branch from it. Pick a bone and tap shapes to tie them to it, or tie each shape to its "
+          "nearest. In Pose, drag a bone to turn it, drag a hand or foot to reach and the joint above "
+          "bends, drag the first bone to move it all -- a pinned foot stays down. A sprite's frame posed "
+          "makes its next frame.",
       VectorTool.knife => "Draw a line through a shape to cut it: each "
           "piece stays part of the one shape, so it animates as one, and "
           "can be picked with a click and moved on its own. With a shape "

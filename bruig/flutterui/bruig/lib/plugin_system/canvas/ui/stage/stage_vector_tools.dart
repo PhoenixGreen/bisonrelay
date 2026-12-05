@@ -82,6 +82,9 @@ extension StageVectorTools on CanvasStageState {
         _knife = [doc];
         _mode = _DragMode.vectorKnife;
         return true;
+      case VectorTool.bones:
+        _pressBones(e, doc, space, reach);
+        return true;
       case VectorTool.shapes:
         _vectorBefore = e;
         _shapeFrom = doc;

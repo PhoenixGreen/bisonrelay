@@ -106,6 +106,7 @@ extension StageRelease on CanvasStageState {
     }
     if (_mode == _DragMode.warpMarquee) _finishWarpMarquee(pick: !cancelled);
     if (_mode == _DragMode.vectorKnife) _finishKnife(apply: !cancelled);
+    if (_mode == _DragMode.vectorBone) _releaseBone();
     if (_mode == _DragMode.vectorItemsBox) {
       var box = _marquee;
       var e = controller.editingVector;

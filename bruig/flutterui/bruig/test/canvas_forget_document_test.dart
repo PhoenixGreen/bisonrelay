@@ -240,6 +240,7 @@ const _vectorTools = [
   "mirrorDown", "quickFill", "textStyle", "textColour", "knifeGap",
   "fillGap", "pencilFill", "pencilColour", "stylusButtons", "stylusEraser",
   "tint", "brushSize", "brushSoft", "tintLine", "tintFill",
+  "boneRig", "boneFlip", "boneTie",
 ];
 
 /// _Member is one field: its [name], its [head] (modifiers and type before

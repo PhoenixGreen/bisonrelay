@@ -41,6 +41,9 @@ enum VectorTool {
   eraser("Eraser", "E"),
   shapes("Shapes", "R"),
   knife("Knife", "K"),
+
+  /// bones builds a drawing's skeleton and poses it: see bone_editing.dart.
+  bones("Bones", "J"),
   text("Text", "T");
 
   final String label;
@@ -63,7 +66,8 @@ enum VectorTool {
         pencil ||
         eraser ||
         shapes ||
-        text =>
+        text ||
+        bones =>
           false,
       };
 }

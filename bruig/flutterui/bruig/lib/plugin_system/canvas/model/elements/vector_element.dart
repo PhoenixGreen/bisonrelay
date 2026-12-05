@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart'
@@ -311,6 +312,10 @@ class VectorShape {
   /// empty to be numbered there. Kept in a saved drawing (vectorSvg).
   final String name;
 
+  /// bone is the bone (VectorElement.bones) the shape is tied to and moves
+  /// with, whole, as it is posed; empty for none. See bones.dart.
+  final String bone;
+
   /// repeat draws copies of this shape in rows and columns, each coming in
   /// after the one before, or null for one. See vectorShown.
   final VectorRepeat? repeat;
@@ -349,6 +354,7 @@ class VectorShape {
     this.repeat,
     this.bind,
     this.name = "",
+    this.bone = "",
   });
 
   VectorShape copyWith({
@@ -395,6 +401,7 @@ class VectorShape {
     VectorBind? bind,
     bool clearBind = false,
     String? name,
+    String? bone,
   }) =>
       VectorShape(
         paths: paths ?? this.paths,
@@ -428,6 +435,7 @@ class VectorShape {
         repeat: clearRepeat ? null : repeat ?? this.repeat,
         bind: clearBind ? null : bind ?? this.bind,
         name: name ?? this.name,
+        bone: bone ?? this.bone,
       );
 
   /// mapColours maps the shape's fill and line (none stays none; the line
@@ -522,6 +530,7 @@ class VectorShape {
         if (repeat != null) "repeat": repeat!.toJson(),
         if (bind != null) "bind": bind!.toJson(),
         if (name.isNotEmpty) "name": name,
+        if (bone.isNotEmpty) "bone": bone,
       };
 
   /// liveText is [text] while the shape is still its letters as laid out
@@ -595,6 +604,7 @@ class VectorShape {
       repeat: VectorRepeat.fromJson(json["repeat"]),
       bind: VectorBind.fromJson(json["bind"]),
       name: (jsonStr(json["name"]) ?? "").length <= 80 ? jsonStr(json["name"]) ?? "" : "",
+      bone: (jsonStr(json["bone"]) ?? "").length <= 40 ? jsonStr(json["bone"]) ?? "" : "",
       owns: json["animOwn"] is List
           ? {
               for (var n in json["animOwn"] as List)
@@ -1057,6 +1067,19 @@ class VectorElement extends CanvasElement {
 
   final ElementAnimation animation;
 
+  /// bones are its skeleton, at rest (see bones.dart); empty for none.
+  final List<VectorBone> bones;
+
+  /// pose is how the skeleton is posed: drawn so, its points kept at rest.
+  final BonePose pose;
+
+  /// pins are the bones whose tips stay put while the root is moved (a
+  /// foot on the floor).
+  final Set<String> pins;
+
+  /// poses are poses kept by name, to put back ("Contact", "Passing").
+  final Map<String, BonePose> poses;
+
   const VectorElement(
     super.base, {
     this.assetId = "",
@@ -1068,6 +1091,10 @@ class VectorElement extends CanvasElement {
     this.tint,
     this.crop = const ImageCrop(),
     this.animation = const ElementAnimation(),
+    this.bones = const [],
+    this.pose = BonePose.rest,
+    this.pins = const {},
+    this.poses = const {},
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -1151,7 +1178,11 @@ class VectorElement extends CanvasElement {
       handleSize: handleSize,
       tint: tint,
       crop: crop,
-      animation: animation);
+      animation: animation,
+      bones: bones,
+      pose: pose,
+      pins: pins,
+      poses: poses);
 
   VectorElement copyWith({
     String? assetId,
@@ -1165,6 +1196,10 @@ class VectorElement extends CanvasElement {
     bool clearTint = false,
     ImageCrop? crop,
     ElementAnimation? animation,
+    List<VectorBone>? bones,
+    BonePose? pose,
+    Set<String>? pins,
+    Map<String, BonePose>? poses,
   }) =>
       VectorElement(base,
           assetId: assetId ?? this.assetId,
@@ -1175,7 +1210,37 @@ class VectorElement extends CanvasElement {
           handleSize: handleSize ?? this.handleSize,
           tint: clearTint ? null : tint ?? this.tint,
           crop: crop ?? this.crop,
-          animation: animation ?? this.animation);
+          animation: animation ?? this.animation,
+          bones: bones ?? this.bones,
+          pose: pose ?? this.pose,
+          pins: pins ?? this.pins,
+          poses: poses ?? this.poses);
+
+  /// hasBones is whether it has a skeleton.
+  bool get hasBones => bones.isNotEmpty;
+
+  /// posedShapes are its shapes as its pose has them: each tied to a bone
+  /// moved with it, whole; the rest as they are. Worked out once a pose.
+  List<VectorShape>? get posedShapes {
+    var list = shapes;
+    if (list == null || bones.isEmpty || pose.isRest) return list;
+    var kept = _posedKept[this];
+    if (kept != null) return kept;
+    var turns = boneTurns(bones, pose);
+    var out = [
+      for (var s in list)
+        if (s.bone.isEmpty || turns[s.bone] == null) s else shapeMovedBy(s, turns[s.bone]!.apply),
+    ];
+    _posedKept[this] = out;
+    return out;
+  }
+
+  /// baked is this stood as its pose has it, as its rest: shapes and bones
+  /// moved, the pose let go. What a sprite's frame is saved as.
+  VectorElement get baked {
+    if (bones.isEmpty || pose.isRest) return this;
+    return copyWith(shapes: posedShapes, bones: bakedBones(bones, pose), pose: BonePose.rest);
+  }
 
   /// mapOwnColours maps the drawing's shapes and its tint (none is its own
   /// colours, and stays none). The edit handles' colour is left alone.
@@ -1214,6 +1279,10 @@ class VectorElement extends CanvasElement {
         if (tint != null) "tint": colorToJson(tint!),
         if (!crop.isWhole) "crop": crop.toJson(),
         if (animation.any) "anim": animation.toJson(),
+        if (bones.isNotEmpty) "bones": [for (var b in bones) b.toJson()],
+        if (!pose.isRest) "pose": pose.toJson(),
+        if (pins.isNotEmpty) "pins": [...pins],
+        if (poses.isNotEmpty) "poses": {for (var e in poses.entries) e.key: e.value.toJson()},
       };
 
   factory VectorElement.fromJson(Map<String, dynamic> json, ElementBase b) {
@@ -1240,9 +1309,41 @@ class VectorElement extends CanvasElement {
         tint: json["tint"] is num ? colorFromJson(json["tint"]) : null,
         crop: jsonSpec(json["crop"], ImageCrop.fromJson, _defaults.crop),
         animation: jsonSpec(
-            json["anim"], ElementAnimation.fromJson, _defaults.animation));
+            json["anim"], ElementAnimation.fromJson, _defaults.animation),
+        bones: [
+          if (json["bones"] case List raw)
+            for (var b in raw.take(200))
+              if (VectorBone.fromJson(b) case var bone?) bone,
+        ],
+        pose: BonePose.fromJson(json["pose"]),
+        pins: {
+          if (json["pins"] case List raw)
+            for (var p in raw.take(200))
+              if (p is String) p,
+        },
+        poses: {
+          if (json["poses"] case Map raw)
+            for (var e in raw.entries.take(100))
+              if (e.key is String && (e.key as String).length <= 60) e.key as String: BonePose.fromJson(e.value),
+        });
   }
 }
+
+final Expando<List<VectorShape>> _posedKept = Expando<List<VectorShape>>();
+
+/// shapeMovedBy is [s] with every point and handle moved by [move].
+VectorShape shapeMovedBy(VectorShape s, Offset Function(Offset) move) => s.copyWith(paths: [
+      for (var run in s.paths)
+        run.copyWith(nodes: [
+          for (var n in run.nodes)
+            () {
+              var at = move(Offset(n.x, n.y));
+              var inn = move(n.inHandle) - at;
+              var out = move(n.outHandle) - at;
+              return n.copyWith(x: at.dx, y: at.dy, inX: inn.dx, inY: inn.dy, outX: out.dx, outY: out.dy);
+            }(),
+        ]),
+    ]);
 
 /// animatedAs is how a shape animates: the [drawing] animation, with the
 /// parts [own] names taken from [mine].

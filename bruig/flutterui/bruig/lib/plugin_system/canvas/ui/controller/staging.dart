@@ -655,7 +655,8 @@ extension CanvasStaging on CanvasController {
         viewBox: read.viewBox,
         // Squashed, the box's sides keep the frame's share of the drawing.
         fit: on == null ? VectorFit.contain : VectorFit.stretch,
-        shapes: read.shapes);
+        shapes: read.shapes,
+        bones: read.bones);
     beginInteraction();
     addElement(v);
     // Faint, and held still: the drawing is laid over it where it is.
@@ -842,7 +843,8 @@ extension CanvasStaging on CanvasController {
               lockAspect: true,
               frameOf: frameEditJson(edit, aside: true)),
           viewBox: read.viewBox,
-          shapes: read.shapes));
+          shapes: read.shapes,
+          bones: read.bones));
       _panelState.frameEditAside.add(edit.vector);
       edits.add(edit);
     }
@@ -927,6 +929,8 @@ extension CanvasStaging on CanvasController {
     var loads = _loads;
     if (_vectorEditing == f.vector) editVector(null);
     var v = _document.elementById(f.vector);
+    // Posed by its skeleton: kept as it is seen, the pose its new rest.
+    if (v is VectorElement) v = v.baked;
     String? id;
     // A new frame with nothing drawn on it: nothing to keep.
     if (f.fresh && (v is! VectorElement || (v.shapes ?? const []).isEmpty)) {
@@ -942,6 +946,7 @@ extension CanvasStaging on CanvasController {
     var viewBox = v is VectorElement ? v.viewBox : Rect.zero;
     var shapes = v is VectorElement ? v.shapes : null;
     Rect? fitted;
+    Offset? fitBy;
     var before = _document.elementById(f.sprite);
     var partBefore = before is! SpriteElement ? null : (f.part == f.sprite ? before : before.layerById(f.part));
     // Turned on the sprite: the drawing's turn against the sprite's as drawn.
@@ -960,11 +965,15 @@ extension CanvasStaging on CanvasController {
         var (kx, ky, by) = onCanvas(v);
         fitted = Rect.fromLTRB(b.left * kx + by.dx, b.top * ky + by.dy, b.right * kx + by.dx, b.bottom * ky + by.dy);
         shapes = shapesMoved(shapes, 1, 1, -b.topLeft);
+        fitBy = b.topLeft;
         viewBox = Rect.fromLTWH(0, 0, b.width, b.height);
       }
     }
     if (shapes != null) {
-      id = await CanvasMedia.saveVector(utf8.encode(vectorSvg(viewBox, shapes)));
+      // Its skeleton with it, moved as its drawing was where that was fitted.
+      var bones = v is VectorElement ? v.bones : const <VectorBone>[];
+      if (fitBy != null) bones = [for (var b in bones) b.copyWith(x: b.x - fitBy.dx, y: b.y - fitBy.dy)];
+      id = await CanvasMedia.saveVector(utf8.encode(vectorSvg(viewBox, shapes, bones: bones)));
       if (!_stillOn(loads)) return;
     }
     beginInteraction();

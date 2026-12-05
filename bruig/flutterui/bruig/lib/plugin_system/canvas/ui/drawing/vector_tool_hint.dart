@@ -25,6 +25,7 @@ IconData vectorToolIcon(VectorTool tool) => switch (tool) {
       VectorTool.eraser => Icons.cleaning_services_outlined,
       VectorTool.shapes => Icons.category_outlined,
       VectorTool.knife => Icons.content_cut,
+      VectorTool.bones => Icons.accessibility_new,
       VectorTool.text => Icons.text_fields,
     };
 
@@ -49,6 +50,7 @@ String vectorToolLine(VectorTool tool) => switch (tool) {
         "Rub out what the eraser goes over -- only the shapes picked, if any",
       VectorTool.shapes => "Drag a shape out · a click puts one down",
       VectorTool.knife => "Draw a line through a shape to cut it",
+      VectorTool.bones => "Rig: tap joint to joint for bones · Pose: drag a bone, or a hand or foot",
       VectorTool.text => "Click to start text, or click text to type into it",
     };
 

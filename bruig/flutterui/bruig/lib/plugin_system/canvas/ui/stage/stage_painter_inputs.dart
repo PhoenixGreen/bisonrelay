@@ -32,6 +32,7 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_transform.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_tools.dart' show BoneMark;
 
 // stage_painter_inputs.dart is what StagePainter draws from: nine values,
 // each a record of what one subject of the stage sets and one part of the
@@ -347,6 +348,10 @@ typedef StageToolMarks = ({
 
   /// knife is the knife's line, on the page, while being drawn.
   EqualList<Offset> knife,
+
+  /// bones are the bone tool's bones on the page, and the joint a chain
+  /// being built goes on from.
+  (EqualList<BoneMark>, Offset?) bones,
 
   /// caret is a drawing's text caret, top to bottom, on the page.
   (Offset, Offset)? caret,

@@ -28,6 +28,7 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_transform.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_tools.dart' show BoneMark;
 
 // canvas_stage_painter_inputs_test.dart holds the stage painter to its
 // repaint rule: every input it draws from, changed alone, makes it draw
@@ -308,6 +309,11 @@ void main() {
             ),
             null),
         knife: EqualList(pick("tools.knife", <Offset>[], [Offset.zero])),
+        bones: (
+          EqualList(pick("tools.bones", <BoneMark>[],
+              [(joint: Offset.zero, tip: const Offset(1, 0), colour: 0, picked: false, pinned: false)])),
+          null
+        ),
         caret: pick("tools.caret", null, (Offset.zero, const Offset(0, 1))),
         marquee: pick("tools.marquee", null, const Rect.fromLTWH(0, 0, 1, 1)),
       ),

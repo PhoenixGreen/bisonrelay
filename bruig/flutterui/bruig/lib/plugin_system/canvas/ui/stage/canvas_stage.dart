@@ -98,7 +98,7 @@ import 'package:bruig/plugin_system/canvas/render/text_flow.dart';
 import 'package:bruig/plugin_system/canvas/render/team_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_paths.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart'
-    show vectorLinePath, vectorShapePath;
+    show vectorLinePath, vectorShapePath, vectorRestOf;
 import 'package:bruig/plugin_system/canvas/model/play.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart'
@@ -126,6 +126,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/services.dart';
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_tools.dart' show BoneMark;
 
 part 'stage_coordinates.dart';
 part 'stage_hit_testing.dart';
@@ -134,6 +136,7 @@ part 'stage_code_controls.dart';
 part 'stage_element_controls.dart';
 part 'stage_press.dart';
 part 'stage_vector_tools.dart';
+part 'stage_bones.dart';
 part 'stage_path_points.dart';
 part 'stage_picture_tools.dart';
 part 'stage_framing.dart';
@@ -212,6 +215,10 @@ enum _DragMode {
 
   /// vectorKnife is the knife's line through a drawing. See vector_cut.dart.
   vectorKnife,
+
+  /// vectorBone is a bone taken in Pose: turned, reaching, or moving the
+  /// whole. See stage_bones.dart.
+  vectorBone,
   vectorErase,
 
   /// vectorRub is the eraser rubbing out what it goes over.
@@ -643,6 +650,12 @@ class CanvasStageState extends State<CanvasStage>
 
   List<Offset> _knife = const [];
 
+  /// _boneDragId, _boneDragKind and _boneDragFrom are the bone a drag in
+  /// Pose has, how, and where it was last (stage_bones.dart).
+  String? _boneDragId;
+  _BoneDrag _boneDragKind = _BoneDrag.turn;
+  Offset? _boneDragFrom;
+
   /// _penRuns is the pencil stroke's stretches on the page, each its own
   /// line.
   List<List<PenSample>> _penRuns = [];
@@ -744,6 +757,9 @@ class CanvasStageState extends State<CanvasStage>
   Widget build(BuildContext context) {
     // Cheap unless the stroke or its settings changed: see _refreshPreview.
     _refreshPreview();
+    // A skeleton being built is built on the drawing at rest (bones.dart).
+    vectorRestOf = (e) =>
+        e.id == controller.vectorEditing && controller.vectorTool == VectorTool.bones && controller.vectorBoneRig;
     return _buildStage();
   }
 
@@ -989,6 +1005,7 @@ class CanvasStageState extends State<CanvasStage>
         layers: _layerBoxes(),
         framing: _framingView(),
         knife: EqualList(_knife),
+        bones: _boneMarks(),
         caret: _caret(),
         marquee: _marqueeDrawn,
       );

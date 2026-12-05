@@ -2,165 +2,165 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'reset.dart';
-import '../test/canvas_camera_3d_test.dart' as t0;
-import '../test/canvas_chain_cards_test.dart' as t1;
-import '../test/canvas_character_look_test.dart' as t2;
-import '../test/canvas_character_move_test.dart' as t3;
-import '../test/canvas_chart_axis_labels_test.dart' as t4;
-import '../test/canvas_chart_line_style_test.dart' as t5;
-import '../test/canvas_dock_test.dart' as t6;
-import '../test/canvas_document_keeping_test.dart' as t7;
-import '../test/canvas_epub_layers_test.dart' as t8;
-import '../test/canvas_image_actions_test.dart' as t9;
-import '../test/canvas_interactive_channels_test.dart' as t10;
-import '../test/canvas_mix_worker_test.dart' as t11;
-import '../test/canvas_motion_lanes_test.dart' as t12;
-import '../test/canvas_motion_strip_test.dart' as t13;
-import '../test/canvas_nudge_test.dart' as t14;
-import '../test/canvas_pitch_editor_test.dart' as t15;
-import '../test/canvas_recent_pictures_test.dart' as t16;
-import '../test/canvas_scenes_test.dart' as t17;
-import '../test/canvas_stage3d_test.dart' as t18;
-import '../test/canvas_text_columns_test.dart' as t19;
-import '../test/canvas_text_fill_test.dart' as t20;
-import '../test/canvas_text_icon_test.dart' as t21;
-import '../test/canvas_transitions_ui_test.dart' as t22;
-import '../test/canvas_writing_library_test.dart' as t23;
-import '../test/composer_sidebar_test.dart' as t24;
-import '../test/creative_ai_image_test.dart' as t25;
-import '../test/creative_ai_styles_test.dart' as t26;
-import '../test/menu_accent_icon_test.dart' as t27;
-import '../test/plugin_system_layering_test.dart' as t28;
-import '../test/post_reorder_widget_test.dart' as t29;
-import '../test/share_settings_test.dart' as t30;
-import '../test/writing_popup_test.dart' as t31;
+import '../test/canvas_box_spec_test.dart' as t0;
+import '../test/canvas_camera_3d_test.dart' as t1;
+import '../test/canvas_chain_cards_test.dart' as t2;
+import '../test/canvas_chart_band_test.dart' as t3;
+import '../test/canvas_chart_legend_toggle_test.dart' as t4;
+import '../test/canvas_colour_panel_test.dart' as t5;
+import '../test/canvas_counter_saved_form_test.dart' as t6;
+import '../test/canvas_dock_test.dart' as t7;
+import '../test/canvas_edge_cleaning_test.dart' as t8;
+import '../test/canvas_epub_layers_test.dart' as t9;
+import '../test/canvas_epub_tasks_test.dart' as t10;
+import '../test/canvas_image_actions_test.dart' as t11;
+import '../test/canvas_instances_test.dart' as t12;
+import '../test/canvas_mix_decode_test.dart' as t13;
+import '../test/canvas_mix_worker_test.dart' as t14;
+import '../test/canvas_motion_phases_test.dart' as t15;
+import '../test/canvas_out_and_sides_test.dart' as t16;
+import '../test/canvas_panel_tidy_test.dart' as t17;
+import '../test/canvas_returns_test.dart' as t18;
+import '../test/canvas_reuse_test.dart' as t19;
+import '../test/canvas_scenes_test.dart' as t20;
+import '../test/canvas_sheet_formula_test.dart' as t21;
+import '../test/canvas_sidebar_test.dart' as t22;
+import '../test/canvas_stage3d_test.dart' as t23;
+import '../test/canvas_stage_spot_test.dart' as t24;
+import '../test/canvas_vector_import_test.dart' as t25;
+import '../test/canvas_vector_select_shapes_test.dart' as t26;
+import '../test/composer_sidebar_test.dart' as t27;
+import '../test/creative_ai_styles_test.dart' as t28;
+import '../test/element_panel_test.dart' as t29;
+import '../test/markdown_checkbox_test.dart' as t30;
+import '../test/store_front_settings_test.dart' as t31;
 
 void main() {
-  group('canvas_camera_3d_test.dart', () {
+  group('canvas_box_spec_test.dart', () {
     setUpAll(betweenFiles);
     t0.main();
   });
-  group('canvas_chain_cards_test.dart', () {
+  group('canvas_camera_3d_test.dart', () {
     setUpAll(betweenFiles);
     t1.main();
   });
-  group('canvas_character_look_test.dart', () {
+  group('canvas_chain_cards_test.dart', () {
     setUpAll(betweenFiles);
     t2.main();
   });
-  group('canvas_character_move_test.dart', () {
+  group('canvas_chart_band_test.dart', () {
     setUpAll(betweenFiles);
     t3.main();
   });
-  group('canvas_chart_axis_labels_test.dart', () {
+  group('canvas_chart_legend_toggle_test.dart', () {
     setUpAll(betweenFiles);
     t4.main();
   });
-  group('canvas_chart_line_style_test.dart', () {
+  group('canvas_colour_panel_test.dart', () {
     setUpAll(betweenFiles);
     t5.main();
   });
-  group('canvas_dock_test.dart', () {
+  group('canvas_counter_saved_form_test.dart', () {
     setUpAll(betweenFiles);
     t6.main();
   });
-  group('canvas_document_keeping_test.dart', () {
+  group('canvas_dock_test.dart', () {
     setUpAll(betweenFiles);
     t7.main();
   });
-  group('canvas_epub_layers_test.dart', () {
+  group('canvas_edge_cleaning_test.dart', () {
     setUpAll(betweenFiles);
     t8.main();
   });
-  group('canvas_image_actions_test.dart', () {
+  group('canvas_epub_layers_test.dart', () {
     setUpAll(betweenFiles);
     t9.main();
   });
-  group('canvas_interactive_channels_test.dart', () {
+  group('canvas_epub_tasks_test.dart', () {
     setUpAll(betweenFiles);
     t10.main();
   });
-  group('canvas_mix_worker_test.dart', () {
+  group('canvas_image_actions_test.dart', () {
     setUpAll(betweenFiles);
     t11.main();
   });
-  group('canvas_motion_lanes_test.dart', () {
+  group('canvas_instances_test.dart', () {
     setUpAll(betweenFiles);
     t12.main();
   });
-  group('canvas_motion_strip_test.dart', () {
+  group('canvas_mix_decode_test.dart', () {
     setUpAll(betweenFiles);
     t13.main();
   });
-  group('canvas_nudge_test.dart', () {
+  group('canvas_mix_worker_test.dart', () {
     setUpAll(betweenFiles);
     t14.main();
   });
-  group('canvas_pitch_editor_test.dart', () {
+  group('canvas_motion_phases_test.dart', () {
     setUpAll(betweenFiles);
     t15.main();
   });
-  group('canvas_recent_pictures_test.dart', () {
+  group('canvas_out_and_sides_test.dart', () {
     setUpAll(betweenFiles);
     t16.main();
   });
-  group('canvas_scenes_test.dart', () {
+  group('canvas_panel_tidy_test.dart', () {
     setUpAll(betweenFiles);
     t17.main();
   });
-  group('canvas_stage3d_test.dart', () {
+  group('canvas_returns_test.dart', () {
     setUpAll(betweenFiles);
     t18.main();
   });
-  group('canvas_text_columns_test.dart', () {
+  group('canvas_reuse_test.dart', () {
     setUpAll(betweenFiles);
     t19.main();
   });
-  group('canvas_text_fill_test.dart', () {
+  group('canvas_scenes_test.dart', () {
     setUpAll(betweenFiles);
     t20.main();
   });
-  group('canvas_text_icon_test.dart', () {
+  group('canvas_sheet_formula_test.dart', () {
     setUpAll(betweenFiles);
     t21.main();
   });
-  group('canvas_transitions_ui_test.dart', () {
+  group('canvas_sidebar_test.dart', () {
     setUpAll(betweenFiles);
     t22.main();
   });
-  group('canvas_writing_library_test.dart', () {
+  group('canvas_stage3d_test.dart', () {
     setUpAll(betweenFiles);
     t23.main();
   });
-  group('composer_sidebar_test.dart', () {
+  group('canvas_stage_spot_test.dart', () {
     setUpAll(betweenFiles);
     t24.main();
   });
-  group('creative_ai_image_test.dart', () {
+  group('canvas_vector_import_test.dart', () {
     setUpAll(betweenFiles);
     t25.main();
   });
-  group('creative_ai_styles_test.dart', () {
+  group('canvas_vector_select_shapes_test.dart', () {
     setUpAll(betweenFiles);
     t26.main();
   });
-  group('menu_accent_icon_test.dart', () {
+  group('composer_sidebar_test.dart', () {
     setUpAll(betweenFiles);
     t27.main();
   });
-  group('plugin_system_layering_test.dart', () {
+  group('creative_ai_styles_test.dart', () {
     setUpAll(betweenFiles);
     t28.main();
   });
-  group('post_reorder_widget_test.dart', () {
+  group('element_panel_test.dart', () {
     setUpAll(betweenFiles);
     t29.main();
   });
-  group('share_settings_test.dart', () {
+  group('markdown_checkbox_test.dart', () {
     setUpAll(betweenFiles);
     t30.main();
   });
-  group('writing_popup_test.dart', () {
+  group('store_front_settings_test.dart', () {
     setUpAll(betweenFiles);
     t31.main();
   });

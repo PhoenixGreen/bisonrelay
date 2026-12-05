@@ -24,6 +24,7 @@ const _tools = [
   VectorTool.pencil,
   VectorTool.eraser,
   VectorTool.shapes,
+  VectorTool.bones,
 ];
 
 /// VectorQuickTools is the tools and quick settings for the drawing being
@@ -226,6 +227,87 @@ class VectorQuickTools extends StatelessWidget {
               label: "Delete",
               onTap: picked ? () => c.deleteVectorPoint() : null,
             ),
+        ];
+      case VectorTool.bones:
+        var picked = e.bones.where((b) => b.id == c.vectorBonePicked).firstOrNull;
+        return [
+          _Toggle(
+            key: const ValueKey("vectorQuickBoneRig"),
+            icon: Icons.construction,
+            tip: "Rig: build the skeleton",
+            on: c.vectorBoneRig,
+            onTap: () => c.vectorBoneRig = true,
+          ),
+          _Toggle(
+            key: const ValueKey("vectorQuickBonePose"),
+            icon: Icons.directions_walk,
+            tip: "Pose: move it",
+            on: !c.vectorBoneRig,
+            onTap: () => c.vectorBoneRig = false,
+          ),
+          if (c.vectorBoneRig) ...[
+            _Toggle(
+              key: const ValueKey("vectorQuickBoneTie"),
+              icon: Icons.link,
+              tip: c.vectorBoneTie ? "Tying: tap shapes to tie them to the bone picked" : "Tie shapes to the bone picked",
+              on: c.vectorBoneTie,
+              onTap: () => c.vectorBoneTie = !c.vectorBoneTie,
+            ),
+            _Button(
+              key: const ValueKey("vectorQuickBoneEnd"),
+              icon: Icons.check,
+              label: "End chain",
+              onTap: c.vectorBonePending == null ? null : c.endBoneChain,
+            ),
+            _Button(
+              key: const ValueKey("vectorQuickBoneNearest"),
+              icon: Icons.hub_outlined,
+              label: "Tie to nearest",
+              onTap: e.bones.isEmpty ? null : () => c.tieShapesToNearestBones(),
+            ),
+            _Button(
+              key: const ValueKey("vectorQuickBoneDelete"),
+              icon: Icons.delete_outline,
+              label: "Delete bone",
+              onTap: picked == null ? null : () => c.deleteBone(picked.id),
+            ),
+          ] else ...[
+            _Toggle(
+              key: const ValueKey("vectorQuickBoneFlip"),
+              icon: Icons.flip,
+              tip: "Bend the other way",
+              on: c.vectorBoneFlip,
+              onTap: () => c.vectorBoneFlip = !c.vectorBoneFlip,
+            ),
+            _Toggle(
+              key: const ValueKey("vectorQuickBonePin"),
+              icon: Icons.push_pin_outlined,
+              tip: picked == null ? "Pick a bone to pin its end" : "Pin its end where it is",
+              on: picked != null && e.pins.contains(picked.id),
+              onTap: () {
+                if (picked != null) c.toggleBonePin(picked.id);
+              },
+            ),
+            _Button(
+              key: const ValueKey("vectorQuickBoneReset"),
+              icon: Icons.restart_alt,
+              label: "Rest",
+              onTap: e.pose.isRest ? null : c.resetBonePose,
+            ),
+            _Button(
+              key: const ValueKey("vectorQuickBoneKeep"),
+              icon: Icons.bookmark_add_outlined,
+              label: "Keep pose",
+              onTap: e.pose.isRest ? null : () => c.keepBonePose("Pose ${e.poses.length + 1}"),
+            ),
+            if (c.spriteFrameEditing != null)
+              _Button(
+                key: const ValueKey("vectorQuickBoneFrame"),
+                icon: Icons.add_photo_alternate_outlined,
+                label: "Next frame",
+                onTap: e.pose.isRest ? null : () => c.poseToNewFrame(),
+              ),
+          ],
         ];
       default:
         return const [];

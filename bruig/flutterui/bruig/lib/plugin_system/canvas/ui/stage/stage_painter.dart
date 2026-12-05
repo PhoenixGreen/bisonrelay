@@ -131,6 +131,7 @@ class StagePainter extends CustomPainter {
       paintAnchors(canvas, inputs.selection.anchors, _scale, _origin);
     });
     paintKnife(canvas, inputs.tools.knife, _scale, _origin);
+    paintBones(canvas, inputs.tools.bones.$1, inputs.tools.bones.$2, _scale, _origin);
     paintCaret(canvas, inputs.tools.caret, _scale, _origin);
     paintMarquee(canvas, inputs.tools.marquee, _scale, _origin);
     // What a held stroke would do, then the stroke being drawn, inside the

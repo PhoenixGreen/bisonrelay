@@ -436,3 +436,72 @@ void paintMarquee(Canvas canvas, Rect? marquee, double scale, Offset origin) {
         ..strokeWidth = 1
         ..color = stageBlue.withAlpha(0xAA));
 }
+
+/// BoneMark is one bone as drawn over a drawing: its joint and end on the
+/// page, its colour, and whether it is picked or its end pinned.
+typedef BoneMark = ({Offset joint, Offset tip, int colour, bool picked, bool pinned});
+
+/// _boneColours are the bones' colours, one after another.
+const List<Color> _boneColours = [
+  Color(0xFF42A5F5),
+  Color(0xFFEF5350),
+  Color(0xFF66BB6A),
+  Color(0xFFFFA726),
+  Color(0xFFAB47BC),
+  Color(0xFF26C6DA),
+];
+
+/// paintBones draws [bones] over the drawing they rig: each a tapering
+/// wedge from its joint to its end, in its own colour, the picked one
+/// outlined; a pinned end ringed; and [pending], the joint a chain being
+/// built goes on from.
+void paintBones(Canvas canvas, List<BoneMark> bones, Offset? pending, double scale, Offset origin) {
+  Offset on(Offset p) => p * scale + origin;
+  for (var b in bones) {
+    var a = on(b.joint), t = on(b.tip);
+    var d = t - a;
+    var len = d.distance;
+    if (len < 1) continue;
+    var n = Offset(-d.dy, d.dx) / len;
+    var w = math.min(9.0, math.max(3.0, len * 0.12));
+    var neck = a + d * 0.18;
+    var wedge = Path()
+      ..moveTo(a.dx, a.dy)
+      ..lineTo(neck.dx + n.dx * w, neck.dy + n.dy * w)
+      ..lineTo(t.dx, t.dy)
+      ..lineTo(neck.dx - n.dx * w, neck.dy - n.dy * w)
+      ..close();
+    var colour = _boneColours[b.colour % _boneColours.length];
+    canvas.drawPath(wedge, Paint()..color = colour.withValues(alpha: b.picked ? 0.75 : 0.45));
+    canvas.drawPath(
+        wedge,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = b.picked ? 2 : 1
+          ..color = b.picked ? const Color(0xFFFFFFFF) : colour);
+    canvas.drawCircle(a, 4.5, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawCircle(a, 3, Paint()..color = colour);
+    canvas.drawCircle(t, 3.5, Paint()..color = colour);
+    if (b.pinned) {
+      canvas.drawCircle(
+          t,
+          8,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = const Color(0xFFFFFFFF));
+      canvas.drawCircle(
+          t,
+          8,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = const Color(0xFFE53935));
+    }
+  }
+  if (pending != null) {
+    var p = on(pending);
+    canvas.drawCircle(p, 6, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawCircle(p, 4, Paint()..color = const Color(0xFF42A5F5));
+  }
+}

@@ -139,6 +139,7 @@ void main() {
         layers: layers ?? i.layers,
         framing: framing ?? i.framing,
         knife: i.knife,
+        bones: i.bones,
         caret: caret ?? i.caret,
         marquee: i.marquee,
       );
