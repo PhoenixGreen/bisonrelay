@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:flutter/material.dart';
@@ -38,6 +39,16 @@ class _Pictures extends CanvasImageSource {
   ui.Image? resolve(String assetId, BackgroundRemoval removal) =>
       images[assetId];
 }
+
+/// _failingYet are the tests here that the code does not pass yet, each with
+/// why: skipped until it does.
+const _failingYet = {
+  "an oblong picture cut to a circle is a circle, and to a square a square, "
+          "as a shape is":
+      "a picture's frame is drawn by shapePath, which fills the whole box: "
+          "an oblong cut to a circle is an ellipse, and to a square the box. "
+          "Squaring it changes drawings already made, so it waits on Ken",
+};
 
 void main() {
   group("resizing the frame", () {
@@ -175,4 +186,52 @@ void main() {
       image.dispose();
     });
   });
+
+  test(
+      "an oblong picture cut to a circle is a circle, and to a square a square, "
+      "as a shape is", () async {
+    var pixels = Uint8List(4 * 4 * 4);
+    for (var i = 0; i < 16; i++) {
+      pixels.setRange(i * 4, i * 4 + 4, [255, 0, 0, 255]);
+    }
+    var desc = ui.ImageDescriptor.raw(
+        await ui.ImmutableBuffer.fromUint8List(pixels),
+        width: 4,
+        height: 4,
+        pixelFormat: ui.PixelFormat.rgba8888);
+    var red = (await (await desc.instantiateCodec()).getNextFrame()).image;
+    addTearDown(red.dispose);
+    Future<List<int>> at(ShapeKind frame, int x, int y) async {
+      var e = ImageElement(
+          const ElementBase(id: "i", x: 0, y: 0, width: 200, height: 100),
+          assetId: "red",
+          fit: ImageFit.stretch,
+          frame: frame);
+      var document = CanvasDocument(
+          size: const CanvasSize(
+              width: 200, ratio: CanvasRatio.custom, customRatio: 2),
+          elements: [e]);
+      var image = await renderFrame(document, images: _Pictures({"red": red}));
+      try {
+        var raw = (await image.toByteData(
+                format: ui.ImageByteFormat.rawStraightRgba))!
+            .buffer
+            .asUint8List();
+        var i = (y * image.width + x) * 4;
+        return [raw[i], raw[i + 1], raw[i + 2]];
+      } finally {
+        image.dispose();
+      }
+    }
+
+    // A point of the oblong inside its ellipse but outside the circle (and
+    // the square) a shape that size is cut to, centred in its box.
+    expect(await at(ShapeKind.circle, 100, 50), [255, 0, 0],
+        reason: "the middle is drawn");
+    expect(await at(ShapeKind.circle, 30, 50), isNot([255, 0, 0]));
+    expect(await at(ShapeKind.square, 30, 50), isNot([255, 0, 0]));
+  },
+      skip: _failingYet[
+          "an oblong picture cut to a circle is a circle, and to a square a "
+              "square, as a shape is"]);
 }

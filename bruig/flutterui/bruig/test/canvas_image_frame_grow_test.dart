@@ -77,6 +77,24 @@ Offset _onPage(ImageElement e, Offset f) {
           d.dx * math.sin(t) + d.dy * math.cos(t));
 }
 
+/// _failingYet are the tests here that the code does not pass yet, each with
+/// why: skipped until it does.
+const _failingYet = {
+  "slanted, it grows and everything stays where it was seen":
+      "ImageElement._framedTo makes up for the frame's turn, not its slant",
+  "a scattered stroke past the edge grows the frame as far as it is drawn":
+      "contentRectOf reaches a stroke's radius; the painter draws it out to "
+          "its radius times its tilt and scatter",
+};
+
+/// _drawn is where [f], a fraction of [e]'s frame, is drawn on the page as
+/// it rests: turned and slanted about its middle.
+Offset _drawn(ImageElement e, Offset f) {
+  var inner = e.box.inner(e.bounds);
+  return LayerSpace.atRest(e, ImageLayer.base).fromFrame(
+      Offset(inner.left + f.dx * inner.width, inner.top + f.dy * inner.height));
+}
+
 void main() {
   group("the frame", () {
     ImageElement painted({double rotation = 0}) => ImageElement(
@@ -122,6 +140,58 @@ void main() {
       expect((_onPage(grown, points.first) - start).distance, lessThan(0.01));
       expect((_onPage(grown, points.last) - end).distance, lessThan(0.01));
     });
+
+    test("slanted, it grows and everything stays where it was seen", () {
+      // Down past the bottom as well as across: a slant across moves
+      // nothing as the frame widens, only as it deepens.
+      var e = ImageElement(
+          const ElementBase(
+              id: "i", x: 100, y: 100, width: 200, height: 100, skewX: 20),
+          assetId: "white",
+          fit: ImageFit.stretch,
+          layers: [
+            ImageLayer.base,
+            _paintAt(const [Offset(0.5, 0.5), Offset(1.5, 1.5)]),
+          ]);
+      var end = _drawn(e, const Offset(1.5, 1.5));
+      var start = _drawn(e, const Offset(0.5, 0.5));
+      var grown = e.grownToFit();
+      expect(grown.width, greaterThan(e.width), reason: "it grew");
+      var points = grown.stack.last.strokes.single.points;
+      expect((_drawn(grown, points.first) - start).distance, lessThan(0.01));
+      expect((_drawn(grown, points.last) - end).distance, lessThan(0.01));
+    },
+        skip: _failingYet[
+            "slanted, it grows and everything stays where it was seen"]);
+
+    test(
+        "a scattered stroke past the edge grows the frame as far as it is drawn",
+        () {
+      // The Splatter brush: its dabs are thrown out to 2.2 of its radius.
+      var splatter = brushPresets.firstWhere((b) => b.id == "splatter");
+      var e = ImageElement(
+          const ElementBase(id: "i", x: 100, y: 100, width: 200, height: 100),
+          assetId: "white",
+          fit: ImageFit.stretch,
+          layers: [
+            ImageLayer.base,
+            ImageLayer(id: "paint", kind: LayerKind.paint, strokes: [
+              StrokeMark(
+                  kind: StrokeKind.paint,
+                  points: const [Offset(0.5, 0.5), Offset(0.98, 0.5)],
+                  radius: 0.05,
+                  tip: splatter.tip),
+            ]),
+          ]);
+      var reach =
+          0.05 * 100 * (1 + splatter.tip.tiltSize) * (1 + splatter.tip.scatter);
+      var grown = e.grownToFit();
+      expect(
+          grown.bounds.right, greaterThanOrEqualTo(100 + 0.98 * 200 + reach));
+    },
+        skip: _failingYet[
+            "a scattered stroke past the edge grows the frame as far as it is "
+                "drawn"]);
 
     test("never shrinks by itself, and fits to its content when asked", () {
       var e = ImageElement(const ElementBase(id: "i", width: 400, height: 400),

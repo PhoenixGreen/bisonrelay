@@ -7,6 +7,13 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/code_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/metronome_element.dart';
@@ -21,6 +28,9 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_parts.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
+    show VectorCue;
+import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/text_document.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
@@ -115,6 +125,7 @@ List<(String, CanvasElement)> filledSamples() {
     ("Text, every part used", fullText(text)),
     ...fullStrokes(doc),
     ...fullParts(doc),
+    ("Image, every part used", fullPicture(doc)),
     (
       "Play task, filled",
       task.copyWith(text: "$long " * 4, checks: [
@@ -504,3 +515,218 @@ TextElement fullText(TextElement text) => text.copyWith(
       flowTo: "next-box",
       curve: const TextOnCurve(elementId: "a-line", spacing: 2, offset: 0.2),
     );
+
+/// fullPicture is a picture with every part of one in use: a layer of each
+/// kind (a colour under the picture, the rest over it, so a sweep that
+/// tries a list's first few entries meets a layer that is not the base), a
+/// mask with marks of each kind and a found subject, paint and
+/// retouching strokes, a warp, the background taken out by example with
+/// brush strokes and hints, effects, adjustments with curves, a mixer, a
+/// gradient map and a colour table read in, a texture, an outline, an
+/// overlay and a frame. A received file may hold any of it, and a panel
+/// must open on all of it.
+ImageElement fullPicture(CanvasDocument doc) {
+  var image = newElement(ElementKind.image, doc) as ImageElement;
+  const orange = Color(0xFFFFA726), blue = Color(0xFF3D7EFF);
+  const brush = StrokeMark(
+    kind: StrokeKind.paint,
+    points: [Offset(0.2, 0.3), Offset(0.5, 0.4), Offset(0.8, 0.35)],
+    pressure: [0.2, 0.8, 0.5],
+    tilt: [Offset(0.1, -0.2), Offset(0.3, 0), Offset(-0.1, 0.4)],
+    radius: 0.04,
+    hardness: 0.8,
+    strength: 0.9,
+    colour: orange,
+    tip: BrushTip(roundness: 0.5, angle: 30, scatter: 0.4, grain: 0.3),
+  );
+  const marks = [
+    MaskMark(
+        kind: MaskMarkKind.brush,
+        points: [Offset(0.1, 0.1), Offset(0.3, 0.2)],
+        pressure: [0.4, 0.9],
+        radius: 0.05,
+        hardness: 0.3,
+        strength: 0.7),
+    MaskMark(
+        kind: MaskMarkKind.lasso,
+        hide: false,
+        points: [Offset(0.6, 0.6), Offset(0.9, 0.6), Offset(0.75, 0.9)]),
+    MaskMark(
+        kind: MaskMarkKind.fade,
+        points: [Offset(0.5, 0.5), Offset(0.9, 0.9)],
+        radial: true,
+        strength: 0.5),
+  ];
+  const mask = ImageMask(
+      subject: "subject-asset",
+      marks: marks,
+      refine: MaskRefine(
+          shift: 2, smooth: 3, feather: 4, contrast: 0.5, decontaminate: 0.6),
+      invert: true);
+  var warp = ImageWarp.even(3, 2);
+  warp = warp.withPoints([
+    for (var (i, p) in warp.points.indexed)
+      i == 5 ? p + const Offset(0.08, -0.05) : p
+  ]);
+  const removal = BackgroundRemoval(
+    mode: RemovalMode.learn,
+    keyColor: Color(0xFF00FF00),
+    tolerance: 0.3,
+    softness: 0.1,
+    edge: 0.2,
+    threshold: 0.6,
+    invert: true,
+    strokes: [
+      RemovalStroke(
+          points: [Offset(0.1, 0.1), Offset(0.2, 0.15)],
+          radius: 0.06,
+          keep: true,
+          hardness: 0.5,
+          snap: 0.3,
+          fill: true,
+          fillInside: true),
+    ],
+    hints: [
+      RemovalStroke(points: [Offset(0.05, 0.9)], radius: 0.04, keep: false),
+      RemovalStroke(points: [Offset(0.5, 0.5)], radius: 0.04, keep: true),
+    ],
+  );
+  var look = ImageElement(
+      const ElementBase(
+          id: "", x: 500, y: 100, width: 400, height: 300, rotation: 15),
+      assetId: "layer-picture",
+      fit: ImageFit.contain,
+      tint: blue,
+      frame: ShapeKind.hexagon,
+      warp: warp,
+      mask: const ImageMask(marks: marks),
+      outline: const ImageOutline(color: orange, width: 2),
+      retouch: const [
+        StrokeMark(
+            kind: StrokeKind.heal, points: [Offset(0.4, 0.4)], radius: 0.03),
+      ]);
+  return image.copyWith(
+    assetId: "picture-asset",
+    fit: ImageFit.cover,
+    box: const BoxSpec(
+        padding: 6, borderWidth: 2, borderColor: blue, borderRadius: 8),
+    removal: removal,
+    tint: const Color(0x40FF0000),
+    saturation: 1.3,
+    brightness: 0.9,
+    crop: const ImageCrop(left: 0.05, top: 0.1, right: 0.95, bottom: 0.9),
+    framing: const ImageFraming(x: 0.3, y: 0.7, zoom: 1.5),
+    warp: warp,
+    frame: ShapeKind.star,
+    filter: ImageFilterPreset.warm,
+    outline: const ImageOutline(
+        color: orange, width: 4, style: OutlineStyle.glow, feather: 0.5),
+    overlay: blue,
+    blend: OverlayBlend.softLight,
+    animation: const ElementAnimation(preset: ElementAnimationPreset.fadeUp),
+    mask: mask,
+    retouch: const [
+      StrokeMark(
+          kind: StrokeKind.clone,
+          points: [Offset(0.3, 0.3), Offset(0.35, 0.32)],
+          source: Offset(0.1, -0.05)),
+      StrokeMark(
+          kind: StrokeKind.dodge, points: [Offset(0.6, 0.6)], strength: 0.4),
+    ],
+    scaleContent: true,
+    clip: true,
+    layers: [
+      const ImageLayer(
+          id: "fill",
+          kind: LayerKind.fill,
+          blend: LayerBlend.overlay,
+          opacity: 0.5,
+          fill: PaintSpec(orange, gradient: GradientSpec(to: blue, angle: 45)),
+          mask: ImageMask(marks: marks),
+          clip: true),
+      ImageLayer.base.copyWith(
+          name: "The photograph",
+          basePlace: const Rect.fromLTWH(-50, 20, 1100, 950),
+          flipX: true,
+          opacity: 0.9,
+          blend: LayerBlend.multiply,
+          cueLength: 12,
+          effects: const [
+            LayerEffect(kind: EffectKind.dropShadow, colour: blue),
+            LayerEffect(kind: EffectKind.blur, values: {"amount": 12}),
+          ]),
+      ImageLayer(
+          id: "picture",
+          kind: LayerKind.picture,
+          name: "A placed picture",
+          look: look,
+          flipY: true,
+          loop: const ElementLoop(preset: LoopPreset.float, cycle: 36),
+          cue: VectorCue.gap,
+          cueGap: -4,
+          effects: const [
+            LayerEffect(kind: EffectKind.outerGlow, values: {"size": 40}),
+            LayerEffect(kind: EffectKind.motionBlur, on: false),
+          ]),
+      ImageLayer(
+          id: "paint",
+          kind: LayerKind.paint,
+          locked: true,
+          strokes: const [
+            brush,
+            StrokeMark(
+                kind: StrokeKind.erase,
+                points: [Offset(0.5, 0.4)],
+                radius: 0.02),
+          ],
+          mask: const ImageMask(marks: marks)),
+      ImageLayer(
+          id: "curves",
+          kind: LayerKind.adjustment,
+          adjust: const ImageAdjustment(kind: AdjustKind.curves).withCurve(
+              CurveChannel.red,
+              const [Offset(0, 0.1), Offset(0.5, 0.6), Offset(1, 0.9)])),
+      const ImageLayer(
+          id: "mixer",
+          kind: LayerKind.adjustment,
+          adjust: ImageAdjustment(
+              kind: AdjustKind.colourMixer,
+              values: {"orangeSat": -0.5, "blueHue": 20})),
+      const ImageLayer(
+          id: "gradient-map",
+          kind: LayerKind.adjustment,
+          adjust: ImageAdjustment(
+              kind: AdjustKind.gradientMap,
+              fade: PaintSpec(Color(0xFF14213D),
+                  gradient: GradientSpec(to: orange)))),
+      ImageLayer(
+          id: "table",
+          kind: LayerKind.adjustment,
+          adjust: ImageAdjustment(
+              kind: AdjustKind.colourTable,
+              cube: ColourCube.identity(3),
+              tableName: "A table read in",
+              values: const {"amount": 0.7})),
+      const ImageLayer(
+          id: "texture",
+          kind: LayerKind.texture,
+          blend: LayerBlend.screen,
+          texture: TextureSpec(
+              kind: TextureKind.lightLeak,
+              values: {"size": 0.7},
+              colour: orange,
+              second: blue,
+              seed: 7)),
+      const ImageLayer(
+          id: "retouch-under",
+          kind: LayerKind.paint,
+          visible: false,
+          strokes: [
+            StrokeMark(
+                kind: StrokeKind.sharpen,
+                points: [Offset(0.4, 0.6), Offset(0.45, 0.62)]),
+            StrokeMark(kind: StrokeKind.smudge, points: [Offset(0.7, 0.2)]),
+          ]),
+    ],
+  );
+}

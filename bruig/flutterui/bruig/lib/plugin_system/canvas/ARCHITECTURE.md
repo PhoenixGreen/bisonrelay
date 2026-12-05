@@ -111,9 +111,12 @@ Three things about the saved form that are easy to get wrong:
 
 `test/canvas_element_reading_test.dart` holds every kind to this, from the
 samples in `test/support/element_samples.dart` (every kind, each synth
-module, each chart type): read back as written, a wrong type at any key
-never throws, a 2 MB string or 400,000-entry list at any key comes back
-bounded. A new kind, or a new sort of one, belongs in those samples.
+module, each chart type, and as used: `filledSamples`, among them a picture
+with every part of one in use): read back as written, a wrong type at any
+key never throws, a 2 MB string or 400,000-entry list at any key comes back
+bounded. A new kind, or a new sort of one, belongs in those samples. A
+sample a sweep still finds wrong is named, with what is wrong, in that
+test's `samplesFailingYet`, and skipped there until it is put right.
 
 ### Colours
 

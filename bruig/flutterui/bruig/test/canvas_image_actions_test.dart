@@ -53,6 +53,17 @@ ImageElement _glow() {
   ]);
 }
 
+/// _failingYet are the tests here that the code does not pass yet, each with
+/// why: skipped until it does.
+const _failingYet = {
+  "a curve point that is not a number is skipped, not the whole preset":
+      "the curve reader parses every run of digits and dots with "
+          "double.parse, which throws on 1.2.3",
+  "what is read is never named as left out, and what is not read always is":
+      "the list of settings carried is written by hand, and is wrong both "
+          "ways",
+};
+
 void main() {
   group("steps", () {
     test("a copy of the picture is kept as a copy, never as that picture", () {
@@ -268,6 +279,39 @@ void main() {
           [TextureKind.grain, TextureKind.vignette]);
       expect(read.left, ["lens profile enable"]);
     });
+
+    test("a curve point that is not a number is skipped, not the whole preset",
+        () {
+      var (read, problem) = readLightroomPreset(
+          '<x crs:Exposure2012="+1.0"><crs:ToneCurvePV2012><rdf:Seq>'
+              '<rdf:li>1.2.3, 4</rdf:li><rdf:li>0, 20</rdf:li>'
+              '<rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></x>',
+          "x");
+      expect(problem, isNull);
+      expect(read, isNotNull);
+    },
+        skip: _failingYet[
+            "a curve point that is not a number is skipped, not the whole "
+                "preset"]);
+
+    test(
+        "what is read is never named as left out, and what is not read always is",
+        () {
+      var (read, _) = readLightroomPreset(
+          '<x crs:Exposure2012="+1.0" crs:ColorGradeShadowHue="200" '
+              'crs:ColorGradeShadowSat="40" crs:ColorGradeHighlightHue="40" '
+              'crs:ColorGradeHighlightSat="30" crs:ColorGradeGlobalSat="30" '
+              'crs:ColorGradeBlending="60" crs:ColorGradeShadowLum="10"/>',
+          "x");
+      expect(read!.left, isNot(contains("color grade shadow hue")));
+      expect(read.left, isNot(contains("color grade highlight sat")));
+      expect(read.left, contains("color grade global sat"));
+      expect(read.left, contains("color grade blending"));
+      expect(read.left, contains("color grade shadow lum"));
+    },
+        skip: _failingYet[
+            "what is read is never named as left out, and what is not read "
+                "always is"]);
 
     test("what is not a preset, or has nothing to do, is turned away", () {
       expect(readLightroomPreset("<html></html>", "x").$1, isNull);

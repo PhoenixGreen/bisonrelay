@@ -47,6 +47,32 @@ ShapeElement _blocker({double x = 0, double width = 160}) => ShapeElement(
       ElementBase(id: "s", x: x, y: 40, width: width, height: 80),
     );
 
+/// _failingYet are the tests here that the code does not pass yet, each with
+/// why: skipped until it does.
+const _failingYet = {
+  "padded, its ink is gone round where the picture is drawn, inside the "
+          "padding":
+      "the wrap places the picture in the whole box; the painter places it "
+          "in the box less its padding",
+};
+
+/// _Inked hands over one opaque picture for any asset, and its ink, which
+/// fills it.
+class _Inked implements CanvasImageSource {
+  final ui.Image image;
+  _Inked(this.image);
+  @override
+  bool get loading => false;
+  @override
+  ui.Image? resolve(String assetId, BackgroundRemoval removal) => image;
+  @override
+  CanvasVector? resolveVector(String assetId) => null;
+  @override
+  ImageSilhouette? resolveOutline(String assetId, BackgroundRemoval removal) =>
+      ImageSilhouette(Float32List(16)..fillRange(0, 16, 0),
+          Float32List(16)..fillRange(0, 16, 1), 16);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -517,6 +543,54 @@ void main() {
       // And a row near the top of the disc is narrower than the middle one.
       expect(
           read.right[1] - read.left[1], lessThan(read.right[5] - read.left[5]));
+    });
+
+    group("with its ink read", () {
+      late ui.Image solid;
+      setUpAll(() async {
+        var recorder = ui.PictureRecorder();
+        ui.Canvas(recorder).drawRect(const Rect.fromLTWH(0, 0, 16, 16),
+            Paint()..color = const Color(0xFFFFFFFF));
+        solid = await recorder.endRecording().toImage(16, 16);
+      });
+      tearDownAll(() => solid.dispose());
+
+      (double, double)? spanBeside(ImageElement picture, double top) {
+        var text = _text(wrap: const TextWrap(on: true, gap: 4));
+        var doc = CanvasDocument(elements: [text, picture]);
+        var blocked =
+            wrapObstacles(text, doc, 0, text.bounds, images: _Inked(solid));
+        return blocked.single.spanIn(top, top + 2);
+      }
+
+      test(
+          "padded, its ink is gone round where the picture is drawn, inside "
+          "the padding", () {
+        var picture = ImageElement(
+            const ElementBase(id: "i", x: 200, y: 40, width: 200, height: 100),
+            assetId: "a",
+            fit: ImageFit.stretch,
+            box: const BoxSpec(padding: 20));
+        // Drawn from 220 to 380 across, 60 to 120 down; and the gap.
+        var span = spanBeside(picture, 80)!;
+        expect(span.$1, closeTo(216, 0.5));
+        expect(span.$2, closeTo(384, 0.5));
+      },
+          skip: _failingYet[
+              "padded, its ink is gone round where the picture is drawn, "
+                  "inside the padding"]);
+
+      test("slanted, it is gone round as it is drawn, not upright", () {
+        var picture = ImageElement(
+            const ElementBase(
+                id: "i", x: 200, y: 40, width: 200, height: 100, skewX: 30),
+            assetId: "a",
+            fit: ImageFit.stretch);
+        var top = spanBeside(picture, 44)!, bottom = spanBeside(picture, 134)!;
+        // Leaning, its top and bottom rows are a long way apart across.
+        expect((top.$1 - bottom.$1).abs(), greaterThan(30));
+        expect((top.$2 - bottom.$2).abs(), greaterThan(30));
+      });
     });
 
     test("keeps its box until its ink has been read", () {

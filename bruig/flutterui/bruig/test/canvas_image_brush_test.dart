@@ -15,6 +15,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
+import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -76,6 +77,14 @@ StrokeMark _across(StrokeKind kind,
         strength: strength,
         colour: colour,
         source: source);
+
+/// _failingYet are the tests here that the code does not pass yet, each with
+/// why: skipped until it does.
+const _failingYet = {
+  "the blurs sharpening is worked from are let go of with the other caches":
+      "clearRenderCaches does not empty the brush's blurs, which keep a "
+          "whole picture each and the pictures they were made from as keys",
+};
 
 void main() {
   test("strokes come back as they were saved", () {
@@ -648,6 +657,24 @@ void main() {
       ]));
       expect(at(flat, 50, 50)[0], closeTo(100, 3));
     });
+
+    test(
+        "the blurs sharpening is worked from are let go of with the other "
+        "caches", () async {
+      await render(retouched("ramp", [
+        const StrokeMark(
+            kind: StrokeKind.sharpen,
+            points: [Offset(0.5, 0.1), Offset(0.5, 0.9)],
+            radius: 0.45,
+            hardness: 1),
+      ]));
+      expect(blursKeptForTest, greaterThan(0), reason: "one was made");
+      clearRenderCaches();
+      expect(blursKeptForTest, 0);
+    },
+        skip: _failingYet[
+            "the blurs sharpening is worked from are let go of with the "
+                "other caches"]);
 
     test("smudging carries a colour along the stroke", () async {
       // Dragged from the red half into the blue.
