@@ -20,6 +20,22 @@ extension StageHitTesting on CanvasStageState {
       scale: _scale,
       cameras: _camerasShown);
 
+  /// _ownBoxPoint is document point [doc] taken into [e]'s resting box
+  /// through where the painter lays it out on this frame: where a sprite's
+  /// pixels and a tile map's cells are worked out, which are laid out in the
+  /// box before it is laid on the page. Null where the box is drawn flat.
+  Offset? _ownBoxPoint(CanvasElement e, Offset doc) {
+    var inside = _hit.inBox(e, doc);
+    if (inside == null) return null;
+    var box = inside.on.box, rest = e.bounds;
+    if (box == rest) return inside.point;
+    // Drawn in a box of its own (its Design's size): the same share of it.
+    var p = inside.point - box.topLeft;
+    return rest.topLeft +
+        Offset(box.width == 0 ? 0 : p.dx / box.width * rest.width,
+            box.height == 0 ? 0 : p.dy / box.height * rest.height);
+  }
+
   /// _directed is whether the page is seen through the scene's camera:
   /// while it plays, or in camera view, unless the master is edited.
   bool get _directed =>

@@ -338,12 +338,7 @@ void paintFraming(
   if (it == null || it.dst.isEmpty) return;
 
   saveInDocument(canvas, scale, origin);
-  if (it.rotation != 0) {
-    var pivot = it.pivot ?? it.frame.center;
-    canvas.translate(pivot.dx, pivot.dy);
-    canvas.rotate(it.rotation);
-    canvas.translate(-pivot.dx, -pivot.dy);
-  }
+  it.place.applyTo(canvas);
   if (it.flipX || it.flipY) {
     canvas.translate(it.frame.center.dx, it.frame.center.dy);
     canvas.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
@@ -363,12 +358,14 @@ void paintFraming(
         ..color = const Color(0x55FFFFFF));
   canvas.restore();
 
-  // The frame, so the edge being placed against is clear.
+  // The frame, so the edge being placed against is clear: as thin on
+  // screen however much the place grows it.
+  var stretch = it.place.stretch <= 0 ? 1.0 : it.place.stretch;
   canvas.drawRect(
       it.frame,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5 / scale
+        ..strokeWidth = 1.5 / scale / stretch
         ..color = stageBlue);
   canvas.restore();
 }

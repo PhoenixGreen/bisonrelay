@@ -6,20 +6,22 @@ part of 'canvas_stage.dart';
 // CanvasStageState: its fields, lifecycle and build are in canvas_stage.dart.
 
 extension StagePictureFraming on CanvasStageState {
-  /// _framingPlacement is where the picture is drawn, from what draws it.
-  ImagePlacement? _framingPlacement(ImageElement e, ui.Image image) {
-    var inner = _framingRect(e);
+  /// _framingPlacement is where the picture is drawn in [on], the element's
+  /// box as the painter lays it out on the frame shown, from what draws it.
+  ImagePlacement? _framingPlacement(
+      ImageElement e, ui.Image image, ElementOnPage on) {
+    var inner = _framingRect(e, on);
     if (inner.width <= 0 || inner.height <= 0) return null;
     return placeImage(
         Size(image.width.toDouble(), image.height.toDouble()), inner, e.fit,
         crop: e.crop, framing: e.framing);
   }
 
-  /// _framingRect is where the reframed picture is drawn: its frame, or,
-  /// layered, its own place in the frame, which is less than the whole once
-  /// the frame grows round a layer or stroke.
-  Rect _framingRect(ImageElement e) {
-    var inner = e.box.inner(_hit.posed(e));
+  /// _framingRect is where the reframed picture is drawn in the element's
+  /// box [on]: its frame, or, layered, its own place in the frame, which is
+  /// less than the whole once the frame grows round a layer or stroke.
+  Rect _framingRect(ImageElement e, ElementOnPage on) {
+    var inner = e.box.inner(on.box);
     if (!e.layered) return inner;
     var base =
         e.stack.firstWhere((l) => l.isBase, orElse: () => ImageLayer.base);
@@ -27,10 +29,12 @@ extension StagePictureFraming on CanvasStageState {
   }
 
   /// _framingView is the whole reframed picture, placed where its visible
-  /// part is, for the painter.
+  /// part is in the element's box, and the place the painter lays that box
+  /// on the page by, for the painter.
   StageFraming? _framingView() {
     if (_framedPicture() case (var e, var image)) {
-      var placement = _framingPlacement(e, image);
+      var on = _hit.placed(e);
+      var placement = _framingPlacement(e, image, on);
       if (placement == null || placement.src.width <= 0) return null;
 
       var base =
@@ -39,12 +43,8 @@ extension StagePictureFraming on CanvasStageState {
         image: image,
         src: placement.whole,
         dst: placement.wholeDst,
-        frame: _framingRect(e),
-        rotation: e.movedRotationAt(controller.frame, controller.document,
-                live: controller.liveMotion) *
-            math.pi /
-            180,
-        pivot: _hit.posed(e).center,
+        frame: _framingRect(e, on),
+        place: on.place,
         flipX: base.flipX,
         flipY: base.flipY,
       );
@@ -53,26 +53,32 @@ extension StagePictureFraming on CanvasStageState {
   }
 
   /// _applyFraming moves the picture inside its frame by the pointer's travel
-  /// since the press. Travel is in canvas units and framing in fractions of
-  /// the slack, so it converts through the placement and follows the pointer
-  /// at any zoom. Dragging right moves the picture right.
+  /// since the press. Travel is measured in the element's box, where the
+  /// painter draws the picture before laying the box on the page, and
+  /// framing in fractions of the slack, so it converts through the placement
+  /// and follows the pointer at any zoom and however the picture is turned,
+  /// slanted, sized or moved on this frame. Dragging right moves the picture
+  /// right.
   void _applyFraming(Offset doc) {
     if (_framedPicture() case (var e, var image)) {
-      var placement = _framingPlacement(e, image);
-      if (placement == null) return;
-      // Canvas units per picture pixel.
+      var on = _hit.placed(e);
+      var placement = _framingPlacement(e, image, on);
+      if (placement == null || on.place.flattens) return;
+      // Box units per picture pixel.
       var perPixel = placement.src.width <= 0
           ? 0.0
           : placement.dst.width / placement.src.width;
       if (perPixel <= 0) return;
       var slack = placement.slack;
 
-      // Undo the element's rotation and mirror, so the picture moves with
-      // the pointer.
-      var travel = doc - _dragStart;
-      var turn = -e.movedRotationAt(controller.frame, controller.document,
-          live: controller.liveMotion);
-      if (turn != 0) travel = BoxFrame(turn, 0, 0).apply(travel);
+      // Into the box, and the picture's mirror undone, so the picture moves
+      // with the pointer. Turned and slanted only, as it rests, the travel
+      // alone is turned back: an upright picture at rest moves by exactly
+      // the pointer's travel.
+      var place = on.place;
+      var travel = place.turnsAndSlantsOnly
+          ? place.frame.invert(doc - _dragStart)
+          : place.unplace(doc) - place.unplace(_dragStart);
       var base =
           e.stack.firstWhere((l) => l.isBase, orElse: () => ImageLayer.base);
       travel = Offset(base.flipX ? -travel.dx : travel.dx,

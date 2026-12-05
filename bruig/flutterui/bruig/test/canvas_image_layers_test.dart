@@ -366,14 +366,14 @@ void main() {
           const ElementBase(
               id: "i", x: 0, y: 0, width: 100, height: 100, rotation: 20),
           layers: [ImageLayer.base, layer]);
-      var space = LayerSpace(e, layer);
+      var space = LayerSpace.atRest(e, layer);
       var far = space.corners[0];
       // The bottom-right corner, pulled out.
       var to = space.corners[2] + const Offset(10, 5);
       var rect = space.resized(to, 2, (r, h, p) => boxResized(r, h, p));
       var next = e.withLayer(layer.id,
           (l) => l.placed(layerPlace(space.inner, rect), turn: l.turn));
-      var after = LayerSpace(next, next.layerById(layer.id)!);
+      var after = LayerSpace.atRest(next, next.layerById(layer.id)!);
       expect((after.corners[0] - far).distance, lessThan(1e-6));
       expect((after.corners[2] - to).distance, lessThan(1e-6));
     });
@@ -382,7 +382,7 @@ void main() {
       var layer =
           ImageLayer.picture("a", const Rect.fromLTWH(0, 0, 1000, 1000));
       var e = ImageElement(_box, layers: [ImageLayer.base, layer]);
-      var space = LayerSpace(e, layer);
+      var space = LayerSpace.atRest(e, layer);
       expect(space.turnTo(const Offset(50, 0)), closeTo(0, 1e-9));
       expect(space.turnTo(const Offset(100, 50)), closeTo(90, 1e-9));
     });

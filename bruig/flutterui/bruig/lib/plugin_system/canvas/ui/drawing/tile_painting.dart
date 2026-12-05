@@ -198,7 +198,10 @@ class TilePaintSession extends ChangeNotifier {
     return (working: _working, grid: grid, hover: hover, ghost: ghost, standing: standing, box: box);
   }
 
-  /// hoverAt follows the pointer at [doc]: the cell under it lit.
+  /// hoverAt follows the pointer at [doc]: the cell under it lit. [doc], as
+  /// every point the session is given, is a point of the map's box where it
+  /// rests: the stage takes the pointer back into it from where the map is
+  /// drawn.
   void hoverAt(ui.Offset? doc) {
     var m = map;
     (int, int)? next;

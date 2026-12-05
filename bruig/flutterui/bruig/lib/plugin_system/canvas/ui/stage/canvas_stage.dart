@@ -1032,7 +1032,12 @@ class CanvasStageState extends State<CanvasStage>
     var points = stroke?.canvasPoints ?? const <Offset>[];
     return (
       preview: switch ((_preview, _previewPlacement())) {
-        (var image?, var on?) => (image: image, src: on.src, dst: on.dst),
+        (var image?, (var on, var place)) => (
+            image: image,
+            src: on.src,
+            dst: on.dst,
+            place: place
+          ),
         _ => null,
       },
       stroke: NotCompared(points),

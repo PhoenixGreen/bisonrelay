@@ -723,10 +723,16 @@ class _SpritePaint extends StageGesture {
   @override
   bool get waitsToTravel => true;
 
+  /// move carries the pen on, the point taken into the sprite's box where
+  /// it is drawn on this frame, as the press was.
   @override
   void move(CanvasStageState stage, Offset at, Offset doc) {
     if (stage.controller.spritePaint case var session?) {
-      unawaited(session.strokeTo(doc));
+      if (session.sprite case var e?) {
+        if (stage._ownBoxPoint(e, doc) case var p?) {
+          unawaited(session.strokeTo(p));
+        }
+      }
     }
   }
 
@@ -758,9 +764,16 @@ class _TilePaint extends StageGesture {
   @override
   bool get waitsToTravel => true;
 
+  /// move carries the pen on, the point taken into the map's box where it
+  /// is drawn on this frame, as the press was.
   @override
-  void move(CanvasStageState stage, Offset at, Offset doc) =>
-      stage.controller.tilePaint?.strokeTo(doc);
+  void move(CanvasStageState stage, Offset at, Offset doc) {
+    if (stage.controller.tilePaint case var session?) {
+      if (session.map case var e?) {
+        if (stage._ownBoxPoint(e, doc) case var p?) session.strokeTo(p);
+      }
+    }
+  }
 
   @override
   void release(CanvasStageState stage, Offset at,

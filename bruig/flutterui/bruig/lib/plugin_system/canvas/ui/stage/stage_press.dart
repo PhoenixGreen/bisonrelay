@@ -168,19 +168,25 @@ extension StagePress on CanvasStageState {
       return true;
     }
 
-    // A sprite or tile map being painted takes a press on it first.
+    // A sprite or tile map being painted takes a press on it first: where
+    // it is drawn on this frame, the point taken into its box, where its
+    // pixels and cells are laid out.
     if (controller.spritePaint case var session?) {
-      if (session.sprite case var e? when !e.locked && e.bounds.contains(doc)) {
-        _gesture = _SpritePaint();
-        unawaited(session.strokeStart(doc));
-        return true;
+      if (session.sprite case var e? when !e.locked) {
+        if (_ownBoxPoint(e, doc) case var at? when e.bounds.contains(at)) {
+          _gesture = _SpritePaint();
+          unawaited(session.strokeStart(at));
+          return true;
+        }
       }
     }
     if (controller.tilePaint case var session?) {
-      if (session.map case var e? when !e.locked && e.bounds.contains(doc)) {
-        _gesture = _TilePaint();
-        session.strokeStart(doc);
-        return true;
+      if (session.map case var e? when !e.locked) {
+        if (_ownBoxPoint(e, doc) case var at? when e.bounds.contains(at)) {
+          _gesture = _TilePaint();
+          session.strokeStart(at);
+          return true;
+        }
       }
     }
 
@@ -646,7 +652,10 @@ extension StagePress on CanvasStageState {
     // the click picked. With the base picked, a drag moves the picture
     // inside its box (see _framing).
     if (element is ImageElement && !element.locked && _secondClickOn(element)) {
-      controller.editImage(element.id, layer: layerAt(element, doc).id);
+      var placed = _hit.placed(element);
+      controller.editImage(element.id,
+          layer:
+              layerAt(element, doc, place: placed.place, box: placed.box).id);
       _mode = _DragMode.none;
       return true;
     }

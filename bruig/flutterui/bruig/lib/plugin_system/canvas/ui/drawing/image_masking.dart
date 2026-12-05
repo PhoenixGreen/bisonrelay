@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
@@ -54,7 +55,9 @@ ImageElement withLook(ImageElement e, String layerId, ImageElement look) {
 }
 
 /// LayerPicture is where a layer's picture is drawn, for turning points on
-/// the canvas into points of the picture and back.
+/// the canvas into points of the picture and back: the element's box [box]
+/// laid on the page by [place], where the painter draws it on the frame
+/// shown (see LayerSpace).
 class LayerPicture {
   final LayerSpace space;
   final ImageLayer layer;
@@ -72,8 +75,9 @@ class LayerPicture {
   /// frame is where a frame-masked layer of [e] -- an adjustment, a texture,
   /// a colour or paint layer -- lies: the whole frame, measured as a picture
   /// the frame's own size, so its mask's marks are fractions of the frame.
-  static LayerPicture frame(ImageElement e, ImageLayer layer) {
-    var space = LayerSpace(e, ImageLayer.base);
+  static LayerPicture frame(ImageElement e, ImageLayer layer,
+      {required ElementPlace place, required Rect box}) {
+    var space = LayerSpace(e, ImageLayer.base, place, box);
     var size = Size(space.inner.width, space.inner.height);
     return LayerPicture._(
         space, layer, size, placeImage(size, space.inner, ImageFit.stretch),
@@ -82,11 +86,12 @@ class LayerPicture {
 
   /// of is where the layer [layerId] of [e] draws its picture of [size]
   /// pixels, or null for a layer with none.
-  static LayerPicture? of(ImageElement e, String layerId, Size size) {
+  static LayerPicture? of(ImageElement e, String layerId, Size size,
+      {required ElementPlace place, required Rect box}) {
     var layer = e.layerById(layerId);
     var look = lookOf(e, layerId);
     if (layer == null || look == null) return null;
-    var space = LayerSpace(e, layer);
+    var space = LayerSpace(e, layer, place, box);
     // The base picture has a place of its own, as a picture layer has.
     var rect = space.rect;
     var placement = placeImage(size, rect, look.fit,
