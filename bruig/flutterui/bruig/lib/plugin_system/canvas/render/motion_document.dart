@@ -14,6 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/model/audio_tools.dart'
     show channelLevelAt;
@@ -1078,7 +1079,9 @@ class ElementOnPage {
 /// pose it is drawn in and the place that pose lays its box on the page.
 /// The painter lays the canvas out by it, and whatever asks where a part of
 /// an element is drawn (a stroke's curve, a path's points, a layout's
-/// cells) asks it, so none can part from what is drawn. [instance] is which
+/// cells) asks it, so none can part from what is drawn. Docked in a
+/// Layout's cell, it is carried as the layout is carried on that frame from
+/// where it rests (_dockCarry), so it is drawn in its cell's place. [instance] is which
 /// copy of an element reused (instances.dart), null for the element itself;
 /// [frameRate] a lone element's, drawn with no [doc].
 ///
@@ -1118,10 +1121,46 @@ ElementOnPage placeOnPage(
     box =
         drawn.drawnBox(box, page: doc.size.rect, leftHand: doc.pageIsLeftHand);
   }
-  var on = ElementOnPage(drawn, pose, drawn.placedIn(box, pose),
-      kept: keeps, box: box);
+  var place = drawn.placedIn(box, pose);
+  if (doc != null && e.base.dock.isNotEmpty) {
+    if (_dockCarry(e, frame, doc, live) case (var rest, var now, var kept)) {
+      place = place.carriedBy(rest, now);
+      // Its layout's answer read from outside the document, so is this.
+      keeps = keeps && kept;
+    }
+  }
+  var on = ElementOnPage(drawn, pose, place, kept: keeps, box: box);
   if (keeps) copies[(instance, _keptFor(cuts))] = on;
   return on;
+}
+
+/// _carrying are the layouts whose place is being asked for what is docked
+/// in them, so one docked, at whatever remove, in something docked in it is
+/// not asked about again.
+final _carrying = <String>{};
+
+/// _dockCarry is where the layout [e] is docked in rests and where it is
+/// drawn on [frame] of [doc], and whether that answer is one placeOnPage
+/// keeps: what carries [e] in its cell. Null where it is docked in no cell
+/// the layout has (layoutsSynced carries only what is in one). A layout
+/// hidden, or an element let out over its cell's edge, is carried all the
+/// same: either is still docked, and drawn whole where its cell is.
+(ElementPlace, ElementPlace, bool)? _dockCarry(
+    CanvasElement e, int frame, CanvasDocument doc, LiveMotion? live) {
+  var dock = e.base.docked;
+  if (dock == null) return null;
+  var layout = doc.elementById(dock.layout);
+  if (layout is! LayoutElement ||
+      !layout.shownCells.any((c) => c.id == dock.cell) ||
+      !_carrying.add(layout.id)) {
+    return null;
+  }
+  try {
+    var on = placeOnPage(layout, frame, doc, live);
+    return (on.drawn.placedIn(on.box, Keyframe.rest), on.place, on.kept);
+  } finally {
+    _carrying.remove(layout.id);
+  }
 }
 
 /// _placesKept is each element's answers from placeOnPage, by copy and the

@@ -877,13 +877,22 @@ abstract class CanvasElement {
   /// are about: moved alone on a frame that turns or sizes the element, it
   /// would move what is drawn, so the box moves the other way. Where nothing
   /// turns or sizes about it (the element as it rests) the box stays put.
-  (double, double, Offset) anchorDrawnAt(Offset page, Keyframe pose, Rect box) {
+  /// Docked in a layout that carries it, it is carried as [carriedAs] is
+  /// (ElementPlace.carriedBy), and the box's move is one in its own space.
+  (double, double, Offset) anchorDrawnAt(Offset page, Keyframe pose, Rect box,
+      {ElementPlace? carriedAs}) {
     var place = placedIn(box, pose);
+    if (carriedAs != null) place = place.withCarryOf(carriedAs);
     var local = place.unplace(page);
     var ax = box.width <= 0 ? 0.5 : (local.dx - box.left) / box.width;
     var ay = box.height <= 0 ? 0.5 : (local.dy - box.top) / box.height;
     var moved = withBase(anchorX: ax, anchorY: ay).placedIn(box, pose);
-    return (ax, ay, place.place(box.center) - moved.place(box.center));
+    if (carriedAs != null) moved = moved.withCarryOf(carriedAs);
+    return (
+      ax,
+      ay,
+      place.uncarryWay(place.place(box.center) - moved.place(box.center))
+    );
   }
 
   /// turnedTo turns to [degrees] about the anchor rather than the centre,
@@ -1156,6 +1165,10 @@ class BoxFrame {
 /// curve, a path's points, a line's ends) is answered where the painter put
 /// it. Made by CanvasElement.placedIn. A step that does nothing is skipped,
 /// so an element at rest is placed exactly as [frame] alone places it.
+///
+/// One docked in a Layout's cell is carried as the layout is on that frame
+/// ([carriedBy]): after all of its own steps, the way the layout's motion
+/// takes the cell from where it rests to where it is drawn.
 class ElementPlace {
   /// centre is the middle of the box, which the turn, slant and squash are
   /// about.
@@ -1184,6 +1197,10 @@ class ElementPlace {
   final double loopSx;
   final double loopSy;
 
+  /// _carry is how the layout an element is docked in carries it on this
+  /// frame, laid on after everything else; null where nothing carries it.
+  final _Affine? _carry;
+
   // The turns' cosines and sines, worked out once: a stroke's every point
   // is placed by them.
   final (double, double) _squashTurn, _poseTurn, _loopTurn;
@@ -1201,9 +1218,77 @@ class ElementPlace {
     this.loopTurn = 0,
     this.loopSx = 1,
     this.loopSy = 1,
-  })  : _squashTurn = _cosSin(squashAngle),
+  })  : _carry = null,
+        _squashTurn = _cosSin(squashAngle),
         _poseTurn = _cosSin(turn * math.pi / 180),
         _loopTurn = _cosSin(loopTurn * math.pi / 180);
+
+  ElementPlace._carried(ElementPlace p, this._carry)
+      : centre = p.centre,
+        shift = p.shift,
+        squash = p.squash,
+        squashAngle = p.squashAngle,
+        frame = p.frame,
+        anchor = p.anchor,
+        turn = p.turn,
+        size = p.size,
+        loopPivot = p.loopPivot,
+        loopTurn = p.loopTurn,
+        loopSx = p.loopSx,
+        loopSy = p.loopSy,
+        _squashTurn = p._squashTurn,
+        _poseTurn = p._poseTurn,
+        _loopTurn = p._loopTurn;
+
+  /// carriedBy is this place carried as something it is docked in is
+  /// carried from [rest], where that rests, to [now], where it is drawn on
+  /// the frame: what moves, turns, sizes or squashes the layout takes this
+  /// along the same way, after this place's own steps. Where [now] is
+  /// [rest], nothing carries it and this is handed back as it is.
+  ElementPlace carriedBy(ElementPlace rest, ElementPlace now) {
+    if (now == rest) return this;
+    // Moved and no more, the carry is that move, worked out exactly.
+    var by = now._sameButShift(rest)
+        ? _Affine(1, 0, 0, 1, now.shift.dx - rest.shift.dx,
+            now.shift.dy - rest.shift.dy)
+        : rest._matrix.inverse.then(now._matrix);
+    return ElementPlace._carried(this, _carry?.then(by) ?? by);
+  }
+
+  /// withCarryOf is this place carried as [other] is: a place worked out
+  /// afresh for the same element (resized, slanted, turned) carried by the
+  /// same layout on the same frame.
+  ElementPlace withCarryOf(ElementPlace other) =>
+      identical(_carry, other._carry) || _carry == other._carry
+          ? this
+          : ElementPlace._carried(this, other._carry);
+
+  /// carried is whether something this is docked in carries it on this
+  /// frame.
+  bool get carried => _carry != null;
+
+  /// uncarry is page point [p] as it would lie before the carry ([carriedBy])
+  /// took it: where the element's own steps put it. uncarryWay is a way
+  /// across the page taken back so: what a box must move by for what is
+  /// drawn to move by [v].
+  Offset uncarry(Offset p) => _carry?.invert(p) ?? p;
+  Offset uncarryWay(Offset v) => _carry?.invertWay(v) ?? v;
+
+  /// _sameButShift is whether this lays its box out as [other] does but for
+  /// where its move puts it.
+  bool _sameButShift(ElementPlace other) =>
+      _carry == other._carry &&
+      centre == other.centre &&
+      squash == other.squash &&
+      squashAngle == other.squashAngle &&
+      frame == other.frame &&
+      anchor == other.anchor &&
+      turn == other.turn &&
+      size == other.size &&
+      loopPivot == other.loopPivot &&
+      loopTurn == other.loopTurn &&
+      loopSx == other.loopSx &&
+      loopSy == other.loopSy;
 
   static (double, double) _cosSin(double radians) =>
       radians == 0 ? (1, 0) : (math.cos(radians), math.sin(radians));
@@ -1219,26 +1304,31 @@ class ElementPlace {
       !_squashed &&
       !_posed &&
       !_looped &&
+      _carry == null &&
       frame.upright;
 
   /// turnsAndSlantsOnly is whether the element's own turn and slant are all
   /// that lay its box out: the element as it rests.
   bool get turnsAndSlantsOnly =>
-      shift == Offset.zero && !_squashed && !_posed && !_looped;
+      shift == Offset.zero && !_squashed && !_posed && !_looped && !carried;
 
   /// movesOnly is whether nothing but the pose's move lays the box out: an
   /// upright element moved and no more, whose box is its resting one moved.
-  bool get movesOnly => !_squashed && !_posed && !_looped && frame.upright;
+  bool get movesOnly =>
+      !_squashed && !_posed && !_looped && !carried && frame.upright;
 
   /// flattens is whether the box is drawn flat, to a line or a point, so a
   /// point on the page cannot be taken back into it.
   bool get flattens =>
-      (_posed && size == 0) || (_looped && (loopSx == 0 || loopSy == 0));
+      (_posed && size == 0) ||
+      (_looped && (loopSx == 0 || loopSy == 0)) ||
+      (_carry?.flat ?? false);
 
   /// unsquashed is [v], a way across the page, as it lay before the squash
   /// stretched it: what the element's own turn turns, the squash laid over
   /// it after.
   Offset unsquashed(Offset v) {
+    v = uncarryWay(v);
     if (!_squashed) return v;
     var d = _turned(v, _back(_squashTurn));
     return _turned(Offset(d.dx / squash, d.dy * squash), _squashTurn);
@@ -1250,11 +1340,13 @@ class ElementPlace {
   double get stretch =>
       size.abs() *
       (_looped ? math.max(loopSx.abs(), loopSy.abs()) : 1) *
-      (_squashed ? math.max(squash, 1 / squash) : 1);
+      (_squashed ? math.max(squash, 1 / squash) : 1) *
+      (_carry?.stretch ?? 1);
 
   /// applyTo lays [canvas] out so what is drawn next in box space lands
   /// where the element is on this frame.
   void applyTo(Canvas canvas) {
+    if (_carry case var k?) canvas.transform(k.matrix4);
     if (shift != Offset.zero) canvas.translate(shift.dx, shift.dy);
     if (_squashed) {
       canvas.translate(centre.dx, centre.dy);
@@ -1295,11 +1387,12 @@ class ElementPlace {
       var d = _turned(q - centre, _back(_squashTurn));
       q = centre + _turned(Offset(d.dx * squash, d.dy / squash), _squashTurn);
     }
-    return q + shift;
+    q += shift;
+    return _carry?.apply(q) ?? q;
   }
 
   Offset unplace(Offset p) {
-    var q = p - shift;
+    var q = uncarry(p) - shift;
     if (_squashed) {
       var d = _turned(q - centre, _back(_squashTurn));
       q = centre + _turned(Offset(d.dx / squash, d.dy * squash), _squashTurn);
@@ -1348,9 +1441,7 @@ class ElementPlace {
   /// [BoxFrame.placePath] itself.
   Path placePath(Path path) {
     if (leavesAlone) return path;
-    if (shift == Offset.zero && !_squashed && !_posed && !_looped) {
-      return frame.placePath(path, centre);
-    }
+    if (turnsAndSlantsOnly) return frame.placePath(path, centre);
     var m = _matrix;
     return path.transform(Float64List.fromList([
       m.a, m.c, 0, 0, //
@@ -1372,7 +1463,10 @@ class ElementPlace {
   (Rect, BoxFrame) boxOnPage(Rect box, {double turn = 0}) {
     var middle = place(box.center);
     var turns = this.turn + loopTurn + turn;
-    if (!_squashed && loopSx == loopSy && (!frame.slanted || turns == 0)) {
+    if (!_squashed &&
+        loopSx == loopSy &&
+        (!frame.slanted || turns == 0) &&
+        (_carry?.movesOnly ?? true)) {
       // Sized by less than nothing is turned half round.
       var grow = size * loopSx;
       return (
@@ -1440,7 +1534,8 @@ class ElementPlace {
       m = m.then(_Affine.about(centre, c * c * k + s * s * j, c * s * (k - j),
           c * s * (k - j), s * s * k + c * c * j));
     }
-    return m.then(_Affine(1, 0, 0, 1, shift.dx, shift.dy));
+    m = m.then(_Affine(1, 0, 0, 1, shift.dx, shift.dy));
+    return _carry == null ? m : m.then(_carry);
   }
 
   /// _turned is [v] turned by the angle whose cosine and sine are [by].
@@ -1467,11 +1562,12 @@ class ElementPlace {
       other.loopPivot == loopPivot &&
       other.loopTurn == loopTurn &&
       other.loopSx == loopSx &&
-      other.loopSy == loopSy;
+      other.loopSy == loopSy &&
+      other._carry == _carry;
 
   @override
   int get hashCode => Object.hash(centre, shift, squash, squashAngle, frame,
-      anchor, turn, size, loopPivot, loopTurn, loopSx, loopSy);
+      anchor, turn, size, loopPivot, loopTurn, loopSx, loopSy, _carry);
 }
 
 /// _Affine is a map of the plane, x' = a x + b y + e and y' = c x + d y + f:
@@ -1495,4 +1591,64 @@ class _Affine {
       next.c * b + next.d * d,
       next.a * e + next.b * f + next.e,
       next.c * e + next.d * f + next.f);
+
+  double get _det => a * d - b * c;
+
+  /// flat is whether this squeezes the plane to a line or a point, so a
+  /// point cannot be taken back through it.
+  bool get flat => _det.abs() < 1e-12;
+
+  /// movesOnly is whether this only moves what it maps.
+  bool get movesOnly => a == 1 && b == 0 && c == 0 && d == 1;
+
+  /// stretch is the most this lengthens anything.
+  double get stretch {
+    if (movesOnly) return 1;
+    // The larger of the two ways the map stretches: the root of the
+    // larger eigenvalue of its square.
+    var half = (a * a + b * b + c * c + d * d) / 2;
+    return math.sqrt(half + math.sqrt(math.max(0, half * half - _det * _det)));
+  }
+
+  /// inverse is the map back, or none at all where this is [flat].
+  _Affine get inverse {
+    var det = _det;
+    if (det.abs() < 1e-12) return identity;
+    var ia = d / det, ib = -b / det, ic = -c / det, id = a / det;
+    return _Affine(ia, ib, ic, id, -(ia * e + ib * f), -(ic * e + id * f));
+  }
+
+  Offset apply(Offset p) =>
+      Offset(a * p.dx + b * p.dy + e, c * p.dx + d * p.dy + f);
+
+  /// invert is [p] taken back; invertWay a way across taken back, which no
+  /// move changes. Left as they are where this is [flat].
+  Offset invert(Offset p) => flat ? p : invertWay(Offset(p.dx - e, p.dy - f));
+
+  Offset invertWay(Offset v) {
+    var det = _det;
+    if (det.abs() < 1e-12) return v;
+    return Offset((d * v.dx - b * v.dy) / det, (-c * v.dx + a * v.dy) / det);
+  }
+
+  /// matrix4 is this as a canvas's transform takes it, by columns.
+  Float64List get matrix4 => Float64List.fromList([
+        a, c, 0, 0, //
+        b, d, 0, 0, //
+        0, 0, 1, 0, //
+        e, f, 0, 1,
+      ]);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Affine &&
+      other.a == a &&
+      other.b == b &&
+      other.c == c &&
+      other.d == d &&
+      other.e == e &&
+      other.f == f;
+
+  @override
+  int get hashCode => Object.hash(a, b, c, d, e, f);
 }

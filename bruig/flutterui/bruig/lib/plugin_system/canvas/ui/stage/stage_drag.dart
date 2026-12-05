@@ -48,7 +48,8 @@ extension StageDrag on CanvasStageState {
   void _applyAnchor(String id, Offset doc) {
     if (document.elementById(id) case var e?) {
       var on = _hit.placed(e);
-      var (ax, ay, shift) = on.drawn.anchorDrawnAt(doc, on.pose, on.box);
+      var (ax, ay, shift) =
+          on.drawn.anchorDrawnAt(doc, on.pose, on.box, carriedAs: on.place);
       var rest = _restOfDrawn(e, on.box.shift(shift));
       controller.replaceElement(
           e.withBase(anchorX: ax, anchorY: ay, x: rest.left, y: rest.top),
@@ -357,6 +358,11 @@ extension StageDrag on CanvasStageState {
               element.mirroredOn(leftHand: document.pageIsLeftHand)
           ? Offset(-delta.dx, delta.dy)
           : delta;
+      // Docked in a layout that carries it on this frame, a move of what is
+      // drawn is a move of its box taken back through that.
+      if (element.base.dock.isNotEmpty) {
+        by = _hit.placed(element).place.uncarryWay(by);
+      }
       // Through the controller, so an animated element is posed rather than
       // moved. See CanvasController.posesRatherThanMoves.
       next = next.withElement(
@@ -387,9 +393,10 @@ extension StageDrag on CanvasStageState {
     if (line is! LineElement || line.curvature != 0 || line.locked) {
       return false;
     }
-    var pose = line.drawnPoseAt(controller.frame, document,
-        live: controller.liveMotion);
-    var place = line.placedBy(pose);
+    var on =
+        placeOnPage(line, controller.frame, document, controller.liveMotion);
+    var pose = on.pose;
+    var place = on.place;
     var start = place.place(line.start);
     var end = place.place(line.end);
     var box = from.visual.values.first;
@@ -407,6 +414,10 @@ extension StageDrag on CanvasStageState {
     if (_snapReach != null) {
       moving = snapLineAngle(fixed, moving, always: _shiftHeld);
     }
+    // Taken back through what a layout it is docked in carries it by: the
+    // ends are laid in its own place.
+    moving = place.uncarry(moving);
+    fixed = place.uncarry(fixed);
     var next = movesStart
         ? line.withEndsDrawnAt(moving, fixed, pose)
         : line.withEndsDrawnAt(fixed, moving, pose);
@@ -516,8 +527,10 @@ extension StageDrag on CanvasStageState {
     double tanOf(double deg) => math.tan(deg * math.pi / 180);
     double degOf(double t) => math.atan(t) * 180 / math.pi;
     var base = on.drawn.base;
-    ElementPlace slanted(double x, double y) =>
-        on.drawn.withBase(skewX: x, skewY: y).placedIn(box, on.pose);
+    ElementPlace slanted(double x, double y) => on.drawn
+        .withBase(skewX: x, skewY: y)
+        .placedIn(box, on.pose)
+        .withCarryOf(on.place);
     Offset span(ElementPlace p) => p.place(pulled) - p.place(kept);
     // How far the side pulled moves, the other kept still, for one more of
     // each slant's tangent: a slant is a shear, so it goes as far again for
@@ -536,8 +549,10 @@ extension StageDrag on CanvasStageState {
     double clamped(double t) => degOf(t).clamp(-maxSkew, maxSkew);
     var skewX = useX ? clamped(tx + more) : base.skewX;
     var skewY = useX ? base.skewY : clamped(ty + more);
-    // The box moved so the side opposite is drawn where it was.
-    var shift = on.place.place(kept) - slanted(skewX, skewY).place(kept);
+    // The box moved so the side opposite is drawn where it was: a move of
+    // the box in its own space, which a layout carrying it turns and sizes.
+    var shift = on.place
+        .uncarryWay(on.place.place(kept) - slanted(skewX, skewY).place(kept));
     var rest = _restOfDrawn(start, box.shift(shift));
     controller.replaceElement(
         start.withBase(skewX: skewX, skewY: skewY, x: rest.left, y: rest.top),
@@ -739,8 +754,8 @@ extension StageDrag on CanvasStageState {
     var sized = Rect.fromLTRB(left, top, right, bottom);
     var held = Offset(handle.movesLeft ? box.right : box.left,
         handle.movesTop ? box.bottom : box.top);
-    var shift =
-        place.place(held) - on.drawn.placedIn(sized, on.pose).place(held);
+    var shift = place.uncarryWay(place.place(held) -
+        on.drawn.placedIn(sized, on.pose).withCarryOf(place).place(held));
     var rest = _restOfDrawn(element, sized.shift(shift));
     var sx = box.width == 0 ? 1.0 : sized.width / box.width;
     var from = start.elements[element.id] ?? element;
@@ -846,10 +861,12 @@ extension StageDrag on CanvasStageState {
         math.pi;
     var rotation = (start.rotation[element.id] ?? element.rotation) + degrees;
     if (_shiftHeld) rotation = steppedTurn(rotation);
-    var turned =
-        on.drawn.withBase(rotation: rotation).placedIn(on.box, on.pose);
-    var rest =
-        _restOfDrawn(element, on.box.shift(pivot - turned.place(anchor)));
+    var turned = on.drawn
+        .withBase(rotation: rotation)
+        .placedIn(on.box, on.pose)
+        .withCarryOf(on.place);
+    var rest = _restOfDrawn(element,
+        on.box.shift(on.place.uncarryWay(pivot - turned.place(anchor))));
     controller.apply(
         document.withElement(
             element.withBase(rotation: rotation, x: rest.left, y: rest.top)),

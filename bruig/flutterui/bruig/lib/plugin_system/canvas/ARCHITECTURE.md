@@ -290,8 +290,8 @@ A shape's outline is worked out in one place, `shapeOutline`
 circle drawn in the square in the middle of the box (`shapeBox`). The
 painter fills and strokes it, a loop runs round it, wrapped words go round
 it (`text_wrap.dart`) and the stage presses it (`StageHitTest.contains`).
-Wrapped words lay it on the page through the element's turn and slant
-(`BoxFrame.placePath`); the press takes the point back into the box through
+Wrapped words lay it on the page where it is drawn on the frame
+(`ElementPlace.placePath`, by its `placeOnPage`); the press takes the point back into the box through
 where `paintElement` lays the shape out on the frame (`ElementPlace.unplace`)
 and asks the outline as it rests. A press counts inside the
 outline, filled or not, or within a line's slack of its edge (a distance on
@@ -383,7 +383,10 @@ Where `paintElement` lays any element out on a frame is an `ElementPlace`
 (`model/canvas_element.dart`, made by `CanvasElement.placedBy` from a pose):
 the pose's move, a squash along its travel, the element's own turn and slant
 about its middle (`BoxFrame`), the pose's turn and size about its anchor,
-and a moving loop's turn and size. The painter lays the canvas out by its
+and a moving loop's turn and size; and, for one docked in a Layout's
+cell, the way the layout's motion carries the cell on that frame
+(`carriedBy`: the layout's place on the frame taken relative to its place
+at rest, laid on after everything else). The painter lays the canvas out by its
 `applyTo`; `place` takes a point of the box to the page by the same steps
 in the same order and `unplace` brings one back, so nothing can ask where a
 part of the element is drawn and get anything but where the painter put it
@@ -616,7 +619,14 @@ is on the page, on the path as it rests. The press takes what is drawn on
 the ends where it is drawn: `strokeEndMarks` (`render/paint_util_stroke.dart`)
 is the outline of each end, which `paintStroke` draws by.
 
-Words wrapped beside a line or a path go round its stroke as drawn on the
+Words wrapped beside anything go round it where it is drawn on the frame
+(`wrapObstacles`, by `placeOnPage`): a shape by its outline laid on the page
+by its place, a picture by its ink where it is drawn upright and otherwise
+by its box laid so, any other kind by its box's corners laid so
+(`ElementPlace.corners`), each copy of one reused where that copy is, and
+one docked in a layout where the layout carries it. Upright and at rest an
+element is its box, as it always was. Words wrapped beside a line or a path
+go round its stroke as drawn on the
 frame (`inkOfStroke`, `text_wrap.dart`): its curve with half its width either
 side, and the marks on its ends, as runs of points with a reach that
 `WrapShape.spanIn` measures each band of words against, as a square brush,
@@ -675,15 +685,24 @@ clips and devices. `toPage` and `pathOnPage` take a point or an outline
 there and `fromPage` brings a point back (`ElementPlace.placePath`, held to
 `applyTo` by `test/canvas_stroke_on_page_test.dart`). A docked element is
 clipped to its cell through it (`dockClip`, given the layout's place on the
-frame it is drawn on); Panel mode's outlines are the cells on the frame the
+frame it is drawn on), and the element itself is drawn in its cell's
+place: `placeOnPage` carries it as the layout is carried on that frame
+from where it rests (`_dockCarry`, `ElementPlace.carriedBy`), on top of
+its own motion, so whatever moves, turns, sizes or squashes the layout
+takes what is docked in it the same way, and its press, box, handles,
+outlines and tools follow, since they ask the same answer. A drag of it
+on such a frame writes its own rest, the travel taken back through the
+carry (`uncarry`, `uncarryWay`; `withCarryOf` for a place worked out
+afresh). A layout hidden, or an element let out over its cell's edge, is
+carried all the same. Panel mode's outlines are the cells on the frame the
 page is read at, everything arrived (`settledFrameOf`); and the stage's
 marks, presses and drags are on and taken back through the layout's frame
 on the playhead (`stage_layouts.dart`), a picked Free cell's selection box
 included (`LayoutFrame.freeCellBox`, by `ElementPlace.boxOnPage`: its box
-at the size it is drawn, with the turn and slant it is drawn with). A
-docked element itself is placed by its own box, not its layout's motion:
-`layoutsSynced` moves it when the layout's resting box moves, so under a
-keyed or clipped move the cell is drawn moved and the element stays.
+at the size it is drawn, with the turn and slant it is drawn with).
+`layoutsSynced` moves a docked element's resting box when the layout's
+resting box moves; the carry is only the motion on the frame, so the two
+never add up.
 
 How far a Layout's numbers go is said once, in `LayoutRange`
 (`model/elements/layout_element.dart`): its gutters, margin and a cut's own
