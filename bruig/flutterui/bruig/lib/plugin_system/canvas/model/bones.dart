@@ -33,6 +33,12 @@ class VectorBone {
   /// degrees (a knee that bends one way); null for free.
   final double? minTurn, maxTurn;
 
+  /// smooth is whether it bends smoothly where it hangs from its parent:
+  /// points of a shape tied to either near that joint are pulled by both
+  /// (bone_skin.dart), so a sleeve curves round an elbow rather than
+  /// folding at a hinge. Tier 2 of the bone tool.
+  final bool smooth;
+
   const VectorBone({
     required this.id,
     this.name = "",
@@ -43,6 +49,7 @@ class VectorBone {
     required this.length,
     this.minTurn,
     this.maxTurn,
+    this.smooth = false,
   });
 
   Offset get start => Offset(x, y);
@@ -73,6 +80,7 @@ class VectorBone {
     double? minTurn,
     double? maxTurn,
     bool clearLimits = false,
+    bool? smooth,
   }) =>
       VectorBone(
         id: id,
@@ -84,6 +92,7 @@ class VectorBone {
         length: length ?? this.length,
         minTurn: clearLimits ? null : minTurn ?? this.minTurn,
         maxTurn: clearLimits ? null : maxTurn ?? this.maxTurn,
+        smooth: smooth ?? this.smooth,
       );
 
   Map<String, dynamic> toJson() => {
@@ -96,6 +105,7 @@ class VectorBone {
         "l": _r(length),
         if (minTurn != null) "min": _r(minTurn!),
         if (maxTurn != null) "max": _r(maxTurn!),
+        if (smooth) "smooth": true,
       };
 
   static VectorBone? fromJson(Object? json) {
@@ -124,6 +134,7 @@ class VectorBone {
       length: l.clamp(0.0, 1e6).toDouble(),
       minTurn: d("min")?.clamp(-360.0, 360.0),
       maxTurn: d("max")?.clamp(-360.0, 360.0),
+      smooth: json["smooth"] == true,
     );
   }
 
@@ -406,6 +417,64 @@ List<VectorBone> bakedBones(List<VectorBone> bones, BonePose pose) {
   return best;
 }
 
+/// withJointMoved is [bones] at rest with the joint at [from] moved to
+/// [to]: every bone starting there starts at [to], every bone ending there
+/// ends there, each keeping its other end where it is (turned and stretched
+/// to meet it) -- a joint put right after the skeleton is built.
+List<VectorBone> withJointMoved(List<VectorBone> bones, Offset from, Offset to) {
+  if ((to - from).distance < 1e-9) return bones;
+  var near = 1e-6 * math.max(1.0, from.distance);
+  VectorBone between(VectorBone b, Offset start, Offset tip) {
+    var d = tip - start;
+    return b.copyWith(
+        x: start.dx,
+        y: start.dy,
+        angle: d.distance < 1e-9 ? b.angle : math.atan2(d.dy, d.dx) * 180 / math.pi,
+        length: math.max(d.distance, 1e-3));
+  }
+
+  return [
+    for (var b in bones)
+      if ((b.start - from).distance <= near)
+        between(b, to, b.end)
+      else if ((b.end - from).distance <= near)
+        between(b, b.start, to)
+      else
+        b,
+  ];
+}
+
+/// withBoneMoved is [bones] at rest with bone [id] moved by [by], both its
+/// ends: the bones joined to it stretch to stay joined.
+List<VectorBone> withBoneMoved(List<VectorBone> bones, String id, Offset by) {
+  var b = bones.where((b) => b.id == id).firstOrNull;
+  if (b == null) return bones;
+  var start = b.start, end = b.end;
+  var next = withJointMoved(bones, start, start + by);
+  return withJointMoved(next, end, end + by);
+}
+
+/// boneNearestPoints is the bone whose line [points] lie nearest on the
+/// whole, at rest -- what a shape is tied to: a long sleeve goes with the
+/// arm it runs along, not the bone nearest its middle -- or null with none.
+VectorBone? boneNearestPoints(List<VectorBone> bones, List<Offset> points) {
+  if (points.isEmpty) return null;
+  VectorBone? best;
+  var least = double.infinity;
+  for (var b in bones) {
+    var a = b.start, c = b.end;
+    var sum = 0.0;
+    for (var p in points) {
+      sum += _toSegment(p, a, c);
+    }
+    if (sum < least) {
+      least = sum;
+      best = b;
+    }
+  }
+  return best;
+}
+
 double _toSegment(Offset p, Offset a, Offset b) {
   var ab = b - a;
   var len2 = ab.dx * ab.dx + ab.dy * ab.dy;
@@ -438,4 +507,29 @@ List<VectorBone> bonesFromJson(String? json) {
   } catch (_) {
     return const [];
   }
+}
+
+/// weightsJson and weightsFromJson are a shape's painted weights as kept:
+/// for each bone, its points and pulls in pairs, [point, pull, ...].
+Map<String, List<num>> weightsJson(Map<String, Map<int, double>> weights) => {
+      for (var MapEntry(key: bone, value: points) in weights.entries)
+        if (points.isNotEmpty)
+          bone: [
+            for (var MapEntry(key: i, value: w) in points.entries) ...[i, (w * 1000).round() / 1000]
+          ],
+    };
+
+Map<String, Map<int, double>> weightsFromJson(Object? json) {
+  if (json is! Map) return const {};
+  var out = <String, Map<int, double>>{};
+  for (var MapEntry(:key, :value) in json.entries.take(200)) {
+    if (key is! String || key.length > 40 || value is! List) continue;
+    var points = <int, double>{};
+    for (var i = 0; i + 1 < value.length && i < 200000; i += 2) {
+      var at = value[i], w = value[i + 1];
+      if (at is num && w is num && at >= 0) points[at.toInt()] = w.toDouble().clamp(0.0, 1.0);
+    }
+    if (points.isNotEmpty) out[key] = points;
+  }
+  return out;
 }

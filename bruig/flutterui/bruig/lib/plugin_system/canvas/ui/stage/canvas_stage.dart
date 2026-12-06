@@ -1,3 +1,5 @@
+import 'package:bruig/plugin_system/canvas/model/bone_skin.dart';
+import 'package:bruig/plugin_system/canvas/model/sprite_frames.dart' show shapesBounds;
 import 'package:bruig/plugin_system/canvas/model/layout_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/code_task_element.dart';
@@ -655,6 +657,13 @@ class CanvasStageState extends State<CanvasStage>
   String? _boneDragId;
   _BoneDrag _boneDragKind = _BoneDrag.turn;
   Offset? _boneDragFrom;
+
+  /// _boneJointAt is the joint a drag in Rig moves, where it is now;
+  /// _boneTap and _boneTapSnap where the press was and how near counts as
+  /// on a joint, for a press let go without moving: a chain from there.
+  Offset? _boneJointAt;
+  Offset? _boneTap;
+  double _boneTapSnap = 0;
 
   /// _penRuns is the pencil stroke's stretches on the page, each its own
   /// line.

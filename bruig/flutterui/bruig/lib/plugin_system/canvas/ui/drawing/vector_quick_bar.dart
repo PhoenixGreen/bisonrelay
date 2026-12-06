@@ -233,13 +233,28 @@ class VectorQuickTools extends StatelessWidget {
             onTap: () => c.vectorBoneRig = true,
           ),
           _Toggle(
+            key: const ValueKey("vectorQuickBonePaint"),
+            icon: Icons.brush,
+            tip: "Paint: how hard the picked bone pulls each point",
+            on: c.vectorBonePaint,
+            onTap: () => c.vectorBonePaint = true,
+          ),
+          _Toggle(
             key: const ValueKey("vectorQuickBonePose"),
             icon: Icons.directions_walk,
             tip: "Pose: move it",
-            on: !c.vectorBoneRig,
+            on: !c.vectorBoneRig && !c.vectorBonePaint,
             onTap: () => c.vectorBoneRig = false,
           ),
-          if (c.vectorBoneRig) ...[
+          if (c.vectorBonePaint) ...[
+            _Toggle(
+              key: const ValueKey("vectorQuickBoneErase"),
+              icon: Icons.remove_circle_outline,
+              tip: c.vectorBoneBrushErase ? "Taking the pull away" : "Take the pull away",
+              on: c.vectorBoneBrushErase,
+              onTap: () => c.vectorBoneBrushErase = !c.vectorBoneBrushErase,
+            ),
+          ] else if (c.vectorBoneRig) ...[
             _Toggle(
               key: const ValueKey("vectorQuickBoneTie"),
               icon: Icons.link,

@@ -439,7 +439,18 @@ void paintMarquee(Canvas canvas, Rect? marquee, double scale, Offset origin) {
 
 /// BoneMark is one bone as drawn over a drawing: its joint and end on the
 /// page, its colour, and whether it is picked or its end pinned.
-typedef BoneMark = ({Offset joint, Offset tip, int colour, bool picked, bool pinned});
+/// [tied] is the middles of the layers tied to it, shown in Rig: a line from
+/// the bone to each. [heat] is, while weights are painted, each point it
+/// pulls and how hard, 0 to 1.
+typedef BoneMark = ({
+  Offset joint,
+  Offset tip,
+  int colour,
+  bool picked,
+  bool pinned,
+  EqualList<Offset> tied,
+  EqualList<({Offset at, double w})> heat,
+});
 
 /// _boneColours are the bones' colours, one after another.
 const List<Color> _boneColours = [
@@ -457,6 +468,31 @@ const List<Color> _boneColours = [
 /// built goes on from.
 void paintBones(Canvas canvas, List<BoneMark> bones, Offset? pending, double scale, Offset origin) {
   Offset on(Offset p) => p * scale + origin;
+  // How hard the picked bone pulls each point: blue a little, red all.
+  for (var b in bones) {
+    for (var h in b.heat) {
+      var at = on(h.at);
+      var c = Color.lerp(const Color(0xFF1E88E5), const Color(0xFFE53935), h.w)!;
+      canvas.drawCircle(at, 4.2, Paint()..color = const Color(0xCCFFFFFF));
+      canvas.drawCircle(at, 3, Paint()..color = h.w < 0.005 ? const Color(0xFF9E9E9E) : c);
+    }
+  }
+  // What each bone holds, under the bones: the picked bone's plain, the
+  // rest faint.
+  for (var b in bones) {
+    if (b.tied.isEmpty) continue;
+    var colour = _boneColours[b.colour % _boneColours.length];
+    var from = on((b.joint + b.tip) / 2);
+    var line = Paint()
+      ..strokeWidth = b.picked ? 1.5 : 1
+      ..color = colour.withValues(alpha: b.picked ? 0.9 : 0.35);
+    for (var t in b.tied) {
+      var to = on(t);
+      canvas.drawLine(from, to, line);
+      canvas.drawCircle(to, b.picked ? 4 : 3, Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: b.picked ? 1 : 0.6));
+      canvas.drawCircle(to, b.picked ? 2.8 : 2, Paint()..color = colour.withValues(alpha: b.picked ? 1 : 0.6));
+    }
+  }
   for (var b in bones) {
     var a = on(b.joint), t = on(b.tip);
     var d = t - a;

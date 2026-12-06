@@ -1540,5 +1540,12 @@ class _VectorState {
   bool boneFlip = false;
   bool boneTie = false;
 
+  /// Painting weights (between Rig and Pose): the brush's size on screen,
+  /// how hard each pass paints, and whether it takes the pull away.
+  bool bonePaint = false;
+  double boneBrush = 30;
+  double boneBrushStrength = 0.5;
+  bool boneBrushErase = false;
+
   VectorTool lastSelect = VectorTool.select;
 }

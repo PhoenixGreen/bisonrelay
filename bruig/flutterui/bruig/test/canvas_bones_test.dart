@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:bruig/plugin_system/canvas/model/bone_skin.dart';
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -15,8 +16,11 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
     show VectorTool;
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/canvas_app.dart';
 
 // canvas_bones_test.dart is the bone tool, tier 1 (Ken, 2026-12-05; see
 // reports/Bone tool/PLAN.md): a drawing's skeleton built joint to joint,
@@ -137,6 +141,86 @@ void main() {
     expect(read.shapes.map((s) => s.bone), ["up", "lo"]);
   });
 
+  test("a joint moved at rest: the bones meeting there follow, their other ends kept", () {
+    var moved = withJointMoved(_arm, const Offset(10, 0), const Offset(10, 5));
+    _near(moved[0].start, Offset.zero);
+    _near(moved[0].end, const Offset(10, 5));
+    _near(moved[1].start, const Offset(10, 5));
+    _near(moved[1].end, const Offset(20, 0));
+    expect(moved[1].parent, "up");
+    // A bone moved whole: both ends, the one joined to it stretching.
+    var whole = withBoneMoved(_arm, "lo", const Offset(0, 3));
+    _near(whole[1].start, const Offset(10, 3));
+    _near(whole[1].end, const Offset(20, 3));
+    _near(whole[0].start, Offset.zero, 1e-9);
+    _near(whole[0].end, const Offset(10, 3));
+  });
+
+  test("a long shape goes with the bone it runs along, not the one nearest its middle", () {
+    // A sleeve along the forearm whose middle sits nearer the elbow end.
+    var sleeve = [
+      for (var x = 8.0; x <= 20; x += 1) Offset(x, 0.5),
+    ];
+    expect(boneNearestPoints(_arm, sleeve)!.id, "lo");
+    expect(boneNearestPoints(_arm, const [Offset(2, 1), Offset(4, -1)])!.id, "up");
+    expect(boneNearestPoints(const [], sleeve), isNull);
+  });
+
+  test("a smooth joint bends a sleeve round the elbow; a hinge does not; paint wins", () {
+    // A sleeve along the whole arm, tied to the upper arm, points every 2.
+    var sleeve = VectorShape(fill: const Color(0xFF888888), bone: "up", paths: [
+      VectorPath([
+        for (var x = 0.0; x <= 20; x += 2) VectorNode(x, -1),
+        for (var x = 20.0; x >= 0; x -= 2) VectorNode(x, 1),
+      ], closed: true)
+    ]);
+    var smooth = [_upper, _lower.copyWith(smooth: true)];
+    var bent = const BonePose(turns: {"lo": 90});
+    VectorElement arm(List<VectorBone> bones, List<VectorShape> shapes) =>
+        VectorElement(const ElementBase(id: "v", width: 40, height: 40),
+            viewBox: const Rect.fromLTWH(-20, -20, 40, 40), shapes: shapes, bones: bones, pose: bent);
+    Offset node(VectorElement e, int i) => e.posedShapes!.first.paths.first.nodes[i].point;
+    // A hinge: the whole sleeve stays with the upper arm.
+    var hinge = arm(_arm, [sleeve]);
+    _near(node(hinge, 10), const Offset(20, -1), 1e-9);
+    // Smooth: the forearm's end goes with the forearm, the shoulder stays,
+    // the elbow halfway.
+    var curved = arm(smooth, [sleeve]);
+    var t = boneTurns(smooth, bent);
+    _near(node(curved, 10), t["lo"]!.apply(const Offset(20, -1)), 0.05);
+    _near(node(curved, 0), const Offset(0, -1), 0.05);
+    var elbow = node(curved, 5);
+    var rigid = const Offset(10, -1), turned = t["lo"]!.apply(const Offset(10, -1));
+    _near(elbow, (rigid + turned) / 2, 0.3);
+    var skin = BoneSkin(smooth);
+    var w = skin.weightsAt(sleeve, 5, const Offset(10, -1));
+    expect(w["up"]! + w["lo"]!, closeTo(1, 1e-9));
+    // Painted: the shoulder point made all the forearm's.
+    var painted = sleeve.copyWith(weights: {
+      "lo": {0: 1.0}
+    });
+    _near(arm(_arm, [painted]).posedShapes!.first.paths.first.nodes[0].point,
+        t["lo"]!.apply(const Offset(0, -1)), 1e-9);
+    // Painted half on a shape tied to nothing: halfway between still and moved.
+    var loose = sleeve.copyWith(bone: "", weights: {
+      "lo": {10: 0.5}
+    });
+    _near(arm(_arm, [loose]).posedShapes!.first.paths.first.nodes[10].point,
+        (const Offset(20, -1) + Offset.zero + t["lo"]!.apply(const Offset(20, -1))) / 2, 1e-9);
+    // Kept: smooth joints and painted pulls, in JSON and a frame's SVG.
+    var e = arm(smooth, [painted]);
+    var back = VectorElement.fromJson(e.props(), e.base);
+    expect(back.bones.last.smooth, isTrue);
+    expect(back.shapes!.first.weights, {
+      "lo": {0: 1.0}
+    });
+    var read = importSvg(vectorSvg(e.viewBox, e.shapes!, bones: e.bones))!;
+    expect(read.bones.last.smooth, isTrue);
+    expect(read.shapes.first.weights, {
+      "lo": {0: 1.0}
+    });
+  });
+
   group("the tool", () {
     late Directory root;
     setUp(() {
@@ -241,6 +325,159 @@ void main() {
           bar.map((n) => n.y).reduce(math.min);
       expect(tall, greaterThan(15), reason: "the bar turned upright");
       c.cancelSpriteFrameEdit();
+    });
+
+    test("tied by hand stays tied; the rest tie again after a joint is moved", () {
+      var c = CanvasController(const CanvasDocument().addElement(VectorElement(
+          const ElementBase(id: "v", width: 100, height: 100),
+          viewBox: const Rect.fromLTWH(-20, -20, 40, 40),
+          shapes: [_bar(1, 9, ""), _bar(11, 19, ""), _bar(12, 18, "")],
+          bones: _arm)));
+      addTearDown(c.dispose);
+      c.selectOnly("v");
+      c.editVector("v");
+      c.vectorTool = VectorTool.bones;
+      VectorElement v() => c.document.elementById("v") as VectorElement;
+      c.tieShapesToNearestBones();
+      expect(v().shapes!.map((s) => s.bone), ["up", "lo", "lo"]);
+      // The last put on the upper arm by hand, from Layers.
+      c.tieRowsToBone({2}, "up");
+      expect(v().shapes![2].bone, "up");
+      expect(v().shapes![2].boneByHand, isTrue);
+      // The elbow moved far along: the second bar is now nearer the upper arm.
+      c.moveBoneJoint(const Offset(10, 0), const Offset(25, 0));
+      expect(v().bones.first.length, closeTo(25, 1e-9));
+      c.tieShapesToNearestBones();
+      expect(v().shapes!.map((s) => s.bone), ["up", "up", "up"]);
+      expect(v().shapes![2].boneByHand, isTrue, reason: "left be");
+      c.moveBoneJoint(const Offset(25, 0), const Offset(10, 0));
+      c.tieShapesToNearestBones();
+      expect(v().shapes![2].bone, "up", reason: "still as tied by hand");
+      c.tieShapesToNearestBones(all: true);
+      expect(v().shapes![2].bone, "lo", reason: "tied all again");
+      // A tap with Tie on, on a shape: tied to the bone picked, by hand.
+      c.pickBone("up");
+      c.tieShapeToBone(1);
+      expect((v().shapes![1].bone, v().shapes![1].boneByHand), ("up", true));
+      c.tieShapeToBone(1);
+      expect((v().shapes![1].bone, v().shapes![1].boneByHand), ("", true),
+          reason: "untied, and kept untied");
+      // Kept through a frame's SVG.
+      var read = importSvg(vectorSvg(v().viewBox, v().shapes!, bones: v().bones))!;
+      expect(read.shapes.map((s) => s.boneByHand), v().shapes!.map((s) => s.boneByHand));
+    });
+
+    testWidgets("in Rig on the stage: a joint dragged moves, a bone dragged moves whole, a tap still branches",
+        (tester) async {
+      var c = CanvasController(const CanvasDocument().addElement(VectorElement(
+          const ElementBase(id: "v", x: 100, y: 100, width: 300, height: 100),
+          viewBox: const Rect.fromLTWH(0, 0, 300, 100),
+          shapes: [_bar(60, 90, "")],
+          bones: const [
+            VectorBone(id: "a", x: 50, y: 50, angle: 0, length: 50),
+            VectorBone(id: "b", parent: "a", x: 100, y: 50, angle: 0, length: 50),
+          ])));
+      addTearDown(c.dispose);
+      var key = GlobalKey<CanvasStageState>();
+      setTestScreen(tester, const Size(1200, 900));
+      await tester.pumpWidget(canvasApp(SizedBox(
+          width: 1200, height: 900, child: CanvasStage(key: key, controller: c))));
+      await tester.pumpAndSettle();
+      var page = key.currentState!.pageRect;
+      var scale = page.width / c.document.size.size.width;
+      Offset at(Offset drawing) => page.topLeft + (drawing + const Offset(100, 100)) * scale;
+      VectorElement v() => c.document.elementById("v") as VectorElement;
+      Future<void> pause() => tester.pump(const Duration(milliseconds: 500));
+      c.selectOnly("v");
+      c.editVector("v");
+      c.vectorTool = VectorTool.bones;
+      await tester.pumpAndSettle();
+      // The elbow dragged down: the upper bone's end and the lower's start.
+      await tester.dragFrom(at(const Offset(100, 50)), const Offset(0, 30) * scale);
+      await tester.pumpAndSettle();
+      await pause();
+      _near(v().bones[0].end, const Offset(100, 80), 0.6);
+      _near(v().bones[1].start, const Offset(100, 80), 0.6);
+      _near(v().bones[1].end, const Offset(150, 50), 1e-6);
+      expect(c.vectorBonePending, isNull, reason: "a drag starts no chain");
+      // The lower bone dragged by its middle: both its ends.
+      await tester.dragFrom(at(const Offset(125, 65)), const Offset(0, 10) * scale);
+      await tester.pumpAndSettle();
+      await pause();
+      _near(v().bones[1].end, const Offset(150, 60), 0.6);
+      _near(v().bones[0].end, const Offset(100, 90), 0.6);
+      // A tap on the hand: a chain goes on from there, as before.
+      await tester.tapAt(at(v().bones[1].end));
+      await tester.pumpAndSettle();
+      expect(c.vectorBonePending, isNotNull);
+      _near(c.vectorBonePending!, v().bones[1].end, 1e-6);
+    });
+
+    test("the weight brush paints the picked bone's pull, takes it away, and is cleared", () {
+      var c = CanvasController(const CanvasDocument().addElement(VectorElement(
+          const ElementBase(id: "v", width: 100, height: 100),
+          viewBox: const Rect.fromLTWH(-20, -20, 40, 40),
+          shapes: [_bar(0, 20, "up")],
+          bones: _arm)));
+      addTearDown(c.dispose);
+      c.selectOnly("v");
+      c.editVector("v");
+      c.vectorTool = VectorTool.bones;
+      c.vectorBonePaint = true;
+      expect((c.vectorBonePaint, c.vectorBoneRig), (true, false));
+      VectorElement v() => c.document.elementById("v") as VectorElement;
+      c.pickBone("lo");
+      c.vectorBoneBrushStrength = 1;
+      // Over the bar's right end: nodes 1 (20,-1) and 2 (20,1).
+      c.paintBoneWeights(const Offset(20, 0), 3);
+      var w = v().shapes!.first.weights["lo"]!;
+      expect(w.keys.toSet(), {1, 2});
+      expect(w[1]!, greaterThan(0.5));
+      c.vectorBoneBrushErase = true;
+      c.paintBoneWeights(const Offset(20, 0), 3);
+      expect(v().shapes!.first.weights["lo"]![1]!, lessThan(w[1]!));
+      c.clearBoneWeights();
+      expect(v().shapes!.first.weights, isEmpty);
+      // Every joint smooth, from Pose.
+      c.setBonesSmooth(true);
+      expect(v().bones.map((b) => b.smooth), [false, true], reason: "a root has no joint above it");
+      c.vectorBoneRig = true;
+      expect(c.vectorBonePaint, isFalse);
+    });
+
+    testWidgets("Paint on the stage: a drag paints, a tap on a bone picks it", (tester) async {
+      var c = CanvasController(const CanvasDocument().addElement(VectorElement(
+          const ElementBase(id: "v", x: 100, y: 100, width: 300, height: 100),
+          viewBox: const Rect.fromLTWH(0, 0, 300, 100),
+          shapes: [_bar(50, 150, "a")],
+          bones: const [
+            VectorBone(id: "a", x: 50, y: 50, angle: 0, length: 50),
+            VectorBone(id: "b", parent: "a", x: 100, y: 50, angle: 0, length: 50),
+          ])));
+      addTearDown(c.dispose);
+      var key = GlobalKey<CanvasStageState>();
+      setTestScreen(tester, const Size(1200, 900));
+      await tester.pumpWidget(canvasApp(SizedBox(
+          width: 1200, height: 900, child: CanvasStage(key: key, controller: c))));
+      await tester.pumpAndSettle();
+      var page = key.currentState!.pageRect;
+      var scale = page.width / c.document.size.size.width;
+      Offset at(Offset drawing) => page.topLeft + (drawing + const Offset(100, 100)) * scale;
+      VectorElement v() => c.document.elementById("v") as VectorElement;
+      c.selectOnly("v");
+      c.editVector("v");
+      c.vectorTool = VectorTool.bones;
+      c.vectorBonePaint = true;
+      await tester.pumpAndSettle();
+      await tester.tapAt(at(const Offset(125, 50)));
+      await tester.pumpAndSettle();
+      expect(c.vectorBonePicked, "b");
+      expect(v().shapes!.first.weights, isEmpty, reason: "a tap on a bone paints nothing");
+      await tester.pump(const Duration(milliseconds: 500));
+      c.vectorBoneBrush = 60;
+      await tester.dragFrom(at(const Offset(150, 20)), const Offset(0, -30) * scale);
+      await tester.pumpAndSettle();
+      expect(v().shapes!.first.weights["b"], isNotEmpty);
     });
   });
 }

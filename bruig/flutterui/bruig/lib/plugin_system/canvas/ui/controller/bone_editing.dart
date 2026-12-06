@@ -14,10 +14,121 @@ extension CanvasBones on CanvasController {
   bool get vectorBoneRig => _vectors.boneRig;
 
   set vectorBoneRig(bool on) {
-    if (_vectors.boneRig == on) return;
+    if (_vectors.boneRig == on && !_vectors.bonePaint) return;
     _vectors.boneRig = on;
+    _vectors.bonePaint = false;
     _vectors.bonePending = null;
     notifyListeners();
+  }
+
+  /// vectorBonePaint is whether the bone tool paints weights: how hard the
+  /// picked bone pulls each point it is brushed over, seen posed. Neither
+  /// Rig nor Pose while it is on.
+  bool get vectorBonePaint => _vectors.bonePaint;
+
+  set vectorBonePaint(bool on) {
+    if (_vectors.bonePaint == on) return;
+    _vectors.bonePaint = on;
+    if (on) _vectors.boneRig = false;
+    _vectors.bonePending = null;
+    notifyListeners();
+  }
+
+  /// vectorBoneBrush is the weight brush's width on screen, in pixels;
+  /// vectorBoneBrushStrength how much each pass paints, 0 to 1; and
+  /// vectorBoneBrushErase whether it takes the pull away.
+  double get vectorBoneBrush => _vectors.boneBrush;
+
+  set vectorBoneBrush(double v) {
+    _vectors.boneBrush = v.clamp(4.0, 400.0);
+    notifyListeners();
+  }
+
+  double get vectorBoneBrushStrength => _vectors.boneBrushStrength;
+
+  set vectorBoneBrushStrength(double v) {
+    _vectors.boneBrushStrength = v.clamp(0.01, 1.0);
+    notifyListeners();
+  }
+
+  bool get vectorBoneBrushErase => _vectors.boneBrushErase;
+
+  set vectorBoneBrushErase(bool on) {
+    _vectors.boneBrushErase = on;
+    notifyListeners();
+  }
+
+  /// paintBoneWeights paints the picked bone's pull on every point within
+  /// [radius] of [at] (the drawing's units, the drawing as posed): toward
+  /// all of it, or with the brush taking away, none, by the brush's
+  /// strength, softer toward the brush's edge. A point starts from the pull
+  /// it had (tied, or bent at a smooth joint).
+  void paintBoneWeights(Offset at, double radius, {bool transient = false}) {
+    var e = editingVector;
+    var bone = _vectors.bonePicked;
+    var shapes = e?.shapes;
+    if (e == null || bone == null || shapes == null || radius <= 0) return;
+    if (!e.bones.any((b) => b.id == bone)) return;
+    var posed = e.posedShapes ?? shapes;
+    var skin = BoneSkin(e.bones);
+    var target = _vectors.boneBrushErase ? 0.0 : 1.0;
+    var k = _vectors.boneBrushStrength;
+    var changed = false;
+    var next = [...shapes];
+    for (var (si, s) in shapes.indexed) {
+      if (s.hidden || si >= posed.length) continue;
+      var seen = posed[si];
+      Map<int, double>? mine;
+      var index = 0;
+      for (var (ri, run) in s.paths.indexed) {
+        var seenRun = ri < seen.paths.length ? seen.paths[ri] : run;
+        for (var (ni, n) in run.nodes.indexed) {
+          var here = ni < seenRun.nodes.length ? seenRun.nodes[ni].point : n.point;
+          var d = (here - at).distance;
+          if (d <= radius) {
+            var soft = 1 - d / radius;
+            var now = skin.weightsAt(s, index, n.point)[bone] ?? 0;
+            var w = (now + (target - now) * k * soft).clamp(0.0, 1.0);
+            if ((w - now).abs() > 1e-4) {
+              mine ??= {...?s.weights[bone]};
+              mine[index] = w;
+            }
+          }
+          index++;
+        }
+      }
+      if (mine != null) {
+        next[si] = s.copyWith(weights: {...s.weights, bone: mine});
+        changed = true;
+      }
+    }
+    if (changed) _withBones(e.copyWith(shapes: next), transient: transient);
+  }
+
+  /// clearBoneWeights lets go of the weights painted on the layers starting
+  /// at [starts], or on every shape with none: they go as tied and bent.
+  void clearBoneWeights([Set<int> starts = const {}]) {
+    var e = editingVector;
+    var shapes = e?.shapes;
+    if (e == null || shapes == null) return;
+    var picked = <int>{
+      for (var start in starts)
+        if (rowOf(e, start) case var r?)
+          for (var i = r.start; i < r.end; i++) i,
+    };
+    var next = [
+      for (var (i, s) in shapes.indexed)
+        (picked.isEmpty || picked.contains(i)) && s.weights.isNotEmpty ? s.copyWith(weights: const {}) : s,
+    ];
+    _withBones(e.copyWith(shapes: next));
+  }
+
+  /// setBonesSmooth sets every bone hanging from another to bend smoothly
+  /// at its joint, or not.
+  void setBonesSmooth(bool on) {
+    var e = editingVector;
+    if (e == null) return;
+    _withBones(e.copyWith(bones: [for (var b in e.bones) b.parent.isEmpty ? b : b.copyWith(smooth: on)]));
   }
 
   /// vectorBoneTie is whether a tap in Rig ties a shape to the bone picked
@@ -109,43 +220,91 @@ extension CanvasBones on CanvasController {
     notifyListeners();
   }
 
-  /// tieShapeToBone ties shape [shape] (and what is combined into it) to
-  /// the picked bone, or unties it if it is tied to it already.
+  /// tieShapeToBone ties shape [shape] (and the rest of its layer) to the
+  /// picked bone, or unties it if it is tied to it already: by hand, so
+  /// tying each to its nearest leaves it be.
   void tieShapeToBone(int shape) {
     var e = editingVector;
     var bone = _vectors.bonePicked;
     var shapes = e?.shapes;
-    if (e == null ||
-        bone == null ||
-        shapes == null ||
-        shape < 0 ||
-        shape >= shapes.length) {
+    if (e == null || bone == null || shapes == null || shape < 0 || shape >= shapes.length) {
       return;
     }
-    var group = groupMembers(e, groupOf(e, shape));
-    var tied = shapes[group.first].bone == bone;
+    var row = rowOf(e, shape);
+    if (row == null) return;
+    var tied = shapes[row.start].bone == bone;
+    _tieRange(e, row.start, row.end, tied ? "" : bone);
+  }
+
+  /// tieRowsToBone ties the Layers rows starting at [starts] to bone [bone]
+  /// (empty unties them), by hand.
+  void tieRowsToBone(Set<int> starts, String bone) {
+    var e = editingVector;
+    if (e == null || starts.isEmpty) return;
+    var shapes = [...?e.shapes];
+    for (var start in starts) {
+      var row = rowOf(e, start);
+      if (row == null) continue;
+      for (var i = row.start; i < row.end; i++) {
+        shapes[i] = shapes[i].copyWith(bone: bone, boneByHand: true);
+      }
+    }
+    _withBones(e.copyWith(shapes: shapes));
+  }
+
+  void _tieRange(VectorElement e, int from, int to, String bone) {
     _withBones(e.copyWith(shapes: [
-      for (var (i, s) in shapes.indexed)
-        group.contains(i) ? s.copyWith(bone: tied ? "" : bone) : s,
+      for (var (i, s) in e.shapes!.indexed)
+        i >= from && i < to ? s.copyWith(bone: bone, boneByHand: true) : s,
     ]));
   }
 
-  /// tieShapesToNearestBones ties every shape not tied yet to the bone its
-  /// middle is nearest, as the skeleton stands at rest.
+  /// tieShapesToNearestBones ties each layer (a shape, or a merged layer as
+  /// one) to the bone its points lie nearest on the whole, at rest -- all
+  /// but those tied by hand, or with [all], those too. Pressed again after
+  /// the bones are moved, it ties them again.
   void tieShapesToNearestBones({bool all = false}) {
     var e = editingVector;
     var shapes = e?.shapes;
     if (e == null || shapes == null || e.bones.isEmpty) return;
-    var rest = boneTurns(e.bones, BonePose.rest);
-    _withBones(e.copyWith(shapes: [
-      for (var s in shapes)
-        if (s.bone.isNotEmpty && !all)
-          s
-        else if (shapesBounds([s]) case var box?)
-          s.copyWith(bone: nearestBone(e.bones, box.center, rest)?.$1.id ?? "")
-        else
-          s,
-    ]));
+    var next = [...shapes];
+    for (var row in layerRows(e)) {
+      var mine = [for (var i = row.start; i < row.end; i++) i];
+      if (!all && mine.every((i) => shapes[i].boneByHand)) continue;
+      var points = <Offset>[
+        for (var i in mine)
+          if (!shapes[i].hidden)
+            for (var run in shapes[i].paths)
+              for (var n in run.nodes) n.point,
+      ];
+      var bone = boneNearestPoints(e.bones, points);
+      if (bone == null) continue;
+      for (var i in mine) {
+        if (!all && shapes[i].boneByHand) continue;
+        next[i] = shapes[i].copyWith(bone: bone.id, boneByHand: false);
+      }
+    }
+    _withBones(e.copyWith(shapes: next));
+  }
+
+  /// moveBoneJoint moves the joint at [from] to [to] (Rig, at rest, the
+  /// drawing's units): the bones meeting there follow, each keeping its
+  /// other end.
+  void moveBoneJoint(Offset from, Offset to, {bool transient = false}) {
+    var e = editingVector;
+    if (e == null) return;
+    if (_vectors.bonePending case var p? when (p - from).distance < 1e-6) {
+      _vectors.bonePending = to;
+    }
+    _withBones(e.copyWith(bones: withJointMoved(e.bones, from, to)), transient: transient);
+  }
+
+  /// moveBoneWhole moves bone [id] by [by] (Rig): both its ends, the bones
+  /// joined to it stretching to stay joined.
+  void moveBoneWhole(String id, Offset by, {bool transient = false}) {
+    var e = editingVector;
+    if (e == null) return;
+    _withBones(e.copyWith(bones: withBoneMoved(e.bones, id, by)), transient: transient);
   }
 
   /// deleteBone takes bone [id] out: what hung from it hangs from its

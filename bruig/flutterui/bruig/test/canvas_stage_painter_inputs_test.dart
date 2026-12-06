@@ -311,7 +311,17 @@ void main() {
         knife: EqualList(pick("tools.knife", <Offset>[], [Offset.zero])),
         bones: (
           EqualList(pick("tools.bones", <BoneMark>[],
-              [(joint: Offset.zero, tip: const Offset(1, 0), colour: 0, picked: false, pinned: false)])),
+              [
+                (
+                  joint: Offset.zero,
+                  tip: const Offset(1, 0),
+                  colour: 0,
+                  picked: false,
+                  pinned: false,
+                  tied: EqualList(const <Offset>[]),
+                  heat: EqualList(const <({Offset at, double w})>[])
+                )
+              ])),
           null
         ),
         caret: pick("tools.caret", null, (Offset.zero, const Offset(0, 1))),
