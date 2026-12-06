@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
@@ -7,8 +8,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 // shape a path (its runs of points, curved where they have handles), with
 // its fill, stroke, width, ends, joins and fill rule -- what svg_import.dart
 // reads in. A sprite's drawn frame edited in the Vector editor is saved so.
-// Gradients are written as their first colour, as they are read; tints and
-// rub-outs, which SVG has no plain way to say, are left out.
+// Gradients are written as their first colour, as they are read. A shape's
+// rub-outs (the eraser) are written as a mask over it, so a sprite drawing
+// the frame sees them; its rub-outs and tint strokes are kept whole on the
+// path (data-rub, data-tints) for importSvg to read back. Tints are not drawn
+// in the SVG itself.
 
 /// vectorSvg is [shapes] as an SVG file over [viewBox].
 String vectorSvg(Rect viewBox, List<VectorShape> shapes, {List<VectorBone> bones = const []}) {
@@ -20,6 +24,7 @@ String vectorSvg(Rect viewBox, List<VectorShape> shapes, {List<VectorBone> bones
         '${n(viewBox.width)} ${n(viewBox.height)}" width="${n(viewBox.width)}" height="${n(viewBox.height)}"'
         // Its skeleton, read back by importSvg: a sprite's frame keeps its rig.
         '${bones.isEmpty ? "" : ' data-bones="${_attr(bonesJson(bones))}"'}>\n');
+  var masks = 0;
   for (var s in shapes) {
     if (s.hidden) continue;
     var d = StringBuffer();
@@ -57,6 +62,42 @@ String vectorSvg(Rect viewBox, List<VectorShape> shapes, {List<VectorBone> bones
     if (s.name.isNotEmpty) attrs.add('data-name="${_attr(s.name)}"');
     if (s.bone.isNotEmpty && bones.isNotEmpty) attrs.add('data-bone="${_attr(s.bone)}"');
     if (s.layer.isNotEmpty) attrs.add('data-layer="${_attr(s.layer)}"');
+    if (s.tints.isNotEmpty) {
+      attrs.add('data-tints="${_attr(jsonEncode([for (var t in s.tints) t.toJson()]))}"');
+    }
+    if (s.erasures.isNotEmpty) {
+      // Rubbed out where the eraser went: black in the mask, the rest white.
+      var id = "rub${masks++}";
+      Rect? box;
+      void take(Rect r) => box = box == null ? r : box!.expandToInclude(r);
+      for (var run in s.paths) {
+        for (var p in run.nodes) {
+          take(Rect.fromCircle(center: p.point, radius: s.strokeWidth + 1));
+          if (p.hasIn) take(Rect.fromCircle(center: p.inHandle, radius: 1));
+          if (p.hasOut) take(Rect.fromCircle(center: p.outHandle, radius: 1));
+        }
+      }
+      var marks = StringBuffer();
+      for (var t in s.erasures) {
+        var r = t.width / 2;
+        if (t.points.length == 1) {
+          var c = t.points.first;
+          marks.write('<circle cx="${n(c.dx)}" cy="${n(c.dy)}" r="${n(r)}" fill="black"/>');
+        } else {
+          var line = [for (var (i, p) in t.points.indexed) "${i == 0 ? "M" : "L"}${n(p.dx)},${n(p.dy)}"].join(" ");
+          marks.write('<path d="$line" fill="none" stroke="black" stroke-width="${n(t.width)}" '
+              'stroke-linecap="round" stroke-linejoin="round"/>');
+        }
+      }
+      var b = box;
+      if (b != null) {
+        out.write('<mask id="$id" data-rub="1" maskUnits="userSpaceOnUse" x="${n(b.left)}" y="${n(b.top)}" '
+            'width="${n(b.width)}" height="${n(b.height)}"><rect x="${n(b.left)}" y="${n(b.top)}" '
+            'width="${n(b.width)}" height="${n(b.height)}" fill="white"/>$marks</mask>\n');
+        attrs.add('mask="url(#$id)"');
+      }
+      attrs.add('data-rub="${_attr(jsonEncode([for (var t in s.erasures) t.toJson()]))}"');
+    }
     out.write("<path ${attrs.join(" ")}/>\n");
   }
   out.write("</svg>\n");

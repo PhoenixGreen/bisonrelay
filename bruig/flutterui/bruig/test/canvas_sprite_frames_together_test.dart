@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/sprite_frames.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
@@ -173,5 +174,48 @@ void main() {
       }
     }
     c.cancelSpriteFrameEdit();
+  });
+
+  test(
+      "drawn past a frame's top, saved: every frame grows to fit, nothing cut, moved or resized",
+      () async {
+    var c = await withFrames();
+    addTearDown(c.dispose);
+    Future<SvgImport> frame(int i) async => importSvg(utf8.decode(
+        (await CanvasMedia.load(MediaKind.vector, sprite(c).vectorFrames[i]))!))!;
+    var before = [for (var i = 0; i < 3; i++) await frame(i)];
+    var vb = before[1].viewBox;
+    var s0 = sprite(c);
+    var scale = s0.width / vb.width;
+    await c.editSpriteFrames("s", "s", [0, 1, 2]);
+    var open = c.spriteFrameEditsOpen;
+    // A hat on the middle frame, standing well above its top.
+    var v = c.document.elementById(open[1].vector) as VectorElement;
+    var hat = VectorShape(fill: const Color(0xFF123456), paths: [
+      VectorPath([
+        VectorNode(vb.left + vb.width * 0.4, vb.top - vb.height * 0.3),
+        VectorNode(vb.left + vb.width * 0.6, vb.top - vb.height * 0.3),
+        VectorNode(vb.left + vb.width * 0.6, vb.top + 5),
+        VectorNode(vb.left + vb.width * 0.4, vb.top + 5),
+      ], closed: true)
+    ]);
+    c.replaceElement(v.copyWith(shapes: [...v.shapes!, hat]));
+    await c.finishSpriteFrameEdit();
+    var after = [for (var i = 0; i < 3; i++) await frame(i)];
+    for (var (i, f) in after.indexed) {
+      var was = before[i].viewBox;
+      expect(f.viewBox.top, lessThan(was.top - was.height * 0.3 + 1e-6),
+          reason: "frame $i grew at the top");
+      expect(f.viewBox.bottom, closeTo(was.bottom, 1e-6), reason: "and nowhere else");
+      expect(f.viewBox.width, closeTo(was.width, 1e-6));
+    }
+    var hatBox = shapesBounds([after[1].shapes.last])!;
+    expect(after[1].viewBox.contains(hatBox.topLeft), isTrue, reason: "the hat inside its frame");
+    var s1 = sprite(c);
+    expect(s1.width / after[1].viewBox.width, closeTo(scale, 1e-6),
+        reason: "drawn the same size");
+    expect(s1.y + s1.height, closeTo(s0.y + s0.height, 1e-6),
+        reason: "standing where it stood");
+    expect(s1.height, greaterThan(s0.height));
   });
 }
