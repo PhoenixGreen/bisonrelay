@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+
+import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
@@ -11,7 +14,9 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_animations_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/vector_layers.dart';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -302,5 +307,50 @@ void main() {
         expect(tester.takeException(), isNull, reason: "$width at $scale");
       }
     }
+  });
+
+  testWidgets(
+      "rubbed out with the eraser, a frame's SVG keeps it rubbed out, and the rub-out comes back with it",
+      (tester) async {
+    var square = VectorShape(fill: const Color(0xFFFF0000), paths: const [
+      VectorPath([
+        VectorNode(0, 0),
+        VectorNode(100, 0),
+        VectorNode(100, 100),
+        VectorNode(0, 100)
+      ], closed: true)
+    ], erasures: const [
+      VectorTint(
+          points: [Offset(0, 50), Offset(100, 50)],
+          paint: PaintSpec(Color(0xFF000000)),
+          width: 20,
+          erase: true),
+      VectorTint(
+          points: [Offset(80, 15)],
+          paint: PaintSpec(Color(0xFF000000)),
+          width: 10,
+          erase: true),
+    ]);
+    var svg = vectorSvg(const Rect.fromLTWH(0, 0, 100, 100), [square]);
+    var back = importSvg(svg)!;
+    expect(back.shapes.length, 1, reason: "the mask is not read as shapes");
+    expect(back.dropped, isEmpty);
+    var rub = back.shapes.single.erasures;
+    expect(rub.length, 2);
+    expect(rub.first.points, [const Offset(0, 50), const Offset(100, 50)]);
+    expect(rub.first.width, 20);
+    expect(rub.every((t) => t.erase), isTrue);
+    // Drawn as a sprite draws its frame: rubbed out where the eraser went.
+    var pixels = await tester.runAsync(() async {
+      var info = await vg.loadPicture(SvgStringLoader(svg), null);
+      var img = await info.picture.toImage(100, 100);
+      var data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+      return data!;
+    });
+    int alpha(int x, int y) => pixels!.getUint8((y * 100 + x) * 4 + 3);
+    expect(alpha(50, 50), lessThan(10), reason: "the rubbed-out band");
+    expect(alpha(80, 15), lessThan(10), reason: "the dab");
+    expect(alpha(20, 20), greaterThan(245), reason: "the rest still there");
+    expect(alpha(50, 80), greaterThan(245));
   });
 }

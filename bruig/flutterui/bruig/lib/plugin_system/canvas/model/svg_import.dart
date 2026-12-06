@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -393,6 +394,9 @@ class _Importer {
             "metadata" ||
             "marker":
         break;
+      // A rub-out mask written by vectorSvg: read back from its path.
+      case "mask" when n.attrs["data-rub"] != null:
+        break;
       case "clipPath" || "mask":
         _dropped.add("masks and clipping");
       case "filter":
@@ -421,12 +425,14 @@ class _Importer {
         _using.remove(target);
       default:
         if (n.attrs.containsKey("filter")) _dropped.add("filters");
-        if (n.attrs.containsKey("clip-path") || n.attrs.containsKey("mask")) {
+        if (n.attrs.containsKey("clip-path") || (n.attrs.containsKey("mask") && n.attrs["data-rub"] == null)) {
           _dropped.add("masks and clipping");
         }
         var paths = _outline(n);
         if (paths == null || paths.isEmpty) break;
-        _add(paths, style, here, name: n.attrs["data-name"] ?? "", bone: n.attrs["data-bone"] ?? "", layer: n.attrs["data-layer"] ?? "");
+        _add(paths, style, here, name: n.attrs["data-name"] ?? "", bone: n.attrs["data-bone"] ?? "", layer: n.attrs["data-layer"] ?? "",
+            tints: _strokesIn(n.attrs["data-tints"]),
+            erasures: _strokesIn(n.attrs["data-rub"], erase: true));
     }
   }
 
@@ -502,7 +508,11 @@ class _Importer {
     ]);
   }
 
-  void _add(List<_Run> runs, _Style s, _Matrix m, {String name = "", String bone = "", String layer = ""}) {
+  void _add(List<_Run> runs, _Style s, _Matrix m, {String name = "",
+      String bone = "",
+      String layer = "",
+      List<VectorTint> tints = const [],
+      List<VectorTint> erasures = const []}) {
     var fill = s.fill, stroke = s.stroke;
     if (fill != null) {
       fill = fill.withValues(alpha: fill.a * s.fillOpacity * s.opacity);
@@ -526,6 +536,8 @@ class _Importer {
       name: name.length <= 80 ? name : name.substring(0, 80),
       bone: bone.length <= 40 ? bone : "",
       layer: layer.length <= 40 ? layer : "",
+      tints: tints,
+      erasures: erasures,
     ));
   }
 }
@@ -1074,3 +1086,19 @@ const Map<String, Color> _named = {
 
 /// _letter is compiled once: every character of a path is tested by it.
 final RegExp _letter = RegExp(r"[A-Za-z]");
+
+/// _strokesIn reads the tint strokes or rub-outs vectorSvg kept on a path,
+/// as JSON; none where there are none or they cannot be read.
+List<VectorTint> _strokesIn(String? raw, {bool erase = false}) {
+  if (raw == null || raw.isEmpty || raw.length > 2000000) return const [];
+  try {
+    var list = jsonDecode(raw);
+    if (list is! List) return const [];
+    return [
+      for (var t in list.take(5000))
+        if (VectorTint.fromJson(t) case var tint?) erase ? tint.erased : tint,
+    ];
+  } catch (_) {
+    return const [];
+  }
+}

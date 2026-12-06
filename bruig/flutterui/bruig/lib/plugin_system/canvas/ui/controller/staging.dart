@@ -941,9 +941,113 @@ extension CanvasStaging on CanvasController {
         await _saveSpriteFrameEdit(one);
       }
       _panelState.frameEditAside.clear();
+      await _growPartsToDrawings(all);
     }
 
     return _panelState.frameEditSaving = saveAll().whenComplete(() => _panelState.frameEditSaving = null);
+  }
+
+  /// _growPartsToDrawings makes room in each part edited in [edits] for
+  /// what was drawn past its frames' edges (Ken: drawn over the top of the
+  /// frame, a head was cut off once saved, though whole when opened again).
+  /// Each frame is drawn fitted to the part's box by its own size, so every
+  /// frame of the part grows by the same margins, and the box with them:
+  /// nothing drawn moves or changes size. A whole sprite grown keeps its
+  /// parts where they are drawn. One undo step for each part grown.
+  Future<void> _growPartsToDrawings(List<FrameEdit> edits) async {
+    var loads = _loads;
+    var byPart = <(String, String), Set<int>>{};
+    for (var f in edits) {
+      byPart.putIfAbsent((f.sprite, f.part), () => {}).add(f.frame);
+    }
+    for (var MapEntry(key: (spriteId, partId), value: frames) in byPart.entries) {
+      var e = _document.elementById(spriteId);
+      if (e is! SpriteElement) continue;
+      var part = partId == e.id ? e : e.layerById(partId);
+      if (part == null || !part.drawsVectors) continue;
+      var ids = [...part.vectorFrames];
+      var read = <SvgImport?>[];
+      for (var id in ids) {
+        var bytes = await CanvasMedia.load(MediaKind.vector, id);
+        if (!_stillOn(loads)) return;
+        read.add(bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true)));
+      }
+      // How far past each edge, as shares of the frame: the most of any
+      // frame edited.
+      var (l, t, r, b) = (0.0, 0.0, 0.0, 0.0);
+      for (var i in frames) {
+        var one = i >= 0 && i < read.length ? read[i] : null;
+        var vb = one?.viewBox;
+        var drawn = one == null ? null : shapesBounds(one.shapes);
+        if (vb == null || drawn == null || vb.width <= 0 || vb.height <= 0) continue;
+        l = math.max(l, (vb.left - drawn.left) / vb.width);
+        t = math.max(t, (vb.top - drawn.top) / vb.height);
+        r = math.max(r, (drawn.right - vb.right) / vb.width);
+        b = math.max(b, (drawn.bottom - vb.bottom) / vb.height);
+      }
+      if (math.max(math.max(l, t), math.max(r, b)) < 0.002) continue;
+      // A little room past the drawing, on the sides it ran over.
+      double room(double m) => m < 0.002 ? 0 : m + 0.02;
+      (l, t, r, b) = (room(l), room(t), room(r), room(b));
+      Rect grow(Rect a) => Rect.fromLTRB(
+          a.left - l * a.width, a.top - t * a.height, a.right + r * a.width, a.bottom + b * a.height);
+      Size? size;
+      for (var (i, one) in read.indexed) {
+        if (one == null || one.viewBox.isEmpty) continue;
+        size ??= one.viewBox.size;
+        var saved = await CanvasMedia.saveVector(utf8.encode(vectorSvg(grow(one.viewBox), one.shapes, bones: one.bones)));
+        if (!_stillOn(loads)) return;
+        // Not written: left as it was, and the part not grown at all.
+        if (saved == null) {
+          size = null;
+          break;
+        }
+        ids[i] = saved;
+      }
+      if (size == null) continue;
+      // Again: the sprite may have changed while the frames were written.
+      e = _document.elementById(spriteId);
+      if (e is! SpriteElement) continue;
+      part = partId == e.id ? e : e.layerById(partId);
+      if (part == null || part.vectorFrames.length != ids.length) continue;
+      var grown = part.copyWith(
+          vectorFrames: ids,
+          sheetW: math.max(1, (part.sheetW * (1 + l + r)).round()),
+          sheetH: math.max(1, (part.sheetH * (1 + t + b)).round()));
+      SpriteElement next;
+      if (partId == e.id) {
+        // The sprite's box grown about where its frames are drawn in it; its
+        // parts, shares of that box, put back where they were.
+        var box = Rect.fromLTWH(e.x, e.y, e.width, e.height);
+        var nb = grow((e.place == null ? spriteFit : spriteFitCentred)(size, box));
+        if (nb.width <= 0 || nb.height <= 0) continue;
+        Rect shares(Rect a) => Rect.fromLTWH(
+            (a.left - nb.left) / nb.width, (a.top - nb.top) / nb.height, a.width / nb.width, a.height / nb.height);
+        grown = grown.copyWith(layers: [
+          for (var layer in grown.layers)
+            layer.copyWith(
+                place: shares(placedIn(layer, box)),
+                placeSide: layer.placeSide == null ? null : shares(placedIn(layer, box, facing: SpriteFacing.left))),
+        ]);
+        next = grown.rebase(grown.base.copyWith(x: nb.left, y: nb.top, width: nb.width, height: nb.height))
+            as SpriteElement;
+      } else {
+        // A part: its place on the body grown the same way, front and side.
+        var box = Rect.fromLTWH(0, 0, e.width, e.height);
+        if (box.isEmpty) continue;
+        Rect regrow(SpriteFacing facing) {
+          var g = grow(spriteFitCentred(size!, placedIn(part!, box, facing: facing)));
+          return Rect.fromLTWH(g.left / box.width, g.top / box.height, g.width / box.width, g.height / box.height);
+        }
+        grown = grown.copyWith(
+            place: regrow(SpriteFacing.front),
+            placeSide: part.placeSide == null ? null : regrow(SpriteFacing.left));
+        next = e.withLayer(grown);
+      }
+      beginInteraction();
+      replaceElement(next);
+      endInteraction();
+    }
   }
 
   Future<void> _saveSpriteFrameEdit(FrameEdit f) async {
