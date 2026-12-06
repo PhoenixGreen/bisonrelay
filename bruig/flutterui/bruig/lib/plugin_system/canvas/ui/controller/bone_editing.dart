@@ -154,13 +154,26 @@ extension CanvasBones on CanvasController {
   /// the drawing's units, or null with none.
   Offset? get vectorBonePending => _vectors.bonePending;
 
-  /// vectorBoneFlip is whether a limb reached by its end bends the other
-  /// way (a knee forward, not back).
-  bool get vectorBoneFlip => _vectors.boneFlip;
+  /// vectorBoneFlip is whether the picked bone, reached by its end, bends
+  /// the joint above it the other way (a knee forward, not back): the
+  /// picked bone's own, so one leg's bend leaves the others be. Changed,
+  /// the limb flips there and then, its end kept where it is.
+  bool get vectorBoneFlip =>
+      editingVector?.bones.where((b) => b.id == _vectors.bonePicked).firstOrNull?.flip ?? false;
 
   set vectorBoneFlip(bool on) {
-    _vectors.boneFlip = on;
-    notifyListeners();
+    var e = editingVector;
+    var id = _vectors.bonePicked;
+    var bone = e?.bones.where((b) => b.id == id).firstOrNull;
+    if (e == null || id == null || bone == null || bone.flip == on) return;
+    var bones = [for (var b in e.bones) b.id == id ? b.copyWith(flip: on) : b];
+    var pose = e.pose;
+    // Bent the other way now, where it reaches: its end where it was.
+    if (e.bones.any((b) => b.id == bone.parent)) {
+      var tip = posedTip(bone, boneTurns(e.bones, e.pose));
+      pose = reachToward(bones, e.pose, id, tip, flip: on);
+    }
+    _withBones(e.copyWith(bones: bones, pose: pose));
   }
 
   /// _withBones puts [e] back, the drawing with its skeleton changed.
@@ -357,7 +370,8 @@ extension CanvasBones on CanvasController {
     var e = editingVector;
     if (e == null) return;
     var next =
-        reachToward(e.bones, e.pose, id, target, flip: _vectors.boneFlip);
+        reachToward(e.bones, e.pose, id, target,
+            flip: e.bones.where((b) => b.id == id).firstOrNull?.flip ?? false);
     if (next == e.pose) return;
     _withBones(e.copyWith(pose: next), transient: transient);
   }

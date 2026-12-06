@@ -576,12 +576,15 @@ extension CanvasStaging on CanvasController {
   SpriteOnion? _spriteOnion(SpriteElement e) {
     var f = _panelState.frameEdit;
     if (f == null || f.sprite != e.id) return null;
-    // Several open side by side: each is seen beside the others instead.
-    if (_panelState.frameEditsOthers.isNotEmpty) return null;
     var part = f.part == e.id ? e : e.layerById(f.part);
     if (part == null) return null;
+    // Several open side by side: each is seen beside the others, so none
+    // either side; the part's own frame only a faint ghost (Ken: posing a
+    // frame, the sprite's full-coloured frame under it cluttered the page).
+    var own = f.fresh || f.frame >= part.frameCount ? null : f.frame;
+    if (_panelState.frameEditsOthers.isNotEmpty) return (part: f.part, before: null, after: null, own: own);
     var (before, after) = onionFrames(part, f.frame);
-    return (part: f.part, before: before, after: after);
+    return (part: f.part, before: before, after: after, own: own);
   }
 
   /// spriteFrameEditing is the sprite frame being edited, or null.

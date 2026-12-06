@@ -39,6 +39,10 @@ class VectorBone {
   /// folding at a hinge. Tier 2 of the bone tool.
   final bool smooth;
 
+  /// flip is whether, reached by its end, the joint above it bends the
+  /// other way (a knee forward, not back): each limb its own.
+  final bool flip;
+
   const VectorBone({
     required this.id,
     this.name = "",
@@ -50,6 +54,7 @@ class VectorBone {
     this.minTurn,
     this.maxTurn,
     this.smooth = false,
+    this.flip = false,
   });
 
   Offset get start => Offset(x, y);
@@ -81,6 +86,7 @@ class VectorBone {
     double? maxTurn,
     bool clearLimits = false,
     bool? smooth,
+    bool? flip,
   }) =>
       VectorBone(
         id: id,
@@ -93,6 +99,7 @@ class VectorBone {
         minTurn: clearLimits ? null : minTurn ?? this.minTurn,
         maxTurn: clearLimits ? null : maxTurn ?? this.maxTurn,
         smooth: smooth ?? this.smooth,
+        flip: flip ?? this.flip,
       );
 
   Map<String, dynamic> toJson() => {
@@ -106,6 +113,7 @@ class VectorBone {
         if (minTurn != null) "min": _r(minTurn!),
         if (maxTurn != null) "max": _r(maxTurn!),
         if (smooth) "smooth": true,
+        if (flip) "flip": true,
       };
 
   static VectorBone? fromJson(Object? json) {
@@ -135,6 +143,7 @@ class VectorBone {
       minTurn: d("min")?.clamp(-360.0, 360.0),
       maxTurn: d("max")?.clamp(-360.0, 360.0),
       smooth: json["smooth"] == true,
+      flip: json["flip"] == true,
     );
   }
 

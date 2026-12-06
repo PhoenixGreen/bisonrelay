@@ -1537,7 +1537,6 @@ class _VectorState {
   Offset? bonePending;
   String bonePendingParent = "";
   String? bonePicked;
-  bool boneFlip = false;
   bool boneTie = false;
 
   /// Painting weights (between Rig and Pose): the brush's size on screen,

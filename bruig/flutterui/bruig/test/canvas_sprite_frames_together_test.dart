@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/sprite_frames.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
+import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart' show spriteOnionOf;
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
@@ -87,6 +88,8 @@ void main() {
         reason: "side by side");
     expect(c.vectorEditing, open.first.vector,
         reason: "the first open to draw on");
+    expect(spriteOnionOf?.call(sprite(c)), (part: "s", before: null, after: null, own: 0),
+        reason: "the sprite's own frame only a faint ghost under them");
     // The back frame moved over its place on the guide, and recoloured.
     c.replaceElement(
         drawings[2].rebase(drawings[2].base.copyWith(x: 900, y: 600)));
