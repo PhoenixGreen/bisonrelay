@@ -431,6 +431,8 @@ class _Importer {
         var paths = _outline(n);
         if (paths == null || paths.isEmpty) break;
         _add(paths, style, here, name: n.attrs["data-name"] ?? "", bone: n.attrs["data-bone"] ?? "", layer: n.attrs["data-layer"] ?? "",
+            boneByHand: n.attrs["data-bone-hand"] == "1",
+            weights: _weightsIn(n.attrs["data-weights"]),
             tints: _strokesIn(n.attrs["data-tints"]),
             erasures: _strokesIn(n.attrs["data-rub"], erase: true));
     }
@@ -511,6 +513,8 @@ class _Importer {
   void _add(List<_Run> runs, _Style s, _Matrix m, {String name = "",
       String bone = "",
       String layer = "",
+      bool boneByHand = false,
+      Map<String, Map<int, double>> weights = const {},
       List<VectorTint> tints = const [],
       List<VectorTint> erasures = const []}) {
     var fill = s.fill, stroke = s.stroke;
@@ -536,6 +540,8 @@ class _Importer {
       name: name.length <= 80 ? name : name.substring(0, 80),
       bone: bone.length <= 40 ? bone : "",
       layer: layer.length <= 40 ? layer : "",
+      boneByHand: boneByHand,
+      weights: weights,
       tints: tints,
       erasures: erasures,
     ));
@@ -1100,5 +1106,15 @@ List<VectorTint> _strokesIn(String? raw, {bool erase = false}) {
     ];
   } catch (_) {
     return const [];
+  }
+}
+
+/// _weightsIn reads the painted weights vectorSvg kept on a path.
+Map<String, Map<int, double>> _weightsIn(String? raw) {
+  if (raw == null || raw.isEmpty || raw.length > 2000000) return const {};
+  try {
+    return weightsFromJson(jsonDecode(raw));
+  } catch (_) {
+    return const {};
   }
 }

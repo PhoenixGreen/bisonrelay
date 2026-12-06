@@ -241,6 +241,7 @@ const _vectorTools = [
   "fillGap", "pencilFill", "pencilColour", "stylusButtons", "stylusEraser",
   "tint", "brushSize", "brushSoft", "tintLine", "tintFill",
   "boneRig", "boneFlip", "boneTie",
+  "bonePaint", "boneBrush", "boneBrushStrength", "boneBrushErase",
 ];
 
 /// _Member is one field: its [name], its [head] (modifiers and type before

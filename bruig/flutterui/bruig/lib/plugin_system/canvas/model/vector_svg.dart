@@ -61,6 +61,10 @@ String vectorSvg(Rect viewBox, List<VectorShape> shapes, {List<VectorBone> bones
     // Its name, read back by importSvg: a sprite's frames are kept as SVG.
     if (s.name.isNotEmpty) attrs.add('data-name="${_attr(s.name)}"');
     if (s.bone.isNotEmpty && bones.isNotEmpty) attrs.add('data-bone="${_attr(s.bone)}"');
+    if (s.boneByHand && bones.isNotEmpty) attrs.add('data-bone-hand="1"');
+    if (s.weights.isNotEmpty && bones.isNotEmpty) {
+      attrs.add('data-weights="${_attr(jsonEncode(weightsJson(s.weights)))}"');
+    }
     if (s.layer.isNotEmpty) attrs.add('data-layer="${_attr(s.layer)}"');
     if (s.tints.isNotEmpty) {
       attrs.add('data-tints="${_attr(jsonEncode([for (var t in s.tints) t.toJson()]))}"');

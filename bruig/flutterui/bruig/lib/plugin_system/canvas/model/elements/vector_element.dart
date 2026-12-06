@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 
+import 'package:bruig/plugin_system/canvas/model/bone_skin.dart';
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
@@ -316,6 +317,16 @@ class VectorShape {
   /// with, whole, as it is posed; empty for none. See bones.dart.
   final String bone;
 
+  /// weights are the pulls painted on its points by the weight brush: for
+  /// each bone, the points (counted through its runs in order) and how hard
+  /// that bone pulls each, 0 to 1. Points not painted go as tied and bent
+  /// (bone_skin.dart). Kept in a saved drawing (vectorSvg).
+  final Map<String, Map<int, double>> weights;
+
+  /// boneByHand is whether [bone] was chosen by hand (tied, or untied, to
+  /// a bone picked): tying each shape to its nearest bone leaves it be.
+  final bool boneByHand;
+
   /// layer joins this shape with the shapes beside it that share it into
   /// one Layers row (a merge, keeping each shape's own fill and line); empty
   /// for a row of its own. Kept in a saved drawing (vectorSvg).
@@ -360,6 +371,8 @@ class VectorShape {
     this.bind,
     this.name = "",
     this.bone = "",
+    this.boneByHand = false,
+    this.weights = const {},
     this.layer = "",
   });
 
@@ -408,6 +421,8 @@ class VectorShape {
     bool clearBind = false,
     String? name,
     String? bone,
+    bool? boneByHand,
+    Map<String, Map<int, double>>? weights,
     String? layer,
   }) =>
       VectorShape(
@@ -443,6 +458,8 @@ class VectorShape {
         bind: clearBind ? null : bind ?? this.bind,
         name: name ?? this.name,
         bone: bone ?? this.bone,
+        boneByHand: boneByHand ?? this.boneByHand,
+        weights: weights ?? this.weights,
         layer: layer ?? this.layer,
       );
 
@@ -539,6 +556,8 @@ class VectorShape {
         if (bind != null) "bind": bind!.toJson(),
         if (name.isNotEmpty) "name": name,
         if (bone.isNotEmpty) "bone": bone,
+        if (boneByHand) "boneHand": true,
+        if (weights.isNotEmpty) "wt": weightsJson(weights),
         if (layer.isNotEmpty) "layer": layer,
       };
 
@@ -614,6 +633,8 @@ class VectorShape {
       bind: VectorBind.fromJson(json["bind"]),
       name: (jsonStr(json["name"]) ?? "").length <= 80 ? jsonStr(json["name"]) ?? "" : "",
       bone: (jsonStr(json["bone"]) ?? "").length <= 40 ? jsonStr(json["bone"]) ?? "" : "",
+      boneByHand: json["boneHand"] == true,
+      weights: weightsFromJson(json["wt"]),
       layer: (jsonStr(json["layer"]) ?? "").length <= 40 ? jsonStr(json["layer"]) ?? "" : "",
       owns: json["animOwn"] is List
           ? {
@@ -1230,16 +1251,24 @@ class VectorElement extends CanvasElement {
   bool get hasBones => bones.isNotEmpty;
 
   /// posedShapes are its shapes as its pose has them: each tied to a bone
-  /// moved with it, whole; the rest as they are. Worked out once a pose.
+  /// moved with it, whole -- or, meeting another bone at a smooth joint or
+  /// painted, bent point by point (bone_skin.dart); the rest as they are.
+  /// Worked out once a pose.
   List<VectorShape>? get posedShapes {
     var list = shapes;
     if (list == null || bones.isEmpty || pose.isRest) return list;
     var kept = _posedKept[this];
     if (kept != null) return kept;
     var turns = boneTurns(bones, pose);
+    var skin = BoneSkin(bones);
     var out = [
       for (var s in list)
-        if (s.bone.isEmpty || turns[s.bone] == null) s else shapeMovedBy(s, turns[s.bone]!.apply),
+        if (skin.bends(s))
+          skin.skinned(s, turns)
+        else if (s.bone.isEmpty || turns[s.bone] == null)
+          s
+        else
+          shapeMovedBy(s, turns[s.bone]!.apply),
     ];
     _posedKept[this] = out;
     return out;
