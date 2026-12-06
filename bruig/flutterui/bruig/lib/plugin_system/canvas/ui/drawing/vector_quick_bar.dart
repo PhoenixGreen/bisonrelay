@@ -281,13 +281,15 @@ class VectorQuickTools extends StatelessWidget {
               onTap: picked == null ? null : () => c.deleteBone(picked.id),
             ),
           ] else ...[
-            _Toggle(
-              key: const ValueKey("vectorQuickBoneFlip"),
-              icon: Icons.flip,
-              tip: "Bend the other way",
-              on: c.vectorBoneFlip,
-              onTap: () => c.vectorBoneFlip = !c.vectorBoneFlip,
-            ),
+            // The picked limb's own bend: shown with a limb's lower bone picked.
+            if (picked != null && e.bones.any((b) => b.id == picked.parent))
+              _Toggle(
+                key: const ValueKey("vectorQuickBoneFlip"),
+                icon: Icons.flip,
+                tip: "Bend ${picked.name.isEmpty ? "this limb" : picked.name} the other way",
+                on: picked.flip,
+                onTap: () => c.vectorBoneFlip = !picked.flip,
+              ),
             _Toggle(
               key: const ValueKey("vectorQuickBonePin"),
               icon: Icons.push_pin_outlined,

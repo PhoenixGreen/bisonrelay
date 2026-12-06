@@ -205,12 +205,14 @@ List<Widget> boneToolSettings(CanvasController c, VectorElement e) {
           value: e.bones.where((b) => b.parent.isNotEmpty).every((b) => b.smooth),
           onChanged: c.setBonesSmooth,
         ),
-      CanvasToggle(
-        key: const ValueKey("vectorBoneFlip"),
-        label: "Bend the other way",
-        value: c.vectorBoneFlip,
-        onChanged: (v) => c.vectorBoneFlip = v,
-      ),
+      // The picked limb's own bend: the joint above the bone picked.
+      if (picked != null && e.bones.any((b) => b.id == picked.parent))
+        CanvasToggle(
+          key: const ValueKey("vectorBoneFlip"),
+          label: "Bend ${picked.name.isEmpty ? "this limb" : picked.name} the other way",
+          value: picked.flip,
+          onChanged: (v) => c.vectorBoneFlip = v,
+        ),
       if (picked != null)
         CanvasToggle(
           key: const ValueKey("vectorBonePin"),

@@ -392,7 +392,7 @@ void main() {
       expect(onionFrames(s, 0), (null, 1), reason: "a lone frame: the ones numbered either side");
     });
 
-    test("onion skin drawn: before red, after blue, its own frame left out", () async {
+    test("onion skin drawn: before red, after blue, its own frame a faint grey ghost", () async {
       ui.Picture bar(double left) {
         var r = ui.PictureRecorder();
         Canvas(r).drawRect(Rect.fromLTWH(left, 0, 10, 10), Paint()..color = const Color(0xFF000000));
@@ -416,13 +416,14 @@ void main() {
         return [at(5), at(15), at(25)];
       }
 
-      spriteOnionOf = (e) => (part: "s", before: 0, after: 2);
+      spriteOnionOf = (e) => (part: "s", before: 0, after: 2, own: 1);
       addTearDown(() => spriteOnionOf = null);
       var [left, middle, right] = await drawn(editing: true);
       expect(left.a, closeTo(0.6, 0.02));
       expect(left.r, closeTo(onionBefore.r, 0.02));
       expect(left.b, closeTo(onionBefore.b, 0.02));
-      expect(middle.a, 0, reason: "the frame being drawn is the drawing's");
+      expect(middle.a, closeTo(0x55 / 255, 0.02), reason: "the frame being drawn only a faint ghost");
+      expect(middle.r, closeTo(onionGhost.r, 0.02));
       expect(right.a, closeTo(0.6, 0.02));
       expect(right.b, closeTo(onionAfter.b, 0.02));
       var played = await drawn(editing: false);
@@ -702,7 +703,7 @@ void main() {
       expect(e.locked, isFalse);
       // The next: added after it, the first shown in red under it.
       await c.drawNewSpriteFrame("s", "s");
-      expect(spriteOnionOf?.call(c.document.elementById("s") as SpriteElement), (part: "s", before: 0, after: null));
+      expect(spriteOnionOf?.call(c.document.elementById("s") as SpriteElement), (part: "s", before: 0, after: null, own: null));
       var next = c.document.elementById(c.spriteFrameEditing!.vector) as VectorElement;
       c.replaceElement(next.copyWith(shapes: [square(50)]));
       await c.finishSpriteFrameEdit();
@@ -735,7 +736,7 @@ void main() {
       expect(v.shapes!.single.fill, const Color(0xFF00FF00), reason: "the frame's own drawing");
       expect((v.x, v.y, v.width, v.height), (100, 50, 60, 72), reason: "over the sprite");
       expect(c.document.elementById("s")!.opacity, closeTo(0.48, 1e-9), reason: "the sprite seen faintly beneath");
-      expect(spriteOnionOf?.call(c.document.elementById("s") as SpriteElement), (part: "s", before: 0, after: null),
+      expect(spriteOnionOf?.call(c.document.elementById("s") as SpriteElement), (part: "s", before: 0, after: null, own: 1),
           reason: "its frames either side shown under the drawing");
       // Recoloured, then finished by leaving the editor.
       c.replaceElement(v.copyWith(shapes: [v.shapes!.single.copyWith(fill: const Color(0xFF0000FF))]));

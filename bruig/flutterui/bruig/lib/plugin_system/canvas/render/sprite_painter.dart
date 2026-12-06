@@ -21,8 +21,10 @@ SpritePaintView? Function(SpriteElement e)? spritePaintingOf;
 
 /// SpriteOnion is a sprite frame being drawn in the Vector editor: the part
 /// (the sprite's own id or a layer's) whose frames before and after it are
-/// shown, tinted, under the drawing, in place of the part's own frame.
-typedef SpriteOnion = ({String part, int? before, int? after});
+/// shown, tinted, under the drawing, in place of the part's own frame; and
+/// [own], the frame being drawn, shown as a faint grey ghost of where it
+/// stood (seen once the drawing is posed or moved off it), or null.
+typedef SpriteOnion = ({String part, int? before, int? after, int? own});
 
 /// spriteOnionOf is how a sprite whose frame is being edited is shown, set
 /// by the editor; null for one not being edited.
@@ -56,10 +58,25 @@ const onionBefore = Color(0xFFE5484D), onionAfter = Color(0xFF3E8EF7);
   return (frame > 0 ? frame - 1 : null, frame + 1 < part.frameCount ? frame + 1 : null);
 }
 
-/// _paintOnion draws [part]'s frames either side of the one being drawn,
-/// each a flat see-through tint of itself.
+/// onionGhost is the tint of the frame being drawn as it was, under the
+/// drawing: unseen while the drawing lies over it, a faint grey shadow of
+/// where it stood once the drawing is posed or moved away.
+const onionGhost = Color(0xFF9AA0A6);
+
+/// _paintOnion draws [part]'s frame [own] as a faint grey ghost and its
+/// frames either side of the one being drawn, each a flat see-through tint
+/// of itself.
 void _paintOnion(Canvas canvas, Rect box, SpriteElement part, SpriteOnion onion, bool flipped,
-    CanvasImageSource? images) {
+    CanvasImageSource? images, {int? own}) {
+  if (own != null) {
+    canvas.saveLayer(
+        null,
+        Paint()
+          ..colorFilter = const ColorFilter.mode(onionGhost, BlendMode.srcIn)
+          ..color = const Color(0x55000000));
+    paintSpriteFrame(canvas, box, part, own, flipped, images);
+    canvas.restore();
+  }
   for (var (frame, tint) in [(onion.before, onionBefore), (onion.after, onionAfter)]) {
     if (frame == null) continue;
     canvas.saveLayer(
@@ -94,7 +111,7 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
   var at = e.sheetFrameAt(frame, frameRate, dxAt: dxAt);
   var onion = editing ? spriteOnionOf?.call(e) : null;
   if (onion != null && onion.part == e.id) {
-    _paintOnion(canvas, box, e, onion, at?.$2 ?? false, images);
+    _paintOnion(canvas, box, e, onion, at?.$2 ?? false, images, own: onion.own);
   } else if (at == null || !e.hasFrames) {
     if (e.layers.isEmpty) _paintEmpty(canvas, box);
   } else if (!paintSpriteFrame(canvas, box, e, at.$1, at.$2, images) && e.layers.isEmpty) {
@@ -132,7 +149,7 @@ void paintSprite(Canvas canvas, Rect box, SpriteElement e, int frame,
       canvas.translate(-spot.center.dx, -spot.center.dy);
     }
     if (onion != null && onion.part == layer.id) {
-      _paintOnion(canvas, spot, layer, onion, drawFlipped, images);
+      _paintOnion(canvas, spot, layer, onion, drawFlipped, images, own: onion.own);
     } else {
       paintSpriteFrame(canvas, spot, layer, l.$1, drawFlipped, images);
     }

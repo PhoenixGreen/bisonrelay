@@ -479,5 +479,51 @@ void main() {
       await tester.pumpAndSettle();
       expect(v().shapes!.first.weights["b"], isNotEmpty);
     });
+
+    test("each limb bends its own way: one flipped, the other left be, flipped where it stands", () {
+      // Two legs from one hip: thigh and shin each, the shins downward.
+      const bones = [
+        VectorBone(id: "hip", x: 50, y: 0, angle: 90, length: 10),
+        VectorBone(id: "lt", parent: "hip", x: 50, y: 10, angle: 90, length: 20),
+        VectorBone(id: "ls", parent: "lt", x: 50, y: 30, angle: 90, length: 20),
+        VectorBone(id: "rt", parent: "hip", x: 50, y: 10, angle: 90, length: 20),
+        VectorBone(id: "rs", parent: "rt", x: 50, y: 30, angle: 90, length: 20),
+      ];
+      var c = CanvasController(const CanvasDocument().addElement(VectorElement(
+          const ElementBase(id: "v", width: 100, height: 100),
+          viewBox: const Rect.fromLTWH(0, 0, 100, 100),
+          shapes: [_bar(40, 60, "hip")],
+          bones: bones)));
+      addTearDown(c.dispose);
+      c.selectOnly("v");
+      c.editVector("v");
+      c.vectorTool = VectorTool.bones;
+      c.vectorBoneRig = false;
+      VectorElement v() => c.document.elementById("v") as VectorElement;
+      Offset knee(String thigh) => posedTip(v().bones.firstWhere((b) => b.id == thigh), boneTurns(v().bones, v().pose));
+      Offset foot(String shin) => posedTip(v().bones.firstWhere((b) => b.id == shin), boneTurns(v().bones, v().pose));
+      // Both feet lifted the same: both knees bend the same way.
+      c.reachBoneToward("ls", const Offset(50, 40));
+      c.reachBoneToward("rs", const Offset(50, 40));
+      var bentLeft = knee("lt").dx - 50;
+      expect(bentLeft.abs(), greaterThan(5));
+      expect((knee("rt").dx - 50).sign, bentLeft.sign);
+      // The left shin picked, flipped: its knee goes over, its foot stays,
+      // the right leg untouched.
+      var rightKnee = knee("rt"), leftFoot = foot("ls");
+      c.pickBone("ls");
+      expect(c.vectorBoneFlip, isFalse);
+      c.vectorBoneFlip = true;
+      expect(c.vectorBoneFlip, isTrue);
+      expect((knee("lt").dx - 50).sign, -bentLeft.sign, reason: "flipped there and then");
+      _near(foot("ls"), leftFoot, 1e-3);
+      _near(knee("rt"), rightKnee, 1e-9);
+      // Reached again: each as its own.
+      c.reachBoneToward("ls", const Offset(52, 42));
+      c.reachBoneToward("rs", const Offset(52, 42));
+      expect((knee("lt").dx - 50).sign, isNot((knee("rt").dx - 50).sign));
+      expect(v().bones.firstWhere((b) => b.id == "ls").flip, isTrue);
+      expect(VectorBone.fromJson(v().bones.firstWhere((b) => b.id == "ls").toJson())!.flip, isTrue);
+    });
   });
 }
