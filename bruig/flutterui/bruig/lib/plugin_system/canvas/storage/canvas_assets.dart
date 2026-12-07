@@ -45,8 +45,32 @@ bool isMaskId(String id) => id.endsWith(".mask");
 /// declaration, doctype, licence comment and editor metadata an export puts
 /// before it. Here, beneath both the stores and the renderer, so everything
 /// that asks the question gets the same answer.
+///
+/// A raster file is never a drawing, whatever text it carries: a PNG from an
+/// AI image tool or Adobe holds C2PA content credentials whose icon is an
+/// SVG, "<svg" and all, in its first kilobytes. So the raster signatures
+/// are ruled out first.
 bool looksLikeSvg(List<int> bytes) =>
+    !_isRaster(bytes) &&
     String.fromCharCodes(bytes.take(4096)).toLowerCase().contains("<svg");
+
+/// _isRaster is whether [bytes] start with a PNG, JPEG, GIF, WebP or BMP
+/// signature.
+bool _isRaster(List<int> b) {
+  bool at(int o, List<int> sig) {
+    if (b.length < o + sig.length) return false;
+    for (var i = 0; i < sig.length; i++) {
+      if (b[o + i] != sig[i]) return false;
+    }
+    return true;
+  }
+
+  return at(0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ||
+      at(0, const [0xFF, 0xD8, 0xFF]) ||
+      at(0, "GIF8".codeUnits) ||
+      (at(0, "RIFF".codeUnits) && at(8, "WEBP".codeUnits)) ||
+      at(0, "BM".codeUnits);
+}
 
 /// maxAssetBytes bounds one picture: generous for photographs, but bounded,
 /// because the whole library is read when the sidebar opens.
