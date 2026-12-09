@@ -256,6 +256,42 @@ void main() {
         reason: "a shape has no layers to choose from");
   });
 
+  // Ken's log, 2026-12-09: a picked piece's row overflowed by 45 pixels in
+  // a narrow panel (173 across) -- six buttons and its name.
+  testWidgets("narrow, a picked piece's actions fold into one menu",
+      (tester) async {
+    CanvasSection.openAll = true;
+    addTearDown(() => CanvasSection.openAll = false);
+    var c = CanvasController(const CanvasDocument().addElement(text(items: const [
+      TextItem(id: "kicker", text: "LEDGER", slot: TextSlot.topLeft),
+    ])));
+    addTearDown(c.dispose);
+    c.selectOnly("t");
+    setTestScreen(tester, const Size(1400, 1200));
+    await tester.pumpWidget(canvasApp(Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(width: 250, child: designSidebar(c)))));
+    await tester.pumpAndSettle();
+    if (find.byKey(const ValueKey("textLayersRows")).evaluate().isEmpty) {
+      var open = find.byKey(const ValueKey("textLayersOpen"));
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+    }
+    var row = find.byKey(const ValueKey("textLayer-kicker"));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: "no overflow");
+    expect(find.byKey(const ValueKey("textLayerMore")), findsOneWidget);
+    expect(find.byKey(const ValueKey("textLayerDuplicate")), findsNothing);
+    await tester.tap(find.byKey(const ValueKey("textLayerMore")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Duplicate"));
+    await tester.pumpAndSettle();
+    expect((c.document.elementById("t") as TextElement).items, hasLength(2));
+  });
+
   group("a piece's looks go where it goes", () {
     List<String> layersOf(CanvasController c) => [
           for (var d in c.document.elementById("t")!.base.motion.devices)
