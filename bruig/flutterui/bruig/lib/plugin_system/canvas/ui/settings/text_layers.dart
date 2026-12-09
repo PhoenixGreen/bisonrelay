@@ -454,84 +454,118 @@ class _TextLayersListState extends State<TextLayersList> {
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(children: [
-              if (item == null)
-                const SizedBox(width: 20)
-              else
-                ReorderableDragStartListener(
-                  index: index,
-                  child: Semantics(
-                    label: "Drag to move",
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.grab,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child:
-                            Icon(Icons.drag_indicator, size: 16, color: muted),
+            // Narrow, the picked row's four actions fold into one menu, or
+            // six buttons push its name off the end (a panel 173 wide).
+            child: LayoutBuilder(builder: (context, box) {
+              var narrow = box.maxWidth < 240;
+              return Row(children: [
+                if (item == null)
+                  const SizedBox(width: 20)
+                else
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: Semantics(
+                      label: "Drag to move",
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.grab,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Icon(Icons.drag_indicator,
+                              size: 16, color: muted),
+                        ),
                       ),
                     ),
                   ),
+                Opacity(
+                  opacity: hidden ? 0.5 : 1,
+                  child: _thumb(item, 40, 30, theme),
                 ),
-              Opacity(
-                opacity: hidden ? 0.5 : 1,
-                child: _thumb(item, 40, 30, theme),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_name(item),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight:
-                                on ? FontWeight.w600 : FontWeight.normal,
-                            color: hidden ? muted : theme.colors.onSurface)),
-                    Text(_detail(item),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10, color: muted)),
-                  ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_name(item),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  on ? FontWeight.w600 : FontWeight.normal,
+                              color: hidden ? muted : theme.colors.onSurface)),
+                      Text(_detail(item),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10, color: muted)),
+                    ],
+                  ),
                 ),
-              ),
-              if (on && item != null) ...[
-                tap("textLayerUp-$id", Icons.arrow_upward,
-                    index == 0 ? null : () => _move(index, index - 1),
-                    label: "Move up"),
-                tap(
-                    "textLayerDown-$id",
-                    Icons.arrow_downward,
-                    index == e.items.length - 1
-                        ? null
-                        : () => _move(index, index + 1),
-                    label: "Move down"),
-                tap("textLayerDuplicate", Icons.copy_all_outlined,
-                    () => _duplicate(item),
-                    label: "Duplicate"),
-                tap("textLayerDelete", Icons.delete_outline,
-                    item.locked ? null : () => _remove(item),
-                    label: "Delete"),
-              ],
-              if (item != null) ...[
-                tap(
-                    "textLayerLock-$id",
-                    item.locked ? Icons.lock : Icons.lock_open_outlined,
-                    () => _change(item, (i) => i.copyWith(locked: !i.locked)),
-                    label: item.locked ? "Unlock" : "Lock"),
-                tap(
-                    "textLayerShow-$id",
-                    item.hidden
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    () => _change(item, (i) => i.copyWith(hidden: !i.hidden)),
-                    label: item.hidden ? "Show" : "Hide"),
-              ] else
-                // Level with the pieces' eye and lock below.
-                const SizedBox(width: 50),
-            ]),
+                if (on && item != null && narrow)
+                  PopupMenuButton<String>(
+                    key: const ValueKey("textLayerMore"),
+                    tooltip: "",
+                    padding: EdgeInsets.zero,
+                    icon: Icon(Icons.more_horiz, size: 15, color: muted),
+                    onSelected: (v) => switch (v) {
+                      "up" => _move(index, index - 1),
+                      "down" => _move(index, index + 1),
+                      "duplicate" => _duplicate(item),
+                      _ => _remove(item),
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                          value: "up",
+                          enabled: index > 0,
+                          child: const Text("Move up")),
+                      PopupMenuItem(
+                          value: "down",
+                          enabled: index < e.items.length - 1,
+                          child: const Text("Move down")),
+                      const PopupMenuItem(
+                          value: "duplicate", child: Text("Duplicate")),
+                      PopupMenuItem(
+                          value: "delete",
+                          enabled: !item.locked,
+                          child: const Text("Delete")),
+                    ],
+                  )
+                else if (on && item != null) ...[
+                  tap("textLayerUp-$id", Icons.arrow_upward,
+                      index == 0 ? null : () => _move(index, index - 1),
+                      label: "Move up"),
+                  tap(
+                      "textLayerDown-$id",
+                      Icons.arrow_downward,
+                      index == e.items.length - 1
+                          ? null
+                          : () => _move(index, index + 1),
+                      label: "Move down"),
+                  tap("textLayerDuplicate", Icons.copy_all_outlined,
+                      () => _duplicate(item),
+                      label: "Duplicate"),
+                  tap("textLayerDelete", Icons.delete_outline,
+                      item.locked ? null : () => _remove(item),
+                      label: "Delete"),
+                ],
+                if (item != null) ...[
+                  tap(
+                      "textLayerLock-$id",
+                      item.locked ? Icons.lock : Icons.lock_open_outlined,
+                      () => _change(item, (i) => i.copyWith(locked: !i.locked)),
+                      label: item.locked ? "Unlock" : "Lock"),
+                  tap(
+                      "textLayerShow-$id",
+                      item.hidden
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      () => _change(item, (i) => i.copyWith(hidden: !i.hidden)),
+                      label: item.hidden ? "Show" : "Hide"),
+                ] else
+                  // Level with the pieces' eye and lock below.
+                  const SizedBox(width: 50),
+              ]);
+            }),
           ),
         ),
       ),
