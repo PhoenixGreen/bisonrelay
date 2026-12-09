@@ -6,6 +6,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
     show KeyframeEasing;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart'
+    show AudioElement;
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
     show boxOf, cueMarkerKey, cuesInScene;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -165,6 +167,14 @@ class MotionTimingCard extends StatelessWidget {
               "after:${x.id}",
               "End of ${o.name.isEmpty ? o.id : o.name} · ${o.base.motion.clip(x.clip)?.name ?? ""}"
             ),
+      // Or as another starts: a sound as its element arrives.
+      for (var o in controller.document.elements)
+        for (var x in o.base.motion.placed)
+          if (x.id != placeId)
+            (
+              "with:${x.id}",
+              "Start of ${o.name.isEmpty ? o.id : o.name} · ${o.base.motion.clip(x.clip)?.name ?? ""}"
+            ),
     ];
     var ends = [
       ("", "Its own length"),
@@ -177,13 +187,19 @@ class MotionTimingCard extends StatelessWidget {
           PinKind.sceneEnd => "sceneEnd",
           PinKind.marker => "marker:${pin!.target}",
           PinKind.after => "after:${pin!.target}",
+          PinKind.withStart => "with:${pin!.target}",
         };
     ClipPin? pinOf(String v) {
       if (v.isEmpty) return null;
       if (v == "sceneStart") return const ClipPin(PinKind.sceneStart);
       if (v == "sceneEnd") return const ClipPin(PinKind.sceneEnd);
       var parts = v.split(":");
-      return ClipPin(parts[0] == "marker" ? PinKind.marker : PinKind.after,
+      return ClipPin(
+          switch (parts[0]) {
+            "marker" => PinKind.marker,
+            "with" => PinKind.withStart,
+            _ => PinKind.after,
+          },
           target: parts.sublist(1).join(":"));
     }
 
@@ -251,13 +267,35 @@ class MotionTimingCard extends StatelessWidget {
                 ink: skin.ink,
                 onChanged: (v, {transient = false}) {
                   controller.beginInteraction();
+                  // Its linked sound with it, as a drag takes it.
+                  var linked = controller.linkedStarts();
                   controller.movePlacement(
                       e.id, p.id, (v * 20).roundToDouble() / 20,
                       transient: true);
+                  controller.carryLinkedSounds(linked, transient: true);
                   if (!transient) controller.endInteraction();
                 },
                 onCommit: controller.endInteraction,
               ),
+              // A sound on the timeline played as it starts -- an arrival's
+              // whoosh -- linked, so it goes where the clip goes.
+              if (!c.isSound)
+                StudioDrop<String>(
+                  key: const ValueKey("animLinkedSound"),
+                  label: "Sound with it",
+                  width: 200,
+                  value: controller.linkedSound(e.id, p.id)?.element.id ?? "",
+                  options: [
+                    ("", "None"),
+                    for (var l in controller.timedLanes)
+                      if (l.element is AudioElement && l.editable)
+                        (
+                          l.element.id,
+                          l.element.name.isEmpty ? l.element.id : l.element.name
+                        ),
+                  ],
+                  onChanged: (v) => controller.soundWithClip(e.id, p.id, v),
+                ),
               StudioDrop<String>(
                 key: const ValueKey("animStartPin"),
                 label: "Pinned to",

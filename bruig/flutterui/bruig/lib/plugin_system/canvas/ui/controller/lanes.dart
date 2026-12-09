@@ -132,6 +132,72 @@ extension CanvasLanes on CanvasController {
 
   /// setTimedClip writes a clip moved or trimmed on the Channels strip back
   /// to whatever holds it: an element on this canvas, or the backdrop.
+  /// soundWithClip links timeline sound [sound] to [element]'s placement
+  /// [id] and starts it as the clip starts -- a sound on an arrival -- or,
+  /// with "", lets it go where it is. One step to undo.
+  void soundWithClip(String element, String id, String sound) {
+    var e = document.elementById(element);
+    var p = e?.base.motion.placed.where((x) => x.id == id).firstOrNull;
+    if (e == null || p == null) return;
+    beginInteraction();
+    replaceElement(e.withBase(
+        motion: e.base.motion.withPlacement(p.copyWith(link: sound))));
+    if (sound.isNotEmpty) {
+      var lane = timedLanes.where((l) => l.element.id == sound).firstOrNull;
+      var start = motionTimesOf(document).span(id)?.start ?? p.start;
+      if (lane != null) {
+        var fps = math.max(1, document.frameRate);
+        setTimedClip(
+            lane.element,
+            lane.clip.copyWith(
+                at: math.max(0, (start * fps).round() + lane.offset)));
+      }
+    }
+    endInteraction();
+  }
+
+  /// linkedStarts is where each clip linked to a timeline sound
+  /// (ClipPlacement.link) starts now, in seconds, pins followed: taken
+  /// before a change that may move them, for carryLinkedSounds after.
+  Map<(String, String), double> linkedStarts() {
+    var times = motionTimesOf(document);
+    return {
+      for (var e in document.elements)
+        for (var p in e.base.motion.placed)
+          if (p.link.isNotEmpty)
+            (e.id, p.id): times.span(p.id)?.start ?? p.start,
+    };
+  }
+
+  /// carryLinkedSounds moves each linked sound as far as its clip moved
+  /// since [before] (linkedStarts): a sound tied to an element's arrival
+  /// goes where the arrival does, by a word's cue, a pin or its Starts --
+  /// not only when its clip is dragged.
+  void carryLinkedSounds(Map<(String, String), double> before,
+      {bool transient = false}) {
+    if (before.isEmpty) return;
+    var after = linkedStarts();
+    var fps = math.max(1, document.frameRate);
+    for (var MapEntry(key: (element, id), value: was) in before.entries) {
+      var now = after[(element, id)];
+      if (now == null || (now - was).abs() < 1e-6) continue;
+      var link = document
+          .elementById(element)
+          ?.base
+          .motion
+          .placed
+          .where((p) => p.id == id)
+          .firstOrNull
+          ?.link;
+      var lane = timedLanes.where((l) => l.element.id == link).firstOrNull;
+      if (lane == null) continue;
+      var clip = lane.clip;
+      setTimedClip(lane.element,
+          clip.copyWith(at: math.max(0, clip.at + ((now - was) * fps).round())),
+          transient: transient);
+    }
+  }
+
   void setTimedClip(CanvasElement e, MediaClip clip, {bool transient = false}) {
     var next = switch (e) {
       VideoElement v => v.copyWith(clip: clip),

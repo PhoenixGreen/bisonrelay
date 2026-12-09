@@ -770,6 +770,7 @@ class _AnimationPanelState extends State<AnimationPanel> {
   /// _groupColour is the picked clip's: its own arrival's, loop's or
   /// leaving's colour, or a plain one for a clip of its own making.
   Color _groupColour(CanvasElement e) => switch (controller.ownTabOf(e)) {
+        MotionKind.emphasis => emphasisColour,
         var k? => ownKindColour(k),
         null => const Color(0xFF9FB3C8),
       };
@@ -783,6 +784,8 @@ class _AnimationPanelState extends State<AnimationPanel> {
           "Leave · ${controller.ownPresetLabel(e, MotionKind.leave)}",
         MotionKind.loop =>
           "Loop · ${controller.ownPresetLabel(e, MotionKind.loop)}",
+        MotionKind.emphasis =>
+          "Emphasis · ${c.name.isEmpty ? c.kind.label : c.name}",
         _ => "Clip · ${c.name.isEmpty ? c.kind.label : c.name}",
       };
 

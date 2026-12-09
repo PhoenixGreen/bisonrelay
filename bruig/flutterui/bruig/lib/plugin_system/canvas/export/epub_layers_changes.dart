@@ -140,6 +140,14 @@ String _lookAt(CanvasElement e, int f, Keyframe pose, int frames, int rate,
   var values = pose.values.entries.toList()
     ..sort((a, b) => a.key.compareTo(b.key));
   var named = values.map((v) => "${v.key}=${v.value}").join(";");
+  // A light emphasis (a glow, a flash, an underline, a sweep) is drawn,
+  // not posed: named by how far through it is, so the frames it plays
+  // differ (a moving one is in the pose's values already).
+  var lit = [
+    for (var (em, t) in emphasesAt(e, f, rate, times: motionTimesOf(page)))
+      if (!em.preset.moves) "${em.preset.name}:${t.toStringAsFixed(3)}",
+  ];
+  if (lit.isNotEmpty) named = "$named;em=${lit.join(",")}";
   // A chart whose series start apart is named by how far each has got.
   if (e is ChartElement) {
     if (chartSeriesReveal(e, f, rate, poseAt: poseAt) case var series?) {
