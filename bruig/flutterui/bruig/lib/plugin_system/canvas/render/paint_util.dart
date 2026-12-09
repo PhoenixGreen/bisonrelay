@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:bruig/plugin_system/canvas/render/image_look.dart';
 import 'package:bruig/components/paint_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
+    show KeyframeChannel;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;

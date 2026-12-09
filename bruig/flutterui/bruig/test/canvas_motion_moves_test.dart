@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
 import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
@@ -101,6 +102,35 @@ void main() {
     expect(pose(d, 12).dx, closeTo(0, 1e-6), reason: "still before");
   });
 
+  test("a heavier spring is slower to reach a sudden move", () {
+    var keys = [(0.0, 0.0), (1.0, 0.0), (1.05, 100.0), (4.0, 100.0)];
+    CanvasDocument sprung(double mass) => doc([
+          MotionDevice(MotionDeviceKind.spring,
+              values: {"stiffness": 20, "damping": 0.35, "mass": mass})
+        ], keys: keys);
+    // Its first frame reaching the new place.
+    int reaches(CanvasDocument d) {
+      for (var f = 25; f < 96; f++) {
+        if (pose(d, f).dx >= 95) return f;
+      }
+      return 96;
+    }
+
+    expect(reaches(sprung(4)), greaterThan(reaches(sprung(1))));
+    expect(
+        pose(sprung(1), 26).dx,
+        closeTo(
+            pose(
+                    doc(const [
+                      MotionDevice(MotionDeviceKind.spring,
+                          values: {"stiffness": 20, "damping": 0.35})
+                    ], keys: keys),
+                    26)
+                .dx,
+            1e-9),
+        reason: "a weight of one changes nothing");
+  });
+
   test("follow path goes along a line, and turns with it", () {
     var line = LineElement(
         const ElementBase(id: "line", x: 20, y: 100, width: 200, height: 1));
@@ -120,6 +150,73 @@ void main() {
         reason: "heading the way the line goes");
     var none = doc(const [MotionDevice(MotionDeviceKind.followPath)]);
     expect(pose(none, 48).dx, 0, reason: "no path, nowhere to go");
+  });
+
+  // Ken's report, 2026-12-09: a spark along a diagram's arrow becomes
+  // anything along it -- the arrow a line in a drawing, the trip starting
+  // on a word.
+  group("follow path along a line in a drawing", () {
+    // A drawing 100 across at (0, 0): a closed box, then an open line
+    // across its middle, from (0, 50) to (100, 50).
+    var drawing = VectorElement(
+        const ElementBase(id: "line", width: 100, height: 100),
+        viewBox: const Rect.fromLTWH(0, 0, 100, 100),
+        shapes: const [
+          VectorShape(paths: [
+            VectorPath([
+              VectorNode(0, 0),
+              VectorNode(100, 0),
+              VectorNode(100, 100),
+              VectorNode(0, 100),
+            ], closed: true)
+          ], fill: Color(0xFF00FF00)),
+          VectorShape(paths: [
+            VectorPath([VectorNode(0, 50), VectorNode(100, 50)])
+          ], stroke: Color(0xFFFFFFFF)),
+        ]);
+    double x(Map<String, double> values, int f) {
+      var d = doc([
+        MotionDevice(MotionDeviceKind.followPath,
+            target: "line", values: {"lap": 4, "loop": 1, ...values})
+      ], more: [
+        drawing
+      ]);
+      return d.elementById("a")!.boundsWith(pose(d, f)).center.dx;
+    }
+
+    test("its first open line, by default", () {
+      expect(x(const {}, 48), closeTo(50, 1), reason: "halfway at 2 s");
+      var d = doc(const [
+        MotionDevice(MotionDeviceKind.followPath,
+            target: "line", values: {"lap": 4, "loop": 1})
+      ], more: [
+        drawing
+      ]);
+      expect(
+          d.elementById("a")!.boundsWith(pose(d, 48)).center.dy, closeTo(50, 1),
+          reason: "along the line, not round the box");
+    });
+
+    test("or the shape numbered", () {
+      // Round the box: halfway round (2 s of 4) is its far corner.
+      var d = doc(const [
+        MotionDevice(MotionDeviceKind.followPath,
+            target: "line", values: {"lap": 4, "loop": 1, "shape": 1})
+      ], more: [
+        drawing
+      ]);
+      var c = d.elementById("a")!.boundsWith(pose(d, 48)).center;
+      expect(c.dx, closeTo(100, 1));
+      expect(c.dy, closeTo(100, 1));
+    });
+
+    test("waiting to set off, then smoothly", () {
+      expect(x(const {"wait": 1}, 24), closeTo(0, 1), reason: "not yet off");
+      expect(x(const {"wait": 1}, 72), closeTo(50, 1), reason: "2 s after");
+      // A quarter of the way's time: eased, short of a quarter along.
+      expect(x(const {"ease": 1}, 24), lessThan(20));
+      expect(x(const {"ease": 1}, 48), closeTo(50, 1));
+    });
   });
 
   test("follow path rides a closed path all the way round", () {

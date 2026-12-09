@@ -8,7 +8,13 @@ import 'package:bruig/plugin_system/canvas/model/instances.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
-import 'package:bruig/plugin_system/canvas/model/own_motion.dart' show freeId;
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
+import 'package:bruig/plugin_system/canvas/model/own_motion.dart'
+    show freeId, freeLayer, ownClipOf;
+import 'package:bruig/plugin_system/canvas/ui/motion/own_style.dart'
+    show OwnStyle, OwnTabs;
+import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart'
+    show SpokenWord;
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 
@@ -458,6 +464,24 @@ extension MotionEditing on CanvasController {
     return id;
   }
 
+  /// addEmphasis lays an emphasis ([em], see emphasis.dart) on [element]
+  /// at [seconds] (the playhead if none) for [length] seconds, on a layer
+  /// free then; returns the placement's id.
+  String addEmphasis(String element,
+      {Emphasis em = const Emphasis(), double? seconds, double length = 0.6}) {
+    var m = motionOf(element);
+    var at = math.max(0.0, seconds ?? secondsAt(frame));
+    var layer = freeLayer(m, at, at + length);
+    var id = motionId("c");
+    var clip = withEmphasis(
+        MotionClip.ofKind(id, MotionKind.emphasis,
+                layer: layer, name: em.preset.label)
+            .copyWith(length: length),
+        em);
+    setMotion(element, m.withClip(clip));
+    return placeClip(element, id, seconds: at, layer: layer);
+  }
+
   /// copyClipTo is [clip] of [from] copied to [to] as its own clip, in its
   /// first empty slot. The new clip's id, or null where it cannot go: a
   /// model's own animation stays with its model.
@@ -635,6 +659,68 @@ extension MotionEditing on CanvasController {
                 endPin: () => pin,
                 length: pin == null ? () => span.length : null)
             : p.copyWith(startPin: () => pin, start: span.start));
+  }
+
+  /// pinOnWord pins placement [id]'s start (or, [end], its end) to the
+  /// moment [word] is said: to the cue already there, or a new one named by
+  /// the word -- an element's "On a word" for one clip, so an exit or an
+  /// emphasis sits on its own word and follows the cue when it is moved.
+  /// One step to undo.
+  void pinOnWord(String element, String id, SpokenWord word,
+      {bool end = false}) {
+    beginInteraction();
+    var cue = cues.where((c) => c.frame == word.frame).firstOrNull ??
+        addCue(name: word.text, frame: word.frame);
+    pinPlacement(
+        element, id, ClipPin(PinKind.marker, target: cueMarkerKey(cue.id)),
+        end: end);
+    endInteraction();
+  }
+
+  /// leaveTogether makes each of [ids] start leaving at [pin] -- a marker
+  /// (a beat's end) or a word's cue: one setting for a whole beat's exits,
+  /// moved with the marker or the cue. One without a way out of its own
+  /// fades; one with keeps its own. One step to undo.
+  void leaveTogether(List<String> ids, ClipPin pin) {
+    beginInteraction();
+    for (var id in ids) {
+      var e = document.elementById(id);
+      if (e == null || OwnStyle.of(e) == null) continue;
+      if (ownClipOf(e, MotionKind.leave) == null) {
+        setOwnPreset(id, MotionKind.leave, "fadeIn");
+      }
+      var now = document.elementById(id);
+      var own = now == null ? null : ownClipOf(now, MotionKind.leave);
+      if (own case (_, var p)) pinPlacement(id, p.id, pin);
+    }
+    endInteraction();
+  }
+
+  /// leaveOnWord is leaveTogether on [word]: its cue made or reused.
+  void leaveOnWord(List<String> ids, SpokenWord word) {
+    beginInteraction();
+    var cue = cues.where((c) => c.frame == word.frame).firstOrNull ??
+        addCue(name: word.text, frame: word.frame);
+    leaveTogether(ids, ClipPin(PinKind.marker, target: cueMarkerKey(cue.id)));
+    endInteraction();
+  }
+
+  /// arriveOnWords ties [ids] to the words from [first] on, one each, in
+  /// order across the page (down it, [downwards]): a list's items arriving
+  /// as the voice names them. One step to undo.
+  void arriveOnWords(List<String> ids, int first, {bool downwards = false}) {
+    var picked = [
+      for (var id in ids)
+        if (document.elementById(id) case var e?) e,
+    ]..sort((a, b) => downwards
+        ? a.base.y.compareTo(b.base.y)
+        : a.base.x.compareTo(b.base.x));
+    beginInteraction();
+    for (var (i, e) in picked.indexed) {
+      if (first + i >= words.length) break;
+      cueOnWord(e.id, words[first + i]);
+    }
+    endInteraction();
   }
 
   /// addMarker puts or finds a marker at [frame]; returns its id.

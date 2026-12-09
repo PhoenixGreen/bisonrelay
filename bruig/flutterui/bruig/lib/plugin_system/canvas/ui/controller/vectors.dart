@@ -1188,6 +1188,132 @@ extension CanvasVectors on CanvasController {
     replaceElement(withItemsAligned(e, items, how));
   }
 
+  /// placeDrawingIn lays drawing [assetId], from the library, inside
+  /// drawing [id] -- taken apart into shapes -- a quarter of its size, in
+  /// its middle, as one Layers row named [name]; picked after, where the
+  /// drawing is being edited, to be moved into place. What stopped it, or
+  /// null.
+  Future<String?> placeDrawingIn(String id, String assetId,
+      {String name = ""}) async {
+    var bytes = await CanvasMedia.load(MediaKind.vector, assetId);
+    var read = bytes == null
+        ? null
+        : importSvg(utf8.decode(bytes, allowMalformed: true));
+    if (read == null || read.shapes.isEmpty) {
+      return "That drawing could not be read.";
+    }
+    // The drawing as it is now: the read took time.
+    var e = _document.elementById(id);
+    if (e is! VectorElement || e.shapes == null) {
+      return "Take the drawing apart into shapes first.";
+    }
+    var shapes = e.shapes!;
+    var placed = placedShapes(read.shapes, e.viewBox,
+        layer: freshLayer(shapes),
+        name: name.isEmpty ? "Placed drawing" : name);
+    if (placed.isEmpty) return "That drawing has nothing in it to place.";
+    var next = [...shapes, ...placed];
+    replaceElement(e.copyWith(shapes: next));
+    if (editingVector?.id == id) {
+      vectorTool = VectorTool.selectShapes;
+      pickVectorItems({
+        for (var i = shapes.length; i < next.length; i++) (shape: i, part: 0)
+      });
+    }
+    return null;
+  }
+
+  /// vectorConnectable is whether two shapes are picked to connect.
+  bool get vectorConnectable {
+    var e = editingVector;
+    if (e == null) return false;
+    var picked = vectorItems.map((i) => groupOf(e, i.shape)).toSet();
+    return picked.length == 2 &&
+        picked.every((i) => e.shapes![i].connect == null);
+  }
+
+  /// vectorConnector is the connector picked, alone, and its place.
+  (int, VectorShape)? get vectorConnector {
+    var e = editingVector;
+    var picked = vectorSelectedShapes;
+    if (e == null || picked.length != 1) return null;
+    var shape = e.shapes![picked.single];
+    return shape.connect == null ? null : (picked.single, shape);
+  }
+
+  /// connectVectorShapes joins the two shapes picked with a connector, an
+  /// arrow from the first to the second, laid [route]; each is named, if it
+  /// has no name, so the connector can keep hold of it. The connector is
+  /// picked after.
+  void connectVectorShapes({ConnectRoute route = ConnectRoute.straight}) {
+    var e = editingVector;
+    if (e == null || !vectorConnectable) return;
+    var ends = [
+      for (var i in vectorItems.map((i) => groupOf(e, i.shape)).toSet()) i
+    ];
+    var shapes = [...e.shapes!];
+    var names = {for (var s in shapes) s.name};
+    String nameOf(int i) {
+      var s = shapes[i];
+      if (s.name.isNotEmpty) return s.name;
+      var n = i + 1;
+      while (names.contains("Shape $n")) {
+        n++;
+      }
+      names.add("Shape $n");
+      shapes[i] = s.copyWith(name: "Shape $n");
+      return "Shape $n";
+    }
+
+    var from = nameOf(ends[0]), to = nameOf(ends[1]);
+    // Its line as thick as the shapes' own, a little heavier than a hair.
+    var width = math.max(2.0, shapes[ends[0]].strokeWidth);
+    shapes.add(VectorShape(
+      paths: const [],
+      stroke: shapes[ends[0]].stroke ?? const Color(0xFF333333),
+      strokeWidth: width,
+      cap: ui.StrokeCap.round,
+      join: ui.StrokeJoin.round,
+      headEnd: VectorHead.arrow,
+      name: "$from to $to",
+      connect: VectorConnect(from: from, to: to, route: route),
+    ));
+    replaceElement(e.copyWith(shapes: shapes));
+    _vectors.items = {(shape: shapes.length - 1, part: 0)};
+    _vectors.shape = shapes.length - 1;
+    _vectors.picks = const {};
+    notifyListeners();
+  }
+
+  /// editVectorConnector changes the connector picked: its way, or its
+  /// label ([label] empty takes it off).
+  void editVectorConnector({ConnectRoute? route, String? label}) {
+    var e = editingVector;
+    var picked = vectorConnector;
+    if (e == null || picked == null) return;
+    var (i, shape) = picked;
+    var next = shape;
+    if (route != null) {
+      next = next.copyWith(connect: next.connect!.copyWith(route: route));
+    }
+    if (label != null) {
+      var size = math.max(12.0, e.viewBox.height / 30);
+      next = label.isEmpty
+          ? next.copyWith(clearLabel: true)
+          : next.copyWith(
+              label: (shape.label ??
+                      VectorLabel(
+                          size: size,
+                          width: size * 12,
+                          color: shape.stroke,
+                          align: ui.TextAlign.center))
+                  .copyWith(text: label));
+    }
+    var shapes = [...e.shapes!];
+    shapes[i] = next;
+    replaceElement(e.copyWith(shapes: shapes));
+  }
+
   /// vectorSelectedShapes is the shapes picked -- each the first of its
   /// run of combined shapes -- whichever select tool picked them: what the
   /// tint, the rub-out and the pencil work on, where any are. Empty for

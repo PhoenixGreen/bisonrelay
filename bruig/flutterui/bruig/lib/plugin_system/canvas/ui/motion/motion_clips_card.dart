@@ -4,6 +4,12 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/arrival.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/components/paint_spec.dart' show PaintSpec;
+import 'package:bruig/plugin_system/canvas/model/elements/chart_animation.dart'
+    show ChartEase;
+import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart'
+    show TextAnimationScope;
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -11,9 +17,12 @@ import 'package:bruig/plugin_system/canvas/ui/mixer/mixer_plugins.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_cards.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_clip_display.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/motion/motion_lanes.dart'
+    show motionKindColours;
 import 'package:bruig/plugin_system/canvas/ui/motion/own_style.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/preset_pair.dart';
-import 'package:bruig/plugin_system/canvas/ui/motion/copies_cards.dart' show CopyButton;
+import 'package:bruig/plugin_system/canvas/ui/motion/copies_cards.dart'
+    show CopyButton;
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart'
     show ImageElement;
 import 'package:bruig/plugin_system/canvas/ui/studio_colors.dart';
@@ -49,6 +58,7 @@ class MotionClipsCard extends StatelessWidget {
     (MotionKind.loop, "Looping"),
     (MotionKind.leave, "Leaving"),
     (MotionKind.action, "Action"),
+    (MotionKind.emphasis, "Emphasis"),
   ];
 
   @override
@@ -133,6 +143,32 @@ class MotionClipsCard extends StatelessWidget {
                 style: TextStyle(fontSize: 11, color: studio.muted)),
           ),
         ),
+      // An emphasis at the playhead: a pulse, to change in its settings.
+      InkWell(
+        key: const ValueKey("motionClipsEmphasis"),
+        borderRadius: BorderRadius.circular(5),
+        onTap: () {
+          controller.beginInteraction();
+          var placed = controller.addEmphasis(e.id);
+          controller.endInteraction();
+          var p = controller.document
+              .elementById(e.id)
+              ?.base
+              .motion
+              .placement(placed);
+          if (p != null) controller.pickMotion(e.id, p.clip, placement: placed);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                  color: motionKindColours[MotionKind.emphasis]!
+                      .withValues(alpha: 0.6))),
+          child: Text("+ Emphasis",
+              style: TextStyle(fontSize: 11, color: studio.muted)),
+        ),
+      ),
     ]);
 
     var scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
@@ -148,7 +184,8 @@ class MotionClipsCard extends StatelessWidget {
             MotionKind.arrive,
             MotionKind.loop,
             MotionKind.leave,
-            MotionKind.action
+            MotionKind.action,
+            MotionKind.emphasis
           ];
     var others = [
       for (var o in controller.document.elements)
@@ -341,6 +378,7 @@ class MotionClipsCard extends StatelessWidget {
       MotionClip c,
       void Function(MotionClip Function(MotionClip), {bool live}) edit,
       String Function() target) {
+    if (emphasisOf(c) case var em?) return _emphasisDrops(look, c, em, edit);
     var e = element;
     var animates = CanvasController.animates(e);
     var a = CanvasController.elementAnimationOf(e);
@@ -454,6 +492,104 @@ class MotionClipsCard extends StatelessWidget {
     ];
   }
 
+  /// _emphasisColours are the colours a light emphasis is offered in.
+  static const _emphasisColours = [
+    (Color(0xFFFFFFFF), "White"),
+    (Color(0xFF2ED6A1), "Teal"),
+    (Color(0xFFF2B33D), "Amber"),
+    (Color(0xFFE5534B), "Red"),
+    (Color(0xFF5B9BFF), "Blue"),
+  ];
+
+  /// _emphasisDrops are an emphasis clip's Preset (its family, then which),
+  /// its Strength and Curve, and a light one's Colour.
+  List<Widget> _emphasisDrops(MixerLook look, MotionClip c, Emphasis em,
+      void Function(MotionClip Function(MotionClip), {bool live}) edit) {
+    var skin = DeviceSkin.studio(look.studio);
+    void set(Emphasis next, {bool live = false}) =>
+        edit((x) => withEmphasis(x, next), live: live);
+    var colour = em.colour.color;
+    return [
+      ...studioPresetPair<EmphasisPreset?>(
+        key: "emphasis",
+        pair: PresetPair([
+          for (var p in EmphasisPreset.values)
+            PresetOption(p, p.label, p.family.label),
+        ], em.preset, null),
+        onChanged: (p) {
+          if (p != null) set(em.copyWith(preset: p));
+        },
+      ),
+      DeviceKnob(
+        key: const ValueKey("emphasisStrength"),
+        label: "Strength",
+        text: "${(em.strength * 100).round()}%",
+        value: em.strength.clamp(0.25, 3.0),
+        initial: 1,
+        min: 0.25,
+        max: 3,
+        accent: const Color(0xFFF26B3A),
+        ink: skin.ink,
+        onChanged: (v, {transient = false}) => set(
+            em.copyWith(strength: (v * 20).roundToDouble() / 20),
+            live: transient),
+        onCommit: controller.endInteraction,
+      ),
+      StudioDrop<ChartEase>(
+        key: const ValueKey("emphasisEase"),
+        label: "Curve",
+        value: em.ease,
+        options: [for (var e in ChartEase.values) (e, e.label)],
+        onChanged: (e) => set(em.copyWith(ease: e)),
+      ),
+      if (em.preset.sweeps) ...[
+        StudioDrop<TextAnimationScope>(
+          key: const ValueKey("emphasisUnit"),
+          label: "Across",
+          value: em.unit,
+          options: const [
+            (TextAnimationScope.letter, "Letters"),
+            (TextAnimationScope.word, "Words"),
+            (TextAnimationScope.line, "Lines"),
+          ],
+          onChanged: (u) => set(em.copyWith(unit: u)),
+        ),
+        DeviceKnob(
+          key: const ValueKey("emphasisWidth"),
+          label: "Width",
+          text: em.width.toStringAsFixed(1),
+          value: em.width.clamp(0.5, 8.0),
+          initial: 1,
+          min: 0.5,
+          max: 8,
+          accent: const Color(0xFFF26B3A),
+          ink: skin.ink,
+          onChanged: (v, {transient = false}) => set(
+              em.copyWith(width: (v * 2).roundToDouble() / 2),
+              live: transient),
+          onCommit: controller.endInteraction,
+        ),
+        StudioDrop<bool>(
+          key: const ValueKey("emphasisVoice"),
+          label: "Paced by",
+          value: em.voice,
+          options: const [(false, "Its length"), (true, "The voice")],
+          onChanged: (v) => set(em.copyWith(voice: v)),
+        ),
+      ],
+      if (em.preset.coloured)
+        StudioDrop<Color>(
+          key: const ValueKey("emphasisColour"),
+          label: "Colour",
+          value: _emphasisColours.any((o) => o.$1 == colour)
+              ? colour
+              : _emphasisColours.first.$1,
+          options: _emphasisColours,
+          onChanged: (v) => set(em.copyWith(colour: PaintSpec(v))),
+        ),
+    ];
+  }
+
   /// _reset puts [c] back as its preset made it (which way it goes, its
   /// name, speed, layer and launch kept) or, its own style, that style's
   /// direction and reach as they start. Null where it is as made.
@@ -505,6 +641,9 @@ class MotionClipsCard extends StatelessWidget {
       return c.copyWith(keys: const {}, preset: "", edited: false);
     }
     if (c.kind == kind && c.keys.isNotEmpty) return c;
+    if (kind == MotionKind.emphasis) {
+      return c.kind == kind ? c : withEmphasis(c, const Emphasis());
+    }
     var first = presetsFor(kind).firstOrNull;
     return first == null ? c.copyWith(kind: kind) : first.onto(c);
   }

@@ -27,6 +27,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
@@ -88,6 +89,7 @@ import 'package:bruig/plugin_system/canvas/render/element_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/team_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/text_animator.dart';
+import 'package:bruig/plugin_system/canvas/render/text_sweep.dart';
 import 'package:bruig/plugin_system/canvas/render/text_wrap.dart';
 import 'package:bruig/plugin_system/canvas/render/text_flow.dart';
 import 'package:bruig/plugin_system/canvas/render/text_items.dart';
@@ -968,8 +970,13 @@ void paintElement(
         arriving(canvas, bounds, e.animation, pose,
             () => _paintShape(canvas, bounds, e, images));
       case LineElement e:
-        arriving(canvas, bounds, e.animation, pose,
-            () => _paintStroked(canvas, e.bowedBy(pose), editing));
+        arriving(
+            canvas,
+            bounds,
+            e.animation,
+            pose,
+            () => _paintStroked(
+                canvas, e.bowedBy(pose), editing, trimOf(pose.values)));
       case ImageElement e:
         // The time its drift and its layers' loops go by: see _imageClock.
         var was = _imageClock;
@@ -990,24 +997,27 @@ void paintElement(
           _imageClock = was;
         }
       case VectorElement drawn:
-        // Posed by its skeleton, where it has one (see bones.dart).
-        var e = shownDrawing(drawn);
-        if (_shapeByShape(e, pose)) {
-          _paintVectorInTurn(canvas, bounds, e, pose, frame,
-              (document?.frames ?? (1 << 30)) - 1);
-        } else if (e.animation.preset == ElementAnimationPreset.drawOn &&
-            (pose.values[KeyframeChannel.close] ?? 0) <= 0) {
-          // Draw on: the lines drawn along, the fills faded in behind.
-          var at = pose.values[KeyframeChannel.reveal] ?? 1;
-          if (at > 0) {
-            withVectorDrawn(
-                at >= 1 ? 1 : e.animation.progressAt(at).clamp(0.0, 1.0),
+        // Its lines trimmed where a clip keys it (StrokeTrim).
+        withVectorTrim(trimOf(pose.values), () {
+          // Posed by its skeleton, where it has one (see bones.dart).
+          var e = shownDrawing(drawn);
+          if (_shapeByShape(e, pose)) {
+            _paintVectorInTurn(canvas, bounds, e, pose, frame,
+                (document?.frames ?? (1 << 30)) - 1);
+          } else if (e.animation.preset == ElementAnimationPreset.drawOn &&
+              (pose.values[KeyframeChannel.close] ?? 0) <= 0) {
+            // Draw on: the lines drawn along, the fills faded in behind.
+            var at = pose.values[KeyframeChannel.reveal] ?? 1;
+            if (at > 0) {
+              withVectorDrawn(
+                  at >= 1 ? 1 : e.animation.progressAt(at).clamp(0.0, 1.0),
+                  () => paintVector(canvas, bounds, e, images));
+            }
+          } else {
+            arriving(canvas, bounds, e.animation, pose,
                 () => paintVector(canvas, bounds, e, images));
           }
-        } else {
-          arriving(canvas, bounds, e.animation, pose,
-              () => paintVector(canvas, bounds, e, images));
-        }
+        });
       case ChartElement e:
         // At its step or part-way through its dates: chartShownAt
         // (chart_story.dart), which a camera aimed at it reads too.
@@ -1164,7 +1174,7 @@ void paintElement(
                     document == null ? null : parallaxLoopFrames(document)));
       case PathElement e:
         arriving(canvas, bounds, e.animation, pose,
-            () => _paintStroked(canvas, e, editing));
+            () => _paintStroked(canvas, e, editing, trimOf(pose.values)));
       case TeamElement e:
         paintTeam(canvas, bounds, e, frame, document: document, images: images);
       case StageElement e:
@@ -1251,12 +1261,40 @@ void paintElement(
       : looping.phaseAt(frame,
           arrived: arrivalEnd(element, frameRate),
           last: (document?.frames ?? (1 << 30)) - 1);
+  // Its light emphases (a glow, a flash) wrap it first, inside its loop's.
+  var inner = body;
+  var times = document == null || element.base.motion.placed.isEmpty
+      ? null
+      : motionTimesOf(document);
+  for (var (em, t, start, length)
+      in emphasisSpansAt(element, frame, frameRate, times: times)) {
+    if (em.preset.moves) continue;
+    var under = inner;
+    if (em.preset.sweeps) {
+      // Across its letters, words or lines: evenly, or on the word said.
+      var pieces = sweepPieces(element, bounds, em.unit, doc: document);
+      double? spoken;
+      if (em.voice && document != null && !document.editingMaster) {
+        var run = document.startOfScene(document.at);
+        spoken = spokenAlong(document.words, run + frame, run + start, length);
+      }
+      var at = em.sweepAt(t, pieces.length, spoken: spoken);
+      inner = () => paintTextSweep(canvas, bounds, em, pieces, at, under);
+      continue;
+    }
+    var lines = em.preset == EmphasisPreset.underline
+        ? underlineLines(element, bounds, doc: document)
+        : const <Rect>[];
+    inner = () => paintEmphasisEffect(canvas, bounds, em, t,
+        element.id.hashCode, _loopOutline(element, bounds, pose), under,
+        lines: lines);
+  }
   void drawn() {
     if (looping != null && phase != null) {
       paintLoopEffect(canvas, bounds, looping, phase.$1, phase.$2,
-          element.id.hashCode, _loopOutline(element, bounds, pose), body);
+          element.id.hashCode, _loopOutline(element, bounds, pose), inner);
     } else {
-      body();
+      inner();
     }
   }
 

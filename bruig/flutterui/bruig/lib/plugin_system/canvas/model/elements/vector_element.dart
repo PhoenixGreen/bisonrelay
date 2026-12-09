@@ -5,6 +5,7 @@ import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/bone_skin.dart';
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_connect.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart'
     show ImageCrop;
@@ -339,6 +340,10 @@ class VectorShape {
   /// bind stretches this shape by a sheet's value, or null. See VectorBind.
   final VectorBind? bind;
 
+  /// connect makes this shape a connector between two others, its run
+  /// worked out from where they are, or null. See vector_connect.dart.
+  final VectorConnect? connect;
+
   const VectorShape({
     required this.paths,
     this.fill,
@@ -369,6 +374,7 @@ class VectorShape {
     this.headSize = 4,
     this.repeat,
     this.bind,
+    this.connect,
     this.name = "",
     this.bone = "",
     this.boneByHand = false,
@@ -419,6 +425,8 @@ class VectorShape {
     bool clearRepeat = false,
     VectorBind? bind,
     bool clearBind = false,
+    VectorConnect? connect,
+    bool clearConnect = false,
     String? name,
     String? bone,
     bool? boneByHand,
@@ -456,6 +464,7 @@ class VectorShape {
         headSize: headSize ?? this.headSize,
         repeat: clearRepeat ? null : repeat ?? this.repeat,
         bind: clearBind ? null : bind ?? this.bind,
+        connect: clearConnect ? null : connect ?? this.connect,
         name: name ?? this.name,
         bone: bone ?? this.bone,
         boneByHand: boneByHand ?? this.boneByHand,
@@ -554,6 +563,7 @@ class VectorShape {
         if (headSize != 4) "headSize": headSize,
         if (repeat != null) "repeat": repeat!.toJson(),
         if (bind != null) "bind": bind!.toJson(),
+        if (connect != null) "connect": connect!.toJson(),
         if (name.isNotEmpty) "name": name,
         if (bone.isNotEmpty) "bone": bone,
         if (boneByHand) "boneHand": true,
@@ -631,6 +641,7 @@ class VectorShape {
       headSize: jsonDouble(json["headSize"], 4),
       repeat: VectorRepeat.fromJson(json["repeat"]),
       bind: VectorBind.fromJson(json["bind"]),
+      connect: VectorConnect.fromJson(json["connect"]),
       name: (jsonStr(json["name"]) ?? "").length <= 80 ? jsonStr(json["name"]) ?? "" : "",
       bone: (jsonStr(json["bone"]) ?? "").length <= 40 ? jsonStr(json["bone"]) ?? "" : "",
       boneByHand: json["boneHand"] == true,
@@ -1235,7 +1246,12 @@ class VectorElement extends CanvasElement {
       VectorElement(base,
           assetId: assetId ?? this.assetId,
           viewBox: viewBox ?? this.viewBox,
-          shapes: clearShapes ? null : shapes ?? this.shapes,
+          // Its connectors follow the shapes they join (routeConnectors).
+          shapes: clearShapes
+              ? null
+              : shapes == null
+                  ? this.shapes
+                  : routeConnectors(shapes),
           fit: fit ?? this.fit,
           handleColor: handleColor ?? this.handleColor,
           handleSize: handleSize ?? this.handleSize,
@@ -1270,6 +1286,8 @@ class VectorElement extends CanvasElement {
         else
           shapeMovedBy(s, turns[s.bone]!.apply),
     ];
+    // Its connectors to where the posed shapes are.
+    out = routeConnectors(out);
     _posedKept[this] = out;
     return out;
   }
@@ -1297,7 +1315,12 @@ class VectorElement extends CanvasElement {
   VectorElement withShape(int index, VectorShape shape) {
     var list = [...?shapes];
     if (index < 0 || index >= list.length) return this;
+    // Renamed, its connectors keep hold of it by its new name.
+    var was = list[index].name;
     list[index] = shape;
+    if (was.isNotEmpty && shape.name != was) {
+      list = renamedInConnectors(list, was, shape.name);
+    }
     return copyWith(shapes: list);
   }
 

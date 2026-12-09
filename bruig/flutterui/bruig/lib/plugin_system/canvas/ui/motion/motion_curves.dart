@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
-    show EaseCurve, KeyframeEasing;
+    show EaseCurve, KeyframeEasing, SpringEase;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
@@ -9,6 +9,8 @@ import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
 import 'package:bruig/plugin_system/canvas/render/motion_pose.dart'
     show sampleProp;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/mixer/mixer_plugins.dart'
+    show DeviceKnob, DeviceSkin;
 import 'package:bruig/plugin_system/canvas/ui/timeline/curve_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/studio_colors.dart';
 import 'package:flutter/gestures.dart';
@@ -198,6 +200,23 @@ class _MotionCurvesState extends State<MotionCurves>
       list[i] = list[i].copyWith(ease: ease);
     }
     _write(keys);
+  }
+
+  /// _spring sets the picked keys' Spring settings, made from [of] each
+  /// key's own (or the plain Spring's).
+  void _spring(SpringEase Function(SpringEase) of, {bool live = false}) {
+    if (_picked.isEmpty) return;
+    var keys = {
+      for (var e in c.keys.entries) e.key: [...e.value]
+    };
+    for (var (p, i) in _picked) {
+      var list = keys[p];
+      if (list == null || i >= list.length) continue;
+      var k = list[i];
+      if (k.ease != KeyframeEasing.spring) continue;
+      list[i] = k.copyWith(spring: of(k.spring ?? const SpringEase()));
+    }
+    _write(keys, live: live);
   }
 
   void _remove(_Pick k) {
@@ -669,6 +688,10 @@ class _MotionCurvesState extends State<MotionCurves>
           const SizedBox(height: 4),
           Text("Gets there: ${oneKey.ease.label}",
               style: TextStyle(fontSize: 11, color: s.muted)),
+          if (oneKey.ease == KeyframeEasing.spring) ...[
+            const SizedBox(height: 8),
+            _springKnobs(look, oneKey.spring ?? const SpringEase()),
+          ],
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
@@ -730,6 +753,41 @@ class _MotionCurvesState extends State<MotionCurves>
         status,
       ]),
     );
+  }
+
+  /// _springKnobs are a Spring key's Stiffness, Damping and Mass.
+  Widget _springKnobs(MixerLook look, SpringEase sp) {
+    var ink = DeviceSkin.studio(look.studio).ink;
+    const accent = Color(0xFFF26B3A);
+    Widget knob(String key, String label, double value, double initial,
+            double min, double max, SpringEase Function(double) to,
+            {bool log = false}) =>
+        DeviceKnob(
+          key: ValueKey(key),
+          label: label,
+          text: value.toStringAsFixed(value < 10 ? 1 : 0),
+          value: value.clamp(min, max),
+          initial: initial,
+          min: min,
+          max: max,
+          log: log,
+          accent: accent,
+          ink: ink,
+          onChanged: (v, {transient = false}) => _spring(
+              (_) => to((v * 10).roundToDouble() / 10),
+              live: transient),
+          onCommit: widget.onCommit,
+        );
+    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      knob("curvesSpringStiffness", "Stiffness", sp.stiffness, 10, 1, 100,
+          (v) => sp.copyWith(stiffness: v),
+          log: true),
+      knob("curvesSpringDamping", "Damping", sp.damping, 2, 0, 20,
+          (v) => sp.copyWith(damping: v)),
+      knob("curvesSpringMass", "Mass", sp.mass, 1, 0.1, 10,
+          (v) => sp.copyWith(mass: v),
+          log: true),
+    ]);
   }
 
   Widget _head(MixerLook look, String text) => Padding(

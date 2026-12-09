@@ -155,21 +155,30 @@ class MotionKey {
   /// curve is the shape of that, where [ease] is custom: see EaseCurve.
   final EaseCurve? curve;
 
+  /// spring is how a Spring ease swings in, where set (SpringEase); the
+  /// plain Spring where not.
+  final SpringEase? spring;
+
   const MotionKey(this.t, this.value,
-      {this.ease = KeyframeEasing.linear, this.curve});
+      {this.ease = KeyframeEasing.linear, this.curve, this.spring});
 
   /// eased is how far into this key [p] of the way from the one before is.
-  double eased(double p) => ease == KeyframeEasing.custom && curve != null
-      ? curve!.apply(p)
-      : ease.apply(p);
+  double eased(double p) => switch (ease) {
+        KeyframeEasing.custom when curve != null => curve!.apply(p),
+        KeyframeEasing.spring when spring != null => spring!.apply(p),
+        _ => ease.apply(p),
+      };
 
   MotionKey copyWith(
           {double? t,
           MotionValue? value,
           KeyframeEasing? ease,
-          EaseCurve? curve}) =>
+          EaseCurve? curve,
+          SpringEase? spring}) =>
       MotionKey(t ?? this.t, value ?? this.value,
-          ease: ease ?? this.ease, curve: curve ?? this.curve);
+          ease: ease ?? this.ease,
+          curve: curve ?? this.curve,
+          spring: spring ?? this.spring);
 
   Map<String, dynamic> toJson() => {
         "t": t,
@@ -177,6 +186,8 @@ class MotionKey {
         if (ease != KeyframeEasing.linear) "ease": ease.name,
         if (ease == KeyframeEasing.custom && curve != null)
           "curve": curve!.toJson(),
+        if (ease == KeyframeEasing.spring && spring != null)
+          "spring": spring!.toJson(),
       };
 
   static MotionKey fromJson(Map json, double rest) => MotionKey(
@@ -184,6 +195,7 @@ class MotionKey {
         MotionValue.fromJson(json["v"], rest),
         ease: KeyframeEasing.fromName(jsonStr(json["ease"])),
         curve: EaseCurve.fromJson(json["curve"]),
+        spring: SpringEase.fromJson(json["spring"]),
       );
 
   @override
@@ -192,10 +204,11 @@ class MotionKey {
       other.t == t &&
       other.value == value &&
       other.ease == ease &&
-      other.curve == curve;
+      other.curve == curve &&
+      other.spring == spring;
 
   @override
-  int get hashCode => Object.hash(t, value, ease, curve);
+  int get hashCode => Object.hash(t, value, ease, curve, spring);
 }
 
 /// MotionKind is what a clip is for: it sets the colour, the presets offered
@@ -205,6 +218,10 @@ enum MotionKind {
   loop("Looping", ClipHold.rest, ClipHold.rest),
   leave("Leaving", ClipHold.rest, ClipHold.last),
   action("Action", ClipHold.rest, ClipHold.rest),
+
+  /// emphasis points at the element once, while it is on screen: a pulse,
+  /// a glow, a shake (emphasis.dart).
+  emphasis("Emphasis", ClipHold.rest, ClipHold.rest),
 
   /// model is a 3D model's own animation: the clip names it and when.
   model("From the model", ClipHold.rest, ClipHold.rest),
@@ -692,13 +709,18 @@ String markerKey(TimelineAction a) => a.id.isNotEmpty ? a.id : "m${a.frame}";
 double math0(double v) => v < 0 ? 0 : v;
 
 /// InsideChannel is a renderer channel only some elements have: own arrival
-/// and way out, a counter's count, a line's bow, text sliding along a line.
+/// and way out, a counter's count, a line's bow, text sliding along a line,
+/// and a stroke's trim (a line's, a path's, a drawing's lines): where along
+/// it the drawn part starts and ends, and how far that part is shifted.
 enum InsideChannel {
   reveal("reveal"),
   close("close"),
   count("count"),
   bow("bow"),
-  slide("slide");
+  slide("slide"),
+  trimStart("trimStart"),
+  trimEnd("trimEnd"),
+  trimShift("trimShift");
 
   final String channel;
   const InsideChannel(this.channel);

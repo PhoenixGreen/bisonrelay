@@ -8,6 +8,7 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/render/model3d/model_scene.dart'
     show ModelPlay;
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/render/camera_aim.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -27,9 +28,12 @@ import 'package:bruig/plugin_system/canvas/model/design_device.dart';
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart'
     show ownEnd, ownSpan;
 import 'package:bruig/plugin_system/canvas/render/motion_pose.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_animation.dart'
+    show ChartEase;
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart'
-    show curveOfElement, wholeLoopOf;
+    show travelPathOf, wholeLoopOf;
 
 // motion_document.dart joins clips to a document: where every placed clip
 // in the scene plays, worked out once per scene, and an element's pose with
@@ -38,33 +42,65 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart'
 
 /// _times keeps each scene's resolved placements, by its list of
 /// elements, with what else they were worked out from: the scene's length,
-/// rate and markers, and the master's elements.
-final Expando<(int, int, Object, Object?, MotionTimes)> _times =
+/// rate, markers and cues (and where the scene starts on the run, which the
+/// cues count from), and the master's elements.
+final Expando<(int, int, Object, Object?, Object, int, MotionTimes)> _times =
     Expando("motionTimes");
+
+/// cueMarkerKey is the marker a clip pinned to cue [id] names: a word's
+/// cue (canvas_cues.dart) is a marker any clip's start or end can hold to,
+/// so an exit or an emphasis can sit on its own word.
+String cueMarkerKey(String id) => "cue:$id";
+
+/// cuesInScene are the run's cues inside [doc]'s open scene, each with its
+/// frame on the scene's clock, in order.
+List<(TimelineCue, int)> cuesInScene(CanvasDocument doc) {
+  var start = doc.editingMaster ? 0 : doc.startOfScene(doc.at);
+  var out = [
+    for (var c in doc.cues)
+      if (c.frame - start >= 0 && c.frame - start <= doc.frames)
+        (c, c.frame - start),
+  ]..sort((a, b) => a.$2.compareTo(b.$2));
+  return out;
+}
+
+/// _cueMarkers are [cues] as markers, in seconds on a clock that starts
+/// [start] frames into the run.
+Map<String, double> _cueMarkers(List<TimelineCue> cues, int start, int rate) =>
+    {for (var c in cues) cueMarkerKey(c.id): (c.frame - start) / rate};
 
 /// motionTimesOf is where every placed clip among [doc]'s elements plays,
 /// and the master's, which play under the scene.
 MotionTimes motionTimesOf(CanvasDocument doc) {
   var elements = doc.elements;
   var master = doc.editingMaster ? null : doc.masterScene?.elements;
-  if (_times[elements] case (var f, var r, var a, var m, var known)
+  // The run's cues on this scene's clock: the master edited is the run's.
+  var start = doc.editingMaster ? 0 : doc.startOfScene(doc.at);
+  if (_times[elements]
+      case (var f, var r, var a, var m, var cues, var s, var known)
       when f == doc.frames &&
           r == doc.frameRate &&
           identical(a, doc.actions) &&
-          identical(m, master)) {
+          identical(m, master) &&
+          identical(cues, doc.cues) &&
+          s == start) {
     return known;
   }
   var rate = math.max(1, doc.frameRate);
   var times = MotionTimes(
     sceneEnd: doc.frames / rate,
-    markers: {for (var a in doc.actions) markerKey(a): a.frame / rate},
+    markers: {
+      ..._cueMarkers(doc.cues, start, rate),
+      for (var a in doc.actions) markerKey(a): a.frame / rate,
+    },
     placements: {
       for (var e in [...?master, ...elements])
         for (var p in e.base.motion.placed)
           if (e.base.motion.clip(p.clip) case var c?) p.id: (p, c),
     },
   );
-  _times[elements] = (doc.frames, doc.frameRate, doc.actions, master, times);
+  _times[elements] =
+      (doc.frames, doc.frameRate, doc.actions, master, doc.cues, start, times);
   return times;
 }
 
@@ -78,16 +114,20 @@ MotionTimes? masterTimesOf(CanvasDocument doc) {
     return null;
   }
   var elements = master.elements;
-  if (_masterTimes[elements] case (var f, var r, var a, var known)
+  if (_masterTimes[elements] case (var f, var r, var a, var cues, var known)
       when f == doc.sequenceFrames &&
           r == doc.frameRate &&
-          identical(a, master.actions)) {
+          identical(a, master.actions) &&
+          identical(cues, doc.cues)) {
     return known;
   }
   var rate = math.max(1, doc.frameRate);
   var times = MotionTimes(
     sceneEnd: doc.sequenceFrames / rate,
-    markers: {for (var a in master.actions) markerKey(a): a.frame / rate},
+    markers: {
+      ..._cueMarkers(doc.cues, 0, rate),
+      for (var a in master.actions) markerKey(a): a.frame / rate,
+    },
     placements: {
       for (var e in elements)
         for (var p in e.base.motion.placed)
@@ -95,12 +135,12 @@ MotionTimes? masterTimesOf(CanvasDocument doc) {
     },
   );
   _masterTimes[elements] =
-      (doc.sequenceFrames, doc.frameRate, master.actions, times);
+      (doc.sequenceFrames, doc.frameRate, master.actions, doc.cues, times);
   _onMaster[elements] = {for (var e in elements) e.id};
   return times;
 }
 
-final Expando<(int, int, Object, MotionTimes)> _masterTimes =
+final Expando<(int, int, Object, Object, MotionTimes)> _masterTimes =
     Expando("masterTimes");
 final Expando<Set<String>> _onMaster = Expando("onMaster");
 
@@ -383,7 +423,8 @@ Keyframe poseWithMotion(CanvasElement e, int frame, CanvasDocument? doc,
       ? _clipPose(e, frame, doc, live)
       : _pulled(e, frame, doc, live, devices, devices.length - 1, instance);
   pose = _withLoop(
-      e, frame, math.max(1, doc.frameRate), doc.frames - 1, pose, instance);
+      e, frame, math.max(1, doc.frameRate), doc.frames - 1, pose, instance,
+      times: e.base.motion.placed.isEmpty ? null : motionTimesOf(doc));
   // Its Design's move, turn, size and fade (design_device.dart).
   if (upto == null || upto >= e.base.motion.poseDevices.length) {
     for (var d in e.base.motion.designs) {
@@ -418,6 +459,7 @@ bool stampsCopies(CanvasElement e, LiveMotion? live) {
       case MotionDeviceKind.wiggle when d.value("seed").round() == 1:
       case MotionDeviceKind.lookAt:
       case MotionDeviceKind.followPath:
+      case MotionDeviceKind.link:
       case MotionDeviceKind.spring when d.value("follows").round() == 1:
         return false;
       default:
@@ -519,15 +561,23 @@ bool movesAtAll(CanvasElement e) {
 /// about the loop's pivot as channels the renderer turns it by. The loop is
 /// not put on again as it is drawn. A copy's loop starts as late as it does.
 Keyframe _withLoop(CanvasElement e, int frame, int rate, int last,
-    Keyframe pose, int? instance) {
+    Keyframe pose, int? instance,
+    {MotionTimes? times}) {
   var loop = wholeLoopOf(e);
-  if (loop == null || !loop.on || !loop.preset.moves) return pose;
+  var looping = loop != null && loop.on && loop.preset.moves;
+  if (!looping && e.base.motion.placed.isEmpty) return pose;
   var at = frame;
   if (e.base.motion.instances case var set?
       when instance != null && instance >= 0 && instance < set.count) {
     at -= (set.startOf(instance) * rate).round();
   }
-  var swing = loop.poseAt(at, arrived: arrivalEnd(e, rate), last: last);
+  var swing = looping
+      ? loop.poseAt(at, arrived: arrivalEnd(e, rate), last: last)
+      : null;
+  // Its emphases' moves on top: a pulse on a word, over a float.
+  if (emphasisPoseAt(e, at, rate, times: times) case var stress?) {
+    swing = joinPoses(swing, stress);
+  }
   if (swing == null) return pose;
   var box = boxOf(e);
   return pose.copyWith(
@@ -721,8 +771,9 @@ Keyframe _pulledNow(CanvasElement e, int frame, CanvasDocument doc,
       // What is to its left, followed by a spring: the moments before this
       // one, each weighed by how a spring answers a push that long ago.
       var rate = math.max(1, doc.frameRate).toDouble();
-      var w0 = d.value("stiffness") * 0.9;
-      var z = d.value("damping").clamp(0.03, 0.95);
+      var mass = math.max(0.2, d.value("mass"));
+      var w0 = d.value("stiffness") * 0.9 / math.sqrt(mass);
+      var z = (d.value("damping") / math.sqrt(mass)).clamp(0.03, 0.95);
       var wd = w0 * math.sqrt(1 - z * z);
       var dt = 1 / rate;
       var base = _pulled(e, frame, doc, live, devices, i - 1, instance);
@@ -769,15 +820,19 @@ Keyframe _pulledNow(CanvasElement e, int frame, CanvasDocument doc,
     case MotionDeviceKind.followPath:
       var p = _pulled(e, frame, doc, live, devices, i - 1, instance);
       var host = doc.elementById(d.target);
-      var points = _askingInside(() => curveOfElement(host, frame, doc, live));
+      var points = _askingInside(
+          () => travelPathOf(host, d.value("shape").round(), frame, doc, live));
       if (points == null || points.length < 2) return p;
-      var t = _seconds(frame, doc, live);
+      var t = math.max(0.0, _seconds(frame, doc, live) - d.value("wait"));
       var u = d.value("start") + t / d.value("lap");
       // Round again from the start, stopped at the end, or there and back:
       // a patrol, facing back the way it comes where it turns with the path.
       var loop = d.value("loop").round();
       var back = loop == 2 && u % 2 > 1;
       u = switch (loop) {
+        // Once, smoothly where asked: easing off as it sets off and lands.
+        1 when d.value("ease").round() == 1 =>
+          ChartEase.easeInOut.apply(u.clamp(0.0, 1.0)),
         1 => u.clamp(0.0, 1.0),
         2 => 1 - ((u % 2) - 1).abs(),
         _ => u % 1,
@@ -805,6 +860,33 @@ Keyframe _pulledNow(CanvasElement e, int frame, CanvasDocument doc,
       var smooth = d.value("smooth");
       return p.copyWith(
           rotate: p.rotate + (want - p.rotate) * (1 - smooth * 0.8));
+    case MotionDeviceKind.link:
+      var p = _pulled(e, frame, doc, live, devices, i - 1, instance);
+      var other = doc.elementById(d.target);
+      if (other == null || other.id == e.id) return p;
+      var rate = math.max(1, doc.frameRate).toDouble();
+      var late = d.value("delay");
+      // How far the other has come from where it stands, so long ago: a
+      // pose is a move from its place, so its rest is nought.
+      var them = _askingInside(() => _tooDeep
+          ? Keyframe.rest
+          : poseWithMotion(other, frame - (late * rate).round(), doc,
+              live: live == null ? null : liveShifted(live, -late)));
+      var read = switch (d.value("from").round()) {
+        1 => them.dy,
+        2 => (them.scale - 1) * 100,
+        3 => them.rotate,
+        4 => (them.opacity - 1) * 100,
+        _ => them.dx,
+      };
+      var by = read * d.value("amount");
+      return switch (d.value("to").round()) {
+        1 => p.copyWith(dy: p.dy + by),
+        2 => p.copyWith(scale: p.scale * math.max(0.0, 1 + by / 100)),
+        3 => p.copyWith(rotate: p.rotate + by),
+        4 => p.copyWith(opacity: (p.opacity * (1 + by / 100)).clamp(0.0, 1.0)),
+        _ => p.copyWith(dx: p.dx + by),
+      };
     case MotionDeviceKind.squash:
       var p = _pulled(e, frame, doc, live, devices, i - 1, instance);
       var rate = math.max(1, doc.frameRate).toDouble();

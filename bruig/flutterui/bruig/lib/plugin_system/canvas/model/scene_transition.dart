@@ -124,6 +124,12 @@ enum SceneTransitionKind {
   /// whatever the design wants. See SceneTransition.color.
   through("Fade through a colour", _fade, {_colour}),
 
+  /// morph carries what is in both scenes across -- a Cast member's
+  /// copies, or the same name on the same kind -- from where it was to
+  /// where it is next, its size and turn too; the rest cross fades. See
+  /// morph_pairs.dart.
+  morph("Morph", _fade),
+
   slideLeft("Slide left", _move),
   slideRight("Slide right", _move),
   slideUp("Slide up", _move),

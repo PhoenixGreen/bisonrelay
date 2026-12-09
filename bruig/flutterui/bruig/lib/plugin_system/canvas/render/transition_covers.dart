@@ -47,6 +47,7 @@ ui.Path overlayPath(SceneTransition over, Rect page, double t) {
     SceneTransitionKind.cut ||
     SceneTransitionKind.fade ||
     SceneTransitionKind.through ||
+    SceneTransitionKind.morph ||
     SceneTransitionKind.slideLeft ||
     SceneTransitionKind.slideRight ||
     SceneTransitionKind.slideUp ||

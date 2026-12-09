@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/morph_pairs.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/metronome_element.dart';
@@ -143,12 +145,26 @@ void paintSequenceFrame(
     }
   }
 
-  void drawScene(int index, int frame) {
+  /// drawScene draws scene [index] at [frame]: without the elements
+  /// [leaveOut], or with [only] that one, and nothing else (a Morph's).
+  void drawScene(int index, int frame,
+      {Set<String> leaveOut = const {}, String? only}) {
     // Each scene's own backdrop (CanvasDocument.backgroundOf), not the
     // document's, which is whichever scene was edited last.
     var shown = doc
         .goToScene(index)
         .copyWith(onMaster: false, background: doc.backgroundOf(index));
+    if (only != null) {
+      shown = shown.copyWith(masterOn: false, elements: [
+        for (var e in shown.elements)
+          if (e.id == only) e
+      ]);
+    } else if (leaveOut.isNotEmpty) {
+      shown = shown.copyWith(elements: [
+        for (var e in shown.elements)
+          if (!leaveOut.contains(e.id)) e
+      ]);
+    }
     directedBy(
         shown,
         liveMotion,
@@ -162,6 +178,7 @@ void paintSequenceFrame(
             liveMotion: liveMotion,
             counterValue: counterValue,
             metronomeShow: metronomeShow,
+            part: only == null ? CanvasPaintPart.all : CanvasPaintPart.contents,
             // Its Camera, which takes over, or its slow move.
             camera: sceneFraming(shown, frame, live: liveMotion)));
   }
@@ -175,6 +192,27 @@ void paintSequenceFrame(
   var t = over.ease.apply(place.through.clamp(0.0, 1.0));
   var page = doc.size.rect;
 
+  if (over.kind == SceneTransitionKind.morph) {
+    // As drawScene sees them: the scene being edited as it is now.
+    var a = doc.goToScene(place.scene).elements;
+    var b = doc.goToScene(place.next).elements;
+    var pairs = morphPairs(a, b);
+    // The rest cross fades, under what is carried across.
+    var leaving = {for (var (x, _) in pairs) x};
+    var arriving = {for (var (_, y) in pairs) y};
+    drawScene(place.scene, place.frame, leaveOut: leaving);
+    _faded(canvas, page, t,
+        () => drawScene(place.next, place.nextFrame, leaveOut: arriving));
+    for (var (x, y) in pairs) {
+      var from = a.firstWhere((e) => e.id == x);
+      var to = b.firstWhere((e) => e.id == y);
+      paintMorphed(canvas, from, to, t,
+          from: () => drawScene(place.scene, place.frame, only: x),
+          to: () => drawScene(place.next, place.nextFrame, only: y));
+    }
+    return;
+  }
+
   paintTransition(
     canvas,
     page,
@@ -183,6 +221,43 @@ void paintSequenceFrame(
     from: () => drawScene(place.scene, place.frame),
     to: () => drawScene(place.next, place.nextFrame),
   );
+}
+
+/// paintMorphed draws [from] on its way to being [to], [t] of the way: each
+/// as its scene draws it, laid in the box between theirs, turned between
+/// their turns. The one leaving is there, whole, under the one arriving
+/// until half way; the one arriving shows over it from the start, so it
+/// never thins as two half-seen copies would.
+void paintMorphed(ui.Canvas canvas, CanvasElement a, CanvasElement b, double t,
+    {required void Function() from, required void Function() to}) {
+  var ra = Rect.fromLTWH(a.x, a.y, a.width, a.height);
+  var rb = Rect.fromLTWH(b.x, b.y, b.width, b.height);
+  var r = Rect.lerp(ra, rb, t)!;
+  var turn = a.base.rotation + (b.base.rotation - a.base.rotation) * t;
+
+  // [box] turned [own] degrees, drawn into [r] turned [turn]: its own turn
+  // undone, sized in its own axes, turned to the one between.
+  void laid(Rect box, double own, double alpha, void Function() draw) {
+    if (alpha <= 0.001 || box.width <= 0 || box.height <= 0) return;
+    canvas.save();
+    canvas.translate(r.center.dx, r.center.dy);
+    canvas.rotate(turn * math.pi / 180);
+    canvas.scale(r.width / box.width, r.height / box.height);
+    canvas.rotate(-own * math.pi / 180);
+    canvas.translate(-box.center.dx, -box.center.dy);
+    if (alpha < 0.999) {
+      canvas.saveLayer(null,
+          Paint()..color = Color.fromRGBO(0, 0, 0, alpha.clamp(0.0, 1.0)));
+      draw();
+      canvas.restore();
+    } else {
+      draw();
+    }
+    canvas.restore();
+  }
+
+  laid(ra, a.base.rotation, (2 - t * 2).clamp(0.0, 1.0), from);
+  laid(rb, b.base.rotation, (t * 2).clamp(0.0, 1.0), to);
 }
 
 /// warmBackdrop makes scene [index]'s generated backdrop, if it has one, so
@@ -211,7 +286,9 @@ void paintTransition(
     case SceneTransitionKind.cut:
       (t >= 0.5 ? to : from)();
 
-    case SceneTransitionKind.fade:
+    // A morph with no scenes to look into (a preview's swatch) is a fade;
+    // paintSequenceFrame carries what is in both across.
+    case SceneTransitionKind.fade || SceneTransitionKind.morph:
       from();
       _faded(canvas, page, t, to);
 

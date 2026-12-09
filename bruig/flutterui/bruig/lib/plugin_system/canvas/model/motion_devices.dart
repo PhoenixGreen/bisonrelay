@@ -29,6 +29,10 @@ enum MotionDeviceSide {
   design,
 }
 
+/// linkValues are what a Link reads of another element and moves of its
+/// own (MotionDeviceKind.link), in its "Reads its" and "Moves my".
+const linkValues = ["Across", "Up and down", "Size", "Turn", "Fade"];
+
 enum MotionDeviceKind {
   /// instances is where a reused element splits into its instances (rule 3):
   /// left of it is worked out once for all, right of it for each. Its
@@ -58,6 +62,8 @@ enum MotionDeviceKind {
   spring("Spring", MotionDeviceSide.pose, [
     DeviceParam("stiffness", "Stiffness", 1, 40, 12, "#"),
     DeviceParam("damping", "Damping", 0, 1, 0.35),
+    // Heavier is slower and swings longer; one as made changes nothing.
+    DeviceParam("mass", "Mass", 0.2, 5, 1),
     // Its own keys, sprung; or another element (its target), chased.
     DeviceParam(
         "follows", "Follows", 0, 1, 0, "", ["Its keys", "Another element"]),
@@ -68,10 +74,25 @@ enum MotionDeviceKind {
     DeviceParam("loop", "At the end", 0, 2, 0, "",
         ["Round again", "Stops", "Back and forth"]),
     DeviceParam("turns", "Turns with it", 0, 1, 1, "", ["No", "Yes"]),
+    // When it sets off, so a trip can start on a word; how it goes once
+    // (Stops); and, on a drawing, which of its shapes it travels along --
+    // the first open line, or the one numbered.
+    DeviceParam("wait", "Sets off after", 0, 600, 0, "s"),
+    DeviceParam("ease", "Pace", 0, 1, 0, "", ["Even", "Smooth"]),
+    DeviceParam("shape", "Shape in a drawing", 0, 999, 0, "#"),
   ]),
   lookAt("Look at", MotionDeviceSide.pose, [
     DeviceParam("smooth", "Smooth", 0, 1, 0),
     DeviceParam("offset", "Offset", -180, 180, 0, "°"),
+  ]),
+
+  /// link moves it by how another element moves: one of that one's values
+  /// driving one of its own, scaled, and late if asked.
+  link("Link", MotionDeviceSide.pose, [
+    DeviceParam("from", "Reads its", 0, 4, 0, "", linkValues),
+    DeviceParam("to", "Moves my", 0, 4, 0, "", linkValues),
+    DeviceParam("amount", "Amount", -10, 10, 1, "×"),
+    DeviceParam("delay", "Late by", 0, 5, 0, "s"),
   ]),
   squash("Squash", MotionDeviceSide.pose, [
     DeviceParam("amount", "Amount", 0, 1, 0.4),
@@ -264,6 +285,7 @@ class MotionDevice {
   bool get takesTarget =>
       kind == MotionDeviceKind.followPath ||
       kind == MotionDeviceKind.lookAt ||
+      kind == MotionDeviceKind.link ||
       (kind == MotionDeviceKind.spring && value("follows").round() == 1) ||
       kind == MotionDeviceKind.followSound ||
       kind == MotionDeviceKind.follower;
@@ -778,6 +800,7 @@ String motionFamily(MotionDeviceKind kind) => switch (kind) {
         "Movement",
       MotionDeviceKind.followPath ||
       MotionDeviceKind.lookAt ||
+      MotionDeviceKind.link ||
       MotionDeviceKind.followSound =>
         "Follow",
       MotionDeviceKind.lfo ||
@@ -818,11 +841,17 @@ String motionAbout(MotionDeviceKind kind) => switch (kind) {
         "Overshoots where its keys take it and settles: Stiffness is how "
             "quickly, Damping how soon it calms.",
       MotionDeviceKind.followPath =>
-        "Travels along a path or line element, once round in so many "
-            "seconds, turning with it if asked.",
+        "Travels along a path or line element, or a line in a drawing, once "
+            "round in so many seconds, turning with it if asked; Sets off "
+            "after holds it at the start till then.",
       MotionDeviceKind.lookAt =>
         "Turns to face another element, as smoothly as asked, with an "
             "Offset for an element drawn facing another way.",
+      MotionDeviceKind.link =>
+        "Moves as another element does: Reads its across, up and down, "
+            "size, turn or fade, and Moves my own by as much, times Amount "
+            "-- pixels, degrees, or a share for size and fade -- Late by "
+            "so long, for a chain that follows through.",
       MotionDeviceKind.squash =>
         "Squashes and stretches as it moves: more the faster it goes.",
       MotionDeviceKind.followSound =>

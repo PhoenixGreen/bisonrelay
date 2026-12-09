@@ -85,6 +85,75 @@ enum KeyframeEasing {
       };
 }
 
+/// SpringEase is a Spring ease's settings: a weight on a spring, let go
+/// at the key before and settling on this one. Stiffer is faster, heavier
+/// slower and bouncier, more damping fewer swings. As made, it swings as
+/// the plain Spring does, but sets off from rest rather than at once; a
+/// key with none keeps the plain one exactly.
+class SpringEase {
+  final double stiffness;
+  final double damping;
+  final double mass;
+
+  const SpringEase({this.stiffness = 10, this.damping = 2, this.mass = 1});
+
+  /// ratio is how damped it is: under 1 it swings past, 1 and over it
+  /// creeps in without.
+  double get ratio => damping / (2 * math.sqrt(stiffness * mass));
+
+  /// apply is how far it is at [t] of the way (0 to 1). What swing is left
+  /// near the end is let go of over the last part, so the key is reached.
+  double apply(double t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    // A second's worth of the spring in each key's stretch, sped up so
+    // the made one swings as the plain Spring does.
+    var w = 2 * math.pi * math.sqrt(stiffness / mass);
+    var z = ratio;
+    double left;
+    if (z < 0.999) {
+      var wd = w * math.sqrt(1 - z * z);
+      left = math.exp(-z * w * t) *
+          (math.cos(wd * t) + z * w / wd * math.sin(wd * t));
+    } else if (z <= 1.001) {
+      left = math.exp(-w * t) * (1 + w * t);
+    } else {
+      var r = math.sqrt(z * z - 1);
+      var a = -w * (z - r), b = -w * (z + r);
+      left = (b * math.exp(a * t) - a * math.exp(b * t)) / (b - a);
+    }
+    var ending = t * t * t * t * t * t;
+    return 1 - left * (1 - ending);
+  }
+
+  SpringEase copyWith({double? stiffness, double? damping, double? mass}) =>
+      SpringEase(
+          stiffness: (stiffness ?? this.stiffness).clamp(1.0, 100.0),
+          damping: (damping ?? this.damping).clamp(0.0, 40.0),
+          mass: (mass ?? this.mass).clamp(0.1, 10.0));
+
+  Map<String, dynamic> toJson() =>
+      {"stiffness": stiffness, "damping": damping, "mass": mass};
+
+  static SpringEase? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return const SpringEase().copyWith(
+        stiffness: jsonDouble(json["stiffness"], 10),
+        damping: jsonDouble(json["damping"], 2),
+        mass: jsonDouble(json["mass"], 1));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SpringEase &&
+      other.stiffness == stiffness &&
+      other.damping == damping &&
+      other.mass == mass;
+
+  @override
+  int get hashCode => Object.hash(stiffness, damping, mass);
+}
+
 /// EaseCurve is an ease drawn with two handles, as CSS's cubic-bezier: from
 /// (0, 0) to (1, 1) through (x1, y1) and (x2, y2), time across, progress up.
 /// The xs stay in 0..1 so time only goes forward; the ys may leave it, to
@@ -747,6 +816,13 @@ class KeyframeChannel {
 
   /// slide is a caption's travel along its line, as TextOnCurve.offset.
   static const String slide = "slide";
+
+  /// trimStart, trimEnd and trimShift are how much of a stroke is drawn:
+  /// from where, to where, both shifted along (shares of its length; a
+  /// closed one wraps round). See InsideChannel.trimStart.
+  static const String trimStart = "trimStart";
+  static const String trimEnd = "trimEnd";
+  static const String trimShift = "trimShift";
 
   /// reveal is how much of a chart has been drawn, 0 to 1: one channel for
   /// the whole chart, each bar's share worked out by ChartAnimation.

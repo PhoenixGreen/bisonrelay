@@ -8,6 +8,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
@@ -1053,6 +1055,13 @@ class _AnimationPanelState extends State<AnimationPanel> {
           if (e is TextElement &&
               e.wordsSetIn(controller.document) == WordsSet.onLine)
             ...span("slide", "Slides along its line", e.curve!.offset, 1),
+          // How much of its line is drawn: a line's, a path's, a drawing's
+          // (shares of the way along), and the drawn part shifted along.
+          if (e is LineElement || e is PathElement || e is VectorElement) ...[
+            ...span("trimStart", "Trims its start", 0, 0),
+            ...span("trimEnd", "Trims its end", 0, 1),
+            ...span("trimShift", "Shifts along", 0, 1),
+          ],
         ]),
         colors,
         help: !_ownWay(e) ||
