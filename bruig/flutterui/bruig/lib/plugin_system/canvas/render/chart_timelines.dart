@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
@@ -103,11 +104,22 @@ List<_Ev> _events(ChartElement e) {
 bool _years(List<_Ev> evs) => evs.every((v) =>
     v.start == v.start.roundToDouble() && v.start > 1000 && v.start < 3000);
 
-/// _when writes a date: a year as itself (not "2,016"), else as its series.
-String _when(ChartElement e, double v, [int s = 0]) =>
-    v == v.roundToDouble() && v > 1000 && v < 3000
-        ? "${v.round()}"
-        : formatSeries(e, s, v);
+/// _dated is whether [evs] are dates through the year (2026.45, from a
+/// cell "2026-06-15"; see decimal_dates.dart), not whole years.
+bool _dated(List<_Ev> evs) =>
+    evs.isNotEmpty &&
+    !_years(evs) &&
+    evs.every((v) => v.start > 1000 && v.start < 3000);
+
+/// _when writes a date: a year as itself (not "2,016"), a date through the
+/// year as one ("15 Jun 2026", on a timeline of dates), else as its series.
+String _when(ChartElement e, double v, [int s = 0]) {
+  if (v > 1000 && v < 3000) {
+    if (v == v.roundToDouble()) return "${v.round()}";
+    if (_dated(_events(e))) return writeDate(v);
+  }
+  return formatSeries(e, s, v);
+}
 
 Color _colour(ChartElement e, int i) =>
     e.data.markAt(i) ??
@@ -264,6 +276,28 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
     canvas.drawLine(Offset(sc.x(k.last), y), Offset(sc.x(k.last), y + 5), line);
     return;
   }
+  // Dates within a few years: a tick a month (or every second, third or
+  // sixth), the year written at January.
+  if (sc.hi - sc.lo < 4 && _dated(_events(e))) {
+    var fits = ((sc.right - sc.left) / (e.labelSpec.fontSize * 3)).floor();
+    var months = ((sc.hi - sc.lo) * 12).ceil();
+    var every = const [1, 2, 3, 6, 12]
+        .firstWhere((n) => months / n <= fits, orElse: () => 12);
+    for (var v in monthStarts(sc.lo, sc.hi, every)) {
+      var x = sc.x(v);
+      if (x > sc.left + (sc.right - sc.left) * drawn) break;
+      canvas.drawLine(Offset(x, y), Offset(x, y + 5), line);
+      _say(
+          canvas,
+          monthLabel(v),
+          spec,
+          Rect.fromCenter(
+              center: Offset(x, y + 5 + spec.fontSize * 0.75),
+              width: e.labelSpec.fontSize * 3,
+              height: spec.fontSize * 1.5));
+    }
+    return;
+  }
   var step = _step(
       sc.hi - sc.lo, ((sc.right - sc.left) / room).floor().clamp(2, 12),
       whole: years);
@@ -285,6 +319,7 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
 
 /// _gapWords is the time between two neighbours: "12 yrs", or as written.
 String _gapWords(double d, bool years, ChartElement e) {
+  if (!years && _dated(_events(e))) return gapWords(d);
   if (years) {
     var n = d.round();
     return n == 0 ? "same year" : "$n yr${n == 1 ? "" : "s"}";

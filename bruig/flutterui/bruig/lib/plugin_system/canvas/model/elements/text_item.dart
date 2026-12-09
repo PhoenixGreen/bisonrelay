@@ -58,6 +58,51 @@ enum TextSlot {
       };
 }
 
+/// TextBeside is what a piece is held to: a slot of the box (as made), or
+/// the element's own words, beside them -- an icon before a label, a kicker
+/// above a title -- wherever the words fall in the box.
+enum TextBeside {
+  box("A slot of the box"),
+  before("Before the words"),
+  after("After the words"),
+  above("Above the words"),
+  below("Below the words");
+
+  final String label;
+  const TextBeside(this.label);
+
+  static TextBeside fromName(String? name) =>
+      values.firstWhere((b) => b.name == name, orElse: () => box);
+}
+
+/// PieceTiming is when a piece arrives or leaves on its own, apart from
+/// its text: [seconds] into the scene, or on marker [on] (a word's cue,
+/// MotionTimes.markers; [seconds] where it is gone), so a kicker can sit
+/// on its own word and a piece leave before the rest.
+class PieceTiming {
+  final double seconds;
+  final String on;
+  const PieceTiming({this.seconds = 0, this.on = ""});
+
+  Map<String, dynamic> toJson() => {
+        "s": seconds,
+        if (on.isNotEmpty) "on": on,
+      };
+
+  static PieceTiming? fromJson(Object? json) => json is Map
+      ? PieceTiming(
+          seconds: jsonDouble(json["s"], 0).clamp(0.0, 36000.0),
+          on: jsonStr(json["on"]) ?? "")
+      : null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PieceTiming && other.seconds == seconds && other.on == on;
+
+  @override
+  int get hashCode => Object.hash(seconds, on);
+}
+
 final String _plainBox = jsonEncode(const BoxSpec(padding: 0).toJson());
 
 /// TextItem is one extra piece of a text element: its words or picture, how
@@ -106,6 +151,15 @@ class TextItem {
   /// locked is a piece the canvas will not open for typing.
   final bool locked;
 
+  /// beside holds it to the element's own words rather than to [slot]: its
+  /// [gap] the room between them, [side] and [down] its nudges.
+  final TextBeside beside;
+
+  /// arrives and leaves are when it comes and goes on its own, or null to
+  /// come and go with its text.
+  final PieceTiming? arrives;
+  final PieceTiming? leaves;
+
   const TextItem({
     required this.id,
     this.text = "",
@@ -119,6 +173,9 @@ class TextItem {
     this.down = 0,
     this.hidden = false,
     this.locked = false,
+    this.beside = TextBeside.box,
+    this.arrives,
+    this.leaves,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -158,6 +215,11 @@ class TextItem {
     double? down,
     bool? hidden,
     bool? locked,
+    TextBeside? beside,
+    PieceTiming? arrives,
+    bool clearArrives = false,
+    PieceTiming? leaves,
+    bool clearLeaves = false,
   }) =>
       TextItem(
         id: id,
@@ -172,6 +234,9 @@ class TextItem {
         down: down ?? this.down,
         hidden: hidden ?? this.hidden,
         locked: locked ?? this.locked,
+        beside: beside ?? this.beside,
+        arrives: clearArrives ? null : arrives ?? this.arrives,
+        leaves: clearLeaves ? null : leaves ?? this.leaves,
       );
 
   /// mapColours maps its type, picture and box; all hidden while the piece
@@ -236,6 +301,9 @@ class TextItem {
         "spec": spec.toJson(),
         if (hidden) "hid": true,
         if (locked) "lock": true,
+        if (beside != TextBeside.box) "beside": beside.name,
+        if (arrives != null) "in": arrives!.toJson(),
+        if (leaves != null) "out": leaves!.toJson(),
       };
 
   factory TextItem.fromJson(Map<String, dynamic> json) => TextItem(
@@ -262,5 +330,8 @@ class TextItem {
             : const TextSpec(),
         hidden: json["hid"] == true,
         locked: json["lock"] == true,
+        beside: TextBeside.fromName(jsonStr(json["beside"])),
+        arrives: PieceTiming.fromJson(json["in"]),
+        leaves: PieceTiming.fromJson(json["out"]),
       );
 }

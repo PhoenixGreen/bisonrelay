@@ -28,7 +28,8 @@ void _paintText(
         reveal: reveal,
         images: images,
         skip: skipItem,
-        onLayer: onLayer);
+        onLayer: onLayer,
+        seconds: frame / math.max(1, doc?.frameRate ?? defaultFrameRate));
   });
 }
 

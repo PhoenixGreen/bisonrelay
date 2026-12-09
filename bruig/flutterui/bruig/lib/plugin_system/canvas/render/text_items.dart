@@ -8,6 +8,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/text_fields.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
+    show motionTimesOf;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/painting.dart';
@@ -72,7 +74,12 @@ List<Rect> _blockRects(TextElement e, Rect bounds, CanvasDocument? doc) {
   }
 
   // The blocks, by the slot each is in. Index 0 is the element's own words.
-  TextSlot? slotOf(int i) => i == 0 ? body : e.items[i - 1].slot;
+  // A piece held beside the words is in no slot: placed after, off them.
+  TextSlot? slotOf(int i) => i == 0
+      ? body
+      : e.items[i - 1].beside == TextBeside.box
+          ? e.items[i - 1].slot
+          : null;
   Size sizeOf(int i) => i == 0
       ? _sizeOfText(e.text, drawnTextSpec(e, bounds, doc: doc), inner.width,
           parts: e.drawnParts)
@@ -125,7 +132,69 @@ List<Rect> _blockRects(TextElement e, Rect bounds, CanvasDocument? doc) {
       top += size.height;
     }
   }
+  if (e.items.any((i) => i.beside != TextBeside.box)) {
+    _besideWords(e, bounds, doc, inner, out, body != null, sizeOf);
+  }
   return out;
+}
+
+/// _besideWords places [e]'s pieces held beside its words (TextBeside) off
+/// the words' own drawn edges, each the next out from the one before on its
+/// side: [out] holds the words' block first when [inSlot].
+void _besideWords(TextElement e, Rect bounds, CanvasDocument? doc, Rect inner,
+    List<Rect> out, bool inSlot, Size Function(int) sizeOf) {
+  Rect words;
+  if (inSlot) {
+    words = out[0];
+  } else {
+    var spec = drawnTextSpec(e, bounds, doc: doc);
+    var laid = layOutWords(e.displayText, spec,
+        parts: e.drawnParts,
+        maxWidth: math.max(1, inner.width),
+        fillWidth: true);
+    var lines = laid.lines.where((l) => l.width > 0).toList();
+    if (e.text.isEmpty || lines.isEmpty) {
+      words = Rect.fromCenter(center: inner.center, width: 0, height: 0);
+    } else {
+      var at = textOffsetIn(inner, laid.painter, spec);
+      var left = lines.map((l) => l.left).reduce(math.min);
+      var right = lines.map((l) => l.left + l.width).reduce(math.max);
+      var top = lines.first.baseline - lines.first.ascent;
+      var bottom = lines.last.baseline + lines.last.descent;
+      words = Rect.fromLTRB(
+          at.dx + left, at.dy + top, at.dx + right, at.dy + bottom);
+    }
+  }
+  // How far out each side has reached so far.
+  var reach = {
+    TextBeside.before: words.left,
+    TextBeside.after: words.right,
+    TextBeside.above: words.top,
+    TextBeside.below: words.bottom,
+  };
+  for (var (n, item) in e.items.indexed) {
+    if (item.beside == TextBeside.box) continue;
+    var size = sizeOf(n + 1);
+    var gap = item.gap;
+    var r = reach[item.beside]!;
+    var (left, top) = switch (item.beside) {
+      TextBeside.before => (
+          r - gap - size.width,
+          words.center.dy - size.height / 2
+        ),
+      TextBeside.after => (r + gap, words.center.dy - size.height / 2),
+      TextBeside.above => (words.left, r - gap - size.height),
+      _ => (words.left, r + gap),
+    };
+    reach[item.beside] = switch (item.beside) {
+      TextBeside.before => left,
+      TextBeside.after => left + size.width,
+      TextBeside.above => top,
+      _ => top + size.height,
+    };
+    out[n + 1] = Rect.fromLTWH(
+        left + item.side, top + item.down, size.width, size.height);
+  }
 }
 
 /// _sizeOfText is how tall and wide a run of words comes out at a width,
@@ -167,6 +236,19 @@ Size _sizeOf(TextItem item, double maxWidth) {
 typedef LayerPainter = void Function(
     ui.Canvas canvas, Rect box, String layer, void Function(ui.Canvas on) draw);
 
+/// pieceArrival is how long, in seconds, a piece with its own timing takes
+/// to come in or go.
+const double pieceArrival = 0.5;
+
+/// pieceTimeOf is when [t] falls in [doc]'s scene, in seconds: on its
+/// marker (a word's cue) where there is one, else at its own time.
+double pieceTimeOf(PieceTiming t, CanvasDocument? doc) {
+  if (t.on.isNotEmpty && doc != null) {
+    if (motionTimesOf(doc).markers[t.on] case var at?) return at;
+  }
+  return t.seconds;
+}
+
 /// paintTextItems draws the pieces after the element's own paragraph, in
 /// the same box. They arrive with the element, since a card is one thing
 /// arriving.
@@ -186,6 +268,10 @@ void paintTextItems(
   /// drawn by a real text field instead; its box is still drawn. See
   /// CanvasTextEditor.
   String? skip,
+
+  /// seconds is the time in the scene, for pieces with their own timing
+  /// (TextItem.arrives, TextItem.leaves); null draws them as their text is.
+  double? seconds,
 }) {
   if (!e.showsPiecesIn(doc)) return;
   var rects = textItemRects(e, bounds, doc: doc);
@@ -198,7 +284,21 @@ void paintTextItems(
     var mine = animation == null
         ? reveal
         : animation.pieceReveal(reveal, i + 1, e.items.length + 1);
-    if (animation != null &&
+    // Or its own time: half a second coming in from then, and as long
+    // fading out from when it leaves.
+    var own = seconds != null && item.arrives != null;
+    if (own) {
+      mine = ((seconds - pieceTimeOf(item.arrives!, doc)) / pieceArrival)
+          .clamp(0.0, 1.0);
+      if (mine <= 0) continue;
+    }
+    var gone = seconds == null || item.leaves == null
+        ? 0.0
+        : ((seconds - pieceTimeOf(item.leaves!, doc)) / pieceArrival)
+            .clamp(0.0, 1.0);
+    if (gone >= 1) continue;
+    if (!own &&
+        animation != null &&
         animation.on &&
         animation.piecesInTurn &&
         mine <= 0) {
@@ -209,11 +309,13 @@ void paintTextItems(
     // with its share of the arrival (its words come by the arrival itself).
     // A box and a picture have no letters to bring in, and stood there
     // whole from the arrival's first frame.
-    if (animation != null && animation.on && mine <= 0) continue;
-    var fading = animation != null && animation.on && mine < 1;
+    if (!own && animation != null && animation.on && mine <= 0) continue;
+    var arriving = (own || (animation != null && animation.on)) && mine < 1;
+    var fading = arriving || gone > 0;
+    var alpha = (arriving ? mine : 1.0) * (1 - gone);
     void faded(ui.Canvas on, void Function() draw) {
       if (!fading) return draw();
-      on.saveLayer(null, Paint()..color = Color.fromRGBO(255, 255, 255, mine));
+      on.saveLayer(null, Paint()..color = Color.fromRGBO(255, 255, 255, alpha));
       draw();
       on.restore();
     }

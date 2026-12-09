@@ -480,7 +480,13 @@ class TextPart {
   /// unless a preset is chosen.
   final TextPartAnimation animation;
 
+  /// shift raises these words off the line (lowers, negative), as a share
+  /// of their own height: "2¹²⁷" from a small part raised, in any font,
+  /// where a font's own superscripts fail. Null is on the line.
+  final double? shift;
+
   const TextPart({
+    this.shift,
     this.unit = TextUnit.words,
     this.from = 1,
     this.to = 0,
@@ -529,8 +535,11 @@ class TextPart {
     PartUnderline? underline,
     bool clearUnderline = false,
     TextPartAnimation? animation,
+    double? shift,
+    bool clearShift = false,
   }) =>
       TextPart(
+        shift: clearShift ? null : (shift ?? this.shift),
         unit: unit ?? this.unit,
         from: from ?? this.from,
         to: to ?? this.to,
@@ -586,6 +595,7 @@ class TextPart {
         if (weight != null) "weight": weight,
         if (italic != null) "italic": italic,
         if (scale != null) "scale": scale,
+        if (shift != null) "shift": shift,
         if (family != null) "family": family,
         if (outlineWidth != null) "outlineWidth": outlineWidth,
         if (outlineColor != null) "outlineColor": colorToJson(outlineColor!),
@@ -605,6 +615,9 @@ class TextPart {
             ? jsonInt(json["weight"], 400).clamp(1, 1000)
             : null,
         italic: json["italic"] is bool ? json["italic"] as bool : null,
+        shift: json["shift"] is num
+            ? (json["shift"] as num).toDouble().clamp(-2.0, 2.0)
+            : null,
         scale: json["scale"] is num
             ? (json["scale"] as num).toDouble().clamp(0.05, 20.0)
             : null,

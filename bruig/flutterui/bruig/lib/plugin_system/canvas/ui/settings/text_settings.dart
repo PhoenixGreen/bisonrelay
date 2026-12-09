@@ -1,3 +1,8 @@
+import 'dart:math' as math;
+
+import 'package:bruig/plugin_system/canvas/model/motion.dart' show markerKey;
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
+    show cueMarkerKey, cuesInScene;
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_parts.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_animation.dart';

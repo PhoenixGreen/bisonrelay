@@ -134,6 +134,11 @@ void main() {
       expect(at(numbers, 1000000), "1.0M");
       expect(at(numbers, 12000), "12k");
       expect(at(numbers, 1234), "1234");
+      // Past a billion, in billions: a log axis read "13800.0M" (the crypto
+      // video report, 2026-12-09).
+      expect(at(numbers, 13.8e9), "13.8B");
+      expect(at(numbers, 2.1e12), "2.1T");
+      expect(at(numbers, 999e6), "999.0M");
       expect(at(numbers, 12.5), "12.5");
       expect(at(numbers, 0.125), "0.13");
     });

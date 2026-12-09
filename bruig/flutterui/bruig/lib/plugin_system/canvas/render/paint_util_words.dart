@@ -97,12 +97,52 @@ class LaidOutWords {
   }
 
   /// paint draws the paragraph at [at] as a picture, whatever the canvas.
-  void paint(ui.Canvas canvas, Offset at) => painter.paint(canvas, at);
+  void paint(ui.Canvas canvas, Offset at) =>
+      _shifted(canvas, at, (c, o) => painter.paint(c, o));
 
   /// paintAsWords draws it at [at], as words a vector file can hold where
   /// the canvas is one (paintTp).
   void paintAsWords(ui.Canvas canvas, Offset at) =>
-      paintTp(painter, canvas, at);
+      _shifted(canvas, at, (c, o) => paintTp(painter, c, o));
+
+  List<(List<Rect>, double)>? _shifts;
+
+  /// _shifted draws the paragraph with [draw], its parts with a shift
+  /// (TextPart.shift) raised or lowered: the rest drawn with them cut out,
+  /// then each part's own boxes drawn again, moved.
+  void _shifted(
+      ui.Canvas canvas, Offset at, void Function(ui.Canvas, Offset) draw) {
+    var shifts = _shifts ??= [
+      for (var p in parts)
+        if ((p.shift ?? 0) != 0)
+          if (rangeOf(text, p) case var r?)
+            if (boxesOf(r.start, r.end) case var boxes when boxes.isNotEmpty)
+              (boxes, p.shift!),
+    ];
+    if (shifts.isEmpty) return draw(canvas, at);
+    var cut = Path();
+    for (var (boxes, _) in shifts) {
+      for (var b in boxes) {
+        cut.addRect(b.shift(at));
+      }
+    }
+    var room = (Offset.zero & size).shift(at).inflate(size.longestSide);
+    canvas.save();
+    canvas.clipPath(
+        Path.combine(PathOperation.difference, Path()..addRect(room), cut));
+    draw(canvas, at);
+    canvas.restore();
+    for (var (boxes, shift) in shifts) {
+      for (var b in boxes) {
+        var box = b.shift(at);
+        canvas.save();
+        canvas.translate(0, -shift * box.height);
+        canvas.clipRect(box);
+        draw(canvas, at);
+        canvas.restore();
+      }
+    }
+  }
 }
 
 // _layouts memoises laid-out paragraphs, the most expensive thing here and

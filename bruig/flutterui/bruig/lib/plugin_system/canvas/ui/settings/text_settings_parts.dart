@@ -96,6 +96,40 @@ Widget _partsSection(TextElement e, SettingsWrite write, VoidCallback begin,
             onPressed: () => set(replacing(
                 i, part.copyWith(italic: !(part.italic ?? e.textSpec.italic)))),
           ),
+          // Smaller and raised, a power or a footnote mark, in any font.
+          CanvasNumberField(
+            key: ValueKey("partSize$i"),
+            label: "Size",
+            value: part.scale ?? 1,
+            min: 0.2,
+            max: 4,
+            decimals: 2,
+            width: 58,
+            onChanged: (v) {
+              begin();
+              write(e.copyWith(parts: replacing(i, part.copyWith(scale: v))));
+            },
+            onCommit: commit,
+          ),
+          CanvasNumberField(
+            key: ValueKey("partRaise$i"),
+            label: "Raise",
+            value: part.shift ?? 0,
+            min: -1,
+            max: 1,
+            decimals: 2,
+            width: 58,
+            onChanged: (v) {
+              begin();
+              write(e.copyWith(
+                  parts: replacing(
+                      i,
+                      v == 0
+                          ? part.copyWith(clearShift: true)
+                          : part.copyWith(shift: v))));
+            },
+            onCommit: commit,
+          ),
           // An outline on these words alone: heavier, another colour, or at
           // nothing, none inside a headline that otherwise has one.
           CanvasIconButton(

@@ -153,10 +153,14 @@ class ChartNumbers {
 }
 
 /// automaticNumber writes [v] automatically: whole numbers as they are,
-/// from ten thousand shortened (12k, 1.5M), fractions to two places.
+/// from ten thousand shortened (12k, 1.5M, 13.8B, 2.1T), fractions to two
+/// places. Under a billion it writes what charts always have; past it, in
+/// billions and trillions, not "13800.0M".
 String automaticNumber(double v) {
   if (v == v.roundToDouble() && v.abs() < 1e15) {
     var n = v.round();
+    if (n.abs() >= 1e12) return "${(n / 1e12).toStringAsFixed(1)}T";
+    if (n.abs() >= 1e9) return "${(n / 1e9).toStringAsFixed(1)}B";
     if (n.abs() >= 1000000) return "${(n / 1000000).toStringAsFixed(1)}M";
     if (n.abs() >= 10000) return "${(n / 1000).toStringAsFixed(0)}k";
     return "$n";
