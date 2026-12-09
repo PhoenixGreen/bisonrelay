@@ -314,3 +314,40 @@ TextSpec drawnTextSpec(TextElement e, Rect bounds, {CanvasDocument? doc}) {
   }
   return (animation, reveal);
 }
+
+/// underlineLines are where an underline emphasis goes under [e] in
+/// [bounds] on a page of [doc]: each line of a text's own words, as wide
+/// as its words and down to its baseline, laid out as they are drawn (see
+/// paintWordsInBox); empty for anything else, which is underlined along
+/// its box.
+/// sweepPieces are the letters, words or lines ([unit]) of a text as
+/// drawn in [bounds], in reading order, for a text sweep to run across
+/// (EmphasisFamily.sweep); its box alone for anything else.
+List<Rect> sweepPieces(CanvasElement e, Rect bounds, TextAnimationScope unit,
+    {CanvasDocument? doc}) {
+  if (e is! TextElement || e.text.isEmpty) return [bounds];
+  var inner = textBodyRect(e, bounds, doc: doc) ?? e.box.inner(bounds);
+  if (inner.width <= 0 || inner.height <= 0) return [bounds];
+  var spec = drawnTextSpec(e, bounds, doc: doc);
+  var words = layOutWords(e.displayText, spec,
+      parts: e.drawnParts, maxWidth: inner.width, fillWidth: true);
+  var at = textOffsetIn(inner, words.painter, spec);
+  return [for (var p in piecesFor(words, unit)) p.box.shift(at)];
+}
+
+List<Rect> underlineLines(CanvasElement e, Rect bounds, {CanvasDocument? doc}) {
+  if (e is! TextElement || e.text.isEmpty) return const [];
+  var inner = e.box.inner(bounds);
+  inner = textBodyRect(e, bounds, doc: doc) ?? inner;
+  if (inner.width <= 0 || inner.height <= 0) return const [];
+  var spec = drawnTextSpec(e, bounds, doc: doc);
+  var words = layOutWords(e.displayText, spec,
+      parts: e.drawnParts, maxWidth: inner.width, fillWidth: true);
+  var at = textOffsetIn(inner, words.painter, spec);
+  return [
+    for (var l in words.lines)
+      if (l.width > 0)
+        Rect.fromLTWH(
+            at.dx + l.left, at.dy + l.baseline - l.ascent, l.width, l.ascent),
+  ];
+}

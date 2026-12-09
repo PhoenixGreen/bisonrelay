@@ -294,6 +294,7 @@ class MotionDeviceCard extends StatelessWidget {
                     MotionDeviceKind.follower =>
                       "Channel",
                     MotionDeviceKind.spring => "Chases",
+                    MotionDeviceKind.link => "Linked to",
                     _ => "Looks at",
                   },
                   value: d.target,
@@ -314,7 +315,8 @@ class MotionDeviceCard extends StatelessWidget {
                         if (x.id != element &&
                             (d.kind != MotionDeviceKind.followPath ||
                                 x is PathElement ||
-                                x is LineElement))
+                                x is LineElement ||
+                                x is VectorElement))
                           (x.id, x.name.isEmpty ? x.id : x.name),
                   ],
                   onChanged: (v) => write(d.withTarget(v)),
@@ -589,7 +591,9 @@ class _MotionScreen extends CustomPainter {
       case MotionDeviceKind.spring:
         // A step: where its keys go (the dashed line), and it overshooting
         // and settling there.
-        var k = device.value("stiffness"), damp = device.value("damping");
+        var mass = math.max(0.2, device.value("mass"));
+        var k = device.value("stiffness") / math.sqrt(mass),
+            damp = device.value("damping") / math.sqrt(mass);
         var top = h * 0.25, bottom = h * 0.82;
         canvas.drawLine(Offset(0, top), Offset(w, top), faint);
         canvas.drawPath(
@@ -640,6 +644,27 @@ class _MotionScreen extends CustomPainter {
         canvas.drawLine(me, tip, ink);
         canvas.drawCircle(me, 7, ink..style = PaintingStyle.fill);
         if (device.target.isEmpty) _say(canvas, size, "Pick what it looks at");
+        return;
+      case MotionDeviceKind.link:
+        // The other's move (faint) and its own after it, scaled and late.
+        var amount = device.value("amount").clamp(-3.0, 3.0);
+        var late = device.value("delay");
+        double wave(double u) => math.sin(u * 2 * math.pi);
+        Path track(double Function(double) y) {
+          var path = Path()..moveTo(0, y(0));
+          for (var i = 1; i <= 60; i++) {
+            path.lineTo(w * i / 60, y(i / 60));
+          }
+          return path;
+        }
+
+        canvas.drawPath(
+            track((u) => h * 0.5 - wave(u) * h * 0.18),
+            faint..strokeWidth = 2);
+        canvas.drawPath(
+            track((u) => h * 0.5 - wave(u - late / 4) * h * 0.18 * amount),
+            ink..style = PaintingStyle.stroke);
+        if (device.target.isEmpty) _say(canvas, size, "Pick what it follows");
         return;
       case MotionDeviceKind.followSound || MotionDeviceKind.follower:
         // A sound coming and going (faint) and it rising after it,

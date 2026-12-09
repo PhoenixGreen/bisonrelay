@@ -322,3 +322,52 @@ void _paintEnd(ui.Canvas canvas, EndMark mark, Paint fill, Paint outline) {
       canvas.drawPath(mark.outline, paint);
   }
 }
+
+/// StrokeTrim is how much of a stroke is drawn: from [start] to [end] along
+/// it, shares of its length, both moved on by [shift] -- wrapping round a
+/// closed one, cut off at the ends of an open one.
+typedef StrokeTrim = ({double start, double end, double shift});
+
+/// untrimmed is all of a stroke.
+const StrokeTrim untrimmed = (start: 0, end: 1, shift: 0);
+
+/// trimOf is the trim [values] (a pose's) key, or untrimmed.
+StrokeTrim trimOf(Map<String, double> values) => (
+      start: values[KeyframeChannel.trimStart] ?? 0,
+      end: values[KeyframeChannel.trimEnd] ?? 1,
+      shift: values[KeyframeChannel.trimShift] ?? 0,
+    );
+
+bool isUntrimmed(StrokeTrim t) => t.start <= 0 && t.end >= 1 && t.shift == 0;
+
+/// trimPath is [along] with only [trim] of each of its curves left.
+Path trimPath(Path along, StrokeTrim trim) {
+  if (isUntrimmed(trim)) return along;
+  var lo = math.min(trim.start, trim.end), hi = math.max(trim.start, trim.end);
+  var out = Path();
+  for (var m in along.computeMetrics()) {
+    var len = m.length;
+    if (len <= 0 || hi - lo <= 0) continue;
+    var a = (lo + trim.shift) * len, b = (hi + trim.shift) * len;
+    if (!m.isClosed) {
+      a = a.clamp(0.0, len);
+      b = b.clamp(0.0, len);
+      if (b > a) out.addPath(m.extractPath(a, b), Offset.zero);
+      continue;
+    }
+    if (hi - lo >= 1) {
+      out.addPath(m.extractPath(0, len), Offset.zero);
+      continue;
+    }
+    // Round a closed curve: the part may cross where it closes.
+    a = a % len;
+    b = a + (hi - lo) * len;
+    if (b <= len) {
+      out.addPath(m.extractPath(a, b), Offset.zero);
+    } else {
+      out.addPath(m.extractPath(a, len), Offset.zero);
+      out.addPath(m.extractPath(0, b - len), Offset.zero);
+    }
+  }
+  return out;
+}

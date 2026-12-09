@@ -7,7 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
-    show boxOf;
+    show boxOf, cueMarkerKey, cuesInScene;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart' show CopyValue;
 import 'package:bruig/plugin_system/canvas/model/layer_blend.dart';
@@ -151,6 +151,13 @@ class MotionTimingCard extends StatelessWidget {
           "marker:${markerKey(a)}",
           "Marker ${a.label.isEmpty ? a.frame + 1 : a.label}"
         ),
+      // The words said in this scene (its cues): an exit or an emphasis
+      // on its own word, and moved with it.
+      for (var (cue, _) in cuesInScene(controller.document))
+        (
+          "marker:${cueMarkerKey(cue.id)}",
+          "On “${cue.name.isEmpty ? cue.id : cue.name}”"
+        ),
       for (var o in controller.document.elements)
         for (var x in o.base.motion.placed)
           if (x.id != placeId)
@@ -272,6 +279,46 @@ class MotionTimingCard extends StatelessWidget {
                 onChanged: (v) =>
                     controller.pinPlacement(e.id, p.id, pinOf(v), end: true),
               ),
+              // Any clip but its own arrival (which ties the whole element,
+              // below) can start on a word of its own: found by what is
+              // said, its cue made or reused, and pinned there.
+              if (controller.words.isNotEmpty &&
+                  !(c.inside["own"] == true &&
+                      c.kind == MotionKind.arrive)) ...[
+                _WordFind(
+                    key: const ValueKey("clipWordFind"),
+                    query: controller.wordQuery,
+                    onChanged: (v) => controller.wordQuery = v),
+                StudioDrop<int>(
+                  key: const ValueKey("clipOnWord"),
+                  label: "Starts on a word",
+                  value: -1,
+                  options: [
+                    (
+                      -1,
+                      controller.wordQuery.isNotEmpty &&
+                              controller
+                                  .wordsMatching(controller.wordQuery)
+                                  .isEmpty
+                          ? "Not said"
+                          : "Pick a word…"
+                    ),
+                    for (var w in controller.wordQuery.isEmpty
+                        ? controller.words.take(200)
+                        : controller.wordsMatching(controller.wordQuery,
+                            most: 60))
+                      (
+                        controller.words.indexOf(w),
+                        "${controller.wordQuery.isEmpty ? w.text : controller.wordInContext(w)} · ${(w.frame / math.max(1, controller.document.frameRate)).toStringAsFixed(1)}s"
+                      ),
+                  ],
+                  onChanged: (i) {
+                    if (i < 0) return;
+                    controller.pinOnWord(e.id, p.id, controller.words[i]);
+                    controller.wordQuery = "";
+                  },
+                ),
+              ],
             ],
             // Its own arrival tied to a word cue, the rest dimmed meanwhile.
             if (c.inside["own"] == true && c.kind == MotionKind.arrive) ...[

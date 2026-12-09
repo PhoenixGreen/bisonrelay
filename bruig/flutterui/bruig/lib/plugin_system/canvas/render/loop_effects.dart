@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
 import 'package:flutter/painting.dart';
 
 // loop_effects.dart draws the loops that are more than a move: a light
@@ -313,4 +314,74 @@ List<double> _hueTurn(double degrees) {
     0, //
     0, 0, 0, 1, 0, //
   ];
+}
+
+/// paintEmphasisEffect draws [body] with a light emphasis ([em], see
+/// emphasis.dart) [p] of the way through: a flash, a colour or an
+/// underline of its own, or a loop's one go. [lines] are where an
+/// underline goes: each a line of words, its bottom the baseline.
+void paintEmphasisEffect(ui.Canvas canvas, Rect bounds, Emphasis em, double p,
+    int seed, Path outline, void Function() body,
+    {List<Rect> lines = const []}) {
+  if (em.preset == EmphasisPreset.underline) {
+    body();
+    _sweptUnder(canvas, lines.isEmpty ? [bounds] : lines, em, p);
+    return;
+  }
+  if (em.preset == EmphasisPreset.colourTo) {
+    body();
+    var a = (p * math.min(1.0, em.strength)).clamp(0.0, 1.0);
+    if (a > 0.01) {
+      canvas.saveLayer(
+          bounds.inflate(math.max(bounds.width, bounds.height)),
+          Paint()
+            ..colorFilter = ColorFilter.mode(
+                em.colour.color.withValues(alpha: a), BlendMode.srcIn));
+      body();
+      canvas.restore();
+    }
+    return;
+  }
+  if (em.preset == EmphasisPreset.flash) {
+    body();
+    // At its brightest a moment in, then dying away.
+    var lit = p < 0.12 ? p / 0.12 : math.pow(1 - (p - 0.12) / 0.88, 2);
+    var a = (lit * 0.85 * math.min(1.0, em.strength)).clamp(0.0, 1.0);
+    if (a > 0.01) {
+      canvas.saveLayer(
+          bounds.inflate(math.max(bounds.width, bounds.height)),
+          Paint()
+            ..colorFilter = ColorFilter.mode(
+                em.colour.color.withValues(alpha: a), BlendMode.srcIn));
+      body();
+      canvas.restore();
+    }
+    return;
+  }
+  var loop = em.asLoop;
+  if (loop == null) return body();
+  paintLoopEffect(canvas, bounds, loop, p, 0, seed, outline, body);
+}
+
+/// _sweptUnder draws [p] of an underline along [lines] in turn, a little
+/// under each one's bottom, as thick as a twelfth of its height (strength
+/// times), with round ends.
+void _sweptUnder(ui.Canvas canvas, List<Rect> lines, Emphasis em, double p) {
+  var total = lines.fold(0.0, (a, r) => a + r.width);
+  if (total <= 0 || p <= 0) return;
+  var left = total * p.clamp(0.0, 1.0);
+  for (var r in lines) {
+    if (left <= 0) break;
+    var thick = math.max(2.0, r.height / 12) * em.strength;
+    var y = r.bottom + thick * 1.2;
+    var run = math.min(left, r.width);
+    canvas.drawLine(
+        Offset(r.left, y),
+        Offset(r.left + run, y),
+        Paint()
+          ..color = em.colour.color
+          ..strokeWidth = thick
+          ..strokeCap = StrokeCap.round);
+    left -= run;
+  }
 }

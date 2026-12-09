@@ -31,6 +31,23 @@ bool _hasPoints(VectorShape shape) =>
 /// arrives by Draw on: 1 the whole line. See withVectorDrawn.
 double _drawnShare = 1;
 
+/// _trim is how much of each shape's line is drawn, as a trim keys it (see
+/// StrokeTrim); all of it but while withVectorTrim runs.
+StrokeTrim _trim = untrimmed;
+
+/// withVectorTrim runs [paint] with every shape's line trimmed to [trim]:
+/// a drawing's lines drawn from and to where a clip's Trim keys them.
+void withVectorTrim(StrokeTrim trim, void Function() paint) {
+  if (isUntrimmed(trim)) return paint();
+  var was = _trim;
+  _trim = trim;
+  try {
+    paint();
+  } finally {
+    _trim = was;
+  }
+}
+
 /// withVectorDrawn runs [paint] with only [share] of every line drawn, the
 /// fills faded in behind, the labels faded in: the Draw on arrival.
 void withVectorDrawn(double share, void Function() paint) {
@@ -460,11 +477,12 @@ void _strokeDrawn(ui.Canvas canvas, VectorDrawn d, Paint paint,
     {double extra = 0, double drawn = 1}) {
   var shape = d.style;
   var plain = drawn >= 1 &&
+      isUntrimmed(_trim) &&
       shape.dash == null &&
       shape.headStart == VectorHead.none &&
       shape.headEnd == VectorHead.none;
   if (!plain && !d.combined && !shape.ownLine) {
-    var line = _trimmedTo(vectorShapePath(shape), drawn);
+    var line = _trimmedTo(trimPath(vectorShapePath(shape), _trim), drawn);
     line = _withHeads(canvas, shape, line, paint);
     if (shape.dash case var dash?) line = _dashed(line, dash);
     canvas.drawPath(

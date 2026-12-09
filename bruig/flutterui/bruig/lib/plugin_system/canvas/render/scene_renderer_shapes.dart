@@ -196,6 +196,36 @@ List<Offset>? curveOfElement(CanvasElement? element,
         [int? frame, CanvasDocument? doc, LiveMotion? live]) =>
     strokeOnPage(element, frame, doc, live)?.curve;
 
+/// travelPathOf is what something following [element] travels along, in
+/// document space: a path or line element's curve; or, in a drawing, the
+/// outline of its [shape]th shape (from 1), or its first open line for 0
+/// -- a diagram's arrow -- walked from its start. Null for anything else.
+List<Offset>? travelPathOf(CanvasElement? element, int shape,
+    [int? frame, CanvasDocument? doc, LiveMotion? live]) {
+  if (curveOfElement(element, frame, doc, live) case var curve?) return curve;
+  if (element is! VectorElement || element.shapes == null) return null;
+  var drawn = vectorDrawn(element.shapes!);
+  if (drawn.isEmpty) return null;
+  var pick = shape >= 1
+      ? (shape <= drawn.length ? drawn[shape - 1] : null)
+      : drawn.where((d) => d.style.paths.any((r) => !r.closed)).firstOrNull ??
+          drawn.first;
+  if (pick == null) return null;
+  var metric = pick.outline.computeMetrics().firstOrNull;
+  if (metric == null || metric.length <= 0) return null;
+  var bounds = frame == null
+      ? Rect.fromLTWH(element.x, element.y, element.width, element.height)
+      : element.boundsAt(frame);
+  var place = element.placement(bounds, element.viewBox);
+  var n = (metric.length / 3).ceil().clamp(8, 400);
+  return [
+    for (var i = 0; i <= n; i++)
+      if (metric.getTangentForOffset(metric.length * i / n) case var t?)
+        Offset(t.position.dx * place.sx + place.dx,
+            t.position.dy * place.sy + place.dy),
+  ];
+}
+
 /// curveUnderText is the line a text element is riding, in document space.
 List<Offset>? curveUnderText(TextElement e, CanvasDocument? doc, int frame) =>
     _curveFor(e, doc, frame);
@@ -264,7 +294,11 @@ Rect labelRoom(ShapeElement e, Rect rect) {
 /// box: the canvas is already turned and slanted as it is (paintElement). A
 /// guide path (PathElement.guide) is scaffolding: drawn only while
 /// [editing], never in anything published.
-void _paintStroked(ui.Canvas canvas, StrokedElement e, bool editing) {
+void _paintStroked(ui.Canvas canvas, StrokedElement e, bool editing,
+    [StrokeTrim trim = untrimmed]) {
   if (e is PathElement && e.guide && !editing) return;
-  paintStroke(canvas, e.curve, e.drawnStroke);
+  var curve = trimPath(e.curve, trim);
+  // Trimmed to nothing: nothing drawn, its ends included.
+  if (!identical(curve, e.curve) && curve.computeMetrics().isEmpty) return;
+  paintStroke(canvas, curve, e.drawnStroke);
 }

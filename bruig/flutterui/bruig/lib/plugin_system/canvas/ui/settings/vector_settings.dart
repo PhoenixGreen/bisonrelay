@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart'
     show ImageCrop;
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart'
     show boundValue;
+import 'package:bruig/plugin_system/canvas/model/elements/vector_connect.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
@@ -365,6 +366,22 @@ Widget vectorDrawingControls(
           if (id != null) await use(id);
         },
       ),
+      // Taken apart, another drawing laid inside it: an icon in a diagram.
+      if (e.shapes != null)
+        CanvasIconButton(
+          key: const ValueKey("vectorPlaceInside"),
+          icon: Icons.add_photo_alternate_outlined,
+          tooltip: "Place a drawing inside",
+          onPressed: () async {
+            var id = await showRecentPictures(context, drawings: true);
+            if (id == null) return;
+            var problem = await controller.placeDrawingIn(e.id, id);
+            if (problem != null && context.mounted) {
+              ScaffoldMessenger.maybeOf(context)
+                  ?.showSnackBar(SnackBar(content: Text(problem)));
+            }
+          },
+        ),
       // No heading: its choices say what it is.
       CanvasDropdown<VectorFit>(
         key: const ValueKey("vectorFit"),
@@ -527,6 +544,38 @@ List<Widget> _toolSettings(VectorElement e, CanvasController controller) {
         ),
       ]);
     case VectorTool.selectShapes:
+      // Two shapes picked: join them. A connector picked: its way, and
+      // the words on it.
+      if (controller.vectorConnector case (_, var shape)) {
+        var c = shape.connect!;
+        return [
+          CanvasDropdown<ConnectRoute>(
+            key: const ValueKey("vectorConnectRoute"),
+            label: "Route",
+            value: c.route,
+            width: 100,
+            options: [for (var r in ConnectRoute.values) (r, r.label)],
+            onChanged: (r) => controller.editVectorConnector(route: r),
+          ),
+          CanvasTextField(
+            key: const ValueKey("vectorConnectLabel"),
+            label: "Label",
+            value: shape.label?.text ?? "",
+            width: 140,
+            onChanged: (t) => controller.editVectorConnector(label: t),
+          ),
+        ];
+      }
+      if (controller.vectorConnectable) {
+        return [
+          CanvasTextButton(
+            key: const ValueKey("vectorConnect"),
+            label: "Connect",
+            icon: Icons.arrow_right_alt,
+            onPressed: controller.connectVectorShapes,
+          ),
+        ];
+      }
       return const [];
     case VectorTool.align:
       // Shapes, where the select shapes tool was last used; else points.

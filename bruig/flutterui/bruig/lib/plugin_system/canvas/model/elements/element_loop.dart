@@ -357,6 +357,11 @@ double _bump(double p, double at, double width) {
   return math.exp(-d * d * 4);
 }
 
+/// loopMotion is how [preset] moves an element [p] of the way round one
+/// go, at [s] strength: what an emphasis that is a loop's one go plays.
+LoopPose loopMotion(LoopPreset preset, double p, double s) =>
+    _motion(preset, p, s);
+
 LoopPose _motion(LoopPreset preset, double p, double s) {
   const tau = 2 * math.pi;
   switch (preset) {

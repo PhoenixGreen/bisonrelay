@@ -65,6 +65,7 @@ const Map<MotionKind, Color> motionKindColours = {
   MotionKind.loop: Color(0xFF8B7CF6),
   MotionKind.leave: Color(0xFFE5677D),
   MotionKind.action: Color(0xFFE3A21A),
+  MotionKind.emphasis: Color(0xFFF26B3A),
   MotionKind.model: Color(0xFF4F8FE6),
   MotionKind.camera: Color(0xFFD06AD8),
   MotionKind.sound: Color(0xFF3F9F6B),

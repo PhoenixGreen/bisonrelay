@@ -151,26 +151,33 @@ class _NotificationsDrawerHeaderState extends State<NotificationsDrawerHeader> {
     if (ntfns.count == 0) {
       return const Empty();
     }
-    if (widget.compact) {
-      return Tooltip(
-          message: "${list.length} notification${list.length == 1 ? "" : "s"}"
-              " -- open the menu to see them",
-          child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: ColoredIcon(Icons.warning_amber_outlined,
-                  color: TextColor.onSurfaceVariant)));
-    }
-    return DrawerHeader(
-        child: Column(children: [
-      const Align(
-          alignment: Alignment.centerLeft,
-          child: ColoredIcon(Icons.warning_amber_outlined,
-              color: TextColor.onSurfaceVariant)),
-      Expanded(
-          child: ListView.builder(
-        itemCount: list.length,
-        itemBuilder: (context, index) => _NotificationW(list[index], ntfns),
-      )),
-    ]));
+    // Compact where the menu says so, and wherever there is no room for
+    // the list: while the menu opens, it is "extended" from the first
+    // frame, a few pixels wide, and a ListTile's arrow asserts in a tile
+    // narrower than itself.
+    return LayoutBuilder(
+        builder: (context, box) =>
+            widget.compact || box.maxWidth < 120 ? _compact() : _full());
   }
+
+  Widget _compact() => Tooltip(
+      message: "${list.length} notification${list.length == 1 ? "" : "s"}"
+          " -- open the menu to see them",
+      child: const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: ColoredIcon(Icons.warning_amber_outlined,
+              color: TextColor.onSurfaceVariant)));
+
+  Widget _full() => DrawerHeader(
+          child: Column(children: [
+        const Align(
+            alignment: Alignment.centerLeft,
+            child: ColoredIcon(Icons.warning_amber_outlined,
+                color: TextColor.onSurfaceVariant)),
+        Expanded(
+            child: ListView.builder(
+          itemCount: list.length,
+          itemBuilder: (context, index) => _NotificationW(list[index], ntfns),
+        )),
+      ]));
 }
