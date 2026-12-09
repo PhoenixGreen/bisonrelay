@@ -60,6 +60,21 @@ void main() {
     expect(r[3].left, closeTo(r[0].right + 8, 0.5), reason: "the next out");
   });
 
+  test("above or below, lined up as its slot says", () {
+    TextItem over(TextSlot slot) => TextItem(
+        id: "o",
+        text: "K",
+        spec: const TextSpec(fontSize: 20),
+        beside: TextBeside.above,
+        slot: slot);
+    var e = _card([over(TextSlot.topCentre)]);
+    var words = _words(e);
+    expect(textItemRects(e, _bounds).single.center.dx,
+        closeTo(words.center.dx, 0.5));
+    e = _card([over(TextSlot.topRight)]);
+    expect(textItemRects(e, _bounds).single.right, closeTo(words.right, 0.5));
+  });
+
   test("a piece in a slot stays in its slot; and kept through a save", () {
     var e = _card([
       const TextItem(id: "s", text: "Top", slot: TextSlot.topLeft),

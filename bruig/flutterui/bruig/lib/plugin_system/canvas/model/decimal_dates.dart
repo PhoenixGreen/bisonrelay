@@ -36,8 +36,10 @@ double? isoDateYear(String text) {
 }
 
 /// writeDate is [y] as a date: "Jun 2026" on a month's first day, else
-/// "15 Jun 2026".
+/// "15 Jun 2026" -- and a whole year as itself ("2030"): a deadline given
+/// only as a year, among dates, is not said to fall in January.
 String writeDate(double y) {
+  if (y == y.roundToDouble()) return "${y.round()}";
   var d = dateOfYear(y);
   var month = "${_months[d.month - 1]} ${d.year}";
   return d.day == 1 ? month : "${d.day} $month";

@@ -1,5 +1,5 @@
-import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/export/vector_canvas.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
@@ -30,6 +30,7 @@ void main() {
     test("written as a date, a month, a gap", () {
       expect(writeDate(isoDateYear("2026-06-15")!), "15 Jun 2026");
       expect(writeDate(isoDateYear("2026-06")!), "Jun 2026");
+      expect(writeDate(2030), "2030", reason: "a year given alone");
       expect(monthLabel(isoDateYear("2027-01")!), "2027");
       expect(monthLabel(isoDateYear("2027-03")!), "Mar");
       expect(gapWords(10 / 365.25), "10 days");
@@ -64,7 +65,7 @@ void main() {
     expect(data.valueAt(0, 2).isNaN, isTrue);
   });
 
-  test("a timeline of dates draws", () async {
+  test("a timeline of dates writes them as dates, a year as the year", () {
     var chart = ChartElement(
       const ElementBase(id: "c", width: 600, height: 240),
       type: ChartType.timeline,
@@ -75,13 +76,19 @@ void main() {
         ChartSeries(
             name: "When",
             color: const Color(0xFF3366CC),
-            values: [isoDateYear("2026-03-10")!, isoDateYear("2026-09-01")!])
+            values: [isoDateYear("2026-03-10")!, 2030])
       ]),
     );
-    var rec = ui.PictureRecorder();
-    paintChart(ui.Canvas(rec), const Rect.fromLTWH(0, 0, 600, 240), chart);
-    var image = await rec.endRecording().toImage(600, 240);
-    expect(image.width, 600);
-    image.dispose();
+    // Drawn on the vector exporter's canvas, which keeps the words.
+    var canvas = VectorCanvas(const Size(600, 240));
+    paintChart(canvas, const Rect.fromLTWH(0, 0, 600, 240), chart);
+    var words = [
+      for (var op in canvas.ops)
+        if (op is VText) op.text
+    ];
+    expect(words, contains("10 Mar 2026"));
+    expect(words, contains("2030"));
+    expect(words.any((w) => w.contains("2026.")), isFalse,
+        reason: "not a decimal year");
   });
 }

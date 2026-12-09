@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -691,6 +692,12 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var labelSpec = _label(e, size: e.labelSpec.fontSize * fit);
   var figureSpec = _figure(e, size: e.valueSpec.fontSize * fit);
   var room = (area.width - pad * 2) / math.max(1, values.length - 1) * 1.8;
+  // Dates through the year (from a sheet's "2026-06-15"; decimal_dates
+  // .dart) written as dates, a year alone as the year.
+  var dated = values.isNotEmpty &&
+      values.every((v) => v > 1000 && v < 3000) &&
+      !values.every((v) => v == v.roundToDouble());
+  String figure(double v) => dated ? writeDate(v) : _value(e, v);
   if (e.design.even && knots.length > 1) {
     var years =
         knots.every((v) => v == v.roundToDouble() && v > 1000 && v < 3000);
@@ -699,9 +706,11 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     for (var i = 0; i < knots.length - 1; i++) {
       var a = xOf(knots[i]), b = xOf(knots[i + 1]);
       var d = knots[i + 1] - knots[i];
-      var words = years
-          ? "${d.round()} yr${d.round() == 1 ? "" : "s"}"
-          : "+${_value(e, d)}";
+      var words = dated
+          ? gapWords(d)
+          : years
+              ? "${d.round()} yr${d.round() == 1 ? "" : "s"}"
+              : "+${_value(e, d)}";
       _text(canvas, words, gapSpec,
           Rect.fromLTWH(a, y + 3, b - a, gapSpec.fontSize * 1.4));
     }
@@ -725,7 +734,7 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
         series: 0, index: i);
     if (slice.size < 1) continue;
     var top = up ? end - labelH - figureH : end;
-    _text(canvas, _value(e, values[i]), figureSpec,
+    _text(canvas, figure(values[i]), figureSpec,
         Rect.fromLTWH(x - room / 2, up ? top : end, room, figureH));
     top = up ? top + figureH : end + figureH;
     if (e.showXLabels) {

@@ -177,14 +177,21 @@ void _besideWords(TextElement e, Rect bounds, CanvasDocument? doc, Rect inner,
     var size = sizeOf(n + 1);
     var gap = item.gap;
     var r = reach[item.beside]!;
+    // Above or below, lined up with the words as its slot says: their
+    // left, their middle or their right.
+    var across = switch (item.slot.across) {
+      TextAlignSpec.center => words.center.dx - size.width / 2,
+      TextAlignSpec.right => words.right - size.width,
+      _ => words.left,
+    };
     var (left, top) = switch (item.beside) {
       TextBeside.before => (
           r - gap - size.width,
           words.center.dy - size.height / 2
         ),
       TextBeside.after => (r + gap, words.center.dy - size.height / 2),
-      TextBeside.above => (words.left, r - gap - size.height),
-      _ => (words.left, r + gap),
+      TextBeside.above => (across, r - gap - size.height),
+      _ => (across, r + gap),
     };
     reach[item.beside] = switch (item.beside) {
       TextBeside.before => left,
