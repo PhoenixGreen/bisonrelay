@@ -38,6 +38,34 @@ List<int> narrationStarts(CanvasDocument doc) {
   return const [];
 }
 
+/// wordStarts is the frame in [doc]'s scene where each of [e]'s steps
+/// after the first starts: the first word said, after the step before's,
+/// that the step's name or a name it lights begins with. A step whose word
+/// is not said waits, and those after it.
+List<int> wordStarts(CanvasDocument doc, ChartElement e) {
+  String norm(String w) => w.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), "");
+  String first(String name) => norm(name.trim().split(RegExp(r'\s+')).first);
+  var start = doc.editingMaster ? 0 : doc.startOfScene(doc.at);
+  var said = [
+    for (var w in doc.words)
+      if (w.frame - start >= 0 && w.frame - start <= doc.frames)
+        (norm(w.text), w.frame - start)
+  ]..sort((a, b) => a.$2.compareTo(b.$2));
+  var out = <int>[];
+  var from = -1;
+  for (var step in e.steps.skip(1)) {
+    var keys = {
+      for (var name in [step.name, for (var h in step.highlights) h.who])
+        if (first(name) case var k when k.isNotEmpty) k
+    };
+    var at = said.where((w) => w.$2 > from && keys.contains(w.$1)).firstOrNull;
+    if (at == null) break;
+    out.add(at.$2);
+    from = at.$2;
+  }
+  return out;
+}
+
 /// narrationLines is the first Speech clip's script, line by line, or
 /// empty.
 List<String> narrationLines(CanvasDocument doc) {
@@ -109,6 +137,11 @@ ChartElement chartShownAt(ChartElement e, CanvasDocument? doc, int frame,
     var starts = narrationStarts(doc);
     if (starts.isEmpty) return chartAtStep(e, sheet, 0, double.infinity);
     var (k, since) = stepByMarks(starts, e.steps.length, at, rate);
+    return chartAtStep(e, sheet, k, since);
+  }
+  if (e.steps.length > 1 && e.follow == ChartStepsFollow.words.name) {
+    // A step as the voice says its name.
+    var (k, since) = stepByMarks(wordStarts(doc, e), e.steps.length, at, rate);
     return chartAtStep(e, sheet, k, since);
   }
   if (e.steps.length > 1 && e.follow == ChartStepsFollow.scenes.name) {

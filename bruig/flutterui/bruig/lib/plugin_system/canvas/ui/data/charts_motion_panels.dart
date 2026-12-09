@@ -40,6 +40,8 @@ extension ChartsMotionPanels on ChartsDesignState {
                 "A step in each scene or page it is in: step 1 in the first, step 2 in the next. Put linked copies of it in the scenes after.",
               ChartStepsFollow.speech =>
                 "A step as each line of the narration is spoken: timed by the voice. A camera aimed at what the narration names follows it.",
+              ChartStepsFollow.words =>
+                "Each step comes as the voice says its name, or a name it lights, in order: name the steps after the words.",
             }),
           ]),
         // The narration's lines as its steps (chart_story.dart): each

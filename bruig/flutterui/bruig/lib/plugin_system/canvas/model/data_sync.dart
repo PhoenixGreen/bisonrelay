@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -94,7 +95,8 @@ CanvasElement viewFromSheet(CanvasElement e, DataSheet sheet) {
 /// headings): labelled by column [SheetLink.labels] as shown, a series from
 /// each of [SheetLink.series] read from the cells' values (so "\$14.20" and
 /// a formula are numbers), each looking as [was]'s in its place; a blank or
-/// a word is a gap.
+/// a word is a gap. A date ("2026-06-15") is a year and how far through it
+/// (decimal_dates.dart), for a timeline.
 ChartData chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
     {ChartType type = ChartType.bar,
     List<ChartHighlight> highlights = const []}) {
@@ -114,6 +116,7 @@ ChartData chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
               for (var r in viewRows(sheet, link))
                 switch (sheetValue(sheet, r, g.c0 + col)) {
                   double v => v,
+                  String t when isoDateYear(t) != null => isoDateYear(t)!,
                   _ => double.nan,
                 }
             ];
@@ -182,6 +185,7 @@ ChartData _plainData(DataSheet sheet, SheetLink link, ChartData was) {
           for (var r in rows)
             switch (sheetValue(sheet, r, c)) {
               double v => v,
+              String t when isoDateYear(t) != null => isoDateYear(t)!,
               _ => double.nan,
             }
         ];
@@ -1342,6 +1346,7 @@ Color scaleColour(double v, double lo, double hi) {
   String shown(int r, int col) => sheetShown(sheet, r, g.c0 + col);
   double number(int r, int col) => switch (sheetValue(sheet, r, g.c0 + col)) {
         double v => v,
+        String t when isoDateYear(t) != null => isoDateYear(t)!,
         _ => double.nan,
       };
   var rows = viewRows(

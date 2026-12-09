@@ -833,9 +833,22 @@ void _axisLabels(
           align: TextAlignSpec.center, verticalAlign: VerticalAlignSpec.top)
       : spec.copyWith(
           align: TextAlignSpec.right, verticalAlign: VerticalAlignSpec.middle);
+  // A number that would run into the one before is left out: a log axis's
+  // decades crowd together where the plot is short (the crypto video
+  // report, 2026-12-09). By its letters' rough width across, its line's
+  // height up.
+  var lastEnd = double.negativeInfinity;
   for (var t in showTicks ? range.ticks : const <double>[]) {
     var f = range.fraction(t);
     var text = formatAxis(e, t);
+    var at = horizontal
+        ? plot.left + plot.width * f
+        : -(plot.bottom - plot.height * f);
+    var half = horizontal
+        ? (text.length * 0.58 + 0.6) * spec.fontSize / 2
+        : spec.fontSize * 0.6;
+    if (at - half < lastEnd) continue;
+    lastEnd = at + half;
     if (horizontal) {
       var x = plot.left + plot.width * f;
       paintTextInBox(

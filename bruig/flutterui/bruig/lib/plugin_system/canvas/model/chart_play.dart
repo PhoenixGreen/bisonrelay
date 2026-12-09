@@ -149,7 +149,11 @@ enum ChartStepsFollow {
   scenes("Scenes or pages"),
 
   /// speech is a step per line of narration spoken (chart_story.dart).
-  speech("The narration");
+  speech("The narration"),
+
+  /// words is a step as the voice says its name, or a name it lights: the
+  /// recorded voice's own word track (CanvasDocument.words; wordStarts).
+  words("Words said");
 
   final String label;
   const ChartStepsFollow(this.label);

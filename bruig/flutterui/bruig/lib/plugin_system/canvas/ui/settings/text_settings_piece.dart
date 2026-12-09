@@ -211,6 +211,22 @@ List<Widget> _pieceSections(
                         style: const TextStyle(fontSize: 12)),
                   )),
                 ]),
+                // Its own time in and out: on a word, a marker or a moment.
+                for (var leaving in const [false, true])
+                  _pieceTimingRow(
+                      controller, item, leaving, (next) => w.piece(at, next),
+                      key: "textItem${leaving ? "Leaves" : "Arrives"}$at"),
+                // Or held to the words themselves: an icon before a label.
+                panelRow([
+                  cell(CanvasDropdown<TextBeside>(
+                    key: ValueKey("textItemBeside$at"),
+                    label: "Held to",
+                    value: item.beside,
+                    width: 150,
+                    options: [for (var b in TextBeside.values) (b, b.label)],
+                    onChanged: (b) => w.piece(at, item.copyWith(beside: b)),
+                  )),
+                ]),
                 panelRow([
                   cell(CanvasNumberField(
                     key: ValueKey("textItemGap$at"),
@@ -517,4 +533,68 @@ Widget _pictureRow(BuildContext context, TextElement e, int at, TextItem item,
       ],
     ],
   );
+}
+
+/// _pieceTimingRow is when [item] arrives (or, [leaving], leaves) on its
+/// own: with its text; at a moment, the playhead's when chosen; or on a
+/// word's cue or a marker of the scene, which it follows when moved.
+Widget _pieceTimingRow(CanvasController controller, TextItem item, bool leaving,
+    void Function(TextItem) set,
+    {required String key}) {
+  var doc = controller.document;
+  var rate = math.max(1, doc.frameRate);
+  var now = leaving ? item.leaves : item.arrives;
+  var options = <(String, String)>[
+    ("", "With the text"),
+    ("@", "At a time"),
+    for (var (cue, _) in cuesInScene(doc))
+      (
+        cueMarkerKey(cue.id),
+        "On \u201c${cue.name.isEmpty ? cue.id : cue.name}\u201d"
+      ),
+    for (var a in doc.actions)
+      if (a.kind == TimelineActionKind.locator)
+        (
+          markerKey(a),
+          a.label.isEmpty
+              ? "Marker at ${(a.frame / rate).toStringAsFixed(1)} s"
+              : a.label
+        ),
+  ];
+  var value = now == null ? "" : (now.on.isEmpty ? "@" : now.on);
+  if (!options.any((o) => o.$1 == value)) value = "@";
+  TextItem made(PieceTiming? t) => leaving
+      ? (t == null
+          ? item.copyWith(clearLeaves: true)
+          : item.copyWith(leaves: t))
+      : (t == null
+          ? item.copyWith(clearArrives: true)
+          : item.copyWith(arrives: t));
+  return panelRow([
+    cell(CanvasDropdown<String>(
+      key: ValueKey(key),
+      label: leaving ? "Leaves" : "Arrives",
+      value: value,
+      width: 150,
+      options: options,
+      onChanged: (v) => set(made(switch (v) {
+        "" => null,
+        "@" => PieceTiming(seconds: controller.frame / rate),
+        var marker => PieceTiming(on: marker, seconds: controller.frame / rate),
+      })),
+    )),
+    if (value == "@")
+      cell(
+          CanvasNumberField(
+            key: ValueKey("${key}At"),
+            label: "At (s)",
+            value: now?.seconds ?? 0,
+            min: 0,
+            max: 36000,
+            decimals: 2,
+            width: 64,
+            onChanged: (s) => set(made(PieceTiming(seconds: s))),
+          ),
+          width: 72),
+  ]);
 }

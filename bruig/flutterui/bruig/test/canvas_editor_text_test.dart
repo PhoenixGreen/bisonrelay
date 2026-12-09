@@ -254,6 +254,11 @@ void main() {
       await pickLayer(tester, "n");
       expect(find.byKey(const ValueKey("textBodySlot")), findsNothing);
       expect(find.byKey(const ValueKey("textItemSlot0")), findsOneWidget);
+      // Held beside the words, and its own time in and out (the crypto
+      // video report, 2026-12-09).
+      expect(find.byKey(const ValueKey("textItemBeside0")), findsOneWidget);
+      expect(find.byKey(const ValueKey("textItemArrives0")), findsOneWidget);
+      expect(find.byKey(const ValueKey("textItemLeaves0")), findsOneWidget);
       expect(find.byKey(const ValueKey("expander-textParts")), findsNothing,
           reason: "a piece has no parts of its own");
 
