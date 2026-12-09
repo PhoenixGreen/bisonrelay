@@ -23,6 +23,24 @@ void paintTextSweep(ui.Canvas canvas, Rect bounds, Emphasis em,
   bool on(int i) => weights[i] > 0.001;
   if (!pieces.indexed.any((x) => on(x.$1))) return body();
 
+  // A highlighter moves nothing: its marks, as one shape so where two
+  // meet is not darker, then the words over them, once.
+  if (em.preset == EmphasisPreset.highlighter) {
+    var marks = Path();
+    for (var (i, r) in pieces.indexed) {
+      if (!on(i)) continue;
+      var pad = em.unit == TextAnimationScope.letter ? 0.0 : r.height * 0.12;
+      marks.addRect(Rect.fromLTWH(r.left - pad, r.top - pad * 0.5,
+          (r.width + pad * 2) * weights[i], r.height + pad));
+    }
+    canvas.drawPath(
+        marks,
+        Paint()
+          ..color = em.colour.color.withValues(
+              alpha: (0.45 * math.min(1.5, em.strength)).clamp(0.0, 1.0)));
+    return body();
+  }
+
   // Each piece's clip: room above and below for ascenders, and a little to
   // the sides for ink past its box -- into the space between words, but
   // barely for a letter, or it drags its neighbours.
@@ -56,18 +74,6 @@ void paintTextSweep(ui.Canvas canvas, Rect bounds, Emphasis em,
     var clip = clipOf(r);
     canvas.save();
     switch (em.preset) {
-      case EmphasisPreset.highlighter:
-        // Drawn from the left as it is reached, behind the words: a little
-        // past them, but for letters, whose neighbours are close.
-        var pad = em.unit == TextAnimationScope.letter ? 0.0 : r.height * 0.12;
-        canvas.drawRect(
-            Rect.fromLTWH(r.left - pad, r.top - pad * 0.5,
-                (r.width + pad * 2) * w, r.height + pad),
-            Paint()
-              ..color = colour.withValues(
-                  alpha: (0.45 * math.min(1.5, s)).clamp(0.0, 1.0)));
-        canvas.clipRect(clip, doAntiAlias: false);
-        body();
       case EmphasisPreset.waveUp:
         var lift = r.height * 0.3 * s * w;
         canvas.translate(0, -lift);
