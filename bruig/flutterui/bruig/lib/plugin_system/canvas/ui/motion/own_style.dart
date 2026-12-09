@@ -11,7 +11,10 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart'
     show TableElement, TableTurn;
 import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart'
+    show MotionEditing;
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart'
     show MotionPhase;
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart'
@@ -279,6 +282,9 @@ Color ownKindColour(MotionKind kind) => phaseColour(switch (kind) {
       _ => MotionPhase.free,
     });
 
+/// emphasisColour is an emphasis's tab and lane colour (motion_lanes.dart).
+const emphasisColour = Color(0xFFF26B3A);
+
 /// OwnTabs is the Motion clips card's choice of the element's own arrival,
 /// loop and leaving: each tab says its preset, or None; picked, the Chain
 /// shows it.
@@ -298,6 +304,7 @@ extension OwnTabs on CanvasController {
         ].firstOrNull;
     var c = id == null ? null : m.clip(id);
     if (c == null) return MotionKind.arrive;
+    if (c.kind == MotionKind.emphasis) return MotionKind.emphasis;
     if (c.inside["own"] == true &&
         (c.kind == MotionKind.arrive || c.kind == MotionKind.leave)) {
       return c.kind;
@@ -309,6 +316,7 @@ extension OwnTabs on CanvasController {
   /// or its loop, which plays without one.
   bool ownTabOpen(CanvasElement e) {
     var k = ownTabOf(e);
+    if (k == MotionKind.emphasis) return emphasesOf(e).isEmpty;
     return k != null && (k == MotionKind.loop || ownAnyOf(e, k) == null);
   }
 
@@ -332,8 +340,26 @@ extension OwnTabs on CanvasController {
     return name == "none" ? "" : name;
   }
 
+  /// emphasesOf are [e]'s emphasis clips placed, earliest first.
+  List<(MotionClip, ClipPlacement)> emphasesOf(CanvasElement e) {
+    var m = e.base.motion;
+    return [
+      for (var p in [...m.placed]..sort((a, b) => a.start.compareTo(b.start)))
+        if (m.clip(p.clip) case var c? when c.kind == MotionKind.emphasis)
+          (c, p),
+    ];
+  }
+
   /// ownPresetLabel is ownPresetOf as the tab says it.
   String ownPresetLabel(CanvasElement e, MotionKind kind) {
+    if (kind == MotionKind.emphasis) {
+      var all = emphasesOf(e);
+      if (all.isEmpty) return "None";
+      if (all.length == 1) {
+        return emphasisOf(all.single.$1)?.preset.label ?? "One";
+      }
+      return "${all.length} of them";
+    }
     var name = ownPresetOf(e, kind);
     if (name.isEmpty) return "None";
     if (kind == MotionKind.loop) return LoopPreset.values.byName(name).label;
@@ -371,6 +397,14 @@ extension OwnTabs on CanvasController {
   void showOwnTab(String element, MotionKind kind) {
     var e = document.elementById(element);
     if (e == null) return;
+    // Its emphases: the first of them, else the tab, to add one.
+    if (kind == MotionKind.emphasis) {
+      if (emphasesOf(e).firstOrNull case (var c, var p)) {
+        pickMotion(element, c.id, placement: p.id);
+      }
+      ownTab = kind;
+      return;
+    }
     if (kind != MotionKind.loop) {
       if (ownClipOf(e, kind) case (var c, var p)) {
         pickMotion(element, c.id, placement: p.id);
@@ -431,6 +465,38 @@ extension OwnTabs on CanvasController {
 /// preset_pair.dart), setting it as setOwnPreset does.
 List<Widget> _presetPicks(
     CanvasController c, CanvasElement e, MotionKind kind) {
+  // An emphasis is added at the playhead, as many as wanted: the list adds
+  // one rather than names the one there.
+  if (kind == MotionKind.emphasis) {
+    return [
+      StudioDrop<EmphasisPreset?>(
+        key: const ValueKey("ownTabEmphasis"),
+        label: "Add",
+        value: null,
+        options: [
+          (null, "An emphasis at the playhead\u2026"),
+          for (var p in EmphasisPreset.values)
+            (p, "${p.family.label}: ${p.label}"),
+        ],
+        onChanged: (p) {
+          if (p == null) return;
+          c.beginInteraction();
+          var placed = c.addEmphasis(e.id, em: Emphasis(preset: p));
+          c.endInteraction();
+          var clip = c.document
+              .elementById(e.id)
+              ?.base
+              .motion
+              .placed
+              .where((x) => x.id == placed)
+              .firstOrNull
+              ?.clip;
+          if (clip != null) c.pickMotion(e.id, clip, placement: placed);
+          c.ownTab = MotionKind.emphasis;
+        },
+      ),
+    ];
+  }
   void set(String name) => c.setOwnPreset(e.id, kind, name);
   var name = c.ownPresetOf(e, kind);
   if (kind == MotionKind.loop) {
@@ -496,7 +562,8 @@ class OwnTabsRow extends StatelessWidget {
     var studio = MixerLook.of(context).studio;
     var on = c.ownTabOf(e);
     Widget tab(MotionKind kind) {
-      var colour = ownKindColour(kind);
+      var colour =
+          kind == MotionKind.emphasis ? emphasisColour : ownKindColour(kind);
       var picked = on == kind;
       var label = c.ownPresetLabel(e, kind);
       var none = label == "None";
@@ -510,7 +577,7 @@ class OwnTabsRow extends StatelessWidget {
             onTap: () {
               c.showOwnTab(e.id, kind);
               // A filter on follows the tab: the whole Chain shows one.
-              if (c.chainPhase != null) {
+              if (c.chainPhase != null && kind != MotionKind.emphasis) {
                 c.chainPhase = switch (kind) {
                   MotionKind.arrive => MotionPhase.arrive,
                   MotionKind.leave => MotionPhase.leave,
@@ -535,6 +602,7 @@ class OwnTabsRow extends StatelessWidget {
                         switch (kind) {
                           MotionKind.arrive => "ARRIVE",
                           MotionKind.leave => "LEAVE",
+                          MotionKind.emphasis => "EMPHASIS",
                           _ => "LOOP",
                         },
                         style: TextStyle(
@@ -561,7 +629,7 @@ class OwnTabsRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(children: [
-            for (var (i, k) in ownKinds.indexed) ...[
+            for (var (i, k) in [...ownKinds, MotionKind.emphasis].indexed) ...[
               if (i > 0) const SizedBox(width: 6),
               tab(k),
             ],

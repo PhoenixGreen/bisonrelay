@@ -578,7 +578,11 @@ class MotionClip {
 }
 
 /// PinKind is what a placed clip's start or end follows.
-enum PinKind { sceneStart, sceneEnd, marker, after }
+/// PinKind is what a placement's start or end is held to: the scene's start
+/// or end, a marker (a word's cue among them), the end of another
+/// placement ([after]), or its start ([withStart]: a sound that plays as
+/// its element arrives, and moves when the arrival does).
+enum PinKind { sceneStart, sceneEnd, marker, after, withStart }
 
 class ClipPin {
   final PinKind kind;
@@ -993,9 +997,9 @@ class ElementMotion {
       for (var (i, p) in placed.indexed) p.id: "$id-p$i",
     };
     ClipPin? moved(ClipPin? pin) => pin != null &&
-            pin.kind == PinKind.after &&
+            (pin.kind == PinKind.after || pin.kind == PinKind.withStart) &&
             names.containsKey(pin.target)
-        ? ClipPin(PinKind.after, target: names[pin.target]!)
+        ? ClipPin(pin.kind, target: names[pin.target]!)
         : pin;
     return copyWith(placed: [
       for (var p in placed)
@@ -1218,6 +1222,8 @@ class MotionTimes {
           // A very long pin chain is cut off before the stack runs out.
           PinKind.after =>
             seen.length > 64 ? null : _span(pin!.target, seen)?.end,
+          PinKind.withStart =>
+            seen.length > 64 ? null : _span(pin!.target, seen)?.start,
         };
     var from = p.from.clamp(0.0, c.length);
     var to = (p.to ?? c.length).clamp(from, c.length);

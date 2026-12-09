@@ -137,3 +137,35 @@ List<double> speechStarts(Float32List peaks, double seconds,
   }
   return starts;
 }
+
+/// wordCueMoves is where each word's cue among [cues] goes when a voice
+/// whose words were [was] is heard again as [now] (a line re-recorded): a
+/// cue on one of [was] -- on its frame -- goes to the same word, said the
+/// same time over, in [now]; to the nearest saying of it where it is said
+/// fewer times; and stays where the word is no longer said. By cue id, only
+/// those that move.
+Map<String, int> wordCueMoves(
+    List<TimelineCue> cues, List<SpokenWord> was, List<SpokenWord> now) {
+  String plain(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r"[^a-z0-9]+"), "");
+  List<SpokenWord> sayings(List<SpokenWord> words, String key) => [
+        for (var w in words)
+          if (plain(w.text) == key) w
+      ]..sort((a, b) => a.frame.compareTo(b.frame));
+  var out = <String, int>{};
+  for (var c in cues) {
+    var word = was.where((w) => w.frame == c.frame).firstOrNull;
+    if (word == null) continue;
+    var key = plain(word.text);
+    if (key.isEmpty) continue;
+    var k = sayings(was, key).indexOf(word);
+    var then = sayings(now, key);
+    if (then.isEmpty) continue;
+    var to = k >= 0 && k < then.length
+        ? then[k]
+        : then.reduce((a, b) =>
+            (a.frame - c.frame).abs() <= (b.frame - c.frame).abs() ? a : b);
+    if (to.frame != c.frame) out[c.id] = to.frame;
+  }
+  return out;
+}

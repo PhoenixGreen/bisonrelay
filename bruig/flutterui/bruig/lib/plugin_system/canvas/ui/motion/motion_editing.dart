@@ -652,6 +652,8 @@ extension MotionEditing on CanvasController {
     var p = _placement(element, id);
     var span = spanOf(id);
     if (p == null || span == null) return;
+    // A sound linked to it moves as far as it does.
+    var linked = linkedStarts();
     _put(
         element,
         end
@@ -659,6 +661,7 @@ extension MotionEditing on CanvasController {
                 endPin: () => pin,
                 length: pin == null ? () => span.length : null)
             : p.copyWith(startPin: () => pin, start: span.start));
+    carryLinkedSounds(linked);
   }
 
   /// pinOnWord pins placement [id]'s start (or, [end], its end) to the

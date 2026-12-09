@@ -177,7 +177,10 @@ extension CanvasScenes on CanvasController {
           track: track == null || track.isEmpty ? track : _shifted(track, by),
           motion: e.base.motion.shiftedBy(seconds));
     });
+    // Sounds linked to what moved go with it.
+    var linked = linkedStarts();
     apply(next, transient: transient);
+    carryLinkedSounds(linked, transient: transient);
   }
 
   /// removeCue takes cue [id] away, and lets go of everything tied to it.
@@ -327,10 +330,25 @@ extension CanvasScenes on CanvasController {
       var name = saidBetween(said, c.frame, until, lead: (rate / 3).round());
       if (name.isNotEmpty) named[c.id] = name;
     }
+    // A word's cue (cueOnWord) follows its word to where it is said now,
+    // taking what is tied to it along (moveCue): heard again after a line
+    // is re-recorded, nothing is left on the old take's timing.
+    var moves = wordCueMoves([
+      for (var c in cues)
+        if (!c.id.startsWith("$tag:")) c
+    ], [
+      for (var w in words)
+        if (w.from == tag) w
+    ], said);
+    beginInteraction();
     apply(_document.copyWith(words: all, cues: [
       for (var c in cues)
         named[c.id] == null ? c : c.copyWith(name: named[c.id]),
     ]));
+    for (var MapEntry(key: id, value: frame) in moves.entries) {
+      moveCue(id, frame);
+    }
+    endInteraction();
     return null;
   }
 

@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart'
     show MotionPhase;
@@ -138,6 +139,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.ownPresetLabel(text(c), MotionKind.loop), "None");
     expect(find.byKey(const ValueKey("ownStyleCard")), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("emphases: a fourth tab, adding them at the playhead",
+      (tester) async {
+    var c = await show(tester, make());
+    expect(find.byKey(const ValueKey("ownTab-emphasis")), findsOneWidget);
+    expect(c.ownPresetLabel(text(c), MotionKind.emphasis), "None");
+    await tester.tap(find.byKey(const ValueKey("ownTab-emphasis")));
+    await tester.pumpAndSettle();
+    expect(c.ownTabOf(text(c)), MotionKind.emphasis);
+    c.frame = 48;
+    tester
+        .widget<StudioDrop<EmphasisPreset?>>(
+            find.byKey(const ValueKey("ownTabEmphasis")))
+        .onChanged(EmphasisPreset.pulse);
+    await tester.pumpAndSettle();
+    var all = c.emphasesOf(text(c));
+    expect(all, hasLength(1));
+    expect(all.single.$2.start, closeTo(2, 1e-9), reason: "at the playhead");
+    expect(c.pickedMotion, all.single.$1.id, reason: "picked to set");
+    expect(c.ownTabOf(text(c)), MotionKind.emphasis);
+    expect(c.ownPresetLabel(text(c), MotionKind.emphasis), "Pulse");
+    c.frame = 96;
+    tester
+        .widget<StudioDrop<EmphasisPreset?>>(
+            find.byKey(const ValueKey("ownTabEmphasis")))
+        .onChanged(EmphasisPreset.glow);
+    await tester.pumpAndSettle();
+    expect(c.ownPresetLabel(text(c), MotionKind.emphasis), "2 of them");
     expect(tester.takeException(), isNull);
   });
 

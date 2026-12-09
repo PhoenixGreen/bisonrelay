@@ -702,6 +702,13 @@ class _LayerMaker {
     for (var f = 1; f < frames; f++) {
       if (others(f) != first) return false;
     }
+    // A light emphasis is drawn over it, not moved: filmed, not cut.
+    if (e.base.motion.clips.any((c) => switch (emphasisOf(c)) {
+          var em? => !em.preset.moves,
+          null => false,
+        })) {
+      return false;
+    }
     switch (e) {
       case TextElement t:
         var a = t.animation;

@@ -35,6 +35,7 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
 import 'package:bruig/plugin_system/canvas/export/epub_media.dart';
+import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_arrival_fixture.dart';
@@ -829,6 +830,32 @@ void main() {
   // A chart's key switches its series on and off on the canvas, and does in
   // the book: the chart for each set of them switched, and an entry to press
   // for each -- on a page that does not otherwise move at all.
+  // Ken's crypto video report, 2026-12-09: emphases in an EPUB. A light
+  // one (a glow) is drawn, not moved, so the element is filmed alone.
+  testWidgets("a glowing emphasis is a video of the element alone",
+      (tester) async {
+    var ffmpeg = await tester.runAsync(ffmpegPath);
+    if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
+    var glow = withEmphasis(
+            const MotionClip(id: "g", kind: MotionKind.emphasis),
+            const Emphasis(preset: EmphasisPreset.glow))
+        .copyWith(length: 0.5);
+    var shape = ShapeElement(
+        ElementBase(
+            id: "s",
+            x: 40,
+            y: 40,
+            width: 80,
+            height: 60,
+            motion: ElementMotion.none.withClip(glow).withPlacement(
+                const ClipPlacement(
+                    id: "gp", clip: "g", start: 0.25, length: 0.5))),
+        fill: const Color(0xFF3366FF));
+    var bytes = await publish(tester, book([shape]));
+    var films = files(bytes).keys.where((n) => n.endsWith(".mp4")).toList();
+    expect(films, ["OEBPS/media/p0-s.mp4"]);
+  });
+
   testWidgets("a chart's key switches its series", (tester) async {
     var bytes = await publish(tester, book([twoSeries()]));
     var layer = byId(pageOf(bytes, 0), "l-c")!;
