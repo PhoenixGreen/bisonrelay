@@ -898,11 +898,6 @@ double bounceOut(double t) {
 /// keys moves it (a key at its resting place counts, once one moves it).
 ({int from, int to, int keys})? elementKeyedSpan(CanvasElement e) {
   var track = e.track;
-  if (track == null || track.isEmpty || !track.keys.any((k) => k.movesElement))
-    return null;
-  return (
-    from: track.keys.first.frame,
-    to: track.keys.last.frame,
-    keys: track.keys.length
-  );
+  if (track == null || track.isEmpty || !track.keys.any((k) => k.movesElement)) return null;
+  return (from: track.keys.first.frame, to: track.keys.last.frame, keys: track.keys.length);
 }
