@@ -1774,6 +1774,10 @@ class _QuotedPostCard extends StatefulWidget {
 }
 
 class _QuotedPostCardState extends State<_QuotedPostCard> {
+  /// _full is the quoted post as written, held while this card is.
+  String? _full;
+  bool _reading = false;
+
   bool _requested = false;
 
   Widget _shell(BuildContext context, Widget child, VoidCallback? onTap) {
@@ -1836,8 +1840,17 @@ class _QuotedPostCardState extends State<_QuotedPostCard> {
     // the text, so it sits in the wide column, not the 140px one. What
     // follows the layout is the picture inside this card, which is the thing
     // the setting is about.
+    // The post whole, read for this card (the model keeps only its words);
+    // its words meanwhile, its pictures left out.
+    if (_full == null && !_reading) {
+      _reading = true;
+      post.fullContent().then((full) {
+        if (mounted) setState(() => _full = full);
+      }, onError: (_) {});
+    }
+    var whole = _full ?? stripAllImages(post.content);
     final scope = FeedRenderScope.of(context);
-    var content = scope?.constrain(post.content) ?? post.content;
+    var content = scope?.constrain(whole) ?? whole;
 
     ExtractedImage? firstImage;
     var imageLayout = FeedImageLayout.standard;

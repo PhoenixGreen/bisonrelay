@@ -43,11 +43,28 @@ class FeedCommentModel extends ChangeNotifier {
       : _nick = nick;
 }
 
+/// _embedData is an embed's picture or file, written inline as base64: the
+/// bulk of a post with pictures (a megabyte for one Decred Journal).
+final _embedData = RegExp(r"(--embed\[[^\]]*?data=)[A-Za-z0-9+/=_-]{64,}");
+
+/// withoutEmbedData is [content] with its embeds' inline data left out --
+/// their type, alt text and place kept -- so a post's words can be held,
+/// searched and summarised without its pictures.
+String withoutEmbedData(String content) =>
+    content.replaceAllMapped(_embedData, (m) => m.group(1)!);
+
 class FeedPostModel extends ChangeNotifier {
   final PostSummary summ;
   FeedPostModel(this.summ);
 
+  /// content is the post's words, its embeds' inline data left out
+  /// (withoutEmbedData): every post is read at start, and holding each one
+  /// whole kept every picture of the whole feed in memory (Ken, 2026-12-10:
+  /// ~200 MB of text at launch). Show a post from [fullContent].
   String content = "";
+
+  /// hasEmbedData is whether [content] left any embed's data out.
+  bool hasEmbedData = false;
 
   DateTime _lastStatusTS = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime get lastStatusTS => _lastStatusTS;
@@ -81,8 +98,23 @@ class FeedPostModel extends ChangeNotifier {
 
   Future<void> readPost() async {
     var pm = await Golib.readPost(summ.from, summ.id);
-    content = pm.attributes[RMPMain] ?? "";
+    var full = pm.attributes[RMPMain] ?? "";
+    content = withoutEmbedData(full);
+    hasEmbedData = content.length != full.length;
     notifyListeners();
+  }
+
+  /// fullContent is the post as written, its pictures and all: read again
+  /// from the client's store each time, never kept here, so it is in memory
+  /// only while something shows it.
+  Future<String> fullContent() async {
+    if (content.isNotEmpty && !hasEmbedData) return content;
+    var pm = await Golib.readPost(summ.from, summ.id);
+    var full = pm.attributes[RMPMain] ?? "";
+    // Its words kept up to date, as readPost would.
+    content = withoutEmbedData(full);
+    hasEmbedData = content.length != full.length;
+    return full;
   }
 
   Future<FeedCommentModel> _statusToComment(PostMetadataStatus pms) async {

@@ -4,37 +4,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'reset.dart';
 import '../test/canvas_asset_drop_test.dart' as t0;
 import '../test/canvas_button_counter_layout_camera_metronome_panels_test.dart' as t1;
-import '../test/canvas_chart_infographic_test.dart' as t2;
-import '../test/canvas_chart_series_lead_test.dart' as t3;
-import '../test/canvas_chart_timelines_test.dart' as t4;
-import '../test/canvas_charts_design_test.dart' as t5;
-import '../test/canvas_clip_slices_test.dart' as t6;
-import '../test/canvas_colour_panel_test.dart' as t7;
-import '../test/canvas_controller_load_test.dart' as t8;
-import '../test/canvas_document_test.dart' as t9;
+import '../test/canvas_candlestick_test.dart' as t2;
+import '../test/canvas_character_sculpt_test.dart' as t3;
+import '../test/canvas_chart_series_lead_test.dart' as t4;
+import '../test/canvas_charts_canvas_fixes_test.dart' as t5;
+import '../test/canvas_charts_design_test.dart' as t6;
+import '../test/canvas_clip_slices_test.dart' as t7;
+import '../test/canvas_colour_panel_test.dart' as t8;
+import '../test/canvas_controller_load_test.dart' as t9;
 import '../test/canvas_element_sections_test.dart' as t10;
 import '../test/canvas_files_panel_test.dart' as t11;
 import '../test/canvas_image_mask_tools_test.dart' as t12;
 import '../test/canvas_instances_test.dart' as t13;
 import '../test/canvas_keys_copy_test.dart' as t14;
 import '../test/canvas_keys_strip_test.dart' as t15;
-import '../test/canvas_mark_fade_test.dart' as t16;
-import '../test/canvas_morph_test.dart' as t17;
-import '../test/canvas_responsive_bar_test.dart' as t18;
-import '../test/canvas_row_header_test.dart' as t19;
+import '../test/canvas_levels_histogram_test.dart' as t16;
+import '../test/canvas_motion_slots_test.dart' as t17;
+import '../test/canvas_recent_pictures_test.dart' as t18;
+import '../test/canvas_responsive_bar_test.dart' as t19;
 import '../test/canvas_score_channels_test.dart' as t20;
-import '../test/canvas_second_line_test.dart' as t21;
-import '../test/canvas_selected_first_test.dart' as t22;
-import '../test/canvas_series_style_test.dart' as t23;
-import '../test/canvas_shape_pictures_test.dart' as t24;
-import '../test/canvas_sprite_frames_toolbar_test.dart' as t25;
-import '../test/canvas_vector_crop_test.dart' as t26;
-import '../test/canvas_vector_import_test.dart' as t27;
-import '../test/color_picker_layout_test.dart' as t28;
-import '../test/composer_sidebar_test.dart' as t29;
-import '../test/markdown_title_test.dart' as t30;
-import '../test/png_fixture_test.dart' as t31;
-import '../test/store_card_markup_test.dart' as t32;
+import '../test/canvas_shape_pictures_test.dart' as t21;
+import '../test/canvas_sprite_frames_toolbar_test.dart' as t22;
+import '../test/canvas_synth_patch_test.dart' as t23;
+import '../test/canvas_text_beside_test.dart' as t24;
+import '../test/canvas_track_curves_test.dart' as t25;
+import '../test/color_picker_layout_test.dart' as t26;
+import '../test/link_card_layout_test.dart' as t27;
+import '../test/panel_stack_fit_test.dart' as t28;
+import '../test/png_fixture_test.dart' as t29;
+import '../test/spellcheck_capability_test.dart' as t30;
+import '../test/store_goods_test.dart' as t31;
+import '../test/writing_field_test.dart' as t32;
 
 void main() {
   group('canvas_asset_drop_test.dart', () {
@@ -45,35 +45,35 @@ void main() {
     setUpAll(betweenFiles);
     t1.main();
   });
-  group('canvas_chart_infographic_test.dart', () {
+  group('canvas_candlestick_test.dart', () {
     setUpAll(betweenFiles);
     t2.main();
   });
-  group('canvas_chart_series_lead_test.dart', () {
+  group('canvas_character_sculpt_test.dart', () {
     setUpAll(betweenFiles);
     t3.main();
   });
-  group('canvas_chart_timelines_test.dart', () {
+  group('canvas_chart_series_lead_test.dart', () {
     setUpAll(betweenFiles);
     t4.main();
   });
-  group('canvas_charts_design_test.dart', () {
+  group('canvas_charts_canvas_fixes_test.dart', () {
     setUpAll(betweenFiles);
     t5.main();
   });
-  group('canvas_clip_slices_test.dart', () {
+  group('canvas_charts_design_test.dart', () {
     setUpAll(betweenFiles);
     t6.main();
   });
-  group('canvas_colour_panel_test.dart', () {
+  group('canvas_clip_slices_test.dart', () {
     setUpAll(betweenFiles);
     t7.main();
   });
-  group('canvas_controller_load_test.dart', () {
+  group('canvas_colour_panel_test.dart', () {
     setUpAll(betweenFiles);
     t8.main();
   });
-  group('canvas_document_test.dart', () {
+  group('canvas_controller_load_test.dart', () {
     setUpAll(betweenFiles);
     t9.main();
   });
@@ -101,19 +101,19 @@ void main() {
     setUpAll(betweenFiles);
     t15.main();
   });
-  group('canvas_mark_fade_test.dart', () {
+  group('canvas_levels_histogram_test.dart', () {
     setUpAll(betweenFiles);
     t16.main();
   });
-  group('canvas_morph_test.dart', () {
+  group('canvas_motion_slots_test.dart', () {
     setUpAll(betweenFiles);
     t17.main();
   });
-  group('canvas_responsive_bar_test.dart', () {
+  group('canvas_recent_pictures_test.dart', () {
     setUpAll(betweenFiles);
     t18.main();
   });
-  group('canvas_row_header_test.dart', () {
+  group('canvas_responsive_bar_test.dart', () {
     setUpAll(betweenFiles);
     t19.main();
   });
@@ -121,51 +121,51 @@ void main() {
     setUpAll(betweenFiles);
     t20.main();
   });
-  group('canvas_second_line_test.dart', () {
+  group('canvas_shape_pictures_test.dart', () {
     setUpAll(betweenFiles);
     t21.main();
   });
-  group('canvas_selected_first_test.dart', () {
+  group('canvas_sprite_frames_toolbar_test.dart', () {
     setUpAll(betweenFiles);
     t22.main();
   });
-  group('canvas_series_style_test.dart', () {
+  group('canvas_synth_patch_test.dart', () {
     setUpAll(betweenFiles);
     t23.main();
   });
-  group('canvas_shape_pictures_test.dart', () {
+  group('canvas_text_beside_test.dart', () {
     setUpAll(betweenFiles);
     t24.main();
   });
-  group('canvas_sprite_frames_toolbar_test.dart', () {
+  group('canvas_track_curves_test.dart', () {
     setUpAll(betweenFiles);
     t25.main();
   });
-  group('canvas_vector_crop_test.dart', () {
+  group('color_picker_layout_test.dart', () {
     setUpAll(betweenFiles);
     t26.main();
   });
-  group('canvas_vector_import_test.dart', () {
+  group('link_card_layout_test.dart', () {
     setUpAll(betweenFiles);
     t27.main();
   });
-  group('color_picker_layout_test.dart', () {
+  group('panel_stack_fit_test.dart', () {
     setUpAll(betweenFiles);
     t28.main();
   });
-  group('composer_sidebar_test.dart', () {
+  group('png_fixture_test.dart', () {
     setUpAll(betweenFiles);
     t29.main();
   });
-  group('markdown_title_test.dart', () {
+  group('spellcheck_capability_test.dart', () {
     setUpAll(betweenFiles);
     t30.main();
   });
-  group('png_fixture_test.dart', () {
+  group('store_goods_test.dart', () {
     setUpAll(betweenFiles);
     t31.main();
   });
-  group('store_card_markup_test.dart', () {
+  group('writing_field_test.dart', () {
     setUpAll(betweenFiles);
     t32.main();
   });

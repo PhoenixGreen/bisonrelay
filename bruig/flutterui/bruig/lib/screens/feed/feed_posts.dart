@@ -101,11 +101,15 @@ class _FeedPostWState extends State<FeedPostW>
     } catch (_) {}
   }
 
+  /// _full is the post as written, pictures and all, held while this card
+  /// is (FeedPostModel keeps only its words); null until read.
+  String? _full;
+
   Future<void> _loadFullContent() async {
-    if (post.content.isNotEmpty) return;
+    if (_full != null) return;
     try {
-      await post.readPost();
-      if (mounted) setState(() {});
+      var full = await post.fullContent();
+      if (mounted) setState(() => _full = full);
     } catch (_) {}
   }
 
@@ -161,9 +165,12 @@ class _FeedPostWState extends State<FeedPostW>
       if (widget.post.summ.title.contains("--embed[type=")) {
         // This will pluck the first embed in a post.  Then we can display just
         // that in feedposts without the rest of the post content.
-        var firstIndex = widget.post.content.indexOf("--");
-        var nextIndex = widget.post.content.indexOf("--", firstIndex + 1);
-        markdownData = widget.post.content.substring(firstIndex, nextIndex + 2);
+        var full = _full ?? "";
+        var firstIndex = full.indexOf("--");
+        var nextIndex = full.indexOf("--", firstIndex + 1);
+        if (firstIndex >= 0 && nextIndex > firstIndex) {
+          markdownData = full.substring(firstIndex, nextIndex + 2);
+        }
       }
 
       if (feedStyle.feedImageLayout == FeedImageLayout.none) {
@@ -228,9 +235,7 @@ class _FeedPostWState extends State<FeedPostW>
 
     // X-style redesign: full post body (loaded lazily), height-clamped
     // below, never string-truncated so embeds/images render intact.
-    var markdownData = widget.post.content.isNotEmpty
-        ? widget.post.content
-        : widget.post.summ.title;
+    var markdownData = _full ?? widget.post.summ.title;
 
     // Checked against the original, unmodified content -- whether a post
     // "has an image" for FeedLinksMode.offIfImage shouldn't depend on

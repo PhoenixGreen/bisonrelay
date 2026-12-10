@@ -414,7 +414,9 @@ class _PostContentScreenForArgsState extends State<_PostContentScreenForArgs> {
     });
 
     try {
-      await widget.args.post.readPost();
+      // The post whole, pictures and all, held by this view while it is up.
+      var full = await widget.args.post.fullContent();
+      if (mounted) setState(() => markdownData = full);
       //await widget.args.post.readComments();
 
       bool newIsKxSearching = false;
@@ -464,8 +466,9 @@ class _PostContentScreenForArgsState extends State<_PostContentScreenForArgs> {
         })();
       }
     }
+    // Its comments; its words stay as loadContent read them whole (the
+    // model holds only the words, its pictures left out).
     setState(() {
-      markdownData = widget.args.post.content;
       comments = widget.args.post.comments;
     });
   }
