@@ -824,6 +824,12 @@ class KeyframeChannel {
   static const String trimEnd = "trimEnd";
   static const String trimShift = "trimShift";
 
+  /// tiltX and tiltY are an element leant back (its top away) and turned
+  /// (its right side away), in degrees, drawn in perspective about its
+  /// middle. See InsideChannel.tiltX.
+  static const String tiltX = "tiltX";
+  static const String tiltY = "tiltY";
+
   /// reveal is how much of a chart has been drawn, 0 to 1: one channel for
   /// the whole chart, each bar's share worked out by ChartAnimation.
   static const String reveal = "reveal";
@@ -892,6 +898,11 @@ double bounceOut(double t) {
 /// keys moves it (a key at its resting place counts, once one moves it).
 ({int from, int to, int keys})? elementKeyedSpan(CanvasElement e) {
   var track = e.track;
-  if (track == null || track.isEmpty || !track.keys.any((k) => k.movesElement)) return null;
-  return (from: track.keys.first.frame, to: track.keys.last.frame, keys: track.keys.length);
+  if (track == null || track.isEmpty || !track.keys.any((k) => k.movesElement))
+    return null;
+  return (
+    from: track.keys.first.frame,
+    to: track.keys.last.frame,
+    keys: track.keys.length
+  );
 }
