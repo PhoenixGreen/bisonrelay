@@ -92,23 +92,63 @@ void main() {
     expect(quick, slow);
   });
 
-  testWidgets("but scenes with backgrounds of their own do not",
+  // Ken, 2026-12-10: the crypto video, each act on a background of its own,
+  // climbed past 30 GB exporting -- with no shared backdrop, Metal was a new
+  // mesh every frame. Each still background is now drawn once for the run.
+  testWidgets("scenes with backgrounds of their own each keep theirs",
       (tester) async {
+    late List<int> slowA, quickA, slowB, quickB;
+    late bool moving;
     await tester.runAsync(() async {
+      var rust = CanvasBackground(
+          spec: ProceduralSpec(
+              style: ProceduralStyle.metal,
+              background: const Color(0xFF402010),
+              foreground: const Color(0xFFDDE6F0)));
+      var stars = CanvasBackground(
+          spec: ProceduralSpec(
+              style: ProceduralStyle.rain,
+              animated: true,
+              background: const Color(0xFF000000),
+              foreground: const Color(0xFFFFFFFF)));
       var document = _document().copyWith(scenes: [
-        const CanvasScene(id: "a", name: "One", elements: []),
+        const CanvasScene(id: "a", name: "One", elements: [], frames: 3),
         CanvasScene(
             id: "b",
             name: "Two",
             elements: const [],
-            background: CanvasBackground(
-                spec: ProceduralSpec(
-                    style: ProceduralStyle.metal,
-                    background: const Color(0xFF402010),
-                    foreground: const Color(0xFFDDE6F0)))),
+            frames: 3,
+            background: rust),
+        CanvasScene(
+            id: "c",
+            name: "Three",
+            elements: const [],
+            frames: 3,
+            background: stars),
       ]);
-      expect(await ExportBackdrop.prepare(document), isNull);
+      var backdrop = await ExportBackdrop.prepare(document);
+      expect(backdrop, isNotNull);
+      expect(backdrop!.image, isNull, reason: "not one shared");
+      expect(backdrop.forScene(0), isNotNull);
+      expect(backdrop.forScene(1), isNotNull);
+      expect(identical(backdrop.forScene(0), backdrop.forScene(1)), isFalse);
+      moving = backdrop.forScene(2) == null;
+      Future<(List<int>, List<int>)> both(int frame) async {
+        var a = await renderFrame(document, frame: frame);
+        var b = await renderFrame(document, frame: frame, backdrop: backdrop);
+        var out = (await _pixels(a), await _pixels(b));
+        a.dispose();
+        b.dispose();
+        return out;
+      }
+
+      (slowA, quickA) = await both(1);
+      (slowB, quickB) = await both(4);
+      backdrop.dispose();
     });
+    expect(moving, isTrue, reason: "a moving one is drawn as it goes");
+    expect(quickA, slowA, reason: "the first scene's, the quick way");
+    expect(quickB, slowB, reason: "the second's own, the quick way");
   });
 
   testWidgets("and a scene's camera gets one drawn large enough for it",
@@ -130,7 +170,7 @@ void main() {
       ]);
       var one = await ExportBackdrop.prepare(plain);
       var big = await ExportBackdrop.prepare(zoomed);
-      expect(big!.image.width, (one!.image.width * 1.2).round());
+      expect(big!.image!.width, (one!.image!.width * 1.2).round());
       one.dispose();
       big.dispose();
     });
@@ -145,7 +185,7 @@ void main() {
       var document = _document();
       var one = await ExportBackdrop.prepare(document);
       var four = await ExportBackdrop.prepare(document, scale: 4);
-      expect(four!.image.width, one!.image.width * 4);
+      expect(four!.image!.width, one!.image!.width * 4);
       one.dispose();
       four.dispose();
     });

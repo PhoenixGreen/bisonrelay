@@ -125,6 +125,10 @@ void paintSequenceFrame(
   /// (see ExportBackdrop). Null draws each scene's own.
   ui.Image? backdrop,
 
+  /// backdropOf is a scene's own background already rasterised, where the
+  /// scenes differ (ExportBackdrop.forScene); null draws each as it goes.
+  ui.Image? Function(int scene)? backdropOf,
+
   /// liveMotion, counterValue and metronomeShow are what plays from slots,
   /// what live counters show and how each metronome is going, so a run of
   /// scenes is drawn as one scene is. Null in an export, which plays the
@@ -174,7 +178,7 @@ void paintSequenceFrame(
             backgrounds: backgrounds,
             audioState: audioState,
             videoShow: videoShow,
-            backdrop: backdrop,
+            backdrop: backdropOf?.call(index) ?? backdrop,
             liveMotion: liveMotion,
             counterValue: counterValue,
             metronomeShow: metronomeShow,

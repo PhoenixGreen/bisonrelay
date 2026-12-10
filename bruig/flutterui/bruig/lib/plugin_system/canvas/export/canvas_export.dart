@@ -50,11 +50,30 @@ class CanvasExport {
 
 /// ExportBackdrop is a document's background, rasterised once for a whole
 /// run of frames, since generating it is the costliest thing on a canvas
-/// (about 0.1s a frame for Metal at 2048). Kept only where it stays still
-/// the whole run: with scenes, only where every scene shows the same one.
+/// (about 0.1s a frame for Metal at 2048). Kept only where it stays still.
+/// With scenes that share one, that one ([image]); with scenes each in a
+/// world of their own (an act's background), one picture for each still
+/// background, by scene ([forScene]): drawn afresh every frame instead,
+/// Metal's surface was a new mesh of hundreds of thousands of points per
+/// frame, and an export of the crypto video climbed past 30 GB (Ken,
+/// 2026-12-10).
 class ExportBackdrop {
-  final ui.Image image;
-  ExportBackdrop._(this.image);
+  /// image is the one background every scene shares, or null where they
+  /// differ (see [forScene]).
+  final ui.Image? image;
+
+  /// _byScene is each scene's still background, by scene index; a scene
+  /// whose background moves has none, and is drawn as it goes.
+  final Map<int, ui.Image> _byScene;
+
+  ExportBackdrop._(this.image, [this._byScene = const {}]);
+
+  /// mostKept caps the distinct backgrounds rasterised for one run: each is
+  /// a full frame's pixels.
+  static const int mostKept = 16;
+
+  /// forScene is scene [index]'s background, rasterised, or null.
+  ui.Image? forScene(int index) => image ?? _byScene[index];
 
   /// prepare rasterises [document]'s background at the export's pixel size
   /// (the design's would blur), or is null where there is nothing to keep.
@@ -72,12 +91,13 @@ class ExportBackdrop {
     // A zooming camera blows the backdrop up with the scene, so it is drawn
     // larger by the most any scene zooms (see SceneCamera) to stay sharp.
     var zoom = 1.0;
+    var shared = true;
     if (document.hasScenes) {
-      var shared = jsonEncode(background.toJson());
+      var first = jsonEncode(background.toJson());
       for (var (i, scene) in document.allScenes.indexed) {
         if (scene.backgroundOff) return null;
-        if (jsonEncode(document.backgroundOf(i).toJson()) != shared) {
-          return null;
+        if (jsonEncode(document.backgroundOf(i).toJson()) != first) {
+          shared = false;
         }
         if (scene.camera case var c?) {
           zoom = math.max(zoom, math.max(c.fromZoom, c.toZoom));
@@ -88,29 +108,64 @@ class ExportBackdrop {
       // A Camera element, which takes over: see cameraMostZoom.
       zoom = cameraMostZoom(document);
     }
+    if (shared) {
+      if (!_still(background, drawn, document)) return null;
+      var image = await _raster(drawn, document, scale, zoom, images);
+      return ExportBackdrop._(image);
+    }
+    // Each scene's own: one picture per distinct still background.
+    var made = <String, ui.Image>{};
+    var byScene = <int, ui.Image>{};
+    for (var i = 0; i < document.allScenes.length; i++) {
+      var bg = document.backgroundOf(i);
+      var scene =
+          document.goToScene(i).copyWith(onMaster: false, background: bg);
+      if (!_still(scene.drawnBackground, scene, document)) continue;
+      var key = jsonEncode(bg.toJson());
+      var image = made[key];
+      if (image == null) {
+        if (made.length >= mostKept) continue;
+        image = await _raster(scene, document, scale, zoom, images);
+        made[key] = image;
+      }
+      byScene[i] = image;
+    }
+    if (made.isEmpty) return null;
+    return ExportBackdrop._(null, byScene);
+  }
+
+  /// _still is whether [background], drawn on [drawn], is the same picture
+  /// every frame of the run.
+  static bool _still(
+      CanvasBackground background, CanvasDocument drawn, CanvasDocument doc) {
     if (!background.isStage &&
         !background.isParallax &&
         background.spec.animated) {
-      return null;
+      return false;
     }
-    if (background.isParallax &&
-        background.parallaxOn(document.size.rect).moves) {
-      return null;
+    if (background.isParallax && background.parallaxOn(doc.size.rect).moves) {
+      return false;
     }
     // A stage whose camera moves differs every frame too.
     if (background.isStage &&
         ((background.stage?.track?.keys.isNotEmpty ?? false) ||
             cameraOf(drawn) != null)) {
-      return null;
+      return false;
     }
     // A video on the timeline behind everything is a different picture every
     // frame, like a moving pattern.
-    if (background.video?.clip.timed == true) return null;
+    if (background.video?.clip.timed == true) return false;
+    return true;
+  }
 
+  /// _raster draws [drawn]'s backdrop at the export's pixels, grown by
+  /// [zoom] for a camera's push.
+  static Future<ui.Image> _raster(CanvasDocument drawn, CanvasDocument doc,
+      double scale, double zoom, CanvasImageSource? images) async {
     var asked = scale.clamp(0.05, maxExportScale) * zoom;
-    var s = asked * document.size.exportScale;
-    var width = math.max(1, (document.size.exportSize.width * asked).round());
-    var height = math.max(1, (document.size.exportSize.height * asked).round());
+    var s = asked * doc.size.exportScale;
+    var width = math.max(1, (doc.size.exportSize.width * asked).round());
+    var height = math.max(1, (doc.size.exportSize.height * asked).round());
 
     // The lit surfaces worked out at these pixels, not the editor's.
     void draw(ui.Canvas canvas) => atExportDetail(s, () {
@@ -123,13 +178,18 @@ class ExportBackdrop {
     draw(ui.Canvas(recorder));
     var picture = recorder.endRecording();
     try {
-      return ExportBackdrop._(await picture.toImage(width, height));
+      return await picture.toImage(width, height);
     } finally {
       picture.dispose();
     }
   }
 
-  void dispose() => image.dispose();
+  void dispose() {
+    image?.dispose();
+    for (var i in _byScene.values.toSet()) {
+      i.dispose();
+    }
+  }
 }
 
 /// loadExportShaders loads the looks' shaders before anything is drawn:
@@ -172,7 +232,10 @@ Future<ui.Image> renderFrame(
     // preview's own paintSequenceFrame.
     if (document.hasScenes) {
       paintSequenceFrame(canvas, document, frame,
-          images: images, videoShow: videoShow, backdrop: backdrop?.image);
+          images: images,
+          videoShow: videoShow,
+          backdrop: backdrop?.image,
+          backdropOf: backdrop?.forScene);
     } else {
       paintCanvasDocument(canvas, document,
           frame: frame,
