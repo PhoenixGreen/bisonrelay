@@ -1060,6 +1060,9 @@ class _AnimationPanelState extends State<AnimationPanel> {
             ...span("slide", "Slides along its line", e.curve!.offset, 1),
           // How much of its line is drawn: a line's, a path's, a drawing's
           // (shares of the way along), and the drawn part shifted along.
+          // Any element, laid back or turned in depth: a chart rising up.
+          ...span("tiltX", "Leans back", 30, 0, decimals: 0),
+          ...span("tiltY", "Turns in depth", 0, 0, decimals: 0),
           if (e is LineElement || e is PathElement || e is VectorElement) ...[
             ...span("trimStart", "Trims its start", 0, 0),
             ...span("trimEnd", "Trims its end", 0, 1),

@@ -724,7 +724,12 @@ enum InsideChannel {
   slide("slide"),
   trimStart("trimStart"),
   trimEnd("trimEnd"),
-  trimShift("trimShift");
+  trimShift("trimShift"),
+
+  /// tiltX and tiltY lean an element back and turn it in depth, degrees,
+  /// drawn in perspective about its middle (a chart laid back, rising).
+  tiltX("tiltX"),
+  tiltY("tiltY");
 
   final String channel;
   const InsideChannel(this.channel);

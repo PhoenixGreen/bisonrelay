@@ -100,6 +100,7 @@ import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/video_key.dart';
 import 'package:bruig/plugin_system/canvas/render/video_painter.dart';
 import 'package:flutter/painting.dart';
+import 'package:vector_math/vector_math_64.dart' as vm;
 
 part 'scene_renderer_backdrop.dart';
 part 'scene_renderer_text.dart';
@@ -625,6 +626,24 @@ Rect _chartArea(ChartElement e, Rect bounds) => chartBoxIsPlain(e.box)
     : bounds;
 
 /// paintElement draws one element, with its animation pose applied.
+/// _tilting is true while an element is drawn inside its own tilt, so the
+/// drawing inside does not tilt it again.
+bool _tilting = false;
+
+/// tiltMatrix is the perspective an element [size] across, middle at
+/// [centre], is drawn through: leant back [tiltX] degrees (its top away)
+/// and turned [tiltY] (its right side away), seen from about twice its
+/// width away.
+vm.Matrix4 tiltMatrix(Offset centre, Size size, double tiltX, double tiltY) {
+  var depth = math.max(size.width, size.height) * 2.2;
+  return vm.Matrix4.identity()
+    ..translateByDouble(centre.dx, centre.dy, 0, 1)
+    ..multiply(vm.Matrix4.identity()..setEntry(3, 2, -1 / depth))
+    ..rotateX(tiltX * math.pi / 180)
+    ..rotateY(tiltY * math.pi / 180)
+    ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
+}
+
 void paintElement(
   ui.Canvas canvas,
   CanvasElement element,
@@ -785,6 +804,39 @@ void paintElement(
   }
 
   var bounds = element.bounds;
+
+  // Leant back or turned in depth (InsideChannel.tiltX, tiltY): drawn whole
+  // under a perspective about its own middle, as a stage draws a flat.
+  var tiltX = pose.values[KeyframeChannel.tiltX] ?? 0;
+  var tiltY = pose.values[KeyframeChannel.tiltY] ?? 0;
+  if (!_tilting && (tiltX != 0 || tiltY != 0)) {
+    var c = element.boundsWith(outer).center;
+    canvas.save();
+    canvas.transform(tiltMatrix(c, bounds.size, tiltX, tiltY).storage);
+    _tilting = true;
+    try {
+      paintElement(canvas, element, frame,
+          frameRate: frameRate,
+          images: images,
+          hovered: hovered,
+          editing: editing,
+          skipTextItem: skipTextItem,
+          document: document,
+          counterValue: counterValue,
+          liveMotion: liveMotion,
+          counterPressed: counterPressed,
+          counterRunning: counterRunning,
+          metronomeShow: metronomeShow,
+          audioState: audioState,
+          videoShow: videoShow,
+          poseOutside: poseOutside,
+          backgrounds: backgrounds);
+    } finally {
+      _tilting = false;
+    }
+    canvas.restore();
+    return;
+  }
 
   // Something on a stage is drawn where the stage's camera sees it, lit by
   // the stage: a 3D model through the camera, else a flat in perspective.
