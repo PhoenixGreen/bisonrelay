@@ -325,19 +325,26 @@ class ExportMedia {
             VideoElement _ => source.soundId,
             _ => source.assetId,
           };
-          if (file.isNotEmpty) {
+          // Begun before the run -- a master sound under a range of scenes
+          // from later on (CanvasDocument.scenesFrom) -- what fell before it
+          // is left out, and the rest starts at once.
+          var skip = math.max(0.0, -(begins + t));
+          if (file.isNotEmpty && skip < math.min(span, limit - t)) {
             var path = await locate(MediaKind.audio, file);
             if (path != null) {
-              var length = math.min(span, limit - t);
+              var length = math.min(span, limit - t) - skip;
+              var at = begins + t + skip;
               out.add(ExportSound(
                 path: path,
-                at: begins + t,
-                from: source.start,
+                at: at,
+                from: source.start + skip,
                 length: length,
-                fadeIn: clip.fadeIn,
+                // Cut into, it comes in over a hundredth of a second rather
+                // than with a click; its own fade belongs to the file's start.
+                fadeIn: skip > 0 ? 0.01 : clip.fadeIn,
                 // Cut short by the end of the scene, it stops rather than
                 // fading: the fade belongs to the end of the file.
-                fadeOut: length < span ? 0 : clip.fadeOut,
+                fadeOut: length + skip < span ? 0 : clip.fadeOut,
                 volume: clip.volume,
                 // Its LFOs set to Sync at the tempo's rate.
                 mix: clip.mix
@@ -351,7 +358,7 @@ class ExportMedia {
                 envelope: [
                   for (var g in ducks[_channelOf(p.element, clip)] ??
                       const <GainPoint>[])
-                    GainPoint(g.time - (begins + t), g.gain),
+                    GainPoint(g.time - at, g.gain),
                 ],
               ));
             }

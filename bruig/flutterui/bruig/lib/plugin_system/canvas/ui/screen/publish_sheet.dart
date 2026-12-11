@@ -21,7 +21,6 @@ import 'package:bruig/plugin_system/canvas/export/publish_record.dart';
 import 'package:bruig/plugin_system/canvas/export/publish_targets.dart';
 import 'package:bruig/plugin_system/canvas/export/video_export.dart';
 import 'package:bruig/plugin_system/canvas/model/responsive_layout.dart';
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
@@ -149,10 +148,12 @@ class _PublishSheetState extends State<_PublishSheet> {
   PdfPaper _paper = PdfPaper.canvas;
   PdfOrientation _orientation = PdfOrientation.auto;
 
-  /// _everyShape is whether to publish at every shape the canvas is designed
-  /// for, not only the one on screen. For a file and a chat only: the library
-  /// and Files keep one record per canvas. See CanvasDocument.targets.
-  bool _everyShape = false;
+  /// _shape is which page shape to publish at, of those the canvas is laid
+  /// out for (CanvasDocument.targets): "" the one on screen, a shape key one
+  /// other shape, [_everyShapeKey] all of them -- that for a file and a chat
+  /// only, as the library and Files keep one record per canvas.
+  String _shape = "";
+  static const _everyShapeKey = "*";
 
   /// _spreads lays a book of pages out two to a spread when the reader is
   /// turned on its side (renderDocument's spreads).
@@ -342,7 +343,7 @@ class _PublishSheetState extends State<_PublishSheet> {
         "pdf": _pdf,
         "paper": _paper.name,
         "orientation": _orientation.name,
-        "everyShape": _everyShape,
+        "shape": _shape,
         "spreads": _spreads,
         "panelVideo": _panelVideo,
         "panelPace": _panelPace.name,
@@ -392,7 +393,12 @@ class _PublishSheetState extends State<_PublishSheet> {
     _pdf = flag("pdf", _pdf);
     _paper = pick(PdfPaper.values, "paper", _paper);
     _orientation = pick(PdfOrientation.values, "orientation", _orientation);
-    _everyShape = flag("everyShape", _everyShape);
+    // Saved before one shape could be chosen: a switch for every shape.
+    _shape = saved["shape"] is String
+        ? saved["shape"] as String
+        : flag("everyShape", false)
+            ? _everyShapeKey
+            : _shape;
     _spreads = flag("spreads", _spreads);
     _panelVideo = flag("panelVideo", _panelVideo);
     _panelPace = pick(PanelPace.values, "panelPace", _panelPace);
@@ -621,12 +627,17 @@ class _PublishSheetState extends State<_PublishSheet> {
       }
       // Every shape it is laid out for, each rendered from the document laid
       // out for it (CanvasDocument.forShape), the one on screen among them.
-      if (_everyShape && _canPublishEveryShape) {
+      if (_shapeChosen == _everyShapeKey) {
         await _publishEveryShape(snackbar);
         return;
       }
 
-      var export = await _render();
+      // One shape, not necessarily the one on screen.
+      var shape = _shapeChosen;
+      var export = await _render(
+          of: shape.isEmpty
+              ? null
+              : _document.forShape(sizeForShape(shape, widget.document.size)));
       if (!mounted) return;
       if (export == null) {
         snackbar.error(_needsFfmpeg && !_ffmpeg
@@ -647,7 +658,13 @@ class _PublishSheetState extends State<_PublishSheet> {
 
       switch (_to) {
         case PublishTo.file:
-          var written = await saveToDisk(export, _suggestedName);
+          // Another shape than the one on screen says which in the file's
+          // name, as every shape's files do.
+          var written = await saveToDisk(
+              export,
+              shape.isEmpty
+                  ? _suggestedName
+                  : "$_suggestedName-${shapeTag(shape)}");
           if (!mounted) return;
           // A cancelled save dialog is not a failure.
           if (written != null) snackbar.success("Saved to $written.");
@@ -707,6 +724,52 @@ class _PublishSheetState extends State<_PublishSheet> {
   bool get _canPublishEveryShape =>
       widget.document.targets.length > 1 &&
       (_to == PublishTo.file || _to == PublishTo.chat);
+
+  /// _shapeChosen is [_shape] as it can be published now: a remembered shape
+  /// this canvas isn't laid out for, the one on screen, or every shape going
+  /// where only one fits, all fall back to the one on screen ("").
+  String get _shapeChosen {
+    var targets = widget.document.targets;
+    if (_shape == _everyShapeKey) return _canPublishEveryShape ? _shape : "";
+    if (_shape == shapeKey(widget.document.size)) return "";
+    return targets.length > 1 && targets.contains(_shape) ? _shape : "";
+  }
+
+  /// _shapeControls choose the shape to publish at, when there is a choice.
+  List<Widget> _shapeControls(ThemeNotifier theme) {
+    var targets = widget.document.targets;
+    if (targets.length < 2) return const [];
+    var here = shapeKey(widget.document.size);
+    var chosen = _shapeChosen;
+    return [
+      const SizedBox(height: 8),
+      KeyedSubtree(
+        key: const ValueKey("publishShape"),
+        child: _dropdown<String>(
+          theme,
+          "Shape",
+          chosen,
+          [
+            ("", "${shapeShort(here)} · on screen"),
+            for (var key in targets)
+              if (key != here) (key, shapeShort(key)),
+            if (_canPublishEveryShape)
+              (_everyShapeKey, "Every shape (${targets.length})"),
+          ],
+          _busy ? (_) {} : (v) => setState(() => _shape = v),
+        ),
+      ),
+      _note(
+          theme,
+          chosen == _everyShapeKey
+              ? "One file per shape this canvas is laid out for, each at its "
+                  "own layout: ${targets.map(shapeTag).join(", ")}."
+              : chosen.isEmpty
+                  ? "At the layout on screen."
+                  : "At its ${shapeShort(chosen)} layout, whichever shape is "
+                      "on screen."),
+    ];
+  }
 
   /// _publishEveryShape renders once per shape and sends the lot -- one
   /// folder asked for, or a chat message per shape -- reported as a set
@@ -847,20 +910,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                   icon: option.icon,
                   onTap: _busy ? null : () => setState(() => _to = option),
                 ),
-              if (_canPublishEveryShape) ...[
-                const SizedBox(height: 4),
-                CanvasToggle(
-                  key: const ValueKey("publishEveryShape"),
-                  label: "Every shape (${widget.document.targets.length})",
-                  value: _everyShape,
-                  onChanged:
-                      _busy ? (_) {} : (v) => setState(() => _everyShape = v),
-                ),
-                _note(
-                    theme,
-                    "One file per shape this canvas is laid out for, each at "
-                    "its own layout: ${widget.document.targets.map(shapeTag).join(", ")}."),
-              ],
+              ..._shapeControls(theme),
               if (_to == PublishTo.chat) ..._chatControls(theme),
               if (_to == PublishTo.shared) ..._shareControls(),
               if (_to == PublishTo.library)

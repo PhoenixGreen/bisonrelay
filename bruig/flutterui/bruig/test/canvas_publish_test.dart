@@ -138,29 +138,77 @@ void main() {
           targets: ["feedAd", "wide"],
         );
 
-    testWidgets("offers to publish every one of them", (tester) async {
-      await open(tester, document: responsive());
-      var every = find.byKey(const ValueKey("publishEveryShape"));
-      expect(every, findsOneWidget);
-      await tester.ensureVisible(every);
+    Finder shapeBox() => find.descendant(
+        of: find.byKey(const ValueKey("publishShape")),
+        matching: find.byType(DropdownButton<String>));
+
+    /// shapes are the choices the Shape dropdown offers.
+    Future<List<String>> shapes(WidgetTester tester) async {
+      await tester.ensureVisible(shapeBox());
       await tester.pumpAndSettle();
-      expect(find.textContaining("4x5, 16x9"), findsOneWidget,
-          reason: "and says which shapes they are");
+      return [
+        for (var item in tester
+            .widget<DropdownButton<String>>(shapeBox())
+            .items!)
+          ((item.child as Text).data!)
+      ];
+    }
+
+    testWidgets("offers each shape alone, or every one of them",
+        (tester) async {
+      await open(tester, document: responsive());
+      expect(await shapes(tester),
+          ["4:5 · on screen", "16:9", "Every shape (2)"]);
+      expect(tester.widget<DropdownButton<String>>(shapeBox()).value, "",
+          reason: "the shape on screen until another is chosen");
     });
 
-    testWidgets("but not to the places that hold one publication",
+    testWidgets("says what one other shape publishes", (tester) async {
+      await open(tester, document: responsive());
+      await tester.ensureVisible(shapeBox());
+      await tester.pumpAndSettle();
+      await tester.tap(shapeBox());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("16:9").last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<DropdownButton<String>>(shapeBox()).value, "wide");
+      expect(find.textContaining("At its 16:9 layout"), findsOneWidget);
+    });
+
+    testWidgets("and every shape says which they are", (tester) async {
+      await open(tester, document: responsive());
+      await tester.ensureVisible(shapeBox());
+      await tester.pumpAndSettle();
+      await tester.tap(shapeBox());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Every shape (2)").last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining("4x5, 16x9"), findsOneWidget);
+    });
+
+    testWidgets("but not every shape to the places that hold one publication",
         (tester) async {
       // The library and Files keep one record per canvas, so three shapes
       // there would be three things claiming to be the same publication.
+      // One shape is still one publication, so those stay.
       await open(tester, document: responsive());
       await tester.tap(find.text("Add to the post library"));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey("publishEveryShape")), findsNothing);
+      expect(await shapes(tester), ["4:5 · on screen", "16:9"]);
+    });
+
+    testWidgets("remembers every shape as the old switch saved it",
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var prefs = CanvasPreferences()..publish = {"everyShape": true};
+      await open(tester, document: responsive(), prefs: prefs);
+      await tester.ensureVisible(shapeBox());
+      expect(tester.widget<DropdownButton<String>>(shapeBox()).value, "*");
     });
 
     testWidgets("and a canvas made for one shape is not asked", (tester) async {
       await open(tester);
-      expect(find.byKey(const ValueKey("publishEveryShape")), findsNothing);
+      expect(find.byKey(const ValueKey("publishShape")), findsNothing);
     });
   });
 
