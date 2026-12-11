@@ -150,10 +150,15 @@ void main() {
     expect(words.textSpec.fontSize, lessThan(60),
         reason: "the type came down with the number");
 
-    // And the way out of sharing the design altogether.
+    // On a shape other than the first it has a design of its own already
+    // (Ken, 2026-12-11); the switch shares it again, and takes it back.
     var detach = find.byKey(const ValueKey("elementOwnDesign"));
+    expect(controller.document.elements.single.base.ownDesign, isTrue);
     await tester.ensureVisible(detach);
     await tester.pumpAndSettle();
+    await tester.tap(detach);
+    await tester.pumpAndSettle();
+    expect(controller.document.elements.single.base.ownDesign, isFalse);
     await tester.tap(detach);
     await tester.pumpAndSettle();
     expect(controller.document.elements.single.base.ownDesign, isTrue);

@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart'
     show elementFromJson;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
@@ -132,6 +133,7 @@ ElementLayout seeded(ElementLayout layout, ShapeSeed seed, bool covers) {
       typeScale: layout.typeScale,
       text: layout.text,
       ownText: layout.ownText,
+      fresh: true,
     );
   }
   return ElementLayout(
@@ -143,6 +145,7 @@ ElementLayout seeded(ElementLayout layout, ShapeSeed seed, bool covers) {
     typeScale: layout.typeScale * seed.by,
     text: layout.text,
     ownText: layout.ownText,
+    fresh: true,
   );
 }
 
@@ -157,10 +160,19 @@ CanvasElement withLayoutsFor(
   var showing = ElementLayout.of(element.base);
   for (var key in targets) {
     if (key == here || layouts.containsKey(key)) continue;
-    layouts[key] = showing.scaledBy(canvasScale(size, sizeOf(key)));
+    layouts[key] =
+        showing.scaledBy(canvasScale(size, sizeOf(key))).copyWith(fresh: true);
   }
   return element.withBase(layouts: layouts);
 }
+
+/// ownedHere is [element] with a design of its own on the shape on screen,
+/// unless it has one already or is a sound, which has no look and is heard
+/// the same at every shape.
+CanvasElement ownedHere(CanvasElement element) =>
+    element.base.ownDesign || element is AudioElement
+        ? element
+        : detachedHere(element);
 
 /// sizeForShape is the page a shape key names, at [like]'s width: the width
 /// is the document's resolution, not its shape.
@@ -257,8 +269,10 @@ CanvasElement showing(CanvasElement element, ElementLayout layout,
 /// movedTo is [element] showing its layout for [to], with what it showed
 /// stored under [from]: place and size, measurement scale, and for words
 /// which text this shape shows. A new shape is seeded from what was stored.
+/// Shown on [to] for the first time ([ElementLayout.fresh]) and [to] not the
+/// canvas's first shape ([original]), it takes a design of its own there.
 CanvasElement movedTo(CanvasElement element, String from, String to,
-    {required ShapeSeed seed, required bool covers}) {
+    {required ShapeSeed seed, required bool covers, String? original}) {
   var layouts = {...element.base.layouts};
   var words = element is TextElement ? element.text : null;
   var ownHere = element.base.ownText;
@@ -308,6 +322,9 @@ CanvasElement movedTo(CanvasElement element, String from, String to,
   if (moved is TextElement) {
     var say = next.ownText ? next.text : shared;
     if (say != null && say != moved.text) moved = moved.copyWith(text: say);
+  }
+  if (next.fresh && original != null && to != original) {
+    moved = ownedHere(moved);
   }
   return moved;
 }

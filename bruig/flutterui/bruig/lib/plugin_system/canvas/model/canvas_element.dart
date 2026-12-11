@@ -590,6 +590,13 @@ class ElementLayout {
   /// fewer); the other shapes share one set.
   final bool ownText;
 
+  /// fresh is a layout made for a shape the element has not been shown on:
+  /// seeded by scale, or given to an element added on another shape. The
+  /// first time it is shown on a shape other than the canvas's first, it
+  /// takes a design of its own there (see movedTo): Ken, 2026-12-11, sizes
+  /// changed on the 1:1 had changed the 16:9 too.
+  final bool fresh;
+
   const ElementLayout({
     required this.x,
     required this.y,
@@ -602,6 +609,7 @@ class ElementLayout {
     this.own,
     this.framing,
     this.crop,
+    this.fresh = false,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -645,6 +653,7 @@ class ElementLayout {
         own: own,
         framing: framing,
         crop: crop,
+        fresh: fresh,
       );
 
   ElementLayout copyWith({
@@ -655,6 +664,7 @@ class ElementLayout {
     Map<String, dynamic>? framing,
     Map<String, dynamic>? crop,
     bool clearOwn = false,
+    bool? fresh,
   }) =>
       ElementLayout(
         x: x,
@@ -668,6 +678,7 @@ class ElementLayout {
         own: clearOwn ? null : (own ?? this.own),
         framing: framing ?? this.framing,
         crop: crop ?? this.crop,
+        fresh: fresh ?? this.fresh,
       );
 
   Map<String, dynamic> toJson() => {
@@ -682,6 +693,7 @@ class ElementLayout {
         if (own != null) "own": own,
         if (framing != null) "framing": framing,
         if (crop != null) "crop": crop,
+        if (fresh) "fresh": true,
       };
 
   factory ElementLayout.fromJson(Map<String, dynamic> json) => ElementLayout(
@@ -696,6 +708,7 @@ class ElementLayout {
         own: jsonMap(json["own"]),
         framing: jsonMap(json["framing"]),
         crop: jsonMap(json["crop"]),
+        fresh: jsonBool(json["fresh"], false),
       );
 
   @override
@@ -710,6 +723,7 @@ class ElementLayout {
           other.typeScale == typeScale &&
           other.text == text &&
           other.ownText == ownText &&
+          other.fresh == fresh &&
           _sameJson(other.own, own) &&
           _sameJson(other.framing, framing) &&
           _sameJson(other.crop, crop);

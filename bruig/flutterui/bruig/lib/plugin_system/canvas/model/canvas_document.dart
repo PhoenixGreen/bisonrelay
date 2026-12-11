@@ -971,13 +971,15 @@ class CanvasDocument {
   CanvasDocument forShape(CanvasSize next) {
     var from = shapeKey(size), to = shapeKey(next);
     if (from == to) return copyWith(size: next);
+    var original = originalShape;
 
     // Seeded per scene, from that scene's design. See seedFor.
     CanvasScene moved(CanvasScene scene) {
       var seed = seedFor(scene.elements, size, next);
       return scene.copyWith(elements: [
         for (var e in scene.elements)
-          movedTo(e, from, to, seed: seed, covers: coversPage(e, size)),
+          movedTo(e, from, to,
+              seed: seed, covers: coversPage(e, size), original: original),
       ]);
     }
 
@@ -1019,13 +1021,32 @@ class CanvasDocument {
   }
 
   /// scenesFrom is a document of only scenes [first] to [last], for
-  /// publishing part of it, so no exporter needs a range.
+  /// publishing part of it, so no exporter needs a range. The master's media
+  /// on the timeline counts from the whole run's start, so it is moved back
+  /// by where [first] starts: the voice and music of scenes 12 to 17 are
+  /// what plays under them, not the opening's (Ken, 2026-12-11). Sound
+  /// begun before the range is cut where the range starts (ExportMedia).
   CanvasDocument scenesFrom(int first, int last) {
     var list = allScenes;
     var from = first.clamp(0, list.length - 1).toInt();
     var to = last.clamp(from, list.length - 1).toInt();
     if (from == 0 && to == list.length - 1) return this;
-    return withScenes(list.sublist(from, to + 1), at: 0);
+    var start = startOfScene(from);
+    var shared = master;
+    if (shared != null && start > 0) {
+      shared = shared.copyWith(elements: [
+        for (var e in shared.elements)
+          switch (e) {
+            AudioElement(:var clip) when clip.timed =>
+              e.copyWith(clip: clip.copyWith(at: clip.at - start)),
+            VideoElement(:var clip) when clip.timed =>
+              e.copyWith(clip: clip.copyWith(at: clip.at - start)),
+            _ => e,
+          },
+      ]);
+    }
+    return withScenes(list.sublist(from, to + 1), at: 0)
+        .copyWith(master: shared);
   }
 
   /// duplicateScene copies one under new ids: two scenes sharing an element
@@ -1091,12 +1112,22 @@ class CanvasDocument {
 
   /// laidOut gives [element] a layout on every target shape, seeded from the
   /// current one. addElement goes through here.
-  CanvasElement laidOut(CanvasElement element) => withLayoutsFor(
-        element,
-        size,
-        targets,
-        sizeOf: (key) => sizeForShape(key, size),
-      );
+  /// Added on a shape other than the first, it is that shape's own at once.
+  CanvasElement laidOut(CanvasElement element) {
+    var laid = withLayoutsFor(
+      element,
+      size,
+      targets,
+      sizeOf: (key) => sizeForShape(key, size),
+    );
+    return shapeKey(size) == originalShape ? laid : ownedHere(laid);
+  }
+
+  /// originalShape is the shape the canvas was first designed at: the first
+  /// of its targets, else the one it is at. Elements are shared on it and
+  /// have their own design on every other (see ElementLayout.fresh).
+  String get originalShape =>
+      targets.isNotEmpty ? targets.first : shapeKey(size);
 
   /// removeElement takes an element out, and texts that name it (attached to
   /// a line, flowing into a box): a dangling id is a setting the panel could

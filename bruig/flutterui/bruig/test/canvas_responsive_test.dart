@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
@@ -634,6 +636,120 @@ void main() {
     });
   });
 
+  // Ken, 2026-12-11: text resized on the 1:1 resized it on the 16:9 too.
+  // On every shape but the canvas's first an element has its own design,
+  // taken the first time it is shown there.
+  group("on a shape other than the first", () {
+    TextElement wordsOf(CanvasDocument d, String id) =>
+        d.elementById(id)! as TextElement;
+
+    CanvasDocument first() => CanvasDocument(
+          size: sizeOf(CanvasRatio.wide),
+          targets: const ["wide"],
+          elements: [
+            TextElement(
+              const ElementBase(id: "t", width: 400, height: 200),
+              text: "Spend or burn",
+              textSpec: const TextSpec(fontSize: 60, weight: 400),
+            ),
+          ],
+        );
+
+    CanvasDocument bigger(CanvasDocument d) => d.withElement(wordsOf(d, "t")
+        .copyWith(textSpec: wordsOf(d, "t").textSpec.copyWith(fontSize: 90)));
+
+    test("an element is its own, so what is done there stays there", () {
+      var square = first().forShape(sizeOf(CanvasRatio.square));
+      expect(wordsOf(square, "t").base.ownDesign, isTrue);
+      square = bigger(square).withElement(
+          wordsOf(bigger(square), "t").withBase(width: 300, height: 120));
+
+      var wide = square.forShape(sizeOf(CanvasRatio.wide));
+      expect(wordsOf(wide, "t").textSpec.fontSize, 60,
+          reason: "the 16:9's type is as it was");
+      expect(wordsOf(wide, "t").base.width, 400);
+      expect(wordsOf(wide, "t").base.ownDesign, isFalse);
+
+      square = wide.forShape(sizeOf(CanvasRatio.square));
+      expect(wordsOf(square, "t").textSpec.fontSize, 90);
+      expect(wordsOf(square, "t").base.width, 300);
+    });
+
+    test("and the first shape's changes don't reach it after", () {
+      var wide = first()
+          .forShape(sizeOf(CanvasRatio.square))
+          .forShape(sizeOf(CanvasRatio.wide));
+      var square = bigger(wide).forShape(sizeOf(CanvasRatio.square));
+      expect(wordsOf(square, "t").textSpec.fontSize, 60);
+    });
+
+    test("but it starts from the design as it is when first shown", () {
+      var square = bigger(first()).forShape(sizeOf(CanvasRatio.square));
+      expect(wordsOf(square, "t").textSpec.fontSize, 90);
+    });
+
+    test("words are still one set", () {
+      var square = first().forShape(sizeOf(CanvasRatio.square));
+      square =
+          square.withElement(wordsOf(square, "t").copyWith(text: "Burn it"));
+      var wide = square.forShape(sizeOf(CanvasRatio.wide));
+      expect(wordsOf(wide, "t").text, "Burn it");
+    });
+
+    test("shared again, it stays shared on the next visit", () {
+      var square = first().forShape(sizeOf(CanvasRatio.square));
+      square = square.withElement(sharedAgain(wordsOf(square, "t")));
+      square = square
+          .forShape(sizeOf(CanvasRatio.wide))
+          .forShape(sizeOf(CanvasRatio.square));
+      expect(wordsOf(square, "t").base.ownDesign, isFalse);
+    });
+
+    test("an element added there is its own at once", () {
+      var square = first().forShape(sizeOf(CanvasRatio.square));
+      square = square.addElement(TextElement(
+          const ElementBase(id: "n", width: 200, height: 80),
+          text: "New",
+          textSpec: const TextSpec(fontSize: 30)));
+      expect(wordsOf(square, "n").base.ownDesign, isTrue);
+    });
+
+    test("and one added on the first shape, when it is first shown there", () {
+      var wide = first()
+          .forShape(sizeOf(CanvasRatio.square))
+          .forShape(sizeOf(CanvasRatio.wide));
+      wide = wide.addElement(TextElement(
+          const ElementBase(id: "n", width: 200, height: 80),
+          text: "New",
+          textSpec: const TextSpec(fontSize: 30)));
+      expect(wordsOf(wide, "n").base.ownDesign, isFalse);
+      var square = wide.forShape(sizeOf(CanvasRatio.square));
+      expect(wordsOf(square, "n").base.ownDesign, isTrue);
+    });
+
+    test("and the first shape itself stays shared", () {
+      var wide = first()
+          .forShape(sizeOf(CanvasRatio.square))
+          .forShape(sizeOf(CanvasRatio.wide));
+      expect(wordsOf(wide, "t").base.ownDesign, isFalse);
+    });
+
+    test("what has not been shown yet says so through a save", () {
+      var square = first().forShape(sizeOf(CanvasRatio.square));
+      var back = CanvasDocument.fromJson(jsonDecode(
+          jsonEncode(square.forShape(sizeOf(CanvasRatio.wide)).toJson())));
+      expect(back.elements.single.base.layouts["square"]!.fresh, isFalse,
+          reason: "the 1:1 has been shown");
+      // Both shapes are targets once the app has switched (setShape).
+      var added = back.copyWith(targets: const ["wide", "square"]).addElement(
+          TextElement(const ElementBase(id: "n", width: 200, height: 80),
+              text: "New"));
+      var again =
+          CanvasDocument.fromJson(jsonDecode(jsonEncode(added.toJson())));
+      expect(again.elementById("n")!.base.layouts["square"]!.fresh, isTrue);
+    });
+  });
+
   group("a picture's framing and crop", () {
     ImageElement pictureOf(CanvasDocument d) =>
         d.elements.single as ImageElement;
@@ -670,12 +786,19 @@ void main() {
     });
 
     test("and the picture itself is still one picture", () {
-      var doc = withPicture();
-      doc = doc.withElement(pictureOf(doc).copyWith(fit: ImageFit.contain));
-      var tall = doc.forShape(sizeOf(CanvasRatio.feedAd));
-      expect(pictureOf(tall).fit, ImageFit.contain,
+      // Changed on the shape the canvas was made at, before the 16:9 has
+      // been shown: the 16:9 starts from it.
+      var doc = CanvasDocument(
+        size: sizeOf(CanvasRatio.feedAd),
+        elements: [
+          const ImageElement(ElementBase(id: "p", width: 400, height: 500),
+              assetId: "a", fit: ImageFit.contain),
+        ],
+      );
+      var wide = doc.forShape(sizeOf(CanvasRatio.wide));
+      expect(pictureOf(wide).fit, ImageFit.contain,
           reason: "how it fits is part of the shared design");
-      expect(pictureOf(tall).assetId, "a");
+      expect(pictureOf(wide).assetId, "a");
     });
   });
 
