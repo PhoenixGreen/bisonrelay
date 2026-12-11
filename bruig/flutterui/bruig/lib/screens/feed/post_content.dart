@@ -416,7 +416,14 @@ class _PostContentScreenForArgsState extends State<_PostContentScreenForArgs> {
     try {
       // The post whole, pictures and all, held by this view while it is up.
       var full = await widget.args.post.fullContent();
-      if (mounted) setState(() => markdownData = full);
+      // Its comments too: fullContent doesn't notify, so postUpdated (which
+      // fills them) won't run for this first read.
+      if (mounted) {
+        setState(() {
+          markdownData = full;
+          comments = widget.args.post.comments;
+        });
+      }
       //await widget.args.post.readComments();
 
       bool newIsKxSearching = false;
