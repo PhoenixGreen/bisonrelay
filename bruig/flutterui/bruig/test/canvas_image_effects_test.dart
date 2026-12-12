@@ -61,14 +61,6 @@ Future<ui.Image> _picture(int w, int h, List<int> Function(int x, int y) f) {
 
 const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "a blur by the edge of an unclipped picture fades out, not cut short":
-      "the room an effect is drawn in counts a blur's amount once, though "
-          "its tail runs to one and a half times it",
-};
-
 void main() {
   group("saving", () {
     test("effects and a texture come back as they were", () {
@@ -341,10 +333,7 @@ void main() {
       expect(red(336, 200), lessThan(252), reason: "the blur's tail");
       expect(red(344, 200), lessThan(254),
           reason: "still fading, 44 past the edge");
-    },
-        skip: _failingYet[
-            "a blur by the edge of an unclipped picture fades out, not cut "
-                "short"]);
+    });
 
     test("an effect reaching a long way is drawn at no more than 16 megapixels",
         () async {

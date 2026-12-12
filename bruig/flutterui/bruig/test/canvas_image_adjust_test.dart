@@ -65,14 +65,6 @@ Future<ui.Image> _picture(int w, int h, List<int> Function(int x, int y) f) {
 
 const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "a warp put on the picture under an adjustment shows at once":
-      "what is under an adjustment is kept against the base picture's look "
-          "(pictureLookFrom), which leaves out its warp",
-};
-
 void main() {
   group("raster size", () {
     // The sum every raster of a picture was sized by before there was one
@@ -281,9 +273,7 @@ void main() {
       var fresh = await pixel(warped, 20, 50);
       expect(fresh, isNot(plain), reason: "the warp moves the picture off it");
       expect(seen, fresh, reason: "the warp drawn, not what was kept");
-    },
-        skip: _failingYet[
-            "a warp put on the picture under an adjustment shows at once"]);
+    });
 
     test("a histogram is counted once while only its adjustment changes",
         () async {

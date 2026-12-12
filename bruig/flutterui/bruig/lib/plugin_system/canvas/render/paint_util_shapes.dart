@@ -13,7 +13,7 @@ part of 'paint_util.dart';
 /// paint after asks for it again without building it again. What is handed
 /// back is shared: nothing asking may change it.
 Path shapeOutline(ShapeElement e, Rect bounds) {
-  var box = shapeBox(e, bounds);
+  var box = shapeBox(e.shape, bounds);
   var c = e.corners, b = e.bubble;
   var key = (
     e.shape,
@@ -37,23 +37,42 @@ Path shapeOutline(ShapeElement e, Rect bounds) {
           bubble: e.bubble);
 }
 
-/// _outlines is every outline shapeOutline has built and not yet let go,
-/// the least lately asked first: a cloud bubble is a dozen unions of
-/// circles, and twenty of them took a third of a frame to build on every
-/// paint. A shape whose box moves on every frame makes a new one each
-/// time, so they are let go past [_outlinesKept].
+/// frameOutline is the outline a picture cut to [frame] is cut to in
+/// [inner], the frame it is drawn in: what a new shape of that kind is
+/// drawn as in that box (a picture's frame holds only the kind, so a star
+/// has a new star's points and depth), so a circle in an oblong is a circle
+/// and a square a square, both in its middle (shapeBox). The painter cuts
+/// by it, and the press, the wrap and the mask view ask it; it is kept as
+/// shapeOutline's are, and what is handed back is shared.
+Path frameOutline(ShapeKind frame, Rect inner) {
+  var key = (frame, inner);
+  var kept = _outlines.remove(key);
+  if (kept == null && _outlines.length >= _outlinesKept) {
+    _outlines.remove(_outlines.keys.first);
+  }
+  return _outlines[key] = kept ??
+      shapePath(frame, shapeBox(frame, inner),
+          bubble: const SpeechBubbleSpec());
+}
+
+/// _outlines is every outline shapeOutline and frameOutline have built and
+/// not yet let go, the least lately asked first: a cloud bubble is a dozen
+/// unions of circles, and twenty of them took a third of a frame to build
+/// on every paint. A shape whose box moves on every frame makes a new one
+/// each time, so they are let go past [_outlinesKept].
 final Map<Object, Path> _outlines = {};
 const int _outlinesKept = 512;
 
-/// clearShapeOutlines lets go of every outline shapeOutline has kept
-/// (clearRenderCaches).
+/// clearShapeOutlines lets go of every outline shapeOutline and
+/// frameOutline have kept (clearRenderCaches).
 void clearShapeOutlines() => _outlines.clear();
 
-/// shapeBox is the part of [bounds] [e]'s outline is drawn in: the whole
-/// box, or for a square or a circle the square in its middle, so one in an
-/// oblong box is still square or round.
-Rect shapeBox(ShapeElement e, Rect bounds) {
-  if (!e.shape.isRegular) return bounds;
+/// shapeBox is the part of [bounds] a shape of [kind] is drawn in: the
+/// whole box, or for a square or a circle the square in its middle, so one
+/// in an oblong box is still square or round. A shape element's outline and
+/// a picture's frame both take it.
+Rect shapeBox(ShapeKind kind, Rect bounds) {
+  if (!kind.isRegular) return bounds;
   var side = bounds.shortestSide;
   return Rect.fromCenter(center: bounds.center, width: side, height: side);
 }

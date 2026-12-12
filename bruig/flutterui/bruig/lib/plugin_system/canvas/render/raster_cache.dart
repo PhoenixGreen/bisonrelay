@@ -163,30 +163,23 @@ class RasterCache {
   }
 }
 
-/// pictureLookFrom is what a picture [look] is drawn from -- its picture
-/// and everything done to it -- and not where it is.
-List<Object?> pictureLookFrom(PictureLook look) => [
-      look.assetId,
-      look.fit,
-      look.crop,
-      look.framing,
-      look.colours,
-      look.mask,
-      look.retouch,
-      look.removal,
-      look.outline,
-      look.frame,
-    ];
+/// unwarpedLook is a picture [look] as it is drawn before its warp bends
+/// it, wherever it sits: what a warped picture's flat pixels are kept
+/// against, so a grid point moved, or the picture moved, lays the same
+/// pixels through a new mesh.
+PictureLook unwarpedLook(PictureLook look) => look.copyWith(
+    warp: const ImageWarp(),
+    place: ui.Rect.zero,
+    turn: 0,
+    keepsProportions: false);
 
 /// layersFrom is what [layers] of [e] are drawn from, the base picture's
-/// look among it where the base is one of them: each layer is a value that
-/// is replaced, not changed, so the same layer object is the same layer.
+/// whole look among it (its warp too) where the base is one of them: each
+/// layer is a value that is replaced, not changed, so the same layer object
+/// is the same layer.
 List<Object?> layersFrom(ImageElement e, List<ImageLayer> layers) => [
       for (var l in layers) l,
-      if (layers.any((l) => l.isBase)) ...[
-        ...pictureLookFrom(e.baseLook),
-        e.box
-      ],
+      if (layers.any((l) => l.isBase)) ...[e.baseLook, e.box],
     ];
 
 /// deviceScaleOf is how many device pixels one unit of [canvas] is drawn

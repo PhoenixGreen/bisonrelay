@@ -374,6 +374,14 @@ class StrokeMark {
   }
 }
 
+/// strokeReach is how far from its line [s]'s dabs reach, in the units of
+/// [short], the shorter side of what its radius is a fraction of: a dab at
+/// its widest, the pen leant right over, thrown off the line as far as its
+/// scatter goes. The painter lays a stroke down in that much room, and a
+/// picture's frame grows that far round it (contentRectOf).
+double strokeReach(StrokeMark s, double short) =>
+    s.radius * short * (1 + s.tip.tiltSize) * (1 + s.tip.scatter);
+
 /// strokesFromJson reads a list of strokes, skipping what is not one, and
 /// no more than [maxStrokes] of them.
 List<StrokeMark> strokesFromJson(Object? raw) =>

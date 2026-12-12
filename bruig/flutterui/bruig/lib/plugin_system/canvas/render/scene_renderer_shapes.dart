@@ -243,7 +243,7 @@ List<Offset>? _curveFor(TextElement e, CanvasDocument? doc, int frame) {
 
 void _paintShape(ui.Canvas canvas, Rect bounds, ShapeElement e,
     [CanvasImageSource? images]) {
-  var rect = shapeBox(e, bounds);
+  var rect = shapeBox(e.shape, bounds);
   var path = shapeOutline(e, bounds);
 
   // Across the shape's own bounds, so a gradient runs the shape's length.

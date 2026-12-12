@@ -20,6 +20,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/tile_map_element.dart'
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_painting.dart';
@@ -551,4 +552,62 @@ void main() {
       }
     });
   }
+
+  group("the mask view", () {
+    for (var motion in _motions) {
+      var (what, moved, loop) = motion;
+      test("lies on the picture where it is drawn, $what", () async {
+        var picture = await _picture(72, 36, (x, y) => const Color(0xFFC8C8C8));
+        addTearDown(picture.dispose);
+        CanvasElement e =
+            ImageElement(moved(_base), assetId: _wide, fit: ImageFit.stretch);
+        if (loop != null) e = _imageLooped(e, loop);
+        var doc = _empty().copyWith(elements: [e]);
+        var on = placeOnPage(e, _midway, doc, null);
+        // The mask alone, in black and white: with nothing masked, white
+        // all over the picture and nothing past it.
+        var shown = e as ImageElement;
+        var recorder = ui.PictureRecorder();
+        paintMaskView(
+            ui.Canvas(recorder), shown, baseLayerId, _OnePicture(picture),
+            overlay: false, place: on.place, box: on.box);
+        var image = await recorder.endRecording().toImage(_page, _page);
+        var raw = (await image.toByteData(
+                format: ui.ImageByteFormat.rawStraightRgba))!
+            .buffer
+            .asUint8List();
+        image.dispose();
+        int alphaAt(Offset f) {
+          var inner = shown.box.inner(on.box);
+          var p = on.place.place(
+              inner.topLeft + Offset(f.dx * inner.width, f.dy * inner.height));
+          return raw[(p.dy.round() * _page + p.dx.round()) * 4 + 3];
+        }
+
+        for (var f in const [
+          Offset(0.06, 0.1),
+          Offset(0.5, 0.5),
+          Offset(0.94, 0.9),
+        ]) {
+          expect(alphaAt(f), 255, reason: "on the picture at $f");
+        }
+        for (var f in const [
+          Offset(-0.06, 0.5),
+          Offset(1.06, 0.5),
+          Offset(0.5, -0.1),
+          Offset(0.5, 1.1),
+        ]) {
+          expect(alphaAt(f), 0, reason: "past the picture at $f");
+        }
+      });
+    }
+  });
+}
+
+/// _OnePicture hands over [image] for any picture asked for.
+class _OnePicture extends CanvasImageSource {
+  final ui.Image image;
+  _OnePicture(this.image);
+  @override
+  ui.Image? resolve(String assetId, BackgroundRemoval removal) => image;
 }

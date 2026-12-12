@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
@@ -302,6 +303,22 @@ class StageHitTest {
           math.max(shape.strokeWidth / 2, 0) + strokeHitSlop / scale / stretch;
       var outline = shapeOutline(shape, box);
       return outline.contains(local) || _nearOutline(outline, local, reach);
+    }
+
+    // A picture cut to a shape is pressed inside the shape it is cut to, as
+    // a shape is, unless its box shows round it; the empty corners are left
+    // to what is behind it.
+    var picture = switch (on.drawn) {
+      ImageElement drawn => drawn,
+      _ => e is ImageElement ? e : null,
+    };
+    if (picture != null && picture.cutsToFrame && !picture.box.drawsItself) {
+      if (picture.frame case var frame?) {
+        var stretch = on.place.stretch <= 0 ? 1.0 : on.place.stretch;
+        var outline = frameOutline(frame, picture.box.inner(box));
+        return outline.contains(local) ||
+            _nearOutline(outline, local, strokeHitSlop / scale / stretch);
+      }
     }
     return true;
   }

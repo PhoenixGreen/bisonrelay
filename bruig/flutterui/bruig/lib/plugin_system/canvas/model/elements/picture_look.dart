@@ -272,6 +272,55 @@ class PictureLook {
         keepsProportions: keepsProportions ?? this.keepsProportions,
       );
 
+  /// Equal when drawn alike from the same values: the parts with no
+  /// equality of their own (a crop, a mask, a removal, each retouching
+  /// stroke) are the same when they are the same value, as a value changed
+  /// is replaced, not changed in place. What is drawn under an adjustment is
+  /// kept against a picture's look (layersFrom).
+  @override
+  bool operator ==(Object other) =>
+      other is PictureLook &&
+      other.assetId == assetId &&
+      other.fit == fit &&
+      other.removal == removal &&
+      other.colours == colours &&
+      other.crop == crop &&
+      other.framing == framing &&
+      other.warp == warp &&
+      other.frame == frame &&
+      other.outline == outline &&
+      other.mask == mask &&
+      _sameStrokes(other.retouch, retouch) &&
+      other.place == place &&
+      other.turn == turn &&
+      other.keepsProportions == keepsProportions;
+
+  @override
+  int get hashCode => Object.hash(
+      assetId,
+      fit,
+      removal,
+      colours,
+      crop,
+      framing,
+      warp,
+      frame,
+      outline,
+      mask,
+      retouch.length,
+      place,
+      turn,
+      keepsProportions);
+
+  static bool _sameStrokes(List<StrokeMark> a, List<StrokeMark> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   /// mapColours maps its colours, outline and retouching, as each is saved.
   /// The background removal's key colour is left alone: it must match the
   /// picture's own pixels.

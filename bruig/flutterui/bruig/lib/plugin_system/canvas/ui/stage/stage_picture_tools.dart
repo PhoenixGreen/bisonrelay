@@ -142,6 +142,8 @@ extension StagePictureTools on CanvasStageState {
           element: e,
           layer: picked.id,
           view: controller.maskView,
+          place: placed.place,
+          box: placed.box,
         ),
         trail: on == null || _quickTrail.isEmpty
             ? null

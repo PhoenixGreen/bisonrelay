@@ -492,9 +492,17 @@ class StageLayers {
   final List<Offset> handles;
   final Offset? knob;
 
-  /// masking is the layer whose mask a mask tool is working on, and how the
-  /// mask is to be shown; ring is the brush, centre and radius.
-  final ({ImageElement element, String layer, MaskView view})? masking;
+  /// masking is the layer whose mask a mask tool is working on, how the
+  /// mask is to be shown, and where the picture is drawn on the frame shown
+  /// (its box laid on the page by its place); ring is the brush, centre and
+  /// radius.
+  final ({
+    ImageElement element,
+    String layer,
+    MaskView view,
+    ElementPlace place,
+    Rect box
+  })? masking;
   final (Offset, double)? ring;
 
   /// trail is a quick-select stroke being drawn: points, radius, and whether

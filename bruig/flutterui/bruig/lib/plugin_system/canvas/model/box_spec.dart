@@ -288,6 +288,12 @@ class BoxSpec {
           borders.right > 0 ||
           borders.bottom > 0);
 
+  /// drawsItself is whether the box shows of itself, under or round what is
+  /// in it: a fill, a picture or pattern, or a border (paintBoxFill and
+  /// paintBoxBorder). Without, only what is inside its padding shows.
+  bool get drawsItself =>
+      fill.a > 0 || fillFade != null || painted.on || hasBorder;
+
   double get padLeft => pad.left;
   double get padTop => pad.top;
   double get padRight => pad.right;

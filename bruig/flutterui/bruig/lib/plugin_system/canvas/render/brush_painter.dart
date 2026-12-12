@@ -148,7 +148,7 @@ void _paintStroke(ui.Canvas canvas, StrokeMark s, Size size) {
     for (var p in s.points) Offset(p.dx * size.width, p.dy * size.height)
   ];
   var radius = s.radius * short;
-  var reach = radius * (1 + s.tip.tiltSize) * (1 + s.tip.scatter);
+  var reach = strokeReach(s, short);
   // A layer per stroke, so its dabs build up to its strength and no further.
   canvas.saveLayer(
       _strokeBounds(points, reach),
