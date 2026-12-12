@@ -163,25 +163,19 @@ class RasterCache {
   }
 }
 
-/// pictureLookFrom is what the base picture of [e] is drawn from -- its
-/// picture and everything done to it -- and not where it is.
-List<Object?> pictureLookFrom(ImageElement e) => [
-      e.assetId,
-      e.fit,
-      e.crop,
-      e.framing,
-      e.filter,
-      e.saturation,
-      e.brightness,
-      e.tint,
-      e.overlay,
-      e.blend,
-      e.mask,
-      e.retouch,
-      e.removal,
-      e.outline,
-      e.frame,
-      e.box,
+/// pictureLookFrom is what a picture [look] is drawn from -- its picture
+/// and everything done to it -- and not where it is.
+List<Object?> pictureLookFrom(PictureLook look) => [
+      look.assetId,
+      look.fit,
+      look.crop,
+      look.framing,
+      look.colours,
+      look.mask,
+      look.retouch,
+      look.removal,
+      look.outline,
+      look.frame,
     ];
 
 /// layersFrom is what [layers] of [e] are drawn from, the base picture's
@@ -189,7 +183,10 @@ List<Object?> pictureLookFrom(ImageElement e) => [
 /// is replaced, not changed, so the same layer object is the same layer.
 List<Object?> layersFrom(ImageElement e, List<ImageLayer> layers) => [
       for (var l in layers) l,
-      if (layers.any((l) => l.isBase)) ...pictureLookFrom(e),
+      if (layers.any((l) => l.isBase)) ...[
+        ...pictureLookFrom(e.baseLook),
+        e.box
+      ],
     ];
 
 /// deviceScaleOf is how many device pixels one unit of [canvas] is drawn

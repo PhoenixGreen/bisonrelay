@@ -60,7 +60,7 @@ class CanvasImageStore extends ChangeNotifier
       });
 
   @override
-  ui.Image? cleaned(ImageElement look, ui.Image picture) =>
+  ui.Image? cleaned(PictureLook look, ui.Image picture) =>
       _edges.cleaned(look, picture);
 
   final Map<String, ui.Image> _images = {};

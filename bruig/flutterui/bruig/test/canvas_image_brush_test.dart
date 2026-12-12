@@ -529,7 +529,7 @@ void main() {
       ImageElement halves({bool flip = false}) =>
           ImageElement(_box, assetId: "halves", fit: ImageFit.stretch, layers: [
             ImageLayer.base.copyWith(flipX: flip),
-            const ImageLayer(id: "paint", kind: LayerKind.paint),
+            ImageLayer(id: "paint", kind: LayerKind.paint),
           ]);
       bool red(List<int> p) => p[0] > 200 && p[2] < 60;
       bool blue(List<int> p) => p[2] > 200 && p[0] < 60;

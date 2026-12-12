@@ -97,7 +97,7 @@ void main() {
     test("paint stays where it was painted", () {
       var e = _element().withLayers([
         ImageLayer.base,
-        const ImageLayer(id: "paint", kind: LayerKind.paint, strokes: [
+        ImageLayer(id: "paint", kind: LayerKind.paint, strokes: const [
           StrokeMark(
               kind: StrokeKind.paint, points: [Offset(0.5, 0.5)], radius: 0.05),
         ]),
@@ -154,15 +154,14 @@ void main() {
           assetId: "red",
           fit: ImageFit.stretch,
           layers: [
-            const ImageLayer(
+            ImageLayer(
                 id: baseLayerId,
                 kind: LayerKind.base,
-                basePlace: Rect.fromLTWH(0, 0, 500, 1000)),
+                basePlace: const Rect.fromLTWH(0, 0, 500, 1000)),
             ImageLayer.picture("blue", const Rect.fromLTWH(500, 500, 500, 500))
                 .copyWith(
-                    look: const ImageElement(
-                        ElementBase(
-                            id: "b", x: 500, y: 500, width: 500, height: 500),
+                    look: const PictureLook(
+                        place: Rect.fromLTWH(500, 500, 500, 500),
                         assetId: "blue",
                         fit: ImageFit.stretch)),
           ]);

@@ -1,5 +1,6 @@
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -9,9 +10,15 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
+    show VectorCue;
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart' show BoxSpec;
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
     show placeOnPage;
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
@@ -472,5 +479,191 @@ void main() {
         reason: "where the base is drawn now");
     expect(LayerSpace(e, layer, on.place, on.box).corners.first,
         const Offset(150, 0));
+  });
+
+  group("what a layer holds", () {
+    // Every setting one kind of layer or another saves, on one layer.
+    const foreign = <String, dynamic>{
+      "look": {"asset": "x", "fit": "stretch", "w": 300, "h": 200},
+      "flipX": true,
+      "fy": true,
+      "place": [10, 20, 300, 400],
+      "fill": 0xFF336699,
+      "adjust": {"k": "invert"},
+      "texture": {"k": "grain"},
+      "strokes": [
+        {
+          "k": "paint",
+          "p": [0.1, 0.1, 0.2, 0.2],
+          "r": 0.03
+        }
+      ],
+      "mask": {
+        "marks": [
+          {
+            "k": "brush",
+            "p": [0.1, 0.1]
+          }
+        ]
+      },
+    };
+    const owns = {
+      LayerKind.base: {"flipX", "fy", "place"},
+      LayerKind.picture: {"look", "flipX", "fy"},
+      LayerKind.fill: {"fill", "mask"},
+      LayerKind.adjustment: {"adjust", "mask"},
+      LayerKind.texture: {"texture", "mask"},
+      LayerKind.paint: {"strokes", "mask"},
+    };
+
+    test("a received layer keeps only what its kind draws", () {
+      for (var kind in LayerKind.values) {
+        var layer =
+            ImageLayer.fromJson({"id": "l", "k": kind.name, ...foreign})!;
+        var kept = layer.toJson().keys.where(foreign.containsKey).toSet();
+        expect(kept, owns[kind], reason: kind.name);
+        expect(layer.strokes.isEmpty, kind != LayerKind.paint,
+            reason: "${kind.name}: strokes are a paint layer's");
+        expect(layer.look == null, kind != LayerKind.picture,
+            reason: "${kind.name}: a look is a picture layer's");
+      }
+    });
+
+    test("a layer made with another kind's settings holds only its own", () {
+      var fill = ImageLayer(
+          id: "f",
+          kind: LayerKind.fill,
+          strokes: const [
+            StrokeMark(kind: StrokeKind.paint, points: [Offset(0.5, 0.5)])
+          ],
+          basePlace: const Rect.fromLTWH(0, 0, 9, 9),
+          flipX: true);
+      expect(fill.strokes, isEmpty);
+      expect(fill.basePlace, isNull);
+      expect(fill.flipX, isFalse);
+      expect(fill.content, isA<FillContent>());
+    });
+
+    test("a picture layer's look keeps only what a picture draws", () {
+      var layer = ImageLayer.fromJson({
+        "id": "l",
+        "k": "picture",
+        "look": {
+          "kind": "image",
+          "id": "inner",
+          "name": "Inner",
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 200,
+          "rot": 12,
+          "skx": 5,
+          "opacity": 0.5,
+          "blend": "multiply",
+          "aspect": true,
+          "asset": "inside",
+          "fit": "contain",
+          "box": {"pad": 9},
+          "anim": {"preset": "fadeUp"},
+          "layers": [
+            {"id": "base", "k": "base"},
+            {"id": "q", "k": "fill"}
+          ],
+          "frame": "star",
+          "overlay": 0xFFFF0000,
+          "overlayBlend": "screen",
+        },
+      })!;
+      var look = layer.toJson()["look"] as Map<String, dynamic>;
+      for (var gone in ["skx", "opacity", "blend", "anim", "layers"]) {
+        expect(look.containsKey(gone), isFalse, reason: gone);
+      }
+      expect(look["id"], "");
+      expect(look["box"], const BoxSpec(padding: 0).toJson());
+      expect(layer.place, const Rect.fromLTWH(10, 20, 300, 200));
+      expect(layer.turn, 12);
+      expect(layer.look!.keepsProportions, isTrue);
+      expect(layer.look!.fit, ImageFit.contain);
+      expect(layer.look!.frame, ShapeKind.star);
+      expect(layer.look!.colours.blend, OverlayBlend.screen);
+    });
+
+    test("a picture layer's look is saved as a picture element always was", () {
+      var layer = ImageLayer.picture("blue", const Rect.fromLTWH(1, 2, 3, 4));
+      var look = layer.toJson()["look"] as Map<String, dynamic>;
+      expect(look.keys.toList(), [
+        "kind",
+        "id",
+        "name",
+        "x",
+        "y",
+        "w",
+        "h",
+        "aspect",
+        "asset",
+        "fit",
+        "box"
+      ]);
+      var whole = ImageElement(
+          const ElementBase(
+              id: "", x: 1, y: 2, width: 3, height: 4, lockAspect: true),
+          assetId: "blue",
+          fit: ImageFit.stretch);
+      expect(jsonEncode(look), jsonEncode(whole.toJson()));
+    });
+
+    test("a base layer with any setting of its own is saved", () {
+      var all = ImageLayer.base.copyWith(
+          name: "Mine",
+          visible: false,
+          locked: true,
+          loop: const ElementLoop(preset: LoopPreset.float),
+          opacity: 0.5,
+          blend: LayerBlend.multiply,
+          clip: true,
+          effects: const [LayerEffect(kind: EffectKind.dropShadow)],
+          cue: VectorCue.after,
+          cueGap: 3,
+          cueLength: 9,
+          basePlace: const Rect.fromLTWH(10, 10, 900, 900),
+          flipX: true,
+          flipY: true);
+      expect(ImageLayer.base.plain, isTrue);
+      expect(all.plain, isFalse);
+      var json = all.toJson();
+      // Each of them alone, as a received file or the panel would set it.
+      var settings = json.keys.where((k) => k != "id" && k != "k").toList();
+      expect(settings, hasLength(14), reason: "every setting a base has");
+      for (var key in settings) {
+        var one =
+            ImageLayer.fromJson({"id": "base", "k": "base", key: json[key]})!;
+        expect(one.plain, isFalse, reason: key);
+        var e = ImageElement(_box, assetId: "red", layers: [one]);
+        var back = elementFromJson(e.toJson()) as ImageElement;
+        expect(jsonEncode(back.stack.single.toJson()), jsonEncode(one.toJson()),
+            reason: "$key comes back");
+      }
+    });
+
+    test("a copy of the picture keeps its colours in an action", () {
+      const colours = PictureColours(
+          filter: ImageFilterPreset.sepia,
+          saturation: 1.4,
+          brightness: 0.8,
+          tint: Color(0x55FF0000),
+          overlay: Color(0xFF00FF00),
+          blend: OverlayBlend.multiply);
+      var e = ImageElement(_box, assetId: "red");
+      var copy = pictureCopy(e);
+      copy = copy.copyWith(look: copy.look!.copyWith(colours: colours));
+      var data = lookData(e.withLayers([ImageLayer.base, copy]));
+      var other = ImageElement(_box.copyWith(id: "o"), assetId: "harbour");
+      var done = withLookApplied(other, jsonDecode(jsonEncode(data)));
+      var back = done.stack.firstWhere((l) => l.kind == LayerKind.picture);
+      expect(back.look!.colours, colours);
+      expect(back.look!.assetId, "harbour");
+      expect(e.copyWith(colours: colours).colours, colours,
+          reason: "the element's own are the same value");
+    });
   });
 }

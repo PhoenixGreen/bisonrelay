@@ -203,8 +203,8 @@ List<(String, CanvasElement)> colourRichElements() {
     documentParts: [TextPart(from: 1, color: c.next())],
   );
 
-  var look = ImageElement(const ElementBase(id: "look"),
-      assetId: "layer-picture", tint: c.next());
+  var look = PictureLook(
+      assetId: "layer-picture", colours: PictureColours(tint: c.next()));
   var image = (fresh(ElementKind.image) as ImageElement).copyWith(
     assetId: "picture",
     box: c.box(),
@@ -928,7 +928,12 @@ List<Color> _image(ImageElement i) => [
           l.texture.colour,
           l.texture.second,
         ],
-        if (l.look case var look?) ..._image(look),
+        if (l.look case var look?) ...[
+          look.colours.tint,
+          look.outline.color,
+          look.colours.overlay,
+          for (var s in look.retouch) s.colour,
+        ],
         if (l.kind == LayerKind.picture) ..._loop(l.loop),
         for (var fx in l.effects) fx.colour,
         for (var s in l.strokes) s.colour,

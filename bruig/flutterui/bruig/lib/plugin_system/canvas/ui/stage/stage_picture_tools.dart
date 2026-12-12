@@ -130,7 +130,7 @@ extension StagePictureTools on CanvasStageState {
       if (_mode == _DragMode.imageMask &&
           controller.imageTool == ImageTool.lasso &&
           on != null) {
-        var mask = picked.framed ? picked.mask : lookOf(e, picked.id)?.mask;
+        var mask = maskOf(e, picked.id);
         var last = mask?.marks.lastOrNull;
         if (last != null && last.kind == MaskMarkKind.lasso) {
           lasso = [for (var f in last.points) on.fromPicture(f)];
@@ -776,7 +776,7 @@ extension StagePictureTools on CanvasStageState {
       case _DragMode.imageLayerSize:
         // Corners keep proportions if the picture holds them (Keep its
         // proportions); Shift does the opposite.
-        var holds = (was.look ?? e).base.lockAspect;
+        var holds = lookOf(e, was.id)?.keepsProportions ?? false;
         var even = _layerHandle < 4 && (holds ? !_shiftHeld : _shiftHeld);
         var rect = space.resized(doc, _layerHandle,
             (r, h, p) => boxResized(r, h, p, even: even, least: 4));

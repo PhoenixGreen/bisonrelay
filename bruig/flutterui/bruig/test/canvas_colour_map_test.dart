@@ -295,12 +295,13 @@ void main() {
           p,
           (f) => fill.copyWith(visible: false).mapColours(f),
           (f) => fill.mapColours(f));
-      expectShown(
-          "fill on another kind of layer",
-          p,
-          (f) => ImageLayer(id: "l", kind: LayerKind.paint, fill: PaintSpec(p))
-              .mapColours(f),
-          (f) => fill.mapColours(f));
+      // A fill given to another kind of layer is not its to hold, nor to
+      // map.
+      expect(
+          ImageLayer(id: "l", kind: LayerKind.paint, fill: PaintSpec(p))
+              .toJson()
+              .containsKey("fill"),
+          isFalse);
     });
 
     test("charts, tables and sheets", () {

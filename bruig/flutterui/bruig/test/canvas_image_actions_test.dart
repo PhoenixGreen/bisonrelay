@@ -69,12 +69,13 @@ void main() {
       };
       var done = withLookApplied(_photo("o", "harbour"), data);
       var copy = done.stack.firstWhere((l) => l.kind == LayerKind.picture);
-      expect(copy.look!.blend, OverlayBlend.screen);
+      expect(copy.look!.colours.blend, OverlayBlend.screen);
       var again = withLookApplied(_photo("p", "harbour"), lookData(done));
       expect(
           again.stack
               .firstWhere((l) => l.kind == LayerKind.picture)
               .look!
+              .colours
               .blend,
           OverlayBlend.screen,
           reason: "and goes on in a new one");
@@ -96,7 +97,8 @@ void main() {
       expect(copy.opacity, closeTo(0.6, 1e-9));
       expect(copy.effects.single.value("amount"), 20);
       expect(copy.place.left, closeTo(100, 1e-6), reason: "nudged as it was");
-      expect(copy.look!.id, isEmpty, reason: "never the element's own id");
+      expect(copy.look!.toJson()["id"], isEmpty,
+          reason: "never the element's own id");
       expect(done.stack.last.adjust.kind, AdjustKind.vibrance);
     });
 

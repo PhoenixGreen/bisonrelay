@@ -32,7 +32,7 @@ void _paintLayered(
     // a shadow) is drawn where it is. See ImageElement.grownToFit.
     room = inner
         .expandToInclude(contentRectOf(e, inner) ?? inner)
-        .inflate(math.max(_outlineRoom(e), _effectsReach(e, inner)));
+        .inflate(math.max(_outlineRoom(e.outline), _effectsReach(e, inner)));
   } else {
     if (e.frame != null) {
       canvas.clipPath(
@@ -40,9 +40,9 @@ void _paintLayered(
     } else if (e.box.isRounded) {
       canvas.clipRRect(e.box.insetRounded(inner));
     } else {
-      canvas.clipRect(inner.inflate(_outlineRoom(e)));
+      canvas.clipRect(inner.inflate(_outlineRoom(e.outline)));
     }
-    room = inner.inflate(_outlineRoom(e));
+    room = inner.inflate(_outlineRoom(e.outline));
   }
   canvas.saveLayer(room, Paint());
   var watched = _Watched(images);
@@ -390,7 +390,7 @@ class _Watched extends CanvasImageSource implements CleansEdges {
   bool get loading => source?.loading ?? false;
 
   @override
-  ui.Image? cleaned(ImageElement look, ui.Image picture) {
+  ui.Image? cleaned(PictureLook look, ui.Image picture) {
     var s = source;
     if (s is CleansEdges) {
       var image = (s as CleansEdges).cleaned(look, picture);
@@ -416,15 +416,7 @@ void paintMaskView(
     _paintFrameMaskView(canvas, e, layer, overlay: overlay);
     return;
   }
-  var look = switch (layer.kind) {
-    LayerKind.base => e,
-    LayerKind.picture => layer.look,
-    LayerKind.fill ||
-    LayerKind.adjustment ||
-    LayerKind.texture ||
-    LayerKind.paint =>
-      null,
-  };
+  var look = lookOf(e, layerId);
   if (look == null || !look.hasImage) return;
   var image = images?.resolve(look.assetId, look.removal);
   if (image == null) return;
@@ -490,7 +482,7 @@ void _paintLayer(ui.Canvas canvas, Rect inner, ImageElement e, ImageLayer layer,
           canvas.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
           canvas.translate(-rect.center.dx, -rect.center.dy);
         }
-        _paintPicture(canvas, rect, e, image, images);
+        _paintPicture(canvas, rect, e.baseLook, image, images);
         if (flipped) canvas.restore();
       }
     case LayerKind.fill:

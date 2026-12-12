@@ -95,9 +95,10 @@ enum ElementKind {
       values.where((k) => k.name == name).firstOrNull;
 }
 
-/// _far is the furthest out and biggest a received element may be: many
-/// pages, but never a size that cannot be drawn.
-const double _far = 1e6;
+/// maxElementPlace is the furthest out and biggest a received element may
+/// be: many pages, but never a size that cannot be drawn.
+const double maxElementPlace = 1e6;
+const double _far = maxElementPlace;
 
 /// LayoutDock is the Layout cell an element is docked in: the layout's id
 /// and the cell's. It is saved as one string, "layout id:cell id"
