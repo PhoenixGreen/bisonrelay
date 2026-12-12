@@ -1,12 +1,18 @@
 import 'dart:ui' as ui;
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/imaging/background_removal.dart';
 import 'package:bruig/plugin_system/canvas/render/image_store.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_removal.dart';
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,14 +22,6 @@ import 'package:flutter_test/flutter_test.dart';
 // where the answers are and because a photograph is not a fixture anybody can
 // check into a repository. Each case below is the smallest picture that has
 // the property being tested.
-
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "the copy a big picture is shrunk to is let go of once it is read":
-      "_atWorkingSize's picture is read for its pixels and dropped, never "
-          "disposed",
-};
 
 void main() {
   /// picture builds RGBA pixels from a paint function.
@@ -63,7 +61,7 @@ void main() {
             : const Color(0xFF101014);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -97,7 +95,7 @@ void main() {
         return Color.fromARGB(255, v, v, v);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -125,7 +123,7 @@ void main() {
         return inSubject ? const Color(0xFF20C040) : const Color(0xFF101010);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -160,7 +158,7 @@ void main() {
           });
 
       var tight = ramp();
-      applyRemovalForTest(
+      applyRemoval(
         tight,
         size,
         size,
@@ -174,7 +172,7 @@ void main() {
           reason: "the middle is well past the budget");
 
       var loose = ramp();
-      applyRemovalForTest(
+      applyRemoval(
         loose,
         size,
         size,
@@ -200,7 +198,7 @@ void main() {
         return const Color(0xFFFFFFFF);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -225,7 +223,7 @@ void main() {
         return inSubject ? const Color(0xFF20C040) : const Color(0xFF101010);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -254,7 +252,7 @@ void main() {
           var inSubject = x > 14 && x < 26 && y > 14 && y < 26;
           return inSubject ? const Color(0xFF20C040) : const Color(0xFF101010);
         });
-        applyRemovalForTest(
+        applyRemoval(
           pixels,
           size,
           size,
@@ -298,7 +296,7 @@ void main() {
       var pixels = picture(size, size,
           (x, y) => x < 10 ? const Color(0xFF00FF00) : const Color(0xFF993322));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -319,7 +317,7 @@ void main() {
         return Color.fromARGB(255, v, v, v);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -345,7 +343,7 @@ void main() {
       const size = 60;
       var pixels = flat(size);
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -376,7 +374,7 @@ void main() {
       const size = 40;
       var pixels = picture(size, size, (x, y) => const Color(0xFF101010));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -417,7 +415,7 @@ void main() {
       );
 
       expect(removal.active, isTrue);
-      applyRemovalForTest(pixels, size, size, removal);
+      applyRemoval(pixels, size, size, removal);
       expect(alphaAt(pixels, size, 20, 20), 0);
       expect(alphaAt(pixels, size, 1, 1), 255);
     });
@@ -497,7 +495,7 @@ void main() {
           });
 
       var pixels = build();
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -524,7 +522,7 @@ void main() {
       expect(alphaAt(pixels, size, 5, 5), 255);
 
       var told = build();
-      applyRemovalForTest(
+      applyRemoval(
         told,
         size,
         size,
@@ -552,7 +550,7 @@ void main() {
       const size = 40;
       var pixels = picture(size, size, (x, y) => const Color(0xFF203040));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -577,7 +575,7 @@ void main() {
       const size = 40;
       var pixels = picture(size, size, (x, y) => const Color(0xFF203040));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -607,7 +605,7 @@ void main() {
       ];
 
       var fair = build();
-      applyRemovalForTest(
+      applyRemoval(
           fair,
           size,
           size,
@@ -618,7 +616,7 @@ void main() {
               hints: hints));
 
       var eager = build();
-      applyRemovalForTest(
+      applyRemoval(
           eager,
           size,
           size,
@@ -681,7 +679,7 @@ void main() {
       const size = 60;
       var pixels = picture(size, size, (x, y) => const Color(0xFF6688AA));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -715,7 +713,7 @@ void main() {
       const size = 60;
       var pixels = picture(size, size, (x, y) => const Color(0xFF6688AA));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -758,14 +756,14 @@ void main() {
       );
 
       var blunt = build();
-      applyRemovalForTest(blunt, size, size,
+      applyRemoval(blunt, size, size,
           const BackgroundRemoval(mode: RemovalMode.none, strokes: [dab]));
       // Inside the brush and past the boundary between the two colours.
       expect(alphaAt(blunt, size, 35, 30), 0,
           reason: "a plain brush takes whatever it covers");
 
       var clinging = build();
-      applyRemovalForTest(
+      applyRemoval(
         clinging,
         size,
         size,
@@ -798,7 +796,7 @@ void main() {
       var pixels = picture(size, size,
           (x, y) => x < 30 ? const Color(0xFF3C5AA0) : const Color(0xFFC89678));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -842,7 +840,7 @@ void main() {
         return const Color(0xFFC89678);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -881,7 +879,7 @@ void main() {
         return Color.fromARGB(255, v ~/ 2, (v * 0.7).round(), v);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -931,7 +929,7 @@ void main() {
               hardness: 0.2),
         ],
       );
-      applyRemovalForTest(pixels, size, size, soft);
+      applyRemoval(pixels, size, size, soft);
 
       // Where the two rims overlap, between the centres, both have had a go.
       expect(alphaAt(pixels, size, 30, 30), lessThan(60));
@@ -942,7 +940,7 @@ void main() {
       const size = 40;
       var pixels = picture(size, size, (x, y) => const Color(0xFF6688AA));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1021,7 +1019,7 @@ void main() {
       const size = 40;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1049,7 +1047,7 @@ void main() {
       const size = 40;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1132,9 +1130,42 @@ void main() {
           reason: "${left.map((i) => "${i.width} by ${i.height}")}");
       preview!.dispose();
       clearWorkingPixels();
-    },
-        skip: _failingYet[
-            "the copy a big picture is shrunk to is let go of once it is read"]);
+    });
+
+    test("the copy a big picture is shrunk to for its removal is let go of",
+        () async {
+      var width = workingSize * 2, height = 20;
+      var pixels = Uint8List(width * height * 4)
+        ..fillRange(0, width * height * 4, 200);
+      var made = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+          pixels, width, height, ui.PixelFormat.rgba8888, made.complete);
+      var big = await made.future;
+      addTearDown(big.dispose);
+      var created = <ui.Image>[], disposed = <ui.Image>[];
+      var wasCreate = ui.Image.onCreate, wasDispose = ui.Image.onDispose;
+      ui.Image.onCreate = created.add;
+      ui.Image.onDispose = disposed.add;
+      ui.Image? cut;
+      try {
+        cut = await removeBackground(
+            big,
+            const BackgroundRemoval(
+                mode: RemovalMode.luminance, threshold: 0.5));
+      } finally {
+        ui.Image.onCreate = wasCreate;
+        ui.Image.onDispose = wasDispose;
+      }
+      expect(cut, isNotNull);
+      expect(cut!.width, workingSize);
+      var left = [
+        for (var image in created)
+          if (!identical(image, cut) && !disposed.contains(image)) image
+      ];
+      expect(left, isEmpty,
+          reason: "${left.map((i) => "${i.width} by ${i.height}")}");
+      cut.dispose();
+    });
 
     test("a stroke lands in the same place at either size", () {
       // The brush's measurements are fractions of the picture rather than
@@ -1150,7 +1181,7 @@ void main() {
       /// removed is the fraction of the picture the stroke takes out.
       double removed(int size) {
         var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-        applyRemovalForTest(pixels, size, size,
+        applyRemoval(pixels, size, size,
             const BackgroundRemoval(mode: RemovalMode.none, strokes: [stroke]));
         var gone = 0;
         for (var i = 0; i < size * size; i++) {
@@ -1184,7 +1215,7 @@ void main() {
     Uint8List sweep(double hardness) {
       const size = 120;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1215,7 +1246,7 @@ void main() {
       // a hard edge.
       const size = 120;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1324,7 +1355,7 @@ void main() {
         for (var i = 0; i < 200; i++) Offset(0.1 + i * 0.004, 0.5),
       ];
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1359,7 +1390,7 @@ void main() {
             Offset(0.12 + i * 0.006 + (i % 5) * 0.001, 0.5 + (i % 3) * 0.004));
       }
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1382,7 +1413,7 @@ void main() {
     testWidgets("and a single tap still makes one mark", (tester) async {
       const size = 60;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1417,7 +1448,7 @@ void main() {
         return Color.fromARGB(255, 200 - (x % 17) * 8, 150 + (y % 13) * 6, 120);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1477,7 +1508,7 @@ void main() {
 
       // And the number it found actually separates the two: used as the cling,
       // a stroke that sweeps across takes the sky and leaves the flesh.
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1581,7 +1612,7 @@ void main() {
         return const Color(0xFF3C5AA0);
       });
 
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1612,7 +1643,7 @@ void main() {
         (tester) async {
       const size = 80;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1639,7 +1670,7 @@ void main() {
     Uint8List cut(double hardness, {bool inside = false}) {
       const size = 80;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1731,7 +1762,7 @@ void main() {
       // rather than silently doing nothing.
       const size = 80;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1762,7 +1793,7 @@ void main() {
         (tester) async {
       const size = 60;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
-      applyRemovalForTest(
+      applyRemoval(
         pixels,
         size,
         size,
@@ -1799,6 +1830,150 @@ void main() {
               .elements
               .single as ImageElement;
       expect(back.removal.strokes.single.fill, isTrue);
+    });
+  });
+  group("in the picture store", () {
+    // The store reads a picture from the library, takes its background out
+    // and keeps the answer by the removal asked for. The picture is wide,
+    // red on the left and green on the right, saved under a folder of the
+    // test's own.
+    late Directory root;
+    late String id;
+    const reds = BackgroundRemoval(
+        mode: RemovalMode.chromaKey,
+        keyColor: Color(0xFFDC1E1E),
+        tolerance: 0.1,
+        softness: 0);
+    const greens = BackgroundRemoval(
+        mode: RemovalMode.chromaKey,
+        keyColor: Color(0xFF1EC828),
+        tolerance: 0.1,
+        softness: 0);
+    // Flooded in from every edge and feathered: seconds of work on a
+    // picture this size.
+    const slow = BackgroundRemoval(
+        mode: RemovalMode.cornerFlood, edge: 0.05, softness: 1);
+    const width = 1600, height = 1200;
+
+    setUpAll(() async {
+      root = Directory.systemTemp.createTempSync("canvas_removal");
+      CanvasStorage.rootOverride = root.path;
+      var pixels = picture(
+          width,
+          height,
+          (x, y) => x < width ~/ 2
+              ? const Color(0xFFDC1E1E)
+              : const Color(0xFF1EC828));
+      var made = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+          pixels, width, height, ui.PixelFormat.rgba8888, made.complete);
+      var image = await made.future;
+      var png = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      id = (await CanvasAssets.save(png!.buffer.asUint8List()))!;
+    });
+
+    tearDownAll(() {
+      CanvasStorage.rootOverride = null;
+      root.deleteSync(recursive: true);
+    });
+
+    Future<void> settled(CanvasImageStore store) async {
+      for (var i = 0; i < 1500 && store.loading; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(store.loading, isFalse, reason: "it settles");
+    }
+
+    Future<int> alphaOf(ui.Image image, double across) async {
+      var raw = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      var x = (image.width * across).round(), y = image.height ~/ 2;
+      return raw.getUint8((y * image.width + x) * 4 + 3);
+    }
+
+    test("a picture's background is taken out without holding the app up",
+        () async {
+      var store = CanvasImageStore();
+      addTearDown(store.dispose);
+      // The longest the app went without a turn while the store worked.
+      var longest = 0;
+      var last = DateTime.now();
+      var turns = Timer.periodic(const Duration(milliseconds: 5), (_) {
+        var now = DateTime.now();
+        longest = math.max(longest, now.difference(last).inMilliseconds);
+        last = now;
+      });
+      var watch = Stopwatch()..start();
+      expect(store.resolve(id, slow), isNull, reason: "not at once");
+      await settled(store);
+      turns.cancel();
+      var took = watch.elapsedMilliseconds;
+      var cut = store.resolve(id, slow);
+      expect(cut, isNotNull);
+      expect(await alphaOf(cut!, 0.25), 0, reason: "flooded in from the edge");
+
+      // The same work where the app would wait on it.
+      var pixels = picture(
+          workingSize,
+          workingSize * 3 ~/ 4,
+          (x, y) => x < workingSize ~/ 2
+              ? const Color(0xFFDC1E1E)
+              : const Color(0xFF1EC828));
+      var held = Stopwatch()..start();
+      applyRemoval(pixels, workingSize, workingSize * 3 ~/ 4, slow);
+      var work = held.elapsedMilliseconds;
+      expect(longest, lessThan(work ~/ 2),
+          reason: "the work takes ${work}ms; the app waited ${longest}ms at "
+              "most of the ${took}ms it took");
+    });
+
+    test(
+        "a removal asked for while another of the picture is worked out "
+        "waits, its own when it comes, and one asked for between is let go of",
+        () async {
+      var store = CanvasImageStore();
+      addTearDown(store.dispose);
+      var told = 0;
+      store.addListener(() => told++);
+      store.resolve(id, slow);
+      store.resolve(id, reds);
+      store.resolve(id, greens);
+      expect(store.loading, isTrue);
+      await settled(store);
+      expect(store.resolve(id, slow), isNotNull, reason: "the first");
+      var last = store.resolve(id, greens);
+      expect(last, isNotNull, reason: "the newest asked for");
+      expect(await alphaOf(last!, 0.25), 255,
+          reason: "the greens taken out, not the reds");
+      expect(await alphaOf(last, 0.75), 0);
+      expect(told, greaterThanOrEqualTo(2),
+          reason: "told of each, so what drew the one let go of asks again");
+      expect(store.resolve(id, reds), isNull,
+          reason: "not worked out, so asked for again");
+      expect(store.loading, isTrue, reason: "and now worked out");
+      await settled(store);
+      expect(store.resolve(id, reds), isNotNull);
+    });
+
+    test("a picture still being worked out when its page is left is not kept",
+        () async {
+      var store = CanvasImageStore();
+      addTearDown(store.dispose);
+      store.resolve(id, slow);
+      store.release();
+      await settled(store);
+      expect(store.bytes, 0, reason: "nothing kept for the page left");
+      expect(store.resolve(id, slow), isNull);
+      expect(store.loading, isTrue, reason: "asked for again, not failed");
+      await settled(store);
+      expect(store.resolve(id, slow), isNotNull);
+    });
+
+    test("an export waits for a removal under way", () async {
+      var store = CanvasImageStore();
+      addTearDown(store.dispose);
+      await drawWhenLoaded(store, (canvas) => store.resolve(id, slow));
+      expect(store.resolve(id, slow), isNotNull);
     });
   });
 }

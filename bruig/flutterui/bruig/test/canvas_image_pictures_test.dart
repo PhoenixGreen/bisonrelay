@@ -24,7 +24,7 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
-import 'package:bruig/plugin_system/canvas/render/image_store.dart';
+import 'package:bruig/plugin_system/canvas/imaging/background_removal.dart';
 import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
@@ -54,7 +54,7 @@ import 'support/kept_pictures.dart';
 // shaders an export waits for loaded, from pictures made here: a photograph
 // with a flat background, a disc, a square and a white patch; a checked
 // picture for a placed layer; and a grey subject. A background taken out is
-// worked out as the picture store works it out (applyRemovalForTest), and
+// worked out as the picture store works it out (applyRemoval), and
 // the ink words go round is read from the result (silhouetteOf).
 //
 // To use it, set IMAGE_PICTURES to a folder and run this file on the code
@@ -526,7 +526,7 @@ class _Pictures implements CanvasImageSource {
       if (removal.active && !_treated.containsKey(key)) {
         var data = await source.toByteData(format: ui.ImageByteFormat.rawRgba);
         var pixels = data!.buffer.asUint8List();
-        applyRemovalForTest(pixels, source.width, source.height, removal);
+        applyRemoval(pixels, source.width, source.height, removal);
         var done = Completer<ui.Image>();
         ui.decodeImageFromPixels(pixels, source.width, source.height,
             ui.PixelFormat.rgba8888, done.complete);

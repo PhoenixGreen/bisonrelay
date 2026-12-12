@@ -32,11 +32,7 @@ import 'support/element_samples.dart';
 
 /// slowYet names the samples left out of the page until they play at a
 /// usable speed, each with why.
-const slowYet = {
-  "Image, every part used": "each adjustment layer is drawn again on every "
-      "played frame, about half a second each here, so the four in this "
-      "picture take the editor's second of play past a minute",
-};
+const slowYet = <String, String>{};
 
 /// everything is a page with one of every kind of element, its sorts and
 /// filled-in versions; not the 3D character, whose scene a test cannot make.

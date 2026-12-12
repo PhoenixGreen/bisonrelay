@@ -15,7 +15,8 @@ plugin in the sense of `lib/plugin_system`'s capabilities.
 | Folder | Holds | May import |
 |---|---|---|
 | `model/` | The document: its scenes, elements, motion, sheets, settings. Data and the rules on it, read and written as JSON. | Dart, `dart:ui`, `flutter/foundation` and `flutter/painting`. Nothing else here. |
-| `render/` | A document and a frame number, drawn into a `ui.Canvas`. | `model/`; `storage/` for the stores it reads pictures from. No widgets. |
+| `imaging/` | Pictures' pixels worked on as plain bytes: a background taken out (`background_removal.dart`), a subject cut out (`segmentation.dart`), an edge matted and its colours cleaned (`matting.dart`), where a picture's ink is for words to wrap round (`ink_rows.dart`). Pure functions on plain values, run on another isolate through `compute`, since each is seconds of loops on a large picture. | `model/`; no disk, no widgets. |
+| `render/` | A document and a frame number, drawn into a `ui.Canvas`. | `model/`; `imaging/`; `storage/` for the stores it reads pictures from. No widgets. |
 | `media/` | Sound, speech, MIDI, video and code runs, live. `media/mix/` is the mix engine the editor and an export share. | `model/`, `storage/`. |
 | `storage/` | Documents, pictures, media and presets on disk; the network. | `model/`. |
 | `export/` | A document into files (PNG, GIF, video, audio, PDF, SVG, EPUB) and bundles to send. | `model/`, `render/`, `media/`, `storage/`. No widgets. |
@@ -1028,7 +1029,20 @@ how a panel is laid out.
 
 Drawing is cached where it is expensive: procedural backgrounds
 (`ProceduralCache`), rasterised elements during a gesture (`RasterCache`) and
-pictures (`CanvasImageStore`). Every raster made of a picture (a warp, an
+pictures (`CanvasImageStore`, `render/image_store.dart`). The picture store
+decodes each picture once for each removal of its background asked for,
+the removal worked out on another isolate (`render/picture_removal.dart`
+hands `imaging/background_removal.dart` the bytes), one at a time for a
+picture with only the newest asked for waiting; it keeps pictures with
+their edges cleaned (`EdgeCleaner`, `render/edge_cleaning.dart`, waiting
+and keeping the last cleaning for each picture drawn, an element or its
+layer), and hands painters the 3D scenes kept by `SceneStore3d`
+(`render/scene_store_3d.dart`). `loading`, which an export waits on
+(`drawWhenLoaded`), is true while any of those is under way. `release`,
+when the page is left, lets go of all of it, and what was still loading
+for that page is dropped as it comes; `clearRenderCaches`
+(`render/render_caches.dart`) lets go of every cache kept outside the
+store, the brush's blurs and the masks' drawings among them. Every raster made of a picture (a warp, an
 adjustment, an effect, retouching) is sized by `rasterSize` in
 `render/raster_cache.dart`: at the canvas's scale, never past 4096 pixels a
 side or 16 megapixels however large what is drawn. What is drawn under an
@@ -1036,7 +1050,14 @@ adjustment, an effect or a retouch is kept against the layers under it and,
 where the base picture is among them, its whole `PictureLook` (equal when
 drawn alike, its warp included: `layersFrom`); a warp's flat picture against
 its look without the warp or its place (`unwarpedLook`), so a grid point
-moved lays the same pixels through a new mesh.
+moved lays the same pixels through a new mesh. Where a picture's layers
+move on their own (a loop, an arrival in turn), each is drawn through the
+adjustments over it by itself, and each step is kept against that layer
+and the adjustments under the step: a loop moves where a layer is drawn,
+not what it shows, so a picture that plays works its adjustments out once.
+Nothing drawn under an adjustment is kept while a picture it needs is
+still loading; one that is not coming (its file missing) does not stop it
+being kept, or such a picture would be adjusted afresh every frame.
 
 ### Keys
 

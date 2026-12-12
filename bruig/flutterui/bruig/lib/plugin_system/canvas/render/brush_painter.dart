@@ -390,6 +390,16 @@ ui.Image _blurred(ui.Image image, double sigma) {
   return made;
 }
 
+/// clearBrushBlurs lets go of the blurs kept for sharpening: each is a
+/// whole picture's pixels, keyed by a picture the store may since have let
+/// go of.
+void clearBrushBlurs() {
+  for (var blur in _blurs.values) {
+    blur.dispose();
+  }
+  _blurs.clear();
+}
+
 /// blursKeptForTest is how many whole-picture blurs are kept.
 @visibleForTesting
 int get blursKeptForTest => _blurs.length;

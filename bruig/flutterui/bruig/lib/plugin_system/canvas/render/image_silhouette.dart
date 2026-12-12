@@ -1,7 +1,8 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/imaging/ink_rows.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 // image_silhouette.dart is where a picture's ink is, so text can wrap round
@@ -59,7 +60,8 @@ class ImageSilhouette {
 }
 
 /// silhouetteOf reads a decoded picture's alpha into [rows] bands, each
-/// keeping the leftmost and rightmost non-transparent pixel.
+/// keeping the leftmost and rightmost non-transparent pixel, on another
+/// isolate (ink_rows.dart).
 Future<ImageSilhouette?> silhouetteOf(ui.Image image, {int rows = 128}) async {
   var data = await image.toByteData();
   if (data == null) return null;
@@ -68,35 +70,7 @@ Future<ImageSilhouette?> silhouetteOf(ui.Image image, {int rows = 128}) async {
   var height = image.height;
   if (width <= 0 || height <= 0) return null;
 
-  var left = Float32List(rows)..fillRange(0, rows, 2);
-  var right = Float32List(rows)..fillRange(0, rows, -1);
-  var bytes = data.buffer.asUint8List();
-
-  for (var y = 0; y < height; y++) {
-    var row = (y * rows ~/ height).clamp(0, rows - 1);
-    var at = y * width * 4;
-    // From each end inwards, stopping at the first ink.
-    var from = -1;
-    for (var x = 0; x < width; x++) {
-      if (bytes[at + x * 4 + 3] > 8) {
-        from = x;
-        break;
-      }
-    }
-    if (from < 0) continue;
-    var to = from;
-    for (var x = width - 1; x > from; x--) {
-      if (bytes[at + x * 4 + 3] > 8) {
-        to = x;
-        break;
-      }
-    }
-
-    var a = from / width;
-    var b = (to + 1) / width;
-    if (a < left[row]) left[row] = a;
-    if (b > right[row]) right[row] = b;
-  }
-
+  var (left, right) = await compute(
+      inkRowsOf, InkJob(data.buffer.asUint8List(), width, height, rows));
   return ImageSilhouette(left, right, rows);
 }

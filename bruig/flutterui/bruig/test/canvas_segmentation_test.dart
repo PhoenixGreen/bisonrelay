@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:bruig/plugin_system/canvas/render/segmentation.dart';
+import 'package:bruig/plugin_system/canvas/imaging/segmentation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_segmentation_test.dart is the cut behind Quick select: the maximum

@@ -78,14 +78,6 @@ StrokeMark _across(StrokeKind kind,
         colour: colour,
         source: source);
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "the blurs sharpening is worked from are let go of with the other caches":
-      "clearRenderCaches does not empty the brush's blurs, which keep a "
-          "whole picture each and the pictures they were made from as keys",
-};
-
 void main() {
   test("strokes come back as they were saved", () {
     var paint = ImageLayer.painting().copyWith(strokes: [
@@ -671,10 +663,7 @@ void main() {
       expect(blursKeptForTest, greaterThan(0), reason: "one was made");
       clearRenderCaches();
       expect(blursKeptForTest, 0);
-    },
-        skip: _failingYet[
-            "the blurs sharpening is worked from are let go of with the "
-                "other caches"]);
+    });
 
     test("smudging carries a colour along the stroke", () async {
       // Dragged from the red half into the blue.

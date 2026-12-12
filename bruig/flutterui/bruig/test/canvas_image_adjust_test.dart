@@ -12,6 +12,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
@@ -376,6 +377,118 @@ void main() {
       }
       expect(cache.length, length,
           reason: "each size replaced the last, rather than joining it");
+    });
+
+    group("played", () {
+      // Four adjustments over a picture, a picture layer above it between.
+      final four = [
+        adjusting(const ImageAdjustment(kind: AdjustKind.invert)),
+        adjusting(const ImageAdjustment(kind: AdjustKind.threshold)),
+        adjusting(const ImageAdjustment(kind: AdjustKind.levels)),
+        adjusting(const ImageAdjustment(kind: AdjustKind.blackWhite)),
+      ];
+      final placed =
+          ImageLayer.picture("blue", const Rect.fromLTWH(200, 200, 400, 400));
+
+      /// adjustedWhilePlaying is how many times an adjustment is worked out
+      /// while [e] plays [frames] frames.
+      Future<int> adjustedWhilePlaying(ImageElement e, {int frames = 6}) async {
+        RasterCache.instance.clear();
+        var document = CanvasDocument(
+            size: const CanvasSize(width: 100, ratio: CanvasRatio.square),
+            frames: 48,
+            elements: [e]);
+        var was = adjustmentsDrawnForTest;
+        for (var f = 0; f < frames; f++) {
+          (await renderFrame(document, frame: f, images: images)).dispose();
+        }
+        return adjustmentsDrawnForTest - was;
+      }
+
+      test("a still picture's adjustments are worked out once while it plays",
+          () async {
+        await pixel(over("red", [four.first]), 1, 1);
+        if (adjustsByFilter) return markTestSkipped("drawn as a filter");
+        expect(await adjustedWhilePlaying(over("kit", [placed, ...four])), 4);
+      });
+
+      test(
+          "a picture whose layer loops is adjusted once for each layer while "
+          "it plays", () async {
+        await pixel(over("red", [four.first]), 1, 1);
+        if (adjustsByFilter) return markTestSkipped("drawn as a filter");
+        // The loop moves the layer, not what it shows: each layer is
+        // adjusted once, as itself, and moved as it plays.
+        var looping = placed.copyWith(
+            loop: const ElementLoop(preset: LoopPreset.float, cycle: 12));
+        expect(
+            await adjustedWhilePlaying(over("kit", [looping, ...four])), 2 * 4,
+            reason: "two layers, the picture and the one over it, four "
+                "adjustments each");
+      });
+
+      test("a looping picture's layers are shown as when worked out afresh",
+          () async {
+        await pixel(over("red", [four.first]), 1, 1);
+        var looping = placed.copyWith(
+            loop: const ElementLoop(preset: LoopPreset.float, cycle: 12));
+        var e = over("kit", [looping, ...four]);
+        var document = CanvasDocument(
+            size: const CanvasSize(width: 100, ratio: CanvasRatio.square),
+            frames: 48,
+            elements: [e]);
+        Future<List<int>> drawn(int frame) async {
+          var image = await renderFrame(document, frame: frame, images: images);
+          try {
+            return (await image.toByteData(
+                    format: ui.ImageByteFormat.rawStraightRgba))!
+                .buffer
+                .asUint8List();
+          } finally {
+            image.dispose();
+          }
+        }
+
+        RasterCache.instance.clear();
+        await drawn(0);
+        var played = await drawn(5);
+        RasterCache.instance.clear();
+        expect(played, await drawn(5));
+      });
+
+      test("an adjustment changed while it plays is worked out again",
+          () async {
+        await pixel(over("red", [four.first]), 1, 1);
+        if (adjustsByFilter) return markTestSkipped("drawn as a filter");
+        var looping = placed.copyWith(
+            loop: const ElementLoop(preset: LoopPreset.float, cycle: 12));
+        var e = over("kit", [looping, ...four]);
+        RasterCache.instance.clear();
+        Future<int> drawnAt(ImageElement e, int frame) async {
+          var was = adjustmentsDrawnForTest;
+          var document = CanvasDocument(
+              size: const CanvasSize(width: 100, ratio: CanvasRatio.square),
+              frames: 48,
+              elements: [e]);
+          (await renderFrame(document, frame: frame, images: images)).dispose();
+          return adjustmentsDrawnForTest - was;
+        }
+
+        await drawnAt(e, 0);
+        expect(await drawnAt(e, 1), 0, reason: "nothing changed but the loop");
+        // As a key on the last adjustment would set it, frame by frame.
+        var keyed = e.withLayer(
+            four.last.id,
+            (l) => l.copyWith(
+                adjust: l.adjust.withValue("red", l.adjust.value("red") + .1)));
+        expect(await drawnAt(keyed, 2), 2,
+            reason: "the last adjustment, over each of the two layers");
+        // The layer under them changed: everything over it again.
+        var repainted = keyed.withLayer(looping.id,
+            (l) => l.copyWith(look: l.look!.copyWith(assetId: "red")));
+        expect(await drawnAt(repainted, 3), 4,
+            reason: "the four adjustments over the picture that changed");
+      });
     });
 
     test(

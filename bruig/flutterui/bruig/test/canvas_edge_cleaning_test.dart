@@ -31,18 +31,6 @@ Future<ui.Image> _picture() {
   return done.future;
 }
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "a page left lets go of the cleaned pictures":
-      "CanvasImageStore.release leaves the edge cleaner alone; only dispose "
-          "empties it",
-  "two pictures of one file with different masks are both cleaned while "
-          "they play":
-      "the cleaner waits for each file, not each picture: asked for one "
-          "mask then the other every frame, each restarts the other's wait",
-};
-
 /// _cleaning is [assetId] with a soft mask asking for its edge cleaned,
 /// the fade's ends at [from] and [to] across.
 PictureLook _cleaning(String assetId,
@@ -114,7 +102,7 @@ void main() {
     store.release();
     expect(store.cleaned(look, picture), isNull,
         reason: "nothing kept from the page left");
-  }, skip: _failingYet["a page left lets go of the cleaned pictures"]);
+  });
 
   test("one picture alone is cleaned while it plays", () async {
     var cleaner = EdgeCleaner(subjectOf: (_) => null, onReady: () {});
@@ -139,14 +127,41 @@ void main() {
     var other = _cleaning("shared", from: 0.7, to: 0.3);
     // Painted every sixteenth of a second for a second and a half.
     for (var i = 0; i < 90; i++) {
-      cleaner.cleaned(one, picture);
-      cleaner.cleaned(other, picture);
+      cleaner.cleaned(one, picture, owner: "one");
+      cleaner.cleaned(other, picture, owner: "other");
       await Future.delayed(const Duration(milliseconds: 16));
     }
-    expect(cleaner.cleaned(one, picture), isNotNull);
-    expect(cleaner.cleaned(other, picture), isNotNull);
-  },
-      skip: _failingYet[
-          "two pictures of one file with different masks are both cleaned "
-              "while they play"]);
+    expect(cleaner.cleaned(one, picture, owner: "one"), isNotNull);
+    expect(cleaner.cleaned(other, picture, owner: "other"), isNotNull);
+  });
+
+  test(
+      "the cleanings kept to draw while newer ones are made are few, the "
+      "least recently drawn let go of", () async {
+    var cleaner = EdgeCleaner(subjectOf: (_) => null, onReady: () {});
+    addTearDown(cleaner.dispose);
+    var picture = await _picture();
+    addTearDown(picture.dispose);
+    // Twenty pictures of one file, each with its own mask.
+    var looks = [
+      for (var i = 0; i < 20; i++)
+        _cleaning("many", from: 0.6 + i / 100, to: 0.3)
+    ];
+    Future<ui.Image?> made(int i) async {
+      for (var k = 0; k < 100; k++) {
+        var image = cleaner.cleaned(looks[i], picture, owner: "$i");
+        if (image != null) return image;
+        await Future.delayed(const Duration(milliseconds: 20));
+      }
+      return null;
+    }
+
+    var first = await made(0);
+    expect(first, isNotNull);
+    for (var i = 1; i < looks.length; i++) {
+      expect(await made(i), isNotNull);
+    }
+    expect(first!.debugDisposed, isTrue,
+        reason: "neither among the last made nor drawn lately");
+  });
 }

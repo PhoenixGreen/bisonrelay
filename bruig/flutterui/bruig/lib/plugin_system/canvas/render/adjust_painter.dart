@@ -261,13 +261,21 @@ ui.Image _cubeImage(ColourCube cube) {
   return image;
 }
 
+/// adjustmentsDrawnForTest counts the adjustments worked out into pixels,
+/// for tests to tell one kept from one drawn again.
+@visibleForTesting
+int adjustmentsDrawnForTest = 0;
+
 /// paintAdjusted draws [below] -- a picture of what is under the adjustment,
 /// covering [room] in [canvas]'s units -- through [adjust]. [key] names the
 /// result so it can be kept, drawn from [from] -- see raster_cache.dart;
 /// null keeps nothing, for a picture still waiting on something to load.
+/// [keepUnder] keeps [below] as pixels too, so only the adjustment is
+/// worked out again when it changes; a caller keeping many adjustments of
+/// one thing leaves it off, or the pixels under them would be kept twice.
 void paintAdjusted(
     ui.Canvas canvas, Rect room, ImageAdjustment adjust, ui.Picture below,
-    {String? key, List<Object?> from = const []}) {
+    {String? key, List<Object?> from = const [], bool keepUnder = true}) {
   var program = AdjustShader._program;
   if (program == null || room.isEmpty) {
     canvas.drawPicture(below);
@@ -290,7 +298,7 @@ void paintAdjusted(
   if (made == null) {
     // What is under is cached separately, so a slider drag does not redraw it.
     var underFrom = [room.size, ...from];
-    var under = key == null
+    var under = key == null || !keepUnder
         ? null
         : RasterCache.instance.sized("$key|under", underFrom, w, h);
     var keptUnder = under != null;
@@ -304,13 +312,14 @@ void paintAdjusted(
       var picture = recorder.endRecording();
       under = picture.toImageSync(w, h);
       picture.dispose();
-      if (key != null) {
+      if (key != null && keepUnder) {
         RasterCache.instance.putSized("$key|under", underFrom, under);
         keptUnder = true;
       }
     }
 
     CanvasPerf.count("adjustMade");
+    adjustmentsDrawnForTest++;
     var u = _uniforms(adjust);
     var shader = program.fragmentShader()
       ..setFloat(0, w.toDouble())
@@ -346,24 +355,6 @@ void paintAdjusted(
       Rect.fromLTWH(0, 0, made.width.toDouble(), made.height.toDouble()),
       room,
       Paint()..filterQuality = FilterQuality.medium);
-}
-
-/// paintAdjustedLive draws what [body] draws through [adjust], over [room],
-/// caching nothing: for a moving layer whose picture changes every frame.
-void paintAdjustedLive(ui.Canvas canvas, Rect room, ImageAdjustment adjust,
-    void Function(ui.Canvas) body) {
-  var program = AdjustShader._program;
-  if (program != null) {
-    if (_adjustFilter(program, adjust) case var filter?) {
-      canvas.saveLayer(room, Paint()..imageFilter = filter);
-      body(canvas);
-      canvas.restore();
-      return;
-    }
-  }
-  var picture = recordedFor(canvas, body);
-  paintAdjusted(canvas, room, adjust, picture);
-  picture.dispose();
 }
 
 /// _filters is the last few adjustment filters made, by adjustment.

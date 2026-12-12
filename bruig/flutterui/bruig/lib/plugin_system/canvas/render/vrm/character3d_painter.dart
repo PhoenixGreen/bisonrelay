@@ -11,9 +11,9 @@ import 'package:bruig/plugin_system/canvas/render/vrm/vrm_character.dart';
 import 'package:flutter/painting.dart';
 
 // character3d_painter.dart draws a 3D character on the canvas: its scene,
-// kept by the picture store (image_store.dart) as pictures are, drawn by
-// Flutter GPU into the element's box. Until it is there, and wherever 3D
-// cannot be drawn (tests), a figure stands in for it.
+// kept by scene_store_3d.dart and handed over by the picture store as
+// pictures are, drawn by Flutter GPU into the element's box. Until it is
+// there, and wherever 3D cannot be drawn (tests), a figure stands in for it.
 
 /// CanvasCharacterSource keeps the 3D characters drawn on a canvas, one
 /// scene for each element, as CanvasImageSource keeps its pictures.

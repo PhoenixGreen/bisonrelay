@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:bruig/plugin_system/canvas/render/matting.dart';
+import 'package:bruig/plugin_system/canvas/imaging/matting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_matting_test.dart is the work at a cut-out's edge: alpha read back

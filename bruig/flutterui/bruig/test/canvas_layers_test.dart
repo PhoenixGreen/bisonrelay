@@ -15,9 +15,10 @@ const _package = "package:bruig/plugin_system/canvas/";
 /// itself. ui/ may import them all.
 const _mayImport = <String, List<String>>{
   "model": [],
+  "imaging": ["model"],
   "storage": ["model"],
   "presets": ["model"],
-  "render": ["model", "storage"],
+  "render": ["model", "imaging", "storage"],
   "media": ["model", "storage"],
   "export": ["model", "render", "media", "storage"],
 };
@@ -25,7 +26,15 @@ const _mayImport = <String, List<String>>{
 /// _noWidgets is the folders that must not import Flutter's widget
 /// libraries, so that what is exported is drawn by the code that drew it on
 /// screen, whatever the theme.
-const _noWidgets = ["model", "storage", "presets", "render", "media", "export"];
+const _noWidgets = [
+  "model",
+  "imaging",
+  "storage",
+  "presets",
+  "render",
+  "media",
+  "export"
+];
 
 const _widgetLibraries = [
   "package:flutter/material.dart",
@@ -34,8 +43,9 @@ const _widgetLibraries = [
 ];
 
 /// _noOutside is the folders that must not read the disk or the app's
-/// bundled assets: the document is a value, read and written by storage/.
-const _noOutside = ["model"];
+/// bundled assets: the document is a value, read and written by storage/,
+/// and imaging/ works on the pixels it is handed, on another isolate.
+const _noOutside = ["model", "imaging"];
 
 const _outsideLibraries = [
   "dart:io",

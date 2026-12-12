@@ -53,9 +53,10 @@ ui.Picture maskPicture(ImageMask mask, Size size, ui.Image? subject) {
           ..blendMode = BlendMode.xor);
   }
   var picture = recorder.endRecording();
+  kept?.picture.dispose();
   _recorded[mask] = _Recorded(subject, size, picture);
   while (_recorded.length > _recordedMost) {
-    _recorded.remove(_recorded.keys.first);
+    _recorded.remove(_recorded.keys.first)!.picture.dispose();
   }
   return picture;
 }
@@ -74,12 +75,16 @@ class _Rastered {
 /// _rastered is the masks last drawn as pixels, latest last; disposed on exit.
 final Map<ImageMask, _Rastered> _rastered = LinkedHashMap.identity();
 
-/// clearMaskRasters lets go of every mask kept as pixels.
+/// clearMaskRasters lets go of every mask kept, as pixels and as drawings.
 void clearMaskRasters() {
   for (var r in _rastered.values) {
     r.image.dispose();
   }
   _rastered.clear();
+  for (var r in _recorded.values) {
+    r.picture.dispose();
+  }
+  _recorded.clear();
 }
 
 /// _maskSide is the most a mask is drawn into across: a mask is an edge's
