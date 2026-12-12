@@ -83,6 +83,7 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_items.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_shapes.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_brush.dart';

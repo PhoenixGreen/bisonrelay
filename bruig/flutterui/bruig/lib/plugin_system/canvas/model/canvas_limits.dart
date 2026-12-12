@@ -81,6 +81,11 @@ const int maxMarkPoints = 100000;
 /// sampled a thousand times to be drawn, each sample a walk along it.
 const int maxCurvePoints = 64;
 
+/// maxFadeColours is the most colours a fade written as a step is read
+/// with: a gradient map's or a colour layer's, spread dark to light, and
+/// past a handful the steps between them are too fine to see.
+const int maxFadeColours = 8;
+
 /// maxLookNameLength is the most characters a name an action, a preset or a
 /// colour table gives itself is read with: it is shown in a list.
 const int maxLookNameLength = 80;

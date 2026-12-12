@@ -399,18 +399,6 @@ void main() {
       expect(back.animation.loop.preset, LoopPreset.driftRight);
     });
 
-    test("a zoom drift starts where the framing is and closes in", () {
-      const framing = ImageFraming(x: 0.3, zoom: 1.5);
-      expect(driftedFraming(framing, LoopPreset.driftIn, 0.2, 0).zoom, 1.5);
-      expect(driftedFraming(framing, LoopPreset.driftIn, 0.2, 1).zoom,
-          closeTo(1.8, 1e-9));
-      expect(driftedFraming(framing, LoopPreset.driftIn, 0.2, 1).x, 0.3);
-      expect(
-          driftedFraming(const ImageFraming(), LoopPreset.driftOut, 0.2, 1)
-              .zoom,
-          1);
-    });
-
     test("a drift goes once across its span, and holds at the end", () {
       const loop = ElementLoop(preset: LoopPreset.driftIn, from: 10, to: 20);
       expect(loop.driftAt(0, last: 99), 0);

@@ -14,6 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/image_action_file.dart';
 import 'package:bruig/plugin_system/canvas/model/image_steps.dart';
 import 'package:bruig/plugin_system/canvas/model/image_steps.dart'
@@ -515,7 +516,7 @@ class CanvasScripting {
           "id": p.id,
           "name": p.name,
           if (p.id.startsWith(builtInLookPrefix)) "builtIn": true,
-          "steps": lookStepNames(p.data),
+          "steps": lookStepNames(p.action),
         }
     ];
   }
@@ -571,7 +572,7 @@ class CanvasScripting {
     var (:picture, :problem) = _picture(id);
     if (picture == null) return problem;
     controller
-        .replaceElement(withLookApplied(picture, p.data, replace: replace));
+        .replaceElement(withLookApplied(picture, p.action, replace: replace));
     return null;
   }
 
@@ -594,8 +595,8 @@ class CanvasScripting {
     if (picture == null) {
       return (made: 0, skipped: read.problems, problem: problem);
     }
-    controller
-        .replaceElement(withLookApplied(picture, read.data, replace: replace));
+    controller.replaceElement(
+        withLookApplied(picture, read.action, replace: replace));
     return (made: read.count, skipped: read.problems, problem: null);
   }
 
@@ -609,8 +610,8 @@ class CanvasScripting {
     if (e is! ImageElement) {
       return (action: null, problem: "Element $id is not a picture.");
     }
-    var data = lookData(e, only: layers?.toSet());
-    if (lookSteps(data) == 0) {
+    var look = LookAction.of(e, only: layers?.toSet());
+    if (look.steps == 0) {
       return (action: null, problem: "That picture has no steps yet.");
     }
     var store = SavedPresetStore.looks;
@@ -618,7 +619,7 @@ class CanvasScripting {
     for (var p in store.presets.where((p) => p.name == name.trim()).toList()) {
       await store.remove(p);
     }
-    var kept = await store.save(name, data);
+    var kept = await store.save(name, look.toJson());
     return kept == null
         ? (action: null, problem: "Could not save it.")
         : (action: kept.id, problem: null);

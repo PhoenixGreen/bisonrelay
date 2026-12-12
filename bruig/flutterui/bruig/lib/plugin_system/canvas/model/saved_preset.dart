@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/preset_scaling.dart';
 
 /// SavedPresetKind is each sort of thing that can be saved as a preset.
@@ -20,7 +21,7 @@ enum SavedPresetKind {
   pitchView("pitch-views"),
 
   /// look is a picture's grade (adjustments, textures and colour layers) to
-  /// put on another picture. See lookData.
+  /// put on another picture. See LookAction.
   look("looks"),
 
   /// paintBrush is a brush for a picture's paint layers. See BrushPreset.
@@ -79,6 +80,9 @@ class SavedPreset {
         List scenes => scenes.length,
         _ => 1,
       };
+
+  /// action is a look's action, as kept.
+  LookAction get action => LookAction.fromJson(data);
 
   /// buildScene is a fresh scene from this preset under new ids: things
   /// sharing an id are one to Go to scene and selection.

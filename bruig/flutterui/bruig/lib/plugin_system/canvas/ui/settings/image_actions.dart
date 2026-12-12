@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/image_action_file.dart';
 import 'package:bruig/plugin_system/canvas/model/lightroom_preset.dart';
 import 'package:bruig/plugin_system/canvas/model/saved_preset.dart';
@@ -68,7 +69,7 @@ class _ImageActionsState extends State<ImageActions> {
       ?.showSnackBar(SnackBar(content: Text(text)));
 
   ImageElement _with(SavedPreset p) =>
-      withLookApplied(widget.element, p.data, replace: _replacing);
+      withLookApplied(widget.element, p.action, replace: _replacing);
 
   @override
   Widget build(BuildContext context) =>
@@ -162,7 +163,7 @@ class _ImageActionsState extends State<ImageActions> {
                     what: done.name,
                     fileName: safeFileName(done.name, imageActionExtension,
                         fallback: "action"),
-                    bytes: () async => packImageAction(done.name, done.data)),
+                    bytes: () async => packImageAction(done.name, done.action)),
               ),
               CanvasIconButton(
                 key: const ValueKey("imageActionExport"),
@@ -202,7 +203,7 @@ class _ImageActionsState extends State<ImageActions> {
     for (var p in store.presets.where((p) => p.name == name).toList()) {
       await store.remove(p);
     }
-    var kept = await store.save(name, lookData(e, only: only));
+    var kept = await store.save(name, LookAction.of(e, only: only).toJson());
     if (!mounted) return;
     if (kept == null) {
       _say("Could not save the action.");
@@ -213,7 +214,7 @@ class _ImageActionsState extends State<ImageActions> {
   }
 
   Future<void> _export(SavedPreset p) async {
-    var bytes = packImageAction(p.name, p.data);
+    var bytes = packImageAction(p.name, p.action);
     try {
       var chosen = await FilePicker.platform.saveFile(
           dialogTitle: "Save the action",
@@ -385,7 +386,7 @@ Future<void> importImageActionFile(BuildContext context, String file) async {
       say(problem ?? "That is not a Lightroom preset.");
       return;
     }
-    action = ReceivedImageAction(preset.name, preset.data);
+    action = ReceivedImageAction(preset.name, preset.action);
     if (preset.left.isNotEmpty) {
       note = " Not carried over, having nothing here that does it: "
           "${preset.left.join(", ")}.";
@@ -425,7 +426,7 @@ Future<void> importImageActionFile(BuildContext context, String file) async {
       builder: (context) => AlertDialog(
             title: Text("Keep the action ${shown.name}?"),
             content: Text("${shown.steps} step${shown.steps == 1 ? "" : "s"}"
-                ": ${lookStepNames(shown.data).join(", ")}. It is settings "
+                ": ${lookStepNames(shown.action).join(", ")}. It is settings "
                 "only -- no pictures -- and is kept with your actions in a "
                 "picture's Actions.$note"),
             actions: [
@@ -446,7 +447,7 @@ Future<void> importImageActionFile(BuildContext context, String file) async {
   for (var n = 2; names.contains(name); n++) {
     name = "${action.name} ($n)";
   }
-  await store.save(name, action.data);
+  await store.save(name, action.action.toJson());
   if (context.mounted) say("Kept the action $name.");
 }
 
@@ -460,11 +461,11 @@ Future<(CubeFile?, String?)> _tableFile(String file) async {
 }
 
 /// tableAction is an action of one step: [read], as a colour table.
-Map<String, dynamic> tableAction(CubeFile read) {
+LookAction tableAction(CubeFile read) {
   const stand = ImageElement(
       ElementBase(id: "stand-in", width: 1000, height: 1000),
       assetId: "stand-in");
-  return lookData(stand.withLayers([
+  return LookAction.of(stand.withLayers([
     ImageLayer.base,
     ImageLayer.adjusting(AdjustKind.colourTable).copyWith(
         name: read.title,

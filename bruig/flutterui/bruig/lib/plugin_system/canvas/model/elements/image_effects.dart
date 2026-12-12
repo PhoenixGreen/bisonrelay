@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/layer_blend.dart';
 
 // image_effects.dart holds the effects done to a layer as it is drawn
 // (shadow, glow, blur) and what a texture layer draws (grain, paper...).
@@ -150,42 +151,42 @@ List<LayerEffect> layerEffectsFromJson(Object? raw) =>
 /// TextureKind is what a texture layer draws. [mode] is the texture
 /// shader's mode, as an adjustment's is.
 enum TextureKind {
-  grain("Film grain", 0, "overlay", [
+  grain("Film grain", 0, LayerBlend.overlay, [
     AdjustParam("size", "Size", 0.5, 20, 1.5, decimals: 1, percent: false),
     AdjustParam("amount", "Amount", 0, 1, 0.4),
     AdjustParam("colourful", "Colour", 0, 1, 0),
   ]),
-  paper("Paper", 1, "multiply", [
+  paper("Paper", 1, LayerBlend.multiply, [
     AdjustParam("scale", "Scale", 5, 400, 60, percent: false),
     AdjustParam("fibres", "Fibres", 0, 1, 0.5),
     AdjustParam("amount", "Amount", 0, 1, 0.5),
   ]),
-  grunge("Grunge", 2, "multiply", [
+  grunge("Grunge", 2, LayerBlend.multiply, [
     AdjustParam("scale", "Scale", 5, 600, 120, percent: false),
     AdjustParam("cover", "Cover", 0, 1, 0.35),
     AdjustParam("roughness", "Roughness", 0, 1, 0.6),
   ]),
-  dust("Dust and scratches", 3, "screen", [
+  dust("Dust and scratches", 3, LayerBlend.screen, [
     AdjustParam("specks", "Specks", 0, 1, 0.3),
     AdjustParam("scratches", "Scratches", 0, 1, 0.3),
     AdjustParam("size", "Size", 0.5, 10, 2, decimals: 1, percent: false),
   ]),
-  vignette("Vignette", 4, "multiply", [
+  vignette("Vignette", 4, LayerBlend.multiply, [
     AdjustParam("radius", "Radius", 0, 1, 0.55),
     AdjustParam("softness", "Softness", 0, 1, 0.5),
     AdjustParam("roundness", "Roundness", 0, 1, 0.5),
   ]),
-  lightLeak("Light leak", 5, "screen", [
+  lightLeak("Light leak", 5, LayerBlend.screen, [
     AdjustParam("size", "Size", 0, 1, 0.5),
     AdjustParam("softness", "Softness", 0, 1, 0.7),
     AdjustParam("strength", "Strength", 0, 1, 0.8),
   ]),
-  halftone("Halftone dots", 6, "multiply", [
+  halftone("Halftone dots", 6, LayerBlend.multiply, [
     AdjustParam("cell", "Cell", 2, 100, 10, percent: false),
     AdjustParam("angle", "Angle", 0, 90, 45, percent: false),
     AdjustParam("dot", "Dot", 0, 1, 0.4),
   ]),
-  lines("Scan lines", 7, "multiply", [
+  lines("Scan lines", 7, LayerBlend.multiply, [
     AdjustParam("spacing", "Spacing", 1, 100, 6, percent: false),
     AdjustParam("thickness", "Thickness", 0, 1, 0.4),
     AdjustParam("angle", "Angle", 0, 180, 0, percent: false),
@@ -194,9 +195,9 @@ enum TextureKind {
   final String label;
   final int mode;
 
-  /// blend is the blend a new layer of this texture starts with, by name:
-  /// grain lies over a picture, paper under its colours.
-  final String blend;
+  /// blend is the blend a new layer of this texture starts with: grain
+  /// lies over a picture, paper under its colours.
+  final LayerBlend blend;
   final List<AdjustParam> params;
   const TextureKind(this.label, this.mode, this.blend, this.params);
 

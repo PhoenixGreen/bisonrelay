@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/edge_mask.dart';
+import 'package:bruig/plugin_system/canvas/model/edge_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
 import 'package:bruig/plugin_system/canvas/render/edge_mask_painter.dart';
 import 'package:flutter/painting.dart';

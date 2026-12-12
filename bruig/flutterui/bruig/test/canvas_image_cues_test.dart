@@ -15,6 +15,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
     show VectorCue;
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
@@ -192,7 +194,7 @@ void main() {
     ]);
 
     test("a look keeps the grade and none of the pictures", () {
-      var data = lookData(graded);
+      var data = LookAction.of(graded).toJson();
       var kinds = [
         for (var l in data["layers"] as List) (l as Map)["k"],
       ];
@@ -208,7 +210,7 @@ void main() {
         _picture("player"),
         ImageLayer.adjusting(AdjustKind.invert),
       ]);
-      var worn = withLookApplied(target, lookData(graded));
+      var worn = withLookApplied(target, LookAction.of(graded));
       var stack = worn.stack;
       expect([
         for (var l in stack) l.kind
@@ -269,7 +271,7 @@ void main() {
         expect(look.kind, SavedPresetKind.look);
         var worn = withLookApplied(
             const ImageElement(ElementBase(id: "p"), assetId: "photo"),
-            look.data);
+            look.action);
         expect(worn.assetId, "photo", reason: look.name);
         expect(worn.stack.where((l) => l.isBase), hasLength(1));
         expect(worn.stack.length, greaterThan(1), reason: look.name);
@@ -286,7 +288,7 @@ void main() {
         }
         // Worn twice, it is the same look again, not twice the layers.
         expect(
-            withLookApplied(worn, look.data).stack.length, worn.stack.length);
+            withLookApplied(worn, look.action).stack.length, worn.stack.length);
       }
     });
 

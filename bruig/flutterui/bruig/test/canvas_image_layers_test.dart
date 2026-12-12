@@ -13,6 +13,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
@@ -658,9 +660,10 @@ void main() {
       var e = ImageElement(_box, assetId: "red");
       var copy = pictureCopy(e);
       copy = copy.copyWith(look: copy.look!.copyWith(colours: colours));
-      var data = lookData(e.withLayers([ImageLayer.base, copy]));
+      var data = LookAction.of(e.withLayers([ImageLayer.base, copy]));
       var other = ImageElement(_box.copyWith(id: "o"), assetId: "harbour");
-      var done = withLookApplied(other, jsonDecode(jsonEncode(data)));
+      var done = withLookApplied(
+          other, LookAction.fromJson(jsonDecode(jsonEncode(data.toJson()))));
       var back = done.stack.firstWhere((l) => l.kind == LayerKind.picture);
       expect(back.look!.colours, colours);
       expect(back.look!.assetId, "harbour");

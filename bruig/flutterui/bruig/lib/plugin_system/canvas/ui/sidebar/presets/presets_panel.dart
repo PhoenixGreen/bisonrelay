@@ -4,7 +4,7 @@ import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
@@ -265,7 +265,7 @@ class _Looks extends StatelessWidget {
             _needs(context, "Pick a picture to do an action to.");
             return;
           }
-          controller.changeImage(withLookApplied(e, p.data, replace: false));
+          controller.changeImage(withLookApplied(e, p.action, replace: false));
         },
       );
 }

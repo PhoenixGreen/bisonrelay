@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 
 // image_action_file.dart is an image action as a file of its own (.braction):
 // sent in a chat or saved to disk, and read back in. An action is only
@@ -19,22 +20,22 @@ const _format = "bruig-image-action";
 /// one tens of kilobytes; nothing an action holds comes near this.
 const maxImageActionBytes = 2 * 1024 * 1024;
 
-/// packImageAction is the file for the action [name] with [data] (lookData).
-Uint8List packImageAction(String name, Map<String, dynamic> data) =>
+/// packImageAction is the file for [action], named [name].
+Uint8List packImageAction(String name, LookAction action) =>
     utf8.encode(const JsonEncoder.withIndent(" ").convert({
       "format": _format,
       "version": 1,
       "name": name,
-      "data": data,
+      "data": action.toJson(),
     }));
 
 /// ReceivedImageAction is an action read from a file, ready to keep.
 class ReceivedImageAction {
   final String name;
-  final Map<String, dynamic> data;
-  const ReceivedImageAction(this.name, this.data);
+  final LookAction action;
+  const ReceivedImageAction(this.name, this.action);
 
-  int get steps => lookSteps(data);
+  int get steps => action.steps;
 }
 
 /// readImageAction is the action in [bytes], or why there is none.
@@ -59,23 +60,22 @@ class ReceivedImageAction {
     name = name.substring(0, maxLookNameLength);
   }
   if (name.isEmpty) name = "Action";
-  var data = cleanLookData(json["data"] as Map<String, dynamic>);
-  if (lookSteps(data) == 0) {
+  var action =
+      cleanAction(LookAction.fromJson(json["data"] as Map<String, dynamic>));
+  if (action.steps == 0) {
     return (null, "That action has nothing in it.");
   }
-  return (ReceivedImageAction(name, data), null);
+  return (ReceivedImageAction(name, action), null);
 }
 
-/// cleanLookData is [data] (see lookData) as the app itself would write it:
-/// worn by a stand-in picture and read off again, so only what a look can
-/// hold is kept, and every number of a layer, an adjustment, an effect, a
-/// texture and a copy within its range. A colour layer's fill is read as
-/// every fill is (PaintSpec).
-Map<String, dynamic> cleanLookData(Map<String, dynamic> data) {
+/// cleanAction is [action] as the app itself would make it: worn by a
+/// stand-in picture and taken off again, so it holds what wearing it does
+/// and no more. A colour layer's fill is read as every fill is (PaintSpec).
+LookAction cleanAction(LookAction action) {
   const stand = ImageElement(
       ElementBase(id: "stand-in", width: 1000, height: 1000),
       assetId: "stand-in");
-  return lookData(withLookApplied(stand, data));
+  return LookAction.of(withLookApplied(stand, action));
 }
 
 /// stepLabel names layer [l] of [e] as a step.
@@ -90,13 +90,12 @@ String stepLabel(ImageElement e, ImageLayer l) {
   };
 }
 
-/// lookStepNames are the steps of [data] (see lookData), as stepLabel
-/// names them.
-List<String> lookStepNames(Map<String, dynamic> data) {
+/// lookStepNames are the steps of [action], as stepLabel names them.
+List<String> lookStepNames(LookAction action) {
   const stand = ImageElement(
       ElementBase(id: "stand-in", width: 1000, height: 1000),
       assetId: "stand-in");
-  var e = withLookApplied(stand, data);
+  var e = withLookApplied(stand, action);
   var base = e.stack.firstWhere((l) => l.isBase);
   return [
     for (var l in e.stack)

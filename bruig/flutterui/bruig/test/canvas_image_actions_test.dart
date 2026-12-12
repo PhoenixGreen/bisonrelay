@@ -7,10 +7,14 @@ import 'dart:ui' as ui;
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
+    show VectorCue;
 import 'package:bruig/plugin_system/canvas/model/image_action_file.dart';
 import 'package:bruig/plugin_system/canvas/model/lightroom_preset.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
@@ -67,10 +71,11 @@ void main() {
           },
         ],
       };
-      var done = withLookApplied(_photo("o", "harbour"), data);
+      var done =
+          withLookApplied(_photo("o", "harbour"), LookAction.fromJson(data));
       var copy = done.stack.firstWhere((l) => l.kind == LayerKind.picture);
       expect(copy.look!.colours.blend, OverlayBlend.screen);
-      var again = withLookApplied(_photo("p", "harbour"), lookData(done));
+      var again = withLookApplied(_photo("p", "harbour"), LookAction.of(done));
       expect(
           again.stack
               .firstWhere((l) => l.kind == LayerKind.picture)
@@ -84,9 +89,9 @@ void main() {
     test("a copy of the picture is kept as a copy, never as that picture", () {
       var e = _glow();
       expect(isPictureCopy(e, e.stack[1]), isTrue);
-      var data = lookData(e);
-      expect(jsonEncode(data), isNot(contains("sunset")));
-      expect(lookSteps(data), 2);
+      var data = LookAction.of(e);
+      expect(jsonEncode(data.toJson()), isNot(contains("sunset")));
+      expect(data.steps, 2);
 
       var other = _photo("o", "harbour");
       var done = withLookApplied(other, data, replace: false);
@@ -102,6 +107,35 @@ void main() {
       expect(done.stack.last.adjust.kind, AdjustKind.vibrance);
     });
 
+    test(
+        "a copy of the picture comes with its loop, lock and timing, as "
+        "every other step does", () {
+      var e = _glow();
+      e = e.withLayer(
+          e.stack[1].id,
+          (l) => l.copyWith(
+              locked: true,
+              loop: const ElementLoop(preset: LoopPreset.float, cycle: 24),
+              cue: VectorCue.gap,
+              cueGap: 3,
+              cueLength: 9));
+      e = e.withLayer(
+          e.stack[2].id,
+          (l) => l.copyWith(
+              loop: const ElementLoop(preset: LoopPreset.pulse),
+              cue: VectorCue.after));
+      var done = withLookApplied(_photo("o", "harbour"), LookAction.of(e));
+      var copy = done.stack[1], vibrance = done.stack[2];
+      expect(vibrance.loop.preset, LoopPreset.pulse);
+      expect(vibrance.cue, VectorCue.after);
+      expect(copy.locked, isTrue);
+      expect(copy.loop.preset, LoopPreset.float);
+      expect(copy.loop.cycle, 24);
+      expect(copy.cue, VectorCue.gap);
+      expect(copy.cueGap, 3);
+      expect(copy.cueLength, 9);
+    });
+
     test("added, an action goes on top; replacing, it takes the look's place",
         () {
       var target = _photo("t", "photo", [
@@ -110,7 +144,7 @@ void main() {
         ]),
         ImageLayer.adjusting(AdjustKind.invert),
       ]);
-      var data = lookData(_glow());
+      var data = LookAction.of(_glow());
 
       var added = withLookApplied(target, data, replace: false);
       expect([
@@ -132,8 +166,8 @@ void main() {
 
     test("only the chosen steps are kept", () {
       var e = _glow();
-      var data = lookData(e, only: {e.stack[2].id});
-      expect(lookSteps(data), 1);
+      var data = LookAction.of(e, only: {e.stack[2].id});
+      expect(data.steps, 1);
       var done = withLookApplied(_photo("o", "x"), data);
       expect(done.stack.last.adjust.kind, AdjustKind.vibrance);
       expect(done.stack.where((l) => l.kind == LayerKind.picture), isEmpty);
@@ -141,21 +175,21 @@ void main() {
 
     test("a picture without a picture takes no copies", () {
       var done = withLookApplied(
-          const ImageElement(ElementBase(id: "blank")), lookData(_glow()));
+          const ImageElement(ElementBase(id: "blank")), LookAction.of(_glow()));
       expect(done.stack.where((l) => l.kind == LayerKind.picture), isEmpty);
     });
   });
 
   group("as a file", () {
     test("written and read back, it is the same action", () {
-      var data = lookData(_glow());
+      var data = LookAction.of(_glow());
       var (action, problem) =
           readImageAction(packImageAction("Orton glow", data));
       expect(problem, isNull);
       expect(action!.name, "Orton glow");
       expect(action.steps, 2);
       var a = withLookApplied(_photo("o", "x"), data);
-      var b = withLookApplied(_photo("o", "x"), action.data);
+      var b = withLookApplied(_photo("o", "x"), action.action);
       expect(b.stack.length, a.stack.length);
       expect(b.stack[1].blend, a.stack[1].blend);
     });
@@ -205,15 +239,16 @@ void main() {
       };
       var (action, _) = readImageAction(utf8.encode(jsonEncode(raw)));
       expect(action!.name.length, 80);
-      var text = jsonEncode(action.data);
+      var data = action.action.toJson();
+      var text = jsonEncode(data);
       expect(text, isNot(contains("somebody-elses")));
       expect(text, isNot(contains("script")));
-      var layers = action.data["layers"] as List;
+      var layers = data["layers"] as List;
       expect(layers.length, 46,
           reason: "48 read; the picture and the paint not let in");
       expect(layers.first["k"], "adjustment");
       expect(layers.first.containsKey("op"), isFalse, reason: "clamped to 1");
-      expect(action.data["base"]["op"], isNull);
+      expect(data["base"]["op"], isNull);
     });
   });
 
@@ -251,7 +286,7 @@ void main() {
       var (read, problem) = readLightroomPreset(preset, "file name");
       expect(problem, isNull);
       expect(read!.name, "Moody Teal");
-      var done = withLookApplied(_photo("o", "x"), read.data);
+      var done = withLookApplied(_photo("o", "x"), read.action);
       AdjustKind? kindOf(ImageLayer l) =>
           l.kind == LayerKind.adjustment ? l.adjust.kind : null;
       var kinds = [for (var l in done.stack) kindOf(l)];
@@ -390,7 +425,7 @@ void main() {
       await tester.pumpAndSettle();
       var kept = SavedPresetStore.looks.presets.single;
       expect(kept.name, "Lively");
-      expect(lookSteps(kept.data), 1);
+      expect(kept.action.steps, 1);
       // Kept, it can be sent, saved as a file or deleted.
       expect(find.byKey(const ValueKey("imageActionSend")), findsOneWidget);
       expect(find.byKey(const ValueKey("imageActionDelete")), findsOneWidget);
@@ -426,7 +461,7 @@ void main() {
       await pumpUntil(tester, () => SavedPresetStore.looks.presets.isNotEmpty);
       var kept = SavedPresetStore.looks.presets.single;
       expect(kept.name, "Teal");
-      var done = withLookApplied(_photo("o", "x"), kept.data);
+      var done = withLookApplied(_photo("o", "x"), kept.action);
       var table = done.stack.last.adjust;
       expect(table.kind, AdjustKind.colourTable);
       expect(table.cube!.n, 2);
@@ -435,7 +470,7 @@ void main() {
 
     testWidgets("an action file is shown, then kept", (tester) async {
       var file = File("${root.path}/glow$imageActionExtension");
-      file.writeAsBytesSync(packImageAction("Glow", lookData(_glow())));
+      file.writeAsBytesSync(packImageAction("Glow", LookAction.of(_glow())));
       await pumpPanel(tester, _photo("p", "photo"));
       await idle(tester);
       var context = tester.element(find.byType(CanvasSidebar));
@@ -454,8 +489,9 @@ void main() {
       ImageLayer.solid(const PaintSpec(ui.Color(0xFF123456))),
       ImageLayer.base,
     ]);
-    var (action, _) = readImageAction(packImageAction("Fill", lookData(e)));
-    var done = withLookApplied(_photo("o", "y"), action!.data);
+    var (action, _) =
+        readImageAction(packImageAction("Fill", LookAction.of(e)));
+    var done = withLookApplied(_photo("o", "y"), action!.action);
     expect(done.stack.first.fill.color, const ui.Color(0xFF123456));
   });
 }

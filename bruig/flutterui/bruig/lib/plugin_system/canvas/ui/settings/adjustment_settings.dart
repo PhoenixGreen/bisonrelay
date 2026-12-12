@@ -107,10 +107,9 @@ List<Widget> adjustmentSettings(
         if (adjust.kind == AdjustKind.hueSaturation)
           CanvasToggle(
             key: const ValueKey("adjustColourise"),
-            label: "Colourise",
-            value: adjust.value("colourise") > 0.5,
-            onChanged: (v) => now(adjust
-                .copyWith(values: {...adjust.values, "colourise": v ? 1 : 0})),
+            label: AdjustSwitch.colourise.label,
+            value: adjust.isOn(AdjustSwitch.colourise),
+            onChanged: (v) => now(adjust.withSwitch(AdjustSwitch.colourise, v)),
           ),
         if (adjust.kind.usesColour)
           CanvasColorButton(
@@ -127,10 +126,9 @@ List<Widget> adjustmentSettings(
         if (adjust.kind == AdjustKind.photoFilter)
           CanvasToggle(
             key: const ValueKey("adjustKeepLight"),
-            label: "Keep brightness",
-            value: (adjust.values["keepLight"] ?? 1) > 0.5,
-            onChanged: (v) => now(adjust
-                .copyWith(values: {...adjust.values, "keepLight": v ? 1 : 0})),
+            label: AdjustSwitch.keepLight.label,
+            value: adjust.isOn(AdjustSwitch.keepLight),
+            onChanged: (v) => now(adjust.withSwitch(AdjustSwitch.keepLight, v)),
           ),
         if (adjust.kind == AdjustKind.gradientMap)
           CanvasColorButton(
@@ -154,10 +152,9 @@ List<Widget> adjustmentSettings(
         if (adjust.kind == AdjustKind.colourBalance)
           CanvasToggle(
             key: const ValueKey("adjustBalanceKeepLight"),
-            label: "Keep brightness",
-            value: (adjust.values["keepLight"] ?? 1) > 0.5,
-            onChanged: (v) => now(adjust
-                .copyWith(values: {...adjust.values, "keepLight": v ? 1 : 0})),
+            label: AdjustSwitch.keepLight.label,
+            value: adjust.isOn(AdjustSwitch.keepLight),
+            onChanged: (v) => now(adjust.withSwitch(AdjustSwitch.keepLight, v)),
           ),
         if (adjust.kind == AdjustKind.keepColour)
           const CanvasHint("Pick the colour to keep -- a kit, a sign -- and "

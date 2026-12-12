@@ -443,6 +443,42 @@ void main() {
       expect(one.cacheKey("a"), one.cacheKey("a"));
     });
 
+    test(
+        "the cache key tells apart any change to any stroke, not only the "
+        "count and the last point", () {
+      const a = RemovalStroke(
+          points: [Offset(0.1, 0.1), Offset(0.2, 0.2)],
+          radius: 0.1,
+          keep: false);
+      const b = RemovalStroke(
+          points: [Offset(0.5, 0.5), Offset(0.6, 0.5)],
+          radius: 0.1,
+          keep: true);
+      const middleMoved = RemovalStroke(
+          points: [Offset(0.1, 0.1), Offset(0.3, 0.2)],
+          radius: 0.1,
+          keep: false);
+      const lastWider = RemovalStroke(
+          points: [Offset(0.5, 0.5), Offset(0.6, 0.5)],
+          radius: 0.3,
+          keep: true);
+      const lastHarder = RemovalStroke(
+          points: [Offset(0.5, 0.5), Offset(0.6, 0.5)],
+          radius: 0.1,
+          keep: true,
+          hardness: 0.9);
+      String key(List<RemovalStroke> strokes) =>
+          BackgroundRemoval(strokes: strokes).cacheKey("a");
+      expect(key([a, b]), isNot(key([middleMoved, b])));
+      expect(key([a, b]), isNot(key([a, lastWider])));
+      expect(key([a, b]), isNot(key([a, lastHarder])));
+      expect(
+          BackgroundRemoval(hints: const [a, b]).cacheKey("a"),
+          isNot(
+              BackgroundRemoval(hints: const [middleMoved, b]).cacheKey("a")));
+      expect(key([a, b]), key([a, b]), reason: "the same strokes, one key");
+    });
+
     test("strokes survive a round trip", () {
       var element = ImageElement(
         const ElementBase(id: "i", width: 100, height: 100),
@@ -1967,6 +2003,28 @@ void main() {
       expect(store.loading, isTrue, reason: "asked for again, not failed");
       await settled(store);
       expect(store.resolve(id, slow), isNotNull);
+    });
+
+    test(
+        "a removal is worked from the picture already held, not read from "
+        "the library again", () async {
+      // Held, as a picture painted in the app is, with no file behind it.
+      var pixels = picture(40, 20,
+          (x, y) => x < 20 ? const Color(0xFFDC1E1E) : const Color(0xFF1EC828));
+      var made = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+          pixels, 40, 20, ui.PixelFormat.rgba8888, made.complete);
+      var store = CanvasImageStore();
+      addTearDown(store.dispose);
+      store.putForTest("held-only", await made.future);
+      store.resolve("held-only", reds);
+      await settled(store);
+      var cut = store.resolve("held-only", reds);
+      expect(cut, isNotNull);
+      expect(await alphaOf(cut!, 0.25), 0, reason: "the reds taken out");
+      expect(await alphaOf(cut, 0.75), 255);
+      expect(store.original("held-only"), isNotNull,
+          reason: "the picture held is still held");
     });
 
     test("an export waits for a removal under way", () async {
