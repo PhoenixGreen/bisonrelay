@@ -3,12 +3,13 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
+import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
 import 'package:flutter/painting.dart';
 
 // image_mask_painter.dart draws a picture's mask (image_mask.dart): recorded
 // in the picture's pixels (the subject as alpha, then every mark), rasterised
-// and refined once (maskImage), and drawn through the placement as a layer
+// and refined once (_maskImage), and drawn through the placement as a layer
 // whose blend keeps the picture only where the mask is.
 
 /// _subjectAlpha turns a grey mask into alpha: white kept, black gone.
@@ -43,7 +44,7 @@ ui.Picture maskPicture(ImageMask mask, Size size, ui.Image? subject) {
   var recorder = ui.PictureRecorder();
   var canvas = ui.Canvas(recorder);
   var whole = Offset.zero & size;
-  paintMaskMarks(canvas, mask, size, subject);
+  _paintMaskMarks(canvas, mask, size, subject);
   if (mask.invert) {
     // White with xor inverts the alpha.
     canvas.drawRect(
@@ -91,13 +92,13 @@ void clearMaskRasters() {
 /// softness, not a photograph's detail.
 const double _maskSide = 2048;
 
-/// maskImage is [mask] for a picture of [size] pixels as pixels (white is
+/// _maskImage is [mask] for a picture of [size] pixels as pixels (white is
 /// kept), at most [_maskSide] across, cut to [area] (the crop) and refined.
 /// [over] is the part of the picture, in its own pixels, the image covers.
 /// Rasterised once because replaying every blurred dab each frame is far too
 /// slow. Refined here, in picture pixels, because a filter applied where a
 /// moving picture is drawn snaps to whole screen pixels and the edge shakes.
-({ui.Image image, Rect over}) maskImage(
+({ui.Image image, Rect over}) _maskImage(
     ImageMask mask, Size size, ui.Image? subject,
     {Rect? area}) {
   area ??= Offset.zero & size;
@@ -118,7 +119,7 @@ const double _maskSide = 2048;
   var recorder = ui.PictureRecorder();
   var canvas = ui.Canvas(recorder);
   // The refining in the raster's own pixels, k of the picture's.
-  var refine = refineFilter(r, k);
+  var refine = _refineFilter(r, k);
   if (refine != null) {
     canvas.saveLayer(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
         Paint()..imageFilter = refine);
@@ -140,9 +141,9 @@ const double _maskSide = 2048;
   return (image: image, over: over);
 }
 
-/// paintMaskMarks draws [mask]'s subject and marks, as alpha, into a picture
+/// _paintMaskMarks draws [mask]'s subject and marks, as alpha, into a picture
 /// of [size] pixels. Not inverted -- see maskPicture.
-void paintMaskMarks(
+void _paintMaskMarks(
     ui.Canvas canvas, ImageMask mask, Size size, ui.Image? subject) {
   var whole = Offset.zero & size;
   if (subject != null) {
@@ -154,15 +155,15 @@ void paintMaskMarks(
           ..filterQuality = FilterQuality.medium
           ..colorFilter = _subjectAlpha);
   } else {
-    // Past the picture's edges, as a fade is (see paintMaskMark).
+    // Past the picture's edges, as a fade is (see _paintMaskMark).
     canvas.drawRect(_beyond(whole), Paint()..color = const Color(0xFFFFFFFF));
   }
   for (var mark in mask.marks) {
-    paintMaskMark(canvas, mark, size);
+    _paintMaskMark(canvas, mark, size);
   }
 }
 
-void paintMaskMark(ui.Canvas canvas, MaskMark mark, Size size) {
+void _paintMaskMark(ui.Canvas canvas, MaskMark mark, Size size) {
   if (mark.points.isEmpty) return;
   Offset at(Offset f) => Offset(f.dx * size.width, f.dy * size.height);
   // A layer per mark: dabs build up to its strength and no further, and a
@@ -204,7 +205,10 @@ void paintMaskMark(ui.Canvas canvas, MaskMark mark, Size size) {
 /// leaves a part-covered pixel along them.
 Rect _beyond(Rect r) => r.inflate(math.max(4, r.longestSide * 0.01));
 
-/// _paintDabs lays a stroke down as dabs along its path, sized by pressure.
+/// _paintDabs lays a mark down as dabs along its path (walkDabs), sized by
+/// pressure. Its own dab rather than paintDabs's: a mark's smallest dabs are
+/// drawn half a pixel across, where paint leaves out a dab under a fifth of
+/// a pixel.
 void _paintDabs(
     ui.Canvas canvas, MaskMark mark, Size size, Offset Function(Offset) at) {
   var full = mark.radius * math.min(size.width, size.height);
@@ -213,10 +217,11 @@ void _paintDabs(
   double pressureAt(int i) => mark.pressure.isEmpty
       ? 1
       : mark.pressure[math.min(i, mark.pressure.length - 1)];
+  // Lighter pressure thins the line to a quarter of the brush at least.
+  double sizeAt(double p) => full * (0.25 + 0.75 * p);
 
-  void dab(Offset c, double p) {
-    // Lighter pressure thins the line to a quarter of the brush at least.
-    var r = full * (0.25 + 0.75 * p);
+  void dab(Offset c, double p, Offset _) {
+    var r = sizeAt(p);
     var sigma = r * soft * 0.35;
     var paint = Paint()..color = const Color(0xFFFFFFFF);
     if (sigma > 0.3) {
@@ -225,24 +230,13 @@ void _paintDabs(
     canvas.drawCircle(c, math.max(0.5, r - sigma), paint);
   }
 
-  var points = [for (var p in mark.points) at(p)];
-  dab(points.first, pressureAt(0));
-  for (var i = 1; i < points.length; i++) {
-    var a = points[i - 1], b = points[i];
-    var pa = pressureAt(i - 1), pb = pressureAt(i);
-    var gap = math.max(0.5, full * (0.25 + 0.75 * math.min(pa, pb)) * 0.2);
-    var length = (b - a).distance;
-    var steps = (length / gap).ceil();
-    for (var s = 1; s <= steps; s++) {
-      var t = s / steps;
-      dab(Offset.lerp(a, b, t)!, pa + (pb - pa) * t);
-    }
-  }
+  walkDabs([for (var p in mark.points) at(p)], pressureAt, (_) => Offset.zero,
+      (pa, pb, _, __) => math.max(0.5, sizeAt(math.min(pa, pb)) * 0.2), dab);
 }
 
-/// refineFilter is [refine] as filters on the mask's layer, with [scale]
+/// _refineFilter is [refine] as filters on the mask's layer, with [scale]
 /// canvas units to a picture pixel; null when there is nothing to do.
-ui.ImageFilter? refineFilter(MaskRefine refine, double scale) {
+ui.ImageFilter? _refineFilter(MaskRefine refine, double scale) {
   var steps = <ui.ImageFilter>[];
   var shift = refine.shift * scale;
   if (shift > 0.05) {
@@ -310,7 +304,7 @@ void paintMaskLayer(ui.Canvas canvas, ImageMask mask, Size picture,
       bounds ?? placement.dst.inflate(reach), Paint()..blendMode = blend);
   canvas.translate(m.dx, m.dy);
   canvas.scale(m.sx, m.sy);
-  var (:image, :over) = maskImage(mask, picture, subject, area: placement.src);
+  var (:image, :over) = _maskImage(mask, picture, subject, area: placement.src);
   canvas.drawImageRect(
       image,
       Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),

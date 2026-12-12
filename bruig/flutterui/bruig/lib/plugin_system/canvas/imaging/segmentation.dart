@@ -283,7 +283,8 @@ Uint8List _cut(SegmentJob job, _Gmm fg, _Gmm bg) {
 /// GridFlow is a maximum flow over a grid of pixels, each joined to its four
 /// neighbours, a source and a sink. Dinic's method: layer the graph by
 /// distance from the source, push flow along the layers until none gets
-/// through, and repeat until the sink cannot be reached.
+/// through, and repeat until the sink cannot be reached. Public for tests,
+/// which check the cut on small graphs.
 class GridFlow {
   final int w, h, n;
 

@@ -132,9 +132,10 @@ class PictureColours {
 
   Map<String, dynamic> toJson() => {...toneJson, ...filterJson, ...overlayJson};
 
-  /// olderOverlay is whether [json] was saved by a build that wrote the
-  /// overlay's blend as "blend", over the element's own, which was lost: one
-  /// with an overlay and no "overlayBlend".
+  /// olderOverlay is whether [json] is in the older form, which saved the
+  /// overlay's blend as "blend", where the element's own blend goes, and so
+  /// kept no blend of the element's: one with an overlay and no
+  /// "overlayBlend".
   static bool olderOverlay(Map<String, dynamic> json) =>
       json.containsKey("overlay") && !json.containsKey("overlayBlend");
 

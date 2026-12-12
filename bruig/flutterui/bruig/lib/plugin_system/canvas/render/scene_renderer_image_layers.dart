@@ -54,10 +54,11 @@ ui.Picture _record(void Function(ui.Canvas) draw) {
   return recorder.endRecording();
 }
 
-/// _paintStack draws [stack], back to front, split at its topmost adjustment
-/// layer: what is under is drawn as itself and again through the adjustment
-/// (at its opacity and blend), then what is over. The part under is drawn
-/// the same way.
+/// _paintStack draws [stack], back to front, split at its topmost layer
+/// working on everything under it (an adjustment, or a paint layer
+/// retouching): what is under is drawn as itself and again through that
+/// layer (at its opacity and blend), then what is over. The part under is
+/// drawn the same way.
 void _paintStack(ui.Canvas canvas, Rect inner, ImageElement e,
     List<ImageLayer> stack, _Watched images, Rect room, _LayerArrive? arrive) {
   // Layers arriving in turn or looping on their own: each is drawn with the
@@ -67,19 +68,7 @@ void _paintStack(ui.Canvas canvas, Rect inner, ImageElement e,
         adjustEach: true);
     return;
   }
-  var at = -1;
-  for (var i = stack.length - 1; i >= 0; i--) {
-    var l = stack[i];
-    // A clipped adjustment changes only the layer it is clipped to, and is
-    // drawn with it -- see _paintGroups. A paint layer retouching what is
-    // under it works on everything under it, as an adjustment does.
-    if (l.visible &&
-        (l.kind == LayerKind.adjustment && !(l.clip && i > 0) ||
-            l.retouchesUnder)) {
-      at = i;
-      break;
-    }
-  }
+  var at = _topOverAll(stack);
   if (at < 0) {
     _paintGroups(canvas, inner, e, stack, images, room, arrive);
     return;
@@ -100,38 +89,47 @@ void _paintStack(ui.Canvas canvas, Rect inner, ImageElement e,
       top.blend == LayerBlend.normal &&
       !top.mask.active &&
       arrive == null &&
-      AdjustShader.ready.value;
+      adjustShader.ready.value;
   if (!covers) canvas.drawPicture(below);
-  if (stack[at].retouchesUnder) {
-    // The clone, heal or dodge works on everything under the layer as one
-    // picture, across the whole frame, with the layer's own paint over that.
-    var layer = stack[at];
-    canvas.saveLayer(room, _over(layer));
-    _arriving(canvas, arrive, layer, room, () {
-      paintRetouchUnder(canvas, inner, below, layer.strokes,
-          key: complete ? "${e.id}|${layer.id}|under" : null,
+  canvas.saveLayer(room, _over(top));
+  _arriving(canvas, arrive, top, room, () {
+    if (top.retouchesUnder) {
+      // The clone, heal or dodge works on everything under the layer as one
+      // picture, across the whole frame, with the layer's own paint over
+      // that.
+      paintRetouchUnder(canvas, inner, below, top.strokes,
+          key: complete ? "${e.id}|${top.id}|under" : null,
           from: layersFrom(e, stack.sublist(0, at)));
-      paintPaintLayer(canvas, inner, layer.strokes, "${e.id}|${layer.id}");
-      _frameMasked(canvas, inner, layer);
-    });
-    canvas.restore();
-    below.dispose();
-    _paintGroups(canvas, inner, e, stack.sublist(at + 1), images, room, arrive);
-    return;
-  }
-  var adjustment = stack[at];
-  canvas.saveLayer(room, _over(adjustment));
-  _arriving(canvas, arrive, adjustment, room, () {
-    paintAdjusted(canvas, room, adjustment.adjust, below,
-        // Kept only once everything under it has loaded: kept earlier, the
-        // picture that arrived late would never be adjusted.
-        key: complete ? "${e.id}|${adjustment.id}|$at" : null,
-        from: layersFrom(e, stack.sublist(0, at)));
-    _frameMasked(canvas, inner, adjustment);
+      paintPaintLayer(canvas, inner, top.strokes, "${e.id}|${top.id}");
+    } else {
+      paintAdjusted(canvas, room, top.adjust, below,
+          // Kept only once everything under it has loaded: kept earlier, the
+          // picture that arrived late would never be adjusted.
+          key: complete ? "${e.id}|${top.id}|$at" : null,
+          from: layersFrom(e, stack.sublist(0, at)));
+    }
+    _frameMasked(canvas, inner, top);
   });
   canvas.restore();
   below.dispose();
   _paintGroups(canvas, inner, e, stack.sublist(at + 1), images, room, arrive);
+}
+
+/// _topOverAll is where in [stack] the topmost visible layer is that works
+/// on everything under it, or -1. A clipped adjustment changes only the
+/// layer it is clipped to, and is drawn with it (see _paintGroups); a paint
+/// layer retouching what is under it works on everything under it, as an
+/// adjustment does.
+int _topOverAll(List<ImageLayer> stack) {
+  for (var i = stack.length - 1; i >= 0; i--) {
+    var l = stack[i];
+    if (l.visible &&
+        (l.kind == LayerKind.adjustment && !(l.clip && i > 0) ||
+            l.retouchesUnder)) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 /// _arriving draws [draw] for [layer] at its arrival turn, if any.
@@ -183,8 +181,10 @@ void _frameMasked(ui.Canvas canvas, Rect inner, ImageLayer layer) {
 Rect _layerBox(Rect inner, ImageLayer layer) =>
     layer.kind == LayerKind.picture ? layerRect(inner, layer.place) : inner;
 
-/// _paintGroups draws [stack], which holds no adjustment over everything
-/// under it, a layer and the layers clipped to it at a time.
+/// _paintGroups draws [stack], which holds no layer working on everything
+/// under it, a layer and the layers clipped to it at a time. With
+/// [adjustEach], each layer is drawn through the adjustments over it that
+/// are clipped to nothing, which then draw nothing of their own.
 void _paintGroups(ui.Canvas canvas, Rect inner, ImageElement e,
     List<ImageLayer> stack, _Watched images, Rect room, _LayerArrive? arrive,
     {bool adjustEach = false}) {
@@ -199,120 +199,155 @@ void _paintGroups(ui.Canvas canvas, Rect inner, ImageElement e,
       i++;
       continue;
     }
-    var over = !adjustEach
-        ? const <ImageLayer>[]
-        : [
-            for (var (k, l) in stack.indexed)
-              if (k > i &&
-                  l.visible &&
-                  l.kind == LayerKind.adjustment &&
-                  !l.clip)
-                l
-          ];
     // The layers clipped to this one, which go wherever it goes.
     var j = i + 1;
     while (j < stack.length && stack[j].clip) {
       j++;
     }
-    var clipped = [
-      for (var c in stack.sublist(i + 1, j))
-        if (c.visible) c
-    ];
     // A clipped layer at the bottom has nothing to clip to: drawn plainly.
     if (layer.visible) {
       canvas.saveLayer(room, _over(layer));
-      var box = _layerBox(inner, layer);
-      _arriving(canvas, arrive, layer, box, () {
-        _layerLooped(canvas, layer, box, Object.hash(e.id, layer.id), () {
-          void dressed(ui.Canvas c) {
-            _paintDressed(c, inner, e, layer, images, room);
-            _frameMasked(c, inner, layer);
-          }
-
-          if (over.isEmpty) {
-            dressed(canvas);
-          } else {
-            _throughAdjustments(
-                canvas,
-                inner,
-                room,
-                over,
-                images,
-                "${e.id}|${layer.id}|each",
-                [
-                  _frameInRoom(inner, room),
-                  ...layersFrom(e, [layer])
-                ],
-                dressed);
-          }
-        });
-      });
-      // Clipped, an adjustment changes the one layer it is clipped to -- as
-      // the layers clipped under the adjustment have left it, effects and
-      // all, so two of them stack as two over a whole picture do. [sofar] is
-      // that: the layer and what is clipped to it up to here, kept only
-      // while an adjustment is still to come.
-      var adjustments =
-          clipped.where((c) => c.kind == LayerKind.adjustment).length;
-      var misses = images.misses;
-      var sofar = adjustments == 0
-          ? null
-          : recordedFor(canvas, (r) {
-              _paintDressed(r, inner, e, layer, images, room);
-              _frameMasked(r, inner, layer);
-            });
-      for (var (n, c) in clipped.indexed) {
-        var under = sofar;
-        // The clipped layer itself, before it is cut and blended down.
-        void itself(ui.Canvas k) {
-          if (c.kind == LayerKind.adjustment) {
-            paintAdjusted(k, room, c.adjust, under!,
-                key: images.misses == misses && arrive == null
-                    ? "${e.id}|${c.id}|clip"
-                    : null,
-                from: layersFrom(e, [layer, ...clipped.take(n)]));
-          } else {
-            _paintDressed(k, inner, e, c, images, room);
-          }
-          _frameMasked(k, inner, c);
-        }
-
-        // Cut back to the layer it is clipped to: its own shape, drawn again
-        // as a mask over the clipped layer before it is blended down.
-        void cut(ui.Canvas k) {
-          k.saveLayer(room, Paint()..blendMode = BlendMode.dstIn);
-          _paintLayer(k, inner, e, layer, images);
-          _frameMasked(k, inner, layer);
-          k.restore();
-        }
-
-        canvas.saveLayer(room, _over(c));
-        _arriving(
-            canvas,
-            arrive,
-            c,
-            c.kind == LayerKind.adjustment ? room : _layerBox(inner, c),
-            () => itself(canvas));
-        cut(canvas);
-        canvas.restore();
-
-        if (c.kind == LayerKind.adjustment) adjustments--;
-        if (adjustments > 0) {
-          sofar = recordedFor(canvas, (r) {
-            r.drawPicture(under!);
-            r.saveLayer(room, _over(c));
-            itself(r);
-            cut(r);
-            r.restore();
-          });
-          under!.dispose();
-        }
-      }
-      sofar?.dispose();
+      var over = !adjustEach
+          ? const <ImageLayer>[]
+          : [
+              for (var (k, l) in stack.indexed)
+                if (k > i &&
+                    l.visible &&
+                    l.kind == LayerKind.adjustment &&
+                    !l.clip)
+                  l
+            ];
+      _paintGroupBottom(canvas, inner, e, layer, over, images, room, arrive);
+      _paintClipped(
+          canvas,
+          inner,
+          e,
+          layer,
+          [
+            for (var c in stack.sublist(i + 1, j))
+              if (c.visible) c
+          ],
+          images,
+          room,
+          arrive);
       canvas.restore();
     }
     i = j;
   }
+}
+
+/// _paintGroupBottom draws [layer], the bottom of a group, with its
+/// effects, frame mask, arrival and loop, and through the adjustments
+/// [over] it, nearest first, where it moves on its own.
+void _paintGroupBottom(
+    ui.Canvas canvas,
+    Rect inner,
+    ImageElement e,
+    ImageLayer layer,
+    List<ImageLayer> over,
+    _Watched images,
+    Rect room,
+    _LayerArrive? arrive) {
+  var box = _layerBox(inner, layer);
+  _arriving(canvas, arrive, layer, box, () {
+    _layerLooped(canvas, layer, box, Object.hash(e.id, layer.id), () {
+      void dressed(ui.Canvas c) {
+        _paintDressed(c, inner, e, layer, images, room);
+        _frameMasked(c, inner, layer);
+      }
+
+      if (over.isEmpty) {
+        dressed(canvas);
+      } else {
+        _throughAdjustments(
+            canvas,
+            inner,
+            room,
+            over,
+            images,
+            "${e.id}|${layer.id}|each",
+            [
+              _frameInRoom(inner, room),
+              ...layersFrom(e, [layer])
+            ],
+            dressed);
+      }
+    });
+  });
+}
+
+/// _paintClipped draws [clipped], the visible layers clipped to [layer],
+/// each cut back to [layer]'s shape before it is blended down. Clipped, an
+/// adjustment changes the one layer it is clipped to -- as the layers
+/// clipped under the adjustment have left it, effects and all, so two of
+/// them stack as two over a whole picture do. [sofar] is that: the layer
+/// and what is clipped to it up to here, kept only while an adjustment is
+/// still to come.
+void _paintClipped(
+    ui.Canvas canvas,
+    Rect inner,
+    ImageElement e,
+    ImageLayer layer,
+    List<ImageLayer> clipped,
+    _Watched images,
+    Rect room,
+    _LayerArrive? arrive) {
+  var adjustments = clipped.where((c) => c.kind == LayerKind.adjustment).length;
+  var misses = images.misses;
+  var sofar = adjustments == 0
+      ? null
+      : recordedFor(canvas, (r) {
+          _paintDressed(r, inner, e, layer, images, room);
+          _frameMasked(r, inner, layer);
+        });
+  for (var (n, c) in clipped.indexed) {
+    var under = sofar;
+    // The clipped layer itself, before it is cut and blended down.
+    void itself(ui.Canvas k) {
+      if (c.kind == LayerKind.adjustment) {
+        paintAdjusted(k, room, c.adjust, under!,
+            key: images.misses == misses && arrive == null
+                ? "${e.id}|${c.id}|clip"
+                : null,
+            from: layersFrom(e, [layer, ...clipped.take(n)]));
+      } else {
+        _paintDressed(k, inner, e, c, images, room);
+      }
+      _frameMasked(k, inner, c);
+    }
+
+    // Cut back to the layer it is clipped to: its own shape, drawn again
+    // as a mask over the clipped layer before it is blended down.
+    void cut(ui.Canvas k) {
+      k.saveLayer(room, Paint()..blendMode = BlendMode.dstIn);
+      _paintLayer(k, inner, e, layer, images);
+      _frameMasked(k, inner, layer);
+      k.restore();
+    }
+
+    canvas.saveLayer(room, _over(c));
+    _arriving(
+        canvas,
+        arrive,
+        c,
+        c.kind == LayerKind.adjustment ? room : _layerBox(inner, c),
+        () => itself(canvas));
+    cut(canvas);
+    canvas.restore();
+
+    if (c.kind == LayerKind.adjustment) adjustments--;
+    if (adjustments > 0) {
+      sofar = recordedFor(canvas, (r) {
+        r.drawPicture(under!);
+        r.saveLayer(room, _over(c));
+        itself(r);
+        cut(r);
+        r.restore();
+      });
+      under!.dispose();
+    }
+  }
+  sofar?.dispose();
 }
 
 /// _frameInRoom is where the frame [inner] sits in [room], what a layer

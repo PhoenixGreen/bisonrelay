@@ -2,14 +2,13 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
-import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-// brush_painter.dart draws brushwork (image_strokes.dart): paint layers'
-// strokes and retouching. Every stroke is dabs along the path, sized by pen
-// pressure. Paint is the dabs in its colour; a retouching stroke draws
-// something (the picture moved, blurred, lightened) only where the dabs are.
+// brush_painter.dart draws a round brush's dabs (image_strokes.dart) and a
+// paint layer's strokes. Every stroke is dabs along the path, sized by pen
+// pressure. Paint is the dabs in its colour; a retouching stroke
+// (retouch_painter.dart) draws something only where the dabs are, and a
+// mask's brush (image_mask_painter.dart) walks its path as paint does.
 
 /// paintDabs lays [points] (in [canvas]'s units) down as dabs, [radius]
 /// across at full pressure, in [paint]'s colour, shaped as [tip] says.
@@ -39,12 +38,6 @@ void paintDabs(ui.Canvas canvas, List<Offset> points, List<double> pressure,
       (1 - tip.pressureSize * (1 - p)) *
       (1 + tip.tiltSize * math.min(1.0, t.distance));
 
-  // A number in 0..1 for the n-th dab, the same every time for one seed.
-  double noise(int n, int salt) {
-    var v = math.sin(n * 12.9898 + salt * 78.233 + seed * 0.618) * 43758.5453;
-    return v - v.floorToDouble();
-  }
-
   var n = 0;
   void dab(Offset c, double p, Offset t) {
     n++;
@@ -59,8 +52,8 @@ void paintDabs(ui.Canvas canvas, List<Offset> points, List<double> pressure,
     }
     var at = c;
     if (tip.scatter > 0) {
-      var a = noise(n, 3) * math.pi * 2;
-      var d = noise(n, 4) * tip.scatter * r;
+      var a = _noise(n, 3, seed) * math.pi * 2;
+      var d = _noise(n, 4, seed) * tip.scatter * r;
       at = c + Offset(math.cos(a), math.sin(a)) * d;
     }
     var sigma = r * soft * 0.35;
@@ -72,59 +65,90 @@ void paintDabs(ui.Canvas canvas, List<Offset> points, List<double> pressure,
     }
     var body = math.max(0.5, r - sigma);
     if (tip.grain > 0) {
-      // Grain: the dab as specks, covering enough that, with the overlapping
-      // dabs, the paper shows through as much as the grain says at any size.
-      var over = (2 / tip.spacing).clamp(1.0, 60.0);
-      var paper = tip.grain * 0.8;
-      var share = 1 - math.pow(paper, 1 / over).toDouble();
-      var area = share * body * body * tip.roundness;
-      var specks = (area / 0.36).floor().clamp(1, 40);
-      var speck = math.sqrt(area / specks);
-      var lean = t.distance;
-      var angle = tip.followTilt && lean > 0.05
-          ? math.atan2(t.dy, t.dx) + math.pi / 2
-          : tip.angle * math.pi / 180;
-      var ca = math.cos(angle), sa = math.sin(angle);
-      for (var k = 0; k < specks; k++) {
-        var a = noise(n * 97 + k, 5) * math.pi * 2;
-        var d = math.sqrt(noise(n * 97 + k, 6)) * body;
-        var x = math.cos(a) * d, y = math.sin(a) * d * tip.roundness;
-        canvas.drawCircle(
-            at + Offset(x * ca - y * sa, x * sa + y * ca), speck, dabPaint);
-      }
-      return;
-    }
-    if (tip.roundness >= 0.999) {
+      _grainDab(canvas, at, body, t, tip, dabPaint, n, seed);
+    } else if (tip.roundness >= 0.999) {
       canvas.drawCircle(at, body, dabPaint);
-      return;
+    } else {
+      _nibDab(canvas, at, body, t, tip, dabPaint);
     }
-    // A flat nib: an oval at the tip's angle, or along the pen's lean.
-    var lean = t.distance;
-    var angle = tip.followTilt && lean > 0.05
-        ? math.atan2(t.dy, t.dx) + math.pi / 2
-        : tip.angle * math.pi / 180;
-    canvas.save();
-    canvas.translate(at.dx, at.dy);
-    canvas.rotate(angle);
-    canvas.drawOval(
-        Rect.fromCenter(
-            center: Offset.zero,
-            width: body * 2,
-            height: math.max(1.0, body * 2 * tip.roundness)),
-        dabPaint);
-    canvas.restore();
   }
 
+  walkDabs(points, pressureAt, tiltAt, (pa, pb, ta, tb) {
+    var least = math.min(sizeAt(pa, ta), sizeAt(pb, tb));
+    // A flat nib is spaced by its thin side, or it leaves a dotted line.
+    var across = least * math.min(1.0, math.max(tip.roundness, 0.15));
+    return math.max(0.5, across * tip.spacing);
+  }, dab);
+}
+
+/// _noise is a number in 0..1 for the n-th dab, the same every time for one
+/// [seed].
+double _noise(int n, int salt, int seed) {
+  var v = math.sin(n * 12.9898 + salt * 78.233 + seed * 0.618) * 43758.5453;
+  return v - v.floorToDouble();
+}
+
+/// _nibAngle is which way [tip] lies, in radians: across at its angle, or
+/// along the pen's lean [t] where it follows the tilt.
+double _nibAngle(BrushTip tip, Offset t) => tip.followTilt && t.distance > 0.05
+    ? math.atan2(t.dy, t.dx) + math.pi / 2
+    : tip.angle * math.pi / 180;
+
+/// _grainDab is the [n]-th dab, [body] across at [at], as specks: covering
+/// enough that, with the overlapping dabs, the paper shows through as much
+/// as [tip]'s grain says at any size.
+void _grainDab(ui.Canvas canvas, Offset at, double body, Offset t, BrushTip tip,
+    Paint paint, int n, int seed) {
+  var over = (2 / tip.spacing).clamp(1.0, 60.0);
+  var paper = tip.grain * 0.8;
+  var share = 1 - math.pow(paper, 1 / over).toDouble();
+  var area = share * body * body * tip.roundness;
+  var specks = (area / 0.36).floor().clamp(1, 40);
+  var speck = math.sqrt(area / specks);
+  var angle = _nibAngle(tip, t);
+  var ca = math.cos(angle), sa = math.sin(angle);
+  for (var k = 0; k < specks; k++) {
+    var a = _noise(n * 97 + k, 5, seed) * math.pi * 2;
+    var d = math.sqrt(_noise(n * 97 + k, 6, seed)) * body;
+    var x = math.cos(a) * d, y = math.sin(a) * d * tip.roundness;
+    canvas.drawCircle(
+        at + Offset(x * ca - y * sa, x * sa + y * ca), speck, paint);
+  }
+}
+
+/// _nibDab is a dab of a flat nib, [body] across at [at]: an oval at the
+/// tip's angle, or along the pen's lean [t].
+void _nibDab(ui.Canvas canvas, Offset at, double body, Offset t, BrushTip tip,
+    Paint paint) {
+  canvas.save();
+  canvas.translate(at.dx, at.dy);
+  canvas.rotate(_nibAngle(tip, t));
+  canvas.drawOval(
+      Rect.fromCenter(
+          center: Offset.zero,
+          width: body * 2,
+          height: math.max(1.0, body * 2 * tip.roundness)),
+      paint);
+  canvas.restore();
+}
+
+/// walkDabs is where a round brush puts its dabs along [points]: one on
+/// the first, then along each stretch to the next point as many as its
+/// [gap] (worked from the pressure and tilt at the stretch's two ends) asks
+/// for, the last on the point itself. [dab] is given each place with the
+/// pressure and tilt there, between the ends' ([pressureAt], [tiltAt]).
+void walkDabs(
+    List<Offset> points,
+    double Function(int i) pressureAt,
+    Offset Function(int i) tiltAt,
+    double Function(double pa, double pb, Offset ta, Offset tb) gap,
+    void Function(Offset at, double pressure, Offset tilt) dab) {
   dab(points.first, pressureAt(0), tiltAt(0));
   for (var i = 1; i < points.length; i++) {
     var a = points[i - 1], b = points[i];
     var pa = pressureAt(i - 1), pb = pressureAt(i);
     var ta = tiltAt(i - 1), tb = tiltAt(i);
-    var least = math.min(sizeAt(pa, ta), sizeAt(pb, tb));
-    // A flat nib is spaced by its thin side, or it leaves a dotted line.
-    var across = least * math.min(1.0, math.max(tip.roundness, 0.15));
-    var gap = math.max(0.5, across * tip.spacing);
-    var steps = ((b - a).distance / gap).ceil();
+    var steps = ((b - a).distance / gap(pa, pb, ta, tb)).ceil();
     for (var s = 1; s <= steps; s++) {
       var t = s / steps;
       dab(Offset.lerp(a, b, t)!, pa + (pb - pa) * t, Offset.lerp(ta, tb, t)!);
@@ -132,8 +156,8 @@ void paintDabs(ui.Canvas canvas, List<Offset> points, List<double> pressure,
   }
 }
 
-/// _strokeBounds is the area a stroke can touch, in its points' units.
-Rect _strokeBounds(List<Offset> points, double radius) {
+/// strokeBounds is the area a stroke can touch, in its points' units.
+Rect strokeBounds(List<Offset> points, double radius) {
   var box = Rect.fromCircle(center: points.first, radius: radius);
   for (var p in points) {
     box = box.expandToInclude(Rect.fromCircle(center: p, radius: radius));
@@ -151,7 +175,7 @@ void _paintStroke(ui.Canvas canvas, StrokeMark s, Size size) {
   var reach = strokeReach(s, short);
   // A layer per stroke, so its dabs build up to its strength and no further.
   canvas.saveLayer(
-      _strokeBounds(points, reach),
+      strokeBounds(points, reach),
       Paint()
         ..color = Color.fromRGBO(0, 0, 0, s.strength)
         ..blendMode =
@@ -270,507 +294,4 @@ bool _samePrefix(List<StrokeMark> a, List<StrokeMark> b) {
     if (!identical(a[i], b[i])) return false;
   }
   return true;
-}
-
-/// _alphaToOne makes every pixel opaque, keeping its colour: a blur of the
-/// picture with a hole cut in it becomes the colour round the hole.
-const _alphaToOne = ColorFilter.matrix([
-  1, 0, 0, 0, 0, //
-  0, 1, 0, 0, 0, //
-  0, 0, 1, 0, 0, //
-  0, 0, 0, 0, 255, //
-]);
-
-/// SharpenShader is the sharpen brush's shader (sharpen.frag), loaded once.
-class SharpenShader {
-  static ui.FragmentProgram? _program;
-  static bool _unloadable = false;
-  static final ValueNotifier<bool> ready = ValueNotifier(false);
-
-  static Future<void> load() async {
-    // The program, not the loading, is kept: a load begun where it never
-    // finishes (a finished test's clock) would leave later waits hanging.
-    if (_program != null || _unloadable) return;
-    try {
-      _program = await ui.FragmentProgram.fromAsset("shaders/sharpen.frag");
-      ready.value = true;
-    } catch (exception) {
-      _unloadable = true;
-      debugPrint("The sharpening shader did not load: $exception");
-    }
-  }
-}
-
-/// _healFill draws a heal stroke's fill: what is round the spot, blurred
-/// across it, with the spot cut out first so none of it is averaged in.
-/// In passes, widest first: one brush-wide blur cannot reach the middle of
-/// a wider stroke, and each narrower pass covers only as far as it reached.
-void _healFill(ui.Canvas canvas, ui.Image image, Paint picturePaint,
-    List<Offset> points, StrokeMark s, double radius, Rect reach) {
-  var stroke = _strokeBounds(points, radius * 1.1);
-  var widest = math.max(stroke.width, stroke.height);
-  var sigmas = <double>[];
-  for (var sigma = math.max(1.0, radius * 0.9);; sigma *= 2) {
-    sigmas.add(sigma);
-    if (sigma >= widest || sigmas.length >= 8) break;
-  }
-  canvas.saveLayer(reach, Paint()..colorFilter = _alphaToOne);
-  for (var sigma in sigmas.reversed) {
-    // Room for the blur to reach in from outside the stroke.
-    var room = reach.inflate(sigma * 3);
-    canvas.saveLayer(
-        room,
-        Paint()
-          ..imageFilter = ui.ImageFilter.blur(
-              sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal));
-    canvas.drawImage(image, Offset.zero, picturePaint);
-    // The spot cut out, so none of it is averaged in.
-    canvas.saveLayer(room, Paint()..blendMode = BlendMode.dstOut);
-    paintDabs(canvas, points, s.pressure, radius * 1.1, 1,
-        Paint()..color = const Color(0xFFFFFFFF));
-    canvas.restore();
-    canvas.restore();
-  }
-  canvas.restore();
-}
-
-/// HealShader is the healing brush's shader, loaded once -- see heal.frag.
-class HealShader {
-  static ui.FragmentProgram? _program;
-  static bool _unloadable = false;
-
-  static Future<void> load() async {
-    // The program, not the loading, is kept: a load begun where it never
-    // finishes (a finished test's clock) would leave later waits hanging.
-    if (_program != null || _unloadable) return;
-    try {
-      _program = await ui.FragmentProgram.fromAsset("shaders/heal.frag");
-    } catch (exception) {
-      _unloadable = true;
-      debugPrint("The healing shader did not load: $exception");
-    }
-  }
-}
-
-/// healSource is where a heal stroke started at [f] (a fraction of a picture
-/// of [size]) takes its texture from, as a distance: a couple of brush
-/// widths to the side, towards the middle so it stays inside the picture.
-Offset healSource(Offset f, double radius, Size size) {
-  var short = math.min(size.width, size.height);
-  var reach = 2.4 * radius * short;
-  var sideways = f.dx > 0.5 ? -1.0 : 1.0;
-  return Offset(sideways * reach / size.width, 0);
-}
-
-/// _blurred is [image] blurred by [sigma] of its own pixels, made once and
-/// kept: what sharpening pushes the picture away from. Only the [_blursKept]
-/// most recently used are kept: each is a whole picture of pixels.
-final _blurs = <(ui.Image, double), ui.Image>{};
-const int _blursKept = 4;
-ui.Image _blurred(ui.Image image, double sigma) {
-  var kept = _blurs;
-  var made = kept.remove((image, sigma));
-  if (made != null) return kept[(image, sigma)] = made;
-  var recorder = ui.PictureRecorder();
-  var c = ui.Canvas(recorder);
-  c.saveLayer(
-      null,
-      Paint()
-        ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp));
-  c.drawImage(image, Offset.zero, Paint());
-  c.restore();
-  var picture = recorder.endRecording();
-  made = picture.toImageSync(image.width, image.height);
-  picture.dispose();
-  kept[(image, sigma)] = made;
-  while (kept.length > _blursKept) {
-    kept.remove(kept.keys.first)!.dispose();
-  }
-  return made;
-}
-
-/// clearBrushBlurs lets go of the blurs kept for sharpening: each is a
-/// whole picture's pixels, keyed by a picture the store may since have let
-/// go of.
-void clearBrushBlurs() {
-  for (var blur in _blurs.values) {
-    blur.dispose();
-  }
-  _blurs.clear();
-}
-
-/// blursKeptForTest is how many whole-picture blurs are kept.
-@visibleForTesting
-int get blursKeptForTest => _blurs.length;
-
-/// _alongPath is [points] walked at [spacing], each with its pressure.
-List<(Offset, double)> _alongPath(
-    List<Offset> points, List<double> pressure, double spacing) {
-  double at(int i) =>
-      pressure.isEmpty ? 1 : pressure[math.min(i, pressure.length - 1)];
-  var out = <(Offset, double)>[(points.first, at(0))];
-  for (var i = 1; i < points.length; i++) {
-    var a = points[i - 1], b = points[i];
-    var steps = math.max(1, ((b - a).distance / spacing).ceil());
-    for (var s = 1; s <= steps; s++) {
-      var t = s / steps;
-      out.add((Offset.lerp(a, b, t)!, at(i - 1) + (at(i) - at(i - 1)) * t));
-    }
-  }
-  return out;
-}
-
-/// _paintSmudge drags the picture along [s] like a finger through wet paint:
-/// each dab is a weighted average of the picture further back along the
-/// stroke. Higher strength carries colour further.
-void _paintSmudge(ui.Canvas canvas, ui.Image image, Paint picturePaint,
-    StrokeMark s, List<Offset> points, double radius) {
-  // A dab every quarter brush, at most 150: each is its own layer.
-  var length = 0.0;
-  for (var i = 1; i < points.length; i++) {
-    length += (points[i] - points[i - 1]).distance;
-  }
-  var spacing = math.max(math.max(0.5, radius * 0.25), length / 150);
-  var dabs = _alongPath(points, s.pressure, spacing);
-  // Each step back is most of a brush; how much each counts falls away by
-  // [keep], more slowly the stronger the smudge.
-  var step = math.max(1, (radius * 0.8 / spacing).round());
-  var keep = 0.55 + 0.4 * s.strength;
-  const copies = 16;
-  var soft = (1 - s.hardness).clamp(0.0, 1.0);
-  for (var (i, (at, p)) in dabs.indexed) {
-    var r = radius * (0.25 + 0.75 * p);
-    var dab = Rect.fromCircle(center: at, radius: r);
-    var weights = <(Offset, double)>[];
-    var total = 0.0;
-    var w = 1.0;
-    for (var k = 1; k <= copies; k++) {
-      var j = i - k * step;
-      var from = dabs[math.max(0, j)].$1;
-      weights.add((at - from, w));
-      total += w;
-      w *= keep;
-      if (j <= 0) break;
-    }
-    canvas.saveLayer(dab, Paint());
-    canvas.clipRect(dab);
-    for (var (shift, weight) in weights) {
-      canvas.save();
-      canvas.translate(shift.dx, shift.dy);
-      // Summed, the copies are their weighted average.
-      canvas.drawImage(
-          image,
-          Offset.zero,
-          Paint()
-            ..filterQuality = FilterQuality.medium
-            ..colorFilter = picturePaint.colorFilter
-            ..blendMode = BlendMode.plus
-            ..color = Color.fromRGBO(0, 0, 0, weight / total));
-      canvas.restore();
-    }
-    var sigma = r * soft * 0.35;
-    var mask = Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..blendMode = BlendMode.dstIn;
-    if (sigma > 0.3) mask.maskFilter = MaskFilter.blur(BlurStyle.normal, sigma);
-    canvas.drawCircle(at, math.max(0.5, r - sigma), mask);
-    canvas.restore();
-  }
-}
-
-/// paintRetouchUnder draws the retouching among [strokes] (in fractions of
-/// the frame) worked on [below], everything under their layer, into [frame].
-/// [below] is rasterised and cached as [key] while [from] is unchanged.
-void paintRetouchUnder(
-    ui.Canvas canvas, Rect frame, ui.Picture below, List<StrokeMark> strokes,
-    {String? key, List<Object?> from = const []}) {
-  var marks = [
-    for (var s in strokes)
-      if (s.kind.retouches) s
-  ];
-  if (marks.isEmpty || frame.isEmpty) return;
-  var (w, h) = rasterSize(frame.size, deviceScaleOf(canvas));
-  var made = key == null
-      ? null
-      : RasterCache.instance.sized(key, [frame.size, ...from], w, h);
-  var kept = made != null;
-  if (made == null) {
-    var recorder = ui.PictureRecorder();
-    var raster = ui.Canvas(recorder);
-    raster.scale(w / frame.width, h / frame.height);
-    raster.translate(-frame.left, -frame.top);
-    raster.drawPicture(below);
-    var picture = recorder.endRecording();
-    made = picture.toImageSync(w, h);
-    picture.dispose();
-    if (key != null) {
-      RasterCache.instance.putSized(key, [frame.size, ...from], made);
-      kept = true;
-    }
-  }
-  var size = Size(made.width.toDouble(), made.height.toDouble());
-  canvas.save();
-  canvas.clipRect(frame);
-  canvas.translate(frame.left, frame.top);
-  canvas.scale(frame.width / size.width, frame.height / size.height);
-  paintRetouchKept(canvas, made, size, marks, null);
-  canvas.restore();
-  if (!kept) made.dispose();
-}
-
-/// paintRetouchKept is paintRetouch with every stroke but the last kept as
-/// pixels, worked once and cached (they change only on undo), so only the
-/// last is drawn again each frame. See retouchedPicture.
-void paintRetouchKept(ui.Canvas canvas, ui.Image image, Size size,
-    List<StrokeMark> marks, ColorFilter? colour) {
-  var strokes = [
-    for (var s in marks)
-      if (s.points.isNotEmpty && s.kind.retouches) s
-  ];
-  if (strokes.length < 2 || size.isEmpty) {
-    paintRetouch(canvas, image, size, strokes, colour);
-    return;
-  }
-  var settled = strokes.sublist(0, strokes.length - 1);
-  // Keyed by the picture and its first stroke, which stay put as strokes add.
-  var key = "retouch|${identityHashCode(image)}|"
-      "${identityHashCode(settled.first)}";
-  var from = <Object?>[image, size, ...settled];
-  // [size] is the picture's own pixels: never more than one a pixel.
-  var (w, h) = rasterSize(size, 1);
-  var kept = RasterCache.instance.sized(key, from, w, h);
-  if (kept == null) {
-    // Most likely a stroke was just added: work only it onto the cached result.
-    var before = RasterCache.instance.sized(
-        key, [image, size, ...settled.sublist(0, settled.length - 1)], w, h);
-    kept = before != null && before.width == w && before.height == h
-        ? retouchedPicture(before, [settled.last])
-        : retouchedPicture(image, settled, width: w, height: h);
-    RasterCache.instance.putSized(key, from, kept);
-  }
-  // Only what the kept strokes changed; the rest stays at full sharpness.
-  var touched = Path();
-  for (var s in settled) {
-    touched.addRect(_reachOf(s, size));
-  }
-  canvas.save();
-  canvas.clipPath(touched);
-  canvas.drawImageRect(
-      kept,
-      Rect.fromLTWH(0, 0, kept.width.toDouble(), kept.height.toDouble()),
-      Offset.zero & size,
-      Paint()
-        ..filterQuality = FilterQuality.medium
-        ..colorFilter = colour);
-  canvas.restore();
-  // The last stroke works on the cached result, unless it is nowhere near
-  // the others, when the sharper original will do.
-  var last = strokes.last;
-  var near = settled.any(
-      (s) => _reachOf(s, size).overlaps(_reachOf(last, size, sampling: true)));
-  if (!near) {
-    paintRetouch(canvas, image, size, [last], colour);
-    return;
-  }
-  canvas.save();
-  canvas.scale(size.width / kept.width, size.height / kept.height);
-  paintRetouch(canvas, kept,
-      Size(kept.width.toDouble(), kept.height.toDouble()), [last], colour);
-  canvas.restore();
-}
-
-/// _reachOf is the part of a picture of [size] that [s] changes -- or, with
-/// [sampling], the part it reads from: where it clones or heals from too.
-Rect _reachOf(StrokeMark s, Size size, {bool sampling = false}) {
-  var short = math.min(size.width, size.height);
-  var radius = s.radius * short;
-  var points = [
-    for (var p in s.points) Offset(p.dx * size.width, p.dy * size.height)
-  ];
-  var bounds = _strokeBounds(points, radius);
-  if (!sampling) return bounds;
-  // A blur or heal reads round the spot as far as its widest blur reaches.
-  var reach = bounds.inflate(math.max(bounds.width, bounds.height) * 3);
-  // A clone or a heal reads the patch its source puts it beside, too.
-  if (s.source != Offset.zero &&
-      (s.kind == StrokeKind.clone || s.kind == StrokeKind.heal)) {
-    reach = reach.expandToInclude(bounds
-        .shift(Offset(s.source.dx * size.width, s.source.dy * size.height))
-        .inflate(radius * 2));
-  }
-  return reach;
-}
-
-/// retouchedPicture is [image] with [strokes] worked on it in turn, each on
-/// the result of the ones before (so a healed spot stays healed). [width] by
-/// [height] pixels, or [image]'s own size. Strokes that read nothing an
-/// earlier one in their run changed share one pass.
-ui.Image retouchedPicture(ui.Image image, List<StrokeMark> strokes,
-    {int? width, int? height}) {
-  var w = width ?? image.width, h = height ?? image.height;
-  var size = Size(w.toDouble(), h.toDouble());
-  var current = image;
-  var start = 0;
-  while (start < strokes.length) {
-    var end = start + 1;
-    while (end < strokes.length) {
-      var reads = _reachOf(strokes[end], size, sampling: true);
-      if (strokes
-          .sublist(start, end)
-          .any((s) => _reachOf(s, size).overlaps(reads))) {
-        break;
-      }
-      end++;
-    }
-    var recorder = ui.PictureRecorder();
-    var c = ui.Canvas(recorder);
-    var drawn = current;
-    if (drawn.width != w || drawn.height != h) {
-      // The picture first, at the size the strokes are worked at.
-      var r = ui.PictureRecorder();
-      ui.Canvas(r).drawImageRect(
-          drawn,
-          Rect.fromLTWH(0, 0, drawn.width.toDouble(), drawn.height.toDouble()),
-          Offset.zero & size,
-          Paint()..filterQuality = FilterQuality.medium);
-      var p = r.endRecording();
-      drawn = p.toImageSync(w, h);
-      p.dispose();
-      if (!identical(current, image)) current.dispose();
-      current = drawn;
-    }
-    c.drawImage(drawn, Offset.zero, Paint());
-    paintRetouch(c, drawn, size, strokes.sublist(start, end), null);
-    var picture = recorder.endRecording();
-    var next = picture.toImageSync(w, h);
-    picture.dispose();
-    if (!identical(current, image)) current.dispose();
-    current = next;
-    start = end;
-  }
-  return current;
-}
-
-/// paintRetouch draws [marks] (retouching, in fractions of the picture) over
-/// [image] already drawn at its pixel size [size]. [colour] is the filter
-/// the picture was drawn with, so what is cloned or blurred matches it.
-void paintRetouch(ui.Canvas canvas, ui.Image image, Size size,
-    List<StrokeMark> marks, ColorFilter? colour) {
-  var short = math.min(size.width, size.height);
-  var picturePaint = Paint()
-    ..filterQuality = FilterQuality.medium
-    ..colorFilter = colour;
-  for (var s in marks) {
-    if (s.points.isEmpty || !s.kind.retouches) continue;
-    var points = [
-      for (var p in s.points) Offset(p.dx * size.width, p.dy * size.height)
-    ];
-    var radius = s.radius * short;
-    var bounds = _strokeBounds(points, radius);
-    var reach = bounds.inflate(radius * 3);
-    canvas.saveLayer(
-        bounds, Paint()..color = Color.fromRGBO(0, 0, 0, s.strength));
-    // What the stroke puts down over its whole reach...
-    switch (s.kind) {
-      case StrokeKind.clone:
-        canvas.save();
-        canvas.translate(-s.source.dx * size.width, -s.source.dy * size.height);
-        canvas.drawImage(image, Offset.zero, picturePaint);
-        canvas.restore();
-      case StrokeKind.heal:
-        var program = HealShader._program;
-        if (s.source == Offset.zero || program == null) {
-          // Blur fill only: a heal with no source, or no shader.
-          _healFill(canvas, image, picturePaint, points, s, radius, reach);
-          break;
-        }
-        // The fill as its own pixels: the spot's light and colour.
-        var area = reach.intersect(Offset.zero & size);
-        if (area.isEmpty) break;
-        var fw = math.max(1, area.width.ceil()),
-            fh = math.max(1, area.height.ceil());
-        var recorder = ui.PictureRecorder();
-        var fc = ui.Canvas(recorder);
-        fc.translate(-area.left, -area.top);
-        _healFill(fc, image, picturePaint, points, s, radius, reach);
-        var drawn = recorder.endRecording();
-        var fill = drawn.toImageSync(fw, fh);
-        drawn.dispose();
-        // Then the source patch's fine detail, without its colour (heal.frag).
-        var shader = program.fragmentShader()
-          ..setFloat(0, size.width)
-          ..setFloat(1, size.height)
-          ..setFloat(2, s.source.dx * size.width)
-          ..setFloat(3, s.source.dy * size.height)
-          ..setFloat(4, area.left)
-          ..setFloat(5, area.top)
-          ..setFloat(6, fw.toDouble())
-          ..setFloat(7, fh.toDouble())
-          ..setImageSampler(0, image)
-          ..setImageSampler(1, _blurred(image, math.max(1.2, radius * 0.45)))
-          ..setImageSampler(2, fill);
-        canvas.drawRect(
-            area,
-            Paint()
-              ..shader = shader
-              ..colorFilter = colour);
-        shader.dispose();
-        fill.dispose();
-      case StrokeKind.dodge || StrokeKind.burn:
-        var k = s.kind == StrokeKind.dodge ? 1 + 0.8 : 1 - 0.6;
-        var lift = s.kind == StrokeKind.dodge ? 12.0 : 0.0;
-        canvas.saveLayer(
-            reach,
-            Paint()
-              ..colorFilter = ColorFilter.matrix([
-                k, 0, 0, 0, lift, //
-                0, k, 0, 0, lift, //
-                0, 0, k, 0, lift, //
-                0, 0, 0, 1, 0, //
-              ]));
-        canvas.drawImage(image, Offset.zero, picturePaint);
-        canvas.restore();
-      case StrokeKind.smudge:
-        _paintSmudge(canvas, image, picturePaint, s, points, radius);
-        // Each dab is cut to itself already.
-        canvas.restore();
-        continue;
-      case StrokeKind.sharpen:
-        var program = SharpenShader._program;
-        if (program == null) break;
-        // An unsharp mask of about a pixel (detail, not halos), up to 2.5x.
-        var sigma = math.max(1.2, short / 350);
-        var shader = program.fragmentShader()
-          ..setFloat(0, size.width)
-          ..setFloat(1, size.height)
-          ..setFloat(2, 1 + 1.5 * s.strength)
-          ..setImageSampler(0, image)
-          ..setImageSampler(1, _blurred(image, sigma));
-        canvas.drawRect(
-            reach,
-            Paint()
-              ..shader = shader
-              ..colorFilter = colour);
-        shader.dispose();
-      case StrokeKind.blur:
-        canvas.saveLayer(
-            reach,
-            Paint()
-              ..imageFilter = ui.ImageFilter.blur(
-                  sigmaX: radius * 0.5,
-                  sigmaY: radius * 0.5,
-                  tileMode: TileMode.decal));
-        canvas.drawImage(image, Offset.zero, picturePaint);
-        canvas.restore();
-      default:
-        break;
-    }
-    // ...kept only where the brush went.
-    canvas.saveLayer(bounds, Paint()..blendMode = BlendMode.dstIn);
-    paintDabs(canvas, points, s.pressure, radius, s.hardness,
-        Paint()..color = const Color(0xFFFFFFFF));
-    canvas.restore();
-    canvas.restore();
-  }
 }

@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/presets/film_tables.dart';
 import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/adjustment_settings.dart';
@@ -143,8 +144,8 @@ void main() {
 
   testWidgets("every kind draws through the shader, and changes the picture",
       (tester) async {
-    await tester.runAsync(AdjustShader.load);
-    expect(AdjustShader.ready.value, isTrue);
+    await tester.runAsync(adjustShader.load);
+    expect(adjustShader.ready.value, isTrue);
     // A small picture with a little of everything: a ramp and a block.
     var recorder = ui.PictureRecorder();
     var canvas = ui.Canvas(recorder);

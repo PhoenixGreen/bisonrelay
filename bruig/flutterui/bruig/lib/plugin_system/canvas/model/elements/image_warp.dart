@@ -11,11 +11,11 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 /// mostWarpCells is the most cells a warp grid has across or down.
 const int mostWarpCells = 10;
 
-/// mostWarpReach is how many of the picture's widths (or heights) past its
+/// _mostWarpReach is how many of the picture's widths (or heights) past its
 /// box a warp's point is read as lying: far past where a point is dragged,
 /// even on a small picture on a large page, and few enough that the frame a
 /// warp grows stays a size that can be drawn.
-const double mostWarpReach = 1000;
+const double _mostWarpReach = 1000;
 
 /// ImageWarp is a picture's warp grid: [cols] by [rows] cells.
 class ImageWarp {
@@ -127,7 +127,7 @@ class ImageWarp {
         raw.length == (cols + 1) * (rows + 1) * 2 &&
         raw.every((v) => v is num)) {
       double held(Object? v) =>
-          (v as num).toDouble().clamp(-mostWarpReach, 1 + mostWarpReach);
+          (v as num).toDouble().clamp(-_mostWarpReach, 1 + _mostWarpReach);
       for (var k = 0; k + 1 < raw.length; k += 2) {
         points.add(Offset(held(raw[k]), held(raw[k + 1])));
       }

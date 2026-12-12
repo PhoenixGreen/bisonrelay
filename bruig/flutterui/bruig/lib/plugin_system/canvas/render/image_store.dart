@@ -54,6 +54,15 @@ const int _thumbSide = 192;
 /// is left. Far more than a page shows at once.
 const int _mostVectors = 256, _mostOutlines = 512;
 
+/// _What is what a load brings: a decoded picture (keyed as [_images] is,
+/// by the picture and the removal of its background), a drawing (by its
+/// asset), or where a picture's ink is (keyed as the picture is).
+enum _What { picture, vector, outline }
+
+/// _Load is one load, by what it brings and its key, as the store tells
+/// one under way or given up on from another.
+typedef _Load = (_What, String);
+
 class CanvasImageStore extends ChangeNotifier
     implements
         CanvasImageSource,
@@ -93,10 +102,10 @@ class CanvasImageStore extends ChangeNotifier
 
   /// _pending is the loads in flight, so several elements asking for one
   /// picture in a frame start one decode. Non-empty means [loading].
-  final Set<String> _pending = {};
+  final Set<_Load> _pending = {};
 
   /// _failed is what could not load, so it is not asked for every frame.
-  final Set<String> _failed = {};
+  final Set<_Load> _failed = {};
 
   /// _vectors is the assets that are drawings, kept as drawings apart from
   /// [_images], so a table of badges rasterises none of them. Only a caller
@@ -188,8 +197,7 @@ class CanvasImageStore extends ChangeNotifier
   }
 
   @override
-  bool get loading =>
-      _pending.isNotEmpty || _edges.busy || _scenes.pending.isNotEmpty;
+  bool get loading => _pending.isNotEmpty || _edges.busy || _scenes.busy;
 
   @override
   ui.Image? resolve(String assetId, BackgroundRemoval removal) {
@@ -201,13 +209,14 @@ class CanvasImageStore extends ChangeNotifier
       _touch(key);
       return image;
     }
-    if (_pending.contains(key) || _failed.contains(key)) return null;
-    _pending.add(key);
+    var load = (_What.picture, key);
+    if (_pending.contains(load) || _failed.contains(load)) return null;
+    _pending.add(load);
     if (removal.active && _removing.containsKey(assetId)) {
       // Waits for the one being worked out, in place of any waiting.
       var passed = _next[assetId];
       if (passed != null) {
-        _pending.remove(passed.$1);
+        _pending.remove((_What.picture, passed.$1));
         _passed.add(assetId);
       }
       _next[assetId] = (key, removal);
@@ -218,8 +227,8 @@ class CanvasImageStore extends ChangeNotifier
   }
 
   @override
-  bool coming(String assetId, BackgroundRemoval removal) =>
-      _pending.contains(removal.active ? removal.cacheKey(assetId) : assetId);
+  bool coming(String assetId, BackgroundRemoval removal) => _pending.contains(
+      (_What.picture, removal.active ? removal.cacheKey(assetId) : assetId));
 
   @override
   CanvasVector? resolveVector(String assetId) {
@@ -237,10 +246,10 @@ class CanvasImageStore extends ChangeNotifier
           size.height > 0;
       return usable ? vector : null;
     }
-    var key = "vector:$assetId";
-    if (!_pending.contains(key) && !_failed.contains(key)) {
-      _pending.add(key);
-      _loadVector(assetId, key);
+    var load = (_What.vector, assetId);
+    if (!_pending.contains(load) && !_failed.contains(load)) {
+      _pending.add(load);
+      _loadVector(assetId, load);
     }
     return null;
   }
@@ -273,21 +282,21 @@ class CanvasImageStore extends ChangeNotifier
     var image = resolve(assetId, removal);
     if (image == null) return null;
 
-    var pending = "outline:$key";
-    if (!_pending.contains(pending) && !_failed.contains(pending)) {
-      _pending.add(pending);
-      _loadOutline(image, key, pending);
+    var load = (_What.outline, key);
+    if (!_pending.contains(load) && !_failed.contains(load)) {
+      _pending.add(load);
+      _loadOutline(image, key, load);
     }
     return null;
   }
 
-  Future<void> _loadOutline(ui.Image image, String key, String pending) async {
+  Future<void> _loadOutline(ui.Image image, String key, _Load load) async {
     var round = _round;
     try {
       var outline = await silhouetteOf(image);
       if (_disposed || round != _round) return _changed();
       if (outline == null) {
-        _failed.add(pending);
+        _failed.add(load);
         return;
       }
       _outlines[key] = outline;
@@ -297,18 +306,18 @@ class CanvasImageStore extends ChangeNotifier
       notifyListeners();
     } catch (exception) {
       debugPrint("Unable to read a canvas picture's outline: $exception");
-      _failed.add(pending);
+      _failed.add(load);
     } finally {
-      _pending.remove(pending);
+      _pending.remove(load);
     }
   }
 
-  Future<void> _loadVector(String assetId, String key) async {
+  Future<void> _loadVector(String assetId, _Load load) async {
     var round = _round;
     try {
       var bytes = await CanvasMedia.load(MediaKind.vector, assetId);
       if (bytes == null || !looksLikeSvg(bytes)) {
-        _failed.add(key);
+        _failed.add(load);
         return;
       }
       var info = await vg.loadPicture(
@@ -325,9 +334,9 @@ class CanvasImageStore extends ChangeNotifier
       notifyListeners();
     } catch (exception) {
       debugPrint("Unable to read the canvas vector $assetId: $exception");
-      _failed.add(key);
+      _failed.add(load);
     } finally {
-      _pending.remove(key);
+      _pending.remove(load);
     }
   }
 
@@ -340,6 +349,7 @@ class CanvasImageStore extends ChangeNotifier
   Future<void> _load(
       String assetId, BackgroundRemoval removal, String key) async {
     var round = _round;
+    var load = (_What.picture, key);
     if (removal.active) _removing[assetId] = key;
     try {
       // A removal starts from the picture as decoded, where it is held:
@@ -350,12 +360,12 @@ class CanvasImageStore extends ChangeNotifier
         var bytes = await CanvasAssets.load(assetId) ??
             await CanvasMedia.load(MediaKind.vector, assetId);
         if (bytes == null) {
-          _failed.add(key);
+          _failed.add(load);
           return;
         }
         image = await _decode(Uint8List.fromList(bytes));
         if (image == null) {
-          _failed.add(key);
+          _failed.add(load);
           return;
         }
       }
@@ -384,9 +394,9 @@ class CanvasImageStore extends ChangeNotifier
       notifyListeners();
     } catch (exception) {
       debugPrint("Unable to load the canvas picture $assetId: $exception");
-      _failed.add(key);
+      _failed.add(load);
     } finally {
-      _pending.remove(key);
+      _pending.remove(load);
       if (removal.active) _removed(assetId);
     }
   }
@@ -436,7 +446,7 @@ class CanvasImageStore extends ChangeNotifier
     _outlines.clear();
     // What waited for a removal under way is let go of with the page.
     for (var (key, _) in _next.values) {
-      _pending.remove(key);
+      _pending.remove((_What.picture, key));
     }
     _next.clear();
     _passed.clear();

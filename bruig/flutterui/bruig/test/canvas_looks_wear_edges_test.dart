@@ -2,7 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
-import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_looks.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,7 +32,7 @@ int alphaAt(ByteData b, int x, int y) => b.getUint8((y * size + x) * 4 + 3);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(TextureShader.load);
+  setUpAll(textureShader.load);
 
   test("Wear takes marks out of it, more the more Amount", () async {
     int cleared(ByteData b) {

@@ -119,9 +119,9 @@ enum AdjustSwitch {
   double get initial => on ? 1 : 0;
 }
 
-/// adjustSwitches are every switch's key: kept, nought or one, on any kind
+/// _adjustSwitches are every switch's key: kept, nought or one, on any kind
 /// of adjustment, so a layer turned to another kind and back keeps it.
-final adjustSwitches = {for (var s in AdjustSwitch.values) s.key};
+final _adjustSwitches = {for (var s in AdjustSwitch.values) s.key};
 
 /// AdjustKind is what an adjustment layer does. The shader is told [mode],
 /// not the index, so the list can be reordered and grow in the middle.
@@ -425,7 +425,7 @@ class ImageAdjustment {
       }
     }
     return ParamValues.value(kind.params, values, key,
-        switches: adjustSwitches);
+        switches: _adjustSwitches);
   }
 
   /// isOn is whether [s] is on, as it is drawn.
@@ -476,7 +476,7 @@ class ImageAdjustment {
   /// withValue is this with [key] set to [v], within its kind's range.
   ImageAdjustment withValue(String key, double v) => copyWith(
       values: ParamValues.withValue(kind.params, values, key, v,
-          switches: adjustSwitches));
+          switches: _adjustSwitches));
 
   /// withCurve is this with [channel]'s curve [points], sorted, in the square.
   ImageAdjustment withCurve(CurveChannel channel, List<Offset> points) {
@@ -488,7 +488,7 @@ class ImageAdjustment {
 
   Map<String, dynamic> toJson() {
     var kept =
-        ParamValues.within(kind.params, values, switches: adjustSwitches);
+        ParamValues.within(kind.params, values, switches: _adjustSwitches);
     return {
       "k": kind.name,
       if (kept.isNotEmpty) "v": kept,
@@ -535,7 +535,7 @@ class ImageAdjustment {
     return ImageAdjustment(
       kind: kind,
       values: ParamValues.fromJson(kind.params, json["v"],
-          switches: adjustSwitches),
+          switches: _adjustSwitches),
       colour: colorFromJson(json["c"], _defaults.colour),
       fade: json["fade"] == null
           ? const ImageAdjustment().fade

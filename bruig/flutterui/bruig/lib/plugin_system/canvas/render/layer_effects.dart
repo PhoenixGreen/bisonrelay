@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 // layer_effects.dart draws a texture layer (shaders/texture.frag) and a
@@ -13,36 +13,19 @@ import 'package:flutter/painting.dart';
 // colour fringe draw the picture several times, so the layer is rasterised
 // once at the drawn size and kept in [RasterCache].
 
-/// TextureShader loads shaders/texture.frag once; [ready] turns true when it
-/// has, so painters waiting on it can repaint.
-class TextureShader {
-  static ui.FragmentProgram? _program;
-  static bool _unloadable = false;
-  static final ValueNotifier<bool> ready = ValueNotifier(false);
-
-  static Future<void> load() async {
-    // The program, not the loading, is kept: a load begun where it never
-    // finishes (a finished test's clock) would leave later waits hanging.
-    if (_program != null || _unloadable) return;
-    try {
-      _program = await ui.FragmentProgram.fromAsset("shaders/texture.frag");
-      ready.value = true;
-    } catch (exception) {
-      _unloadable = true;
-      debugPrint("The texture shader did not load: $exception");
-    }
-  }
-}
+/// textureNumbers is how many of a texture's settings texture.frag is
+/// handed (its uA): a TextureKind is set by no more.
+const textureNumbers = 4;
 
 /// paintTexture draws [spec] across [frame], laid on by [blendMode]: dstOut
 /// for one taking its marks out of what is under it (Wear).
 void paintTexture(ui.Canvas canvas, Rect frame, TextureSpec spec,
     {BlendMode blendMode = BlendMode.srcOver}) {
-  var program = TextureShader._program;
+  var program = textureShader.program;
   if (program == null || frame.isEmpty) return;
   var unit = math.min(frame.width, frame.height) / 1000;
   var a = [for (var p in spec.kind.params) spec.value(p.key)];
-  while (a.length < 4) {
+  while (a.length < textureNumbers) {
     a.add(0);
   }
   var c = spec.colour, s = spec.second;
@@ -52,7 +35,7 @@ void paintTexture(ui.Canvas canvas, Rect frame, TextureSpec spec,
     // Never a whole number: a hash fed whole numbers repeats itself.
     spec.seed * 1.618 + 0.37,
     unit,
-    ...a.take(4),
+    ...a.take(textureNumbers),
     c.r, c.g, c.b, c.a, //
     s.r, s.g, s.b, s.a,
   ];
@@ -170,35 +153,7 @@ void paintWithEffects(ui.Canvas canvas, Rect room, double unit,
 
   // Under the layer: its shadow and its glow, its own shape in one colour.
   for (var f in behind) {
-    var colour = f.colour.withValues(alpha: f.colour.a * f.value("opacity"));
-    var spread = f.value("spread") * unit;
-    var sigma =
-        (f.kind == EffectKind.dropShadow ? f.value("blur") : f.value("size")) *
-            unit /
-            2;
-    canvas.saveLayer(
-        reach,
-        Paint()
-          ..colorFilter = ColorFilter.mode(colour, BlendMode.srcIn)
-          ..imageFilter = _chain([
-            if (spread > 0.05)
-              ui.ImageFilter.dilate(radiusX: spread, radiusY: spread),
-            if (sigma > 0.05)
-              ui.ImageFilter.blur(
-                  sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
-          ]));
-    if (f.kind == EffectKind.dropShadow) {
-      var d = _towards(f.value("angle"), f.value("distance") * unit);
-      canvas.translate(d.dx, d.dy);
-    }
-    if (byBrightness) {
-      canvas.saveLayer(reach, Paint()..colorFilter = _brightnessAsShape);
-      canvas.drawPicture(content);
-      canvas.restore();
-    } else {
-      canvas.drawPicture(content);
-    }
-    canvas.restore();
+    _paintBehind(canvas, reach, unit, f, content, byBrightness: byBrightness);
   }
 
   // The layer itself, blurred if it is, in a layer of its own so an inner
@@ -218,26 +173,70 @@ void paintWithEffects(ui.Canvas canvas, Rect room, double unit,
     _paintCopies(canvas, room, unit, copies, image, src);
   }
   for (var f in over) {
-    var colour = f.colour.withValues(alpha: f.colour.a * f.value("opacity"));
+    _paintInnerShadow(canvas, reach, unit, f, content);
+  }
+  canvas.restore();
+}
+
+/// _paintBehind draws [f], a shadow or a glow, under the layer [content]:
+/// the layer's own shape in [f]'s colour, spread, softened and (a shadow)
+/// moved, within [reach]. [byBrightness] takes the shape from how bright
+/// the layer is rather than from where it is drawn (see paintWithEffects).
+void _paintBehind(ui.Canvas canvas, Rect reach, double unit, LayerEffect f,
+    ui.Picture content,
+    {required bool byBrightness}) {
+  var colour = f.colour.withValues(alpha: f.colour.a * f.value("opacity"));
+  var spread = f.value("spread") * unit;
+  var sigma =
+      (f.kind == EffectKind.dropShadow ? f.value("blur") : f.value("size")) *
+          unit /
+          2;
+  canvas.saveLayer(
+      reach,
+      Paint()
+        ..colorFilter = ColorFilter.mode(colour, BlendMode.srcIn)
+        ..imageFilter = _chain([
+          if (spread > 0.05)
+            ui.ImageFilter.dilate(radiusX: spread, radiusY: spread),
+          if (sigma > 0.05)
+            ui.ImageFilter.blur(
+                sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+        ]));
+  if (f.kind == EffectKind.dropShadow) {
     var d = _towards(f.value("angle"), f.value("distance") * unit);
-    var sigma = f.value("blur") * unit / 2;
-    // Only on the layer: the colour everywhere, with the layer's own shape
-    // (moved and softened) cut out of it, laid on where the layer is.
-    canvas.saveLayer(reach, Paint()..blendMode = BlendMode.srcATop);
-    canvas.drawRect(reach, Paint()..color = colour);
-    canvas.saveLayer(
-        reach,
-        Paint()
-          ..blendMode = BlendMode.dstOut
-          ..imageFilter = sigma > 0.05
-              ? ui.ImageFilter.blur(
-                  sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal)
-              : null);
     canvas.translate(d.dx, d.dy);
+  }
+  if (byBrightness) {
+    canvas.saveLayer(reach, Paint()..colorFilter = _brightnessAsShape);
     canvas.drawPicture(content);
     canvas.restore();
-    canvas.restore();
+  } else {
+    canvas.drawPicture(content);
   }
+  canvas.restore();
+}
+
+/// _paintInnerShadow draws [f], an inner shadow, over the layer [content]
+/// just drawn: the colour everywhere, with the layer's own shape (moved and
+/// softened) cut out of it, laid on only where the layer is.
+void _paintInnerShadow(ui.Canvas canvas, Rect reach, double unit, LayerEffect f,
+    ui.Picture content) {
+  var colour = f.colour.withValues(alpha: f.colour.a * f.value("opacity"));
+  var d = _towards(f.value("angle"), f.value("distance") * unit);
+  var sigma = f.value("blur") * unit / 2;
+  canvas.saveLayer(reach, Paint()..blendMode = BlendMode.srcATop);
+  canvas.drawRect(reach, Paint()..color = colour);
+  canvas.saveLayer(
+      reach,
+      Paint()
+        ..blendMode = BlendMode.dstOut
+        ..imageFilter = sigma > 0.05
+            ? ui.ImageFilter.blur(
+                sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal)
+            : null);
+  canvas.translate(d.dx, d.dy);
+  canvas.drawPicture(content);
+  canvas.restore();
   canvas.restore();
 }
 
@@ -250,49 +249,7 @@ void _paintCopies(ui.Canvas canvas, Rect room, double unit,
   // The fringes drawn, for how bright each copy is drawn.
   var fringes = 0;
   for (var f in effects) {
-    var next = <(Rect, ColorFilter?)>[];
-    switch (f.kind) {
-      case EffectKind.motionBlur:
-        var d = _towards(f.value("angle") + 180, f.value("distance") * unit);
-        var n = (d.distance / (unit * 4)).clamp(6, 32).round();
-        for (var (r, c) in copies) {
-          for (var i = 0; i < n; i++) {
-            var t = n == 1 ? 0.0 : i / (n - 1) - 0.5;
-            next.add((r.shift(d * t), c));
-          }
-        }
-      case EffectKind.zoomBlur:
-        var amount = f.value("amount");
-        var centre = Offset(room.left + room.width * f.value("x"),
-            room.top + room.height * f.value("y"));
-        var n = (amount * 60).clamp(6, 32).round();
-        for (var (r, c) in copies) {
-          for (var i = 0; i < n; i++) {
-            var k = 1 + amount * i / math.max(1, n - 1);
-            next.add((
-              Rect.fromLTRB(
-                  centre.dx + (r.left - centre.dx) * k,
-                  centre.dy + (r.top - centre.dy) * k,
-                  centre.dx + (r.right - centre.dx) * k,
-                  centre.dy + (r.bottom - centre.dy) * k),
-              c
-            ));
-          }
-        }
-      case EffectKind.fringe:
-        var d = _towards(f.value("angle"), f.value("distance") * unit);
-        for (var (r, _) in copies) {
-          next.add((r.shift(d), _channel(0)));
-          next.add((r, _channel(1)));
-          next.add((r.shift(-d), _channel(2)));
-        }
-      // Drawn otherwise, never handed here: see paintWithEffects.
-      case EffectKind.dropShadow ||
-            EffectKind.outerGlow ||
-            EffectKind.innerShadow ||
-            EffectKind.blur:
-        next = copies;
-    }
+    var next = _copiesOf(f, copies, room, unit);
     // Each effect multiplies the copies: one that would take them past 256
     // is left out, and so is everything after it.
     if (next.length > 256) break;
@@ -315,6 +272,57 @@ void _paintCopies(ui.Canvas canvas, Rect room, double unit,
           ..color = Color.fromRGBO(0, 0, 0, share.clamp(0.0, 1.0)));
   }
   canvas.restore();
+}
+
+/// _copiesOf is [copies] (each where it goes and how it is coloured) made
+/// again by [f]: each moved along a motion blur, grown about a zoom blur's
+/// middle, or split into a fringe's three colours.
+List<(Rect, ColorFilter?)> _copiesOf(
+    LayerEffect f, List<(Rect, ColorFilter?)> copies, Rect room, double unit) {
+  var next = <(Rect, ColorFilter?)>[];
+  switch (f.kind) {
+    case EffectKind.motionBlur:
+      var d = _towards(f.value("angle") + 180, f.value("distance") * unit);
+      var n = (d.distance / (unit * 4)).clamp(6, 32).round();
+      for (var (r, c) in copies) {
+        for (var i = 0; i < n; i++) {
+          var t = n == 1 ? 0.0 : i / (n - 1) - 0.5;
+          next.add((r.shift(d * t), c));
+        }
+      }
+    case EffectKind.zoomBlur:
+      var amount = f.value("amount");
+      var centre = Offset(room.left + room.width * f.value("x"),
+          room.top + room.height * f.value("y"));
+      var n = (amount * 60).clamp(6, 32).round();
+      for (var (r, c) in copies) {
+        for (var i = 0; i < n; i++) {
+          var k = 1 + amount * i / math.max(1, n - 1);
+          next.add((
+            Rect.fromLTRB(
+                centre.dx + (r.left - centre.dx) * k,
+                centre.dy + (r.top - centre.dy) * k,
+                centre.dx + (r.right - centre.dx) * k,
+                centre.dy + (r.bottom - centre.dy) * k),
+            c
+          ));
+        }
+      }
+    case EffectKind.fringe:
+      var d = _towards(f.value("angle"), f.value("distance") * unit);
+      for (var (r, _) in copies) {
+        next.add((r.shift(d), _channel(0)));
+        next.add((r, _channel(1)));
+        next.add((r.shift(-d), _channel(2)));
+      }
+    // Drawn otherwise, never handed here: see paintWithEffects.
+    case EffectKind.dropShadow ||
+          EffectKind.outerGlow ||
+          EffectKind.innerShadow ||
+          EffectKind.blur:
+      return copies;
+  }
+  return next;
 }
 
 /// _channel keeps one colour channel of a picture, with all of its alpha:

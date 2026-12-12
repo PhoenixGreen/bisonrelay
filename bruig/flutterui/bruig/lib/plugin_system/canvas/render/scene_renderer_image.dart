@@ -59,7 +59,7 @@ void _paintImage(
     canvas.save();
     // The frame is cut where the picture stands, before the drift moves it:
     // cut after, a round frame would zoom with the picture and be squared
-    // off by the box (a circle drifting in came out an octagon).
+    // off by the box.
     if (e.cutsToFrame) _clipToFrame(canvas, inner, e, drifting: true);
     _applyDrift(canvas, inner, e.animation.loop, drift);
     // Its adjustments moved with it as pixels, not filtered where they
@@ -315,12 +315,12 @@ void _paintWarped(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
   if (!kept) flat.dispose();
 }
 
+/// _paintPictureFlat draws [e]'s picture unwarped: its outline behind it,
+/// the picture with its colours, overlay and retouching, cut by its mask,
+/// then an outline over it.
 void _paintPictureFlat(ui.Canvas canvas, Rect inner, PictureLook e,
     ui.Image image, CanvasImageSource? images,
     {String? owner}) {
-  var colours = e.colours;
-  var overlaid = colours.blend != OverlayBlend.none && colours.overlay.a > 0;
-
   // The mask over everything the picture draws: the outline traces what it
   // leaves, and an overlay tints only that. A subject still loading is drawn
   // without, whole for a moment rather than gone.
@@ -357,40 +357,47 @@ void _paintPictureFlat(ui.Canvas canvas, Rect inner, PictureLook e,
   // The picture with the background's colour cleaned from its edge where
   // its mask asks and it is ready (edge_cleaning.dart); colours only.
   var shown = masking ? cleanedFor(images, e, image, owner: owner) : image;
-  masked(() {
-    // With an overlay the picture goes on its own layer, so the overlay
-    // blends with the picture alone, not every element painted before it.
-    if (overlaid) canvas.saveLayer(inner, Paint());
-
-    _drawImage(canvas, shown, inner, e.fit,
-        retouch: e.retouch,
-        tint: colours.tint,
-        saturation: colours.saturation,
-        brightness: colours.brightness,
-        crop: e.crop,
-        framing: e.framing,
-        filter: colours.filter);
-
-    if (overlaid) {
-      canvas.drawRect(
-          inner,
-          Paint()
-            ..color = colours.overlay
-            ..blendMode = colours.blend.flutter);
-
-      // Then cut back to the picture's own shape: a blend mode leaves its
-      // colour on transparent pixels, which would fill a removed background.
-      _drawImage(canvas, image, inner, e.fit,
-          crop: e.crop, framing: e.framing, maskOnly: true);
-      canvas.restore();
-    }
-  });
+  masked(() => _paintColoured(canvas, inner, e, shown, image));
 
   // After the overlay, so the overlay does not tint an inside band.
   if (e.outline.on &&
       (e.outline.style == OutlineStyle.inside ||
           e.outline.style == OutlineStyle.centred)) {
     _paintOutline(canvas, shape, inner, e.outline, outward: false);
+  }
+}
+
+/// _paintColoured draws [shown] (the picture [image], its edge cleaned
+/// where its mask asks) with [e]'s colours and retouching, and its overlay.
+void _paintColoured(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image shown,
+    ui.Image image) {
+  var colours = e.colours;
+  var overlaid = colours.blend != OverlayBlend.none && colours.overlay.a > 0;
+  // With an overlay the picture goes on its own layer, so the overlay
+  // blends with the picture alone, not every element painted before it.
+  if (overlaid) canvas.saveLayer(inner, Paint());
+
+  _drawImage(canvas, shown, inner, e.fit,
+      retouch: e.retouch,
+      tint: colours.tint,
+      saturation: colours.saturation,
+      brightness: colours.brightness,
+      crop: e.crop,
+      framing: e.framing,
+      filter: colours.filter);
+
+  if (overlaid) {
+    canvas.drawRect(
+        inner,
+        Paint()
+          ..color = colours.overlay
+          ..blendMode = colours.blend.flutter);
+
+    // Then cut back to the picture's own shape: a blend mode leaves its
+    // colour on transparent pixels, which would fill a removed background.
+    _drawImage(canvas, image, inner, e.fit,
+        crop: e.crop, framing: e.framing, maskOnly: true);
+    canvas.restore();
   }
 }
 
@@ -519,50 +526,64 @@ void _paintOutline(ui.Canvas canvas, void Function(Color) shape, Rect inner,
   var width =
       outline.style == OutlineStyle.centred ? outline.width / 2 : outline.width;
   if (width <= 0) return;
-
-  void silhouette(Color colour, ui.ImageFilter? filter) {
-    canvas.saveLayer(
-        inner, filter == null ? Paint() : (Paint()..imageFilter = filter));
-    shape(colour);
-    canvas.restore();
-  }
-
   if (outward) {
-    // A glow is all fade and no band.
-    var glow = outline.style == OutlineStyle.glow;
-    // Otherwise never all fade, however far the feather is pushed: the band
-    // must meet the subject at full strength.
-    var solid = glow ? 0.0 : width * (1 - outline.feather * 0.8);
-    var fade = width - solid;
+    _outwardBand(canvas, shape, inner, outline, width);
+  } else {
+    _inwardRing(canvas, shape, inner, outline, width);
+  }
+}
 
-    if (glow || fade > 0) {
-      // Dilate to the middle of the fade and blur across it, so the feather
-      // does not make the outline wider than asked.
-      var spread = glow ? width * 0.35 : solid + fade / 2;
-      var sigma = glow ? width * (0.25 + outline.feather * 0.4) : fade / 4;
-      silhouette(
-          outline.color,
-          ui.ImageFilter.compose(
-            outer: ui.ImageFilter.blur(
-                sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
-            inner: ui.ImageFilter.dilate(radiusX: spread, radiusY: spread),
-          ));
-    }
+/// _silhouette draws the picture's [shape] in [colour] through [filter], on
+/// a layer of its own over [inner].
+void _silhouette(ui.Canvas canvas, void Function(Color) shape, Rect inner,
+    Color colour, ui.ImageFilter? filter) {
+  canvas.saveLayer(
+      inner, filter == null ? Paint() : (Paint()..imageFilter = filter));
+  shape(colour);
+  canvas.restore();
+}
 
-    // The solid part, over the inside of the fade. Drawn even with no width
-    // (a glow) to back the subject's soft rim with the outline's colour, or
-    // the rim shows as a second, dimmer line.
-    silhouette(
+/// _outwardBand is an outline [width] wide drawn outside the picture (an
+/// outside band or a glow), behind it.
+void _outwardBand(ui.Canvas canvas, void Function(Color) shape, Rect inner,
+    ImageOutline outline, double width) {
+  // A glow is all fade and no band.
+  var glow = outline.style == OutlineStyle.glow;
+  // Otherwise never all fade, however far the feather is pushed: the band
+  // must meet the subject at full strength.
+  var solid = glow ? 0.0 : width * (1 - outline.feather * 0.8);
+  var fade = width - solid;
+
+  if (glow || fade > 0) {
+    // Dilate to the middle of the fade and blur across it, so the feather
+    // does not make the outline wider than asked.
+    var spread = glow ? width * 0.35 : solid + fade / 2;
+    var sigma = glow ? width * (0.25 + outline.feather * 0.4) : fade / 4;
+    _silhouette(
+        canvas,
+        shape,
+        inner,
         outline.color,
-        solid > 0
-            ? ui.ImageFilter.dilate(radiusX: solid, radiusY: solid)
-            : null);
-    return;
+        ui.ImageFilter.compose(
+          outer: ui.ImageFilter.blur(
+              sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+          inner: ui.ImageFilter.dilate(radiusX: spread, radiusY: spread),
+        ));
   }
 
-  // A band that touches the picture is drawn over it as one ring, not as two
-  // halves, whose join over the soft rim would show as a gap. The ring is the
-  // silhouette grown by `grow` with a copy shrunk by `shrink` punched out.
+  // The solid part, over the inside of the fade. Drawn even with no width
+  // (a glow) to back the subject's soft rim with the outline's colour, or
+  // the rim shows as a second, dimmer line.
+  _silhouette(canvas, shape, inner, outline.color,
+      solid > 0 ? ui.ImageFilter.dilate(radiusX: solid, radiusY: solid) : null);
+}
+
+/// _inwardRing is an outline [width] wide that touches the picture (inside
+/// it, or centred on its edge), drawn over it as one ring, not as two
+/// halves, whose join over the soft rim would show as a gap. The ring is the
+/// silhouette grown by `grow` with a copy shrunk by `shrink` punched out.
+void _inwardRing(ui.Canvas canvas, void Function(Color) shape, Rect inner,
+    ImageOutline outline, double width) {
   var grow = outline.style == OutlineStyle.centred ? width : 0.0;
   var shrink = width;
   var blur = width * outline.feather / 2;
@@ -576,7 +597,10 @@ void _paintOutline(ui.Canvas canvas, void Function(Color) shape, Rect inner,
     if (grow > 0 && blur > 0)
       ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur, tileMode: TileMode.decal),
   ];
-  silhouette(
+  _silhouette(
+      canvas,
+      shape,
+      inner,
       outline.color,
       fill.isEmpty
           ? null
@@ -633,7 +657,7 @@ void _drawImage(ui.Canvas canvas, ui.Image image, Rect rect, ImageFit fit,
     ImageFilterPreset filter = ImageFilterPreset.none,
 
     /// retouch is cloning, healing and the like done to the picture, drawn
-    /// over it in its own pixels -- see brush_painter.dart.
+    /// over it in its own pixels -- see retouch_painter.dart.
     List<StrokeMark> retouch = const [],
 
     /// maskOnly draws the picture's shape with dstIn, so the layer survives

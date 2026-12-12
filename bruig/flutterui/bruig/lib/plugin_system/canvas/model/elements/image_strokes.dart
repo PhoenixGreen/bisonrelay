@@ -286,17 +286,17 @@ abstract class BrushPath {
   });
 
   /// pointsJson are [points] as saved: flat pairs, a mark being hundreds of
-  /// points, each rounded by [roundedForSaving].
+  /// points, each rounded by [_roundedForSaving].
   List<double> get pointsJson => [
         for (var p in points) ...[
-          roundedForSaving(p.dx),
-          roundedForSaving(p.dy)
+          _roundedForSaving(p.dx),
+          _roundedForSaving(p.dy)
         ]
       ];
 
   /// pressureJson is [pressure] as saved, rounded as the points are.
   List<double> get pressureJson =>
-      [for (var v in pressure) roundedForSaving(v)];
+      [for (var v in pressure) _roundedForSaving(v)];
 
   /// readJson is the part every mark has, as [json] saves it: its points
   /// ("p"), pressure ("pr"), radius ("r"), hardness (under [hardnessKey])
@@ -312,10 +312,10 @@ abstract class BrushPath {
       {required double radius,
       required double hardness,
       String hardnessKey = "h"}) {
-    var points = markPointsFromJson(json["p"]);
+    var points = _markPointsFromJson(json["p"]);
     return (
       points: points,
-      pressure: pressuresFromJson(json["pr"], points.length),
+      pressure: _pressuresFromJson(json["pr"], points.length),
       radius: jsonDouble(json["r"], radius).clamp(0.0005, 1.0),
       hardness: jsonDouble(json[hardnessKey], hardness).clamp(0.0, 1.0),
       strength: jsonDouble(json["s"], 1).clamp(0.0, 1.0),
@@ -323,9 +323,9 @@ abstract class BrushPath {
   }
 }
 
-/// roundedForSaving is [v], a fraction of a frame or a picture, to five
+/// _roundedForSaving is [v], a fraction of a frame or a picture, to five
 /// places: finer than any pixel, and a saved mark's numbers are short.
-double roundedForSaving(double v) => (v * 100000).round() / 100000;
+double _roundedForSaving(double v) => (v * 100000).round() / 100000;
 
 class StrokeMark extends BrushPath {
   final StrokeKind kind;
@@ -395,8 +395,8 @@ class StrokeMark extends BrushPath {
         if (tilt.isNotEmpty)
           "tl": [
             for (var t in tilt) ...[
-              roundedForSaving(t.dx),
-              roundedForSaving(t.dy)
+              _roundedForSaving(t.dx),
+              _roundedForSaving(t.dy)
             ]
           ],
       };
@@ -448,17 +448,17 @@ double strokeReach(StrokeMark s, double short) =>
 List<StrokeMark> strokesFromJson(Object? raw) =>
     jsonObjects(raw, StrokeMark.fromJson, most: maxStrokes);
 
-/// markPointsFromJson reads the points of a stroke, a mask's mark or a
+/// _markPointsFromJson reads the points of a stroke, a mask's mark or a
 /// background removal's stroke: no more than [maxMarkPoints], and cut off
 /// once the line through them has gone [_longest] frame-widths. Each is
 /// laid down a dab every half pixel, and a received one zig-zagging across
 /// the frame could be a billion of them.
-List<Offset> markPointsFromJson(Object? flat) =>
+List<Offset> _markPointsFromJson(Object? flat) =>
     _withinReach(fractionsFromJson(flat, most: maxMarkPoints));
 
-/// pressuresFromJson reads a pen's pressure at each of [points] points, 0
+/// _pressuresFromJson reads a pen's pressure at each of [points] points, 0
 /// to 1: never more than there are points.
-List<double> pressuresFromJson(Object? raw, int points) => jsonList(
+List<double> _pressuresFromJson(Object? raw, int points) => jsonList(
     raw, (v) => v is num && v.isFinite ? v.toDouble().clamp(0.0, 1.0) : null,
     most: points);
 

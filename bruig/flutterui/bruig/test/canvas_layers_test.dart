@@ -60,6 +60,8 @@ const _exceptions = <String>{
   // with the presets.
   "$_canvas/model/image_steps.dart: ${_package}presets/film_tables.dart",
   "$_canvas/render/adjust_painter.dart: ${_package}presets/film_tables.dart",
+  // The adjustment shader is ready only once the tables it reads have come.
+  "$_canvas/render/picture_shaders.dart: ${_package}presets/film_tables.dart",
   // VectorCanvas is a drawing surface the painters draw to, kept with the
   // export that reads it back.
   "$_canvas/render/chart_cartesian.dart: ${_package}export/vector_canvas.dart",

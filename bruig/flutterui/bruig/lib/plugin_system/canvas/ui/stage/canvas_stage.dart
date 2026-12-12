@@ -76,9 +76,8 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/quick_fill.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/tablet_input.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
-import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
-import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
@@ -457,9 +456,7 @@ class CanvasStageState extends State<CanvasStage>
   /// controller.
   static List<Listenable> get _shadersReady => [
         VideoKey.ready,
-        AdjustShader.ready,
-        TextureShader.ready,
-        SharpenShader.ready,
+        for (var shader in pictureShaders) shader.ready,
       ];
 
   @override
@@ -489,10 +486,9 @@ class CanvasStageState extends State<CanvasStage>
       l.addListener(_onChanged);
     }
     unawaited(VideoKey.load());
-    unawaited(AdjustShader.load());
-    unawaited(TextureShader.load());
-    unawaited(SharpenShader.load());
-    unawaited(HealShader.load());
+    for (var shader in pictureShaders) {
+      unawaited(shader.load());
+    }
   }
 
   @override
