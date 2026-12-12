@@ -21,39 +21,6 @@ import 'package:flutter/services.dart';
 // putting masks together, and turning a point on the canvas into a point of
 // the picture a layer shows.
 
-/// lookOf is the picture the layer [layerId] of [e] shows, edits and all:
-/// the element for the base layer, a picture layer's look, or null.
-ImageElement? lookOf(ImageElement e, String layerId) {
-  var layer = e.layerById(layerId);
-  if (layer == null) return null;
-  return switch (layer.kind) {
-    LayerKind.base => e,
-    LayerKind.picture => layer.look,
-    LayerKind.fill ||
-    LayerKind.adjustment ||
-    LayerKind.texture ||
-    LayerKind.paint =>
-      null,
-  };
-}
-
-/// withLook is [e] with the picture lookOf gives for [layerId] as [look].
-ImageElement withLook(ImageElement e, String layerId, ImageElement look) {
-  var layer = e.layerById(layerId);
-  if (layer == null) return e;
-  return switch (layer.kind) {
-    // The base layer's look is the element: whatever was changed in it is
-    // changed in the element, layers and all.
-    LayerKind.base => look,
-    LayerKind.picture => e.withLayer(layerId, (l) => l.copyWith(look: look)),
-    LayerKind.fill ||
-    LayerKind.adjustment ||
-    LayerKind.texture ||
-    LayerKind.paint =>
-      e,
-  };
-}
-
 /// LayerPicture is where a layer's picture is drawn, for turning points on
 /// the canvas into points of the picture and back: the element's box [box]
 /// laid on the page by [place], where the painter draws it on the frame

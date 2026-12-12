@@ -103,7 +103,7 @@ class _Sections {
 
   /// _look is the picked picture: the element's own for the base, the
   /// layer's for a picture layer.
-  ImageElement get _look => picked.isBase ? e : picked.look!;
+  ImageElement get _look => lookElementOf(e, picked.id)!;
 
   /// _kind names the sections' remembered open states, so a picture's and
   /// an adjustment's are kept apart.
@@ -114,15 +114,11 @@ class _Sections {
 
   String _remember(String section) => "image.$_kind.$section";
 
-  void _writeLook(CanvasElement next) => write(picked.isBase
-      ? next
-      : e.withLayer(picked.id, (l) => l.copyWith(look: next as ImageElement)));
+  void _writeLook(CanvasElement next) =>
+      write(withLookElement(e, picked.id, next as ImageElement));
 
-  void _tryLook(ImageElement? look) => controller.tryElement(picked.isBase
-      ? look
-      : look == null
-          ? null
-          : e.withLayer(picked.id, (l) => l.copyWith(look: look)));
+  void _tryLook(ImageElement? look) => controller
+      .tryElement(look == null ? null : withLookElement(e, picked.id, look));
 
   Rect? get _layerFrame => picked.isBase ? null : e.box.inner(e.bounds);
 
@@ -422,15 +418,9 @@ class _Sections {
 
   Widget mask() {
     var framed = !_picture;
-    var mask = framed ? picked.mask : _look.mask;
+    var mask = maskOf(e, picked.id) ?? const ImageMask();
     var tools = framed ? framedMaskTools : maskTools;
-    void put(ImageMask next) {
-      if (framed) {
-        write(e.withLayer(picked.id, (l) => l.copyWith(mask: next)));
-      } else {
-        _writeLook(_look.copyWith(mask: next));
-      }
-    }
+    void put(ImageMask next) => write(withMask(e, picked.id, next));
 
     // Crop's settings are the trims, Edge's the mask's edge; other tools'
     // are their brush's or their own.
@@ -566,9 +556,7 @@ class _Sections {
             saturation: 1,
             brightness: 1,
             blend: OverlayBlend.none);
-        var next = picked.isBase
-            ? reset
-            : e.withLayer(picked.id, (l) => l.copyWith(look: reset));
+        var next = withLookElement(e, picked.id, reset);
         _now(next.withLayer(
             picked.id,
             (l) =>
@@ -676,7 +664,8 @@ class _Sections {
           var look = _look.copyWith(outline: _look.outline.copyWith(width: 0));
           next = picked.isBase
               ? next.copyWith(outline: look.outline)
-              : next.withLayer(picked.id, (l) => l.copyWith(look: look));
+              : next.withLayer(picked.id,
+                  (l) => l.copyWith(look: PictureLook.fromElement(look)));
         }
         _now(next);
       },

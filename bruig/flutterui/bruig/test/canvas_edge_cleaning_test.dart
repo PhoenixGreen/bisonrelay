@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/render/edge_cleaning.dart';
@@ -46,9 +45,9 @@ const _failingYet = {
 
 /// _cleaning is [assetId] with a soft mask asking for its edge cleaned,
 /// the fade's ends at [from] and [to] across.
-ImageElement _cleaning(String assetId,
+PictureLook _cleaning(String assetId,
         {double from = 0.625, double to = 0.375}) =>
-    ImageElement(const ElementBase(id: ""),
+    PictureLook(
         assetId: assetId,
         mask: ImageMask(marks: [
           MaskMark(
@@ -62,7 +61,7 @@ void main() {
     addTearDown(store.dispose);
     var picture = await _picture();
     store.putForTest("cleancleanclean1", picture);
-    var look = ImageElement(const ElementBase(id: ""),
+    var look = PictureLook(
         assetId: "cleancleanclean1",
         mask: const ImageMask(marks: [
           MaskMark(

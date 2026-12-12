@@ -310,19 +310,9 @@ extension CanvasPictures on CanvasController {
   void changeMask(ImageMask Function(ImageMask) edit,
       {bool transient = false}) {
     var e = editingImage;
-    var picked = pickedLayer;
-    // A frame-masked layer keeps its mask on itself.
-    if (e != null && picked != null && picked.framed) {
-      replaceElement(
-          e.withLayer(picked.id, (l) => l.copyWith(mask: edit(l.mask))),
-          transient: transient);
-      return;
-    }
-    var look = e == null ? null : lookOf(e, _imageLayer);
-    if (e == null || look == null) return;
-    replaceElement(
-        withLook(e, _imageLayer, look.copyWith(mask: edit(look.mask))),
-        transient: transient);
+    var mask = e == null ? null : maskOf(e, _imageLayer);
+    if (e == null || mask == null) return;
+    replaceElement(withMask(e, _imageLayer, edit(mask)), transient: transient);
   }
 
   /// findSubject finds the picked layer's subject (every subject, or the one

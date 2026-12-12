@@ -142,7 +142,7 @@ class LayerThumbnail extends StatelessWidget {
           ),
         );
       case LayerKind.base || LayerKind.picture:
-        var look = layer.isBase ? element : layer.look;
+        var look = lookOf(element, layer.id);
         var image = look == null || !look.hasImage
             ? null
             : controller.images.resolve(look.assetId, look.removal);
@@ -432,7 +432,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
 
   /// _thumbOf is the picture [layer]'s thumbnail is of, if it has one.
   Object? _thumbOf(ImageElement e, ImageLayer layer) {
-    var look = layer.isBase ? e : layer.look;
+    var look = lookOf(e, layer.id);
     if (look == null || !look.hasImage) return null;
     return controller.images.resolve(look.assetId, look.removal);
   }
@@ -594,11 +594,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
       if (layer.blend != LayerBlend.normal) layer.blend.label,
       if (layer.opacity < 1) "${(layer.opacity * 100).round()}%",
     ].join(" · ");
-    var masked = switch (layer.kind) {
-      LayerKind.base => !e.mask.empty,
-      LayerKind.picture => !(layer.look?.mask.empty ?? true),
-      _ => !layer.mask.empty,
-    };
+    var masked = !(maskOf(e, layer.id)?.empty ?? true);
     return Container(
       key: ValueKey("imageLayerRow-${layer.id}"),
       margin: const EdgeInsets.only(bottom: 2),
@@ -1033,7 +1029,8 @@ void Function(QuickMove) quickMover(
   var place = picked.place;
   // The picture's proportions in frame units, once loaded: what fit and
   // fill keep, and what a squashed layer returns to.
-  var image = controller.images.original((picked.look ?? e).assetId);
+  var image =
+      controller.images.original(lookOf(e, picked.id)?.assetId ?? e.assetId);
   double? aspect;
   if (image != null && inner.width > 0 && inner.height > 0) {
     aspect = image.width / image.height;
@@ -1076,8 +1073,10 @@ void Function(QuickMove) quickMover(
         now(picked.isBase
             ? picked.placed(fitted(cover: false))
             : picked.copyWith(
-                look: withPictureProportions(picked.look!, inner,
-                    Size(image.width.toDouble(), image.height.toDouble()))));
+                look: PictureLook.fromElement(withPictureProportions(
+                    picked.look!.asElement(),
+                    inner,
+                    Size(image.width.toDouble(), image.height.toDouble())))));
     }
   };
 }
@@ -1118,7 +1117,8 @@ List<Widget> fitButtons(
     VoidCallback begin,
     VoidCallback commit) {
   var move = quickMover(controller, e, picked, write, begin, commit);
-  var image = controller.images.original((picked.look ?? e).assetId);
+  var image =
+      controller.images.original(lookOf(e, picked.id)?.assetId ?? e.assetId);
   return [
     for (var m in [
       QuickMove.fill,
@@ -1172,7 +1172,7 @@ Widget layerPositionGroup(
   var inner = e.box.inner(e.bounds);
   var rect = layerRect(inner, layer.place);
   // The base picture's own settings are the element's.
-  var look = layer.look ?? e;
+  var look = lookElementOf(e, layer.id) ?? e;
   void live(ImageLayer next) {
     begin();
     write(e.withLayer(layer.id, (_) => next));
@@ -1262,7 +1262,8 @@ Widget layerPositionGroup(
             begin();
             write(e.withProportionsKept(v));
           } else {
-            live(layer.copyWith(look: look.withProportionsKept(v)));
+            live(layer.copyWith(
+                look: PictureLook.fromElement(look.withProportionsKept(v))));
           }
           commit();
         },

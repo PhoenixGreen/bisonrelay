@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -7,7 +8,6 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart'
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
@@ -17,7 +17,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/layer_blend.dart';
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
-import 'package:bruig/plugin_system/canvas/model/text_spec.dart' show BoxSpec;
 import 'package:bruig/plugin_system/canvas/model/motion.dart' show MotionKind;
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
@@ -66,9 +65,156 @@ enum LayerKind {
       values.firstWhere((k) => k.name == name, orElse: () => LayerKind.picture);
 }
 
+/// LayerContent is what a layer holds for its kind, apart from its settings
+/// as a layer: one sort for each [LayerKind], so a colour layer holds a
+/// colour and nothing else, and what is read or kept of a layer is what it
+/// can draw.
+sealed class LayerContent {
+  const LayerContent();
+
+  LayerKind get kind;
+
+  /// mapColours maps what it is drawn with; the very same content where no
+  /// colour changed.
+  LayerContent mapColours(ColourMap f);
+}
+
+/// BaseContent is the base layer's: where the element's own picture sits
+/// and whether it is mirrored. The picture and its mask are the element's.
+final class BaseContent extends LayerContent {
+  /// place is where the base picture sits, in [layerUnits], once moved or
+  /// kept in place on a resize; null fills the frame.
+  final Rect? place;
+  final bool flipX;
+  final bool flipY;
+
+  const BaseContent({this.place, this.flipX = false, this.flipY = false});
+
+  @override
+  LayerKind get kind => LayerKind.base;
+
+  @override
+  BaseContent mapColours(ColourMap f) => this;
+}
+
+/// PictureContent is a picture layer's: its picture, which holds its place
+/// and turn in the frame, and whether it is mirrored there.
+final class PictureContent extends LayerContent {
+  final PictureLook look;
+  final bool flipX;
+  final bool flipY;
+
+  const PictureContent(this.look, {this.flipX = false, this.flipY = false});
+
+  @override
+  LayerKind get kind => LayerKind.picture;
+
+  @override
+  PictureContent mapColours(ColourMap f) {
+    var next = look.mapColours(f);
+    return identical(next, look)
+        ? this
+        : PictureContent(next, flipX: flipX, flipY: flipY);
+  }
+}
+
+/// FramedContent is a layer over the whole frame, which shows where its own
+/// [mask] lets it: marks in fractions of the frame.
+sealed class FramedContent extends LayerContent {
+  final ImageMask mask;
+
+  const FramedContent({this.mask = const ImageMask()});
+
+  FramedContent withMask(ImageMask mask);
+}
+
+/// FillContent is a colour or a fade over the frame.
+final class FillContent extends FramedContent {
+  final PaintSpec fill;
+
+  const FillContent(this.fill, {super.mask});
+
+  @override
+  LayerKind get kind => LayerKind.fill;
+
+  @override
+  FillContent withMask(ImageMask mask) => FillContent(fill, mask: mask);
+
+  @override
+  FillContent mapColours(ColourMap f) {
+    var next = fill.mapColours(f);
+    return identical(next, fill) ? this : FillContent(next, mask: mask);
+  }
+}
+
+/// AdjustmentContent changes the layers under it (image_adjustment.dart).
+final class AdjustmentContent extends FramedContent {
+  final ImageAdjustment adjust;
+
+  const AdjustmentContent(this.adjust, {super.mask});
+
+  @override
+  LayerKind get kind => LayerKind.adjustment;
+
+  @override
+  AdjustmentContent withMask(ImageMask mask) =>
+      AdjustmentContent(adjust, mask: mask);
+
+  @override
+  AdjustmentContent mapColours(ColourMap f) {
+    var next = adjust.mapColours(f);
+    return identical(next, adjust) ? this : AdjustmentContent(next, mask: mask);
+  }
+}
+
+/// TextureContent draws grain, paper and the like (image_effects.dart).
+final class TextureContent extends FramedContent {
+  final TextureSpec texture;
+
+  const TextureContent(this.texture, {super.mask});
+
+  @override
+  LayerKind get kind => LayerKind.texture;
+
+  @override
+  TextureContent withMask(ImageMask mask) =>
+      TextureContent(texture, mask: mask);
+
+  @override
+  TextureContent mapColours(ColourMap f) {
+    var next = texture.mapColours(f);
+    return identical(next, texture) ? this : TextureContent(next, mask: mask);
+  }
+}
+
+/// PaintContent is brushwork laid over the layers under it, in order (see
+/// image_strokes.dart).
+final class PaintContent extends FramedContent {
+  final List<StrokeMark> strokes;
+
+  const PaintContent(this.strokes, {super.mask});
+
+  @override
+  LayerKind get kind => LayerKind.paint;
+
+  @override
+  PaintContent withMask(ImageMask mask) => PaintContent(strokes, mask: mask);
+
+  @override
+  PaintContent mapColours(ColourMap f) {
+    var next = mappedList(strokes, (s) => s.mapColours(f));
+    return identical(next, strokes) ? this : PaintContent(next, mask: mask);
+  }
+}
+
+/// _black is a colour layer's colour as made.
+const PaintSpec _black = PaintSpec(Color(0xFF000000));
+
+/// ImageLayer is one layer of a picture: its settings as a layer (name,
+/// showing, blend, opacity, clipping, effects, loop and cue), which every
+/// kind has, and its [content], which is its kind's own.
 class ImageLayer {
   final String id;
-  final LayerKind kind;
 
   /// name is the layer's name in the panel; empty is named for its content.
   final String name;
@@ -89,27 +235,8 @@ class ImageLayer {
   /// clipped layers all clip to the first unclipped layer under them.
   final bool clip;
 
-  /// look is a picture layer's picture and place, null for other kinds: its
-  /// box is where it sits in [layerUnits], its rotation its turn in the
-  /// frame. An ImageElement, so a layer has every setting the base has, with
-  /// the same panel and painter.
-  final ImageElement? look;
-
-  /// flipX and flipY mirror a picture (a layer's or the base) in place.
-  final bool flipX;
-  final bool flipY;
-
-  final PaintSpec fill;
-
-  final ImageAdjustment adjust;
-
-  final TextureSpec texture;
-
   /// effects are done to the layer as it is drawn.
   final List<LayerEffect> effects;
-
-  /// strokes are a paint layer's brushwork, in order.
-  final List<StrokeMark> strokes;
 
   /// cue is when the layer comes in, relative to the one under it, while the
   /// picture arrives: with it, after it, or after [cueGap] frames (negative
@@ -118,29 +245,11 @@ class ImageLayer {
   final int cueGap;
   final int? cueLength;
 
-  /// basePlace is where the base picture sits, in [layerUnits], once moved
-  /// or kept in place on a resize; null fills the frame.
-  final Rect? basePlace;
+  final LayerContent content;
 
-  /// mask is where over the frame a [framed] layer shows, its marks in
-  /// fractions of the frame. A picture layer's mask is its look's.
-  final ImageMask mask;
-
-  /// retouchesUnder is whether this paint layer retouches everything under
-  /// it in the frame, not one picture. See paintRetouchUnder.
-  bool get retouchesUnder =>
-      kind == LayerKind.paint && strokes.any((s) => s.kind.retouches);
-
-  /// framed is whether this layer's mask is over the frame, not a picture.
-  bool get framed =>
-      kind == LayerKind.adjustment ||
-      kind == LayerKind.texture ||
-      kind == LayerKind.fill ||
-      kind == LayerKind.paint;
-
-  const ImageLayer({
+  const ImageLayer.holding(
+    this.content, {
     required this.id,
-    required this.kind,
     this.name = "",
     this.visible = true,
     this.locked = false,
@@ -148,86 +257,181 @@ class ImageLayer {
     this.opacity = 1,
     this.blend = LayerBlend.normal,
     this.clip = false,
-    this.look,
-    this.flipX = false,
-    this.flipY = false,
-    this.fill = const PaintSpec(Color(0xFF000000)),
-    this.adjust = const ImageAdjustment(),
-    this.texture = const TextureSpec(),
     this.effects = const [],
-    this.strokes = const [],
     this.cue = VectorCue.together,
     this.cueGap = 0,
     this.cueLength,
-    this.mask = const ImageMask(),
-    this.basePlace,
   });
 
-  static const ImageLayer base =
-      ImageLayer(id: baseLayerId, kind: LayerKind.base);
-
-  bool get isBase => kind == LayerKind.base;
-
-  /// plain is whether this is an untouched base layer: as good as none.
-  bool get plain =>
-      isBase &&
-      basePlace == null &&
-      name.isEmpty &&
-      cue == VectorCue.together &&
-      cueGap == 0 &&
-      cueLength == null &&
-      visible &&
-      !locked &&
-      !loop.on &&
-      opacity == 1 &&
-      blend == LayerBlend.normal &&
-      !clip &&
-      !flipX &&
-      !flipY &&
-      effects.isEmpty;
-
-  factory ImageLayer.picture(String assetId, Rect place) => ImageLayer(
-        id: newElementId(),
-        kind: LayerKind.picture,
-        look: ImageElement(
-            ElementBase(
-                id: "",
-                x: place.left,
-                y: place.top,
-                width: place.width,
-                height: place.height,
-                // A picture keeps its proportions unless told otherwise.
-                lockAspect: true),
-            assetId: assetId,
-            fit: ImageFit.stretch),
+  /// ImageLayer is a layer of [kind] holding what of [look], [flipX],
+  /// [flipY], [fill], [adjust], [texture], [strokes], [mask] and
+  /// [basePlace] that kind holds; the rest are not its and are not kept.
+  factory ImageLayer({
+    required String id,
+    required LayerKind kind,
+    String name = "",
+    bool visible = true,
+    bool locked = false,
+    ElementLoop loop = const ElementLoop(),
+    double opacity = 1,
+    LayerBlend blend = LayerBlend.normal,
+    bool clip = false,
+    PictureLook? look,
+    bool flipX = false,
+    bool flipY = false,
+    PaintSpec fill = _black,
+    ImageAdjustment adjust = const ImageAdjustment(),
+    TextureSpec texture = const TextureSpec(),
+    List<LayerEffect> effects = const [],
+    List<StrokeMark> strokes = const [],
+    VectorCue cue = VectorCue.together,
+    int cueGap = 0,
+    int? cueLength,
+    ImageMask mask = const ImageMask(),
+    Rect? basePlace,
+  }) =>
+      ImageLayer.holding(
+        switch (kind) {
+          LayerKind.base =>
+            BaseContent(place: basePlace, flipX: flipX, flipY: flipY),
+          LayerKind.picture => PictureContent(look ?? const PictureLook(),
+              flipX: flipX, flipY: flipY),
+          LayerKind.fill => FillContent(fill, mask: mask),
+          LayerKind.adjustment => AdjustmentContent(adjust, mask: mask),
+          LayerKind.texture => TextureContent(texture, mask: mask),
+          LayerKind.paint => PaintContent(strokes, mask: mask),
+        },
+        id: id,
+        name: name,
+        visible: visible,
+        locked: locked,
+        loop: loop,
+        opacity: opacity,
+        blend: blend,
+        clip: clip,
+        effects: effects,
+        cue: cue,
+        cueGap: cueGap,
+        cueLength: cueLength,
       );
 
-  factory ImageLayer.adjusting(AdjustKind kind) => ImageLayer(
-      id: newElementId(),
-      kind: LayerKind.adjustment,
-      adjust: ImageAdjustment(kind: kind));
+  static const ImageLayer base =
+      ImageLayer.holding(BaseContent(), id: baseLayerId);
+
+  LayerKind get kind => content.kind;
+
+  bool get isBase => content is BaseContent;
+
+  // What one kind holds, asked of any layer: a kind that does not hold it
+  // answers as a new layer of the kind that does, so a panel or painter
+  // reads it without asking the kind first.
+
+  /// look is a picture layer's picture, null for any other.
+  PictureLook? get look => switch (content) {
+        PictureContent c => c.look,
+        _ => null,
+      };
+
+  /// flipX and flipY mirror a picture (a layer's or the base) in place.
+  bool get flipX => switch (content) {
+        BaseContent c => c.flipX,
+        PictureContent c => c.flipX,
+        _ => false,
+      };
+
+  bool get flipY => switch (content) {
+        BaseContent c => c.flipY,
+        PictureContent c => c.flipY,
+        _ => false,
+      };
+
+  /// basePlace is where the base picture sits (see BaseContent.place); null
+  /// for any other layer.
+  Rect? get basePlace => switch (content) {
+        BaseContent c => c.place,
+        _ => null,
+      };
+
+  PaintSpec get fill => switch (content) {
+        FillContent c => c.fill,
+        _ => _black,
+      };
+
+  ImageAdjustment get adjust => switch (content) {
+        AdjustmentContent c => c.adjust,
+        _ => const ImageAdjustment(),
+      };
+
+  TextureSpec get texture => switch (content) {
+        TextureContent c => c.texture,
+        _ => const TextureSpec(),
+      };
+
+  /// strokes are a paint layer's brushwork, in order.
+  List<StrokeMark> get strokes => switch (content) {
+        PaintContent c => c.strokes,
+        _ => const [],
+      };
+
+  /// mask is where over the frame a [framed] layer shows. A picture's mask
+  /// is its look's and the base's the element's: see maskOf.
+  ImageMask get mask => switch (content) {
+        FramedContent c => c.mask,
+        _ => const ImageMask(),
+      };
+
+  /// retouchesUnder is whether this paint layer retouches everything under
+  /// it in the frame, not one picture. See paintRetouchUnder.
+  bool get retouchesUnder => strokes.any((s) => s.kind.retouches);
+
+  /// framed is whether this layer's mask is over the frame, not a picture.
+  bool get framed => content is FramedContent;
+
+  /// plain is whether this is an untouched base layer: as good as none.
+  /// Asked of what it saves, so a setting added to a layer is counted
+  /// without being listed here.
+  bool get plain => isBase && jsonEncode(toJson()) == _plainBase;
+
+  static final String _plainBase = jsonEncode(base.toJson());
+
+  factory ImageLayer.picture(String assetId, Rect place) => ImageLayer.holding(
+        PictureContent(PictureLook(
+            assetId: assetId,
+            fit: ImageFit.stretch,
+            place: place,
+            // A picture keeps its proportions unless told otherwise.
+            keepsProportions: true)),
+        id: newElementId(),
+      );
+
+  factory ImageLayer.adjusting(AdjustKind kind) =>
+      ImageLayer.holding(AdjustmentContent(ImageAdjustment(kind: kind)),
+          id: newElementId());
 
   /// texturing is a new texture layer of [kind], in its usual blend.
-  factory ImageLayer.texturing(TextureKind kind) => ImageLayer(
-      id: newElementId(),
-      kind: LayerKind.texture,
-      blend: LayerBlend.fromName(kind.blend),
-      texture: TextureSpec(kind: kind));
+  factory ImageLayer.texturing(TextureKind kind) =>
+      ImageLayer.holding(TextureContent(TextureSpec(kind: kind)),
+          id: newElementId(), blend: LayerBlend.fromName(kind.blend));
 
   factory ImageLayer.painting() =>
-      ImageLayer(id: newElementId(), kind: LayerKind.paint);
+      ImageLayer.holding(const PaintContent([]), id: newElementId());
 
   factory ImageLayer.solid(PaintSpec fill) =>
-      ImageLayer(id: newElementId(), kind: LayerKind.fill, fill: fill);
+      ImageLayer.holding(FillContent(fill), id: newElementId());
 
   /// place is where a picture layer sits, in layer units.
-  Rect get place => look != null
-      ? Rect.fromLTWH(look!.x, look!.y, look!.width, look!.height)
-      : basePlace ?? const Rect.fromLTWH(0, 0, layerUnits, layerUnits);
+  Rect get place => switch (content) {
+        PictureContent c => c.look.place,
+        BaseContent(place: var p?) => p,
+        _ => const Rect.fromLTWH(0, 0, layerUnits, layerUnits),
+      };
 
   /// turn is a picture layer's rotation within the frame, in degrees.
-  double get turn => look?.rotation ?? 0;
+  double get turn => look?.turn ?? 0;
 
+  /// copyWith is this layer with the settings given; of [look], [flipX],
+  /// [flipY], [fill], [adjust], [texture], [strokes] and [basePlace], only
+  /// what its kind holds is taken, and [mask] goes where [masked] puts it.
   ImageLayer copyWith({
     String? id,
     String? name,
@@ -237,7 +441,7 @@ class ImageLayer {
     double? opacity,
     LayerBlend? blend,
     bool? clip,
-    ImageElement? look,
+    PictureLook? look,
     bool? flipX,
     bool? flipY,
     PaintSpec? fill,
@@ -252,78 +456,84 @@ class ImageLayer {
     ImageMask? mask,
     Rect? basePlace,
     bool clearBasePlace = false,
-  }) =>
-      ImageLayer(
-        id: id ?? this.id,
-        kind: kind,
-        name: name ?? this.name,
-        visible: visible ?? this.visible,
-        locked: locked ?? this.locked,
-        loop: loop ?? this.loop,
-        opacity: (opacity ?? this.opacity).clamp(0.0, 1.0),
-        blend: blend ?? this.blend,
-        clip: clip ?? this.clip,
-        // A picture layer's mask goes onto its look.
-        look: mask != null &&
-                kind == LayerKind.picture &&
-                (look ?? this.look) != null
-            ? (look ?? this.look)!.copyWith(mask: mask)
-            : look ?? this.look,
-        flipX: flipX ?? this.flipX,
-        flipY: flipY ?? this.flipY,
-        fill: fill ?? this.fill,
-        adjust: adjust ?? this.adjust,
-        texture: texture ?? this.texture,
-        effects: effects ?? this.effects,
-        strokes: strokes ?? this.strokes,
-        cue: cue ?? this.cue,
-        cueGap: cueGap ?? this.cueGap,
-        cueLength: clearCueLength ? null : cueLength ?? this.cueLength,
-        mask: kind == LayerKind.picture ? this.mask : mask ?? this.mask,
-        basePlace: clearBasePlace ? null : basePlace ?? this.basePlace,
-      );
+  }) {
+    var next = ImageLayer.holding(
+      switch (content) {
+        BaseContent c => BaseContent(
+            place: clearBasePlace ? null : basePlace ?? c.place,
+            flipX: flipX ?? c.flipX,
+            flipY: flipY ?? c.flipY),
+        PictureContent c => PictureContent(look ?? c.look,
+            flipX: flipX ?? c.flipX, flipY: flipY ?? c.flipY),
+        FillContent c => FillContent(fill ?? c.fill, mask: c.mask),
+        AdjustmentContent c =>
+          AdjustmentContent(adjust ?? c.adjust, mask: c.mask),
+        TextureContent c => TextureContent(texture ?? c.texture, mask: c.mask),
+        PaintContent c => PaintContent(strokes ?? c.strokes, mask: c.mask),
+      },
+      id: id ?? this.id,
+      name: name ?? this.name,
+      visible: visible ?? this.visible,
+      locked: locked ?? this.locked,
+      loop: loop ?? this.loop,
+      opacity: (opacity ?? this.opacity).clamp(0.0, 1.0),
+      blend: blend ?? this.blend,
+      clip: clip ?? this.clip,
+      effects: effects ?? this.effects,
+      cue: cue ?? this.cue,
+      cueGap: cueGap ?? this.cueGap,
+      cueLength: clearCueLength ? null : cueLength ?? this.cueLength,
+    );
+    return mask == null ? next : next.masked(mask);
+  }
+
+  /// masked is this layer with [mask] as the mask it holds: a picture
+  /// layer's look's, a framed layer's own over the frame. The base layer's
+  /// mask is the element's (see withMask), so it is left as it is.
+  ImageLayer masked(ImageMask mask) => switch (content) {
+        PictureContent c => _holding(PictureContent(c.look.copyWith(mask: mask),
+            flipX: c.flipX, flipY: c.flipY)),
+        FramedContent c => _holding(c.withMask(mask)),
+        BaseContent _ => this,
+      };
+
+  /// _holding is this layer's settings holding [content].
+  ImageLayer _holding(LayerContent content,
+          {ElementLoop? loop, List<LayerEffect>? effects}) =>
+      ImageLayer.holding(content,
+          id: id,
+          name: name,
+          visible: visible,
+          locked: locked,
+          loop: loop ?? this.loop,
+          opacity: opacity,
+          blend: blend,
+          clip: clip,
+          effects: effects ?? this.effects,
+          cue: cue,
+          cueGap: cueGap,
+          cueLength: cueLength);
 
   /// mapColours maps everything the layer is drawn with, all hidden while
-  /// it is hidden or wholly faded: its loop, its picture (a whole picture
-  /// element, mapped as one), its effects and strokes, and its fill,
-  /// adjustment or texture, each shown only on the kind of layer that draws
-  /// it (as each is saved).
+  /// it is hidden or wholly faded: its loop, its content and its effects.
   ImageLayer mapColours(ColourMap f) {
     var g = f.shownOnlyIf(visible && opacity > 0);
     var p = ColourPass(g);
     var loop = p.part(this.loop, (l) => l.mapColours(g));
-    var look = p.partOrNone(this.look, (l) => l.mapColours(g) as ImageElement);
-    var fill = p.part(
-        this.fill, (x) => x.mapColours(g.shownOnlyIf(kind == LayerKind.fill)));
-    var adjust = p.part(this.adjust,
-        (x) => x.mapColours(g.shownOnlyIf(kind == LayerKind.adjustment)));
-    var texture = p.part(this.texture,
-        (x) => x.mapColours(g.shownOnlyIf(kind == LayerKind.texture)));
+    var content = p.part(this.content, (c) => c.mapColours(g));
     var effects = p.list(this.effects, (x) => x.mapColours(g));
-    var strokes = p.list(this.strokes, (x) => x.mapColours(g));
     if (!p.changed) return this;
-    return copyWith(
-      loop: loop,
-      look: look,
-      fill: fill,
-      adjust: adjust,
-      texture: texture,
-      effects: effects,
-      strokes: strokes,
-    );
+    return _holding(content, loop: loop, effects: effects);
   }
 
   /// placed is this picture layer or base layer moved to [place], and a
   /// picture layer turned to [turn].
-  ImageLayer placed(Rect place, {double? turn}) => look == null
-      ? (isBase ? copyWith(basePlace: place) : this)
-      : copyWith(
-          look: look!.withBase(
-              x: place.left,
-              y: place.top,
-              width: place.width,
-              height: place.height,
-              rotation: turn) as ImageElement);
+  ImageLayer placed(Rect place, {double? turn}) => switch (content) {
+        PictureContent c =>
+          copyWith(look: c.look.copyWith(place: place, turn: turn)),
+        BaseContent _ => copyWith(basePlace: place),
+        _ => this,
+      };
 
   Map<String, dynamic> toJson() => {
         "id": id,
@@ -339,9 +549,9 @@ class ImageLayer {
         // Not "fx": that key is the effects'.
         if (flipX) "flipX": true,
         if (flipY) "fy": true,
-        if (kind == LayerKind.fill) "fill": fill.toJson(),
-        if (kind == LayerKind.adjustment) "adjust": adjust.toJson(),
-        if (kind == LayerKind.texture) "texture": texture.toJson(),
+        if (content case FillContent c) "fill": c.fill.toJson(),
+        if (content case AdjustmentContent c) "adjust": c.adjust.toJson(),
+        if (content case TextureContent c) "texture": c.texture.toJson(),
         if (effects.isNotEmpty) "fx": [for (var f in effects) f.toJson()],
         if (strokes.isNotEmpty) "strokes": [for (var s in strokes) s.toJson()],
         if (cue != VectorCue.together) "cue": cue.name,
@@ -351,50 +561,78 @@ class ImageLayer {
         if (basePlace case var p?) "place": [p.left, p.top, p.width, p.height],
       };
 
+  /// fromJson reads a layer, and of what it saves only what its kind holds;
+  /// null for a picture layer with no picture.
   static ImageLayer? fromJson(Map<String, dynamic> json) {
     var kind = LayerKind.fromName(jsonStr(json["k"]));
-    ImageElement? look;
-    if (kind == LayerKind.picture) {
-      if (json["look"] is! Map<String, dynamic>) return null;
-      var raw = json["look"] as Map<String, dynamic>;
-      // A look is saved as a whole element, base and all.
-      look = ImageElement.fromJson(raw, ElementBase.fromJson(raw, "Picture"));
+    bool flip(String key) => jsonBool(json[key], false);
+    ImageMask mask() =>
+        jsonSpec(json["mask"], ImageMask.fromJson, const ImageMask());
+    LayerContent content;
+    switch (kind) {
+      case LayerKind.base:
+        content = BaseContent(
+            place: _basePlaceFromJson(json["place"]),
+            flipX: flip("flipX"),
+            flipY: flip("fy"));
+      case LayerKind.picture:
+        if (json["look"] case Map<String, dynamic> look) {
+          content = PictureContent(PictureLook.fromJson(look),
+              flipX: flip("flipX"), flipY: flip("fy"));
+        } else {
+          return null;
+        }
+      case LayerKind.fill:
+        content = FillContent(
+            PaintSpec.fromJson(json["fill"], const Color(0xFF000000)),
+            mask: mask());
+      case LayerKind.adjustment:
+        content = AdjustmentContent(
+            jsonSpec(json["adjust"], ImageAdjustment.fromJson,
+                const ImageAdjustment()),
+            mask: mask());
+      case LayerKind.texture:
+        content = TextureContent(
+            jsonSpec(
+                json["texture"], TextureSpec.fromJson, const TextureSpec()),
+            mask: mask());
+      case LayerKind.paint:
+        content = PaintContent(strokesFromJson(json["strokes"]), mask: mask());
     }
-    return ImageLayer(
-      id: kind == LayerKind.base
-          ? baseLayerId
-          : jsonId(json["id"], newElementId()),
-      kind: kind,
-      name: jsonLabel(json["name"], ""),
-      visible: !jsonBool(json["hide"], false),
-      locked: jsonBool(json["lock"], false),
-      loop: jsonSpec(json["loop"], ElementLoop.fromJson, const ElementLoop()),
-      opacity: jsonDouble(json["op"], 1).clamp(0.0, 1.0),
-      blend: LayerBlend.fromName(jsonStr(json["blend"])),
-      clip: jsonBool(json["clip"], false),
-      look: look,
-      flipX: jsonBool(json["flipX"], false),
-      flipY: jsonBool(json["fy"], false),
-      fill: PaintSpec.fromJson(json["fill"], const Color(0xFF000000)),
-      adjust: jsonSpec(
-          json["adjust"], ImageAdjustment.fromJson, const ImageAdjustment()),
-      texture:
-          jsonSpec(json["texture"], TextureSpec.fromJson, const TextureSpec()),
-      effects: layerEffectsFromJson(json["fx"]),
-      strokes: strokesFromJson(json["strokes"]),
-      cue: VectorCue.values.where((c) => c.name == json["cue"]).firstOrNull ??
-          VectorCue.together,
-      // A layer comes in within the longest a scene runs.
-      cueGap: jsonDouble(json["gap"], 0)
-          .clamp(-maxFrameCount.toDouble(), maxFrameCount.toDouble())
-          .round(),
-      cueLength: jsonNum(json["len"]) == null
-          ? null
-          : jsonDouble(json["len"], 1)
-              .clamp(1.0, maxFrameCount.toDouble())
-              .round(),
-      mask: jsonSpec(json["mask"], ImageMask.fromJson, const ImageMask()),
-      basePlace: switch (json["place"]) {
+    return settingsFromJson(json, content);
+  }
+
+  /// settingsFromJson is [content] with the settings as a layer [json]
+  /// saves: what every kind has.
+  static ImageLayer settingsFromJson(
+          Map<String, dynamic> json, LayerContent content) =>
+      ImageLayer.holding(
+        content,
+        id: content is BaseContent
+            ? baseLayerId
+            : jsonId(json["id"], newElementId()),
+        name: jsonLabel(json["name"], ""),
+        visible: !jsonBool(json["hide"], false),
+        locked: jsonBool(json["lock"], false),
+        loop: jsonSpec(json["loop"], ElementLoop.fromJson, const ElementLoop()),
+        opacity: jsonDouble(json["op"], 1).clamp(0.0, 1.0),
+        blend: LayerBlend.fromName(jsonStr(json["blend"])),
+        clip: jsonBool(json["clip"], false),
+        effects: layerEffectsFromJson(json["fx"]),
+        cue: VectorCue.values.where((c) => c.name == json["cue"]).firstOrNull ??
+            VectorCue.together,
+        // A layer comes in within the longest a scene runs.
+        cueGap: jsonDouble(json["gap"], 0)
+            .clamp(-maxFrameCount.toDouble(), maxFrameCount.toDouble())
+            .round(),
+        cueLength: jsonNum(json["len"]) == null
+            ? null
+            : jsonDouble(json["len"], 1)
+                .clamp(1.0, maxFrameCount.toDouble())
+                .round(),
+      );
+
+  static Rect? _basePlaceFromJson(Object? raw) => switch (raw) {
         [num l, num t, num w, num h]
             when l.isFinite && t.isFinite && w.isFinite && h.isFinite =>
           Rect.fromLTWH(
@@ -403,9 +641,7 @@ class ImageLayer {
               w.toDouble().clamp(0.0, maxLayerPlace),
               h.toDouble().clamp(0.0, maxLayerPlace)),
         _ => null,
-      },
-    );
-  }
+      };
 }
 
 /// maxLayerPlace is how far, in [layerUnits], a base picture's place is
@@ -544,6 +780,68 @@ ImageLayer layerAt(ImageElement e, Offset canvasPoint,
   return e.stack.firstWhere((l) => l.isBase);
 }
 
+// Which picture and which mask a layer has
+
+/// lookOf is the picture layer [layerId] of [e] draws: the element's own for
+/// the base layer, a picture layer's look, or null for a layer with none.
+PictureLook? lookOf(ImageElement e, String layerId) =>
+    switch (e.layerById(layerId)?.content) {
+      BaseContent _ => e.baseLook,
+      PictureContent c => c.look,
+      _ => null,
+    };
+
+/// withLook is [e] with the picture lookOf gives for [layerId] as [look].
+ImageElement withLook(ImageElement e, String layerId, PictureLook look) =>
+    switch (e.layerById(layerId)?.content) {
+      BaseContent _ => e.withBaseLook(look),
+      PictureContent _ => e.withLayer(layerId, (l) => l.copyWith(look: look)),
+      _ => e,
+    };
+
+/// maskOf is the mask over what layer [layerId] of [e] shows: the element's
+/// for the base, a picture layer's look's, a framed layer's own over the
+/// frame; null for no such layer.
+ImageMask? maskOf(ImageElement e, String layerId) =>
+    switch (e.layerById(layerId)?.content) {
+      BaseContent _ => e.mask,
+      PictureContent c => c.look.mask,
+      FramedContent c => c.mask,
+      null => null,
+    };
+
+/// withMask is [e] with [mask] as the mask maskOf gives for [layerId].
+ImageElement withMask(ImageElement e, String layerId, ImageMask mask) =>
+    switch (e.layerById(layerId)?.content) {
+      BaseContent _ => e.copyWith(mask: mask),
+      PictureContent _ ||
+      FramedContent _ =>
+        e.withLayer(layerId, (l) => l.masked(mask)),
+      null => e,
+    };
+
+/// lookElementOf is lookOf for code written for a whole picture element:
+/// for the base layer the element itself, whose picture it is; for a
+/// picture layer its look standing as an element, its place the box (see
+/// PictureLook.asElement); null for a layer with no picture.
+ImageElement? lookElementOf(ImageElement e, String layerId) =>
+    switch (e.layerById(layerId)?.content) {
+      BaseContent _ => e,
+      PictureContent c => c.look.asElement(),
+      _ => null,
+    };
+
+/// withLookElement is [e] with [next] as what lookElementOf gives for
+/// [layerId]: for the base, [next] is the element.
+ImageElement withLookElement(
+        ImageElement e, String layerId, ImageElement next) =>
+    switch (e.layerById(layerId)?.content) {
+      BaseContent _ => next,
+      PictureContent _ => e.withLayer(
+          layerId, (l) => l.copyWith(look: PictureLook.fromElement(next))),
+      _ => e,
+    };
+
 /// layerName is what a layer is called in the layers list.
 String layerName(ImageLayer layer, int index) {
   if (layer.name.isNotEmpty) return layer.name;
@@ -557,8 +855,9 @@ String layerName(ImageLayer layer, int index) {
   };
 }
 
-/// withPictureProportions is a picture layer's look with its place given
-/// [picture]'s proportions in a frame at [inner], keeping width and middle.
+/// withPictureProportions is a picture layer's look, standing as an element
+/// (see lookElementOf), with its place given [picture]'s proportions in a
+/// frame at [inner], keeping width and middle.
 ImageElement withPictureProportions(
     ImageElement look, Rect inner, Size picture) {
   if (picture.width <= 0 || picture.height <= 0) return look;
@@ -723,34 +1022,20 @@ ImageLayer pictureCopy(ImageElement e,
   var at = base.place;
   var place = Rect.fromLTWH(at.left + shift[0] * at.width,
       at.top + shift[1] * at.height, at.width * shift[2], at.height * shift[3]);
-  var look = e.copyWith(
-    layers: const [],
-    animation: const ElementAnimation(),
-    outline: const ImageOutline(),
-    clearFrame: true,
-    box: const BoxSpec(padding: 0),
-  );
-  return ImageLayer(
+  return ImageLayer.holding(
+    PictureContent(
+        e.baseLook.copyWith(
+            outline: const ImageOutline(),
+            clearFrame: true,
+            place: place,
+            turn: 0,
+            keepsProportions: true),
+        flipX: base.flipX,
+        flipY: base.flipY),
     id: newElementId(),
-    kind: LayerKind.picture,
     name: "Copy of the picture",
-    flipX: base.flipX,
-    flipY: base.flipY,
-    // Its own base, as a placed picture's: never the element's id, which
-    // names the element's drawings in the caches.
-    look: look.rebase(ElementBase(
-        id: "",
-        x: place.left,
-        y: place.top,
-        width: place.width,
-        height: place.height,
-        lockAspect: true)) as ImageElement,
   );
 }
-
-/// _copyKeys are a copy's own picture settings an action keeps: how it is
-/// coloured, never which picture.
-const _copyKeys = {"filter", "sat", "bri", "tint", "overlay", "overlayBlend"};
 
 /// lookData is [e]'s look for other pictures: its [inLook] layers, each
 /// under or over the base, and the base's blend, opacity, effects. [only]
@@ -779,10 +1064,8 @@ Map<String, dynamic> lookData(ImageElement e, {Set<String>? only}) {
                   if (entry.key != "look" && entry.key != "id")
                     entry.key: entry.value
               },
-              "copy": {
-                for (var entry in l.look!.props().entries)
-                  if (_copyKeys.contains(entry.key)) entry.key: entry.value
-              },
+              // How it is coloured, never which picture.
+              "copy": l.look!.colours.toJson(),
               "shift": [
                 if (at.width == 0 || at.height == 0) ...[
                   0,
@@ -843,33 +1126,27 @@ ImageLayer _copyFrom(ImageElement e, Map<String, dynamic> item) {
     _ => const [0.0, 0.0, 1.0, 1.0],
   };
   var copy = pictureCopy(e, shift: shift);
-  // Its layer settings read as a colour layer's, which has the same ones.
-  var settings =
-      ImageLayer.fromJson({...item, "k": LayerKind.fill.name}) ?? copy;
-  var colours = item["copy"] as Map;
-  var look = copy.look!;
-  var plain = ImageElement.fromJson(
-      {for (var e in colours.entries) "${e.key}": e.value}, look.base);
-  look = look.copyWith(
-    filter: plain.filter,
-    saturation: plain.saturation,
-    brightness: plain.brightness,
-    tint: plain.tint,
-    overlay: plain.overlay,
-    blend: plain.blend,
-  );
-  return ImageLayer(
+  var colours = PictureColours.fromJson(
+      {for (var c in (item["copy"] as Map).entries) "${c.key}": c.value});
+  var settings = ImageLayer.settingsFromJson(
+      item,
+      PictureContent(copy.look!.copyWith(colours: colours),
+          flipX: item.containsKey("flipX")
+              ? jsonBool(item["flipX"], false)
+              : copy.flipX,
+          flipY: item.containsKey("fy")
+              ? jsonBool(item["fy"], false)
+              : copy.flipY));
+  // Of its settings as a layer, a copy keeps how it is shown and blended.
+  return ImageLayer.holding(
+    settings.content,
     id: copy.id,
-    kind: LayerKind.picture,
     name: settings.name.isEmpty ? copy.name : settings.name,
     visible: settings.visible,
     opacity: settings.opacity,
     blend: settings.blend,
     clip: settings.clip,
-    flipX: item.containsKey("flipX") ? settings.flipX : copy.flipX,
-    flipY: item.containsKey("fy") ? settings.flipY : copy.flipY,
     effects: settings.effects,
-    look: look,
   );
 }
 

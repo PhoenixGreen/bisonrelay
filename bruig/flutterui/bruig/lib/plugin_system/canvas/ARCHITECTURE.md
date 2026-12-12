@@ -102,6 +102,18 @@ and texture numbers are read through `ParamValues`
 and what is saved, so a setting left over from the kind a layer was before
 goes too.
 
+A picture's layers hold only what their kind draws: a layer's settings as a
+layer (name, blend, opacity, effects, cue) are on `ImageLayer`, and the rest
+is its `LayerContent` (`model/elements/image_layers.dart`), one sort a kind,
+so a colour layer read from a file keeps its colour and mask and nothing
+else. A picture layer's picture is a `PictureLook`
+(`model/elements/picture_look.dart`), the same value the base picture is
+drawn from (`ImageElement.baseLook`), so both go through one painter. A look
+is saved under a whole picture element's keys, as it always was, but only
+what a picture draws is read and kept. Which picture and which mask a layer has is asked of
+`lookOf` and `maskOf`, and changed through `withLook` and `withMask`, never
+worked out where it is needed.
+
 Three things about the saved form that are easy to get wrong:
 
 - **A default is also what a file means by leaving the field out.** `toJson`

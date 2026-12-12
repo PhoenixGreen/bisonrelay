@@ -247,7 +247,9 @@ void main() {
     testWidgets("a corner keeps proportions only where the picture does",
         (tester) async {
       Future<Rect> afterCornerDrag(bool keep) async {
-        var a = _a.copyWith(look: _a.look!.withProportionsKept(keep));
+        var a = _a.copyWith(
+            look: PictureLook.fromElement(
+                _a.look!.asElement().withProportionsKept(keep)));
         var c = CanvasController(const CanvasDocument()
             .addElement(_element(layers: [ImageLayer.base, a, _b])));
         addTearDown(c.dispose);

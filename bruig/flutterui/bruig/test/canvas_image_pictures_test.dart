@@ -138,41 +138,43 @@ ElementBase _clipped(ElementBase base) => base.copyWith(
 ImageLayer get _placed => ImageLayer(
     id: "placed",
     kind: LayerKind.picture,
-    look: const ImageElement(
-        ElementBase(id: "", x: 620, y: 150, width: 480, height: 600),
+    look: const PictureLook(
+        place: Rect.fromLTWH(620, 150, 480, 600),
         assetId: _checks,
         fit: ImageFit.stretch));
 
-const _fill = ImageLayer(
+const _fill = ImageLayer.holding(
+    FillContent(
+        PaintSpec(_orange, gradient: GradientSpec(to: _blue, angle: 90))),
     id: "fill",
-    kind: LayerKind.fill,
-    opacity: 0.6,
-    fill: PaintSpec(_orange, gradient: GradientSpec(to: _blue, angle: 90)));
+    opacity: 0.6);
 
-const _invert = ImageLayer(
-    id: "invert",
-    kind: LayerKind.adjustment,
-    adjust: ImageAdjustment(kind: AdjustKind.invert),
-    mask: ImageMask(marks: [
-      MaskMark(
-          kind: MaskMarkKind.fade, points: [Offset(0.2, 0.5), Offset(0.8, 0.5)])
-    ]));
+const _invert = ImageLayer.holding(
+    AdjustmentContent(ImageAdjustment(kind: AdjustKind.invert),
+        mask: ImageMask(marks: [
+          MaskMark(
+              kind: MaskMarkKind.fade,
+              points: [Offset(0.2, 0.5), Offset(0.8, 0.5)])
+        ])),
+    id: "invert");
 
-const _halftone = ImageLayer(
+const _halftone = ImageLayer.holding(
+    TextureContent(
+        TextureSpec(kind: TextureKind.halftone, values: {"cell": 12})),
     id: "halftone",
-    kind: LayerKind.texture,
-    blend: LayerBlend.multiply,
-    texture: TextureSpec(kind: TextureKind.halftone, values: {"cell": 12}));
+    blend: LayerBlend.multiply);
 
 /// _paint is a stroke of red from inside the frame out past its right.
-const _paint = ImageLayer(id: "paint", kind: LayerKind.paint, strokes: [
-  StrokeMark(
-      kind: StrokeKind.paint,
-      points: [Offset(0.3, 0.2), Offset(0.7, 0.6), Offset(1.08, 0.5)],
-      radius: 0.06,
-      hardness: 0.9,
-      colour: _red),
-]);
+const _paint = ImageLayer.holding(
+    PaintContent([
+      StrokeMark(
+          kind: StrokeKind.paint,
+          points: [Offset(0.3, 0.2), Offset(0.7, 0.6), Offset(1.08, 0.5)],
+          radius: 0.06,
+          hardness: 0.9,
+          colour: _red),
+    ]),
+    id: "paint");
 
 List<_State> _layerStates() => [
       _state("layer-base-alone", _picture()),

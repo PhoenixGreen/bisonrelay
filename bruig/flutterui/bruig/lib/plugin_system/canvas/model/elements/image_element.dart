@@ -11,6 +11,9 @@ export 'package:bruig/plugin_system/canvas/model/elements/image_warp.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/picture_look.dart';
+
+export 'package:bruig/plugin_system/canvas/model/elements/picture_look.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
@@ -503,10 +506,9 @@ class ImageElement extends CanvasElement {
   final BoxSpec box;
   final BackgroundRemoval removal;
 
-  /// tint multiplies the image's colours; transparent is none.
+  /// tint, saturation, brightness, [filter], [overlay] and [blend] are its
+  /// colours: see PictureColours, and [colours] for them as one.
   final Color tint;
-
-  /// saturation and brightness are 1 for unchanged.
   final double saturation;
   final double brightness;
 
@@ -522,7 +524,6 @@ class ImageElement extends CanvasElement {
 
   final ImageOutline outline;
 
-  /// overlay is a colour laid over the picture, and [blend] how.
   final Color overlay;
 
   final OverlayBlend blend;
@@ -605,6 +606,51 @@ class ImageElement extends CanvasElement {
   }
 
   bool get layered => layers.any((l) => !l.plain);
+
+  /// colours are what is done to the picture's colours, as one.
+  PictureColours get colours => PictureColours(
+      filter: filter,
+      saturation: saturation,
+      brightness: brightness,
+      tint: tint,
+      overlay: overlay,
+      blend: blend);
+
+  /// baseLook is the picture the base layer draws: the element's own, in
+  /// the base layer's place. Its turn is the element's to give, so none.
+  PictureLook get baseLook => PictureLook(
+        assetId: assetId,
+        fit: fit,
+        removal: removal,
+        colours: colours,
+        crop: crop,
+        framing: framing,
+        warp: warp,
+        frame: frame,
+        outline: outline,
+        mask: mask,
+        retouch: retouch,
+        place: stack.firstWhere((l) => l.isBase).place,
+        keepsProportions: base.lockAspect,
+      );
+
+  /// withBaseLook is this element drawing [look] as its own picture. Its
+  /// place and proportions are the base layer's and the box's, so the
+  /// look's are not taken.
+  ImageElement withBaseLook(PictureLook look) => copyWith(
+        assetId: look.assetId,
+        fit: look.fit,
+        removal: look.removal,
+        colours: look.colours,
+        crop: look.crop,
+        framing: look.framing,
+        warp: look.warp,
+        frame: look.frame,
+        clearFrame: look.frame == null,
+        outline: look.outline,
+        mask: look.mask,
+        retouch: look.retouch,
+      );
 
   ImageLayer? layerById(String id) {
     for (var l in stack) {
@@ -730,6 +776,7 @@ class ImageElement extends CanvasElement {
     ImageOutline? outline,
     Color? overlay,
     OverlayBlend? blend,
+    PictureColours? colours,
     ElementAnimation? animation,
     List<ImageLayer>? layers,
     ImageMask? mask,
@@ -742,17 +789,17 @@ class ImageElement extends CanvasElement {
           fit: fit ?? this.fit,
           box: box ?? this.box,
           removal: removal ?? this.removal,
-          tint: tint ?? this.tint,
-          saturation: saturation ?? this.saturation,
-          brightness: brightness ?? this.brightness,
+          tint: tint ?? colours?.tint ?? this.tint,
+          saturation: saturation ?? colours?.saturation ?? this.saturation,
+          brightness: brightness ?? colours?.brightness ?? this.brightness,
           crop: crop ?? this.crop,
           framing: framing ?? this.framing,
           warp: warp ?? this.warp,
           frame: clearFrame ? null : (frame ?? this.frame),
-          filter: filter ?? this.filter,
+          filter: filter ?? colours?.filter ?? this.filter,
           outline: outline ?? this.outline,
-          overlay: overlay ?? this.overlay,
-          blend: blend ?? this.blend,
+          overlay: overlay ?? colours?.overlay ?? this.overlay,
+          blend: blend ?? colours?.blend ?? this.blend,
           animation: animation ?? this.animation,
           layers: layers ?? this.layers,
           mask: mask ?? this.mask,
@@ -760,26 +807,23 @@ class ImageElement extends CanvasElement {
           scaleContent: scaleContent ?? this.scaleContent,
           clip: clip ?? this.clip);
 
-  /// mapOwnColours maps the picture's box, outline, arrival, layers and
-  /// retouching, its tint (hidden while transparent) and its overlay
-  /// (hidden without a blend), as each is saved. The background removal's
-  /// key colour is left alone.
+  /// mapOwnColours maps the picture's box, colours, outline, arrival,
+  /// layers and retouching, as each is saved. The background removal's key
+  /// colour is left alone.
   @override
   ImageElement mapOwnColours(ColourMap f) {
     var p = ColourPass(f);
     var box = p.part(this.box, (b) => b.mapColours(f));
-    var tint = p(this.tint, shown: this.tint.a > 0);
+    var colours = p.part(this.colours, (c) => c.mapColours(f));
     var outline = p.part(this.outline, (o) => o.mapColours(f));
-    var overlay = p(this.overlay, shown: blend != _defaults.blend);
     var animation = p.part(this.animation, (a) => a.mapColours(f));
     var layers = p.list(this.layers, (l) => l.mapColours(f));
     var retouch = p.list(this.retouch, (s) => s.mapColours(f));
     if (!p.changed) return this;
     return copyWith(
       box: box,
-      tint: tint,
+      colours: colours,
       outline: outline,
-      overlay: overlay,
       animation: animation,
       layers: layers,
       retouch: retouch,
@@ -787,72 +831,46 @@ class ImageElement extends CanvasElement {
   }
 
   @override
-  Map<String, dynamic> props() => {
-        "asset": assetId,
-        "fit": fit.name,
-        "box": box.toJson(),
-        if (removal.active) "removal": removal.toJson(),
-        if (tint.a > 0) "tint": colorToJson(tint),
-        if (saturation != _defaults.saturation) "sat": saturation,
-        if (brightness != _defaults.brightness) "bri": brightness,
-        if (!crop.isWhole) "crop": crop.toJson(),
-        if (!framing.isDefault) "framing": framing.toJson(),
-        if (warp.active || warp.cols != 4 || warp.rows != 4)
-          "warp": warp.toJson(),
-        if (frame != null) "frame": frame!.name,
-        if (filter != _defaults.filter) "filter": filter.name,
-        if (outline.on) "outline": outline.toJson(),
-        if (blend != _defaults.blend) "overlay": colorToJson(overlay),
-        // Not "blend": that key is the element's own (ElementBase.blend).
-        if (blend != _defaults.blend) "overlayBlend": blend.name,
+  Map<String, dynamic> props() =>
+      pictureJson(baseLook, box: box.toJson(), beforeMask: {
         if (animation.any) "anim": animation.toJson(),
         // Only when layered, so a plain picture saves without layers.
         if (layered) "layers": [for (var l in stack) l.toJson()],
-        if (!mask.empty) "mask": mask.toJson(),
-        if (retouch.isNotEmpty) "retouch": [for (var s in retouch) s.toJson()],
+      }, after: {
         if (scaleContent) "scaleContent": true,
         if (clip != _clippedBefore(frame, box)) "clip": clip,
-      };
+      });
 
   factory ImageElement.fromJson(Map<String, dynamic> json, ElementBase b) {
-    // Older saves wrote the overlay's blend as "blend", over the element's
-    // own, which was lost: one with an overlay and no "overlayBlend" is
-    // one of those, and its picture is laid on the page in Normal.
-    var olderOverlay =
-        json.containsKey("overlay") && !json.containsKey("overlayBlend");
-    if (olderOverlay) b = b.copyWith(blend: LayerBlend.normal);
+    // A save whose overlay's blend went over the element's own lost that
+    // one: its picture is laid on the page in Normal.
+    if (PictureColours.olderOverlay(json)) {
+      b = b.copyWith(blend: LayerBlend.normal);
+    }
+    var look = PictureLook.fromJson(json);
     return ImageElement(b,
-        assetId: jsonId(json["asset"], _defaults.assetId),
-        fit: ImageFit.fromName(jsonStr(json["fit"])),
+        assetId: look.assetId,
+        fit: look.fit,
         box: jsonSpec(json["box"], BoxSpec.fromJson, _defaults.box),
-        removal: jsonSpec(
-            json["removal"], BackgroundRemoval.fromJson, _defaults.removal),
-        tint: colorFromJson(json["tint"], _defaults.tint),
-        // As far as the picture's colours are drawn (lookMatrix).
-        saturation:
-            jsonDouble(json["sat"], _defaults.saturation).clamp(0.0, 4.0),
-        brightness:
-            jsonDouble(json["bri"], _defaults.brightness).clamp(0.0, 4.0),
-        crop: jsonSpec(json["crop"], ImageCrop.fromJson, _defaults.crop),
-        framing:
-            jsonSpec(json["framing"], ImageFraming.fromJson, _defaults.framing),
-        warp: jsonSpec(json["warp"], ImageWarp.fromJson, _defaults.warp),
-        frame: json["frame"] is String
-            ? ShapeKind.fromName(jsonStr(json["frame"]))
-            : null,
-        filter: ImageFilterPreset.fromName(jsonStr(json["filter"])),
-        outline:
-            jsonSpec(json["outline"], ImageOutline.fromJson, _defaults.outline),
-        overlay: colorFromJson(json["overlay"], _defaults.overlay),
-        blend: OverlayBlend.fromName(
-            jsonStr(json[olderOverlay ? "blend" : "overlayBlend"])),
+        removal: look.removal,
+        tint: look.colours.tint,
+        saturation: look.colours.saturation,
+        brightness: look.colours.brightness,
+        crop: look.crop,
+        framing: look.framing,
+        warp: look.warp,
+        frame: look.frame,
+        filter: look.colours.filter,
+        outline: look.outline,
+        overlay: look.colours.overlay,
+        blend: look.colours.blend,
         animation: jsonSpec(
             json["anim"], ElementAnimation.fromJson, _defaults.animation),
         layers: jsonList(json["layers"],
             (l) => l is Map<String, dynamic> ? ImageLayer.fromJson(l) : null,
             most: maxPictureLayers),
-        mask: jsonSpec(json["mask"], ImageMask.fromJson, _defaults.mask),
-        retouch: strokesFromJson(json["retouch"]),
+        mask: look.mask,
+        retouch: look.retouch,
         scaleContent: jsonBool(json["scaleContent"], false),
         clip: json.containsKey("clip")
             ? jsonBool(json["clip"], false)

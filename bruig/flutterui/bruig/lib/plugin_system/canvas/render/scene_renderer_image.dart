@@ -217,7 +217,7 @@ void _clipToFrame(ui.Canvas canvas, Rect inner, ImageElement e,
   } else {
     // Room for an outside outline: a picture filling its box (Cover) has its
     // edge on the clip. The picture itself stays inside the box.
-    canvas.clipRect(inner.inflate(_outlineRoom(e)));
+    canvas.clipRect(inner.inflate(_outlineRoom(e.outline)));
   }
 }
 
@@ -242,13 +242,14 @@ void _paintImageInside(
 
   canvas.save();
   if (!framed) _clipToFrame(canvas, inner, e);
-  _paintPicture(canvas, inner, e, image, images);
+  _paintPicture(canvas, inner, e.baseLook, image, images);
   canvas.restore();
 }
 
 /// _paintPicture draws [image] into [inner] with all [e] does to it (fit,
-/// crop, colours, overlay, outline) but no frame; also used for layers.
-void _paintPicture(ui.Canvas canvas, Rect inner, ImageElement e, ui.Image image,
+/// crop, colours, overlay, outline) but no frame: the base picture and each
+/// picture layer alike.
+void _paintPicture(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
     CanvasImageSource? images) {
   if (e.warp.active) {
     _paintWarped(canvas, inner, e, image, images);
@@ -260,9 +261,9 @@ void _paintPicture(ui.Canvas canvas, Rect inner, ImageElement e, ui.Image image,
 /// _paintWarped draws [e]'s picture as _paintPictureFlat would, bent by its
 /// warp: drawn once into pixels, kept while its look is unchanged, and laid
 /// through the warp's mesh each frame, so moving a grid point is cheap.
-void _paintWarped(ui.Canvas canvas, Rect inner, ImageElement e, ui.Image image,
+void _paintWarped(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
     CanvasImageSource? images) {
-  var room = inner.inflate(_outlineRoom(e));
+  var room = inner.inflate(_outlineRoom(e.outline));
   if (room.isEmpty) return;
   var (w, h) = rasterSize(room.size, deviceScaleOf(canvas));
   // Kept against everything the picture is drawn from but the warp; and
@@ -302,9 +303,10 @@ void _paintWarped(ui.Canvas canvas, Rect inner, ImageElement e, ui.Image image,
   if (!kept) flat.dispose();
 }
 
-void _paintPictureFlat(ui.Canvas canvas, Rect inner, ImageElement e,
+void _paintPictureFlat(ui.Canvas canvas, Rect inner, PictureLook e,
     ui.Image image, CanvasImageSource? images) {
-  var overlaid = e.blend != OverlayBlend.none && e.overlay.a > 0;
+  var colours = e.colours;
+  var overlaid = colours.blend != OverlayBlend.none && colours.overlay.a > 0;
 
   // The mask over everything the picture draws: the outline traces what it
   // leaves, and an overlay tints only that. A subject still loading is drawn
@@ -336,7 +338,7 @@ void _paintPictureFlat(ui.Canvas canvas, Rect inner, ImageElement e,
   if (e.outline.on &&
       (e.outline.style == OutlineStyle.outside ||
           e.outline.style == OutlineStyle.glow)) {
-    _paintOutline(canvas, shape, inner, e, outward: true);
+    _paintOutline(canvas, shape, inner, e.outline, outward: true);
   }
 
   // The picture with the background's colour cleaned from its edge where
@@ -349,19 +351,19 @@ void _paintPictureFlat(ui.Canvas canvas, Rect inner, ImageElement e,
 
     _drawImage(canvas, shown, inner, e.fit,
         retouch: e.retouch,
-        tint: e.tint,
-        saturation: e.saturation,
-        brightness: e.brightness,
+        tint: colours.tint,
+        saturation: colours.saturation,
+        brightness: colours.brightness,
         crop: e.crop,
         framing: e.framing,
-        filter: e.filter);
+        filter: colours.filter);
 
     if (overlaid) {
       canvas.drawRect(
           inner,
           Paint()
-            ..color = e.overlay
-            ..blendMode = e.blend.flutter);
+            ..color = colours.overlay
+            ..blendMode = colours.blend.flutter);
 
       // Then cut back to the picture's own shape: a blend mode leaves its
       // colour on transparent pixels, which would fill a removed background.
@@ -375,7 +377,7 @@ void _paintPictureFlat(ui.Canvas canvas, Rect inner, ImageElement e,
   if (e.outline.on &&
       (e.outline.style == OutlineStyle.inside ||
           e.outline.style == OutlineStyle.centred)) {
-    _paintOutline(canvas, shape, inner, e, outward: false);
+    _paintOutline(canvas, shape, inner, e.outline, outward: false);
   }
 }
 
@@ -485,21 +487,21 @@ double _effectsReach(ImageElement e, Rect inner) {
   return most * unit;
 }
 
-/// _outlineRoom is how far outside its box a picture's outline may reach.
-double _outlineRoom(ImageElement e) {
-  if (!e.outline.on) return 0;
-  switch (e.outline.style) {
+/// _outlineRoom is how far outside its box a picture's [outline] may reach.
+double _outlineRoom(ImageOutline outline) {
+  if (!outline.on) return 0;
+  switch (outline.style) {
     case OutlineStyle.inside:
       return 0;
     case OutlineStyle.centred:
-      return e.outline.width / 2 * 1.3;
+      return outline.width / 2 * 1.3;
     case OutlineStyle.glow:
       // Blur reaches well past the spread that fed it.
-      return e.outline.width * 2;
+      return outline.width * 2;
     case OutlineStyle.outside:
       // The fade happens within the width, but a blur's tail runs a little
       // past where it is meant to stop.
-      return e.outline.width * 1.3;
+      return outline.width * 1.3;
   }
 }
 
@@ -508,10 +510,9 @@ double _outlineRoom(ImageElement e) {
 /// resolution and not recomputed when a colour changes. An outward band is a
 /// blurred fade with a solid band laid over its inside, since one blurred
 /// pass fades at both edges and lets a cut-out's soft rim show through.
-void _paintOutline(
-    ui.Canvas canvas, void Function(Color) shape, Rect inner, ImageElement e,
+void _paintOutline(ui.Canvas canvas, void Function(Color) shape, Rect inner,
+    ImageOutline outline,
     {required bool outward}) {
-  var outline = e.outline;
   // Centred splits the band between the two sides.
   var width =
       outline.style == OutlineStyle.centred ? outline.width / 2 : outline.width;

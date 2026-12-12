@@ -21,13 +21,13 @@ import 'package:flutter/painting.dart';
 abstract class CleansEdges {
   /// cleaned is [picture] ([look]'s picture as decoded) with its edge
   /// cleaned as [look]'s mask says, or null while that is being worked out.
-  ui.Image? cleaned(ImageElement look, ui.Image picture);
+  ui.Image? cleaned(PictureLook look, ui.Image picture);
 }
 
 final Expando<String> _maskKeys = Expando("maskKey");
 
 /// _keyOf names everything about [look] that its cleaned picture depends on.
-String _keyOf(ImageElement look) {
+String _keyOf(PictureLook look) {
   var mask = look.mask;
   var key =
       _maskKeys[mask] ??= jsonEncode(mask.toJson()).hashCode.toRadixString(36);
@@ -58,7 +58,7 @@ class EdgeCleaner {
 
   bool get busy => _waiting.isNotEmpty || _working.isNotEmpty;
 
-  ui.Image? cleaned(ImageElement look, ui.Image picture) {
+  ui.Image? cleaned(PictureLook look, ui.Image picture) {
     var amount = look.mask.refine.decontaminate;
     if (amount <= 0 || !look.mask.active) return null;
     var key = _keyOf(look);
@@ -78,7 +78,7 @@ class EdgeCleaner {
     return _last[look.assetId];
   }
 
-  Future<void> _make(String key, ImageElement look, ui.Image picture) async {
+  Future<void> _make(String key, PictureLook look, ui.Image picture) async {
     var mask = look.mask;
     var subject = mask.subject.isEmpty ? null : subjectOf(mask.subject);
     if (mask.subject.isNotEmpty && subject == null) return;
@@ -151,7 +151,7 @@ class EdgeCleaner {
 
 /// cleanedFor is [picture] cleaned as [look]'s mask asks, where [images]
 /// can clean and has it ready; [picture] itself otherwise.
-ui.Image cleanedFor(Object? images, ImageElement look, ui.Image picture) {
+ui.Image cleanedFor(Object? images, PictureLook look, ui.Image picture) {
   if (look.mask.refine.decontaminate <= 0 || images is! CleansEdges) {
     return picture;
   }

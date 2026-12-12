@@ -741,7 +741,7 @@ void main() {
           assetId: "abcdefghij123456",
           layers: [
             ImageLayer.base,
-            const ImageLayer(id: "paint", kind: LayerKind.paint),
+            ImageLayer(id: "paint", kind: LayerKind.paint),
           ])));
       addTearDown(c.dispose);
       c.selectOnly("i");

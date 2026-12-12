@@ -591,12 +591,12 @@ ImageElement fullPicture(CanvasDocument doc) {
       RemovalStroke(points: [Offset(0.5, 0.5)], radius: 0.04, keep: true),
     ],
   );
-  var look = ImageElement(
-      const ElementBase(
-          id: "", x: 500, y: 100, width: 400, height: 300, rotation: 15),
+  var look = PictureLook(
+      place: const Rect.fromLTWH(500, 100, 400, 300),
+      turn: 15,
       assetId: "layer-picture",
       fit: ImageFit.contain,
-      tint: blue,
+      colours: const PictureColours(tint: blue),
       frame: ShapeKind.hexagon,
       warp: warp,
       mask: const ImageMask(marks: marks),
@@ -636,13 +636,14 @@ ImageElement fullPicture(CanvasDocument doc) {
     scaleContent: true,
     clip: true,
     layers: [
-      const ImageLayer(
+      ImageLayer(
           id: "fill",
           kind: LayerKind.fill,
           blend: LayerBlend.overlay,
           opacity: 0.5,
-          fill: PaintSpec(orange, gradient: GradientSpec(to: blue, angle: 45)),
-          mask: ImageMask(marks: marks),
+          fill: const PaintSpec(orange,
+              gradient: GradientSpec(to: blue, angle: 45)),
+          mask: const ImageMask(marks: marks),
           clip: true),
       ImageLayer.base.copyWith(
           name: "The photograph",
@@ -686,16 +687,16 @@ ImageElement fullPicture(CanvasDocument doc) {
           adjust: const ImageAdjustment(kind: AdjustKind.curves).withCurve(
               CurveChannel.red,
               const [Offset(0, 0.1), Offset(0.5, 0.6), Offset(1, 0.9)])),
-      const ImageLayer(
+      ImageLayer(
           id: "mixer",
           kind: LayerKind.adjustment,
-          adjust: ImageAdjustment(
+          adjust: const ImageAdjustment(
               kind: AdjustKind.colourMixer,
               values: {"orangeSat": -0.5, "blueHue": 20})),
-      const ImageLayer(
+      ImageLayer(
           id: "gradient-map",
           kind: LayerKind.adjustment,
-          adjust: ImageAdjustment(
+          adjust: const ImageAdjustment(
               kind: AdjustKind.gradientMap,
               fade: PaintSpec(Color(0xFF14213D),
                   gradient: GradientSpec(to: orange)))),
@@ -707,21 +708,21 @@ ImageElement fullPicture(CanvasDocument doc) {
               cube: ColourCube.identity(3),
               tableName: "A table read in",
               values: const {"amount": 0.7})),
-      const ImageLayer(
+      ImageLayer(
           id: "texture",
           kind: LayerKind.texture,
           blend: LayerBlend.screen,
-          texture: TextureSpec(
+          texture: const TextureSpec(
               kind: TextureKind.lightLeak,
               values: {"size": 0.7},
               colour: orange,
               second: blue,
               seed: 7)),
-      const ImageLayer(
+      ImageLayer(
           id: "retouch-under",
           kind: LayerKind.paint,
           visible: false,
-          strokes: [
+          strokes: const [
             StrokeMark(
                 kind: StrokeKind.sharpen,
                 points: [Offset(0.4, 0.6), Offset(0.45, 0.62)]),
