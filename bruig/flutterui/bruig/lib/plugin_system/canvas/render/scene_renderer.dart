@@ -146,6 +146,15 @@ abstract class CanvasImageSource {
   bool get loading => false;
 }
 
+/// TellsWhatIsComing is a picture source that can say whether a picture it
+/// did not hand over is on its way; for one that cannot, anything loading
+/// might be it.
+abstract interface class TellsWhatIsComing {
+  /// coming is whether [assetId] with [removal], not handed over when asked
+  /// for, is still on its way, rather than not to be had (its file missing).
+  bool coming(String assetId, BackgroundRemoval removal);
+}
+
 /// drawWhenLoaded asks [images] for everything [paint] draws and waits for
 /// it: the store reads a picture only when first asked, and an export draws
 /// each page once, so it would otherwise export placeholders. Up to three

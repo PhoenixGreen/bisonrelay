@@ -9,7 +9,9 @@ import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
+import 'package:bruig/plugin_system/canvas/render/image_mask_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
+import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
 import 'package:flutter/painting.dart';
@@ -358,6 +360,28 @@ void main() {
       expect(await _maskAt(png!, 0.5, 0.5), greaterThan(200));
       expect(await _maskAt(png, 0.05, 0.05), lessThan(50));
     });
+  });
+
+  test(
+      "the masks' drawings are let go of as they fall out of use and with "
+      "the other caches", () {
+    clearRenderCaches();
+    ImageMask mask(int i) => ImageMask(marks: [
+          MaskMark(kind: MaskMarkKind.lasso, points: [
+            Offset(0.1 + i / 100, 0.1),
+            const Offset(0.9, 0.2),
+            const Offset(0.5, 0.9)
+          ])
+        ]);
+    const size = Size(40, 40);
+    var first = maskPicture(mask(0), size, null);
+    var drawn = [for (var i = 1; i < 20; i++) maskPicture(mask(i), size, null)];
+    expect(first.debugDisposed, isTrue,
+        reason: "the oldest, let go of as newer masks were drawn");
+    expect(drawn.last.debugDisposed, isFalse, reason: "kept while drawn");
+    clearRenderCaches();
+    expect(drawn.every((p) => p.debugDisposed), isTrue,
+        reason: "none kept past the canvas");
   });
 }
 

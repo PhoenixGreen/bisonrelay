@@ -168,27 +168,37 @@ void _layerLooped(ui.Canvas canvas, ImageLayer layer, Rect box, int seed,
 
 /// _throughAdjustments draws [draw] through [adjustments], nearest first,
 /// each at its own strength, blend and mask: for a picture whose layers move
-/// on their own, so each comes in or loops already adjusted.
-void _throughAdjustments(ui.Canvas canvas, Rect inner, Rect room,
-    List<ImageLayer> adjustments, void Function(ui.Canvas) draw) {
+/// on their own, so each comes in or loops already adjusted. Each step is
+/// kept as [key] with the adjustment's id, drawn from [from] and the
+/// adjustments nearer than it, once everything under it has loaded: a loop
+/// or an arrival moves what is drawn here, not what it shows, so a picture
+/// that plays works its adjustments out once rather than every frame.
+void _throughAdjustments(
+    ui.Canvas canvas,
+    Rect inner,
+    Rect room,
+    List<ImageLayer> adjustments,
+    _Watched images,
+    String key,
+    List<Object?> from,
+    void Function(ui.Canvas) draw) {
   void through(ui.Canvas c, int k) {
     if (k < 0) return draw(c);
     var adj = adjustments[k];
+    var misses = images.misses;
+    var below = recordedFor(c, (r) => through(r, k - 1));
+    var complete = images.misses == misses;
     var covers =
         adj.opacity >= 1 && adj.blend == LayerBlend.normal && !adj.mask.active;
-    if (covers) {
-      c.saveLayer(room, _over(adj));
-      paintAdjustedLive(c, room, adj.adjust, (a) => through(a, k - 1));
-      _frameMasked(c, inner, adj);
-      c.restore();
-      return;
-    }
-    // What is under it is drawn once and shown twice -- as it is, and
-    // adjusted -- or each adjustment would double the drawing beneath it.
-    var below = recordedFor(c, (r) => through(r, k - 1));
-    c.drawPicture(below);
+    // What is under it is drawn once and shown twice where it shows through
+    // -- as it is, and adjusted -- or each adjustment would double the
+    // drawing beneath it.
+    if (!covers) c.drawPicture(below);
     c.saveLayer(room, _over(adj));
-    paintAdjustedLive(c, room, adj.adjust, (a) => a.drawPicture(below));
+    paintAdjusted(c, room, adj.adjust, below,
+        key: complete ? "$key|${adj.id}" : null,
+        from: [...from, ...adjustments.take(k)],
+        keepUnder: false);
     _frameMasked(c, inner, adj);
     c.restore();
     below.dispose();
@@ -241,27 +251,30 @@ void _paintImageInside(
 
   canvas.save();
   if (!framed) _clipToFrame(canvas, inner, e);
-  _paintPicture(canvas, inner, e.baseLook, image, images);
+  _paintPicture(canvas, inner, e.baseLook, image, images, owner: e.id);
   canvas.restore();
 }
 
 /// _paintPicture draws [image] into [inner] with all [e] does to it (fit,
 /// crop, colours, overlay, outline) but no frame: the base picture and each
-/// picture layer alike.
+/// picture layer alike. [owner] names the picture drawn, for what is kept
+/// of it between frames (see CleansEdges.cleaned).
 void _paintPicture(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
-    CanvasImageSource? images) {
+    CanvasImageSource? images,
+    {String? owner}) {
   if (e.warp.active) {
-    _paintWarped(canvas, inner, e, image, images);
+    _paintWarped(canvas, inner, e, image, images, owner: owner);
     return;
   }
-  _paintPictureFlat(canvas, inner, e, image, images);
+  _paintPictureFlat(canvas, inner, e, image, images, owner: owner);
 }
 
 /// _paintWarped draws [e]'s picture as _paintPictureFlat would, bent by its
 /// warp: drawn once into pixels, kept while its look is unchanged, and laid
 /// through the warp's mesh each frame, so moving a grid point is cheap.
 void _paintWarped(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
-    CanvasImageSource? images) {
+    CanvasImageSource? images,
+    {String? owner}) {
   var room = inner.inflate(_outlineRoom(e.outline));
   if (room.isEmpty) return;
   var (w, h) = rasterSize(room.size, deviceScaleOf(canvas));
@@ -277,7 +290,7 @@ void _paintWarped(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
     var c = ui.Canvas(recorder);
     c.scale(w / room.width, h / room.height);
     c.translate(-room.left, -room.top);
-    _paintPictureFlat(c, inner, e, image, images);
+    _paintPictureFlat(c, inner, e, image, images, owner: owner);
     var picture = recorder.endRecording();
     flat = picture.toImageSync(w, h);
     picture.dispose();
@@ -303,7 +316,8 @@ void _paintWarped(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
 }
 
 void _paintPictureFlat(ui.Canvas canvas, Rect inner, PictureLook e,
-    ui.Image image, CanvasImageSource? images) {
+    ui.Image image, CanvasImageSource? images,
+    {String? owner}) {
   var colours = e.colours;
   var overlaid = colours.blend != OverlayBlend.none && colours.overlay.a > 0;
 
@@ -342,7 +356,7 @@ void _paintPictureFlat(ui.Canvas canvas, Rect inner, PictureLook e,
 
   // The picture with the background's colour cleaned from its edge where
   // its mask asks and it is ready (edge_cleaning.dart); colours only.
-  var shown = masking ? cleanedFor(images, e, image) : image;
+  var shown = masking ? cleanedFor(images, e, image, owner: owner) : image;
   masked(() {
     // With an overlay the picture goes on its own layer, so the overlay
     // blends with the picture alone, not every element painted before it.

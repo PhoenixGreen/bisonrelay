@@ -40,13 +40,13 @@ void main() {
         reason: "nothing would know when to let a copy of it go");
   });
 
-  test("forgotten, a picture's thumbnail goes with it", () {
+  test("let go of with the page, a picture's thumbnail goes with it", () {
     var store = CanvasImageStore();
     addTearDown(store.dispose);
     var big = _picture(1200, 1200);
     store.putForTest("aaaaaaaaaaaaaaaa", big);
     var thumb = store.thumbnail(big);
-    store.forget("aaaaaaaaaaaaaaaa");
+    store.release();
     expect(thumb.debugDisposed, isTrue);
   });
 }

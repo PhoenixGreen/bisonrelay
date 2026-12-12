@@ -232,7 +232,18 @@ void _paintGroups(ui.Canvas canvas, Rect inner, ImageElement e,
           if (over.isEmpty) {
             dressed(canvas);
           } else {
-            _throughAdjustments(canvas, inner, room, over, dressed);
+            _throughAdjustments(
+                canvas,
+                inner,
+                room,
+                over,
+                images,
+                "${e.id}|${layer.id}|each",
+                [
+                  _frameInRoom(inner, room),
+                  ...layersFrom(e, [layer])
+                ],
+                dressed);
           }
         });
       });
@@ -304,6 +315,16 @@ void _paintGroups(ui.Canvas canvas, Rect inner, ImageElement e,
   }
 }
 
+/// _frameInRoom is where the frame [inner] sits in [room], what a layer
+/// drawn into the room as pixels is kept against with the layer itself: the
+/// room grows round every layer, so another moved can move it. To a
+/// sixty-fourth of a unit, so a picture moved keeps what it had.
+Rect _frameInRoom(Rect inner, Rect room) {
+  double n(double v) => (v * 64).roundToDouble() / 64;
+  return Rect.fromLTWH(n(inner.left - room.left), n(inner.top - room.top),
+      n(inner.width), n(inner.height));
+}
+
 /// _paintDressed draws [layer] with its effects (shadows, glows, blurs).
 void _paintDressed(ui.Canvas canvas, Rect inner, ImageElement e,
     ImageLayer layer, _Watched images, Rect room) {
@@ -323,7 +344,10 @@ void _paintDressed(ui.Canvas canvas, Rect inner, ImageElement e,
 }
 
 /// _Watched is a picture source that counts what it could not hand over
-/// yet, so an adjustment drawn over a picture still loading is not kept.
+/// yet, so an adjustment drawn over a picture still loading is not kept. A
+/// picture not on its way (its file missing or unreadable) is not counted:
+/// what is drawn without it is kept, or a received canvas missing a picture
+/// would be adjusted afresh every frame.
 class _Watched extends CanvasImageSource implements CleansEdges {
   final CanvasImageSource? source;
   int misses = 0;
@@ -332,7 +356,11 @@ class _Watched extends CanvasImageSource implements CleansEdges {
   @override
   ui.Image? resolve(String assetId, BackgroundRemoval removal) {
     var image = source?.resolve(assetId, removal);
-    if (image == null) {
+    var s = source;
+    var coming = s is TellsWhatIsComing
+        ? (s as TellsWhatIsComing).coming(assetId, removal)
+        : s?.loading ?? false;
+    if (image == null && coming) {
       misses++;
       CanvasPerf.count("miss $assetId");
     }
@@ -350,10 +378,10 @@ class _Watched extends CanvasImageSource implements CleansEdges {
   bool get loading => source?.loading ?? false;
 
   @override
-  ui.Image? cleaned(PictureLook look, ui.Image picture) {
+  ui.Image? cleaned(PictureLook look, ui.Image picture, {String? owner}) {
     var s = source;
     if (s is CleansEdges) {
-      var image = (s as CleansEdges).cleaned(look, picture);
+      var image = (s as CleansEdges).cleaned(look, picture, owner: owner);
       if (image == null) {
         misses++;
         CanvasPerf.count("miss cleaned ${look.assetId}");
@@ -468,7 +496,7 @@ void _paintLayer(ui.Canvas canvas, Rect inner, ImageElement e, ImageLayer layer,
           canvas.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
           canvas.translate(-rect.center.dx, -rect.center.dy);
         }
-        _paintPicture(canvas, rect, e.baseLook, image, images);
+        _paintPicture(canvas, rect, e.baseLook, image, images, owner: e.id);
         if (flipped) canvas.restore();
       }
     case LayerKind.fill:
@@ -497,7 +525,8 @@ void _paintLayer(ui.Canvas canvas, Rect inner, ImageElement e, ImageLayer layer,
       if (look.frame case var frame?) {
         canvas.clipPath(frameOutline(frame, rect));
       }
-      _paintPicture(canvas, rect, look, image, images);
+      _paintPicture(canvas, rect, look, image, images,
+          owner: "${e.id}|${layer.id}");
       canvas.restore();
   }
 }
