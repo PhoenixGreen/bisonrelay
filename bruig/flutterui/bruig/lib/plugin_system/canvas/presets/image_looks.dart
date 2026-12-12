@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/saved_preset.dart';
 
 // image_looks.dart is the actions a picture is offered before any has been
@@ -59,7 +60,7 @@ ImageLayer _copy(
         {LayerBlend blend = LayerBlend.normal,
         double opacity = 1,
         List<LayerEffect> effects = const [],
-        List<double> shift = const [0, 0, 1, 1],
+        CopyShift shift = CopyShift.none,
         bool flipX = false}) =>
     pictureCopy(_stand, shift: shift).copyWith(
         blend: blend, opacity: opacity, effects: effects, flipX: flipX);
@@ -82,7 +83,7 @@ SavedPreset _look(String key, String name, List<ImageLayer> over,
       name: name,
       kind: SavedPresetKind.look,
       made: DateTime.utc(2026),
-      data: lookData(_stand.withLayers([
+      data: LookAction.of(_stand.withLayers([
         ImageLayer.base.copyWith(effects: [
           // Softened first, so the flat tones come out as shapes, not specks.
           if (soften > 0)
@@ -91,7 +92,7 @@ SavedPreset _look(String key, String name, List<ImageLayer> over,
           ...baseEffects,
         ]),
         ...over,
-      ])),
+      ])).toJson(),
     );
 
 const _ink = Color(0xFF091440);
@@ -252,7 +253,7 @@ final List<SavedPreset> builtInLooks = [
         blend: LayerBlend.screen,
         opacity: 0.6,
         flipX: true,
-        shift: const [-0.15, -0.15, 1.3, 1.3]),
+        shift: const CopyShift(-0.15, -0.15, 1.3, 1.3)),
     _adjust(AdjustKind.brightness, values: {"contrast": 0.1}),
   ]),
 
@@ -261,9 +262,9 @@ final List<SavedPreset> builtInLooks = [
   // Red, green and blue pulled apart and laid back over each other.
   _look("glitch", "Glitch", [
     _adjust(AdjustKind.channelMixer, values: {"rr": 0, "bb": 0}),
-    _copy(blend: LayerBlend.screen, shift: const [-0.012, 0, 1, 1]),
+    _copy(blend: LayerBlend.screen, shift: const CopyShift(-0.012, 0, 1, 1)),
     _adjust(AdjustKind.channelMixer, values: {"gg": 0, "bb": 0}, clip: true),
-    _copy(blend: LayerBlend.screen, shift: const [0.012, 0.004, 1, 1]),
+    _copy(blend: LayerBlend.screen, shift: const CopyShift(0.012, 0.004, 1, 1)),
     _adjust(AdjustKind.channelMixer, values: {"rr": 0, "gg": 0}, clip: true),
     _texture(TextureKind.lines, values: {"spacing": 4}, opacity: 0.35),
   ]),

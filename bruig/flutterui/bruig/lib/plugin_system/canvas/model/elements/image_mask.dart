@@ -25,40 +25,27 @@ enum MaskMarkKind {
 }
 
 /// MaskMark is one mark on a mask, in order; points are fractions of the
-/// picture, so it stays put however the picture is resized or cropped.
-class MaskMark {
+/// picture, so it stays put however the picture is resized or cropped. Its
+/// points are a brush's path, a lasso's outline, or a fade's two ends (for
+/// a radial fade, its middle and a point on its rim); its radius and
+/// hardness are a brush's; its strength a brush's or fade's most opacity.
+class MaskMark extends BrushPath {
   final MaskMarkKind kind;
 
   /// hide is true for a mark that takes the picture away.
   final bool hide;
-
-  /// points are a brush's path, a lasso's outline, or a fade's two ends (for
-  /// a radial fade, its middle and a point on its rim).
-  final List<Offset> points;
-
-  /// pressure is the pen's at each brush point, 0 to 1; empty for a mouse.
-  final List<double> pressure;
-
-  /// radius is a brush's, as a fraction of the picture's shorter side.
-  final double radius;
-
-  /// hardness is how abruptly a brush stops: 1 a cut edge, lower a fade.
-  final double hardness;
-
-  /// strength is a brush's or fade's most opacity, 1 for all the way.
-  final double strength;
 
   /// radial makes a fade spread from a middle rather than across a line.
   final bool radial;
 
   const MaskMark({
     required this.kind,
-    required this.points,
+    required super.points,
     this.hide = true,
-    this.pressure = const [],
-    this.radius = 0.03,
-    this.hardness = 0.6,
-    this.strength = 1,
+    super.pressure,
+    super.radius = 0.03,
+    super.hardness = 0.6,
+    super.strength,
     this.radial = false,
   });
 
@@ -77,31 +64,25 @@ class MaskMark {
 
   Map<String, dynamic> toJson() => {
         "k": kind.name,
-        // Flat pairs, rounded to five places (finer than any pixel): a stroke
-        // is hundreds of points.
-        "p": [
-          for (var p in points) ...[_round(p.dx), _round(p.dy)]
-        ],
+        "p": pointsJson,
         if (!hide) "show": true,
-        if (pressure.isNotEmpty) "pr": [for (var v in pressure) _round(v)],
+        if (pressure.isNotEmpty) "pr": pressureJson,
         if (kind == MaskMarkKind.brush) "r": radius,
         if (kind == MaskMarkKind.brush) "h": hardness,
         if (strength != 1) "s": strength,
         if (radial) "radial": true,
       };
 
-  static double _round(double v) => (v * 100000).round() / 100000;
-
   factory MaskMark.fromJson(Map<String, dynamic> json) {
-    var points = markPointsFromJson(json["p"]);
+    var path = BrushPath.readJson(json, radius: 0.03, hardness: 0.6);
     return MaskMark(
       kind: MaskMarkKind.fromName(jsonStr(json["k"])),
-      points: points,
+      points: path.points,
       hide: !jsonBool(json["show"], false),
-      pressure: pressuresFromJson(json["pr"], points.length),
-      radius: jsonDouble(json["r"], 0.03).clamp(0.0005, 1.0),
-      hardness: jsonDouble(json["h"], 0.6).clamp(0.0, 1.0),
-      strength: jsonDouble(json["s"], 1).clamp(0.0, 1.0),
+      pressure: path.pressure,
+      radius: path.radius,
+      hardness: path.hardness,
+      strength: path.strength,
       radial: jsonBool(json["radial"], false),
     );
   }

@@ -103,6 +103,29 @@ and texture numbers are read through `ParamValues`
 and what is saved, so a setting left over from the kind a layer was before
 goes too.
 
+A picture is the element (`model/elements/image_element.dart`) and a file
+for each thing it is made of, which that file exports: the background taken
+out (`image_removal.dart`), its colours (`picture_colours.dart`), its outline
+(`image_outline.dart`), its fit, crop, framing and drift (`image_framing.dart`),
+its warp, and the picture a layer draws (`picture_look.dart`). Its layers are
+`image_layers.dart`, where they sit `layer_space.dart`, how they arrive one at
+a time `layer_timing.dart`. Every mark a round brush makes (paint and
+retouching, a mask's marks, the background brush) is a `BrushPath`
+(`image_strokes.dart`): its points, pressure, size, hardness and strength,
+read by one `BrushPath.readJson`, each kind keeping its own keys and
+defaults, which are saved. An adjustment's on-or-off settings are
+`AdjustSwitch`es, listed on their `AdjustKind` beside its params, saved among
+its numbers.
+
+A look carried to another picture, kept as an action, sent as a `.braction`
+file, written as steps (`model/image_steps.dart`) or read from a Lightroom
+preset, is a `LookAction` (`model/elements/look_actions.dart`): the steps
+under and over the picture (a layer of a look's kinds, or a copy of the
+picture it is laid on, which comes with all its settings as a layer) and
+what it does to the picture itself. It holds what it saves: made from a
+picture, it is read back from its own JSON. A saved look is that JSON in a
+`SavedPreset` (`SavedPreset.action`).
+
 A picture's layers hold only what their kind draws: a layer's settings as a
 layer (name, blend, opacity, effects, cue) are on `ImageLayer`, and the rest
 is its `LayerContent` (`model/elements/image_layers.dart`), one sort a kind,
@@ -503,7 +526,7 @@ and sized to (`StageHitTest.posed`). `test/canvas_parts_on_page_test.dart`
 holds each part to it under each motion.
 
 A picture's own tools work in its box the same way. `LayerSpace`
-(`model/elements/image_layers.dart`) is a layer's rectangle in the box and
+(`model/elements/layer_space.dart`) is a layer's rectangle in the box and
 the place that lays the box on the page: the stage builds it from `placed`,
 so a layer's outline, handles and knob, a press on a layer (`layerAt`), the
 warp grid's points and a drag of them (`warpSpace`, and an arrow's nudge,
@@ -1030,8 +1053,10 @@ how a panel is laid out.
 Drawing is cached where it is expensive: procedural backgrounds
 (`ProceduralCache`), rasterised elements during a gesture (`RasterCache`) and
 pictures (`CanvasImageStore`, `render/image_store.dart`). The picture store
-decodes each picture once for each removal of its background asked for,
-the removal worked out on another isolate (`render/picture_removal.dart`
+decodes each picture once, and a removal of its background asked for
+starts from that decode where it is held (from the file where it is not),
+each removal kept under `BackgroundRemoval.cacheKey`, which every stroke
+and hint goes into, and worked out on another isolate (`render/picture_removal.dart`
 hands `imaging/background_removal.dart` the bytes), one at a time for a
 picture with only the newest asked for waiting; it keeps pictures with
 their edges cleaned (`EdgeCleaner`, `render/edge_cleaning.dart`, waiting

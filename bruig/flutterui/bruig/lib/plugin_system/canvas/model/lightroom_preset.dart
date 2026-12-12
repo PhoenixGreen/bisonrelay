@@ -9,6 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 
 // lightroom_preset.dart reads a Lightroom (or Camera Raw) preset -- an .xmp
 // file of "crs:" settings -- as an image action: each setting it has onto
@@ -22,13 +23,13 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 /// maxPresetBytes is the largest preset file read; they are a few kilobytes.
 const int maxPresetBytes = 2 * 1024 * 1024;
 
-/// LightroomPreset is a preset read in: its name, the action (lookData),
-/// and the settings it had that the action does not.
+/// LightroomPreset is a preset read in: its name, the action, and the
+/// settings it had that the action does not.
 class LightroomPreset {
   final String name;
-  final Map<String, dynamic> data;
+  final LookAction action;
   final List<String> left;
-  const LightroomPreset(this.name, this.data, this.left);
+  const LightroomPreset(this.name, this.action, this.left);
 }
 
 /// _bookkeeping are settings that say how a preset is kept, not what it
@@ -82,6 +83,44 @@ const _bands = [
   ("Magenta", "magenta"),
 ];
 
+/// _Reading is a preset's settings as they are read onto layers: each one
+/// noted as it is read, so what is named as left out is exactly what was
+/// not.
+class _Reading {
+  final String text;
+  final Map<String, String> settings;
+  final read = <String>{};
+  final layers = <ImageLayer>[];
+
+  _Reading(this.text, this.settings);
+
+  double n(String key) {
+    read.add(key);
+    return double.tryParse((settings[key] ?? "").replaceAll("+", "")) ?? 0;
+  }
+
+  bool has(String key) => n(key) != 0;
+
+  /// given is [key]'s number, or [otherwise] where the preset has none.
+  double given(String key, double otherwise) =>
+      settings.containsKey(key) ? n(key) : otherwise;
+
+  /// adjust adds an adjustment of [kind] with [values], unless every one is
+  /// nought (a channel mixer's noughts mean something).
+  void adjust(AdjustKind kind, Map<String, double> values) {
+    var kept = {
+      for (var e in values.entries)
+        if (e.value != 0 || kind == AdjustKind.channelMixer) e.key: e.value
+    };
+    if (kept.isEmpty) return;
+    var a = ImageAdjustment(kind: kind);
+    for (var e in kept.entries) {
+      a = a.withValue(e.key, e.value);
+    }
+    layers.add(ImageLayer.adjusting(kind).copyWith(adjust: a));
+  }
+}
+
 /// readLightroomPreset is the preset in [text], or why there is none.
 /// [fallback] names it when it has no name of its own.
 (LightroomPreset?, String?) readLightroomPreset(String text, String fallback) {
@@ -95,15 +134,6 @@ const _bands = [
   for (var m in RegExp(r"<crs:(\w+)>([^<]*)</crs:\1>").allMatches(text)) {
     settings[m.group(1)!] = m.group(2)!.trim();
   }
-  // Each setting is noted as it is read, so what is named as left out is
-  // exactly what was not.
-  var read = <String>{};
-  double n(String key) {
-    read.add(key);
-    return double.tryParse((settings[key] ?? "").replaceAll("+", "")) ?? 0;
-  }
-
-  bool has(String key) => n(key) != 0;
 
   var name = RegExp(r"<crs:Name>\s*<rdf:Alt>\s*<rdf:li[^>]*>([^<]*)</rdf:li>")
           .firstMatch(text)
@@ -115,51 +145,68 @@ const _bands = [
     name = name.substring(0, maxLookNameLength);
   }
 
-  var layers = <ImageLayer>[];
-  void adjust(AdjustKind kind, Map<String, double> values) {
-    var kept = {
-      for (var e in values.entries)
-        if (e.value != 0 || kind == AdjustKind.channelMixer) e.key: e.value
-    };
-    if (kept.isEmpty) return;
-    var a = ImageAdjustment(kind: kind);
-    for (var e in kept.entries) {
-      a = a.withValue(e.key, e.value);
-    }
-    layers.add(ImageLayer.adjusting(kind).copyWith(adjust: a));
-  }
-
-  read.add("ConvertToGrayscale");
+  // In Lightroom's order.
+  var r = _Reading(text, settings);
+  r.read.add("ConvertToGrayscale");
   if ((settings["ConvertToGrayscale"] ?? "").toLowerCase() == "true") {
-    layers.add(ImageLayer.adjusting(AdjustKind.blackWhite));
+    r.layers.add(ImageLayer.adjusting(AdjustKind.blackWhite));
   }
-  // White balance: Incremental for a JPEG's preset; a raw one's is in
-  // kelvin, read from daylight.
-  var warmth = has("IncrementalTemperature")
-      ? n("IncrementalTemperature") / 100
-      : has("Temperature")
-          ? (n("Temperature") - 5500) / 3000
+  _whiteBalance(r);
+  _toneLayers(r);
+  _presence(r);
+  _colourMixer(r);
+  _colourGrade(r);
+  _grainAndVignette(r);
+
+  var left = _leftOut(r);
+  if (r.layers.isEmpty) {
+    return (null, "Nothing in that preset can be done here.");
+  }
+  const stand = ImageElement(
+      ElementBase(id: "stand-in", width: 1000, height: 1000),
+      assetId: "stand-in");
+  return (
+    LightroomPreset(name,
+        LookAction.of(stand.withLayers([ImageLayer.base, ...r.layers])), left),
+    null
+  );
+}
+
+/// _whiteBalance is the warmth and tint: Incremental for a JPEG's preset; a
+/// raw one's is in kelvin, read from daylight.
+void _whiteBalance(_Reading r) {
+  var warmth = r.has("IncrementalTemperature")
+      ? r.n("IncrementalTemperature") / 100
+      : r.has("Temperature")
+          ? (r.n("Temperature") - 5500) / 3000
           : 0.0;
-  var tint =
-      has("IncrementalTint") ? n("IncrementalTint") / 100 : n("Tint") / 150;
-  adjust(AdjustKind.temperature, {
+  var tint = r.has("IncrementalTint")
+      ? r.n("IncrementalTint") / 100
+      : r.n("Tint") / 150;
+  r.adjust(AdjustKind.temperature, {
     "warmth": warmth.clamp(-1.0, 1.0),
     // Lightroom's tint runs green to magenta; ours magenta to green.
     "tint": (-tint).clamp(-1.0, 1.0),
   });
-  adjust(AdjustKind.exposure, {"stops": n("Exposure2012")});
-  adjust(AdjustKind.brightness, {"contrast": n("Contrast2012") / 100 * 0.35});
-  adjust(AdjustKind.shadowsHighlights, {
-    "shadows": math.max(0.0, n("Shadows2012")) / 100,
-    "highlights": math.max(0.0, -n("Highlights2012")) / 100,
+}
+
+/// _toneLayers are exposure, contrast, the shadows and highlights, and the
+/// tone curves.
+void _toneLayers(_Reading r) {
+  r.adjust(AdjustKind.exposure, {"stops": r.n("Exposure2012")});
+  r.adjust(
+      AdjustKind.brightness, {"contrast": r.n("Contrast2012") / 100 * 0.35});
+  r.adjust(AdjustKind.shadowsHighlights, {
+    "shadows": math.max(0.0, r.n("Shadows2012")) / 100,
+    "highlights": math.max(0.0, -r.n("Highlights2012")) / 100,
   });
   // What recovery cannot do -- deeper shadows, brighter highlights, the
   // white and black points -- as a gentle curve.
-  var b = n("Blacks2012") / 100, w = n("Whites2012") / 100;
-  var s = math.min(0.0, n("Shadows2012")) / 100;
-  var h = math.max(0.0, n("Highlights2012")) / 100;
+  var b = r.n("Blacks2012") / 100, w = r.n("Whites2012") / 100;
+  var s = math.min(0.0, r.n("Shadows2012")) / 100;
+  var h = math.max(0.0, r.n("Highlights2012")) / 100;
   if (b != 0 || w != 0 || s != 0 || h != 0) {
-    layers.add(ImageLayer.adjusting(AdjustKind.curves).copyWith(
+    r.layers.add(ImageLayer.adjusting(AdjustKind.curves).copyWith(
         adjust: const ImageAdjustment(kind: AdjustKind.curves)
             .withCurve(CurveChannel.rgb, [
       Offset(0, math.max(0.0, b * 0.1)),
@@ -170,24 +217,35 @@ const _bands = [
       Offset(1, math.min(1.0, 1 + w * 0.1)),
     ])));
   }
-  read.addAll(_curves(text, layers));
-  adjust(AdjustKind.clarity, {
-    "clarity": n("Clarity2012") / 100,
-    "dehaze": n("Dehaze") / 100,
+  r.read.addAll(_curves(r.text, r.layers));
+}
+
+/// _presence is clarity and haze, vibrance and saturation.
+void _presence(_Reading r) {
+  r.adjust(AdjustKind.clarity, {
+    "clarity": r.n("Clarity2012") / 100,
+    "dehaze": r.n("Dehaze") / 100,
   });
-  adjust(AdjustKind.vibrance, {
-    "vibrance": n("Vibrance") / 100,
-    "saturation": n("Saturation") / 100,
+  r.adjust(AdjustKind.vibrance, {
+    "vibrance": r.n("Vibrance") / 100,
+    "saturation": r.n("Saturation") / 100,
   });
-  adjust(AdjustKind.colourMixer, {
+}
+
+/// _colourMixer is each band's hue, saturation and lightness.
+void _colourMixer(_Reading r) {
+  r.adjust(AdjustKind.colourMixer, {
     for (var (lr, ours) in _bands) ...{
-      "${ours}Hue": n("HueAdjustment$lr") / 100,
-      "${ours}Sat": n("SaturationAdjustment$lr") / 100,
-      "${ours}Lum": n("LuminanceAdjustment$lr") / 100,
+      "${ours}Hue": r.n("HueAdjustment$lr") / 100,
+      "${ours}Sat": r.n("SaturationAdjustment$lr") / 100,
+      "${ours}Lum": r.n("LuminanceAdjustment$lr") / 100,
     }
   });
-  // Split toning, or colour grading's wheels: a hue and how much of it in
-  // the shadows, midtones and highlights.
+}
+
+/// _colourGrade is split toning, or colour grading's wheels: a hue and how
+/// much of it in the shadows, midtones and highlights.
+void _colourGrade(_Reading r) {
   (double, double, double) push(double hue, double amount) {
     var c = HSLColor.fromAHSL(1, hue % 360, 1, 0.5).toColor();
     var mean = (c.r + c.g + c.b) / 3;
@@ -196,21 +254,21 @@ const _bands = [
   }
 
   var shadows = push(
-      n(has("SplitToningShadowHue")
+      r.n(r.has("SplitToningShadowHue")
           ? "SplitToningShadowHue"
           : "ColorGradeShadowHue"),
-      n(has("SplitToningShadowSaturation")
+      r.n(r.has("SplitToningShadowSaturation")
           ? "SplitToningShadowSaturation"
           : "ColorGradeShadowSat"));
-  var mids = push(n("ColorGradeMidtoneHue"), n("ColorGradeMidtoneSat"));
+  var mids = push(r.n("ColorGradeMidtoneHue"), r.n("ColorGradeMidtoneSat"));
   var highs = push(
-      n(has("SplitToningHighlightHue")
+      r.n(r.has("SplitToningHighlightHue")
           ? "SplitToningHighlightHue"
           : "ColorGradeHighlightHue"),
-      n(has("SplitToningHighlightSaturation")
+      r.n(r.has("SplitToningHighlightSaturation")
           ? "SplitToningHighlightSaturation"
           : "ColorGradeHighlightSat"));
-  adjust(AdjustKind.colourBalance, {
+  r.adjust(AdjustKind.colourBalance, {
     "shadowsRed": shadows.$1,
     "shadowsGreen": shadows.$2,
     "shadowsBlue": shadows.$3,
@@ -221,68 +279,56 @@ const _bands = [
     "highsGreen": highs.$2,
     "highsBlue": highs.$3,
   });
+}
+
+/// _grainAndVignette are the grain and the vignette, each over the picture.
+void _grainAndVignette(_Reading r) {
   // A grain's size, and a vignette's shape, do nothing without an amount,
   // in Lightroom as here: read, they are not named as left out.
-  read.addAll(const {
+  r.read.addAll(const {
     "GrainSize",
     "PostCropVignetteMidpoint",
     "PostCropVignetteFeather"
   });
-  if (has("GrainAmount")) {
+  if (r.has("GrainAmount")) {
     var grain = ImageLayer.texturing(TextureKind.grain);
-    layers.add(grain.copyWith(
+    r.layers.add(grain.copyWith(
         texture: grain.texture.copyWith(values: {
-      "amount": (n("GrainAmount") / 100).clamp(0.0, 1.0),
-      "size": 1 +
-          (settings.containsKey("GrainSize") ? n("GrainSize") : 25) / 100 * 3,
+      "amount": (r.n("GrainAmount") / 100).clamp(0.0, 1.0),
+      "size": 1 + r.given("GrainSize", 25) / 100 * 3,
     })));
   }
-  if (has("PostCropVignetteAmount")) {
-    var amount = n("PostCropVignetteAmount") / 100;
+  if (r.has("PostCropVignetteAmount")) {
+    var amount = r.n("PostCropVignetteAmount") / 100;
     var vignette = ImageLayer.texturing(TextureKind.vignette);
-    layers.add(vignette.copyWith(
+    r.layers.add(vignette.copyWith(
       opacity: amount.abs().clamp(0.0, 1.0),
       // Lightroom's lighter vignette is white, screened.
       blend: amount > 0 ? LayerBlend.screen : null,
       texture: vignette.texture.copyWith(
         colour: amount > 0 ? const Color(0xFFFFFFFF) : null,
         values: {
-          "radius": (settings.containsKey("PostCropVignetteMidpoint")
-                  ? n("PostCropVignetteMidpoint")
-                  : 50) /
-              100,
-          "softness": (settings.containsKey("PostCropVignetteFeather")
-                  ? n("PostCropVignetteFeather")
-                  : 50) /
-              100,
+          "radius": r.given("PostCropVignetteMidpoint", 50) / 100,
+          "softness": r.given("PostCropVignetteFeather", 50) / 100,
         },
       ),
     ));
   }
-
-  var left = <String>{
-    for (var e in settings.entries)
-      if (!read.contains(e.key) &&
-          !_bookkeeping.contains(e.key) &&
-          e.value.isNotEmpty &&
-          e.value != "0" &&
-          e.value != "+0" &&
-          e.value.toLowerCase() != "false")
-        _plain(e.key)
-  }.toList()
-    ..sort();
-  if (layers.isEmpty) {
-    return (null, "Nothing in that preset can be done here.");
-  }
-  const stand = ImageElement(
-      ElementBase(id: "stand-in", width: 1000, height: 1000),
-      assetId: "stand-in");
-  return (
-    LightroomPreset(
-        name, lookData(stand.withLayers([ImageLayer.base, ...layers])), left),
-    null
-  );
 }
+
+/// _leftOut names, in words and in order, every setting the preset has that
+/// was not read and does something.
+List<String> _leftOut(_Reading r) => <String>{
+      for (var e in r.settings.entries)
+        if (!r.read.contains(e.key) &&
+            !_bookkeeping.contains(e.key) &&
+            e.value.isNotEmpty &&
+            e.value != "0" &&
+            e.value != "+0" &&
+            e.value.toLowerCase() != "false")
+          _plain(e.key)
+    }.toList()
+      ..sort();
 
 /// _curves adds the preset's tone curves to [layers]: the whole curve and
 /// each channel's, 0 to 255 in the file. It is the settings it read.

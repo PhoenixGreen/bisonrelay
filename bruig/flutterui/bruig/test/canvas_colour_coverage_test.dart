@@ -12,7 +12,7 @@ import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/layout_presets.dart';
@@ -172,7 +172,7 @@ List<_Subject> _builtIn() {
       _Subject.element("scenery ${look.name}", look.scenery),
     for (var look in builtInLooks)
       _Subject.element(
-          "picture look ${look.name}", withLookApplied(picture, look.data)),
+          "picture look ${look.name}", withLookApplied(picture, look.action)),
     for (var p in builtinElementPresets)
       _Subject.element("element preset ${p.name}", elementFromJson(p.element)),
     for (var k in chartKinds)

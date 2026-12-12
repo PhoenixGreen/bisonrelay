@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/render/image_mask_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
@@ -361,14 +362,15 @@ Future<Uint8List?> quickSelectMask(ui.Image picture, ImageMask mask,
       prior[i] = kept;
       var border = x < 2 || y < 2 || x >= w - 2 || y >= h - 2;
       if (brushed[i * 4 + 3] > 127) {
-        seeds[i] = subtract ? Seed.background : Seed.subject;
+        seeds[i] = (subtract ? Seed.background : Seed.subject).byte;
       } else if (border) {
         // The region's edge is held as it is, so the cut cannot run off
         // across the rest of the picture: background where nothing is kept
         // -- and, taking away, the subject where something is.
-        seeds[i] = subtract
-            ? (kept > 127 ? Seed.subject : Seed.background)
-            : (kept > 127 ? Seed.unknown : Seed.background);
+        seeds[i] = (subtract
+                ? (kept > 127 ? Seed.subject : Seed.background)
+                : (kept > 127 ? Seed.unknown : Seed.background))
+            .byte;
       }
     }
   }
@@ -417,12 +419,12 @@ Future<Uint8List?> guessSubjectMask(ui.Image picture, {Offset? at}) async {
     for (var x = 0; x < w; x++) {
       var i = y * w + x;
       if (x < band || y < band || x >= w - band || y >= h - band) {
-        seeds[i] = Seed.background;
+        seeds[i] = Seed.background.byte;
         continue;
       }
       if (at != null) {
         var d = Offset(x / w - at.dx, y / h - at.dy).distance;
-        if (d < 0.04) seeds[i] = Seed.subject;
+        if (d < 0.04) seeds[i] = Seed.subject.byte;
         prior[i] = d < 0.25 ? 255 : 0;
       } else {
         var inset = x > w * 0.2 && x < w * 0.8 && y > h * 0.15 && y < h * 0.95;

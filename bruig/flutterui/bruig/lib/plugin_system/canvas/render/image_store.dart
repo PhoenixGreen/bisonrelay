@@ -342,18 +342,22 @@ class CanvasImageStore extends ChangeNotifier
     var round = _round;
     if (removal.active) _removing[assetId] = key;
     try {
-      // Falls back to the Vectors store for a drawing used as a picture.
-      var bytes = await CanvasAssets.load(assetId) ??
-          await CanvasMedia.load(MediaKind.vector, assetId);
-      if (bytes == null) {
-        _failed.add(key);
-        return;
-      }
-
-      var image = await _decode(Uint8List.fromList(bytes));
+      // A removal starts from the picture as decoded, where it is held:
+      // read and decoded again it would be the same pixels, a second time.
+      var image = removal.active ? _images[assetId]?.clone() : null;
       if (image == null) {
-        _failed.add(key);
-        return;
+        // Falls back to the Vectors store for a drawing used as a picture.
+        var bytes = await CanvasAssets.load(assetId) ??
+            await CanvasMedia.load(MediaKind.vector, assetId);
+        if (bytes == null) {
+          _failed.add(key);
+          return;
+        }
+        image = await _decode(Uint8List.fromList(bytes));
+        if (image == null) {
+          _failed.add(key);
+          return;
+        }
       }
 
       if (removal.active) {

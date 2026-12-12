@@ -252,22 +252,83 @@ const brushPresets = [
       tip: BrushTip(spacing: 0.6, scatter: 1.2, grain: 0.3, pressureSize: 0.5)),
 ];
 
-class StrokeMark {
-  final StrokeKind kind;
-
-  /// points are the path, in fractions of the frame (paint) or picture.
+/// BrushPath is what every mark a round brush makes has: the line it went
+/// along, the pen's pressure at each point, and the brush's size, hardness
+/// and strength. Paint and retouching (StrokeMark), a mask's marks
+/// (MaskMark) and the background brush (RemovalStroke) are each one, saved
+/// under keys and with defaults of their own: each reads its share through
+/// [readJson] and writes it with [pointsJson] and [pressureJson].
+abstract class BrushPath {
+  /// points are the path, in fractions of what the mark is on (a frame or
+  /// a picture).
   final List<Offset> points;
 
   /// pressure is the pen's at each point, 0 to 1; empty for a mouse.
   final List<double> pressure;
 
-  /// radius is a fraction of the frame's or picture's shorter side.
+  /// radius is a fraction of the shorter side of what the mark is on.
   final double radius;
+
+  /// hardness is how abruptly a dab stops at its edge: 1 a cut disc, lower
+  /// fading towards the rim.
   final double hardness;
 
-  /// strength is how much the stroke does at most: paint's opacity, how far
-  /// dodging lightens, how much blurring blurs.
+  /// strength is how much the mark does at most: paint's opacity, how far
+  /// dodging lightens, how much of the mask a mark covers.
   final double strength;
+
+  const BrushPath({
+    required this.points,
+    this.pressure = const [],
+    required this.radius,
+    required this.hardness,
+    this.strength = 1,
+  });
+
+  /// pointsJson are [points] as saved: flat pairs, a mark being hundreds of
+  /// points, each rounded by [roundedForSaving].
+  List<double> get pointsJson => [
+        for (var p in points) ...[
+          roundedForSaving(p.dx),
+          roundedForSaving(p.dy)
+        ]
+      ];
+
+  /// pressureJson is [pressure] as saved, rounded as the points are.
+  List<double> get pressureJson =>
+      [for (var v in pressure) roundedForSaving(v)];
+
+  /// readJson is the part every mark has, as [json] saves it: its points
+  /// ("p"), pressure ("pr"), radius ("r"), hardness (under [hardnessKey])
+  /// and strength ("s"), each within its range, a missing radius or
+  /// hardness being [radius] or [hardness].
+  static ({
+    List<Offset> points,
+    List<double> pressure,
+    double radius,
+    double hardness,
+    double strength
+  }) readJson(Map<String, dynamic> json,
+      {required double radius,
+      required double hardness,
+      String hardnessKey = "h"}) {
+    var points = markPointsFromJson(json["p"]);
+    return (
+      points: points,
+      pressure: pressuresFromJson(json["pr"], points.length),
+      radius: jsonDouble(json["r"], radius).clamp(0.0005, 1.0),
+      hardness: jsonDouble(json[hardnessKey], hardness).clamp(0.0, 1.0),
+      strength: jsonDouble(json["s"], 1).clamp(0.0, 1.0),
+    );
+  }
+}
+
+/// roundedForSaving is [v], a fraction of a frame or a picture, to five
+/// places: finer than any pixel, and a saved mark's numbers are short.
+double roundedForSaving(double v) => (v * 100000).round() / 100000;
+
+class StrokeMark extends BrushPath {
+  final StrokeKind kind;
 
   /// colour is paint's colour.
   final Color colour;
@@ -283,11 +344,11 @@ class StrokeMark {
 
   const StrokeMark({
     required this.kind,
-    required this.points,
-    this.pressure = const [],
-    this.radius = 0.02,
-    this.hardness = 0.6,
-    this.strength = 1,
+    required super.points,
+    super.pressure,
+    super.radius = 0.02,
+    super.hardness = 0.6,
+    super.strength,
     this.colour = const Color(0xFF000000),
     this.source = Offset.zero,
     this.tip = const BrushTip(),
@@ -321,14 +382,10 @@ class StrokeMark {
     return next == colour ? this : copyWith(colour: next);
   }
 
-  static double _round(double v) => (v * 100000).round() / 100000;
-
   Map<String, dynamic> toJson() => {
         "k": kind.name,
-        "p": [
-          for (var p in points) ...[_round(p.dx), _round(p.dy)]
-        ],
-        if (pressure.isNotEmpty) "pr": [for (var v in pressure) _round(v)],
+        "p": pointsJson,
+        if (pressure.isNotEmpty) "pr": pressureJson,
         "r": radius,
         "h": hardness,
         if (strength != 1) "s": strength,
@@ -337,12 +394,16 @@ class StrokeMark {
         if (!tip.plain) "tip": tip.toJson(),
         if (tilt.isNotEmpty)
           "tl": [
-            for (var t in tilt) ...[_round(t.dx), _round(t.dy)]
+            for (var t in tilt) ...[
+              roundedForSaving(t.dx),
+              roundedForSaving(t.dy)
+            ]
           ],
       };
 
   factory StrokeMark.fromJson(Map<String, dynamic> json) {
-    var points = markPointsFromJson(json["p"]);
+    var path = BrushPath.readJson(json, radius: 0.02, hardness: 0.6);
+    var points = path.points;
     var src = json["src"];
     var rawTilt = json["tl"];
     var tilt = <Offset>[];
@@ -362,10 +423,10 @@ class StrokeMark {
       tilt: tilt,
       kind: StrokeKind.fromName(jsonStr(json["k"])),
       points: points,
-      pressure: pressuresFromJson(json["pr"], points.length),
-      radius: jsonDouble(json["r"], 0.02).clamp(0.0005, 1.0),
-      hardness: jsonDouble(json["h"], 0.6).clamp(0.0, 1.0),
-      strength: jsonDouble(json["s"], 1).clamp(0.0, 1.0),
+      pressure: path.pressure,
+      radius: path.radius,
+      hardness: path.hardness,
+      strength: path.strength,
       colour: colorFromJson(json["c"], const Color(0xFF000000)),
       source: src is List && src.length == 2 && src[0] is num && src[1] is num
           ? Offset((src[0] as num).toDouble(), (src[1] as num).toDouble())

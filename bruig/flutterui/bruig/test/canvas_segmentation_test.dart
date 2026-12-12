@@ -102,13 +102,13 @@ void main() {
       // A short stroke across the middle, and the picture's border known to
       // be background -- what Quick select's region gives it.
       for (var x = 34; x < 46; x++) {
-        seeds[40 * size + x] = Seed.subject;
+        seeds[40 * size + x] = Seed.subject.byte;
       }
       for (var i = 0; i < size; i++) {
-        seeds[i] = Seed.background;
-        seeds[(size - 1) * size + i] = Seed.background;
-        seeds[i * size] = Seed.background;
-        seeds[i * size + size - 1] = Seed.background;
+        seeds[i] = Seed.background.byte;
+        seeds[(size - 1) * size + i] = Seed.background.byte;
+        seeds[i * size] = Seed.background.byte;
+        seeds[i * size + size - 1] = Seed.background.byte;
       }
       var cut = segment(SegmentJob(
           rgba: rgba, width: size, height: size, seeds: seeds, rounds: 2));
@@ -126,7 +126,7 @@ void main() {
       for (var y = 0; y < size; y++) {
         for (var x = 0; x < size; x++) {
           var edge = x < 4 || y < 4 || x >= size - 4 || y >= size - 4;
-          seeds[y * size + x] = edge ? Seed.background : Seed.unknown;
+          seeds[y * size + x] = (edge ? Seed.background : Seed.unknown).byte;
           prior[y * size + x] = edge ? 0 : 255;
         }
       }
@@ -148,14 +148,14 @@ void main() {
       var seeds = Uint8List(size * size);
       for (var y = 27; y < 33; y++) {
         for (var x = 27; x < 33; x++) {
-          seeds[y * size + x] = Seed.subject;
+          seeds[y * size + x] = Seed.subject.byte;
         }
       }
       for (var i = 0; i < size; i++) {
-        seeds[i] = Seed.background;
-        seeds[(size - 1) * size + i] = Seed.background;
-        seeds[i * size] = Seed.background;
-        seeds[i * size + size - 1] = Seed.background;
+        seeds[i] = Seed.background.byte;
+        seeds[(size - 1) * size + i] = Seed.background.byte;
+        seeds[i * size] = Seed.background.byte;
+        seeds[i * size + size - 1] = Seed.background.byte;
       }
       var cut = segment(SegmentJob(
           rgba: rgba, width: size, height: size, seeds: seeds, rounds: 3));
@@ -167,11 +167,11 @@ void main() {
       var (rgba, _) = _disc(size, 90, const [200, 40, 40], const [40, 60, 200]);
       var seeds = Uint8List(size * size);
       for (var x = 140; x < 160; x++) {
-        seeds[150 * size + x] = Seed.subject;
+        seeds[150 * size + x] = Seed.subject.byte;
       }
       for (var i = 0; i < size; i++) {
-        seeds[i] = Seed.background;
-        seeds[(size - 1) * size + i] = Seed.background;
+        seeds[i] = Seed.background.byte;
+        seeds[(size - 1) * size + i] = Seed.background.byte;
       }
       var clock = Stopwatch()..start();
       segment(SegmentJob(rgba: rgba, width: size, height: size, seeds: seeds));

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/model/elements/edge_mask.dart';
+import 'package:bruig/plugin_system/canvas/model/edge_mask.dart';
 import 'package:flutter/painting.dart';
 
 // edge_mask_painter.dart draws an EdgeMask: what is drawn in [paint] kept

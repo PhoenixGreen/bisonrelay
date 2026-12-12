@@ -15,6 +15,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -735,7 +736,7 @@ void main() {
         () async {
       var stencil =
           builtInLooks.firstWhere((l) => l.id == "${builtInLookPrefix}stencil");
-      var e = withLookApplied(over("kit", const []), stencil.data);
+      var e = withLookApplied(over("kit", const []), stencil.action);
       // The kit's red is dark as a grey, its yellow light.
       near(await pixel(e, 25, 50), [0x09, 0x14, 0x40], by: 10);
       near(await pixel(e, 75, 50), [0xF6, 0xF3, 0xEC], by: 10);

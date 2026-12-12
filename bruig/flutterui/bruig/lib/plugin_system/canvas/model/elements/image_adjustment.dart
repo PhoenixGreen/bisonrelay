@@ -94,10 +94,34 @@ class ParamValues {
   }
 }
 
-/// adjustSwitches are the settings an adjustment holds among its numbers
-/// that are on or off, not set along a range: Colourise for hue and
-/// saturation, Keep brightness for a photo filter and a colour balance.
-const adjustSwitches = {"keepLight", "colourise"};
+/// AdjustSwitch is a setting an adjustment holds among its numbers that is
+/// on or off, not set along a range: saved under its name, one for on and
+/// nought for off. A kind lists its own (AdjustKind.switches).
+enum AdjustSwitch {
+  /// colourise lays one hue over the picture, for hue and saturation.
+  colourise("Colourise"),
+
+  /// keepLight keeps the picture's brightness under a photo filter or a
+  /// colour balance, as each starts.
+  keepLight("Keep brightness", on: true);
+
+  final String label;
+
+  /// on is whether it starts on: what a layer saved without it means.
+  final bool on;
+
+  const AdjustSwitch(this.label, {this.on = false});
+
+  /// key is what it is saved under among the adjustment's numbers.
+  String get key => name;
+
+  /// initial is the number it starts as.
+  double get initial => on ? 1 : 0;
+}
+
+/// adjustSwitches are every switch's key: kept, nought or one, on any kind
+/// of adjustment, so a layer turned to another kind and back keeps it.
+final adjustSwitches = {for (var s in AdjustSwitch.values) s.key};
 
 /// AdjustKind is what an adjustment layer does. The shader is told [mode],
 /// not the index, so the list can be reordered and grow in the middle.
@@ -133,6 +157,8 @@ enum AdjustKind {
     AdjustParam("hue", "Hue", -180, 180, 0, percent: false),
     AdjustParam("saturation", "Saturation", -1, 1, 0),
     AdjustParam("lightness", "Lightness", -1, 1, 0),
+  ], switches: [
+    AdjustSwitch.colourise
   ]),
   vibrance("Vibrance", 4, [
     AdjustParam("vibrance", "Vibrance", -1, 1, 0),
@@ -178,6 +204,8 @@ enum AdjustKind {
     AdjustParam("highsRed", "Highlights: cyan to red", -1, 1, 0),
     AdjustParam("highsGreen", "Highlights: magenta to green", -1, 1, 0),
     AdjustParam("highsBlue", "Highlights: yellow to blue", -1, 1, 0),
+  ], switches: [
+    AdjustSwitch.keepLight
   ]),
   channelMixer("Channel mixer", 14, [
     AdjustParam("rr", "Red from Red", -2, 2, 1),
@@ -192,6 +220,8 @@ enum AdjustKind {
   ]),
   photoFilter("Photo filter", 6, [
     AdjustParam("density", "Density", 0, 1, 0.25),
+  ], switches: [
+    AdjustSwitch.keepLight
   ]),
   keepColour("Keep one colour", 7, [
     AdjustParam("width", "Range", 0, 0.5, 0.06),
@@ -254,7 +284,12 @@ enum AdjustKind {
   final String label;
   final int mode;
   final List<AdjustParam> params;
-  const AdjustKind(this.label, this.mode, this.params);
+
+  /// switches are its settings that are on or off.
+  final List<AdjustSwitch> switches;
+
+  const AdjustKind(this.label, this.mode, this.params,
+      {this.switches = const []});
 
   static AdjustKind fromName(String? name) =>
       values.firstWhere((k) => k.name == name,
@@ -381,9 +416,24 @@ class ImageAdjustment {
   /// field out.
   static const _defaults = ImageAdjustment();
 
-  /// value is setting [key] as it is, or as the kind starts it.
-  double value(String key) =>
-      ParamValues.value(kind.params, values, key, switches: adjustSwitches);
+  /// value is setting [key] as it is, or as the kind starts it: one of its
+  /// [AdjustKind.switches] as the switch starts.
+  double value(String key) {
+    if (!values.containsKey(key)) {
+      for (var s in kind.switches) {
+        if (s.key == key) return s.initial;
+      }
+    }
+    return ParamValues.value(kind.params, values, key,
+        switches: adjustSwitches);
+  }
+
+  /// isOn is whether [s] is on, as it is drawn.
+  bool isOn(AdjustSwitch s) => value(s.key) > 0.5;
+
+  /// withSwitch is this with [s] turned [on].
+  ImageAdjustment withSwitch(AdjustSwitch s, bool on) =>
+      copyWith(values: {...values, s.key: on ? 1 : 0});
 
   /// curve is [channel]'s curve, the straight line where it has none.
   List<Offset> curve(CurveChannel channel) =>

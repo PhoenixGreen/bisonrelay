@@ -7,6 +7,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/render/image_look.dart';
 import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
@@ -781,9 +783,7 @@ class _Sections {
       var next = texture.copyWith(kind: k, plainColours: true);
       // A new kind brings its usual blend unless the blend was chosen by
       // hand, told by its not being the old kind's.
-      var blend = picked.blend == LayerBlend.fromName(texture.kind.blend)
-          ? LayerBlend.fromName(k.blend)
-          : picked.blend;
+      var blend = picked.blend == texture.kind.blend ? k.blend : picked.blend;
       return e.withLayer(
           picked.id, (l) => l.copyWith(texture: next, blend: blend));
     }

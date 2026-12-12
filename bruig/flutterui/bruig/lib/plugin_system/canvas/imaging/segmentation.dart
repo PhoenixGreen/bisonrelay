@@ -10,11 +10,22 @@ import 'dart:typed_data';
 // flow, so the boundary follows the picture's edges. Pure Dart over plain
 // lists, so it runs in an isolate.
 
-/// Seed is what a pixel is known to be before the cut.
-abstract final class Seed {
-  static const int unknown = 0;
-  static const int subject = 1;
-  static const int background = 2;
+/// Seed is what a pixel is known to be before the cut, kept a byte a pixel
+/// (SegmentJob.seeds) so a whole picture's goes to another isolate cheaply.
+enum Seed {
+  unknown,
+  subject,
+  background;
+
+  /// byte is how it is kept in SegmentJob.seeds.
+  int get byte => index;
+
+  /// at is the seed [byte] keeps: unknown for any byte not one of them.
+  static Seed at(int byte) => switch (byte) {
+        1 => subject,
+        2 => background,
+        _ => unknown,
+      };
 }
 
 /// SegmentJob is one cut to make: [rgba] is [width] x [height] pixels, four
@@ -58,7 +69,7 @@ Uint8List segment(SegmentJob job) {
   // To begin with the subject is the subject seeds plus what the prior
   // leans towards.
   for (var i = 0; i < n; i++) {
-    var s = job.seeds[i];
+    var s = Seed.at(job.seeds[i]);
     labels[i] =
         s == Seed.subject || (s == Seed.unknown && (job.prior?[i] ?? 0) >= 128)
             ? 255
@@ -71,7 +82,7 @@ Uint8List segment(SegmentJob job) {
     // the background model would take in most of the subject.
     bool first = round == 0;
     bool known(int i, bool subject) {
-      var s = job.seeds[i];
+      var s = Seed.at(job.seeds[i]);
       if (s != Seed.unknown) {
         return s == (subject ? Seed.subject : Seed.background);
       }
@@ -236,12 +247,12 @@ Uint8List _cut(SegmentJob job, _Gmm fg, _Gmm bg) {
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       var i = y * w + x;
-      switch (job.seeds[i]) {
+      switch (Seed.at(job.seeds[i])) {
         case Seed.subject:
           flow.sCap[i] = _hard;
         case Seed.background:
           flow.tCap[i] = _hard;
-        default:
+        case Seed.unknown:
           var r = rgba[i * 4].toDouble();
           var g = rgba[i * 4 + 1].toDouble();
           var b = rgba[i * 4 + 2].toDouble();

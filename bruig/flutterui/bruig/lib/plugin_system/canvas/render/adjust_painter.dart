@@ -124,7 +124,8 @@ List<double> _uniforms(ImageAdjustment a) {
       return [v("stops"), v("offset"), v("gamma"), 0, 0, 0, 0, 0, 0, 0, 0, 0];
     case AdjustKind.hueSaturation:
       return [
-        v("hue") / 360, v("saturation"), v("lightness"), v("colourise"), //
+        v("hue") / 360, v("saturation"), v("lightness"),
+        v(AdjustSwitch.colourise.key), //
         0, 0, 0, 0, 0, 0, 0, 0,
       ];
     case AdjustKind.vibrance:
@@ -133,8 +134,7 @@ List<double> _uniforms(ImageAdjustment a) {
       return [v("warmth"), v("tint"), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     case AdjustKind.photoFilter:
       return [
-        // Keeping the brightness is where a photo filter starts.
-        v("density"), a.values["keepLight"] ?? 1, 0, 0, //
+        v("density"), v(AdjustSwitch.keepLight.key), 0, 0, //
         c.r, c.g, c.b, 0, //
         0, 0, 0, 0,
       ];
@@ -163,7 +163,7 @@ List<double> _uniforms(ImageAdjustment a) {
     case AdjustKind.colourBalance:
       return [
         v("shadowsRed"), v("shadowsGreen"), v("shadowsBlue"),
-        a.values["keepLight"] ?? 1, //
+        v(AdjustSwitch.keepLight.key), //
         v("midsRed"), v("midsGreen"), v("midsBlue"), 0, //
         v("highsRed"), v("highsGreen"), v("highsBlue"), 0,
       ];
