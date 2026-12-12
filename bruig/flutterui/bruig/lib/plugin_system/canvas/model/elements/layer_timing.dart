@@ -32,9 +32,9 @@ List<(double, double)> layerNaturalTimes(List<ImageLayer> stack, int span) {
   return natural;
 }
 
-/// layerNaturalLength is how many of their own frames [stack]'s layers
+/// _layerNaturalLength is how many of their own frames [stack]'s layers
 /// take, first start to last finish.
-double layerNaturalLength(List<ImageLayer> stack, int span) {
+double _layerNaturalLength(List<ImageLayer> stack, int span) {
   var times = layerNaturalTimes(stack, span);
   if (times.isEmpty) return span.toDouble();
   return times.map((t) => t.$1 + t.$2).reduce(math.max);
@@ -45,7 +45,7 @@ double layerNaturalLength(List<ImageLayer> stack, int span) {
 List<(double, double)> layerTimes(List<ImageLayer> stack, int span) {
   var natural = layerNaturalTimes(stack, span);
   if (natural.isEmpty) return natural;
-  var whole = layerNaturalLength(stack, span);
+  var whole = _layerNaturalLength(stack, span);
   var k = whole <= 0 ? 1.0 : span / whole;
   return [for (var (s, l) in natural) (s * k, l * k)];
 }
@@ -62,7 +62,7 @@ ImageElement withLayerTimingBaked(ImageElement e, int rate) {
   var span = imageArrivalSpan(e, rate)?.$2;
   if (span == null) return e;
   var stack = e.stack;
-  var whole = layerNaturalLength(stack, span);
+  var whole = _layerNaturalLength(stack, span);
   var k = whole <= 0 ? 1.0 : span / whole;
   return e.withLayers([
     for (var l in stack)
@@ -77,7 +77,7 @@ ImageElement withLayerSpanFitted(ImageElement e, int rate) {
   var arrival = imageArrivalSpan(e, rate);
   if (arrival == null) return e;
   var (at, span) = arrival;
-  var whole = layerNaturalLength(e.stack, span).round();
+  var whole = _layerNaturalLength(e.stack, span).round();
   if (whole == span || whole < 1) return e;
   return withOwnSpan(e, MotionKind.arrive, at, at + whole, rate)
       as ImageElement;

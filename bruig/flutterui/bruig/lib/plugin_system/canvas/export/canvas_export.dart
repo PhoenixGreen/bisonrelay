@@ -21,9 +21,7 @@ import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart'
     show atExportDetail;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
-import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
-import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart';
 import 'package:flutter/foundation.dart';
 
@@ -196,10 +194,9 @@ class ExportBackdrop {
 /// without them adjustment layers do nothing and Wear, Texture, Sharpen
 /// and Heal are left off. Every export path must call it.
 Future<void> loadExportShaders() async {
-  await AdjustShader.load();
-  await TextureShader.load();
-  await SharpenShader.load();
-  await HealShader.load();
+  for (var shader in pictureShaders) {
+    await shader.load();
+  }
 }
 
 /// renderFrame draws one frame at [scale] times the published size (see

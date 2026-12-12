@@ -265,7 +265,10 @@ ImageElement keptInPlace(ImageElement was, ImageElement now) {
             ]),
             at,
             shorter),
-        _ => _maskInPlace(l, at, shorter),
+        LayerKind.fill ||
+        LayerKind.texture ||
+        LayerKind.adjustment =>
+          _maskInPlace(l, at, shorter),
       },
   ]);
 }

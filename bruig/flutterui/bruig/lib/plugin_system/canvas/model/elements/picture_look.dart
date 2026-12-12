@@ -217,8 +217,9 @@ class PictureLook {
     return copyWith(colours: colours, outline: outline, retouch: retouch);
   }
 
-  /// _box is the box a picture layer's look is saved with: a look was once
-  /// saved as a whole element, and a box is what every element writes.
+  /// _box is the box a picture layer's look is saved with: a look is saved
+  /// in the form of a whole element, and a box is what every element
+  /// writes.
   static const _box = BoxSpec(padding: 0);
 
   /// toJson is a picture layer's look as it has always been saved, as an

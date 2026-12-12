@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/render/canvas_perf.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/presets/film_tables.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
@@ -14,30 +15,6 @@ import 'package:flutter/painting.dart';
 // an image filter over the layers below; otherwise they are rasterised,
 // drawn through the shader, and the result kept in the RasterCache.
 
-/// AdjustShader is the adjustment layers' shader, loaded once.
-class AdjustShader {
-  static ui.FragmentProgram? _program;
-  static bool _unloadable = false;
-
-  /// ready says the shader is loaded; until then layers draw unadjusted.
-  static final ValueNotifier<bool> ready = ValueNotifier(false);
-
-  static Future<void> load() async {
-    // The program, not the loading, is kept: a load begun where it never
-    // finishes (a finished test's clock) would leave later waits hanging.
-    if (_program != null || _unloadable) return;
-    try {
-      _program = await ui.FragmentProgram.fromAsset("shaders/adjust.frag");
-      // The film tables with it, so one signal says both have come.
-      await FilmTables.load();
-      ready.value = true;
-    } catch (exception) {
-      _unloadable = true;
-      debugPrint("The adjustment shader did not load: $exception");
-    }
-  }
-}
-
 /// _lutOf is the 256-across strip a curve or a gradient map is read from.
 /// Only the last [_lutsKept] are kept, disposed as they fall out: a slider
 /// drag makes a new adjustment every step.
@@ -46,7 +23,7 @@ const int _lutsKept = 6;
 
 ui.Image _lutOf(ImageAdjustment adjust) {
   if (adjust.kind == AdjustKind.colourTable) {
-    var cube = tableOf(adjust);
+    var cube = _tableOf(adjust);
     if (cube != null) return _cubeImage(cube);
   }
   for (var (a, image) in _luts) {
@@ -208,7 +185,7 @@ List<double> _uniforms(ImageAdjustment a) {
         0, 0, 0, 0, 0, 0, 0, 0,
       ];
     case AdjustKind.colourTable:
-      var cube = tableOf(a);
+      var cube = _tableOf(a);
       // With no table yet, or none read, nothing is done.
       return [
         cube == null ? 0 : v("amount"), (cube?.n ?? 2).toDouble(), 0, 0, //
@@ -222,8 +199,8 @@ List<double> _uniforms(ImageAdjustment a) {
   }
 }
 
-/// tableOf is the colour table [a] reads: its own, or one of the app's.
-ColourCube? tableOf(ImageAdjustment a) =>
+/// _tableOf is the colour table [a] reads: its own, or one of the app's.
+ColourCube? _tableOf(ImageAdjustment a) =>
     a.cube ?? (a.table.isEmpty ? null : FilmTables.of(a.table));
 
 /// _cubes are colour tables drawn as pictures for the shader: n² across
@@ -276,7 +253,7 @@ int adjustmentsDrawnForTest = 0;
 void paintAdjusted(
     ui.Canvas canvas, Rect room, ImageAdjustment adjust, ui.Picture below,
     {String? key, List<Object?> from = const [], bool keepUnder = true}) {
-  var program = AdjustShader._program;
+  var program = adjustShader.program;
   if (program == null || room.isEmpty) {
     canvas.drawPicture(below);
     return;
@@ -297,49 +274,10 @@ void paintAdjusted(
       : RasterCache.instance.sized(key, [adjust, room.size, ...from], w, h);
   if (made == null) {
     // What is under is cached separately, so a slider drag does not redraw it.
-    var underFrom = [room.size, ...from];
-    var under = key == null || !keepUnder
-        ? null
-        : RasterCache.instance.sized("$key|under", underFrom, w, h);
-    var keptUnder = under != null;
-    if (under == null) {
-      CanvasPerf.count("adjustUnder ${w}x$h");
-      var recorder = ui.PictureRecorder();
-      var raster = ui.Canvas(recorder);
-      raster.scale(w / room.width, h / room.height);
-      raster.translate(-room.left, -room.top);
-      raster.drawPicture(below);
-      var picture = recorder.endRecording();
-      under = picture.toImageSync(w, h);
-      picture.dispose();
-      if (key != null && keepUnder) {
-        RasterCache.instance.putSized("$key|under", underFrom, under);
-        keptUnder = true;
-      }
-    }
-
-    CanvasPerf.count("adjustMade");
-    adjustmentsDrawnForTest++;
-    var u = _uniforms(adjust);
-    var shader = program.fragmentShader()
-      ..setFloat(0, w.toDouble())
-      ..setFloat(1, h.toDouble())
-      ..setFloat(2, 0)
-      ..setFloat(3, 0)
-      ..setFloat(4, adjust.kind.mode.toDouble());
-    for (var i = 0; i < 12; i++) {
-      shader.setFloat(5 + i, u[i]);
-    }
-    shader
-      ..setImageSampler(0, under)
-      ..setImageSampler(1, _lutOf(adjust));
-    var out = ui.PictureRecorder();
-    ui.Canvas(out).drawRect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-        Paint()..shader = shader);
-    var adjusted = out.endRecording();
-    made = adjusted.toImageSync(w, h);
-    adjusted.dispose();
-    shader.dispose();
+    var underKey = key == null || !keepUnder ? null : "$key|under";
+    var (under, keptUnder) =
+        _underAsPixels(room, below, w, h, underKey, [room.size, ...from]);
+    made = _adjustedPixels(program, adjust, under, w, h);
     if (!keptUnder) under.dispose();
     if (key != null) {
       RasterCache.instance.putSized(key, [adjust, room.size, ...from], made);
@@ -357,11 +295,69 @@ void paintAdjusted(
       Paint()..filterQuality = FilterQuality.medium);
 }
 
+/// _underAsPixels is [below] (covering [room]) as [w] x [h] pixels, and
+/// whether it is kept: in the RasterCache as [key] against [from], taken
+/// from there when it is already; with no [key], made for this once and
+/// the caller's to let go of.
+(ui.Image, bool) _underAsPixels(Rect room, ui.Picture below, int w, int h,
+    String? key, List<Object?> from) {
+  var under = key == null ? null : RasterCache.instance.sized(key, from, w, h);
+  if (under != null) return (under, true);
+  CanvasPerf.count("adjustUnder ${w}x$h");
+  var recorder = ui.PictureRecorder();
+  var raster = ui.Canvas(recorder);
+  raster.scale(w / room.width, h / room.height);
+  raster.translate(-room.left, -room.top);
+  raster.drawPicture(below);
+  var picture = recorder.endRecording();
+  under = picture.toImageSync(w, h);
+  picture.dispose();
+  if (key == null) return (under, false);
+  RasterCache.instance.putSized(key, from, under);
+  return (under, true);
+}
+
+/// _adjustedPixels is [under], [w] x [h] pixels, through [adjust].
+ui.Image _adjustedPixels(ui.FragmentProgram program, ImageAdjustment adjust,
+    ui.Image under, int w, int h) {
+  CanvasPerf.count("adjustMade");
+  adjustmentsDrawnForTest++;
+  var shader = _shaderFor(program, adjust)
+    ..setFloat(0, w.toDouble())
+    ..setFloat(1, h.toDouble())
+    ..setImageSampler(0, under);
+  var out = ui.PictureRecorder();
+  ui.Canvas(out).drawRect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+      Paint()..shader = shader);
+  var adjusted = out.endRecording();
+  var made = adjusted.toImageSync(w, h);
+  adjusted.dispose();
+  shader.dispose();
+  return made;
+}
+
+/// _shaderFor is the adjustment shader set to draw [adjust]: everything
+/// but the size of what it draws over (floats 0 and 1) and that picture
+/// (sampler 0), which a filter has from the engine.
+ui.FragmentShader _shaderFor(
+    ui.FragmentProgram program, ImageAdjustment adjust) {
+  var u = _uniforms(adjust);
+  var shader = program.fragmentShader()
+    ..setFloat(2, 0)
+    ..setFloat(3, 0)
+    ..setFloat(4, adjust.kind.mode.toDouble());
+  for (var i = 0; i < 12; i++) {
+    shader.setFloat(5 + i, u[i]);
+  }
+  return shader..setImageSampler(1, _lutOf(adjust));
+}
+
 /// _filters is the last few adjustment filters made, by adjustment.
 final List<(ImageAdjustment, ui.ImageFilter)> _filters = [];
 
 /// adjustsByFilter is whether adjustments are drawn as image filters
-/// (nothing rasterised or kept) rather than into kept pictures.
+/// (nothing rasterised or kept) rather than into kept pictures. Public for
+/// tests, which skip what only a rasterised adjustment does.
 bool get adjustsByFilter => _filtering == true;
 
 /// adjustSteadily is set while a picture is drawn moving, so adjustments are
@@ -381,16 +377,7 @@ ui.ImageFilter? _adjustFilter(
   for (var (a, f) in _filters) {
     if (identical(a, adjust)) return f;
   }
-  var u = _uniforms(adjust);
-  // The size (floats 0, 1) and the picture under (sampler 0) are the engine's.
-  var shader = program.fragmentShader()
-    ..setFloat(2, 0)
-    ..setFloat(3, 0)
-    ..setFloat(4, adjust.kind.mode.toDouble());
-  for (var i = 0; i < 12; i++) {
-    shader.setFloat(5 + i, u[i]);
-  }
-  shader.setImageSampler(1, _lutOf(adjust));
+  var shader = _shaderFor(program, adjust);
   ui.ImageFilter filter;
   try {
     filter = ui.ImageFilter.shader(shader);

@@ -22,11 +22,9 @@ import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
 import 'package:bruig/plugin_system/canvas/imaging/background_removal.dart';
-import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/text_flow.dart';
@@ -648,10 +646,9 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     // What an export waits for before it draws (renderFrame).
-    await AdjustShader.load();
-    await TextureShader.load();
-    await SharpenShader.load();
-    await HealShader.load();
+    for (var shader in pictureShaders) {
+      await shader.load();
+    }
     images = _Pictures({
       _photo: await _photograph(),
       _checks: await _checked(),
@@ -689,8 +686,10 @@ void main() {
         reason: "every state has a name of its own");
   });
   test("the shaders an export waits for are loaded", () {
-    expect(AdjustShader.ready.value, isTrue);
-    expect(TextureShader.ready.value, isTrue);
+    for (var shader in pictureShaders) {
+      expect(shader.ready.value, isTrue, reason: shader.path);
+      expect(shader.program, isNotNull, reason: shader.path);
+    }
   });
   for (var state in states) {
     test(state.name, () => keep(state));

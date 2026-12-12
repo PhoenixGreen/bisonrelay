@@ -14,6 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
+import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:flutter/material.dart';
@@ -151,6 +152,29 @@ void main() {
           ImageLayer.picture("square", const Rect.fromLTWH(0, 0, 1000, 1000))
               .copyWith(effects: effects),
         ]);
+
+    test(
+        "every texture kind draws on a picture, set by no more numbers than "
+        "its shader is handed", () async {
+      ImageElement over(List<ImageLayer> layers) => ImageElement(_box,
+          assetId: "grey", fit: ImageFit.stretch, layers: layers);
+      var plain = await render(over(const [ImageLayer.base]));
+      for (var kind in TextureKind.values) {
+        expect(kind.params.length, lessThanOrEqualTo(textureNumbers),
+            reason: kind.name);
+        var p =
+            await render(over([ImageLayer.base, ImageLayer.texturing(kind)]));
+        var changed = 0;
+        for (var i = 0; i < p.length; i += 4) {
+          if ((p[i] - plain[i]).abs() > 3 ||
+              (p[i + 1] - plain[i + 1]).abs() > 3 ||
+              (p[i + 2] - plain[i + 2]).abs() > 3) {
+            changed++;
+          }
+        }
+        expect(changed, greaterThan(0), reason: kind.name);
+      }
+    });
 
     test("a vignette darkens the corners and leaves the middle", () async {
       var p = await render(ImageElement(_box,

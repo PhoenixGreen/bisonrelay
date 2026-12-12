@@ -18,6 +18,13 @@ import 'package:flutter/foundation.dart';
 // pictures, so a painter asks one source for everything; they are kept
 // here, apart, as they are made and let go of differently.
 
+/// _Work is what the store is reading or making: whether 3D can be drawn
+/// here at all, an object's model or a character.
+enum _Work { gpu, model, character }
+
+/// _findingGpu is the one piece of work finding out whether 3D can be drawn.
+const _findingGpu = (_Work.gpu, "");
+
 class SceneStore3d {
   /// onChange is told when there is more to draw, after the frame being
   /// painted.
@@ -25,8 +32,12 @@ class SceneStore3d {
 
   SceneStore3d({required this.onChange});
 
-  /// pending is what is being read or made, for an export to wait on.
-  final Set<String> pending = {};
+  /// _pending is what is being read or made, for an export to wait on: 3D
+  /// itself being found out, or an element's object or character.
+  final Set<(_Work, String)> _pending = {};
+
+  /// busy is whether anything is being read or made.
+  bool get busy => _pending.isNotEmpty;
 
   bool _disposed = false;
 
@@ -40,10 +51,10 @@ class SceneStore3d {
   /// be and telling [onChange] once it is known.
   bool _gpuKnown() {
     if (_gpu == null) {
-      if (pending.add("gpu")) {
+      if (_pending.add(_findingGpu)) {
         flutterGpuReady().then((ok) {
           _gpu = ok;
-          pending.remove("gpu");
+          _pending.remove(_findingGpu);
           if (!_disposed) onChange();
         });
       }
@@ -94,8 +105,8 @@ class SceneStore3d {
     var scene = ModelScene()..addListener(_sceneChanged);
     _models[e.id] = (scene, e.assetId);
     // Pending from now, so an export waits; read once this frame is done.
-    var key = "object3d:${e.id}";
-    pending.add(key);
+    var key = (_Work.model, e.id);
+    _pending.add(key);
     var id = e.assetId;
     scheduleMicrotask(() async {
       try {
@@ -106,7 +117,7 @@ class SceneStore3d {
           await scene.load(Uint8List.fromList(bytes));
         }
       } finally {
-        pending.remove(key);
+        _pending.remove(key);
         if (!_disposed) onChange();
       }
     });
@@ -147,7 +158,7 @@ class SceneStore3d {
     if (held?.$2 != key) {
       // Pending from now, for an export to wait for; started after the frame,
       // since starting notifies listeners and nothing may be rebuilt mid-paint.
-      pending.add("character3d:${e.id}");
+      _pending.add((_Work.character, e.id));
       var first = held == null, design = worn;
       scheduleMicrotask(() {
         if (_disposed) return;
@@ -175,8 +186,8 @@ class SceneStore3d {
   /// for -- what an export waits for -- and then draws it again.
   Future<void> _readyCharacter(String id, CharacterScene scene,
       {required bool first}) async {
-    var key = "character3d:$id";
-    pending.add(key);
+    var key = (_Work.character, id);
+    _pending.add(key);
     try {
       // One turn for the change to start: a body asked for is not loading
       // until its file is being read, so ready() would pass too early.
@@ -184,7 +195,7 @@ class SceneStore3d {
       await scene.ready();
       if (first && !_disposed) scene.settle();
     } finally {
-      pending.remove(key);
+      _pending.remove(key);
       if (!_disposed) onChange();
     }
   }

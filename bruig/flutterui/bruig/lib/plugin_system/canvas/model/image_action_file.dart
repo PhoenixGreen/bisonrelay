@@ -61,17 +61,17 @@ class ReceivedImageAction {
   }
   if (name.isEmpty) name = "Action";
   var action =
-      cleanAction(LookAction.fromJson(json["data"] as Map<String, dynamic>));
+      _cleanAction(LookAction.fromJson(json["data"] as Map<String, dynamic>));
   if (action.steps == 0) {
     return (null, "That action has nothing in it.");
   }
   return (ReceivedImageAction(name, action), null);
 }
 
-/// cleanAction is [action] as the app itself would make it: worn by a
+/// _cleanAction is [action] as the app itself would make it: worn by a
 /// stand-in picture and taken off again, so it holds what wearing it does
 /// and no more. A colour layer's fill is read as every fill is (PaintSpec).
-LookAction cleanAction(LookAction action) {
+LookAction _cleanAction(LookAction action) {
   const stand = ImageElement(
       ElementBase(id: "stand-in", width: 1000, height: 1000),
       assetId: "stand-in");
@@ -86,7 +86,7 @@ String stepLabel(ImageElement e, ImageLayer l) {
     LayerKind.adjustment => l.adjust.kind.label,
     LayerKind.texture => l.texture.kind.label,
     LayerKind.fill => "Colour",
-    var k => k.label,
+    LayerKind.base || LayerKind.picture || LayerKind.paint => l.kind.label,
   };
 }
 

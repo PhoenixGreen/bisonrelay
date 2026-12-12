@@ -12,8 +12,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 // app, sent as a file, written as steps or read from a Lightroom preset is
 // one of these, and is saved as its JSON.
 
-/// lookKinds are a look's layer kinds: what is done to a picture.
-const lookKinds = {LayerKind.adjustment, LayerKind.texture, LayerKind.fill};
+/// _lookKinds are a look's layer kinds: what is done to a picture.
+const _lookKinds = {LayerKind.adjustment, LayerKind.texture, LayerKind.fill};
 
 /// isPictureCopy is whether [l] is a copy of [e]'s own picture laid over or
 /// under it -- what an action keeps as "a copy of the picture", since a
@@ -24,7 +24,7 @@ bool isPictureCopy(ImageElement e, ImageLayer l) =>
 /// inLook is whether layer [l] of [e] is part of its look: what a look or
 /// an action keeps and what wearing another takes off.
 bool inLook(ImageElement e, ImageLayer l) =>
-    lookKinds.contains(l.kind) || isPictureCopy(e, l);
+    _lookKinds.contains(l.kind) || isPictureCopy(e, l);
 
 /// CopyShift is where a copy of a picture lies against the picture's own
 /// place: moved [across] and [down] by fractions of that place, then
@@ -104,7 +104,7 @@ class ActionBase {
 }
 
 /// ActionStep is one layer an action lays on a picture: a layer of one of
-/// the [lookKinds], or a copy of the picture it is laid on.
+/// the [_lookKinds], or a copy of the picture it is laid on.
 sealed class ActionStep {
   const ActionStep();
 
@@ -121,12 +121,12 @@ sealed class ActionStep {
   static ActionStep? fromJson(Map<String, dynamic> json) {
     if (json["copy"] is Map) return CopyStep.fromJson(json);
     var layer = ImageLayer.fromJson(json);
-    if (layer == null || !lookKinds.contains(layer.kind)) return null;
+    if (layer == null || !_lookKinds.contains(layer.kind)) return null;
     return LayerStep(layer);
   }
 }
 
-/// LayerStep is a layer of one of the [lookKinds], laid on as it is.
+/// LayerStep is a layer of one of the [_lookKinds], laid on as it is.
 final class LayerStep extends ActionStep {
   final ImageLayer layer;
 
@@ -293,9 +293,9 @@ class LookAction {
   }
 }
 
-/// lookLayers are the layers [action] puts on [e], fresh, under the base
+/// _lookLayers are the layers [action] puts on [e], fresh, under the base
 /// and over it.
-(List<ImageLayer>, List<ImageLayer>) lookLayers(
+(List<ImageLayer>, List<ImageLayer>) _lookLayers(
     ImageElement e, LookAction action) {
   // Fresh ids: a look worn by two pictures is two sets of layers.
   List<ImageLayer> laid(List<ActionStep> steps) => [
@@ -316,7 +316,7 @@ ImageElement withLookApplied(ImageElement e, LookAction action,
     for (var l in e.stack)
       if (!replace || !inLook(e, l)) l
   ];
-  var (under, over) = lookLayers(e, action);
+  var (under, over) = _lookLayers(e, action);
   var base = action.base;
   var stack = <ImageLayer>[];
   for (var l in kept) {

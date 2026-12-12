@@ -96,47 +96,9 @@ The readers and the limits on one field are in `model/json_read.dart`
 (`jsonString`, `jsonList`, `maxTextLength`...); the limits on a whole canvas
 (scenes, elements, frames) and on what one picture holds (its layers,
 effects, strokes, mask marks, removal strokes, a mark's points, a curve's
-points) are in `model/canvas_limits.dart`. A picture's adjustment, effect
-and texture numbers are read through `ParamValues`
-(`model/elements/image_adjustment.dart`), which keeps only the keys a kind's
-`AdjustParam`s name, each within its range; what it keeps is what is drawn
-and what is saved, so a setting left over from the kind a layer was before
-goes too.
-
-A picture is the element (`model/elements/image_element.dart`) and a file
-for each thing it is made of, which that file exports: the background taken
-out (`image_removal.dart`), its colours (`picture_colours.dart`), its outline
-(`image_outline.dart`), its fit, crop, framing and drift (`image_framing.dart`),
-its warp, and the picture a layer draws (`picture_look.dart`). Its layers are
-`image_layers.dart`, where they sit `layer_space.dart`, how they arrive one at
-a time `layer_timing.dart`. Every mark a round brush makes (paint and
-retouching, a mask's marks, the background brush) is a `BrushPath`
-(`image_strokes.dart`): its points, pressure, size, hardness and strength,
-read by one `BrushPath.readJson`, each kind keeping its own keys and
-defaults, which are saved. An adjustment's on-or-off settings are
-`AdjustSwitch`es, listed on their `AdjustKind` beside its params, saved among
-its numbers.
-
-A look carried to another picture, kept as an action, sent as a `.braction`
-file, written as steps (`model/image_steps.dart`) or read from a Lightroom
-preset, is a `LookAction` (`model/elements/look_actions.dart`): the steps
-under and over the picture (a layer of a look's kinds, or a copy of the
-picture it is laid on, which comes with all its settings as a layer) and
-what it does to the picture itself. It holds what it saves: made from a
-picture, it is read back from its own JSON. A saved look is that JSON in a
-`SavedPreset` (`SavedPreset.action`).
-
-A picture's layers hold only what their kind draws: a layer's settings as a
-layer (name, blend, opacity, effects, cue) are on `ImageLayer`, and the rest
-is its `LayerContent` (`model/elements/image_layers.dart`), one sort a kind,
-so a colour layer read from a file keeps its colour and mask and nothing
-else. A picture layer's picture is a `PictureLook`
-(`model/elements/picture_look.dart`), the same value the base picture is
-drawn from (`ImageElement.baseLook`), so both go through one painter. A look
-is saved under a whole picture element's keys, as it always was, but only
-what a picture draws is read and kept. Which picture and which mask a layer has is asked of
-`lookOf` and `maskOf`, and changed through `withLook` and `withMask`, never
-worked out where it is needed.
+points) are in `model/canvas_limits.dart`. What a picture is made of, how
+its layers and looks are saved, and every limit on one received are in
+Pictures, below.
 
 Three things about the saved form that are easy to get wrong:
 
@@ -334,11 +296,9 @@ it.
 A shape's outline is worked out in one place, `shapeOutline`
 (`render/paint_util_shapes.dart`): its kind's path in its box, a square or a
 circle drawn in the square in the middle of the box (`shapeBox`). A picture
-cut to a shape is cut to `frameOutline` beside it, by the same rule, so a
-picture cut to a circle is a circle whatever its box; the picture's painter,
-its press, the words wrapped round it and its mask view all ask it. The
-painter fills and strokes it, a loop runs round it, wrapped words go round
-it (`text_wrap.dart`) and the stage presses it (`StageHitTest.contains`).
+cut to a shape is cut to `frameOutline` beside it, by the same rule (see
+Pictures). The painter fills and strokes it, a loop runs round it, wrapped
+words go round it (`text_wrap.dart`) and the stage presses it (`StageHitTest.contains`).
 Wrapped words lay it on the page where it is drawn on the frame
 (`ElementPlace.placePath`, by its `placeOnPage`); the press takes the point back into the box through
 where `paintElement` lays the shape out on the frame (`ElementPlace.unplace`)
@@ -525,39 +485,13 @@ panel's live preview are still laid upright where the panel's box is moved
 and sized to (`StageHitTest.posed`). `test/canvas_parts_on_page_test.dart`
 holds each part to it under each motion.
 
-A picture's own tools work in its box the same way. `LayerSpace`
-(`model/elements/layer_space.dart`) is a layer's rectangle in the box and
-the place that lays the box on the page: the stage builds it from `placed`,
-so a layer's outline, handles and knob, a press on a layer (`layerAt`), the
-warp grid's points and a drag of them (`warpSpace`, and an arrow's nudge,
-from `placeOnPage` at the controller's frame), a brush's, a mask's or a
-retouch's dab (`LayerPicture`, `image_masking.dart`) all land on the pixel
-drawn under the pointer, and the mask view (`paintMaskView`) lies on the
-picture, however the frame moves, turns, slants, sizes, squashes or spins
-the picture. Turned and slanted as it rests and no more,
-it works about the box's middle by that turn and slant alone, so a picture
-at rest gives the very same numbers either way; with no frame (the model's own tests) it is
-`LayerSpace.atRest`. Reframing measures the drag in the box
-(`_applyFraming`), and the faint whole picture behind it is laid on by the
-same place (`StageFraming.place`), as the retouching brush's held preview
-is (`StageRetouchMarks.preview`); the retouching stroke takes each point
-into the box (`inBox`). A brush's ring, given in box units, is drawn grown
-by the place's `stretch`. A sprite being painted and a tile map being
-painted take the pointer into their resting box (`_ownBoxPoint`), where
-their pixels and cells are worked out, so their sessions
-(`sprite_painting.dart`, `tile_painting.dart`) only ever see points of
-that box. `test/canvas_picture_tools_on_page_test.dart` holds each tool,
-and the mask view, to it under each motion.
-
-A picture of layers that does not clip grows its frame round what is drawn
-past it (`grownToFit`, round `contentRectOf`), keeping every layer where it
-is seen however the picture is turned and slanted. What a picture draws
-past its layers comes from one answer each: a paint stroke's reach
-(`strokeReach`, which the brush lays it down in too) and an effect's
-(`EffectKind.reach`, a switch with no default, as is the painter's sorting
-of effects in `paintWithEffects`, so a new kind has to say how far it
-reaches and how it is drawn). Every way a box takes a picture's proportions
-is `fittedToPicture`, told what of the box it holds (`BoxHolds`).
+A picture's own tools work in its box the same way (see Pictures). A
+sprite being painted and a tile map being painted take the pointer into
+their resting box (`_ownBoxPoint`), where their pixels and cells are
+worked out, so their sessions (`sprite_painting.dart`,
+`tile_painting.dart`) only ever see points of that box.
+`test/canvas_picture_tools_on_page_test.dart` holds a picture's tools, its
+mask view, and these, under each motion.
 
 A drawing's own tools work in its box too. `VectorSpace`
 (`ui/drawing/vector_editing.dart`) is a drawing's units fitted into its box
@@ -910,6 +844,324 @@ the editor and in a book, and where the two differ; its controls
 (`ui/settings/button_action_controls.dart`) are shared with a game
 element's press.
 
+## Pictures
+
+A picture element is the Canvas's largest single subject: a photograph
+with its background taken out, its colours, a mask, a warp, a frame and an
+outline, and over it a stack of layers (other pictures, colours,
+adjustments, textures, paint and retouching), each with its own effects.
+This section is the map of it; read it before changing any of it.
+
+### What a picture is
+
+The element is `ImageElement` (`model/elements/image_element.dart`), and
+a file for each thing it is made of, which that file exports: the
+background taken out (`BackgroundRemoval`, `image_removal.dart`), its
+colours (`PictureColours`, `picture_colours.dart`: the named filter,
+saturation, brightness, tint, and an overlay with its blend), its outline
+(`image_outline.dart`), its fit, crop, framing and drift
+(`image_framing.dart`), its warp (`image_warp.dart`) and its mask
+(`image_mask.dart`).
+
+Everything one picture draws is a `PictureLook`
+(`model/elements/picture_look.dart`): its file, fit, removal, colours,
+crop, framing, warp, frame, outline, mask, retouching, and its place and
+turn in the frame. The element's own picture is `ImageElement.baseLook`,
+and a picture layer holds one, so both are drawn by the one painter
+(`_paintPicture`). A look is saved under a whole picture element's keys, as
+it always has been, but only what a picture draws is read and kept, and it
+is compared as a value (`==`), which is what the caches key on.
+
+The layers are `image_layers.dart`. An `ImageLayer` is what every kind
+has as a layer (name, showing, lock, blend, opacity, clipping, effects,
+loop and cue) and its `LayerContent`, one sealed sort a kind, so a layer
+read from a file keeps what its kind draws and nothing else:
+
+- `BaseContent`, the element's own picture: only where it sits and whether
+  it is mirrored, since the picture and its mask are the element's.
+- `PictureContent`, another picture: a `PictureLook` and its mirroring.
+- `FramedContent`, a layer over the whole frame with a mask of its own in
+  fractions of the frame: `FillContent` (a colour or a fade),
+  `AdjustmentContent`, `TextureContent` and `PaintContent` (paint and
+  retouching strokes).
+
+A picture whose only layer is an untouched base (`ImageLayer.plain`) is not
+`layered`, and is drawn without the layer machinery; `stack` is its layers
+bottom to top, the base always among them. Which picture and which mask a
+layer has is asked of `lookOf` and `maskOf` (the base's mask is the
+element's, a picture layer's its look's, a framed layer's its own) and
+changed through `withLook` and `withMask`, never worked out where it is
+needed. A mask is a recipe, not pixels: a subject found in the picture,
+stored as a picture of its own, and the marks over it.
+
+Where layers sit is `layer_space.dart` (`LayerSpace`, `layerAt`,
+`contentRectOf`, `keptInPlace`); how they arrive one at a time
+`layer_timing.dart`. Every mark a round brush makes (paint and retouching,
+a mask's marks, the background brush) is a `BrushPath`
+(`image_strokes.dart`): its points, pressure, size, hardness and strength,
+read by one `BrushPath.readJson`, each kind keeping its own keys and
+defaults, which are saved. An adjustment's, an effect's and a texture's
+numbers are a `ParamValues` (`image_adjustment.dart`), which keeps only
+the keys its kind's `AdjustParam`s name, each within its range: what it
+keeps is what is drawn and saved, so a setting left over from the kind a
+layer was before goes too. An adjustment's on-or-off settings are
+`AdjustSwitch`es, listed on their `AdjustKind` and saved among its numbers.
+
+A look carried to another picture, kept as an action, sent as a `.braction`
+file (`model/image_action_file.dart`), written as steps
+(`model/image_steps.dart`) or read from a Lightroom preset
+(`model/lightroom_preset.dart`) is a `LookAction`
+(`model/elements/look_actions.dart`): the steps under and over the picture
+(a layer of a look's kinds, or a copy of the picture it is laid on, which
+comes with all its settings as a layer) and what it does to the picture
+itself. It holds what it saves: made from a picture, it is read back from
+its own JSON. A saved look is that JSON in a `SavedPreset`
+(`SavedPreset.action`).
+
+### How it is drawn
+
+The painter is two parts of `render/scene_renderer.dart`:
+`scene_renderer_image.dart` (the picture) and
+`scene_renderer_image_layers.dart` (the stack). In order:
+
+1. `paintElement` sets the clock a picture's drift and its layers' loops
+   go by (`_imageClock`), and plays its arrival: as a whole, or a layer at
+   a time (`_layerByLayer`) where its layers are given turns.
+2. `_paintImage` draws the box's fill, then the picture, then the box's
+   border over it. A drift on the whole picture cuts it to its frame where
+   it stands and then zooms or pans it, its adjustments rasterised and
+   moved rather than filtered where they land (`adjustSteadily`).
+3. Without layers the picture is cut to its frame (`_clipToFrame`) and
+   drawn. With layers (`_paintLayered`) the stack is drawn into one layer
+   of its own, so a layer's blend blends with the layers under it, cut to
+   the frame, or with room round what it draws past the frame where it
+   does not clip. `_paintStack` splits the stack at its topmost layer that
+   works on everything under it (an adjustment clipped to nothing, or a
+   paint layer that retouches): what is under is recorded and drawn
+   through it, and the same is done to what is under. `_paintGroups`
+   draws the rest a layer at a time, each with its effects
+   (`paintWithEffects`) and its frame mask, and the layers clipped to it
+   each cut back to its shape (`_paintClipped`). Layers that loop or
+   arrive on their own are drawn each through the adjustments over it
+   (`_throughAdjustments`), so it moves already adjusted.
+4. `_paintPicture`, for the base and every picture layer: a warped picture
+   is drawn flat once and laid through the warp's mesh (`_paintWarped`);
+   the flat picture (`_paintPictureFlat`) is an outside band or glow
+   behind it, the picture with its colours (one colour matrix,
+   `lookMatrix` in `render/image_look.dart`), retouching, tint and overlay
+   (`_paintColoured`), all cut by its mask (`paintMaskLayer`) and its edge
+   colours cleaned where its mask asks, then an inside or centred band
+   over it (`_paintOutline`).
+
+Where a picture's pixels land in its frame is `placeImage`
+(`render/image_placement.dart`), shared by the painter, the brushes, the
+wrap, the mask and the edge cleaning. The rest of the drawing is a file a
+subject in `render/`: `adjust_painter.dart` (adjustments, through
+`shaders/adjust.frag`), `layer_effects.dart` (effects, and texture layers
+through `shaders/texture.frag`), `brush_painter.dart` (a round brush's
+dabs, and paint layers), `retouch_painter.dart` (retouching, kept as
+pixels stroke by stroke), `image_mask_painter.dart` (a mask as pixels) and
+`edge_cleaning.dart`. The shaders are loaded once by
+`render/picture_shaders.dart` (`pictureShaders`); until one has come, what
+needs it is drawn without it and the stage draws again when its `ready`
+turns, and every export waits for them all (`loadExportShaders`).
+
+A picture cut to a shape is cut to `frameOutline`
+(`render/paint_util_shapes.dart`), by the rule a shape's outline follows
+(see A shape's outline), so a picture cut to a circle is a circle whatever
+its box. The painter, the press (`StageHitTest`, where the picture
+`cutsToFrame` and its box draws nothing of itself), the words wrapped round
+it and its mask view all ask it. What a picture draws past its frame comes
+from one answer each: a paint stroke's reach (`strokeReach`, which the
+brush lays it down in too), an effect's (`EffectKind.reach`), and an
+outline's (`_outlineRoom`). A picture of layers that does not clip grows
+its frame round what is drawn past it (`grownToFit`, round
+`contentRectOf`), keeping every layer where it is seen however the picture
+is turned and slanted. Every way a box takes a picture's proportions is
+`fittedToPicture`, told what of the box it holds (`BoxHolds`).
+
+### Where its tools work
+
+A picture's own tools work in its box as an element's own parts do
+(above). `LayerSpace`
+(`model/elements/layer_space.dart`) is a layer's rectangle in the box and
+the place that lays the box on the page: the stage builds it from
+`placed`, so a layer's outline, handles and knob, a press on a layer
+(`layerAt`), the warp grid's points and a drag of them (`warpSpace`, and an
+arrow's nudge, from `placeOnPage` at the controller's frame), a brush's, a
+mask's or a retouch's dab (`LayerPicture`, `image_masking.dart`) all land
+on the pixel drawn under the pointer, and the mask view (`paintMaskView`)
+lies on the picture, however the frame moves, turns, slants, sizes,
+squashes or spins the picture. Turned and slanted as it rests and no more,
+it works about the box's middle by that turn and slant alone, so a picture
+at rest gives the very same numbers either way; with no frame (the model's
+own tests) it is `LayerSpace.atRest`. Reframing measures the drag in the
+box (`_applyFraming`), and the faint whole picture behind it is laid on by
+the same place (`StageFraming.place`), as the retouching brush's held
+preview is (`StageRetouchMarks.preview`); the retouching stroke takes each
+point into the box (`inBox`). A brush's ring, given in box units, is drawn
+grown by the place's `stretch`. `test/canvas_picture_tools_on_page_test.dart`
+holds each tool, and the mask view, to it under each motion (and a sprite's
+and a tile map's painting, which work in their resting box: see above).
+
+### What is kept, and against what
+
+- **Decoded pictures**: `CanvasImageStore` (`render/image_store.dart`)
+  decodes each file once, at most 4096 pixels on its longer side, and
+  keeps it under its asset, or under `BackgroundRemoval.cacheKey` (which
+  every stroke and hint goes into) with its background taken out: up to
+  640 MB, the least recently asked for let go of first, but never one
+  asked for in the last four seconds. A removal starts from the decode
+  held, one at a time for a picture with only the newest asked for
+  waiting. Drawings (256) and where each picture's ink is (512) are kept
+  beside them. What is loading or has failed is kept by what it brings
+  and its key (`_Load`), so nothing that failed is asked for every frame.
+  It also hands over pictures with their edges cleaned (`EdgeCleaner`,
+  `render/edge_cleaning.dart`: the latest cleaning for each picture drawn,
+  an element or its layer, kept while a newer one is made) and the 3D
+  scenes `SceneStore3d` keeps (`render/scene_store_3d.dart`). `loading`,
+  which an export waits on (`drawWhenLoaded`), is true while any of those
+  is under way; it does not count the shaders, which an export loads
+  first. `release`, when the page is left, lets go of all of it, and what
+  was still loading for that page is dropped as it comes.
+- **Rasters**: every raster made of a picture (a warp, an adjustment, an
+  effect drawn as copies, retouching) is sized by `rasterSize`
+  (`render/raster_cache.dart`): at the canvas's scale, never past 4096
+  pixels a side or 16 megapixels however large what is drawn. Those kept
+  are in the `RasterCache` under a name (element and layer ids, never a
+  position, so a picture moved keeps them) and the values they were drawn
+  from, compared by `==`: the layers under (`layersFrom`, with the base's
+  whole `PictureLook`, warp included, where the base is among them), a warp's
+  flat picture against its look without the warp or its place
+  (`unwarpedLook`), so a grid point moved lays the same pixels through a
+  new mesh, and a layer drawn alone against where the frame sits in its
+  room (`_frameInRoom`). A loop moves where a layer is drawn, not what it
+  shows, so a picture that plays works its adjustments out once. Nothing
+  drawn under an adjustment is kept while a picture it needs is still
+  loading (`_Watched` counts what was not there); one that is not coming
+  (its file missing) does not stop it being kept, or such a picture would
+  be adjusted afresh every frame.
+- **Each painter's own**: a paint layer's settled strokes as one picture
+  (24 layers), a mask's recording and its pixels (16 masks each, by the
+  mask's identity, since a new mark makes a new mask), the blurs
+  sharpening reads (4), curve and colour-table strips and filters (6
+  each), and pictures made with no name to keep them by (8 each).
+  `clearRenderCaches` (`render/render_caches.dart`) lets go of every one.
+
+### What runs off the main thread
+
+`imaging/` is pixel work on plain bytes, importing only `model/`
+(`test/canvas_layers_test.dart` holds it to that): a background taken out
+and the removal brush's preview (`background_removal.dart`), a subject cut
+out (`segmentation.dart`), an edge matted and its colours cleaned
+(`matting.dart`), and where a picture's ink is (`ink_rows.dart`). Each is
+seconds of loops on a large picture, so each runs on another isolate
+through `compute`, from `render/picture_removal.dart` (pictures to bytes
+and back), `render/edge_cleaning.dart`, `render/image_silhouette.dart` and
+`ui/drawing/image_masking.dart`. What comes back for a page already left
+is dropped (the store's and the edge cleaner's `_round`), as a subject cut
+or a refining is when another canvas has been opened meanwhile
+(`_stillOn`).
+
+### Limits on a received picture
+
+A received picture is bounded as a whole as well as field by field, all in
+`model/canvas_limits.dart` unless named: 256 layers read
+(`maxPictureLayers`) and 48 brought by an action (`maxImageLayers`); 16
+effects a layer (`maxLayerEffects`); 20,000 strokes and mask marks
+(`maxStrokes`, `maxMaskMarks`); 2,000 removal strokes and hints
+(`maxRemovalStrokes`); 100,000 points a mark (`maxMarkPoints`), and a mark
+cut off once its line has gone 200 frame-widths (`image_strokes.dart`); 64
+curve points (`maxCurvePoints`); names of 80 characters
+(`maxLookNameLength`); a colour table of 25 points a side (`maxCubeSize`,
+`model/colour_cube.dart`); a layer's place and a warp's points within a
+thousand frames of it (`image_layers.dart`, `image_warp.dart`); every
+number through `ParamValues`; and every raster through `rasterSize`.
+`test/canvas_received_limits_test.dart` holds these, and the reading
+sweeps hold `fullPicture` among `filledSamples`, a picture with every part
+in use.
+
+### Adding a kind
+
+The compiler asks for some places and not others. Each recipe below says
+which; do the ones it does not ask for first.
+
+**An adjustment** (`AdjustKind`, `model/elements/image_adjustment.dart`):
+
+1. The value: its label, a `mode` number not yet used, its `AdjustParam`s
+   (key, label, range, default; read, clamped and saved by `ParamValues`
+   with nothing else to do) and any `AdjustSwitch`es. Saved by its name.
+2. `neighbours`, if it reads the pixels round each one (its sizes are then
+   thousandths of the frame's shorter side), and `usesColour`, if a colour
+   sets it. Not asked.
+3. Its numbers for the shader: a case in `_uniforms`
+   (`render/adjust_painter.dart`). Asked.
+4. Its branch for its `mode` in `shaders/adjust.frag`. Not asked: the test
+   that every kind changes a picture (`canvas_image_filters_test.dart`)
+   fails until it is there.
+5. The panel (`ui/settings/adjustment_settings.dart`,
+   `image_sections.dart`): its icon in `_adjustIcon` (asked), its tile and
+   its numbers' rows (from the value, nothing to do), and any control of
+   its own, such as a curve or a ramp (not asked). The scripting reference
+   (`imageReference`) lists it from the value.
+
+**An effect** (`EffectKind`, `model/elements/image_effects.dart`):
+
+1. The value: its label and `AdjustParam`s; `usesColour` and
+   `startColour` if a colour sets it (not asked).
+2. How far it draws past the layer: `reach` (asked).
+3. How it is drawn: the switch in `paintWithEffects`
+   (`render/layer_effects.dart`) that sorts it under the layer, blurring
+   it, into copies of it, or over it (asked); then its drawing there (for
+   copies, a case in `_copiesOf`, asked).
+4. Its icon in `_effectIcon` (`ui/settings/image_sections.dart`, asked).
+   `test/canvas_image_pictures_test.dart` keeps a picture of every
+   effect: run it to keep the new one.
+
+**A texture** (`TextureKind`, `model/elements/image_effects.dart`):
+
+1. The value: its label, a `mode` number not yet used, the blend it is
+   laid on in, and no more than `textureNumbers` (four) `AdjustParam`s,
+   since that is all `paintTexture` hands the shader.
+2. `startColour` (asked); `usesColour` and `usesSecond` (not asked).
+3. Its branch for its `mode` in `shaders/texture.frag`. Not asked: the
+   test that every texture kind draws on a picture
+   (`canvas_image_effects_test.dart`) fails until it is there.
+4. The panel's tiles draw it from the value.
+
+**A layer kind** (`LayerKind` and a `LayerContent`,
+`model/elements/image_layers.dart`):
+
+1. The `LayerKind` value, and a content class: under `FramedContent` if
+   it lies over the whole frame with a mask of its own (then `framed` and
+   the mask's places come with it), with its `kind` and `mapColours`
+   (asked).
+2. In `image_layers.dart`: the `ImageLayer` factory's switch and
+   `fromJson`'s (asked); `copyWith`'s switch on the content (asked), and
+   `masked`'s and `placed`'s (asked, unless it is framed, when they need
+   nothing); `toJson`, which writes each content's own key with
+   `if (content case ...)` (not asked); a getter for what it holds, if a
+   panel or painter reads it of any layer (not asked); a factory to make a
+   new one (not asked); `layerName` (asked).
+3. In `layer_space.dart`: `contentRectOf`, how far it draws (asked), and
+   `keptInPlace`, how it keeps its place when the frame grows (asked).
+4. In the painter (`scene_renderer_image_layers.dart`): `_paintLayer`, how
+   it is drawn (asked), and `_paintLayered`'s `anything`, whether it has
+   something to show (asked). If, like an adjustment, it works on what is
+   under it, `_paintStack`, `_topOverAll` and `_paintGroups` must learn so
+   (not asked).
+5. Actions: `stepLabel` (`model/image_action_file.dart`, asked), and
+   `_lookKinds` (`look_actions.dart`) if a look may carry it (not asked).
+6. The panel: the layer list's label and thumbnail (`layerKindLabel` and
+   the thumbnail's switch in `image_layer_settings.dart`, asked), the menu
+   that adds a layer (not asked), and its own settings in
+   `image_sections.dart`'s `own()` (not asked: it falls to a colour
+   layer's).
+7. `fullPicture` in `test/support/element_samples.dart`, so the reading
+   sweeps and the kept pictures see it, and the kind's keys in
+   `canvas_image_layers_test.dart`'s "a received layer keeps only what its
+   kind draws" (not asked: that test fails until it is there).
+
 ## The editor
 
 `CanvasController` (`ui/canvas_controller.dart`) is the editing session. One
@@ -1052,37 +1304,8 @@ how a panel is laid out.
 
 Drawing is cached where it is expensive: procedural backgrounds
 (`ProceduralCache`), rasterised elements during a gesture (`RasterCache`) and
-pictures (`CanvasImageStore`, `render/image_store.dart`). The picture store
-decodes each picture once, and a removal of its background asked for
-starts from that decode where it is held (from the file where it is not),
-each removal kept under `BackgroundRemoval.cacheKey`, which every stroke
-and hint goes into, and worked out on another isolate (`render/picture_removal.dart`
-hands `imaging/background_removal.dart` the bytes), one at a time for a
-picture with only the newest asked for waiting; it keeps pictures with
-their edges cleaned (`EdgeCleaner`, `render/edge_cleaning.dart`, waiting
-and keeping the last cleaning for each picture drawn, an element or its
-layer), and hands painters the 3D scenes kept by `SceneStore3d`
-(`render/scene_store_3d.dart`). `loading`, which an export waits on
-(`drawWhenLoaded`), is true while any of those is under way. `release`,
-when the page is left, lets go of all of it, and what was still loading
-for that page is dropped as it comes; `clearRenderCaches`
-(`render/render_caches.dart`) lets go of every cache kept outside the
-store, the brush's blurs and the masks' drawings among them. Every raster made of a picture (a warp, an
-adjustment, an effect, retouching) is sized by `rasterSize` in
-`render/raster_cache.dart`: at the canvas's scale, never past 4096 pixels a
-side or 16 megapixels however large what is drawn. What is drawn under an
-adjustment, an effect or a retouch is kept against the layers under it and,
-where the base picture is among them, its whole `PictureLook` (equal when
-drawn alike, its warp included: `layersFrom`); a warp's flat picture against
-its look without the warp or its place (`unwarpedLook`), so a grid point
-moved lays the same pixels through a new mesh. Where a picture's layers
-move on their own (a loop, an arrival in turn), each is drawn through the
-adjustments over it by itself, and each step is kept against that layer
-and the adjustments under the step: a loop moves where a layer is drawn,
-not what it shows, so a picture that plays works its adjustments out once.
-Nothing drawn under an adjustment is kept while a picture it needs is
-still loading; one that is not coming (its file missing) does not stop it
-being kept, or such a picture would be adjusted afresh every frame.
+pictures (`CanvasImageStore`, `render/image_store.dart`); what a picture's
+store and caches keep, and against what, is in Pictures.
 
 ### Keys
 

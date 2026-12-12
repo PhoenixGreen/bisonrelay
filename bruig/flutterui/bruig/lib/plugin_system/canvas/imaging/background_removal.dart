@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
-import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_removal.dart';
 
 // background_removal.dart takes a picture's background out: every mode of
 // BackgroundRemoval and the removal brush, its preview and its cling, worked
@@ -46,12 +46,12 @@ double? snapOf(StrokeJob job) =>
 
 /// strokePreviewOf is a picture of what [job]'s stroke would do, before it
 /// applies: premultiplied RGBA the size of its pixels, clear where the
-/// stroke does not reach. It runs the brush ([strokeEffect]) rather than
+/// stroke does not reach. It runs the brush ([_strokeEffect]) rather than
 /// drawing a shape, since cling and fill depend on the picture, so preview
 /// and result agree. For compute; [job]'s pixels are only read.
 Uint8List strokePreviewOf(StrokeJob job) {
   var width = job.width, height = job.height, stroke = job.stroke;
-  var cover = strokeEffect(job.pixels, width, height, stroke);
+  var cover = _strokeEffect(job.pixels, width, height, stroke);
 
   var out = Uint8List(width * height * 4);
   for (var i = 0; i < cover.length; i++) {
@@ -112,7 +112,8 @@ void _premultiply(Uint8List pixels, Uint8List was) {
 }
 
 /// applyRemoval runs [removal] over raw premultiplied RGBA pixels in place:
-/// the whole work, without the decoding either side of it.
+/// the whole work, without the decoding either side of it. Public for
+/// tests, which run it without another isolate.
 void applyRemoval(
     Uint8List pixels, int width, int height, BackgroundRemoval removal) {
   // The alpha before anything was taken out, for [_premultiply]. Kept in
@@ -283,10 +284,10 @@ int? _otsu(List<int> counts, int total) {
   return (first + last) ~/ 2;
 }
 
-/// strokeCoverage is how strongly a stroke touches each pixel, 0 to 255: the
+/// _strokeCoverage is how strongly a stroke touches each pixel, 0 to 255: the
 /// most any dab reaches it, not the sum, since blending dab by dab drives
 /// overlaps to the target and collapses the feathered rim.
-Uint8List strokeCoverage(
+Uint8List _strokeCoverage(
     Uint8List pixels, int width, int height, RemovalStroke stroke) {
   var cover = Uint8List(width * height);
   if (stroke.points.isEmpty) return cover;
@@ -335,11 +336,11 @@ Uint8List strokeCoverage(
   return cover;
 }
 
-/// strokeEffect is everything a stroke reaches, 0 to 255, for preview and
-/// picture: [strokeCoverage], plus, for a fill, what the border can reach.
-Uint8List strokeEffect(
+/// _strokeEffect is everything a stroke reaches, 0 to 255, for preview and
+/// picture: [_strokeCoverage], plus, for a fill, what the border can reach.
+Uint8List _strokeEffect(
     Uint8List pixels, int width, int height, RemovalStroke stroke) {
-  var cover = strokeCoverage(pixels, width, height, stroke);
+  var cover = _strokeCoverage(pixels, width, height, stroke);
   if (!stroke.fill) return cover;
 
   // A boundary is all or nothing, however soft the brush, or half-removed
@@ -443,7 +444,7 @@ Uint8List _blurAxis(
 void _paintStrokes(
     Uint8List pixels, int width, int height, List<RemovalStroke> strokes) {
   for (var stroke in strokes) {
-    var effect = strokeEffect(pixels, width, height, stroke);
+    var effect = _strokeEffect(pixels, width, height, stroke);
     var target = stroke.keep ? 255.0 : 0.0;
     for (var i = 0; i < effect.length; i++) {
       var strength = effect[i];
@@ -549,7 +550,7 @@ Uint8List _reachable(
     var dx = x - centreX, dy = y - centreY;
     if (math.sqrt(dx * dx + dy * dy) > radius) continue;
 
-    // Against what the stroke set out to remove (see [strokeCoverage]).
+    // Against what the stroke set out to remove (see [_strokeCoverage]).
     var p = (y * width + x) * 4;
     var dr = pixels[p] - reference[0];
     var dg = pixels[p + 1] - reference[1];

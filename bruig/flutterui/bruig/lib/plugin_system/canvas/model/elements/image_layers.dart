@@ -532,7 +532,7 @@ class ImageLayer {
         PictureContent c =>
           copyWith(look: c.look.copyWith(place: place, turn: turn)),
         BaseContent _ => copyWith(basePlace: place),
-        _ => this,
+        FramedContent _ => this,
       };
 
   Map<String, dynamic> toJson() => {
@@ -637,19 +637,19 @@ class ImageLayer {
         [num l, num t, num w, num h]
             when l.isFinite && t.isFinite && w.isFinite && h.isFinite =>
           Rect.fromLTWH(
-              l.toDouble().clamp(-maxLayerPlace, maxLayerPlace),
-              t.toDouble().clamp(-maxLayerPlace, maxLayerPlace),
-              w.toDouble().clamp(0.0, maxLayerPlace),
-              h.toDouble().clamp(0.0, maxLayerPlace)),
+              l.toDouble().clamp(-_maxLayerPlace, _maxLayerPlace),
+              t.toDouble().clamp(-_maxLayerPlace, _maxLayerPlace),
+              w.toDouble().clamp(0.0, _maxLayerPlace),
+              h.toDouble().clamp(0.0, _maxLayerPlace)),
         _ => null,
       };
 }
 
-/// maxLayerPlace is how far, in [layerUnits], a base picture's place is
+/// _maxLayerPlace is how far, in [layerUnits], a base picture's place is
 /// read as lying from its frame, and how large: a thousand frames, far past
 /// where a picture is moved or grown to by hand, and few enough that what
 /// it makes the frame grow to stays a size that can be drawn.
-const double maxLayerPlace = 1000 * layerUnits;
+const double _maxLayerPlace = 1000 * layerUnits;
 
 // Which picture and which mask a layer has
 

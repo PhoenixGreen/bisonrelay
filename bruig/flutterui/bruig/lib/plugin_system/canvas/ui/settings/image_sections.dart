@@ -12,6 +12,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/render/image_look.dart';
 import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
@@ -807,7 +808,7 @@ class _Sections {
           tiles: [
             for (var k in TextureKind.values)
               CanvasTile(k, k.label,
-                  drawnFrom: (k, TextureShader.ready.value),
+                  drawnFrom: (k, textureShader.ready.value),
                   paint: (canvas, size) =>
                       _TexturePainter(k).paint(canvas, size)),
           ],
