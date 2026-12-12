@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/glb_info.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/object3d_element.dart';
@@ -28,15 +26,13 @@ CanvasElement elementForAsset(LibraryAsset asset, CanvasDocument document,
     {Offset? center}) {
   CanvasElement shaped(CanvasElement e) {
     if (asset.width <= 0 || asset.height <= 0) return e;
-    // The size the element would have been, given the asset's proportions:
-    // as wide as it was, or as tall where the asset is taller than wide.
-    var box = e.bounds;
-    var aspect = asset.width / asset.height;
-    var side = math.max(box.width, box.height);
-    var w = aspect >= 1 ? side : side * aspect;
-    var h = aspect >= 1 ? side / aspect : side;
-    var c = box.center;
-    return e.withBase(x: c.dx - w / 2, y: c.dy - h / 2, width: w, height: h);
+    // The size the element would have been, given the asset's proportions.
+    var to = fittedToPicture(
+        e.bounds,
+        Size(asset.width.toDouble(), asset.height.toDouble()),
+        BoxHolds.longest);
+    return e.withBase(
+        x: to.left, y: to.top, width: to.width, height: to.height);
   }
 
   switch (asset.kind) {

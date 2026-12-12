@@ -106,25 +106,36 @@ class WrapShape {
     if (bounds.bottom <= top || bounds.top >= bottom) return null;
 
     // A picture's ink, once read; the band widened by the gap as an
-    // outline's is.
+    // outline's is. Cut to a shape as well, only what is inside both.
     if (silhouette case var ink?) {
       var span = ink.spanIn(drawn, shown, picture, top - gap, bottom + gap);
       if (span == null) return null;
+      if (path != null) {
+        var cut = _pathSpanIn(top, bottom);
+        if (cut == null) return null;
+        span = (math.max(span.$1, cut.$1), math.min(span.$2, cut.$2));
+        if (span.$1 > span.$2) return null;
+      }
       return (span.$1 - gap, span.$2 + gap);
     }
 
     if (ink.isNotEmpty) return _inkSpanIn(top, bottom);
 
-    var outline = path;
-    if (outline == null) return (bounds.left, bounds.right);
+    if (path == null) return (bounds.left, bounds.right);
+    var span = _pathSpanIn(top, bottom);
+    return span == null ? null : (span.$1 - gap, span.$2 + gap);
+  }
 
+  /// _pathSpanIn is how far across [path] reaches between [top] and
+  /// [bottom], each widened by the gap, without the gap either side.
+  (double, double)? _pathSpanIn(double top, double bottom) {
     var band = Path()
       ..addRect(Rect.fromLTRB(
           bounds.left - 1, top - gap, bounds.right + 1, bottom + gap));
-    var hit = Path.combine(PathOperation.intersect, outline, band);
+    var hit = Path.combine(PathOperation.intersect, path!, band);
     var box = hit.getBounds();
     if (box.width <= 0 || box.height <= 0) return null;
-    return (box.left - gap, box.right + gap);
+    return (box.left, box.right);
   }
 
   /// _inkSpanIn is the room [ink] takes from a line between [top] and
@@ -276,10 +287,14 @@ WrapShape? _obstacle(ElementOnPage on, double gap,
     return WrapShape(box, path: outline, gap: gap);
   }
   if (other is ImageElement) {
-    if (_pictureShape(other, place, at, gap, images) case var shape?) {
-      return shape;
-    }
+    return _pictureObstacle(other, place, at, gap, images);
   }
+  return _boxObstacle(place, at, gap);
+}
+
+/// _boxObstacle is [at], a box laid on the page by [place], as something
+/// the words go round [gap] away: its corners there, or upright the box.
+WrapShape _boxObstacle(ElementPlace place, Rect at, double gap) {
   if (place.leavesAlone) return WrapShape(at.inflate(gap), gap: gap);
   var corners = place.corners(at);
   var box = place.reach(at).inflate(gap);
@@ -294,33 +309,54 @@ bool _upright(List<Offset> corners) =>
     (corners[0].dy - corners[1].dy).abs() < 1e-9 &&
     (corners[0].dx - corners[3].dx).abs() < 1e-9;
 
-/// _pictureShape is a picture as an obstacle, its ink once read, where it
-/// is drawn upright and sized alike both ways (the profile is rows of the
-/// upright picture); null where it is not, or its ink is not read, which
-/// leaves it its box.
-WrapShape? _pictureShape(ImageElement e, ElementPlace place, Rect rest,
+/// _pictureObstacle is a picture as something the words go round, [gap]
+/// away, as it is drawn on the page by [place] from its box [rest]: the
+/// whole box where the box shows of itself (a fill, a pattern, a border);
+/// otherwise what is inside its padding, cut to the shape it is cut to
+/// (frameOutline, or its rounded corners), and to its ink where that is
+/// read and the picture is drawn upright and sized alike both ways (the
+/// ink is rows of the upright picture).
+WrapShape _pictureObstacle(ImageElement e, ElementPlace place, Rect rest,
     double gap, CanvasImageSource? images) {
+  if (e.box.drawsItself) return _boxObstacle(place, rest, gap);
+  var inner = e.box.inner(rest);
+  Path? cut;
+  if (e.cutsToFrame) {
+    if (e.frame case var frame?) {
+      cut = frameOutline(frame, inner);
+    } else if (e.box.isRounded) {
+      cut = Path()..addRRect(e.box.insetRounded(inner));
+    }
+  }
+  var outline = cut == null ? null : place.placePath(cut);
+  // Turned or slanted as it rests, an outline reaches past the box it was
+  // given (see a shape's, in _obstacle); moved on this frame, the box it
+  // was given is wherever it is drawn.
+  var given =
+      (place.turnsAndSlantsOnly ? inner : place.reach(inner)).inflate(gap);
+  var bounds = outline == null
+      ? given
+      : given.expandToInclude(outline.getBounds().inflate(gap));
+
   var ink = images?.resolveOutline(e.assetId, e.removal);
   var image = images?.resolve(e.assetId, e.removal);
-  if (ink == null || image == null) return null;
-  var at = rest;
-  if (!place.leavesAlone) {
-    var corners = place.corners(rest);
-    if (!_upright(corners)) return null;
-    at = Rect.fromPoints(corners[0], corners[2]);
+  var corners = place.corners(inner);
+  if (ink != null && image != null && _upright(corners)) {
+    var at = Rect.fromPoints(corners[0], corners[2]);
+    // Where the picture is drawn in its frame, and which part: a crop or a
+    // cover fit means they differ.
+    var size = Size(image.width.toDouble(), image.height.toDouble());
+    var placed = placeImage(size, at, e.fit, crop: e.crop, framing: e.framing);
+    return WrapShape(bounds,
+        path: outline,
+        silhouette: ink,
+        drawn: placed.dst,
+        shown: placed.src,
+        picture: size,
+        gap: gap);
   }
-  var box = at.inflate(gap);
-
-  // Where the picture is drawn in its element, and which part: a crop or a
-  // cover fit means they differ.
-  var size = Size(image.width.toDouble(), image.height.toDouble());
-  var placed = placeImage(size, at, e.fit, crop: e.crop, framing: e.framing);
-  return WrapShape(box,
-      silhouette: ink,
-      drawn: placed.dst,
-      shown: placed.src,
-      picture: size,
-      gap: gap);
+  if (outline == null) return _boxObstacle(place, inner, gap);
+  return WrapShape(bounds, path: outline, gap: gap);
 }
 
 /// _sameChain is whether [other] shares its words with [e], in either

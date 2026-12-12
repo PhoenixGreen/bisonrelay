@@ -609,7 +609,9 @@ void main() {
               id: "", x: 1, y: 2, width: 3, height: 4, lockAspect: true),
           assetId: "blue",
           fit: ImageFit.stretch);
-      expect(jsonEncode(look), jsonEncode(whole.toJson()));
+      // All but whether it clips, which an element writes and a look,
+      // inside a picture that clips or not, does not have.
+      expect(jsonEncode(look), jsonEncode(whole.toJson()..remove("clip")));
     });
 
     test("a base layer with any setting of its own is saved", () {

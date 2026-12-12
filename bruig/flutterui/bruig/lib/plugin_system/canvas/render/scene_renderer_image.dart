@@ -60,7 +60,7 @@ void _paintImage(
     // The frame is cut where the picture stands, before the drift moves it:
     // cut after, a round frame would zoom with the picture and be squared
     // off by the box (a circle drifting in came out an octagon).
-    if (!e.layered || e.clip) _clipToFrame(canvas, inner, e, drifting: true);
+    if (e.cutsToFrame) _clipToFrame(canvas, inner, e, drifting: true);
     _applyDrift(canvas, inner, e.animation.loop, drift);
     // Its adjustments moved with it as pixels, not filtered where they
     // land: see adjustSteadily.
@@ -205,9 +205,8 @@ void _clipToFrame(ui.Canvas canvas, Rect inner, ImageElement e,
     {bool drifting = false}) {
   // A frame cuts the picture to a shape -- the same shapes an element can be
   // drawn as, so anything added there is a frame here for nothing.
-  if (e.frame != null) {
-    canvas
-        .clipPath(shapePath(e.frame!, inner, bubble: const SpeechBubbleSpec()));
+  if (e.frame case var frame?) {
+    canvas.clipPath(frameOutline(frame, inner));
   } else if (e.box.isRounded) {
     // The picture's corners follow the box's, pulled in by the padding so a
     // rounded frame stays concentric with the border drawn round it.
@@ -269,7 +268,7 @@ void _paintWarped(ui.Canvas canvas, Rect inner, PictureLook e, ui.Image image,
   // Kept against everything the picture is drawn from but the warp; and
   // not kept while anything it draws is still loading.
   var key = "warp|${identityHashCode(image)}|${room.size}";
-  var from = [room.size, image, ...pictureLookFrom(e)];
+  var from = [room.size, image, unwarpedLook(e)];
   var keep = !(images?.loading ?? false);
   var flat = keep ? RasterCache.instance.sized(key, from, w, h) : null;
   var kept = flat != null;
@@ -463,25 +462,14 @@ void _paintVideo(ui.Canvas canvas, Rect bounds, VideoElement e, VideoShow show,
   }
 }
 
-/// _effectsReach is how far [e]'s layer effects reach past them at [inner].
+/// _effectsReach is how far [e]'s layer effects reach past them at [inner]
+/// (EffectKind.reach).
 double _effectsReach(ImageElement e, Rect inner) {
   var unit = math.min(inner.width, inner.height) / 1000;
   var most = 0.0;
   for (var l in e.stack) {
     for (var f in l.effects) {
-      if (!f.on) continue;
-      var reach = 0.0;
-      for (var name in const ["distance", "blur", "size", "spread", "amount"]) {
-        if (f.kind.params.any((p) => p.key == name)) {
-          // Blurs are a sigma of half the figure, and fade out by about
-          // three of those.
-          reach += f.value(name) * (name == "blur" || name == "size" ? 1.5 : 1);
-        }
-      }
-      // A zoom's amount is how much bigger its last copy is: of the whole
-      // frame, not of a thousandth of it.
-      if (f.kind == EffectKind.zoomBlur) reach = f.value("amount") * 1000;
-      most = math.max(most, reach);
+      if (f.on) most = math.max(most, f.kind.reach(f));
     }
   }
   return most * unit;

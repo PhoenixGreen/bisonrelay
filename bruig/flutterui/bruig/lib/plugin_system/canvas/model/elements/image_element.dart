@@ -607,6 +607,11 @@ class ImageElement extends CanvasElement {
 
   bool get layered => layers.any((l) => !l.plain);
 
+  /// cutsToFrame is whether what the picture draws is cut to its frame (its
+  /// shape, its rounded corners, its box): a plain picture always is, one
+  /// of layers as [clip] says.
+  bool get cutsToFrame => !layered || clip;
+
   /// colours are what is done to the picture's colours, as one.
   PictureColours get colours => PictureColours(
       filter: filter,
@@ -838,7 +843,7 @@ class ImageElement extends CanvasElement {
         if (layered) "layers": [for (var l in stack) l.toJson()],
       }, after: {
         if (scaleContent) "scaleContent": true,
-        if (clip != _clippedBefore(frame, box)) "clip": clip,
+        "clip": clip,
       });
 
   factory ImageElement.fromJson(Map<String, dynamic> json, ElementBase b) {
@@ -848,10 +853,11 @@ class ImageElement extends CanvasElement {
       b = b.copyWith(blend: LayerBlend.normal);
     }
     var look = PictureLook.fromJson(json);
+    var box = jsonSpec(json["box"], BoxSpec.fromJson, _defaults.box);
     return ImageElement(b,
         assetId: look.assetId,
         fit: look.fit,
-        box: jsonSpec(json["box"], BoxSpec.fromJson, _defaults.box),
+        box: box,
         removal: look.removal,
         tint: look.colours.tint,
         saturation: look.colours.saturation,
@@ -874,10 +880,7 @@ class ImageElement extends CanvasElement {
         scaleContent: jsonBool(json["scaleContent"], false),
         clip: json.containsKey("clip")
             ? jsonBool(json["clip"], false)
-            : _clippedBefore(
-                json["frame"] is String ? ShapeKind.rectangle : null,
-                jsonSpec(
-                    json["box"], BoxSpec.fromJson, const BoxSpec(padding: 0))));
+            : _clippedBefore(look.frame, box));
   }
 
   /// grownToFit is this picture with its frame grown to take in everything
@@ -925,45 +928,71 @@ class ImageElement extends CanvasElement {
             y: next.top,
             width: next.width,
             height: next.height)));
-    if (rotation == 0) return resized;
-    // A turned picture turns about its middle, which has moved: shift it
-    // back by the difference so the layers stay where they were seen.
+    var frame = BoxFrame(rotation, base.skewX, base.skewY);
+    if (frame.upright) return resized;
+    // A turned or slanted picture is laid out about its middle, which has
+    // moved: shift it back by the difference that turn and slant make of
+    // the move, so the layers stay where they were seen.
     var moved = next.center - b.center;
-    var t = rotation * math.pi / 180;
-    var turned = Offset(moved.dx * math.cos(t) - moved.dy * math.sin(t),
-        moved.dx * math.sin(t) + moved.dy * math.cos(t));
-    var d = turned - moved;
+    var d = frame.apply(moved) - moved;
     return resized._rebased(resized.base
         .copyWith(x: resized.base.x + d.dx, y: resized.base.y + d.dy));
   }
 }
 
-/// _clippedBefore is the clip default for a save with no "clip" key: on for
-/// a picture cut to a shape or with rounded corners.
+/// _clippedBefore is what a save with no "clip" key meant, from a build
+/// that left it out where it matched this: on for a picture cut to a shape
+/// or with rounded corners. Every picture writes it now.
 bool _clippedBefore(ShapeKind? frame, BoxSpec box) =>
     frame != null || box.isRounded;
 
-/// fitToPicture gives an element the proportions of its picture: the box
-/// shrinks to the picture's shape within its space, keeping its centre. It
-/// never grows, which could push a tall photograph off the canvas.
-ImageElement fitToPicture(ImageElement e, Size picture) {
-  if (picture.width <= 0 || picture.height <= 0) return e;
-  var box = e.base;
-  if (box.width <= 0 || box.height <= 0) return e;
+/// BoxHolds is what a box keeps of itself as it takes a picture's
+/// proportions (fittedToPicture).
+enum BoxHolds {
+  /// inside: it stays inside the box, as large as fits, so it never grows:
+  /// a picture chosen for an element already placed, which a tall
+  /// photograph could otherwise push off the canvas.
+  inside,
 
+  /// width: as wide as it was, as tall as the picture makes it: a picture
+  /// layer given its picture's proportions.
+  width,
+
+  /// longest: its longer side as long as the box's, along the picture's
+  /// longer side: a new element made from a picture or a video.
+  longest,
+}
+
+/// fittedToPicture is [box] given [picture]'s proportions about its middle,
+/// keeping what [holds] says; [box] itself for a picture or a box of no
+/// size. Every way a box takes a file's shape is one of these.
+Rect fittedToPicture(Rect box, Size picture, BoxHolds holds) {
+  if (picture.width <= 0 || picture.height <= 0) return box;
+  if (box.width <= 0 || box.height <= 0) return box;
   var aspect = picture.width / picture.height;
-  var width = box.width;
-  var height = width / aspect;
-  if (height > box.height) {
-    height = box.height;
-    width = height * aspect;
-  }
+  var (width, height) = switch (holds) {
+    BoxHolds.inside => box.width / aspect > box.height
+        ? (box.height * aspect, box.height)
+        : (box.width, box.width / aspect),
+    BoxHolds.width => (box.width, box.width / aspect),
+    BoxHolds.longest => aspect >= 1
+        ? (box.longestSide, box.longestSide / aspect)
+        : (box.longestSide * aspect, box.longestSide),
+  };
+  return Rect.fromLTWH(box.left + (box.width - width) / 2,
+      box.top + (box.height - height) / 2, width, height);
+}
 
-  var fitted = e.rebase(box.copyWith(
-    x: box.x + (box.width - width) / 2,
-    y: box.y + (box.height - height) / 2,
-    width: width,
-    height: height,
+/// fitToPicture gives an element the proportions of its picture inside its
+/// box, keeping its centre (BoxHolds.inside).
+ImageElement fitToPicture(ImageElement e, Size picture) {
+  if (picture.isEmpty || e.width <= 0 || e.height <= 0) return e;
+  var to = fittedToPicture(e.bounds, picture, BoxHolds.inside);
+  var fitted = e.rebase(e.base.copyWith(
+    x: to.left,
+    y: to.top,
+    width: to.width,
+    height: to.height,
   )) as ImageElement;
   // The frame took the picture's shape, so the base layer fills it.
   return fitted.layered

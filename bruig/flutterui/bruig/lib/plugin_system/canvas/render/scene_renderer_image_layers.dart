@@ -34,14 +34,7 @@ void _paintLayered(
         .expandToInclude(contentRectOf(e, inner) ?? inner)
         .inflate(math.max(_outlineRoom(e.outline), _effectsReach(e, inner)));
   } else {
-    if (e.frame != null) {
-      canvas.clipPath(
-          shapePath(e.frame!, inner, bubble: const SpeechBubbleSpec()));
-    } else if (e.box.isRounded) {
-      canvas.clipRRect(e.box.insetRounded(inner));
-    } else {
-      canvas.clipRect(inner.inflate(_outlineRoom(e.outline)));
-    }
+    _clipToFrame(canvas, inner, e);
     room = inner.inflate(_outlineRoom(e.outline));
   }
   canvas.saveLayer(room, Paint());
@@ -175,39 +168,6 @@ Future<ui.Image?> renderUnder(ImageElement e, String layerId,
   } finally {
     picture.dispose();
   }
-}
-
-/// _paintFrameMaskView is paintMaskView for a frame-masked layer.
-void _paintFrameMaskView(ui.Canvas canvas, ImageElement e, ImageLayer layer,
-    {required bool overlay}) {
-  canvas.save();
-  var bounds = e.bounds;
-  // Turned and slanted as the picture is drawn -- see BoxFrame.
-  BoxFrame(e.rotation, e.base.skewX, e.base.skewY)
-      .applyTo(canvas, bounds.center);
-  var inner = e.box.inner(bounds);
-  var size = Size(inner.width, inner.height);
-  var placement = placeImage(size, inner, ImageFit.stretch);
-  canvas.saveLayer(inner, Paint());
-  if (overlay) {
-    canvas.drawRect(inner, Paint()..color = const Color(0x88FF2020));
-    if (!layer.mask.empty) {
-      paintMaskLayer(canvas, layer.mask, size, null, placement,
-          blend: BlendMode.dstOut);
-    } else {
-      canvas.drawRect(inner, Paint()..blendMode = BlendMode.clear);
-    }
-  } else {
-    canvas.drawRect(inner, Paint()..color = const Color(0xFF000000));
-    canvas.saveLayer(inner, Paint());
-    canvas.drawRect(inner, Paint()..color = const Color(0xFFFFFFFF));
-    if (!layer.mask.empty) {
-      paintMaskLayer(canvas, layer.mask, size, null, placement);
-    }
-    canvas.restore();
-  }
-  canvas.restore();
-  canvas.restore();
 }
 
 /// _frameMasked cuts what has just been drawn of [layer] in the current
@@ -405,15 +365,32 @@ class _Watched extends CanvasImageSource implements CleansEdges {
 }
 
 /// paintMaskView draws the mask of [e]'s layer [layerId] where the picture
-/// is, in document units: what it hides in translucent red ([overlay]), or
-/// the mask alone in black and white. See MaskView.
+/// is drawn, in document units: what it hides in translucent red
+/// ([overlay]), or the mask alone in black and white. See MaskView. The
+/// picture's box is [box] laid on the page by [place], where the painter
+/// draws it on the frame shown (see LayerSpace); without them, where it
+/// rests. Cut to the picture's frame as the picture is.
 void paintMaskView(
     ui.Canvas canvas, ImageElement e, String layerId, CanvasImageSource? images,
-    {required bool overlay}) {
+    {required bool overlay, ElementPlace? place, Rect? box}) {
   var layer = e.layerById(layerId);
   if (layer == null) return;
+  if (place == null || box == null) {
+    place = e.placedBy(Keyframe.rest);
+    box = e.bounds;
+  }
+  var inner = e.box.inner(box);
+  if (inner.width <= 0 || inner.height <= 0) return;
   if (layer.framed) {
-    _paintFrameMaskView(canvas, e, layer, overlay: overlay);
+    // A layer over the whole frame, its mask across the frame.
+    var size = Size(inner.width, inner.height);
+    canvas.save();
+    place.applyTo(canvas);
+    if (e.cutsToFrame) _clipToFrame(canvas, inner, e);
+    _drawMaskView(canvas, layer.mask, size, null,
+        placeImage(size, inner, ImageFit.stretch),
+        overlay: overlay);
+    canvas.restore();
     return;
   }
   var look = lookOf(e, layerId);
@@ -426,11 +403,8 @@ void paintMaskView(
       : images?.resolve(look.mask.subject, const BackgroundRemoval());
 
   canvas.save();
-  var bounds = e.bounds;
-  // Turned and slanted as the picture is drawn -- see BoxFrame.
-  BoxFrame(e.rotation, e.base.skewX, e.base.skewY)
-      .applyTo(canvas, bounds.center);
-  var inner = e.box.inner(bounds);
+  place.applyTo(canvas);
+  if (layer.isBase && e.cutsToFrame) _clipToFrame(canvas, inner, e);
   var rect = layerRect(inner, layer.place);
   if (!layer.isBase || layer.flipX || layer.flipY) {
     canvas.translate(rect.center.dx, rect.center.dy);
@@ -440,14 +414,27 @@ void paintMaskView(
     }
     canvas.translate(-rect.center.dx, -rect.center.dy);
   }
-  var placement =
-      placeImage(size, rect, look.fit, crop: look.crop, framing: look.framing);
+  if (!layer.isBase) {
+    if (look.frame case var frame?) canvas.clipPath(frameOutline(frame, rect));
+  }
+  _drawMaskView(canvas, look.mask, size, subject,
+      placeImage(size, rect, look.fit, crop: look.crop, framing: look.framing),
+      overlay: overlay);
+  canvas.restore();
+}
+
+/// _drawMaskView draws [mask] over [placement]'s rectangle, [subject] the
+/// picture it was found in: what it hides in translucent red ([overlay]),
+/// or the mask alone in black and white.
+void _drawMaskView(ui.Canvas canvas, ImageMask mask, Size size,
+    ui.Image? subject, ImagePlacement placement,
+    {required bool overlay}) {
   var dst = placement.dst;
   canvas.saveLayer(dst, Paint());
   if (overlay) {
     canvas.drawRect(dst, Paint()..color = const Color(0x88FF2020));
-    if (!look.mask.empty) {
-      paintMaskLayer(canvas, look.mask, size, subject, placement,
+    if (!mask.empty) {
+      paintMaskLayer(canvas, mask, size, subject, placement,
           blend: BlendMode.dstOut);
     } else {
       canvas.drawRect(dst, Paint()..blendMode = BlendMode.clear);
@@ -456,12 +443,11 @@ void paintMaskView(
     canvas.drawRect(dst, Paint()..color = const Color(0xFF000000));
     canvas.saveLayer(dst, Paint());
     canvas.drawRect(dst, Paint()..color = const Color(0xFFFFFFFF));
-    if (!look.mask.empty) {
-      paintMaskLayer(canvas, look.mask, size, subject, placement);
+    if (!mask.empty) {
+      paintMaskLayer(canvas, mask, size, subject, placement);
     }
     canvas.restore();
   }
-  canvas.restore();
   canvas.restore();
 }
 
@@ -508,9 +494,8 @@ void _paintLayer(ui.Canvas canvas, Rect inner, ImageElement e, ImageLayer layer,
         canvas.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
       }
       canvas.translate(-rect.center.dx, -rect.center.dy);
-      if (look.frame != null) {
-        canvas.clipPath(
-            shapePath(look.frame!, rect, bubble: const SpeechBubbleSpec()));
+      if (look.frame case var frame?) {
+        canvas.clipPath(frameOutline(frame, rect));
       }
       _paintPicture(canvas, rect, look, image, images);
       canvas.restore();

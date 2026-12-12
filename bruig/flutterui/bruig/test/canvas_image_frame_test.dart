@@ -4,12 +4,15 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,16 +42,6 @@ class _Pictures extends CanvasImageSource {
   ui.Image? resolve(String assetId, BackgroundRemoval removal) =>
       images[assetId];
 }
-
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "an oblong picture cut to a circle is a circle, and to a square a square, "
-          "as a shape is":
-      "a picture's frame is drawn by shapePath, which fills the whole box: "
-          "an oblong cut to a circle is an ellipse, and to a square the box. "
-          "Squaring it changes drawings already made, so it waits on Ken",
-};
 
 void main() {
   group("resizing the frame", () {
@@ -229,8 +222,122 @@ void main() {
         reason: "the middle is drawn");
     expect(await at(ShapeKind.circle, 30, 50), isNot([255, 0, 0]));
     expect(await at(ShapeKind.square, 30, 50), isNot([255, 0, 0]));
-  },
-      skip: _failingYet[
-          "an oblong picture cut to a circle is a circle, and to a square a "
-              "square, as a shape is"]);
+  });
+
+  group("cut to a shape", () {
+    ImageElement cut(ShapeKind frame,
+            {BoxSpec box = const BoxSpec(padding: 0)}) =>
+        ImageElement(
+            const ElementBase(id: "i", x: 100, y: 100, width: 200, height: 100),
+            assetId: "red",
+            fit: ImageFit.stretch,
+            frame: frame,
+            box: box);
+    bool pressed(ImageElement e, Offset at) => StageHitTest(
+            document: CanvasDocument(elements: [e]), frame: 0, scale: 1)
+        .contains(e, at);
+
+    test("it is pressed inside the shape it is drawn as, not its box's corners",
+        () {
+      // A circle 100 across in the middle of the oblong, about (200, 150).
+      expect(pressed(cut(ShapeKind.circle), const Offset(200, 150)), isTrue);
+      expect(pressed(cut(ShapeKind.circle), const Offset(160, 150)), isTrue);
+      expect(pressed(cut(ShapeKind.circle), const Offset(120, 150)), isFalse,
+          reason: "beside the circle, inside the box");
+      expect(pressed(cut(ShapeKind.square), const Offset(120, 150)), isFalse);
+      expect(pressed(cut(ShapeKind.ellipse), const Offset(120, 150)), isTrue,
+          reason: "an ellipse fills the oblong");
+      expect(pressed(cut(ShapeKind.ellipse), const Offset(104, 104)), isFalse,
+          reason: "but not its corners");
+    });
+
+    test("a box that shows round it is pressed all over", () {
+      var filled = cut(ShapeKind.circle,
+          box: const BoxSpec(padding: 0, fill: Color(0xFF203040)));
+      expect(pressed(filled, const Offset(120, 150)), isTrue);
+    });
+
+    test("a picture of layers that does not clip is pressed in its box", () {
+      var e = cut(ShapeKind.circle)
+          .copyWith(layers: [ImageLayer.base, _layer], clip: false);
+      expect(pressed(e, const Offset(120, 150)), isTrue,
+          reason: "nothing is cut, so the shape is not drawn");
+    });
+  });
+
+  group("taking a file's shape", () {
+    const box = Rect.fromLTWH(100, 100, 80, 80);
+
+    test("inside the box, it never grows", () {
+      expect(fittedToPicture(box, const Size(200, 100), BoxHolds.inside),
+          const Rect.fromLTWH(100, 120, 80, 40));
+      expect(fittedToPicture(box, const Size(100, 200), BoxHolds.inside),
+          const Rect.fromLTWH(120, 100, 40, 80));
+    });
+
+    test("holding the width, the height follows", () {
+      expect(fittedToPicture(box, const Size(100, 200), BoxHolds.width),
+          const Rect.fromLTWH(100, 60, 80, 160));
+    });
+
+    test("holding the longest side, it lies along the picture's longer side",
+        () {
+      const wide = Rect.fromLTWH(0, 0, 120, 60);
+      expect(fittedToPicture(wide, const Size(100, 200), BoxHolds.longest),
+          const Rect.fromLTWH(30, -30, 60, 120));
+      expect(fittedToPicture(wide, const Size(300, 100), BoxHolds.longest),
+          const Rect.fromLTWH(0, 10, 120, 40));
+    });
+
+    test("a picture of no size leaves the box as it is", () {
+      for (var holds in BoxHolds.values) {
+        expect(fittedToPicture(box, const Size(0, 10), holds), box);
+      }
+    });
+  });
+
+  group("saved", () {
+    test("whether it clips is written every time, on or off", () {
+      var plain = cut0();
+      expect(plain.toJson()["clip"], false);
+      expect(plain.copyWith(clip: true).toJson()["clip"], true);
+      expect(
+          (elementFromJson(plain.copyWith(frame: ShapeKind.star).toJson())
+                  as ImageElement)
+              .clip,
+          false,
+          reason: "a framed picture saved unclipped comes back unclipped");
+    });
+
+    test("a save from before reads as it did: cut to a shape, it clips", () {
+      var json = cut0().copyWith(frame: ShapeKind.star).toJson()
+        ..remove("clip");
+      expect((elementFromJson(json) as ImageElement).clip, isTrue);
+      var rounded = cut0()
+          .copyWith(box: const BoxSpec(padding: 0, borderRadius: 8))
+          .toJson()
+        ..remove("clip");
+      expect((elementFromJson(rounded) as ImageElement).clip, isTrue);
+      var plain = cut0().toJson()..remove("clip");
+      expect((elementFromJson(plain) as ImageElement).clip, isFalse);
+    });
+  });
+
+  test("its handles stay on its box, however far its outline reaches", () {
+    // A resize is measured against this box (visualBoundsOf): grown by the
+    // outline, a handle would come away from the pointer.
+    var e = cut0().copyWith(outline: const ImageOutline(width: 30), layers: [
+      ImageLayer.base.copyWith(effects: [
+        const LayerEffect(kind: EffectKind.dropShadow)
+            .withValue("distance", 200),
+      ]),
+    ]);
+    expect(visualBoundsOf(e, CanvasDocument(elements: [e]), 0), e.bounds);
+  });
 }
+
+/// cut0 is a plain picture, 200 by 100.
+ImageElement cut0() => const ImageElement(
+    ElementBase(id: "i", x: 100, y: 100, width: 200, height: 100),
+    assetId: "red",
+    fit: ImageFit.stretch);

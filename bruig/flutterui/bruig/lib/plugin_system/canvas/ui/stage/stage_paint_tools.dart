@@ -101,7 +101,7 @@ void paintLayerBoxes(Canvas canvas, StageLayers layers,
   if (layers.masking case var m? when m.view != MaskView.result) {
     saveInDocument(canvas, scale, origin);
     paintMaskView(canvas, m.element, m.layer, images,
-        overlay: m.view == MaskView.overlay);
+        overlay: m.view == MaskView.overlay, place: m.place, box: m.box);
     canvas.restore();
   }
   if (layers.trail case (var points, var radius, var subtract)) {

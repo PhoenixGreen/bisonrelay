@@ -54,8 +54,27 @@ enum EffectKind {
   static EffectKind fromName(String? name) => values
       .firstWhere((k) => k.name == name, orElse: () => EffectKind.dropShadow);
 
-  /// behind is whether it is drawn under the layer, not done to it.
-  bool get behind => this == dropShadow || this == outerGlow;
+  /// reach is how far past the layer [f], one of this kind, draws, in
+  /// thousandths of the frame's shorter side: what a picture that is not
+  /// cut to its frame is drawn in room for. A blur is a sigma of half its
+  /// figure and fades out over three of those, so it reaches one and a half
+  /// times its figure. Never less than it draws.
+  double reach(LayerEffect f) => switch (this) {
+        dropShadow =>
+          f.value("distance") + f.value("blur") * 1.5 + f.value("spread"),
+        outerGlow => f.value("size") * 1.5 + f.value("spread"),
+        // Drawn on the layer alone, so it reaches nothing past it; given a
+        // shadow's room all the same, which costs a little and cuts nothing.
+        innerShadow => f.value("distance") + f.value("blur") * 1.5,
+        blur => f.value("amount") * 1.5,
+        // Its copies spread half the distance either way: the whole of it
+        // is room to spare.
+        motionBlur => f.value("distance"),
+        // How much bigger its last copy is: of the whole frame, not of a
+        // thousandth of it.
+        zoomBlur => f.value("amount") * 1000,
+        fringe => f.value("distance"),
+      };
 
   bool get usesColour =>
       this == dropShadow || this == outerGlow || this == innerShadow;

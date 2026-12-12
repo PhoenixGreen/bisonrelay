@@ -147,14 +147,29 @@ void paintWithEffects(ui.Canvas canvas, Rect room, double unit,
     List<LayerEffect> effects, ui.Picture content,
     {String? key, List<Object?> from = const [], BlendMode? lightening}) {
   var byBrightness = lightening != null;
-  var on = [
-    for (var f in effects)
-      if (f.on) f
-  ];
+  // Each effect sorted by how it is drawn: under the layer, blurring it,
+  // as copies of it, or over it. A switch with no default, so a new kind
+  // has to say which.
+  var behind = <LayerEffect>[], copies = <LayerEffect>[];
+  var over = <LayerEffect>[];
+  var blur = 0.0;
+  for (var f in effects) {
+    if (!f.on) continue;
+    switch (f.kind) {
+      case EffectKind.dropShadow || EffectKind.outerGlow:
+        behind.add(f);
+      case EffectKind.blur:
+        blur += f.value("amount") * unit / 2;
+      case EffectKind.motionBlur || EffectKind.zoomBlur || EffectKind.fringe:
+        copies.add(f);
+      case EffectKind.innerShadow:
+        over.add(f);
+    }
+  }
   var reach = room.inflate(room.shortestSide);
 
   // Under the layer: its shadow and its glow, its own shape in one colour.
-  for (var f in on.where((f) => f.kind.behind)) {
+  for (var f in behind) {
     var colour = f.colour.withValues(alpha: f.colour.a * f.value("opacity"));
     var spread = f.value("spread") * unit;
     var sigma =
@@ -188,9 +203,6 @@ void paintWithEffects(ui.Canvas canvas, Rect room, double unit,
 
   // The layer itself, blurred if it is, in a layer of its own so an inner
   // shadow lands on it and not on the shadow under it.
-  var blur = on
-      .where((f) => f.kind == EffectKind.blur)
-      .fold<double>(0, (s, f) => s + f.value("amount") * unit / 2);
   canvas.saveLayer(
       reach,
       Paint()
@@ -199,17 +211,13 @@ void paintWithEffects(ui.Canvas canvas, Rect room, double unit,
             ? ui.ImageFilter.blur(
                 sigmaX: blur, sigmaY: blur, tileMode: TileMode.decal)
             : null);
-  var copies = on.where((f) =>
-      f.kind == EffectKind.motionBlur ||
-      f.kind == EffectKind.zoomBlur ||
-      f.kind == EffectKind.fringe);
   if (copies.isEmpty) {
     canvas.drawPicture(content);
   } else {
     var (image, src) = _raster(canvas, room, content, key, [effects, ...from]);
-    _paintCopies(canvas, room, unit, copies.toList(), image, src);
+    _paintCopies(canvas, room, unit, copies, image, src);
   }
-  for (var f in on.where((f) => f.kind == EffectKind.innerShadow)) {
+  for (var f in over) {
     var colour = f.colour.withValues(alpha: f.colour.a * f.value("opacity"));
     var d = _towards(f.value("angle"), f.value("distance") * unit);
     var sigma = f.value("blur") * unit / 2;
@@ -278,7 +286,11 @@ void _paintCopies(ui.Canvas canvas, Rect room, double unit,
           next.add((r, _channel(1)));
           next.add((r.shift(-d), _channel(2)));
         }
-      default:
+      // Drawn otherwise, never handed here: see paintWithEffects.
+      case EffectKind.dropShadow ||
+            EffectKind.outerGlow ||
+            EffectKind.innerShadow ||
+            EffectKind.blur:
         next = copies;
     }
     // Each effect multiplies the copies: one that would take them past 256

@@ -47,15 +47,6 @@ ShapeElement _blocker({double x = 0, double width = 160}) => ShapeElement(
       ElementBase(id: "s", x: x, y: 40, width: width, height: 80),
     );
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "padded, its ink is gone round where the picture is drawn, inside the "
-          "padding":
-      "the wrap places the picture in the whole box; the painter places it "
-          "in the box less its padding",
-};
-
 /// _Inked hands over one opaque picture for any asset, and its ink, which
 /// fills it.
 class _Inked implements CanvasImageSource {
@@ -545,6 +536,29 @@ void main() {
           read.right[1] - read.left[1], lessThan(read.right[5] - read.left[5]));
     });
 
+    test(
+        "padded, its ink not yet read, what is inside the padding is gone "
+        "round", () {
+      var picture = ImageElement(
+          const ElementBase(id: "i", x: 200, y: 40, width: 200, height: 100),
+          assetId: "a",
+          fit: ImageFit.stretch,
+          box: const BoxSpec(padding: 20));
+      var text = _text(wrap: const TextWrap(on: true, gap: 4));
+      var doc = CanvasDocument(elements: [text, picture]);
+      var span =
+          wrapObstacles(text, doc, 0, text.bounds).single.spanIn(80, 82)!;
+      expect(span.$1, closeTo(216, 0.5));
+      expect(span.$2, closeTo(384, 0.5));
+      // With a fill, the padding is drawn: the whole box.
+      var filled = picture.copyWith(
+          box: const BoxSpec(padding: 20, fill: Color(0xFF102030)));
+      doc = CanvasDocument(elements: [text, filled]);
+      span = wrapObstacles(text, doc, 0, text.bounds).single.spanIn(80, 82)!;
+      expect(span.$1, closeTo(196, 0.5));
+      expect(span.$2, closeTo(404, 0.5));
+    });
+
     group("with its ink read", () {
       late ui.Image solid;
       setUpAll(() async {
@@ -575,10 +589,21 @@ void main() {
         var span = spanBeside(picture, 80)!;
         expect(span.$1, closeTo(216, 0.5));
         expect(span.$2, closeTo(384, 0.5));
-      },
-          skip: _failingYet[
-              "padded, its ink is gone round where the picture is drawn, "
-                  "inside the padding"]);
+      });
+
+      test("cut to a circle, only its ink inside the circle is gone round", () {
+        var picture = ImageElement(
+            const ElementBase(id: "i", x: 200, y: 40, width: 200, height: 100),
+            assetId: "a",
+            fit: ImageFit.stretch,
+            box: const BoxSpec(padding: 0),
+            frame: ShapeKind.circle);
+        // A circle 100 across about (300, 90): on the band from 40 to 50
+        // (the line and the gap) it is 60 across; and the gap.
+        var span = spanBeside(picture, 44)!;
+        expect(span.$1, closeTo(266, 1));
+        expect(span.$2, closeTo(334, 1));
+      });
 
       test("slanted, it is gone round as it is drawn, not upright", () {
         var picture = ImageElement(

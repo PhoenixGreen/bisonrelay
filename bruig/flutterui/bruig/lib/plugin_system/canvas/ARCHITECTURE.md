@@ -309,7 +309,10 @@ it.
 
 A shape's outline is worked out in one place, `shapeOutline`
 (`render/paint_util_shapes.dart`): its kind's path in its box, a square or a
-circle drawn in the square in the middle of the box (`shapeBox`). The
+circle drawn in the square in the middle of the box (`shapeBox`). A picture
+cut to a shape is cut to `frameOutline` beside it, by the same rule, so a
+picture cut to a circle is a circle whatever its box; the picture's painter,
+its press, the words wrapped round it and its mask view all ask it. The
 painter fills and strokes it, a loop runs round it, wrapped words go round
 it (`text_wrap.dart`) and the stage presses it (`StageHitTest.contains`).
 Wrapped words lay it on the page where it is drawn on the frame
@@ -505,8 +508,9 @@ so a layer's outline, handles and knob, a press on a layer (`layerAt`), the
 warp grid's points and a drag of them (`warpSpace`, and an arrow's nudge,
 from `placeOnPage` at the controller's frame), a brush's, a mask's or a
 retouch's dab (`LayerPicture`, `image_masking.dart`) all land on the pixel
-drawn under the pointer, however the frame moves, turns, slants, sizes,
-squashes or spins the picture. Turned and slanted as it rests and no more,
+drawn under the pointer, and the mask view (`paintMaskView`) lies on the
+picture, however the frame moves, turns, slants, sizes, squashes or spins
+the picture. Turned and slanted as it rests and no more,
 it works about the box's middle by that turn and slant alone, so a picture
 at rest gives the very same numbers either way; with no frame (the model's own tests) it is
 `LayerSpace.atRest`. Reframing measures the drag in the box
@@ -518,8 +522,18 @@ by the place's `stretch`. A sprite being painted and a tile map being
 painted take the pointer into their resting box (`_ownBoxPoint`), where
 their pixels and cells are worked out, so their sessions
 (`sprite_painting.dart`, `tile_painting.dart`) only ever see points of
-that box. `test/canvas_picture_tools_on_page_test.dart` holds each tool to
-it under each motion.
+that box. `test/canvas_picture_tools_on_page_test.dart` holds each tool,
+and the mask view, to it under each motion.
+
+A picture of layers that does not clip grows its frame round what is drawn
+past it (`grownToFit`, round `contentRectOf`), keeping every layer where it
+is seen however the picture is turned and slanted. What a picture draws
+past its layers comes from one answer each: a paint stroke's reach
+(`strokeReach`, which the brush lays it down in too) and an effect's
+(`EffectKind.reach`, a switch with no default, as is the painter's sorting
+of effects in `paintWithEffects`, so a new kind has to say how far it
+reaches and how it is drawn). Every way a box takes a picture's proportions
+is `fittedToPicture`, told what of the box it holds (`BoxHolds`).
 
 A drawing's own tools work in its box too. `VectorSpace`
 (`ui/drawing/vector_editing.dart`) is a drawing's units fitted into its box
@@ -673,8 +687,10 @@ round its ink (`EndMark.ink`), which the press takes.
 
 Words wrapped beside anything go round it where it is drawn on the frame
 (`wrapObstacles`, by `placeOnPage`): a shape by its outline laid on the page
-by its place, a picture by its ink where it is drawn upright and otherwise
-by its box laid so, any other kind by its box's corners laid so
+by its place; a picture by its box where the box shows of itself (a fill, a
+pattern, a border), and otherwise by what is inside its padding, cut to the
+shape it is cut to (`frameOutline`) and, where it is drawn upright and its
+ink is read, to its ink; any other kind by its box's corners laid so
 (`ElementPlace.corners`), each copy of one reused where that copy is, and
 one docked in a layout where the layout carries it. Upright and at rest an
 element is its box, as it always was. Words wrapped beside a line or a path
@@ -1015,7 +1031,12 @@ Drawing is cached where it is expensive: procedural backgrounds
 pictures (`CanvasImageStore`). Every raster made of a picture (a warp, an
 adjustment, an effect, retouching) is sized by `rasterSize` in
 `render/raster_cache.dart`: at the canvas's scale, never past 4096 pixels a
-side or 16 megapixels however large what is drawn.
+side or 16 megapixels however large what is drawn. What is drawn under an
+adjustment, an effect or a retouch is kept against the layers under it and,
+where the base picture is among them, its whole `PictureLook` (equal when
+drawn alike, its warp included: `layersFrom`); a warp's flat picture against
+its look without the warp or its place (`unwarpedLook`), so a grid point
+moved lays the same pixels through a new mesh.
 
 ### Keys
 

@@ -671,18 +671,16 @@ Rect layerPlace(Rect inner, Rect rect) {
 }
 
 /// placeFor is where a [picture]-shaped picture added to a frame at
-/// [inner] goes: the middle two thirds, whole, covering little.
-Rect placeFor(Rect inner, Size picture) {
-  var room = Size(inner.width * 2 / 3, inner.height * 2 / 3);
-  var aspect = picture.height <= 0 ? 1.0 : picture.width / picture.height;
-  var w = room.width, h = w / aspect;
-  if (h > room.height) {
-    h = room.height;
-    w = h * aspect;
-  }
-  return layerPlace(
-      inner, Rect.fromCenter(center: inner.center, width: w, height: h));
-}
+/// [inner] goes: inside the middle two thirds, whole, covering little.
+Rect placeFor(Rect inner, Size picture) => layerPlace(
+    inner,
+    fittedToPicture(
+        Rect.fromCenter(
+            center: inner.center,
+            width: inner.width * 2 / 3,
+            height: inner.height * 2 / 3),
+        picture,
+        BoxHolds.inside));
 
 /// LayerSpace maps between the canvas and a picture layer of an element:
 /// the element laid on the page where it is drawn ([place], its box [box]),
@@ -860,12 +858,9 @@ String layerName(ImageLayer layer, int index) {
 /// frame at [inner], keeping width and middle.
 ImageElement withPictureProportions(
     ImageElement look, Rect inner, Size picture) {
-  if (picture.width <= 0 || picture.height <= 0) return look;
-  var rect =
-      layerRect(inner, Rect.fromLTWH(look.x, look.y, look.width, look.height));
-  var height = rect.width * picture.height / picture.width;
-  var place = layerPlace(inner,
-      Rect.fromCenter(center: rect.center, width: rect.width, height: height));
+  if (picture.isEmpty) return look;
+  var rect = layerRect(inner, look.bounds);
+  var place = layerPlace(inner, fittedToPicture(rect, picture, BoxHolds.width));
   return look.withBase(
       x: place.left,
       y: place.top,
@@ -1215,8 +1210,8 @@ ImageLayer _maskInPlace(
 
 /// contentRectOf is the box round everything drawn in [e]'s layers, in a
 /// frame at [inner]: the base picture, picture layers (turned) and paint
-/// strokes to their brush's reach; not whole-frame layers or effects. Null
-/// for nothing.
+/// strokes as far as their dabs reach (strokeReach); not whole-frame layers
+/// or effects. Null for nothing.
 Rect? contentRectOf(ImageElement e, Rect inner) {
   Rect? all;
   void add(Rect r) => all = all == null ? r : all!.expandToInclude(r);
@@ -1259,7 +1254,7 @@ Rect? contentRectOf(ImageElement e, Rect inner) {
         for (var s in l.strokes) {
           // Rubbing out and retouching lay nothing down of their own.
           if (s.kind != StrokeKind.paint || s.points.isEmpty) continue;
-          var reach = s.radius * short;
+          var reach = strokeReach(s, short);
           for (var p in s.points) {
             add(Rect.fromCircle(
                 center: Offset(inner.left + p.dx * inner.width,

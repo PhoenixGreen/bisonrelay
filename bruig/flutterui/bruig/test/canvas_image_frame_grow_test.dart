@@ -77,16 +77,6 @@ Offset _onPage(ImageElement e, Offset f) {
           d.dx * math.sin(t) + d.dy * math.cos(t));
 }
 
-/// _failingYet are the tests here that the code does not pass yet, each with
-/// why: skipped until it does.
-const _failingYet = {
-  "slanted, it grows and everything stays where it was seen":
-      "ImageElement._framedTo makes up for the frame's turn, not its slant",
-  "a scattered stroke past the edge grows the frame as far as it is drawn":
-      "contentRectOf reaches a stroke's radius; the painter draws it out to "
-          "its radius times its tilt and scatter",
-};
-
 /// _drawn is where [f], a fraction of [e]'s frame, is drawn on the page as
 /// it rests: turned and slanted about its middle.
 Offset _drawn(ImageElement e, Offset f) {
@@ -160,9 +150,7 @@ void main() {
       var points = grown.stack.last.strokes.single.points;
       expect((_drawn(grown, points.first) - start).distance, lessThan(0.01));
       expect((_drawn(grown, points.last) - end).distance, lessThan(0.01));
-    },
-        skip: _failingYet[
-            "slanted, it grows and everything stays where it was seen"]);
+    });
 
     test(
         "a scattered stroke past the edge grows the frame as far as it is drawn",
@@ -188,10 +176,7 @@ void main() {
       var grown = e.grownToFit();
       expect(
           grown.bounds.right, greaterThanOrEqualTo(100 + 0.98 * 200 + reach));
-    },
-        skip: _failingYet[
-            "a scattered stroke past the edge grows the frame as far as it is "
-                "drawn"]);
+    });
 
     test("never shrinks by itself, and fits to its content when asked", () {
       var e = ImageElement(const ElementBase(id: "i", width: 400, height: 400),
