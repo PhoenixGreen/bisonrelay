@@ -24,12 +24,12 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/effects_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
-import 'support/element_samples.dart';
+import 'canvas_app.dart';
+import 'canvas_sidebar_host.dart';
+import 'element_samples.dart';
 
-// canvas_image_sections_sweep_test.dart is every control of a picture's
-// panel pressed once, with each layer of the full picture (element_samples'
+// image_sections_sweep.dart is every control of a picture's panel pressed
+// once, with each layer of the full picture (element_samples'
 // fullPicture) picked in turn and each tool in hand: the base, a picture
 // layer, a colour fill, each kind of adjustment, a texture and paint. For
 // each control, the picture changes where the control says it writes (a
@@ -47,6 +47,11 @@ import 'support/element_samples.dart';
 // The Frame and Actions sections and the layer list are the whole
 // picture's, the same whichever layer is picked: they are swept with the
 // base picked. The text sizes are canvas_panel_sweep_test.dart's.
+//
+// The sweep is run a few kinds of layer to a file (setUpImageSweeps), so
+// no one file runs long: canvas_image_sweep_base_test.dart,
+// canvas_image_sweep_picture_test.dart, canvas_image_sweep_layers_test.dart
+// and canvas_image_sweep_adjustments_test.dart.
 
 /// _Tool is what is in hand: a picture tool, a Position tool, a Frame tool,
 /// or the effects' settings opened. Null fields are as a picture is first
@@ -186,6 +191,18 @@ const _pictureSections = [
   "retouch",
   "colour",
   "effects",
+];
+
+/// _otherSections are the sections swept that are not a picture's.
+const _otherSections = [
+  "layers",
+  "actions",
+  "frame",
+  "fill",
+  "texture",
+  "paint",
+  "blend",
+  "adjustment",
 ];
 const _maskTools = [
   ImageTool.crop,
@@ -881,31 +898,52 @@ String _sectionKey(String section) => switch (section) {
       var s => "imageSection-$s",
     };
 
-/// _controls are the controls shown in [section], by id.
-Map<String, Element> _controls(String section) {
-  var found = <String, Element>{};
-  var at = find.byKey(ValueKey(_sectionKey(section)));
-  if (at.evaluate().isEmpty) return found;
+/// _controls are the controls shown in each section, by section and id,
+/// found in one walk of what is shown. A section inside another is in both.
+Map<String, Map<String, Element>> _controls() {
+  var sectionOf = {
+    for (var s in [..._pictureSections, ..._otherSections]) _sectionKey(s): s
+  };
+  var found = <String, Map<String, Element>>{};
+  var inside = <Map<String, Element>>[];
   void visit(Element el) {
     var w = el.widget;
     var key =
         w.key is ValueKey<String> ? (w.key as ValueKey<String>).value : "";
-    if (_atomic(w)) {
-      found[_idOf(w)] = el;
+    if (sectionOf[key] case var s? when !found.containsKey(s)) {
+      var controls = found[s] = {};
+      inside.add(controls);
+      el.visitChildren(visit);
+      inside.removeLast();
       return;
     }
-    if (w is CanvasToolTiles) {
-      found[_idOf(w)] = el;
+    if (inside.isEmpty) {
+      // As a finder looks: only what is on stage.
+      el.debugVisitOnstageChildren(visit);
+      return;
+    }
+    String? id;
+    var leaf = false;
+    if (_atomic(w)) {
+      id = _idOf(w);
+      leaf = true;
+    } else if (w is CanvasToolTiles) {
+      id = _idOf(w);
     } else if ((w is InkWell || w is Listener || w is ChoiceChip) &&
         key.isNotEmpty &&
         !_unswept.any(key.startsWith)) {
-      found[key] = el;
-      return;
+      id = key;
+      leaf = true;
     }
-    el.visitChildren(visit);
+    if (id != null) {
+      for (var controls in inside) {
+        controls[id] = el;
+      }
+    }
+    if (!leaf) el.visitChildren(visit);
   }
 
-  at.evaluate().first.visitChildren(visit);
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
   return found;
 }
 
@@ -936,18 +974,76 @@ _Hand _handOf(CanvasController c) => (
       paintStrength: c.paintStrength,
     );
 
+/// _actions is the Actions section's name. Its tiles each draw the whole
+/// picture wearing an action, which is most of the time a panel takes to
+/// build, and they are drawn again whenever it is built afresh: it is open
+/// only where it is swept.
+const _actions = "image.actions";
+
+/// _opened are the sections that open as each is shown: every one but
+/// [_actions], as CanvasSection.openAll would open them.
+final Set<String> _opened = {};
+
+/// _shut are the sections shown shut: their bodies are not built.
+Set<String> _shut() {
+  var sections = <String>{}, bodies = <String>{};
+  void visit(Element el) {
+    var w = el.widget;
+    if (w is CanvasSection) sections.add(w.remember);
+    if (w.key case ValueKey<String>(:var value)
+        when value.startsWith("sectionBody-")) {
+      bodies.add(value.substring("sectionBody-".length));
+    }
+    el.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  return sections.difference(bodies);
+}
+
 /// _enter opens the picture's layers on [layer] with [tool] in hand, the
-/// panel built afresh and every tool as it was when the canvas opened [hand],
-/// so what one row pressed does not show in the next.
+/// panel built afresh with every section open (the Actions only with
+/// [actions]) and every tool as it was when the canvas opened [hand], so
+/// what one row pressed does not show in the next.
 Future<void> _enter(WidgetTester tester, CanvasController c, String id,
-    String layer, _Tool tool, _Hand hand) async {
-  await tester.pumpWidget(const SizedBox());
-  // What a section remembers is on disk too.
-  SharedPreferences.setMockInitialValues({});
-  forgetPanelsForTest();
-  forgetSectionsForTest();
-  forgetEffectsForTest();
-  CanvasSection.openAll = true;
+    String layer, _Tool tool, _Hand hand,
+    {bool actions = false}) async {
+  // A section not opened yet is opened and the panel built again, till
+  // every one but the Actions shows open.
+  for (;;) {
+    await tester.pumpWidget(const SizedBox());
+    // What a section remembers is on disk too.
+    SharedPreferences.setMockInitialValues({});
+    forgetPanelsForTest();
+    forgetSectionsForTest();
+    forgetEffectsForTest();
+    _hold(c, id, layer, tool, hand);
+    for (var s in _opened) {
+      keepSection(s, true);
+    }
+    keepSection(_actions, actions);
+    await tester.pumpWidget(canvasApp(designSidebar(c)));
+    var shut = _shut()..remove(_actions);
+    if (shut.isEmpty) break;
+    expect(shut.difference(_opened), isNotEmpty,
+        reason: "sections that stay shut when opened: $shut");
+    _opened.addAll(shut);
+  }
+  await _settle(tester);
+  if (tool.effects) {
+    var tiles = find.byKey(const ValueKey("imageEffects"));
+    var w = tester.widget<CanvasTiles<EffectKind>>(tiles);
+    for (var f in c.pickedLayer!.effects) {
+      w.onPick(f.kind);
+    }
+    await _settle(tester);
+  }
+}
+
+/// _hold puts every tool back as it was when the canvas opened [hand], and
+/// [tool] in hand on [layer].
+void _hold(
+    CanvasController c, String id, String layer, _Tool tool, _Hand hand) {
   c.retouch = RetouchBrush.off;
   c.imageSolo = false;
   c.skewHandles = false;
@@ -973,16 +1069,6 @@ Future<void> _enter(WidgetTester tester, CanvasController c, String id,
   } else {
     if (c.warpLayer != null) c.editWarp(id, layer, on: false);
     c.positionTool = tool.position ?? PositionTool.place;
-  }
-  await tester.pumpWidget(canvasApp(designSidebar(c)));
-  await _settle(tester);
-  if (tool.effects) {
-    var tiles = find.byKey(const ValueKey("imageEffects"));
-    var w = tester.widget<CanvasTiles<EffectKind>>(tiles);
-    for (var f in c.pickedLayer!.effects) {
-      w.onPick(f.kind);
-    }
-    await _settle(tester);
   }
 }
 
@@ -1108,6 +1194,8 @@ Future<String?> _check(WidgetTester tester, CanvasController c, String id,
     String layer, _Row row, Element el) async {
   ImageElement now() => c.document.elementById(id)! as ImageElement;
   var before = now();
+  // Encoded once, for every comparison with the picture as it was.
+  late var said = _json(before);
   var doc = c.document;
   var read = row.lands.read;
   var was = read?.call(_Seen(c, before, layer));
@@ -1127,7 +1215,7 @@ Future<String?> _check(WidgetTester tester, CanvasController c, String id,
         find.byKey(const ValueKey("adjustGroup-picker")));
     picker.onChanged(g);
     await _settle(tester);
-    var shown = _controls(row.section)[row.control];
+    var shown = _controls()[row.section]?[row.control];
     if (shown == null) return "not shown under its group $g";
     el = shown;
   }
@@ -1138,11 +1226,11 @@ Future<String?> _check(WidgetTester tester, CanvasController c, String id,
   switch (row.lands.at) {
     case _At.hand:
       if (_same(was, read!(seen))) return "changes nothing in hand";
-      if (_json(after) != _json(before)) return "writes the picture too";
+      if (_json(after) != said) return "writes the picture too";
       if (c.canUndo) return "makes an undo step";
       return null;
     case _At.shown:
-      if (!identical(c.document, doc) && _json(after) != _json(before)) {
+      if (!identical(c.document, doc) && _json(after) != said) {
         return "writes the picture";
       }
       if (c.canUndo) return "makes an undo step";
@@ -1158,13 +1246,13 @@ Future<String?> _check(WidgetTester tester, CanvasController c, String id,
     _At.mask => withMask(after, layer, maskOf(before, layer)!),
     _ => before,
   };
-  if (_json(kept) != _json(before)) {
+  if (_json(kept) != said) {
     return "writes outside ${row.lands.what}";
   }
   if (!c.canUndo) return "makes no undo step";
   c.undo();
   await _settle(tester);
-  if (_json(now()) != _json(before)) return "one undo does not put it back";
+  if (_json(now()) != said) return "one undo does not put it back";
   if (c.canUndo) return "makes more than one undo step";
   return null;
 }
@@ -1193,7 +1281,16 @@ Future<void> _seed(WidgetTester tester, CanvasController c) async {
   });
 }
 
-void main() {
+/// ImageSweep is one kind of layer's sweep: [title] names its test, and
+/// [run] is the test, made with testWidgets. It reads no semantics, so its
+/// test is made with semanticsEnabled false: the tree is not built.
+typedef ImageSweep = ({String title, WidgetTesterCallback run});
+
+/// setUpImageSweeps sets up the sweeps of the kinds of layer [which] picks
+/// out by name ("base", "picture", "fill", "texture", "paint" and
+/// "adjustment: " with each adjustment's name), with a test that the table
+/// has their rows, and gives the sweeps to be made tests of.
+List<ImageSweep> setUpImageSweeps(bool Function(String kind) which) {
   late Directory root;
   setUp(() {
     root = Directory.systemTemp.createTempSync("image_sections_sweep");
@@ -1202,114 +1299,147 @@ void main() {
     forgetPanelsForTest();
     forgetSectionsForTest();
     forgetEffectsForTest();
-    CanvasSection.openAll = true;
   });
   tearDown(() {
     CanvasStorage.rootOverride = null;
     root.deleteSync(recursive: true);
   });
-  tearDownAll(() => CanvasSection.openAll = false);
 
   var rows = _rows();
+  var kinds = [
+    for (var k in _kinds())
+      if (which(k.name)) k
+  ];
 
   test("the table has a row for every section of every kind swept", () {
-    for (var kind in _kinds()) {
+    expect(kinds, isNotEmpty);
+    for (var kind in kinds) {
       for (var s in kind.sections) {
         expect(rows.any((r) => r.kind == kind.name && r.section == s), isTrue,
             reason: "${kind.name}'s $s");
+        // _controls looks only in the sections it knows.
+        expect([..._pictureSections, ..._otherSections], contains(s));
       }
     }
   });
 
-  for (var kind in _kinds()) {
-    testWidgets(
-        "${kind.name}: each control writes where it says, one undo step",
-        (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      setTestScreen(tester, const Size(300, 9000));
-      var c = CanvasController(_doc.addElement(kind.element));
-      addTearDown(c.dispose);
-      var id = kind.element.id;
-      c.selectOnly(id);
-      await _seed(tester, c);
-      var hand = _handOf(c);
-      var problems = <String>[];
-      var pressed = 0;
-      Set<String> shownAt(_Tool tool) => {
-            for (var s in kind.sections)
-              for (var control in _controls(s).keys) "$s|$control",
-          };
-      await _enter(tester, c, id, kind.layer, _none, hand);
-      var plain = shownAt(_none);
-      for (var tool in kind.tools) {
-        await _enter(tester, c, id, kind.layer, tool, hand);
-        var mine = [
-          for (var r in rows)
-            if (r.kind == kind.name && r.tool == tool) r
-        ];
-        // What this tool adds to what shows with nothing in hand, against
-        // the rows for it.
-        var shown = shownAt(tool);
-        if (tool != _none) shown = shown.difference(plain);
-        // A kind shown a group at a time shows each group's in turn.
-        if (find
-            .byKey(const ValueKey("adjustGroup-picker"))
-            .evaluate()
-            .isNotEmpty) {
-          var picker = tester.widget<CanvasSegmented<String>>(
-              find.byKey(const ValueKey("adjustGroup-picker")));
-          for (var (g, _) in picker.options) {
-            tester
-                .widget<CanvasSegmented<String>>(
-                    find.byKey(const ValueKey("adjustGroup-picker")))
-                .onChanged(g);
-            await _settle(tester);
-            shown.addAll(shownAt(tool));
-          }
+  Future<void> sweep(WidgetTester tester, _Kind kind) async {
+    SharedPreferences.setMockInitialValues({});
+    setTestScreen(tester, const Size(300, 9000));
+    var c = CanvasController(_doc.addElement(kind.element));
+    addTearDown(c.dispose);
+    var id = kind.element.id;
+    c.selectOnly(id);
+    await _seed(tester, c);
+    var hand = _handOf(c);
+    var problems = <String>[];
+    var pressed = 0;
+    Set<String> shownNow() {
+      var shown = _controls();
+      return {
+        for (var s in kind.sections)
+          for (var control in shown[s]?.keys ?? const <String>[]) "$s|$control",
+      };
+    }
+
+    // What shows with nothing in hand, the Actions with it.
+    expect(kind.tools.first, _none);
+    late Set<String> plain;
+    for (var tool in kind.tools) {
+      var actions = tool == _none && kind.sections.contains("actions");
+      await _enter(tester, c, id, kind.layer, tool, hand, actions: actions);
+      var mine = [
+        for (var r in rows)
+          if (r.kind == kind.name && r.tool == tool) r
+      ];
+      // What this tool adds to what shows with nothing in hand, against
+      // the rows for it. The Actions show only the picture, the same
+      // whatever is in hand: shut with a tool in hand, they add nothing.
+      var built = shownNow();
+      if (tool == _none) plain = built;
+      var shown = tool == _none ? {...built} : built.difference(plain);
+      // A kind shown a group at a time shows each group's in turn.
+      var grouped = find
+          .byKey(const ValueKey("adjustGroup-picker"))
+          .evaluate()
+          .isNotEmpty;
+      if (grouped) {
+        var picker = tester.widget<CanvasSegmented<String>>(
+            find.byKey(const ValueKey("adjustGroup-picker")));
+        for (var (g, _) in picker.options) {
+          tester
+              .widget<CanvasSegmented<String>>(
+                  find.byKey(const ValueKey("adjustGroup-picker")))
+              .onChanged(g);
+          await _settle(tester);
+          shown.addAll(shownNow());
         }
-        var listed = {for (var r in mine) "${r.section}|${r.control}"};
-        for (var s in shown.difference(listed).toList()..sort()) {
-          problems.add("${_toolName(tool)}: $s is shown but has no row");
+      }
+      var listed = {for (var r in mine) "${r.section}|${r.control}"};
+      for (var s in shown.difference(listed).toList()..sort()) {
+        problems.add("${_toolName(tool)}: $s is shown but has no row");
+      }
+      // The panel is built afresh only after a row that changed what it
+      // shows, or went wrong. After a write, its undo puts the picture
+      // back; after a change to what is in hand, the tools are put back
+      // as they were, and the panel built afresh only if it then shows
+      // other controls than it was built with.
+      var fresh = !grouped;
+      var actionsOpen = actions;
+      for (var row in mine) {
+        var at = "${_toolName(tool)}: ${row.section} ${row.control}";
+        if (row.skip != null) continue;
+        var needsActions = row.section == "actions";
+        if (!fresh || (needsActions && !actionsOpen)) {
+          await _enter(tester, c, id, kind.layer, tool, hand,
+              actions: needsActions);
+          built = shownNow();
+          actionsOpen = needsActions;
         }
-        // The panel is built afresh only after a row that changed what it
-        // shows or what is in hand, or went wrong: after a write, its undo
-        // puts the picture back.
-        var fresh = false;
-        for (var row in mine) {
-          var at = "${_toolName(tool)}: ${row.section} ${row.control}";
-          if (row.skip != null) continue;
-          if (!fresh) await _enter(tester, c, id, kind.layer, tool, hand);
-          fresh = true;
-          if (row.group case var g?) {
-            tester
-                .widget<CanvasSegmented<String>>(
-                    find.byKey(const ValueKey("adjustGroup-picker")))
-                .onChanged(g);
-            await _settle(tester);
-          }
-          var el = _controls(row.section)[row.control];
-          if (el == null) {
-            problems.add("$at has a row but is not shown");
-            continue;
-          }
-          var problem = await _check(tester, c, id, kind.layer, row, el);
-          pressed++;
-          if (problem != null) problems.add("$at ${row.lands.what}: $problem");
-          if (problem != null ||
-              const [_At.hand, _At.shown, _At.off].contains(row.lands.at)) {
-            fresh = false;
-          }
-          // Whatever it left, the next starts from the picture as it was.
+        fresh = true;
+        if (row.group case var g?) {
+          tester
+              .widget<CanvasSegmented<String>>(
+                  find.byKey(const ValueKey("adjustGroup-picker")))
+              .onChanged(g);
+          await _settle(tester);
+        }
+        var el = _controls()[row.section]?[row.control];
+        if (el == null) {
+          problems.add("$at has a row but is not shown");
+          continue;
+        }
+        var problem = await _check(tester, c, id, kind.layer, row, el);
+        pressed++;
+        if (problem != null) problems.add("$at ${row.lands.what}: $problem");
+        // Whatever it left, the next starts from the picture as it was.
+        if (c.canUndo) {
           while (c.canUndo) {
             c.undo();
           }
           await _settle(tester);
         }
+        if (problem != null || row.lands.at == _At.shown) {
+          fresh = false;
+        } else if (row.lands.at == _At.hand) {
+          _hold(c, id, kind.layer, tool, hand);
+          await _settle(tester);
+          var now = shownNow();
+          fresh = now.length == built.length && now.containsAll(built);
+        }
       }
-      expect(problems, isEmpty, reason: problems.join("\n"));
-      expect(pressed,
-          rows.where((r) => r.kind == kind.name && r.skip == null).length,
-          reason: "every row was tried");
-    });
+    }
+    expect(problems, isEmpty, reason: problems.join("\n"));
+    expect(pressed,
+        rows.where((r) => r.kind == kind.name && r.skip == null).length,
+        reason: "every row was tried");
   }
+
+  return [
+    for (var kind in kinds)
+      (
+        title: "${kind.name}: each control writes where it says, one undo step",
+        run: (tester) => sweep(tester, kind),
+      ),
+  ];
 }
