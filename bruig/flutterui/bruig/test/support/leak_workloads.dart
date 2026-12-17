@@ -1,34 +1,43 @@
-import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/sidebar_layout.dart';
-import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
-import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/screen/canvas_screen.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leak_tracker_flutter_testing/leak_tracker_flutter_testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
-import 'support/canvas_audio_fake.dart';
-import 'support/element_samples.dart';
+import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/sidebar_layout.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
+import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/screen/canvas_screen.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
-// canvas_leaks_test.dart is the editor opened on every kind of element,
-// used and shut, under Flutter's leak tracker: nothing it made may be left
-// undisposed -- painters, notifiers, pictures. the owner, 2026-11-17: a check
-// found 3,114 text painters a session dropped undisposed, three of the
-// controller's notifiers never disposed, and caches that kept every sound
-// the clip editor opened.
+import 'canvas_app.dart';
+import 'canvas_audio_fake.dart';
+import 'canvas_sidebar_host.dart';
+import 'element_samples.dart';
+
+// leak_workloads.dart is what the leak tests do under Flutter's leak
+// tracker (canvas_leaks_editor_test.dart, canvas_leaks_settings_test.dart):
+// nothing a workload made may be left undisposed -- painters, notifiers,
+// pictures. A check found 3,114 text painters a session dropped undisposed,
+// three of the controller's notifiers never disposed, and caches that kept
+// every sound the clip editor opened.
 //
-// Each workload runs once untracked first, so what lives as long as the app
-// (the preset stores, a few module-level notifiers) is made then and not
-// counted; the render caches, which keep painters on purpose, are emptied
-// before a tracked test ends. Run alone (test_bundles/generate.dart): leak
-// tracking, once on, is on for the whole process.
+// Each file runs its workload once untracked first (setUpLeakTests), so
+// what lives as long as the app (the preset stores, a few module-level
+// notifiers) is made then and not counted; the render caches, which keep
+// painters on purpose, are emptied before a tracked test ends. Each runs
+// alone (test_bundles/generate.dart): leak tracking, once on, is on for the
+// whole process.
+//
+// Where each leak was made is not recorded, which costs as long again as
+// the workload: set LEAK_TRACES to anything to have a leak found say where.
 
 /// slowYet names the samples left out of the page until they play at a
 /// usable speed, each with why.
@@ -82,8 +91,15 @@ Future<void> editor(WidgetTester tester) async {
   clearRenderCaches();
 }
 
-/// settings opens every element's settings, every section open, in turn.
-Future<void> settings(WidgetTester tester) async {
+/// settings opens every element's settings, every section open, in turn,
+/// with a picture's shaders loaded, so its Actions' tiles draw its
+/// adjustments and textures as the editor would. Without [layeredActions],
+/// a picture of layers shows its Actions shut: each of their tiles draws the
+/// whole picture, and a plain picture's show them made and let go of all
+/// the same.
+Future<void> settings(WidgetTester tester, {bool layeredActions = true}) async {
+  await tester
+      .runAsync(() => Future.wait([for (var s in pictureShaders) s.load()]));
   SharedPreferences.setMockInitialValues({});
   CanvasSection.openAll = true;
   var controller = CanvasController(everything(), audioEngine: FakeEngine({}));
@@ -91,6 +107,13 @@ Future<void> settings(WidgetTester tester) async {
       size: const Size(420, 1000));
   for (var e in controller.document.elements) {
     controller.selectOnly(e.id);
+    if (!layeredActions && e is ImageElement && e.stack.length > 1) {
+      // Laid out, not yet painted: shut before a tile is drawn.
+      await tester.pump(null, EnginePhase.layout);
+      tester
+          .widget<InkWell>(find.byKey(const ValueKey("section-image.actions")))
+          .onTap!();
+    }
     await tester.pump(const Duration(milliseconds: 50));
   }
   await tester.pumpWidget(const SizedBox());
@@ -100,20 +123,23 @@ Future<void> settings(WidgetTester tester) async {
   clearRenderCaches();
 }
 
-void main() {
+/// setUpLeakTests turns the leak tracker on and makes two tests: [warm]
+/// run untracked, then [workload] tracked, named [tracked].
+void setUpLeakTests(
+    {required WidgetTesterCallback warm,
+    required String tracked,
+    required WidgetTesterCallback workload}) {
   LeakTesting.enable();
-  var tracked = LeakTesting.settings.withTrackedAll().withCreationStackTrace();
-
-  testWidgets("first, untracked: what lasts the app's life is made",
+  var all = LeakTesting.settings.withTrackedAll();
+  if (Platform.environment["LEAK_TRACES"]?.isNotEmpty ?? false) {
+    all = all.withCreationStackTrace();
+  }
+  // No test here reads semantics.
+  testWidgets(
+      "first, untracked: what lasts the app's life is made",
       experimentalLeakTesting: LeakTesting.settings.withIgnoredAll(),
-      (tester) async {
-    await editor(tester);
-    await settings(tester);
-  });
-
-  testWidgets("the editor opened, used and shut leaves nothing undisposed",
-      experimentalLeakTesting: tracked, editor);
-
-  testWidgets("every element's settings opened in turn leave nothing",
-      experimentalLeakTesting: tracked, settings);
+      semanticsEnabled: false,
+      warm);
+  testWidgets(
+      tracked, experimentalLeakTesting: all, semanticsEnabled: false, workload);
 }

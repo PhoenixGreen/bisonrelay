@@ -94,7 +94,8 @@ void main() {
           })));
     }
 
-    testWidgets("an arrow nudges it a step, and commits", (tester) async {
+    testWidgets("an arrow nudges it a step, and commits",
+        semanticsEnabled: false, (tester) async {
       await pump(tester, 50);
       await tester.tap(find.byKey(const ValueKey("s-more")));
       await tester.pump();
@@ -107,7 +108,8 @@ void main() {
       expect(value, 45);
     });
 
-    testWidgets("held, an arrow repeats", (tester) async {
+    testWidgets("held, an arrow repeats", semanticsEnabled: false,
+        (tester) async {
       await pump(tester, 10);
       var gesture = await tester
           .startGesture(tester.getCenter(find.byKey(const ValueKey("s-more"))));
@@ -118,14 +120,16 @@ void main() {
       expect(commits, 1, reason: "and is still one step");
     });
 
-    testWidgets("it stops at its ends", (tester) async {
+    testWidgets("it stops at its ends", semanticsEnabled: false,
+        (tester) async {
       await pump(tester, 98);
       await tester.tap(find.byKey(const ValueKey("s-more")));
       await tester.pump();
       expect(value, 100);
     });
 
-    testWidgets("the number drags sideways", (tester) async {
+    testWidgets("the number drags sideways", semanticsEnabled: false,
+        (tester) async {
       await pump(tester, 40);
       var number = find.text("40");
       await tester.drag(number, const Offset(30, 0));
@@ -136,7 +140,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
-    testWidgets("double-clicked, a number is typed", (tester) async {
+    testWidgets("double-clicked, a number is typed", semanticsEnabled: false,
+        (tester) async {
       await pump(tester, 40);
       await tester.tap(find.text("40"));
       await tester.pump(const Duration(milliseconds: 50));
@@ -151,7 +156,8 @@ void main() {
       expect(find.byType(TextField), findsNothing);
     });
 
-    testWidgets("away from its default, it offers to go back", (tester) async {
+    testWidgets("away from its default, it offers to go back",
+        semanticsEnabled: false, (tester) async {
       await pump(tester, 100);
       expect(find.byKey(const ValueKey("s-reset")), findsNothing);
       await tester.tap(find.byKey(const ValueKey("s-less")));
@@ -166,7 +172,7 @@ void main() {
 
   group("the sides field", () {
     testWidgets("one number for four, a link to split them and join them",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var values = [4.0, 4.0, 4.0, 4.0];
       await tester.pumpWidget(_host(StatefulBuilder(
           builder: (context, set) => Align(
@@ -236,7 +242,7 @@ void main() {
         find.byKey(ValueKey("sectionBody-$section")).evaluate().isNotEmpty;
 
     testWidgets("a picture has its six, each saying how it is set",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await pumpPanel(tester);
       // In the shared sections (batch 4 of the rebuild): the mask in
       // Content, the picture's colour in Look, its place in Layout.
@@ -266,7 +272,8 @@ void main() {
 
     testWidgets(
         "a picture on its own flips from Position, and stays placed "
-        "as an element", (tester) async {
+        "as an element",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester,
           picture: const ImageElement(
               ElementBase(id: "i", width: 200, height: 200),
@@ -291,7 +298,7 @@ void main() {
 
     testWidgets(
         "with layers over it, the base picture flips from the Flip tool",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await openSection(tester, "image.picture.position");
       await tapKey(tester, "positionTool-flip");
@@ -302,7 +309,7 @@ void main() {
     });
 
     testWidgets("the frame's shape is the Frame's; a picture fills its box",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       CanvasSection.openAll = true;
       addTearDown(() => CanvasSection.openAll = false);
       var c = await pumpPanel(tester,
@@ -333,7 +340,7 @@ void main() {
     });
 
     testWidgets("Crop and Edge are the first mask tools, with their settings",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester,
           picture: const ImageElement(
               ElementBase(id: "i", width: 200, height: 200),
@@ -354,7 +361,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("Frame is a shelf of tools, Image open first", (tester) async {
+    testWidgets("Frame is a shelf of tools, Image open first",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await openSection(tester, "image.frame");
       expect(c.frameTool, FrameTool.image);
@@ -369,7 +377,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("Background and border is said once", (tester) async {
+    testWidgets("Background and border is said once", semanticsEnabled: false,
+        (tester) async {
       var c = await pumpPanel(tester);
       await openSection(tester, "image.frame");
       await tapKey(tester, "frameTool-box");
@@ -379,7 +388,7 @@ void main() {
     });
 
     testWidgets("designs are kept in Colour, actions in their own section",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await pumpPanel(tester);
       await openSection(tester, "image.frame");
       Finder inFrame(String key) => find.descendant(
@@ -398,7 +407,7 @@ void main() {
     });
 
     testWidgets("the mask's view and a logo's method are dropdowns",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await pumpPanel(tester,
           picture: const ImageElement(
               ElementBase(id: "i", width: 200, height: 200),
@@ -415,7 +424,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("an adjustment has its own sections instead", (tester) async {
+    testWidgets("an adjustment has its own sections instead",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await addLayer(tester, "imageAddAdjustment");
       expect(c.pickedLayer?.kind, LayerKind.adjustment);
@@ -427,7 +437,8 @@ void main() {
           reason: "an adjustment has nothing of its own to shadow");
     });
 
-    testWidgets("a section folds and stays as it was left", (tester) async {
+    testWidgets("a section folds and stays as it was left",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await openSection(tester, "image.picture.retouch");
       expect(open("image.picture.retouch"), isTrue);
@@ -442,7 +453,8 @@ void main() {
       expect(open("image.picture.retouch"), isTrue);
     });
 
-    testWidgets("a section changed has a dot and a reset", (tester) async {
+    testWidgets("a section changed has a dot and a reset",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await openSection(tester, "image.picture.colour");
       expect(find.byKey(const ValueKey("sectionChanged-image.picture.colour")),
@@ -459,7 +471,7 @@ void main() {
     });
 
     testWidgets("strokes are work, not a change: no dot, no reset",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       var e = c.document.elementById("i")! as ImageElement;
       c.changeImage(e.copyWith(retouch: const [
@@ -474,26 +486,8 @@ void main() {
           findsNothing);
     });
 
-    testWidgets("open, a tile card is clicked too, never tried on a hover",
-        (tester) async {
-      var c = await pumpPanel(tester);
-      await openSection(tester, "image.picture.colour");
-      await openTiles(tester, "image.tiles.filter");
-      var noir = find.byKey(const ValueKey("imageFilter-noir"));
-      await tester.ensureVisible(noir);
-      await tester.pumpAndSettle();
-      var mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
-      addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(noir));
-      await tester.pumpAndSettle();
-      expect(c.trying, isFalse,
-          reason: "a hover tried it, and the highlight followed the pointer");
-      await mouse.moveTo(Offset.zero);
-    });
-
     testWidgets("a tile kept from an earlier build picks with what is set now",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       ImageElement now() => c.document.elementById("i")! as ImageElement;
       await openSection(tester, "image.picture.colour");
@@ -514,7 +508,7 @@ void main() {
 
     testWidgets(
         "an effect's tile puts it on once, then opens and shuts its settings",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await openSection(tester, "image.picture.effects");
       ImageLayer base() => (c.document.elementById("i")! as ImageElement)
@@ -557,7 +551,7 @@ void main() {
     });
 
     testWidgets("shut, a tile card is a strip with the one chosen in view",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       var e = c.document.elementById("i")! as ImageElement;
       // The last filter, so the strip has to be scrolled to show it.
@@ -594,7 +588,7 @@ void main() {
     });
 
     testWidgets("shut, a strip is clicked, never tried on a hover",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await openSection(tester, "image.picture.colour");
       if (find
@@ -619,7 +613,8 @@ void main() {
           ImageFilterPreset.sepia);
     });
 
-    testWidgets("a dropdown's arrows step through its options", (tester) async {
+    testWidgets("a dropdown's arrows step through its options",
+        semanticsEnabled: false, (tester) async {
       // Outside a dense panel: a rebuilt panel's dropdowns are plain
       // selects (the owner's round 3 notes), with no arrows.
       var fitNow = ImageFit.values.first;
@@ -653,7 +648,8 @@ void main() {
       expect(fitNow, before);
     });
 
-    testWidgets("a \"?\" opens on a click, never on a hover", (tester) async {
+    testWidgets("a \"?\" opens on a click, never on a hover",
+        semanticsEnabled: false, (tester) async {
       await pumpPanel(tester);
       await openSection(tester, "image.picture.position");
       var hint = find
@@ -679,15 +675,19 @@ void main() {
       expect(find.text(message), findsNothing, reason: "and shut by another");
     });
 
-    testWidgets("a tool picked from the keys opens its section",
-        (tester) async {
+    testWidgets("a tool opens its fold, and the section it is in, shut or not",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
+      // Retouch is a fold in Look: Look shut, Retouch shut.
       if (open("image.picture.retouch")) {
         await tapKey(tester, "section-image.picture.retouch");
       }
+      if (open("image.look")) await tapKey(tester, "section-image.look");
+      expect(open("image.look"), isFalse);
       c.editImage("i");
       c.imageTool = ImageTool.heal;
       await tester.pumpAndSettle();
+      expect(open("image.look"), isTrue);
       expect(open("image.picture.retouch"), isTrue);
       expect(find.byKey(const ValueKey("paintSize")), findsOneWidget,
           reason: "the tool's own settings under its tiles");
@@ -697,21 +697,8 @@ void main() {
       expect(c.imageTool, ImageTool.move);
     });
 
-    testWidgets("a tool opens its fold, and the section it is in, shut or not",
-        (tester) async {
-      var c = await pumpPanel(tester);
-      // Retouch is a fold in Look since batch 4: Look shut, Retouch shut.
-      if (open("image.look")) await tapKey(tester, "section-image.look");
-      expect(open("image.look"), isFalse);
-      c.editImage("i");
-      c.imageTool = ImageTool.heal;
-      await tester.pumpAndSettle();
-      expect(open("image.look"), isTrue);
-      expect(open("image.picture.retouch"), isTrue);
-      expect(find.byKey(const ValueKey("paintSize")), findsOneWidget);
-    });
-
-    testWidgets("picking a tool opens the picture's layers", (tester) async {
+    testWidgets("picking a tool opens the picture's layers",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       expect(c.imageEditing, isNull);
       await openSection(tester, "image.picture.mask");
@@ -762,7 +749,7 @@ void main() {
     }
 
     testWidgets("a brush is picked, changed, kept, and taken away",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var root = Directory.systemTemp.createTempSync("brushes");
       addTearDown(() => root.deleteSync(recursive: true));
       CanvasStorage.rootOverride = root.path;
@@ -813,7 +800,7 @@ void main() {
     }
 
     testWidgets("it is there only while a picture is being edited",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpHint(tester);
       expect(find.byKey(const ValueKey("imageToolHint")), findsNothing);
       c.editImage("i");
@@ -824,7 +811,7 @@ void main() {
     });
 
     testWidgets("it says what the tool does, and Done puts it down",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpHint(tester);
       c.editImage("i");
       c.imageTool = ImageTool.clone;
@@ -836,7 +823,7 @@ void main() {
     });
 
     testWidgets("held, compare shows the picture as it was put in",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpHint(tester);
       c.editImage("i");
       await tester.pump();

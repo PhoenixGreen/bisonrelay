@@ -87,7 +87,7 @@ void main() {
     }
 
     testWidgets("the padding can be asked for a side at a time",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // One figure until somebody wants four: almost every table wants the
       // same room on every side.
       var controller = await panel(tester);
@@ -115,7 +115,8 @@ void main() {
       await shut();
     });
 
-    testWidgets("and the columns can be put back", (tester) async {
+    testWidgets("and the columns can be put back", semanticsEnabled: false,
+        (tester) async {
       // A column width is dragged on the table itself, and there was no way
       // back from it.
       var controller = await panel(tester);
@@ -154,7 +155,7 @@ void main() {
     });
 
     testWidgets("Refresh is on the Table section as well as the Data one",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Where somebody is standing when they want the numbers again: looking
       // at the cells. Sending them to another section to press the same
       // button is asking them to know which section owns the wire.
@@ -173,7 +174,8 @@ void main() {
       expect(byTip("Read the data and put it in the table"), findsNWidgets(2));
     });
 
-    testWidgets("typing a coin offers the coins", (tester) async {
+    testWidgets("typing a coin offers the coins", semanticsEnabled: false,
+        (tester) async {
       // Only where the rows are what the source is asked for, and only in the
       // column that names one: a suggestion against a column of numbers is a
       // list nobody wants over their typing.
@@ -206,7 +208,8 @@ void main() {
               "and not the column of prices");
     });
 
-    testWidgets("and a table of typed numbers offers none", (tester) async {
+    testWidgets("and a table of typed numbers offers none",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       await tester.pumpAndSettle();
       var toGrid = byTip("Edit the cells in a grid");
@@ -218,7 +221,8 @@ void main() {
       expect(controller.document.elements, hasLength(1));
     });
 
-    testWidgets("a row and a column can be moved", (tester) async {
+    testWidgets("a row and a column can be moved", semanticsEnabled: false,
+        (tester) async {
       // Buttons rather than dragging: a row added at the end and wanted
       // second is one press away either way, and a drag inside a grid of text
       // fields has to be told apart from selecting text in one of them.
@@ -236,7 +240,7 @@ void main() {
     });
 
     testWidgets("the ends of the table have nowhere further to go",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       var toGrid = byTip("Edit the cells in a grid");
       if (toGrid.evaluate().isNotEmpty) await press(tester, toGrid);
@@ -254,7 +258,7 @@ void main() {
     });
 
     testWidgets("a rule can be added and taken away from the same line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Adding and removing in the same place, rather than one here and one
       // at the foot of a section that has to be opened first.
       var controller = await panel(tester);
@@ -288,7 +292,8 @@ void main() {
       return [for (var (_, label) in found) label];
     }
 
-    testWidgets("the cells are a section of their own", (tester) async {
+    testWidgets("the cells are a section of their own", semanticsEnabled: false,
+        (tester) async {
       // The longest thing in these settings and the least often changed once
       // it is right, so it was pushing everything else off the bottom.
       await panel(tester);
@@ -298,7 +303,8 @@ void main() {
       expect(find.byType(TableDataEditor), findsOneWidget);
     });
 
-    testWidgets("the presets list says what it is for", (tester) async {
+    testWidgets("the presets list says what it is for", semanticsEnabled: false,
+        (tester) async {
       // The list is never blank. With nothing saved it offers to save this
       // design -- an empty box at the top of every element's settings says
       // nothing at all -- and nothing to rename or throw away until
@@ -320,7 +326,8 @@ void main() {
       expect(find.byKey(const ValueKey("elementPresetRemove")), findsNothing);
     });
 
-    testWidgets("the panel is ordered by what it is about", (tester) async {
+    testWidgets("the panel is ordered by what it is about",
+        semanticsEnabled: false, (tester) async {
       // The cells, then where they come from, then their order -- what the
       // table says -- and only after that how it looks. The look is two sets
       // of type controls and a dozen colour rows, which is what pushed the
@@ -342,7 +349,7 @@ void main() {
     });
 
     testWidgets("the two sets of type controls fold away inside Style",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester);
       // Inside Style, each a card that folds: listed, but folded away.
       expect(find.text("Cell type"), findsOneWidget);
@@ -354,7 +361,8 @@ void main() {
       expect(find.text("Weight"), findsOneWidget);
     });
 
-    testWidgets("the data settings fit a narrow sidebar", (tester) async {
+    testWidgets("the data settings fit a narrow sidebar",
+        semanticsEnabled: false, (tester) async {
       // Controls ask CanvasControlScope for their width and are clamped to
       // the column. A raw SizedBox bypasses that, and the key field's did --
       // 190 pixels plus a save button in a sidebar narrower than either,
@@ -406,7 +414,7 @@ void main() {
     });
 
     testWidgets("a table is refreshed from its heading; ordered by Rows shown",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Both without opening anything: pressing a button inside a section
       // means opening it, finding the button, and closing it again, every
       // time.
@@ -428,7 +436,7 @@ void main() {
     });
 
     testWidgets("a row and a column can be added and taken away",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       var toGrid = byTip("Edit the cells in a grid");
       if (toGrid.evaluate().isNotEmpty) await press(tester, toGrid);
@@ -517,7 +525,8 @@ void main() {
       }
     }
 
-    testWidgets("smooth is behind the series it curves", (tester) async {
+    testWidgets("smooth is behind the series it curves",
+        semanticsEnabled: false, (tester) async {
       // It was a chart setting in a group called Lines, which on a chart of
       // bars with a line over it said nothing about which half of the chart
       // it meant. It is on the series now.
@@ -532,7 +541,7 @@ void main() {
     });
 
     testWidgets("and a set of bars is offered what bars have instead",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A switch that does nothing is indistinguishable from a broken one,
       // and bars have nothing to curve.
       await panel(tester);
@@ -542,7 +551,8 @@ void main() {
       expect(find.text("Spacing"), findsOneWidget);
     });
 
-    testWidgets("grouped bars say what they need", (tester) async {
+    testWidgets("grouped bars say what they need", semanticsEnabled: false,
+        (tester) async {
       // They draw exactly what plain bars draw until there is a second series
       // to group, so choosing one on a one-series chart looks like the setting
       // doing nothing at all.
@@ -567,7 +577,7 @@ void main() {
 
     testWidgets(
         "the grid card carries the switches, the lines and their colour",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // In a card, everything at once: the Grid section already folds, and
       // a button inside it hiding the rest was a setting found twice over.
       var controller = await panel(tester);
@@ -589,7 +599,7 @@ void main() {
     });
 
     testWidgets("the first series' Drawn as is the chart's own type",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // There was a Type dropdown as well, three sections above the series
       // list, and the two said the same thing in two places: a one-series
       // chart set to bars with its series set to "As the chart" has one
@@ -630,7 +640,7 @@ void main() {
     });
 
     testWidgets("the title and the description can be switched off",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       await labels(tester);
       // No captions at all now: an empty field says which it is, and a full
@@ -650,7 +660,8 @@ void main() {
           reason: "one switch each");
     });
 
-    testWidgets("floating offers where each label goes", (tester) async {
+    testWidgets("floating offers where each label goes",
+        semanticsEnabled: false, (tester) async {
       // There used to be a "place it yourself" button per label, which was a
       // second switch saying the same thing as "Over the chart": a label that
       // floats is one that sits where it is put.
@@ -671,7 +682,8 @@ void main() {
       expect(find.text("H"), findsNWidgets(3));
     });
 
-    testWidgets("switching it off keeps where they were put", (tester) async {
+    testWidgets("switching it off keeps where they were put",
+        semanticsEnabled: false, (tester) async {
       // The switch goes both ways without losing anything: off puts the chart
       // back exactly as it was, and on again finds the labels where they were
       // dragged rather than back at their defaults.
@@ -701,7 +713,8 @@ void main() {
       expect(chartIn(controller).titleBox.x, 0.4);
     });
 
-    testWidgets("how a number is written is a setting", (tester) async {
+    testWidgets("how a number is written is a setting", semanticsEnabled: false,
+        (tester) async {
       // The decimals only appear once there is a style to apply them to:
       // automatic picks its own, so a box under it would do nothing.
       var controller = await panel(tester);
@@ -723,7 +736,8 @@ void main() {
       expect(chart.numbers.format(1000000), "1.0M");
     });
 
-    testWidgets("and the list shows what it is set to do", (tester) async {
+    testWidgets("and the list shows what it is set to do",
+        semanticsEnabled: false, (tester) async {
       // Listed with a fixed example, "Millions — 1.0M" reads as the only
       // thing millions can be, and the places beside it look like something
       // else's setting -- which is how somebody wanting 1.00M concludes they
@@ -744,7 +758,8 @@ void main() {
           reason: "the same two places, in the style beside it");
     });
 
-    testWidgets("the axis can be set apart from the values", (tester) async {
+    testWidgets("the axis can be set apart from the values",
+        semanticsEnabled: false, (tester) async {
       // An exact reading on the bar, a round number on the scale, which is
       // the pairing anybody setting these separately is after.
       var controller = await panel(tester,
@@ -768,7 +783,8 @@ void main() {
       expect(chartIn(controller).axisNumbers, isNull);
     });
 
-    testWidgets("the axis titles have a size and a distance", (tester) async {
+    testWidgets("the axis titles have a size and a distance",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       await axisMore(tester);
 
@@ -779,7 +795,7 @@ void main() {
     });
 
     testWidgets("a pie is offered no axes, but still its values",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The switches are all the same question -- what does this chart write
       // on itself -- so they are one group, and a pie keeps the half of it
       // that applies.
@@ -810,7 +826,7 @@ void main() {
     });
 
     testWidgets("each axis' labels can be switched off on their own",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // One switch each. It was one for both, and often enough they are not
       // read together: a bar chart named by its categories does not always
       // want the figures up the side as well.
@@ -831,7 +847,8 @@ void main() {
               "there is no writing on the axes at all");
     });
 
-    testWidgets("a radial bar says how it is drawn", (tester) async {
+    testWidgets("a radial bar says how it is drawn", semanticsEnabled: false,
+        (tester) async {
       // Its values were once only in the legend; now each bar has its name
       // at its start and its value past its end (the owner, 2026-11-14), and the
       // hint says so whatever the legend.
@@ -853,7 +870,7 @@ void main() {
     });
 
     testWidgets("one switch decides whether the labels take room",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The three of them together, because taking room is what made every
       // one of their settings a setting that resized the chart.
       var controller = await panel(tester);
@@ -865,7 +882,8 @@ void main() {
       expect(chartIn(controller).floatingLabels, isTrue);
     });
 
-    testWidgets("a section remembers whether it was open", (tester) async {
+    testWidgets("a section remembers whether it was open",
+        semanticsEnabled: false, (tester) async {
       // The panel is rebuilt from scratch whenever the selection changes, so
       // a section opened, deselected and selected again used to be shut --
       // the stored answer arrives asynchronously and the default is what
@@ -884,7 +902,8 @@ void main() {
           reason: "still open, without waiting for a preference to load");
     });
 
-    testWidgets("a closed section still fills the column", (tester) async {
+    testWidgets("a closed section still fills the column",
+        semanticsEnabled: false, (tester) async {
       // The settings are a Column of start-aligned children, so a box left to
       // size itself shrank to fit its own heading -- and a closed section
       // narrower than the one above it does not read as a section, it reads
@@ -902,7 +921,7 @@ void main() {
     });
 
     testWidgets("the legend is in with the other words on the chart",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The title, the description and the key are the same kind of thing --
       // writing laid over a picture -- and were three clusters and an
       // expander scattered down the panel with the data between them.
@@ -939,7 +958,7 @@ void main() {
     });
 
     testWidgets("the title and the description size separately",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The description took the label size, which is also the tick labels'
       // -- so making the description bigger made the numbers up the side of
       // the chart bigger with it.
@@ -962,7 +981,8 @@ void main() {
 
     testWidgets(
         "a series is added beside the data, not in a section of its "
-        "own", (tester) async {
+        "own",
+        semanticsEnabled: false, (tester) async {
       // A series is a column of the table, so it is added where the table is
       // -- and its name, colour and type are the section directly under it
       // rather than three headings away.
@@ -1156,7 +1176,8 @@ void main() {
       if (toTable.evaluate().isNotEmpty) await press(tester, toTable);
     }
 
-    testWidgets("the numbers are a section of their own", (tester) async {
+    testWidgets("the numbers are a section of their own",
+        semanticsEnabled: false, (tester) async {
       // They are the longest thing in a chart's settings and the least often
       // changed once they are right, so they were pushing everything else off
       // the bottom of the panel.
@@ -1171,7 +1192,8 @@ void main() {
       expect(find.textContaining("2 rows, 1 series"), findsWidgets);
     });
 
-    testWidgets("it switches between pasted text and a table", (tester) async {
+    testWidgets("it switches between pasted text and a table",
+        semanticsEnabled: false, (tester) async {
       // Pasted text is the fast way in; it is a bad way to change one number
       // in the middle of forty, which is the other thing people do all day.
       var controller = await panel(tester);
@@ -1199,7 +1221,8 @@ void main() {
       expect(dataIn(controller).valueAt(0, 0), 42);
     });
 
-    testWidgets("a row can be added and taken away", (tester) async {
+    testWidgets("a row can be added and taken away", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester);
       await grid(tester);
 
@@ -1288,7 +1311,8 @@ void main() {
 
     // Batch 3 of the rebuild (the owner, 2026-11-12): both in its Content, each
     // a fold of its own, where its numbers come from over the numbers.
-    testWidgets("it is a fold of its own, over the numbers", (tester) async {
+    testWidgets("it is a fold of its own, over the numbers",
+        semanticsEnabled: false, (tester) async {
       await panel(tester);
       var source = find.byKey(const ValueKey("expander-chartSource"));
       var numbers = find.byType(ChartDataEditor).first;
@@ -1300,7 +1324,7 @@ void main() {
     });
 
     testWidgets("the sections read in the order the work happens",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester,
           source: dcrdataChart.applyTo(const DataSource(), "coin-supply"));
       expect(controller.document.elements.single, isA<ChartElement>());
@@ -1318,7 +1342,7 @@ void main() {
     });
 
     testWidgets("and the mapping is hidden while the numbers are typed in",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A mapping with nothing to map is two sections that only ever say
       // nothing.
       await panel(tester);
@@ -1326,7 +1350,8 @@ void main() {
       expect(find.text("CUSTOM FIELDS"), findsNothing);
     });
 
-    testWidgets("each column is a line that opens", (tester) async {
+    testWidgets("each column is a line that opens", semanticsEnabled: false,
+        (tester) async {
       // Laid out in full, a dozen columns of seven settings each is eighty
       // rows of controls to change one heading -- and the one being looked
       // for has to be found by counting.
@@ -1353,7 +1378,7 @@ void main() {
     });
 
     testWidgets("a column can be moved, and the drawing follows it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // There was no way to reorder a mapping at all: a column in the wrong
       // place had to be deleted and the rest re-done by hand.
       var controller = await panel(
@@ -1393,7 +1418,8 @@ void main() {
           reason: "which is what the painter draws the way out with");
     });
 
-    testWidgets("a date axis can be read at intervals", (tester) async {
+    testWidgets("a date axis can be read at intervals", semanticsEnabled: false,
+        (tester) async {
       // Thinning evenly gives a readable chart and a meaningless axis: the
       // points land wherever the arithmetic put them. One a year, on a date
       // chosen, gives an axis that says 2020, 2021, 2022.
@@ -1441,7 +1467,8 @@ void main() {
           reason: "it should say the interval in words: $hints");
     });
 
-    testWidgets("and a column of names cannot be", (tester) async {
+    testWidgets("and a column of names cannot be", semanticsEnabled: false,
+        (tester) async {
       // On a column of team names an interval is a control that could not do
       // anything.
       await panel(tester,
@@ -1452,7 +1479,7 @@ void main() {
     });
 
     testWidgets("choosing a preset fills in the address and the mapping",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The choice decides the mapping as well as the address: dcrdata keeps
       // every series in an array named after itself, so a preset that only
       // set the URL would fetch four thousand rows and draw none of them.
@@ -1476,7 +1503,8 @@ void main() {
           reason: "a daily series since 2016 has to be thinned to be drawn");
     });
 
-    testWidgets("a league table is not offered to a chart", (tester) async {
+    testWidgets("a league table is not offered to a chart",
+        semanticsEnabled: false, (tester) async {
       // A chart of a league table comes from the table beside it -- one
       // request, one set of figures, and they cannot disagree.
       await panel(tester);
@@ -1490,7 +1518,8 @@ void main() {
       expect(find.text(dcrdataChart.label), findsWidgets);
     });
 
-    testWidgets("refreshing draws what came back", (tester) async {
+    testWidgets("refreshing draws what came back", semanticsEnabled: false,
+        (tester) async {
       // End to end through the panel, over a file rather than the network:
       // the fetching is the same code either way and a test that needed the
       // internet would be a test that fails on a train.
@@ -1537,7 +1566,7 @@ void main() {
     });
 
     testWidgets("and the columns can be changed without fetching again",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var file = File("${dir.path}/two.json");
       file.writeAsStringSync(jsonEncode({
         "t": [1454889600, 1454976000],

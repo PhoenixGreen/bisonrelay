@@ -67,7 +67,7 @@ void main() {
     for (var e in <StrokedElement>[line, path]) {
       var kind = e.kind.label;
       testWidgets("a $kind's two width controls offer the model's range",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         await showPanel(tester, e);
         const range = (StrokeRange.minWidth, StrokeRange.maxWidth);
         expect(rangeOf(tester, stepperIn(quickStrip, "Width")), range);
@@ -75,7 +75,7 @@ void main() {
       });
 
       testWidgets("a $kind's dash and end size offer the model's range",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         await showPanel(tester, e);
         expect(rangeOf(tester, numberIn(lookSection, "Dash")),
             (0.0, StrokeRange.maxDash));
@@ -84,7 +84,7 @@ void main() {
       });
 
       testWidgets("a $kind's quick colour offers the fade its Look's does",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         await showPanel(tester, e);
         var quick =
             tester.widget<CanvasColorButton>(colourIn(quickStrip, "Colour"));
@@ -96,14 +96,14 @@ void main() {
     }
 
     testWidgets("a line's quick dash offers the model's range too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await showPanel(tester, line);
       expect(rangeOf(tester, stepperIn(quickStrip, "Dash")),
           (0.0, StrokeRange.maxDash));
     });
 
     testWidgets("a shape's two outline widths go from none to the most",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await showPanel(tester,
           const ShapeElement(ElementBase(id: "s", width: 200, height: 120)));
       const range = (0.0, StrokeRange.maxWidth);
@@ -113,7 +113,7 @@ void main() {
 
     testWidgets(
         "a shape's quick outline colour offers the fade its Look's does",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester,
           const ShapeElement(ElementBase(id: "s", width: 200, height: 120)));
       var quick = tester
@@ -137,7 +137,8 @@ void main() {
         closed: closed,
         startEnd: LineEnd.circle);
 
-    testWidgets("offers no ends, since it draws none", (tester) async {
+    testWidgets("offers no ends, since it draws none", semanticsEnabled: false,
+        (tester) async {
       await showPanel(tester, path(closed: true));
       expect(dropdownIn(lookSection, "Start"), findsNothing);
       expect(dropdownIn(lookSection, "End"), findsNothing);
@@ -146,7 +147,8 @@ void main() {
           reason: "a dash still has a cap on each of its own ends");
     });
 
-    testWidgets("and offers them again once it is opened", (tester) async {
+    testWidgets("and offers them again once it is opened",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, path(closed: true));
       await pressOn(
           tester,
@@ -170,7 +172,8 @@ void main() {
           follow: const PathFollow(elementId: "f"));
       const runner = TextElement(ElementBase(id: "f", name: "Runner"));
 
-      testWidgets("its run is said to end back at its start", (tester) async {
+      testWidgets("its run is said to end back at its start",
+          semanticsEnabled: false, (tester) async {
         await showPanel(tester, followed, beside: [runner]);
         expect(find.textContaining("frames 0–30"), findsOneWidget);
         expect(
@@ -178,7 +181,7 @@ void main() {
       });
 
       testWidgets("a run longer than the scene is said to end with it",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         // Its last point on the scene's last frame: no frames to go round.
         var late = followed.copyWith(nodes: [
           for (var (i, n) in followed.nodes.indexed)
@@ -191,13 +194,14 @@ void main() {
       });
 
       testWidgets("its last point is not called the end of the run",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         await showPanel(tester, followed, beside: [runner]);
         expect(tester.widget<CanvasNumberField>(keyed("node-frame-2-p")).label,
             "Frame");
       });
 
-      testWidgets("its last point offers a point after it", (tester) async {
+      testWidgets("its last point offers a point after it",
+          semanticsEnabled: false, (tester) async {
         await showPanel(tester, followed, beside: [runner]);
         expect(
             tester
@@ -222,13 +226,15 @@ void main() {
             v
         ];
 
-    testWidgets("is shown in Who follows as missing", (tester) async {
+    testWidgets("is shown in Who follows as missing", semanticsEnabled: false,
+        (tester) async {
       await showPanel(tester, path, beside: [runner]);
       expect(find.descendant(of: whoFollows(), matching: find.text("Missing")),
           findsOneWidget);
     });
 
-    testWidgets("and choosing it again changes nothing", (tester) async {
+    testWidgets("and choosing it again changes nothing",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, path, beside: [runner]);
       var before = c.document;
       await chosen(whoFollows(), const PathFollow(elementId: "gone"))(tester);
@@ -236,7 +242,8 @@ void main() {
       expect(c.document, same(before));
     });
 
-    testWidgets("and is not offered once another is chosen", (tester) async {
+    testWidgets("and is not offered once another is chosen",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, path, beside: [runner]);
       await chosen(whoFollows(), const PathFollow(elementId: "f"))(tester);
       await tester.pumpAndSettle();
@@ -255,7 +262,7 @@ void main() {
     final slanted = turned.withBase(rotation: 0, skewX: 25) as LineElement;
 
     testWidgets("Level lays a turned line level where it is drawn",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, turned);
       var (start, _) = _drawn(turned);
       await pressOn(tester, find.byKey(const ValueKey("lineLevel")));
@@ -267,7 +274,7 @@ void main() {
     });
 
     testWidgets("Upright stands a turned line upright where it is drawn",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, turned);
       await pressOn(tester, find.byKey(const ValueKey("linePlumb")));
       var (a, b) = _drawn(lineIn(c));
@@ -275,7 +282,7 @@ void main() {
     });
 
     testWidgets("Direction shows which way the line is drawn pointing",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await showPanel(tester, turned);
       var (a, b) = _drawn(turned);
       var field = tester
@@ -284,7 +291,7 @@ void main() {
     });
 
     testWidgets("and sets it, the start staying where it is drawn",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, turned);
       var (start, _) = _drawn(turned);
       await setNumber(tester, find.byKey(const ValueKey("lineAngle")), 90);
@@ -294,7 +301,7 @@ void main() {
     });
 
     testWidgets("Length shows how long a slanted line is drawn",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await showPanel(tester, slanted);
       var (a, b) = _drawn(slanted);
       var field = tester
@@ -303,7 +310,7 @@ void main() {
     });
 
     testWidgets("and sets it, keeping where it starts and points",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, turned);
       var (start, end) = _drawn(turned);
       await setNumber(tester, find.byKey(const ValueKey("lineLength")), 500);
@@ -314,7 +321,7 @@ void main() {
     });
 
     testWidgets("its own direction is not a second field called Angle",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await showPanel(tester, turned);
       expect(
           tester
@@ -339,7 +346,8 @@ void main() {
         startEnd: LineEnd.circle,
         endEnd: LineEnd.arrow);
 
-    testWidgets("Swap ends puts each end's mark on the other", (tester) async {
+    testWidgets("Swap ends puts each end's mark on the other",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, line);
       await pressOn(tester, find.byKey(const ValueKey("strokeSwapEnds")));
       var after = lineIn(c);
@@ -348,7 +356,8 @@ void main() {
           reason: "the line itself stays where it is");
     });
 
-    testWidgets("the slope switch says what it does", (tester) async {
+    testWidgets("the slope switch says what it does", semanticsEnabled: false,
+        (tester) async {
       var c = await showPanel(tester, line);
       var toggle = widgetIn<CanvasToggle>(
           lookSection, (w) => w.key == const ValueKey("lineFlipped"));
@@ -366,7 +375,8 @@ void main() {
   });
 
   group("a bubble's tail", () {
-    testWidgets("is said to point to, not to have points", (tester) async {
+    testWidgets("is said to point to, not to have points",
+        semanticsEnabled: false, (tester) async {
       await showPanel(
           tester,
           const ShapeElement(ElementBase(id: "s", width: 200, height: 120),
@@ -447,13 +457,15 @@ void main() {
       expect(round.keepsAspect, isTrue);
     });
 
-    testWidgets("picked from the tiles", (tester) async {
+    testWidgets("picked from the tiles", semanticsEnabled: false,
+        (tester) async {
       var c = await showPanel(tester, oblong);
       await pressOn(tester, find.byKey(const ValueKey("shapeKind-circle")));
       expectSquared(c.document.elementById("s") as ShapeElement);
     });
 
-    testWidgets("picked from the quick strip", (tester) async {
+    testWidgets("picked from the quick strip", semanticsEnabled: false,
+        (tester) async {
       var c = await showPanel(tester, oblong);
       tester
           .widget<CanvasDropdown<ShapeKind>>(
@@ -475,7 +487,8 @@ void main() {
     // is otherwise Shift's to ask for. The lock is the two.
     testWidgets(
         "a circle held by its kind alone says so, and can be held to "
-        "scale its inside", (tester) async {
+        "scale its inside",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, oblong.withKind(ShapeKind.circle));
       var button = tester.widget<CanvasIconButton>(lock());
       expect(button.icon, Icons.link);
@@ -492,7 +505,8 @@ void main() {
 
     testWidgets(
         "a circle the person holds says so, and can be let go to leave "
-        "its inside, still square", (tester) async {
+        "its inside, still square",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(
           tester, oblong.withKind(ShapeKind.circle).withBase(lockAspect: true));
       var button = tester.widget<CanvasIconButton>(lock());
@@ -511,7 +525,8 @@ void main() {
       expect(c.canUndo, isFalse);
     });
 
-    testWidgets("a rectangle's can still be held and let go", (tester) async {
+    testWidgets("a rectangle's can still be held and let go",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, oblong);
       expect(tester.widget<CanvasIconButton>(lock()).onPressed, isNotNull);
       expect(said("Inside stays"), findsNothing);
@@ -522,7 +537,7 @@ void main() {
     });
 
     testWidgets("a circle's width set sets its height, its outline kept",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A circle saved square by an earlier choice, nothing held.
       const round = ShapeElement(
           ElementBase(id: "s", x: 100, y: 100, width: 120, height: 120),
@@ -557,7 +572,8 @@ void main() {
 
     const box = ElementBase(id: "e", x: 100, y: 100, width: 200, height: 120);
 
-    testWidgets("names what it scales on a shape", (tester) async {
+    testWidgets("names what it scales on a shape", semanticsEnabled: false,
+        (tester) async {
       var said = await hint(tester, const ShapeElement(box));
       for (var part in ["words", "outline", "corners", "padding"]) {
         expect(said, contains(part));
@@ -569,7 +585,8 @@ void main() {
       const LineElement(box),
       PathElement(box, nodes: PathElement.defaultNodes()),
     ]) {
-      testWidgets("and on a ${e.kind.label.toLowerCase()}", (tester) async {
+      testWidgets("and on a ${e.kind.label.toLowerCase()}",
+          semanticsEnabled: false, (tester) async {
         var said = await hint(tester, e);
         expect(said, contains("width"));
         expect(said, contains("dashes"));
@@ -577,7 +594,8 @@ void main() {
       });
     }
 
-    testWidgets("and on text, as it always has", (tester) async {
+    testWidgets("and on text, as it always has", semanticsEnabled: false,
+        (tester) async {
       var said = await hint(tester, const TextElement(box, text: "Words"));
       expect(said, contains("the type, the line spacing, the padding"));
     });
@@ -624,7 +642,7 @@ void main() {
     ]) {
       for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
         testWidgets("a ${e.kind.label.toLowerCase()}'s panel fits at $scale",
-            (tester) async {
+            semanticsEnabled: false, (tester) async {
           setTestTextScale(tester, scale);
           SharedPreferences.setMockInitialValues({});
           var c = CanvasController(
@@ -653,7 +671,7 @@ void main() {
     for (var held in [false, true]) {
       for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
         testWidgets("held ${held ? "by the person" : "by its kind"}, at $scale",
-            (tester) async {
+            semanticsEnabled: false, (tester) async {
           setTestTextScale(tester, scale);
           SharedPreferences.setMockInitialValues({});
           var c = CanvasController(

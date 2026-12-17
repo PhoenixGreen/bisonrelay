@@ -116,7 +116,7 @@ void main() {
         c.document.elementById("i")! as ImageElement;
 
     testWidgets("a double click opens the layers on the one under it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -135,7 +135,7 @@ void main() {
     });
 
     testWidgets("dragging a layer moves the layer, not the picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -162,7 +162,7 @@ void main() {
     });
 
     testWidgets("a corner handle resizes it in proportion, from the far corner",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -181,7 +181,7 @@ void main() {
           reason: "a corner keeps the proportions");
     });
 
-    testWidgets("the knob turns it", (tester) async {
+    testWidgets("the knob turns it", semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -199,7 +199,7 @@ void main() {
     });
 
     testWidgets("Delete takes the layer; Escape closes the layers",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -219,7 +219,7 @@ void main() {
     });
 
     testWidgets("Escape steps out of a picture one thing at a time",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -251,7 +251,8 @@ void main() {
       expect(c.imageEditing, isNull, reason: "then the picture");
     });
 
-    testWidgets("each picture tool's letter takes it up", (tester) async {
+    testWidgets("each picture tool's letter takes it up",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -268,7 +269,8 @@ void main() {
       expect(c.imageEditing, "i", reason: "and the picture is still open");
     });
 
-    testWidgets("picking something else closes the layers", (tester) async {
+    testWidgets("picking something else closes the layers",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -286,6 +288,9 @@ void main() {
     Future<CanvasController> pumpPanel(WidgetTester tester,
         {ImageElement? element}) async {
       SharedPreferences.setMockInitialValues({});
+      // Nothing here looks at the Actions, whose tiles each draw the whole
+      // picture again on every change.
+      keepSection("image.actions", false);
       var c = CanvasController(
           const CanvasDocument().addElement(element ?? _element()));
       addTearDown(c.dispose);
@@ -308,7 +313,7 @@ void main() {
     }
 
     testWidgets("the layers are always listed; picking one opens them",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       expect(c.imageEditing, isNull);
       // Shut, a strip with what is in front first.
@@ -335,7 +340,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("a picture layer's place is in its Position", (tester) async {
+    testWidgets("a picture layer's place is in its Position",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await tapKey(tester, "imageLayer-${_layer.id}");
       // In Layout, since batch 4 of the rebuild.
@@ -376,7 +382,7 @@ void main() {
     });
 
     testWidgets("a blend mode is clicked, never tried on a hover",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await tapKey(tester, "imageLayer-${_layer.id}");
       await openSection(tester, "image.picture.colour");
@@ -412,7 +418,7 @@ void main() {
     });
 
     testWidgets("a colour layer is added above the one picked, and picked",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await tapKey(tester, "imageLayer-base");
       expect(c.imageLayer, baseLayerId);
@@ -427,7 +433,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("rows hide, reorder and delete their layers", (tester) async {
+    testWidgets("rows hide, reorder and delete their layers",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await openLayerList(tester);
 
@@ -457,7 +464,7 @@ void main() {
     });
 
     testWidgets("the picked layer's clipping and placement change it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await tapKey(tester, "imageLayer-${_layer.id}");
       await openSection(tester, "image.picture.colour");
@@ -485,7 +492,7 @@ void main() {
     });
 
     testWidgets("a picture with no layers keeps its panel as it was",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       SharedPreferences.setMockInitialValues({});
       var c = CanvasController(const CanvasDocument().addElement(
           const ImageElement(
@@ -520,7 +527,7 @@ void main() {
         find.byKey(const ValueKey("imageSection-colour")));
 
     name = "the Colour reset clears the tint";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester,
           element:
               _element().copyWith(tint: red, filter: ImageFilterPreset.cool));
@@ -532,7 +539,7 @@ void main() {
     }, skip: _failingYet.containsKey(name));
 
     name = "the Colour section counts a tint as a change";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       await pumpPanel(tester, element: _element().copyWith(tint: red));
       expect(colour(tester).changes, 1);
     }, skip: _failingYet.containsKey(name));
@@ -543,7 +550,7 @@ void main() {
         _element().withLayer(_layer.id, (l) => l.copyWith(locked: true));
 
     name = "Backspace in the layer list keeps a locked layer";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester, element: lockedTop());
       c.editImage("i", layer: _layer.id);
       await tester.pumpAndSettle();
@@ -557,7 +564,7 @@ void main() {
     }, skip: _failingYet.containsKey(name));
 
     name = "a locked layer's own bin is shown off";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester, element: lockedTop());
       c.editImage("i", layer: _layer.id);
       await tester.pumpAndSettle();
@@ -570,7 +577,7 @@ void main() {
     }, skip: _failingYet.containsKey(name));
 
     name = "dragging a warp grid's columns is one undo step";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       c.editWarp("i", baseLayerId);
       await tester.pumpAndSettle();
@@ -600,7 +607,7 @@ void main() {
       ("imageLayerProportions", "Own shape"),
     ]) {
       name = "$said keeps a cropped picture layer to the crop's proportions";
-      testWidgets(name, (tester) async {
+      testWidgets(name, semanticsEnabled: false, (tester) async {
         var layer = _layer.copyWith(
             look: _layer.look!.copyWith(
                 assetId: _wide,

@@ -1380,17 +1380,19 @@ List<ImageSweep> setUpImageSweeps(bool Function(String kind) which) {
         problems.add("${_toolName(tool)}: $s is shown but has no row");
       }
       // The panel is built afresh only after a row that changed what it
-      // shows, or went wrong. After a write, its undo puts the picture
-      // back; after a change to what is in hand, the tools are put back
-      // as they were, and the panel built afresh only if it then shows
-      // other controls than it was built with.
+      // shows, or went wrong, and to open the Actions for their rows and
+      // shut them after: open, every row's write draws their tiles again.
+      // After a write, its undo puts the picture back; after a change to
+      // what is in hand, the tools are put back as they were, and the panel
+      // built afresh only if it then shows other controls than it was built
+      // with.
       var fresh = !grouped;
       var actionsOpen = actions;
       for (var row in mine) {
         var at = "${_toolName(tool)}: ${row.section} ${row.control}";
         if (row.skip != null) continue;
         var needsActions = row.section == "actions";
-        if (!fresh || (needsActions && !actionsOpen)) {
+        if (!fresh || needsActions != actionsOpen) {
           await _enter(tester, c, id, kind.layer, tool, hand,
               actions: needsActions);
           built = shownNow();

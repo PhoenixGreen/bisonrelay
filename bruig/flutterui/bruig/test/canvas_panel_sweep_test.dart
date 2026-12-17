@@ -71,7 +71,7 @@ void main() {
 
   Future<CanvasController> pump(WidgetTester tester, CanvasElement e,
       Widget Function(CanvasController) body,
-      {required Size size, String? layer}) async {
+      {required Size size, String? layer, bool actions = true}) async {
     SharedPreferences.setMockInitialValues({});
     setTestScreen(tester, size);
     var c = CanvasController(
@@ -84,19 +84,30 @@ void main() {
           c.document.elementById(e.id)!, ElementAnimationPreset.fadeUp);
     }
     if (layer != null) c.editImage(e.id, layer: layer);
-    await tester.pumpWidget(canvasApp(body(c)));
+    if (actions) {
+      await tester.pumpWidget(canvasApp(body(c)));
+      return c;
+    }
+    // Laid out but not yet painted, the picture's Actions shut.
+    await tester.pumpWidget(canvasApp(body(c)), phase: EnginePhase.layout);
+    tester
+        .widget<InkWell>(find.byKey(const ValueKey("section-image.actions")))
+        .onTap!();
+    await tester.pump();
+    expect(
+        find.byKey(const ValueKey("sectionBody-image.actions")), findsNothing);
     return c;
   }
 
   for (var (name, e) in elements()) {
     testWidgets("$name's settings, narrow to wide, both text sizes",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await pump(tester, e, (c) => designSidebar(c),
           size: const Size(300, 9000));
       await sweepSizes(tester, sizes: const [Size(300, 9000), Size(420, 9000)]);
     });
     testWidgets("$name's Chain, narrow to wide, both text sizes",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await pump(tester, e, (c) => AnimationPanel(controller: c, height: 420),
           size: const Size(900, 600));
       await sweepSizes(tester, sizes: const [Size(900, 600), Size(1600, 600)]);
@@ -104,14 +115,18 @@ void main() {
   }
 
   // A picture's panel shows each kind of layer's own sections when it is
-  // picked: each layer of the full picture, picked in turn.
+  // picked: each layer of the full picture, picked in turn. Its Actions are
+  // the whole picture's, the same whichever layer is picked, and each of
+  // their tiles draws the whole picture: they are swept with the base
+  // picked, above, and shut here.
   var picture = fullPicture(const CanvasDocument(frames: 96, frameRate: 24));
   for (var layer in picture.stack.where((l) => !l.isBase)) {
     testWidgets(
         "Image, every part used, its ${layer.id} layer picked: its settings, "
-        "narrow to wide, both text sizes", (tester) async {
+        "narrow to wide, both text sizes",
+        semanticsEnabled: false, (tester) async {
       await pump(tester, picture, (c) => designSidebar(c),
-          size: const Size(300, 9000), layer: layer.id);
+          size: const Size(300, 9000), layer: layer.id, actions: false);
       await sweepSizes(tester, sizes: const [Size(300, 9000), Size(420, 9000)]);
     });
   }
