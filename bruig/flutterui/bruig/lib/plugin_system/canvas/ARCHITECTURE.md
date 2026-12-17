@@ -1682,6 +1682,13 @@ somebody hostile. The rules below and where they are kept:
   one size fails a test. `sweepSizes` (`test/support/canvas_app.dart`) lays
   one pumped tree out at each size in turn, far cheaper than a test for
   each.
+- **A picture's panel.** `canvas_image_sections_sweep_test.dart` presses
+  every control of every section of `fullPicture`, with each kind of layer
+  picked and each tool in hand, once, and checks it writes where its row in
+  the table says (the look, the layer, the mask, the element, or only what
+  is in hand), as one undo step. A control added to a picture's section
+  fails it until it has a row. `canvas_panel_keys_test.dart` keeps what
+  the same states show.
 
 ## Writing the code
 

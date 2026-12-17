@@ -47,6 +47,15 @@ import 'support/canvas_app.dart';
 
 const _page = 1000;
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "a learning hint lands on the base picture where it is drawn, "
+          "the base placed in the right half of its frame":
+      "the brush places the picture over the whole frame, not the base's "
+          "place in it",
+};
+
 /// _midway is the frame each is used on: half-way through its keys and its
 /// clip, and a quarter of the way round its loop.
 const _midway = 12;
@@ -553,6 +562,36 @@ void main() {
       }
     });
   }
+
+  // A hint for learning what to remove is a share of the base picture,
+  // wherever the base is placed in its frame.
+  var name = "a learning hint lands on the base picture where it is drawn, "
+      "the base placed in the right half of its frame";
+  testWidgets(name, (tester) async {
+    var tool = _Tool(
+      "a learning hint",
+      (c) => _put(
+          c,
+          ImageElement(_base,
+              assetId: _wide,
+              fit: ImageFit.stretch,
+              removal: const BackgroundRemoval(mode: RemovalMode.learn),
+              layers: [
+                ImageLayer.base.placed(const Rect.fromLTWH(
+                    layerUnits / 2, 0, layerUnits / 2, layerUnits)),
+              ])),
+      null,
+      (c) => c.retouch = RetouchBrush.markBackground,
+      (tester, s) async {},
+    );
+    var s = await open(tester, tool, _motions.first);
+    // The middle of the base, drawn three quarters of the way across.
+    await _tap(tester, s, s.inFrame(const Offset(0.75, 0.5)));
+    var held = s.c.pendingStroke;
+    expect(held, isNotNull, reason: "the hint is held");
+    expect(held!.first.dx, closeTo(0.5, 0.02), reason: "the base's middle");
+    expect(held.first.dy, closeTo(0.5, 0.02));
+  }, skip: _failingYet.containsKey(name));
 
   group("the mask view", () {
     for (var motion in _motions) {

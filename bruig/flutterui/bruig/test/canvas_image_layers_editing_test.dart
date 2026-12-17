@@ -10,8 +10,10 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/image_tool_hint.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +27,29 @@ import 'support/canvas_panel_helpers.dart';
 // stage, and changed from the panel.
 
 const _viewport = Size(800, 600);
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "Hold to compare shows the picture without its tint":
+      "original() leaves the tint on",
+  "the Colour reset clears the tint": "the reset leaves the tint on",
+  "the Colour section counts a tint as a change":
+      "the section counts the other colours, not the tint",
+  "Backspace in the layer list keeps a locked layer":
+      "the list's keys and removeImageLayer do not look at the lock",
+  "a locked layer's own bin is shown off":
+      "the row's bin looks only at whether it is the base",
+  "dragging a warp grid's columns is one undo step":
+      "the grid steppers write each value as its own step",
+  "Inside frame keeps a cropped picture layer to the crop's proportions":
+      "it takes the whole file's proportions, not the crop's",
+  "Own shape keeps a cropped picture layer to the crop's proportions":
+      "it takes the whole file's proportions, not the crop's",
+};
+
+/// _wide is a picture twice as wide as it is high.
+const _wide = "widewidewidewide";
 
 /// _picture is the layer over the top-left quarter of the picture.
 final _layer =
@@ -48,6 +73,14 @@ Future<void> _seed(WidgetTester tester, CanvasController c) async {
           pixels, 16, 16, ui.PixelFormat.rgba8888, done.complete);
       c.images.putForTest(id, await done.future);
     }
+    var pixels = Uint8List(32 * 16 * 4);
+    for (var i = 0; i < 32 * 16; i++) {
+      pixels[i * 4 + 3] = 255;
+    }
+    var done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+        pixels, 32, 16, ui.PixelFormat.rgba8888, done.complete);
+    c.images.putForTest(_wide, await done.future);
   });
 }
 
@@ -250,9 +283,11 @@ void main() {
     Widget panel(CanvasController c) =>
         canvasApp(SizedBox(width: 420, child: designSidebar(c)));
 
-    Future<CanvasController> pumpPanel(WidgetTester tester) async {
+    Future<CanvasController> pumpPanel(WidgetTester tester,
+        {ImageElement? element}) async {
       SharedPreferences.setMockInitialValues({});
-      var c = CanvasController(const CanvasDocument().addElement(_element()));
+      var c = CanvasController(
+          const CanvasDocument().addElement(element ?? _element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
       setTestScreen(tester, const Size(900, 4000));
@@ -472,5 +507,115 @@ void main() {
       expect(now(c).stack.length, 2);
       expect(now(c).stack.last.fill, const PaintSpec(ui.Color(0xFF1E2A38)));
     });
+    // The colours: the tint is one of them, for the reset, the dot and Hold
+    // to compare as much as the rest.
+    const red = ui.Color(0x80FF0000), clear = ui.Color(0x00000000);
+
+    var name = "Hold to compare shows the picture without its tint";
+    test(name, () {
+      expect(original(_element().copyWith(tint: red)).tint, clear);
+    }, skip: _failingYet.containsKey(name));
+
+    CanvasSection colour(WidgetTester tester) => tester.widget<CanvasSection>(
+        find.byKey(const ValueKey("imageSection-colour")));
+
+    name = "the Colour reset clears the tint";
+    testWidgets(name, (tester) async {
+      var c = await pumpPanel(tester,
+          element:
+              _element().copyWith(tint: red, filter: ImageFilterPreset.cool));
+      expect(colour(tester).onReset, isNotNull);
+      colour(tester).onReset!();
+      await tester.pumpAndSettle();
+      expect(now(c).filter, ImageFilterPreset.none);
+      expect(now(c).tint, clear);
+    }, skip: _failingYet.containsKey(name));
+
+    name = "the Colour section counts a tint as a change";
+    testWidgets(name, (tester) async {
+      await pumpPanel(tester, element: _element().copyWith(tint: red));
+      expect(colour(tester).changes, 1);
+    }, skip: _failingYet.containsKey(name));
+
+    // A locked layer is held while the others are worked on: nothing in the
+    // list takes it away.
+    ImageElement lockedTop() =>
+        _element().withLayer(_layer.id, (l) => l.copyWith(locked: true));
+
+    name = "Backspace in the layer list keeps a locked layer";
+    testWidgets(name, (tester) async {
+      var c = await pumpPanel(tester, element: lockedTop());
+      c.editImage("i", layer: _layer.id);
+      await tester.pumpAndSettle();
+      await openLayerList(tester);
+      var rows = find.byKey(const ValueKey("imageLayersRows"));
+      Focus.of(tester.element(rows)).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pumpAndSettle();
+      expect(now(c).layerById(_layer.id), isNotNull);
+    }, skip: _failingYet.containsKey(name));
+
+    name = "a locked layer's own bin is shown off";
+    testWidgets(name, (tester) async {
+      var c = await pumpPanel(tester, element: lockedTop());
+      c.editImage("i", layer: _layer.id);
+      await tester.pumpAndSettle();
+      await openLayerList(tester);
+      expect(
+          tester
+              .widget<InkWell>(find.byKey(const ValueKey("imageLayerDelete")))
+              .onTap,
+          isNull);
+    }, skip: _failingYet.containsKey(name));
+
+    name = "dragging a warp grid's columns is one undo step";
+    testWidgets(name, (tester) async {
+      var c = await pumpPanel(tester);
+      c.editWarp("i", baseLayerId);
+      await tester.pumpAndSettle();
+      await openSection(tester, "image.picture.position");
+      var cols = find.byKey(const ValueKey("imageWarpCols-number"));
+      await tester.ensureVisible(cols);
+      await tester.pumpAndSettle();
+      var was = c.warpOf(now(c), baseLayerId).cols;
+      var drag = await tester.startGesture(tester.getCenter(cols));
+      for (var i = 0; i < 3; i++) {
+        await drag.moveBy(const Offset(4, 0));
+        await tester.pump();
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(c.warpOf(now(c), baseLayerId).cols, isNot(was));
+      c.undo();
+      expect(c.warpOf(now(c), baseLayerId).cols, was);
+      expect(c.canUndo, isFalse, reason: "the drag was one step");
+    }, skip: _failingYet.containsKey(name));
+
+    // A picture twice as wide as high with its right half cropped off is
+    // square: what is kept to its proportions is kept square.
+    for (var (key, said) in const [
+      ("imageLayerFill", "Cover frame"),
+      ("imageLayerFit", "Inside frame"),
+      ("imageLayerProportions", "Own shape"),
+    ]) {
+      name = "$said keeps a cropped picture layer to the crop's proportions";
+      testWidgets(name, (tester) async {
+        var layer = _layer.copyWith(
+            look: _layer.look!.copyWith(
+                assetId: _wide,
+                crop: const ImageCrop(right: 0.5),
+                place: const Rect.fromLTWH(100, 100, 600, 200)));
+        var c = await pumpPanel(tester,
+            element: _element().withLayer(_layer.id, (_) => layer));
+        c.editImage("i", layer: _layer.id);
+        c.positionTool = PositionTool.fit;
+        await tester.pumpAndSettle();
+        await openSection(tester, "image.picture.position");
+        await tapKey(tester, key);
+        var place = now(c).layerById(_layer.id)!.place;
+        expect(place.width, closeTo(place.height, 1), reason: "$place");
+      }, skip: _failingYet.containsKey(name));
+    }
   });
 }

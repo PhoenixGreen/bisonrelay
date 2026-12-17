@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
@@ -11,6 +13,24 @@ import 'package:flutter_test/flutter_test.dart';
 // picture that cover was already trimming moved the picture and took nothing
 // away, which reads as a zoom. Reported as "the crop is no longer acting like
 // a crop tool: moving a handle zooms and stretches the image".
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "cropping a turned picture leaves the rest where it was":
+      "the box is trimmed unturned and turned about its new middle",
+};
+
+/// _onPage is the point [at] of [e]'s box (0 to 1 across and down) where it
+/// is on the page, turned about the box's middle as the element is.
+Offset _onPage(ImageElement e, Offset at) {
+  var middle = Offset(e.x + e.width / 2, e.y + e.height / 2);
+  var from = Offset(e.x + e.width * at.dx, e.y + e.height * at.dy) - middle;
+  var a = e.rotationRadians;
+  return middle +
+      Offset(from.dx * math.cos(a) - from.dy * math.sin(a),
+          from.dx * math.sin(a) + from.dy * math.cos(a));
+}
 
 void main() {
   group("the picture round its frame, while it is reframed", () {
@@ -139,4 +159,18 @@ void main() {
     expect(cover.dst, frame);
     expect(cover.src.top, closeTo(250, 0.5));
   });
+  var name = "cropping a turned picture leaves the rest where it was";
+  test(name, () {
+    const e = ImageElement(
+        ElementBase(id: "i", x: 0, y: 0, width: 200, height: 100, rotation: 90),
+        assetId: "a",
+        fit: ImageFit.stretch);
+    var cropped = e.croppedTo(const ImageCrop(left: 0.25));
+    expect(cropped.width, closeTo(150, 1e-9));
+    // The right edge's middle is the same part of the picture before and
+    // after: what a crop from the left leaves alone.
+    var was = _onPage(e, const Offset(1, 0.5));
+    var now = _onPage(cropped, const Offset(1, 0.5));
+    expect((now - was).distance, closeTo(0, 1e-6), reason: "$was to $now");
+  }, skip: _failingYet[name] ?? false);
 }

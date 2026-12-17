@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_pages.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/metronome_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
@@ -20,6 +21,7 @@ import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
@@ -37,7 +39,8 @@ import 'support/kept_lists.dart';
 // places that the place-and-size group shows something of its own (a
 // Camera's depth, several page shapes, words on a line), for a panel with
 // two boxes, and for what a shape's, a line's and a path's panels show
-// beyond the samples (_strokeStates).
+// beyond the samples (_strokeStates), and the full picture's panel with each
+// of its layers picked and with each of its tools in hand (_pictureStates).
 //
 // It is how a change to how panels are built is shown to change nothing a
 // person sees. Set PANEL_KEYS to a folder and run this file on the code as
@@ -249,6 +252,65 @@ List<String> _steadyIds(List<String> keys, String id) {
   ];
 }
 
+/// _Picked is the full picture (element_samples.dart) with one of its
+/// layers picked and, it may be, a tool in hand.
+typedef _Picked = ({
+  String name,
+  void Function(CanvasController c, String id) then
+});
+
+/// _pictureStates are what a picture's panel shows beyond its first layer
+/// with nothing in hand: each of its layers picked, and each tool taken up,
+/// which shows that tool's own section.
+List<_Picked> _pictureStates() {
+  _Picked layer(String name, String layer) => (
+        name: "Image, every part used, its $name layer picked",
+        then: (c, id) => c.editImage(id, layer: layer),
+      );
+  _Picked tool(String layerName, String layer, String what,
+          void Function(CanvasController c, String id) take) =>
+      (
+        name: "Image, every part used, $what on its $layerName layer",
+        then: (c, id) {
+          c.editImage(id, layer: layer);
+          take(c, id);
+        },
+      );
+  return [
+    for (var (name, id) in const [
+      ("picture", "picture"),
+      ("fill", "fill"),
+      ("paint", "paint"),
+      ("curves", "curves"),
+      ("colour mixer", "mixer"),
+      ("gradient map", "gradient-map"),
+      ("colour table", "table"),
+      ("texture", "texture"),
+      ("hidden paint", "retouch-under"),
+    ])
+      layer(name, id),
+    for (var t in ImageTool.values)
+      if (t != ImageTool.move && t != ImageTool.paint && t != ImageTool.erase)
+        tool("base", baseLayerId, "the ${t.name} tool",
+            (c, id) => c.imageTool = t),
+    for (var t in [ImageTool.paint, ImageTool.erase])
+      tool("paint", "paint", "the ${t.name} tool", (c, id) => c.imageTool = t),
+    for (var t in PositionTool.values)
+      if (t != PositionTool.place)
+        tool("base", baseLayerId, "the ${t.name} position tool", (c, id) {
+          if (t == PositionTool.warp) {
+            c.editWarp(id, baseLayerId);
+          } else {
+            c.positionTool = t;
+          }
+        }),
+    for (var t in FrameTool.values)
+      if (t != FrameTool.image)
+        tool("base", baseLayerId, "the ${t.name} frame tool",
+            (c, id) => c.frameTool = t),
+  ];
+}
+
 /// _settle lets what was opened lay out, its chevrons turn and anything read
 /// from disk arrive, without waiting on a panel that never stops moving.
 Future<void> _settle(WidgetTester tester) async {
@@ -269,20 +331,36 @@ void main() {
 
   for (var state in _states()) {
     testWidgets("${state.name}: what its settings show", (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      setTestScreen(tester, _screen);
-      var c = CanvasController(state.document);
-      addTearDown(c.dispose);
-      c.selectOnly(state.id);
-      await tester.pumpWidget(canvasApp(designSidebar(c)));
-      await _settle(tester);
-      await openEverything(tester, find.byType(CanvasSidebarHost));
-
-      var (shown, words) = shownUnder(tester, find.byType(CanvasSidebarHost));
-      expect(shown, isNotEmpty, reason: state.name);
-      var keys = _steadyIds(shown, state.id);
-      keepOrCompareLines("PANEL_KEYS", state.name, "keys", keys);
-      keepOrCompareLines("PANEL_KEYS", state.name, "words", words);
+      await _keep(tester, state.name, state.document, state.id);
     });
   }
+  for (var state in _pictureStates()) {
+    testWidgets("${state.name}: what its settings show", (tester) async {
+      var e = fullPicture(_doc);
+      await _keep(tester, state.name, _doc.addElement(e), e.id,
+          then: state.then);
+    });
+  }
+}
+
+/// _keep keeps or compares what the settings of [id] in [document] show,
+/// once [then] has picked what it picks.
+Future<void> _keep(
+    WidgetTester tester, String name, CanvasDocument document, String id,
+    {void Function(CanvasController c, String id)? then}) async {
+  SharedPreferences.setMockInitialValues({});
+  setTestScreen(tester, _screen);
+  var c = CanvasController(document);
+  addTearDown(c.dispose);
+  c.selectOnly(id);
+  then?.call(c, id);
+  await tester.pumpWidget(canvasApp(designSidebar(c)));
+  await _settle(tester);
+  await openEverything(tester, find.byType(CanvasSidebarHost));
+
+  var (shown, words) = shownUnder(tester, find.byType(CanvasSidebarHost));
+  expect(shown, isNotEmpty, reason: name);
+  var keys = _steadyIds(shown, id);
+  keepOrCompareLines("PANEL_KEYS", name, "keys", keys);
+  keepOrCompareLines("PANEL_KEYS", name, "words", words);
 }

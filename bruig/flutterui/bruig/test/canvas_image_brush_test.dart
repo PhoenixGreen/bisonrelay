@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
@@ -22,13 +23,25 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
+import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/canvas_panel_helpers.dart';
+
 // canvas_image_brush_test.dart is brushwork: paint on a paint layer, and the
 // retouching done to a picture -- drawn, and drawn with on the stage.
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "a fresh canvas's brush is the Round brush at its own size":
+      "the controller starts its brush size at 0.02, not Round's",
+};
 
 class _Pictures implements CanvasImageSource {
   final Map<String, ui.Image> images;
@@ -937,4 +950,67 @@ void main() {
     expect(paint().strokes, isEmpty);
     expect(tester.takeException(), isNull);
   });
+  var name = "a fresh canvas's brush is the Round brush at its own size";
+  test(name, () {
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    var round = brushPresets.first;
+    expect(c.paintBrush, round.id);
+    expect(c.paintSize, round.size);
+    expect(c.paintHardness, round.hardness);
+  }, skip: _failingYet[name] ?? false);
+
+  name = "keeping a brush under a name it already has replaces it";
+  testWidgets(name, (tester) async {
+    var root = Directory.systemTemp.createTempSync("brushes");
+    addTearDown(() => root.deleteSync(recursive: true));
+    CanvasStorage.rootOverride = root.path;
+    addTearDown(() => CanvasStorage.rootOverride = null);
+    SavedPresetStore.paintBrushes.forget();
+    addTearDown(SavedPresetStore.paintBrushes.forget);
+    // Real file I/O: given time until [done], up to two seconds.
+    Future<void> idle({bool Function()? done}) async {
+      for (var i = 0; i < (done == null ? 40 : 500); i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 4)));
+        await tester.pump();
+        if (i >= 40 && (done?.call() ?? true)) break;
+      }
+      await tester.pumpAndSettle();
+    }
+
+    SharedPreferences.setMockInitialValues({});
+    var c = CanvasController(const CanvasDocument()
+        .addElement(ImageElement(_box, assetId: "white", layers: [
+      ImageLayer.base,
+      ImageLayer(id: "paint", kind: LayerKind.paint),
+    ])));
+    addTearDown(c.dispose);
+    c.selectOnly("i");
+    c.editImage("i", layer: "paint");
+    c.imageTool = ImageTool.paint;
+    setTestScreen(tester, const Size(900, 4000));
+    await tester
+        .pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+    await idle();
+    await openTiles(tester, "image.tiles.brush");
+    var store = SavedPresetStore.paintBrushes;
+    var kept = <String>[];
+    for (var i = 0; i < 2; i++) {
+      var field = find.byKey(const ValueKey("paintBrushName"));
+      await tester.ensureVisible(field);
+      tester.widget<CanvasTextField>(field).onChanged("Mine ");
+      await tester.pumpAndSettle();
+      var save = find.byKey(const ValueKey("paintBrushSave"));
+      await tester.ensureVisible(save);
+      var before = store.presets.length;
+      await tester.tap(save);
+      await idle(done: () => store.presets.length > before || i > 0);
+      kept.add(store.presets.last.id);
+    }
+    await idle();
+    expect([for (var p in store.presets) p.name], ["Mine"]);
+    expect(store.presets.single.id, kept.last);
+    expect(kept.first, isNot(kept.last), reason: "kept again, not kept once");
+  }, skip: _failingYet.containsKey(name));
 }
