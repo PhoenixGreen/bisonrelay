@@ -71,7 +71,7 @@ void main() {
 
   Future<CanvasController> pump(WidgetTester tester, CanvasElement e,
       Widget Function(CanvasController) body,
-      {required Size size}) async {
+      {required Size size, String? layer}) async {
     SharedPreferences.setMockInitialValues({});
     setTestScreen(tester, size);
     var c = CanvasController(
@@ -83,6 +83,7 @@ void main() {
       c.applyElementExit(
           c.document.elementById(e.id)!, ElementAnimationPreset.fadeUp);
     }
+    if (layer != null) c.editImage(e.id, layer: layer);
     await tester.pumpWidget(canvasApp(body(c)));
     return c;
   }
@@ -99,6 +100,19 @@ void main() {
       await pump(tester, e, (c) => AnimationPanel(controller: c, height: 420),
           size: const Size(900, 600));
       await sweepSizes(tester, sizes: const [Size(900, 600), Size(1600, 600)]);
+    });
+  }
+
+  // A picture's panel shows each kind of layer's own sections when it is
+  // picked: each layer of the full picture, picked in turn.
+  var picture = fullPicture(const CanvasDocument(frames: 96, frameRate: 24));
+  for (var layer in picture.stack.where((l) => !l.isBase)) {
+    testWidgets(
+        "Image, every part used, its ${layer.id} layer picked: its settings, "
+        "narrow to wide, both text sizes", (tester) async {
+      await pump(tester, picture, (c) => designSidebar(c),
+          size: const Size(300, 9000), layer: layer.id);
+      await sweepSizes(tester, sizes: const [Size(300, 9000), Size(420, 9000)]);
     });
   }
 }

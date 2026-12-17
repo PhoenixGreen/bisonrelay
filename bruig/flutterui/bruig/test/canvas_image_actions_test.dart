@@ -20,7 +20,9 @@ import 'package:bruig/plugin_system/canvas/model/lightroom_preset.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/image_actions.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/canvas_sidebar.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +36,13 @@ import 'support/canvas_panel_helpers.dart';
 // one picture -- copies of it included -- and done to another, added to its
 // look or in place of it; and an action as a file, read back through the
 // app's own parser so nothing but settings survives.
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "the action previews are drawn again when a layer is added":
+      "a tile's preview is keyed on the picture's file, not its layers",
+};
 
 ImageElement _photo(String id, String asset, [List<ImageLayer>? layers]) =>
     ImageElement(ElementBase(id: id, x: 0, y: 0, width: 200, height: 100),
@@ -442,6 +451,37 @@ void main() {
       expect(t.stack, hasLength(1));
       expect(tester.takeException(), isNull);
     });
+
+    // Added to the picture, an action's preview shows the layers it is
+    // added to: a layer more is a preview to draw again.
+    var name = "the action previews are drawn again when a layer is added";
+    testWidgets(name, (tester) async {
+      var e = _photo("p", "sunset");
+      var c = await pumpPanel(tester, e);
+      await idle(tester);
+      await openSection(tester, "image.actions");
+      tester
+          .widget<CanvasSegmented<bool>>(
+              find.byKey(const ValueKey("imageActionReplace")))
+          .onChanged(false);
+      await tester.pumpAndSettle();
+      List<Object?> drawnFrom() => [
+            for (var t in tester
+                .widget<CanvasTiles<String>>(
+                    find.byKey(const ValueKey("imageActionTiles")))
+                .tiles)
+              t.drawnFrom
+          ];
+      var before = drawnFrom();
+      expect(before, isNotEmpty);
+      c.replaceElement(e.withLayers(
+          [ImageLayer.base, ImageLayer.adjusting(AdjustKind.vibrance)]));
+      await tester.pumpAndSettle();
+      var after = drawnFrom();
+      for (var i = 0; i < before.length; i++) {
+        expect(after[i], isNot(before[i]), reason: "tile $i");
+      }
+    }, skip: _failingYet.containsKey(name));
 
     testWidgets("a .cube file comes in as an action of one step",
         (tester) async {

@@ -95,6 +95,13 @@ Future<List<int>> _pixel(
 
 const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "a layer cut to a circle is not picked in its empty corners":
+      "a press is tested against the layer's rectangle, not its shape",
+};
+
 void main() {
   test("a layer's blend is read by its name, and an unknown one is normal", () {
     expect(LayerBlend.fromName("colorDodge"), LayerBlend.colorDodge);
@@ -414,6 +421,19 @@ void main() {
       var hidden = e.withLayer(high.id, (l) => l.copyWith(visible: false));
       expect(layerAt(hidden, const Offset(50, 50)).id, low.id);
     });
+
+    var name = "a layer cut to a circle is not picked in its empty corners";
+    test(name, () {
+      var round =
+          ImageLayer.picture("a", const Rect.fromLTWH(0, 0, 1000, 1000));
+      round =
+          round.copyWith(look: round.look!.copyWith(frame: ShapeKind.circle));
+      var e = ImageElement(_box, layers: [ImageLayer.base, round]);
+      expect(layerAt(e, const Offset(50, 50)).id, round.id,
+          reason: "its middle is on it");
+      expect(layerAt(e, const Offset(3, 3)).isBase, isTrue,
+          reason: "its corner is past the circle");
+    }, skip: _failingYet[name] ?? false);
 
     test("resizing a turned layer in a turned element keeps the far corner",
         () {

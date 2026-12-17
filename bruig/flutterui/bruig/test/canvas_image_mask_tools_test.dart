@@ -30,6 +30,13 @@ import 'support/canvas_panel_helpers.dart';
 const _viewport = Size(800, 600);
 const _asset = "0123456789abcdef";
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "a subject added to the mask leaves no picture behind":
+      "the subject found is decoded and never disposed",
+};
+
 Future<ui.Image> _solid(int w, int h) {
   var pixels = Uint8List(w * h * 4);
   for (var i = 0; i < w * h; i++) {
@@ -429,4 +436,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+  // A subject added to the mask is worked out from pictures made for the
+  // job: each is let go of when the job is done.
+  var name = "a subject added to the mask leaves no picture behind";
+  testWidgets(name, (tester) async {
+    var root = Directory.systemTemp.createTempSync("mask_leak");
+    addTearDown(() => root.deleteSync(recursive: true));
+    CanvasStorage.rootOverride = root.path;
+    addTearDown(() => CanvasStorage.rootOverride = null);
+    var pictures = Directory(path.join(root.path, "Canvas", "Pictures"))
+      ..createSync(recursive: true);
+    File(path.join(pictures.path, _asset)).writeAsBytesSync([1, 2, 3]);
+    late Uint8List found;
+    await tester.runAsync(() async {
+      found = (await maskPng(const Size(40, 40), (canvas) {
+        canvas.drawRect(const Rect.fromLTWH(0, 0, 20, 40),
+            Paint()..color = const Color(0xFFFFFFFF));
+      }))!;
+    });
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel("bruig/vision"), (call) async {
+      if (call.method == "available") return true;
+      return {"instances": 1, "mask": found, "width": 40, "height": 40};
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel("bruig/vision"), null));
+
+    var c = CanvasController(const CanvasDocument().addElement(_picture()));
+    addTearDown(c.dispose);
+    c.selectOnly("i");
+    c.editImage("i");
+    // Every picture made from here on, and whether it was let go of.
+    var live = <ui.Image>{};
+    var made = ui.Image.onCreate, gone = ui.Image.onDispose;
+    ui.Image.onCreate = live.add;
+    ui.Image.onDispose = live.remove;
+    addTearDown(() {
+      ui.Image.onCreate = made;
+      ui.Image.onDispose = gone;
+    });
+    await tester.runAsync(
+        () => c.findSubject(at: const Offset(0.25, 0.5), how: MaskCombine.add));
+    await tester.pump();
+    var mask = (c.document.elementById("i")! as ImageElement).mask;
+    expect(mask.subject, endsWith(".mask"), reason: "the subject was added");
+    expect([for (var i in live) "${i.width}x${i.height}"], isEmpty);
+  }, skip: _failingYet.containsKey(name));
 }

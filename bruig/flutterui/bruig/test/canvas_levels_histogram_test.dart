@@ -54,11 +54,44 @@ Future<ui.Image> _halves() {
   return done.future;
 }
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "the histogram is counted again when the base's colours change":
+      "the histogram looks at the base layer, which holds none of them",
+  "a levels drag the system cancels still closes its step":
+      "the histogram listens for a pointer up, not a cancel",
+};
+
 ImageElement _levelled(ImageLayer levels) => ImageElement(
     const ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100),
     assetId: "halves",
     fit: ImageFit.stretch,
     layers: [ImageLayer.base, levels]);
+
+/// _pumpLevels is the levels layer of [_levelled] picked in the panel, its
+/// histogram in view.
+Future<(CanvasController, ImageLayer, Finder)> _pumpLevels(
+    WidgetTester tester) async {
+  SharedPreferences.setMockInitialValues({});
+  var levels = ImageLayer.adjusting(AdjustKind.levels);
+  var c =
+      CanvasController(const CanvasDocument().addElement(_levelled(levels)));
+  addTearDown(c.dispose);
+  await tester.runAsync(() async {
+    c.images.putForTest("halves", await _halves());
+  });
+  c.selectOnly("i");
+  c.editImage("i", layer: levels.id);
+  setTestScreen(tester, const Size(900, 4000));
+  await tester
+      .pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+  await tester.pumpAndSettle();
+  var plot = find.byKey(const ValueKey("levelsHistogram"));
+  await tester.ensureVisible(plot);
+  await tester.pumpAndSettle();
+  return (c, levels, plot);
+}
 
 void main() {
   test("the count is of what is under the layer", () async {
@@ -120,4 +153,37 @@ void main() {
     expect(now().value("gamma"), 1, reason: "each drag one step");
     expect(tester.takeException(), isNull);
   });
+  // The base picture's colours are the element's, not its layer's: a change
+  // to them is a change to what is under the levels.
+  var name = "the histogram is counted again when the base's colours change";
+  testWidgets(name, (tester) async {
+    var (c, _, plot) = await _pumpLevels(tester);
+    Future<List<int>?> counting() => tester
+        .widget<FutureBuilder<List<int>?>>(find.descendant(
+            of: plot, matching: find.byType(FutureBuilder<List<int>?>)))
+        .future!;
+    var before = counting();
+    var e = c.document.elementById("i")! as ImageElement;
+    c.replaceElement(e.copyWith(brightness: 3));
+    await tester.pumpAndSettle();
+    var after = counting();
+    expect(after, isNot(same(before)));
+    await tester.runAsync(() async {
+      expect(await after, isNot(await before));
+    });
+  }, skip: _failingYet.containsKey(name));
+
+  name = "a levels drag the system cancels still closes its step";
+  testWidgets(name, (tester) async {
+    var (c, _, plot) = await _pumpLevels(tester);
+    var box = tester.getRect(plot);
+    var drag = await tester.startGesture(box.bottomLeft + const Offset(1, -4));
+    await drag.moveBy(Offset(box.width * 0.1, 0));
+    await tester.pump();
+    await drag.moveBy(Offset(box.width * 0.1, 0));
+    await tester.pump();
+    await drag.cancel();
+    await tester.pumpAndSettle();
+    expect(c.interacting, isFalse);
+  }, skip: _failingYet.containsKey(name));
 }

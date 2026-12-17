@@ -24,6 +24,8 @@ import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/adjustment_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/presets/film_tables.dart';
 import 'package:bruig/plugin_system/canvas/presets/image_looks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -66,6 +68,15 @@ Future<ui.Image> _picture(int w, int h, List<int> Function(int x, int y) f) {
 }
 
 const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with why, skipped until it does.
+const _failingYet = <String, String>{
+  "the Adjustment reset keeps a colour table's table":
+      "the reset makes the adjustment afresh, without its table",
+  "a curve drag the system cancels still closes its step":
+      "the curve listens for a pointer up, not a cancel",
+};
 
 void main() {
   group("raster size", () {
@@ -759,9 +770,10 @@ void main() {
   });
 
   group("in the panel", () {
-    Future<CanvasController> pumpPanel(WidgetTester tester) async {
+    Future<CanvasController> pumpPanel(WidgetTester tester,
+        {ImageElement? element}) async {
       SharedPreferences.setMockInitialValues({});
-      var c = CanvasController(const CanvasDocument().addElement(
+      var c = CanvasController(const CanvasDocument().addElement(element ??
           const ImageElement(_box, assetId: "red", fit: ImageFit.stretch)));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -828,5 +840,51 @@ void main() {
       expect(adjustment(c).adjust.curves, isEmpty, reason: "one undo step");
       expect(tester.takeException(), isNull);
     });
+    var name = "the Adjustment reset keeps a colour table's table";
+    testWidgets(name, (tester) async {
+      var table = ImageLayer.adjusting(AdjustKind.colourTable).copyWith(
+          adjust: ImageAdjustment(
+              kind: AdjustKind.colourTable,
+              table: filmTables.first.id,
+              values: const {"amount": 0.5}));
+      var c = await pumpPanel(tester,
+          element: ImageElement(_box,
+              assetId: "red",
+              fit: ImageFit.stretch,
+              layers: [ImageLayer.base, table]));
+      c.editImage("i", layer: table.id);
+      await tester.pumpAndSettle();
+      var section = tester.widget<CanvasSection>(
+          find.byKey(const ValueKey("imageSection-adjustment")));
+      section.onReset!();
+      await tester.pumpAndSettle();
+      expect(adjustment(c).adjust.values, isEmpty);
+      expect(adjustment(c).adjust.table, filmTables.first.id);
+    }, skip: _failingYet.containsKey(name));
+
+    name = "a curve drag the system cancels still closes its step";
+    testWidgets(name, (tester) async {
+      var c = await pumpPanel(tester);
+      await addLayer(tester, "imageAddAdjustment");
+      var layer = c.pickedLayer!;
+      var e = c.document.elementById("i")! as ImageElement;
+      c.changeImage(e.withLayer(
+          layer.id,
+          (l) => l.copyWith(
+              adjust: const ImageAdjustment(kind: AdjustKind.curves))));
+      await tester.pumpAndSettle();
+
+      var square = find.byKey(const ValueKey("curveSquare"));
+      await tester.ensureVisible(square);
+      var box = tester.getRect(square);
+      var drag = await tester.startGesture(box.center);
+      await drag.moveBy(Offset(0, -box.height / 8));
+      await tester.pump();
+      await drag.moveBy(Offset(0, -box.height / 8));
+      await tester.pump();
+      await drag.cancel();
+      await tester.pumpAndSettle();
+      expect(c.interacting, isFalse);
+    }, skip: _failingYet.containsKey(name));
   });
 }
