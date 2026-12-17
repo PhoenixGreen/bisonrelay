@@ -55,7 +55,7 @@ void main() {
   // What a Layout's cells offer is what a cell draws: one border all
   // round, one radius, its fill and paint, and nothing inside it.
   testWidgets("a Layout's cells offer no split sides, padding or inset",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await showPanel(tester, _ownStyled);
     c.pickLayoutCell("L", "a");
     await tester.pumpAndSettle();
@@ -73,7 +73,7 @@ void main() {
   // A cell saved or received with one side's border wider than the rest is
   // drawn at the widest all round, and its one Border says so.
   testWidgets("a cell's one Border shows the width it is drawn at",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await showPanel(
         tester,
         _panels.copyWith(
@@ -85,7 +85,7 @@ void main() {
 
   // The panel's ranges are the model's.
   testWidgets("a Layout's gutters and cut offer the model's range",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await showPanel(tester, _panels);
     c.pickLayoutCell("L", "a");
     await tester.pumpAndSettle();
@@ -108,7 +108,7 @@ void main() {
   // button's with its hover colours, at the text sizes people use.
   for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
     testWidgets("a Layout's and a button's panels fit at $scale",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       setTestTextScale(tester, scale);
       var c = await showPanel(tester, _ownStyled);
       c.pickLayoutCell("L", "a");
@@ -119,14 +119,15 @@ void main() {
     });
   }
 
-  testWidgets("a Camera's blur offers the model's range", (tester) async {
+  testWidgets("a Camera's blur offers the model's range",
+      semanticsEnabled: false, (tester) async {
     await showPanel(tester, _camera);
     expect(rangeOf(tester, keyed("cameraBlur")), (0.0, CameraElement.maxBlur));
   });
 
   group("of two Cameras shown", () {
     testWidgets("the one that does not frame the scene names the one that does",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await showPanel(tester, _close, beside: [_wide]);
       expect(
           find.text("Wide frames this scene. This one is not in use while it "
@@ -136,7 +137,7 @@ void main() {
     });
 
     testWidgets("the one that frames the scene says nothing of the other",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, _close, beside: [_wide]);
       c.selectOnly(_wide.id);
       await tester.pumpAndSettle();
@@ -146,7 +147,8 @@ void main() {
       expect(keyed(_useThis), findsNothing);
     });
 
-    testWidgets("one hidden is not in the way of the other", (tester) async {
+    testWidgets("one hidden is not in the way of the other",
+        semanticsEnabled: false, (tester) async {
       await showPanel(tester, _close,
           beside: [_wide.withBase(visible: false) as CameraElement]);
       expect(keyed("cameraNotInUse"), findsNothing);
@@ -156,7 +158,7 @@ void main() {
     // order: a Camera is never drawn, so nothing on the page moves, and the
     // other stays on the canvas as it was.
     testWidgets("made the one in use, it goes just ahead of the other",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var shape = newElement(ElementKind.shape, panelDocument);
       var c = await showPanel(tester, _close, beside: [_wide, shape]);
       expect([for (var e in c.document.elements) e.id],
@@ -174,7 +176,7 @@ void main() {
 
     for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
       testWidgets("the panel of the one not in use fits at $scale",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         setTestTextScale(tester, scale);
         await showPanel(tester, _close, beside: [_wide]);
         expect(keyed("cameraNotInUse"), findsOneWidget);

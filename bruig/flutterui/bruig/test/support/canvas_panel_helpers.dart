@@ -15,10 +15,13 @@ Future<void> openSection(WidgetTester tester, String remember) async {
   }
   var head = find.byKey(ValueKey("section-$remember"));
   // Inside a rebuilt panel's section that is shut (a picture's Mask in its
-  // Content): open those until it shows.
+  // Content): open those until it shows. A picture's Actions hold no
+  // section, and each of their tiles draws the whole picture: they are
+  // left shut.
   if (head.evaluate().isEmpty) {
     for (var top in find.byType(CanvasSection).evaluate().toList()) {
       var w = top.widget as CanvasSection;
+      if (w.remember == "image.actions") continue;
       if (find
           .byKey(ValueKey("sectionBody-${w.remember}"))
           .evaluate()
@@ -130,18 +133,22 @@ Future<void> openFold(WidgetTester tester, String remember,
 
 /// openEverything opens every card, folding group and "more" group under
 /// [root] that is shut, and what that shows, until nothing more opens.
-Future<void> openEverything(WidgetTester tester, Finder root) async {
+/// [skipOffstage] false looks under a [root] built offstage too.
+Future<void> openEverything(WidgetTester tester, Finder root,
+    {bool skipOffstage = true}) async {
   for (var round = 0; round < 12; round++) {
     var presses = <VoidCallback>[];
     for (var el in find
         .descendant(
             of: root,
-            matching: find.byWidgetPredicate((w) =>
-                w is CanvasMoreGroup ||
-                (w is CanvasExpander && !w.flat) ||
-                (w is CanvasControlGroup &&
-                    w.folded == true &&
-                    w.onFold != null)))
+            matching: find.byWidgetPredicate(
+                (w) =>
+                    w is CanvasMoreGroup ||
+                    (w is CanvasExpander && !w.flat) ||
+                    (w is CanvasControlGroup &&
+                        w.folded == true &&
+                        w.onFold != null),
+                skipOffstage: skipOffstage))
         .evaluate()) {
       var w = el.widget;
       if (w is CanvasControlGroup) {

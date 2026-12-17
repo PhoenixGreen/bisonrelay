@@ -149,7 +149,8 @@ ControlRow controlRow(
 void everyControl(List<ControlRow> rows) {
   for (var row in rows) {
     var said = row.step ? "in one step" : "and the document not at all";
-    testWidgets("${row.what} changes what it says, $said", (tester) async {
+    testWidgets("${row.what} changes what it says, $said",
+        semanticsEnabled: false, (tester) async {
       var c = await showPanel(tester, row.element,
           beside: row.beside, doc: row.doc);
       if (row.ready case var ready?) {

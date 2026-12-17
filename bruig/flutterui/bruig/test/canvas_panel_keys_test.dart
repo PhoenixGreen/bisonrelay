@@ -330,12 +330,14 @@ void main() {
   tearDownAll(() => CanvasSection.openAll = false);
 
   for (var state in _states()) {
-    testWidgets("${state.name}: what its settings show", (tester) async {
+    testWidgets("${state.name}: what its settings show",
+        semanticsEnabled: false, (tester) async {
       await _keep(tester, state.name, state.document, state.id);
     });
   }
   for (var state in _pictureStates()) {
-    testWidgets("${state.name}: what its settings show", (tester) async {
+    testWidgets("${state.name}: what its settings show",
+        semanticsEnabled: false, (tester) async {
       var e = fullPicture(_doc);
       await _keep(tester, state.name, _doc.addElement(e), e.id,
           then: state.then);
@@ -354,11 +356,16 @@ Future<void> _keep(
   addTearDown(c.dispose);
   c.selectOnly(id);
   then?.call(c, id);
-  await tester.pumpWidget(canvasApp(designSidebar(c)));
+  // Built and laid out at its width but not painted: what is kept is the
+  // tree, and painting a picture's Actions draws the whole picture once for
+  // each tile. canvas_panel_sweep_test.dart and the picture's sweeps
+  // (support/image_sections_sweep.dart) paint these panels.
+  await tester.pumpWidget(canvasApp(Offstage(child: designSidebar(c))));
   await _settle(tester);
-  await openEverything(tester, find.byType(CanvasSidebarHost));
+  var host = find.byType(CanvasSidebarHost, skipOffstage: false);
+  await openEverything(tester, host, skipOffstage: false);
 
-  var (shown, words) = shownUnder(tester, find.byType(CanvasSidebarHost));
+  var (shown, words) = shownUnder(tester, host);
   expect(shown, isNotEmpty, reason: name);
   var keys = _steadyIds(shown, id);
   keepOrCompareLines("PANEL_KEYS", name, "keys", keys);

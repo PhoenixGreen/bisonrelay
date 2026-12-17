@@ -61,7 +61,8 @@ void main() {
     TeamElement teamIn(CanvasController c) =>
         c.document.elements.whereType<TeamElement>().single;
 
-    testWidgets("one element is the whole team", (tester) async {
+    testWidgets("one element is the whole team", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester);
       expect(teamIn(controller).players.length, 11,
           reason: "ten outfield players and a goalkeeper");
@@ -72,7 +73,8 @@ void main() {
           find.byKey(const ValueKey("elementSection-players")), findsOneWidget);
     });
 
-    testWidgets("choosing a formation moves everybody", (tester) async {
+    testWidgets("choosing a formation moves everybody", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester);
       var before = [for (var p in teamIn(controller).players) (p.dx, p.dy)];
 
@@ -91,7 +93,8 @@ void main() {
       expect(after.players.length, 11);
     });
 
-    testWidgets("the squad list opens and edits one player", (tester) async {
+    testWidgets("the squad list opens and edits one player",
+        semanticsEnabled: false, (tester) async {
       // Behind an expander because eleven rows of four fields is more than
       // every other element's settings put together.
       var controller = await panel(tester);
@@ -115,7 +118,7 @@ void main() {
     });
 
     testWidgets("a player's coordinates are the canvas's, not the box's",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var team = TeamElement(
         ElementBase(id: newElementId(), x: 100, y: 50, width: 400, height: 300),
       ).withFormation(TeamFormation.f442);
@@ -141,7 +144,8 @@ void main() {
       expect(keeper.dx, closeTo((260 - 100) / 400, 0.001));
     });
 
-    testWidgets("lock, hide and reorder work per player", (tester) async {
+    testWidgets("lock, hide and reorder work per player",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       // Scrolled to first: the squad list is below the fold in a panel this
       // tall, and a tap at a point outside the viewport hits nothing.
@@ -175,7 +179,7 @@ void main() {
     });
 
     testWidgets("the dot's width and height are locked together",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A player marker is a circle, and an oval is almost always somebody
       // having dragged one field without meaning to.
       var controller = await panel(tester);
@@ -202,7 +206,7 @@ void main() {
     });
 
     testWidgets("numbers and names share one set of type controls",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They were two identical panels, and the two drifted -- a team's names
       // ended up in a different face from its numbers.
       var controller = await panel(tester);
@@ -213,7 +217,8 @@ void main() {
   });
 
   group("the element settings", () {
-    testWidgets("carry no lock, hide or reorder controls", (tester) async {
+    testWidgets("carry no lock, hide or reorder controls",
+        semanticsEnabled: false, (tester) async {
       // All four are properties of the *layer* rather than of the thing on it,
       // and the layer list already shows them on the row that names the
       // element -- where hiding something does not make the panel you are
@@ -237,7 +242,7 @@ void main() {
     });
 
     testWidgets("a player row keeps its own, since the layer list has none",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var team = TeamElement(
         const ElementBase(id: "t", name: "Home", width: 400, height: 300),
       ).withFormation(TeamFormation.f442);
@@ -282,7 +287,7 @@ void main() {
     }
 
     testWidgets("X and Y show where the element is on this frame",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They showed where it *rests*, so scrubbing into the middle of a move
       // left two numbers describing somewhere the element visibly was not.
       var (controller, _) = moving();
@@ -296,7 +301,7 @@ void main() {
     });
 
     testWidgets("typing a position while animating writes a keyframe",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var (controller, _) = moving();
       addTearDown(controller.dispose);
       controller.frame = 10;
@@ -311,7 +316,8 @@ void main() {
       expect(element.boundsAt(0).left, 100, reason: "and frame 0 is unchanged");
     });
 
-    testWidgets("angle and opacity follow the pose too", (tester) async {
+    testWidgets("angle and opacity follow the pose too",
+        semanticsEnabled: false, (tester) async {
       var (controller, _) = moving();
       addTearDown(controller.dispose);
       controller.setKeyframe(
@@ -358,7 +364,7 @@ void main() {
     }
 
     testWidgets("a bubble shows its own settings, label or no label",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They were nested inside "if there is a label" by accident, so a bubble
       // with nothing written in it offered none of them -- which is exactly
       // the state a bubble is in when it has just been added.
@@ -373,21 +379,23 @@ void main() {
       expect(find.text("Points to"), findsOneWidget);
     });
 
-    testWidgets("and still shows them once it has one", (tester) async {
+    testWidgets("and still shows them once it has one", semanticsEnabled: false,
+        (tester) async {
       await panel(tester, shapeOf(ShapeKind.speechBubble), text: "Hello");
       // In its Content, with what shape it is (batch 2 of the rebuild).
       expect(find.text("Tail"), findsWidgets);
       expect(find.byKey(const ValueKey("shapeLabelType")), findsOneWidget);
     });
 
-    testWidgets("another shape shows none of them", (tester) async {
+    testWidgets("another shape shows none of them", semanticsEnabled: false,
+        (tester) async {
       await panel(tester, shapeOf(ShapeKind.star), text: "Hi");
       expect(find.byKey(const ValueKey("elementSection-bubble")), findsNothing);
       expect(find.text("Tail"), findsNothing);
     });
 
     testWidgets("corners are offered only where the outline has corners",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A field that does nothing is worse than no field: an oval, a cloud
       // or a burst has no corners to round.
       for (var body in BubbleBody.values) {
@@ -404,12 +412,13 @@ void main() {
     });
 
     testWidgets("the label's type appears only when there is a label",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester, shapeOf(ShapeKind.star));
       expect(find.byKey(const ValueKey("shapeLabelType")), findsNothing);
     });
 
-    testWidgets("changing the tail writes it to the element", (tester) async {
+    testWidgets("changing the tail writes it to the element",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester, shapeOf(ShapeKind.speechBubble));
 
       // Scrolled to first: the settings share their column with the add grid
@@ -426,7 +435,8 @@ void main() {
       expect(after.bubble.tail, BubbleTail.thought);
     });
 
-    testWidgets("the tail angle can be typed", (tester) async {
+    testWidgets("the tail angle can be typed", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester, shapeOf(ShapeKind.speechBubble));
       await tail(tester);
       await enterValue(
@@ -440,7 +450,7 @@ void main() {
     });
 
     testWidgets("the fill swatch goes away while a picture is over it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The same as the box next door: a picture or a pattern fills the whole
       // outline, so the swatch changed nothing you could see. The stroke's
       // colour stays either way -- the outline is drawn over the picture.
@@ -476,7 +486,7 @@ void main() {
     });
 
     testWidgets("choosing a stroke colour gives the shape a stroke",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A shape arrives with a stroke 0 wide, and a stroke 0 wide is not
       // drawn however it is coloured -- so the swatch called Colour was a
       // setting that did nothing at all until a number was typed into the
@@ -500,7 +510,8 @@ void main() {
           reason: "and a line to see it on");
     });
 
-    testWidgets("but leaves a stroke it already has alone", (tester) async {
+    testWidgets("but leaves a stroke it already has alone",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(
           tester,
           ShapeElement(const ElementBase(id: "s", width: 200, height: 120),
@@ -516,7 +527,7 @@ void main() {
     });
 
     testWidgets("a colour and a fade set in one visit both land",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Two writes to the same element, and the panel's controls are built
       // from the element as it was when it was last laid out -- so written in
       // one frame the second was built on the same stale copy and undid the
@@ -555,7 +566,8 @@ void main() {
           reason: "and so was the first colour's opacity");
     });
 
-    testWidgets("the curl appears only for a curved tail", (tester) async {
+    testWidgets("the curl appears only for a curved tail",
+        semanticsEnabled: false, (tester) async {
       await panel(tester, shapeOf(ShapeKind.speechBubble));
       await tail(tester);
       expect(find.text("Curl"), findsNothing);
@@ -614,7 +626,7 @@ void main() {
         );
 
     testWidgets("one pixel is one of the field's own last digits",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Not a fraction of the field's range, which was the first attempt and
       // was hundreds per pixel: most of these ranges are guard rails rather
       // than scales.
@@ -633,7 +645,7 @@ void main() {
     });
 
     testWidgets("dragging the caption runs the value up and down",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument(frames: 40));
       addTearDown(controller.dispose);
       controller.frame = 10;
@@ -658,7 +670,8 @@ void main() {
           reason: "and back down again");
     });
 
-    testWidgets("it stays inside the field's own limits", (tester) async {
+    testWidgets("it stays inside the field's own limits",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument(frames: 40));
       addTearDown(controller.dispose);
       await pump(tester, fields(controller));
@@ -677,7 +690,7 @@ void main() {
     });
 
     testWidgets("where in the caption it is grabbed makes no difference",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The gesture reports the pointer's position within the widget rather
       // than how far it has travelled, so an unadjusted read moved the value
       // by wherever in the label it was taken hold of.
@@ -700,7 +713,8 @@ void main() {
       expect(await dragFromFraction(0.5), 230);
     });
 
-    testWidgets("holding the number itself scrubs it as well", (tester) async {
+    testWidgets("holding the number itself scrubs it as well",
+        semanticsEnabled: false, (tester) async {
       // A caption is written once per column, so a chart's fourth series has
       // an Offset field with nothing above it to drag -- a number that could
       // only be typed. Holding the field is the other handle: a press on a
@@ -737,7 +751,7 @@ void main() {
     });
 
     testWidgets("but a drag that was not held leaves the number alone",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // That is the field's own drag, which selects the digits to retype
       // them. Taking it would make an exact number impossible to type over.
       var controller = CanvasController(const CanvasDocument(frames: 200));
@@ -752,7 +766,7 @@ void main() {
     });
 
     testWidgets("and the hold itself reaches nothing but the field",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // What made it temperamental: the hold used to drop the focus, to keep
       // the caret out of the way. Losing the focus calls onCommit, which
       // closes the undo step, which rebuilds the settings panel -- which can
@@ -794,7 +808,8 @@ void main() {
       expect(commits, 1);
     });
 
-    testWidgets("and the pointer says so over the box", (tester) async {
+    testWidgets("and the pointer says so over the box", semanticsEnabled: false,
+        (tester) async {
       // The same left-and-right cursor the caption shows, which is the only
       // thing that says a number can be dragged at all. On the field itself
       // rather than in a region around it: a text field carries a cursor of
@@ -811,7 +826,8 @@ void main() {
       expect(box.mouseCursor, SystemMouseCursors.resizeLeftRight);
     });
 
-    testWidgets("typing into the field still works", (tester) async {
+    testWidgets("typing into the field still works", semanticsEnabled: false,
+        (tester) async {
       // The scrub must not have taken the field over.
       var controller = CanvasController(const CanvasDocument(frames: 40));
       addTearDown(controller.dispose);
@@ -902,14 +918,15 @@ void main() {
             assetId: "abcdefghij123456");
 
     testWidgets("an empty one offers somewhere to put a picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The control the element did not have, and without which it does
       // nothing at all.
       await panel(tester, empty());
       expect(byTip("Add a picture"), findsOneWidget);
     });
 
-    testWidgets("a filled one offers to replace or remove it", (tester) async {
+    testWidgets("a filled one offers to replace or remove it",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester, filled());
       expect(byTip("Replace this picture"), findsOneWidget);
 
@@ -921,7 +938,8 @@ void main() {
           isFalse);
     });
 
-    testWidgets("the zoom field reaches the picture", (tester) async {
+    testWidgets("the zoom field reaches the picture", semanticsEnabled: false,
+        (tester) async {
       // Reported as the numbers moving while the picture did not. The field
       // writes the element, and the element is what the painter places --
       // see placeImage, which is tested against the pixels next door.
@@ -940,7 +958,7 @@ void main() {
     });
 
     testWidgets("and framing is not offered where it can do nothing",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Contained or stretched there is no slack to spend and no window to
       // shrink, so the three numbers would be three dead controls.
       await panel(tester, filled().copyWith(fit: ImageFit.contain));
@@ -958,7 +976,7 @@ void main() {
     });
 
     testWidgets("crop and overlay appear only once there is a picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester, empty());
       expect(group("Crop"), findsNothing);
       expect(group("Overlay"), findsNothing);
@@ -976,7 +994,7 @@ void main() {
     });
 
     testWidgets("the overlay colour appears only once a blend is chosen",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // By key: several groups have a colour in them, and the border's is
       // always there.
       await panel(tester, filled());
@@ -986,7 +1004,8 @@ void main() {
       expect(find.byKey(const ValueKey("imageOverlayColour")), findsOneWidget);
     });
 
-    testWidgets("a frame can be chosen and cleared", (tester) async {
+    testWidgets("a frame can be chosen and cleared", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester, filled());
 
       await tester.ensureVisible(find.text("Rectangle").first);
@@ -1002,7 +1021,7 @@ void main() {
 
   group("element settings use numbers, not sliders", () {
     testWidgets("a fraction is typed and dragged like every other number",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A slider inside a settings row is a few dozen pixels wide, so the
       // whole of an opacity is about forty pixels of travel and nothing can be
       // set precisely. They are number fields now, which type and scrub.
@@ -1021,7 +1040,8 @@ void main() {
       expect(controller.document.elements.single.opacity, closeTo(0.4, 0.001));
     });
 
-    testWidgets("dragging the number scrubs a percent a pixel", (tester) async {
+    testWidgets("dragging the number scrubs a percent a pixel",
+        semanticsEnabled: false, (tester) async {
       var document = const CanvasDocument();
       var element = newElement(ElementKind.shape, document);
       var controller = CanvasController(document.addElement(element));
@@ -1082,7 +1102,8 @@ void main() {
       };
     }
 
-    testWidgets("count from, to and how the number is written", (tester) async {
+    testWidgets("count from, to and how the number is written",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       await enterValue(tester, find.byKey(const ValueKey("counterTo")), "250");
       await tester.pumpAndSettle();
@@ -1096,7 +1117,7 @@ void main() {
     });
 
     testWidgets("the words either side are the counter's, not the number's",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       await enterValue(
           tester, find.byKey(const ValueKey("counterBefore")), "£");
@@ -1106,7 +1127,7 @@ void main() {
     });
 
     testWidgets("the two ends can be pinned where the playhead is",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       var shut = await showCount(tester);
 
@@ -1131,7 +1152,8 @@ void main() {
       await shut();
     });
 
-    testWidgets("and a point in between is another keyframe", (tester) async {
+    testWidgets("and a point in between is another keyframe",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       var shut = await showCount(tester);
 
@@ -1149,7 +1171,8 @@ void main() {
       await shut();
     });
 
-    testWidgets("and one easing can be given to every point", (tester) async {
+    testWidgets("and one easing can be given to every point",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       var shut = await showCount(tester);
 
@@ -1173,7 +1196,8 @@ void main() {
       await shut();
     });
 
-    testWidgets("and each point says how the number leaves it", (tester) async {
+    testWidgets("and each point says how the number leaves it",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       var shut = await showCount(tester);
 
@@ -1198,7 +1222,7 @@ void main() {
     });
 
     testWidgets("switching the keyframes off offers the live settings instead",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       var shut = await showCount(tester);
       expect(find.byKey(const ValueKey("counterPinFrom")), findsOneWidget);
@@ -1213,7 +1237,7 @@ void main() {
     });
 
     testWidgets("and asking for the time writes it the way a clock is written",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A clock written plainly is a number of seconds since midnight, which
       // is not a thing anybody wants to read.
       var controller =
@@ -1228,7 +1252,7 @@ void main() {
     });
 
     testWidgets("the number's spacing and the words' placing are offered",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Both of these went missing once: they live inside the two type
       // sections rather than in a group of their own, and a section nobody
       // opens is a setting nobody has.
@@ -1264,7 +1288,8 @@ void main() {
           reason: "one word, not both");
     });
 
-    testWidgets("the buttons are switched on one at a time", (tester) async {
+    testWidgets("the buttons are switched on one at a time",
+        semanticsEnabled: false, (tester) async {
       var controller =
           await panel(tester, shape: (e) => e.copyWith(keyed: false));
       expect(counterIn(controller).buttons, isEmpty);
@@ -1288,7 +1313,8 @@ void main() {
     // over each was the only thing saying where one ended, and a caption is
     // nine pixels tall and grey.
 
-    testWidgets("a group is a card of its own, in a section", (tester) async {
+    testWidgets("a group is a card of its own, in a section",
+        semanticsEnabled: false, (tester) async {
       var document = const CanvasDocument();
       var element = newElement(ElementKind.shape, document);
       var controller = CanvasController(document.addElement(element));
@@ -1307,7 +1333,7 @@ void main() {
     });
 
     testWidgets("the background's settings are not captioned Background",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The header says it. A caption underneath repeating it was the word
       // twice, and the background is what the panel shows whenever nothing is
       // selected -- so it was the commonest thing on the panel.
@@ -1321,7 +1347,8 @@ void main() {
           reason: "and its controls are still there");
     });
 
-    testWidgets("a path's points are not folded away", (tester) async {
+    testWidgets("a path's points are not folded away", semanticsEnabled: false,
+        (tester) async {
       // They are the thing anybody opens a path's settings for, and a section
       // that has to be opened first is a press paid every time.
       var document = const CanvasDocument();
@@ -1340,7 +1367,7 @@ void main() {
     });
 
     testWidgets("the panel's header names what is being edited",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The settings used to head themselves with the element's name, three
       // lines above a group with the same name again. The header says it now,
       // and says it usefully: "Shape settings" rather than a phrase that is
@@ -1360,7 +1387,8 @@ void main() {
       expect(find.text("ELEMENT SETTINGS"), findsNothing);
     });
 
-    testWidgets("and a group does not say it again", (tester) async {
+    testWidgets("and a group does not say it again", semanticsEnabled: false,
+        (tester) async {
       // A panel headed "Shape settings" over a group captioned "Shape" over a
       // control labelled "Shape" is the same word three times in four lines.
       var document = const CanvasDocument();
@@ -1379,7 +1407,8 @@ void main() {
           reason: "chosen from tiles, each the shape itself");
     });
 
-    testWidgets("a field that explains itself has no caption", (tester) async {
+    testWidgets("a field that explains itself has no caption",
+        semanticsEnabled: false, (tester) async {
       // "Label" over a field captioned "Text inside" was the same instruction
       // twice. The empty field says what it is for.
       var document = const CanvasDocument();
@@ -1393,7 +1422,8 @@ void main() {
       expect(find.text("Type text on the shape"), findsOneWidget);
     });
 
-    testWidgets("the element's own name is not said twice", (tester) async {
+    testWidgets("the element's own name is not said twice",
+        semanticsEnabled: false, (tester) async {
       // The settings are headed with it already, so the group caption under
       // that heading said "Chart" directly under "Chart".
       var document = const CanvasDocument();
@@ -1449,7 +1479,7 @@ void main() {
     }
 
     testWidgets("the width is the only control until there is a width",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The width is also the off switch, so everything else is noise while
       // it is zero -- and a colour and a style sitting there doing nothing is
       // how a reader concludes the feature is broken.
@@ -1461,7 +1491,7 @@ void main() {
     });
 
     testWidgets("with a width, it offers a colour, a style and a feather",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester, outline: const ImageOutline(width: 4));
 
       expect(find.byKey(const ValueKey("imageOutlineColour")), findsOneWidget);
@@ -1469,7 +1499,8 @@ void main() {
       expect(find.byType(CanvasDropdown<OutlineStyle>), findsOneWidget);
     });
 
-    testWidgets("typing a width turns it on", (tester) async {
+    testWidgets("typing a width turns it on", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester);
       var width = find.ancestor(
           of: find.text("Width"), matching: find.byType(CanvasNumberField));
@@ -1482,7 +1513,7 @@ void main() {
     });
 
     testWidgets("a picture's size can be changed after it is already in",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The width, quality and format controls are offered on the way in, and
       // only above half a megabyte, so a reader who wanted them for a smaller
       // picture -- or who took a size on the way in and thought better of it
@@ -1497,7 +1528,7 @@ void main() {
     });
 
     testWidgets("there is nothing to outline without a picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester, assetId: "");
       expect(find.text("Width"), findsNothing);
     });
@@ -1528,7 +1559,7 @@ void main() {
     }
 
     testWidgets("the removal brushes are the mask tools now, on any picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The rub-out, cut-around and put-back brushes worked on the base
       // picture alone and asked for numbers nobody could read off a
       // photograph. The mask tools replace them, on every layer, a pick of a
@@ -1545,7 +1576,7 @@ void main() {
     });
 
     testWidgets("turning a brush on offers its size, hardness and cling",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       expect(text("Brush"), findsNothing,
           reason: "not until there is a brush in hand");
@@ -1559,7 +1590,7 @@ void main() {
     });
 
     testWidgets("the cut offers to take the other side of the line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       const outward = "Taking what is outside the line — press to take what "
           "is inside";
@@ -1585,7 +1616,7 @@ void main() {
     });
 
     testWidgets("a marking brush offers neither hardness nor cling",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A hint is a sample rather than a mark on the picture, so it is taken
       // exactly where it was drawn.
       var controller = await panel(tester,
@@ -1599,7 +1630,7 @@ void main() {
     });
 
     testWidgets("the marking brushes appear with the method that uses them",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester);
       expect(
           byTip("Mark some background — draw over a few parts "
@@ -1619,7 +1650,7 @@ void main() {
     });
 
     testWidgets("undo and clear appear once something has been painted",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester);
       expect(byTip("Undo the last brush stroke"), findsNothing);
 
@@ -1632,7 +1663,7 @@ void main() {
     });
 
     testWidgets("a picture worked on by hand is offered no method settings",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They were shown whenever anything was being removed, which includes a
       // picture the brush alone has been used on -- so somebody working by
       // hand was offered a tolerance and a softness that nothing reads.
@@ -1650,7 +1681,7 @@ void main() {
     });
 
     testWidgets("the brightness method is offered no tolerance",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // It cuts at a threshold and never reads one.
       await panel(tester,
           removal: const BackgroundRemoval(mode: RemovalMode.luminance));
@@ -1660,7 +1691,7 @@ void main() {
     });
 
     testWidgets("a method's own settings stay behind the method",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester);
       expect(text("Edge"), findsNothing);
       expect(text("Spread"), findsNothing);
@@ -1692,7 +1723,7 @@ void main() {
     ElementBase baseIn(CanvasController c) => c.document.elements.single.base;
 
     testWidgets("unlocked, the two numbers are free of each other",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       await typeNumber(tester, "elementW", "400");
 
@@ -1700,7 +1731,8 @@ void main() {
       expect(baseIn(controller).height, 100, reason: "the height stayed");
     });
 
-    testWidgets("locked, the height follows the width", (tester) async {
+    testWidgets("locked, the height follows the width", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester, locked: true);
       await typeNumber(tester, "elementW", "400");
 
@@ -1709,7 +1741,8 @@ void main() {
           reason: "twice as wide, so twice as tall -- 2:1 either way");
     });
 
-    testWidgets("and the width follows the height", (tester) async {
+    testWidgets("and the width follows the height", semanticsEnabled: false,
+        (tester) async {
       var controller = await panel(tester, locked: true);
       await typeNumber(tester, "elementH", "50");
 
@@ -1718,7 +1751,7 @@ void main() {
     });
 
     testWidgets("the lock is a button beside the two numbers it holds",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       expect(find.byIcon(Icons.link_off), findsOneWidget);
 
@@ -1731,7 +1764,7 @@ void main() {
     });
 
     testWidgets("it does not stop a resize, it only holds the shape",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The whole of what it is for. Refusing the edit would be a lock that
       // stopped the element being resized at all.
       var controller = await panel(tester, locked: true);
@@ -1741,7 +1774,7 @@ void main() {
     });
 
     testWidgets("a covering picture let go is stretched, so a side squashes it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Covering, a picture trims what overruns its box; let go and still
       // covering, pulling a side would trim rather than squash it.
       var document = const CanvasDocument();
@@ -1763,7 +1796,8 @@ void main() {
   });
 
   group("a dropdown's ink", () {
-    testWidgets("is painted by a Material of its own", (tester) async {
+    testWidgets("is painted by a Material of its own", semanticsEnabled: false,
+        (tester) async {
       // Ink -- the splash, and the highlight a focused control keeps -- is
       // painted by the nearest Material *ancestor*, in that ancestor's
       // coordinates and clipped to it. With the sidebar's Material as the

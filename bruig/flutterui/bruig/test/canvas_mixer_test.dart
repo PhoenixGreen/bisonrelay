@@ -613,7 +613,7 @@ void main() {
 
   group("the controller", () {
     testWidgets("gives each timeline channel one strip, not one per clip",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var engine = FakeEngine({song: 10});
       AudioElement clip(String id, String channel, int at) =>
           AudioElement(ElementBase(id: id, visible: false),
@@ -693,7 +693,7 @@ void main() {
     }
 
     testWidgets("a strip for each sound on the timeline, and the master",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       expect(find.byKey(const ValueKey("strip-v")), findsOneWidget);
       expect(find.byKey(const ValueKey("strip-w")), findsOneWidget);
@@ -702,7 +702,8 @@ void main() {
       await done(tester, c);
     });
 
-    testWidgets("the fader sets the level, in one undo step", (tester) async {
+    testWidgets("the fader sets the level, in one undo step",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       var fader = find.descendant(
           of: find.byKey(const ValueKey("strip-v")),
@@ -718,7 +719,8 @@ void main() {
 
     // Ken: a fader moves only when it is clicked and dragged -- never by
     // two fingers swiped across it on a trackpad.
-    testWidgets("a two-finger swipe over a fader leaves it be", (tester) async {
+    testWidgets("a two-finger swipe over a fader leaves it be",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       var fader = find.descendant(
           of: find.byKey(const ValueKey("strip-v")),
@@ -747,7 +749,8 @@ void main() {
 
     // The reading under a fader is clicked and typed into, for a level to
     // the tenth of a decibel -- which a fader dragged by hand cannot hit.
-    testWidgets("the level under a fader takes a typed value", (tester) async {
+    testWidgets("the level under a fader takes a typed value",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await tester.tap(find.descendant(
           of: find.byKey(const ValueKey("strip-v")),
@@ -772,7 +775,8 @@ void main() {
       await done(tester, c);
     });
 
-    testWidgets("a strip's pan slider reads where it is", (tester) async {
+    testWidgets("a strip's pan slider reads where it is",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       var strip = find.byKey(const ValueKey("strip-v"));
       var knob = find.descendant(
@@ -796,7 +800,8 @@ void main() {
       await done(tester, c);
     });
 
-    testWidgets("mute is saved, solo is not", (tester) async {
+    testWidgets("mute is saved, solo is not", semanticsEnabled: false,
+        (tester) async {
       var c = await show(tester);
       var strip = find.byKey(const ValueKey("strip-v"));
       await tester.tap(find.descendant(
@@ -846,7 +851,7 @@ void main() {
     // Reported: between the one line and the full strips, the strips were
     // squeezed and their columns overflowed.
     testWidgets("the mixer and the effects fit at every height",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 100, frameRate: 25, elements: [
             timed("v", "Speaker"),
@@ -884,7 +889,7 @@ void main() {
     });
 
     testWidgets("a strip is picked with a press, and renamed by its name",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await tester.tap(find.descendant(
           of: find.byKey(const ValueKey("strip-w")),
@@ -914,7 +919,7 @@ void main() {
     // Ken: shrunk, the mixer keeps its bands as C, D and M say, each at its
     // least -- never another view of it.
     testWidgets("short, its bands as C, D and M say, each at its least",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var combos = [
         for (var c in BandState.values)
           for (var d in BandState.values)
@@ -1000,7 +1005,8 @@ void main() {
       ], reason: "a band not given is shown");
     });
 
-    testWidgets("picking a strip shows its effects", (tester) async {
+    testWidgets("picking a strip shows its effects", semanticsEnabled: false,
+        (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "eqSlot");
       expect(c.effectsOf, "v");
@@ -1020,7 +1026,7 @@ void main() {
     });
 
     testWidgets("the chain's channel strip pans, mutes and solos",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "eqSlot");
       var meter = find.byKey(const ValueKey("device-meter"));
@@ -1043,7 +1049,7 @@ void main() {
     });
 
     testWidgets("the chain's meter is the strip's fader and meter",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "eqSlot");
       var meter = find.byKey(const ValueKey("device-meter"));
@@ -1064,7 +1070,7 @@ void main() {
     });
 
     testWidgets("a slot opens the strip's effects as a chain, in order",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "eqSlot");
       for (var d in ["eq", "comp", "duck", "meter"]) {
@@ -1103,7 +1109,7 @@ void main() {
     });
 
     testWidgets("a device folds to its switch and a meter, and opens again",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "eqSlot");
       var open = tester.getSize(find.byKey(const ValueKey("device-eq"))).width;
@@ -1124,7 +1130,7 @@ void main() {
     });
 
     testWidgets("the EQ: a point dragged lifts the curve, cuts and gain",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "eqSlot");
       var curve = find.byKey(const ValueKey("eqCurve"));
@@ -1169,7 +1175,7 @@ void main() {
     });
 
     testWidgets("the master's chain: EQ, glue, limiter, loudness, meter",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await tester.tap(find.byKey(const ValueKey("masterEqSlot")));
       await tester.pump(const Duration(milliseconds: 300));
@@ -1190,7 +1196,7 @@ void main() {
     // The prototype's A|B and Reset on the strip's own cards too, not only
     // on the devices put in (Ken's audit, 2026-11-08).
     testWidgets("a channel's EQ compares A|B; its Ducker resets",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "eqSlot");
       ChannelMix mix() => (c.document.elements.first as AudioElement).clip.mix;
@@ -1218,7 +1224,7 @@ void main() {
     });
 
     testWidgets("the master's Output has its Out and how loud it is",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await tester.tap(find.byKey(const ValueKey("masterEqSlot")));
       await tester.pump(const Duration(milliseconds: 300));
@@ -1236,7 +1242,7 @@ void main() {
     });
 
     testWidgets("the master's limiter compares A|B; its glue resets",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await tester.tap(find.byKey(const ValueKey("masterEqSlot")));
       await tester.pump(const Duration(milliseconds: 300));
@@ -1259,7 +1265,7 @@ void main() {
     });
 
     testWidgets("the master's joins: measured and listened to, as a channel's",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await tester.runAsync(() => c.audio.ready());
       await tester.tap(find.byKey(const ValueKey("masterEqSlot")));
@@ -1280,7 +1286,7 @@ void main() {
     });
 
     testWidgets("the master's Loudness slot opens the target and Measure",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       expect(find.byKey(const ValueKey("normalise")), findsNothing);
       await tester.ensureVisible(
@@ -1297,7 +1303,7 @@ void main() {
     // −16 and −23, and the Loudness slot threw on every frame.
     for (var target in [-12.0, -24.0, -11.0]) {
       testWidgets("the Loudness slot opens on a target of $target",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var c = await show(tester);
         c.apply(c.document.copyWith(
             masterMix: c.document.masterMix.copyWith(target: target)));
@@ -1325,7 +1331,7 @@ void main() {
     });
 
     testWidgets("a channel's Duck slot ducks the others, but those left alone",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "duckSlot");
       await tapOn(tester, find.byKey(const ValueKey("duckOn")));
@@ -1336,7 +1342,8 @@ void main() {
       await done(tester, c);
     });
 
-    testWidgets("the compressor: a meter, a graph and knobs", (tester) async {
+    testWidgets("the compressor: a meter, a graph and knobs",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openOn(tester, "strip-v", "compSlot");
       expect(find.byKey(const ValueKey("compCurve")), findsOneWidget,
@@ -1378,7 +1385,8 @@ void main() {
   // strips' and devices' labels ran out of them -- twelve pixels at Large.
   // The desk is zoomed to the text size instead; tried here at each size,
   // folded, short and tall, with the effects open and shut.
-  testWidgets("the desk fits at every text size and height", (tester) async {
+  testWidgets("the desk fits at every text size and height",
+      semanticsEnabled: false, (tester) async {
     var failures = <String>[];
     // Sounds on the timeline, each a channel of its own. (Timed videos
     // once stood in for them; a video is now one row with its motion, its
@@ -1483,7 +1491,8 @@ void main() {
   for (var scale in [1.0, 1.15]) {
     testWidgets(
         "the line between the effects and the mixer follows a drag "
-        "(${scale}x)", (tester) async {
+        "(${scale}x)",
+        semanticsEnabled: false, (tester) async {
       setTestScreen(tester, const Size(1400, 900));
       var c = CanvasController(
           CanvasDocument(frames: 50, elements: [
@@ -1638,7 +1647,7 @@ void main() {
     // Ken: the returns and the master start their faders on the channels'
     // line and are as tall; their devices take the room sends take.
     testWidgets("every column's fader starts on one line and is as tall",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       // Tall enough for the devices to show whole: minimised, they are a
       // count (the approved design).
@@ -1675,7 +1684,7 @@ void main() {
     // devices show three slots before they scroll, unless the clips or the
     // mixer are minimised or hidden.
     testWidgets("the rail shows, minimises and hides each band, never the last",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 100, elements: [
             // A sound alone: a video's strip has a motion half too.
@@ -1779,7 +1788,7 @@ void main() {
     });
 
     testWidgets("a MIDI channel is armed from its strip, and plays the keys",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       // Tall enough for the devices to show whole: minimised, they are a
       // count (the approved design).
@@ -1827,7 +1836,7 @@ void main() {
     });
 
     testWidgets("a column is made narrow by itself, or every one together",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       await show(tester, c);
       double width(String strip) =>
@@ -1858,7 +1867,7 @@ void main() {
     // Ken: the returns pinned to the left of the master, and a button to
     // put them away for the channels' room.
     testWidgets("the returns are pinned beside the master, and hide",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 100, frameRate: 25, elements: [
             for (var i = 0; i < 14; i++) timed("v$i", "Channel $i"),
@@ -1896,7 +1905,7 @@ void main() {
     });
 
     testWidgets("the switches are chips on one line under the pan",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       await show(tester, c);
       Rect inStrip(String k) => tester.getRect(find.descendant(
@@ -1922,7 +1931,7 @@ void main() {
     // time -- the devices to a line, the sends hidden, the mixer minimised
     // on its side (Ken) -- each lit amber on the rail, and grow back.
     testWidgets("short of room, the bands step down, lit amber, and grow back",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       var height = ValueNotifier(700.0);
       await show(tester, c, height: height);
@@ -1962,7 +1971,7 @@ void main() {
     // Ken, 2026-11-08: the cue launchers in a column on the left, not in
     // the master strip; widened by its edge; narrowed, the arrows alone.
     testWidgets("the cues are a column on the left, dragged wider or narrower",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       await show(tester, c, height: 560.0);
       var column = find.byKey(const ValueKey("cueColumn"));
@@ -2010,7 +2019,7 @@ void main() {
     // The approved design: the rail on the left, a button per band in the
     // strips' order, and folded away to a thin strip.
     testWidgets("the rail is on the left, in the bands' order, and folds",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       await show(tester, c);
       var rail = tester.getRect(find.byKey(const ValueKey("mixerRail")));
@@ -2042,7 +2051,7 @@ void main() {
     // Ken's log: a channel with a long chain of devices left its clips band
     // fifteen pixels, and the stop under its slots ran out of it.
     testWidgets("a long chain of devices leaves the clips their room",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var failures = <String>[];
       var c = CanvasController(
           CanvasDocument(frames: 100, elements: [
@@ -2080,7 +2089,7 @@ void main() {
     });
 
     testWidgets("every combination of bands fits, at every size",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var failures = <String>[];
       // Every way the clips, devices and mixer can be -- each shown,
       // minimised or hidden, all but every one hidden -- with the sends
@@ -2137,7 +2146,8 @@ void main() {
   // pinned strips -- the returns, the master, the rail -- 146 pixels past
   // its right edge. Now they keep to the room and scroll themselves where
   // a channel would otherwise have none.
-  testWidgets("narrow: the pinned strips keep to the room", (tester) async {
+  testWidgets("narrow: the pinned strips keep to the room",
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(
         CanvasDocument(frames: 100, frameRate: 25, elements: [
           for (var id in ["a", "b", "c"])
