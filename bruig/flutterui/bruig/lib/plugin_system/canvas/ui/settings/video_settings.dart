@@ -1,4 +1,3 @@
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
 import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
@@ -89,10 +88,10 @@ List<Widget> videoSettings(
     clipNow(clip.copyWith(playlist: sources));
   }
 
-  // The look is edited as a picture standing where the video stands, and
-  // taken back with whatever it did to the box.
-  void writeLook(CanvasElement edited) =>
-      write(e.withPicture(edited as ImageElement));
+  // The look is the video's own picture. A crop trims the video's box with
+  // it, so what is left stays where it was.
+  void writeLook(PictureLook next) =>
+      write(e.copyWith(look: e.look.withBaseLook(next)));
 
   var blendGroup = CanvasControlGroup(
       key: const ValueKey("videoBlendGroup"),
@@ -415,12 +414,14 @@ List<Widget> videoSettings(
       label: "Saturation",
       decimals: 2,
       width: 62,
-      value: e.look.saturation,
+      value: e.look.colours.saturation,
       min: 0,
       max: 3,
       onChanged: (v) {
         begin();
-        write(e.copyWith(look: e.look.copyWith(saturation: v)));
+        write(e.copyWith(
+            look: e.look.copyWith(
+                colours: e.look.colours.copyWith(saturation: v))));
       },
       onCommit: commit,
     ),
@@ -428,18 +429,20 @@ List<Widget> videoSettings(
       label: "Brightness",
       decimals: 2,
       width: 62,
-      value: e.look.brightness,
+      value: e.look.colours.brightness,
       min: 0,
       max: 3,
       onChanged: (v) {
         begin();
-        write(e.copyWith(look: e.look.copyWith(brightness: v)));
+        write(e.copyWith(
+            look: e.look.copyWith(
+                colours: e.look.colours.copyWith(brightness: v))));
       },
       onCommit: commit,
     ),
   ]);
-  var lookGroups =
-      pictureLookGroups(e.picture, writeLook, begin, commit, shown: true);
+  var lookGroups = pictureLookGroups(e.look.baseLook, writeLook, begin, commit,
+      shown: true, cropTo: (c) => write(e.withPicture(e.picture.croppedTo(c))));
   // A backdrop's video: its groups only. Nothing under it to blend with,
   // no reader's controls, no box of its own and no arrival.
   if (background) {

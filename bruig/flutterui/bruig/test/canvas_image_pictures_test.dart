@@ -408,7 +408,8 @@ List<_State> _lookStates() => [
         _state(
             "overlay-${blend.name}",
             _picture().copyWith(
-                overlay: _purple.withValues(alpha: 0.7), blend: blend)),
+                colours: PictureColours(
+                    overlay: _purple.withValues(alpha: 0.7), blend: blend))),
     ];
 
 // ---- Moved by a clip and turned by keys -------------------------------------

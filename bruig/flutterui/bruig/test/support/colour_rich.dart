@@ -205,15 +205,19 @@ List<(String, CanvasElement)> colourRichElements() {
 
   var look = PictureLook(
       assetId: "layer-picture", colours: PictureColours(tint: c.next()));
+  // Taken in the order they always were, so each keeps its colour.
+  var box = c.box();
+  var tint = c.next();
+  var outline = ImageOutline(color: c.next(), width: 3);
+  var overlay = c.next();
   var image = (fresh(ElementKind.image) as ImageElement).copyWith(
     assetId: "picture",
-    box: c.box(),
+    box: box,
     removal: const BackgroundRemoval(
         mode: RemovalMode.chromaKey, keyColor: _keptRemoval),
-    tint: c.next(),
-    outline: ImageOutline(color: c.next(), width: 3),
-    overlay: c.next(),
-    blend: OverlayBlend.multiply,
+    colours: PictureColours(
+        tint: tint, overlay: overlay, blend: OverlayBlend.multiply),
+    outline: outline,
     animation: c.arrival(),
     layers: [
       ImageLayer(id: "l1", kind: LayerKind.fill, fill: c.paint()),
@@ -432,7 +436,8 @@ List<(String, CanvasElement)> colourRichElements() {
   var video = (fresh(ElementKind.video) as VideoElement).copyWith(
     key: const ChromaKey(on: true, color: _keptKey),
     look: ImageElement(const ElementBase(id: ""),
-        tint: c.next(), outline: ImageOutline(color: c.next(), width: 1)),
+        colours: PictureColours(tint: c.next()),
+        outline: ImageOutline(color: c.next(), width: 1)),
     accent: c.next(),
     animation: c.arrival(),
   );
@@ -613,7 +618,7 @@ CanvasDocument colourRichDocument() {
     background: CanvasBackground(
       spec: c.pattern(),
       picture: ImageElement(const ElementBase(id: "backdrop"),
-          assetId: "backdrop-picture", tint: c.next()),
+          assetId: "backdrop-picture", colours: PictureColours(tint: c.next())),
       drawing: VectorElement(const ElementBase(id: "drawing"),
           tint: c.next(), handleColor: _keptHandle),
     ),
@@ -841,7 +846,7 @@ List<Color> _ownColours(CanvasElement e) => switch (e) {
           ..._loop(a.animation.loop),
         ],
       VideoElement v => [
-          v.look.tint,
+          v.look.colours.tint,
           v.look.outline.color,
           v.accent,
           ..._loop(v.animation.loop),
@@ -912,9 +917,9 @@ List<Color> _ownColours(CanvasElement e) => switch (e) {
 
 List<Color> _image(ImageElement i) => [
       ..._box(i.box),
-      i.tint,
+      i.colours.tint,
       i.outline.color,
-      i.overlay,
+      i.colours.overlay,
       ..._loop(i.animation.loop),
       for (var l in i.layers) ...[
         if (l.kind == LayerKind.fill) ..._paint(l.fill),

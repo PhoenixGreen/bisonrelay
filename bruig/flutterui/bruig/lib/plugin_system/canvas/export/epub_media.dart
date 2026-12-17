@@ -696,13 +696,14 @@ String? ffmpegBlend(LayerBlend b) => switch (b) {
 /// does: nothing keyed, cut, cropped, filtered, tinted or outlined.
 bool plainVideo(VideoElement e) {
   var l = e.look;
+  var c = l.colours;
   return !e.key.on &&
       l.frame == null &&
-      l.filter == ImageFilterPreset.none &&
-      l.blend == OverlayBlend.none &&
-      l.tint.a == 0 &&
-      l.saturation == 1 &&
-      l.brightness == 1 &&
+      c.filter == ImageFilterPreset.none &&
+      c.blend == OverlayBlend.none &&
+      c.tint.a == 0 &&
+      c.saturation == 1 &&
+      c.brightness == 1 &&
       l.crop.isWhole &&
       l.framing.isDefault &&
       !l.outline.on &&

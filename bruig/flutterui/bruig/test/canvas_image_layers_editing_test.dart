@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_tool_hint.dart';
@@ -31,21 +32,12 @@ const _viewport = Size(800, 600);
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
 const _failingYet = <String, String>{
-  "Hold to compare shows the picture without its tint":
-      "original() leaves the tint on",
-  "the Colour reset clears the tint": "the reset leaves the tint on",
-  "the Colour section counts a tint as a change":
-      "the section counts the other colours, not the tint",
   "Backspace in the layer list keeps a locked layer":
       "the list's keys and removeImageLayer do not look at the lock",
   "a locked layer's own bin is shown off":
       "the row's bin looks only at whether it is the base",
   "dragging a warp grid's columns is one undo step":
       "the grid steppers write each value as its own step",
-  "Inside frame keeps a cropped picture layer to the crop's proportions":
-      "it takes the whole file's proportions, not the crop's",
-  "Own shape keeps a cropped picture layer to the crop's proportions":
-      "it takes the whole file's proportions, not the crop's",
 };
 
 /// _wide is a picture twice as wide as it is high.
@@ -518,9 +510,12 @@ void main() {
     // to compare as much as the rest.
     const red = ui.Color(0x80FF0000), clear = ui.Color(0x00000000);
 
+    ImageElement tinted({ImageFilterPreset filter = ImageFilterPreset.none}) =>
+        _element().copyWith(colours: PictureColours(tint: red, filter: filter));
+
     var name = "Hold to compare shows the picture without its tint";
     test(name, () {
-      expect(original(_element().copyWith(tint: red)).tint, clear);
+      expect(original(tinted()).colours.tint, clear);
     }, skip: _failingYet.containsKey(name));
 
     CanvasSection colour(WidgetTester tester) => tester.widget<CanvasSection>(
@@ -529,18 +524,17 @@ void main() {
     name = "the Colour reset clears the tint";
     testWidgets(name, semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester,
-          element:
-              _element().copyWith(tint: red, filter: ImageFilterPreset.cool));
+          element: tinted(filter: ImageFilterPreset.cool));
       expect(colour(tester).onReset, isNotNull);
       colour(tester).onReset!();
       await tester.pumpAndSettle();
-      expect(now(c).filter, ImageFilterPreset.none);
-      expect(now(c).tint, clear);
+      expect(now(c).colours.filter, ImageFilterPreset.none);
+      expect(now(c).colours.tint, clear);
     }, skip: _failingYet.containsKey(name));
 
     name = "the Colour section counts a tint as a change";
     testWidgets(name, semanticsEnabled: false, (tester) async {
-      await pumpPanel(tester, element: _element().copyWith(tint: red));
+      await pumpPanel(tester, element: tinted());
       expect(colour(tester).changes, 1);
     }, skip: _failingYet.containsKey(name));
 
@@ -620,9 +614,40 @@ void main() {
         await tester.pumpAndSettle();
         await openSection(tester, "image.picture.position");
         await tapKey(tester, key);
-        var place = now(c).layerById(_layer.id)!.place;
-        expect(place.width, closeTo(place.height, 1), reason: "$place");
+        // Where it is drawn, as the frame may have grown round it.
+        var e = now(c);
+        var drawn =
+            layerRect(e.box.inner(e.bounds), e.layerById(_layer.id)!.place);
+        expect(drawn.width, closeTo(drawn.height, 0.5), reason: "$drawn");
       }, skip: _failingYet.containsKey(name));
     }
+
+    // In a frame twice as wide as high, a square picture covering it is as
+    // wide as the frame and twice as high, where the whole file's
+    // proportions would fill the frame exactly.
+    name = "Cover frame in a wide frame keeps a cropped picture layer square";
+    testWidgets(name, semanticsEnabled: false, (tester) async {
+      var layer = _layer.copyWith(
+          look: _layer.look!.copyWith(
+              assetId: _wide,
+              crop: const ImageCrop(right: 0.5),
+              place: const Rect.fromLTWH(100, 100, 600, 200)));
+      var wide = ImageElement(
+        const ElementBase(id: "i", x: 100, y: 100, width: 400, height: 200),
+        assetId: "basebasebasebase",
+        layers: [ImageLayer.base, layer],
+      );
+      var c = await pumpPanel(tester, element: wide);
+      c.editImage("i", layer: _layer.id);
+      c.positionTool = PositionTool.fit;
+      await tester.pumpAndSettle();
+      await openSection(tester, "image.picture.position");
+      await tapKey(tester, "imageLayerFill");
+      var e = now(c);
+      var drawn =
+          layerRect(e.box.inner(e.bounds), e.layerById(_layer.id)!.place);
+      expect(drawn.width, closeTo(400, 1), reason: "$drawn");
+      expect(drawn.height, closeTo(400, 1), reason: "$drawn");
+    }, skip: _failingYet.containsKey(name));
   });
 }

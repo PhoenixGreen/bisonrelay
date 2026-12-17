@@ -264,6 +264,11 @@ List<DesignSetting> _stroke({List<DesignSetting> bow = const []}) {
 /// there is none, so keying it starts from nothing.
 double _orNone(Color? c) => c == null ? 0 : _argb(c);
 
+/// _coloured is picture [i] with its colours changed by [change].
+ImageElement _coloured(
+        ImageElement i, PictureColours Function(PictureColours) change) =>
+    i.copyWith(colours: change(i.colours));
+
 /// _picture is a picture's look, read from [of]'s ImageElement and written
 /// back by [put]: a photograph's, or a video's.
 List<DesignSetting> _picture(
@@ -271,14 +276,22 @@ List<DesignSetting> _picture(
   CanvasElement Function(CanvasElement e, ImageElement i) put,
 ) =>
     [
-      DesignSetting("tint", "Colour", (e) => _argb(of(e).tint),
-          (e, v) => put(e, of(e).copyWith(tint: _colour(v)))),
-      DesignSetting("saturation", "Colour", (e) => of(e).saturation,
-          (e, v) => put(e, of(e).copyWith(saturation: v))),
-      DesignSetting("brightness", "Colour", (e) => of(e).brightness,
-          (e, v) => put(e, of(e).copyWith(brightness: v))),
-      DesignSetting("overlay", "Colour", (e) => _argb(of(e).overlay),
-          (e, v) => put(e, of(e).copyWith(overlay: _colour(v)))),
+      DesignSetting(
+          "tint",
+          "Colour",
+          (e) => _argb(of(e).colours.tint),
+          (e, v) =>
+              put(e, _coloured(of(e), (c) => c.copyWith(tint: _colour(v))))),
+      DesignSetting("saturation", "Colour", (e) => of(e).colours.saturation,
+          (e, v) => put(e, _coloured(of(e), (c) => c.copyWith(saturation: v)))),
+      DesignSetting("brightness", "Colour", (e) => of(e).colours.brightness,
+          (e, v) => put(e, _coloured(of(e), (c) => c.copyWith(brightness: v)))),
+      DesignSetting(
+          "overlay",
+          "Colour",
+          (e) => _argb(of(e).colours.overlay),
+          (e, v) =>
+              put(e, _coloured(of(e), (c) => c.copyWith(overlay: _colour(v))))),
       DesignSetting(
           "outline",
           "Outline",

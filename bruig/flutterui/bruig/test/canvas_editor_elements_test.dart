@@ -1000,7 +1000,10 @@ void main() {
       await panel(tester, filled());
       expect(find.byKey(const ValueKey("imageOverlayColour")), findsNothing);
 
-      await panel(tester, filled().copyWith(blend: OverlayBlend.multiply));
+      await panel(
+          tester,
+          filled().copyWith(
+              colours: const PictureColours(blend: OverlayBlend.multiply)));
       expect(find.byKey(const ValueKey("imageOverlayColour")), findsOneWidget);
     });
 

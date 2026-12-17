@@ -168,7 +168,7 @@ void main() {
         (
           "a picture's tint",
           (fresh(ElementKind.image) as ImageElement)
-              .copyWith(tint: const Color(0x805A0003)),
+              .copyWith(colours: const PictureColours(tint: Color(0x805A0003))),
           0x805A0003
         ),
         (

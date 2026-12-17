@@ -894,6 +894,24 @@ changed through `withLook` and `withMask`, never worked out where it is
 needed. A mask is a recipe, not pixels: a subject found in the picture,
 stored as a picture of its own, and the marks over it.
 
+A picture's panel (`ui/settings/image_sections.dart`, with the groups it
+shares in `image_settings.dart`) edits the picked picture as its
+`PictureLook`, read with `lookOf` and written back with `withLook`, the
+base's and a picture layer's by the one path. Its colours are one
+`PictureColours`, the tint among them: the Colour section's reset is
+`const PictureColours()`, and Hold to compare (`original`) takes them all
+off. Saturation and brightness go as far as `PictureColours.maxTone`, in the
+panel and in a received file alike. The shared groups
+(`pictureLookGroups`, `cropControls`, `pictureSourceButtons`,
+`pictureRemovalGroup`) are handed a look and where to write it; a backdrop's
+picture and a video hand them their own picture's look. Two changes move
+the picture's place as well as its look, so they are asked of the model
+with the layer: a crop (`withCrop`), which trims the place so what is left
+stays where it was however the picture is turned (`croppedPlace`), and a
+new picture (`withPictureFile`), whose place takes the proportions of what
+its crop shows (`PictureLook.shownOf`), as Cover frame, Inside frame and
+Own shape do.
+
 Where layers sit is `layer_space.dart` (`LayerSpace`, `layerAt`,
 `contentRectOf`, `keptInPlace`); how they arrive one at a time
 `layer_timing.dart`. Every mark a round brush makes (paint and retouching,
@@ -1128,6 +1146,24 @@ which; do the ones it does not ask for first.
    test that every texture kind draws on a picture
    (`canvas_image_effects_test.dart`) fails until it is there.
 4. The panel's tiles draw it from the value.
+
+**A setting of a picture** (a field of `PictureLook`, or of
+`PictureColours` for a colour):
+
+1. The field, with its default, in the constructor, `copyWith`, `==` and
+   `hashCode` (none asked).
+2. How it is saved: `pictureJson` and `PictureLook.fromJson` (or
+   `PictureColours`'s `toJson` parts and `fromJson`), left out at its
+   default so an untouched picture saves as it did (not asked). The
+   element's own picture carries it through `ImageElement.baseLook` and
+   `withBaseLook`, and its field there if it is not a colour (not asked).
+3. Its drawing in `_paintPicture` (`render/scene_renderer_image.dart`), and
+   `mapColours` if it is a colour (not asked).
+4. The panel: a control in its section of `image_sections.dart` that edits
+   the look and writes it with `_writeLook` (so the base and a picture layer
+   are alike), counted in the section's changes and undone by its reset;
+   then its row in `test/support/image_sections_sweep.dart`, which fails
+   until it has one (not asked).
 
 **A layer kind** (`LayerKind` and a `LayerContent`,
 `model/elements/image_layers.dart`):

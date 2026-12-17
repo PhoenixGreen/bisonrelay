@@ -295,8 +295,8 @@ void main() {
           },
         ],
       }) as ImageElement;
-      expect(picture.saturation, inInclusiveRange(0, 4));
-      expect(picture.brightness, inInclusiveRange(0, 4));
+      expect(picture.colours.saturation, inInclusiveRange(0, 4));
+      expect(picture.colours.brightness, inInclusiveRange(0, 4));
       for (var p in picture.warp.points) {
         expect(p.dx.abs(), lessThanOrEqualTo(1001));
         expect(p.dy.abs(), lessThanOrEqualTo(1001));

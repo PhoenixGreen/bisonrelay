@@ -141,19 +141,42 @@ ImageLayer layerAt(ImageElement e, Offset canvasPoint,
   return e.stack.firstWhere((l) => l.isBase);
 }
 
-/// withPictureProportions is a picture layer's look, standing as an element
-/// (see lookElementOf), with its place given [picture]'s proportions in a
-/// frame at [inner], keeping width and middle.
-ImageElement withPictureProportions(
-    ImageElement look, Rect inner, Size picture) {
-  if (picture.isEmpty) return look;
-  var rect = layerRect(inner, look.bounds);
-  var place = layerPlace(inner, fittedToPicture(rect, picture, BoxHolds.width));
-  return look.withBase(
-      x: place.left,
-      y: place.top,
-      width: place.width,
-      height: place.height) as ImageElement;
+/// withCrop is [e] with [next] as the crop of layer [layerId]'s picture
+/// and its place trimmed to match, so what is left stays where it was
+/// (ImageElement.croppedTo for the base, PictureLook.croppedTo in the frame
+/// for a picture layer).
+ImageElement withCrop(ImageElement e, String layerId, ImageCrop next) {
+  var layer = e.layerById(layerId);
+  if (layer == null) return e;
+  if (layer.isBase) return e.croppedTo(next);
+  var look = layer.look;
+  if (look == null) return e;
+  var inner = e.box.inner(e.bounds);
+  return withLook(
+      e,
+      layerId,
+      look.croppedTo(next,
+          flipX: layer.flipX,
+          flipY: layer.flipY,
+          unit: Size(inner.width / layerUnits, inner.height / layerUnits)));
+}
+
+/// withPictureFile is [e] with layer [layerId] drawing the picture
+/// [assetId] ("" for none), given its proportions where its [size] is known,
+/// so it is neither squashed nor cut: the whole element's box fitted to it
+/// for the base (fitToPicture), a picture layer's place keeping its width
+/// (PictureLook.withPictureProportions).
+ImageElement withPictureFile(
+    ImageElement e, String layerId, String assetId, Size? size) {
+  var look = lookOf(e, layerId);
+  if (look == null) return e;
+  var next = look.copyWith(assetId: assetId);
+  if (size == null) return withLook(e, layerId, next);
+  if (e.layerById(layerId)!.isBase) {
+    return fitToPicture(withLook(e, layerId, next), next.shownOf(size));
+  }
+  return withLook(
+      e, layerId, next.withPictureProportions(e.box.inner(e.bounds), size));
 }
 
 /// _maskInPlace is a [ImageLayer.framed] layer with its mask's marks

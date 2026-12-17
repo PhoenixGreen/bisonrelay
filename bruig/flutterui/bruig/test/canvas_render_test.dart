@@ -1198,11 +1198,11 @@ void main() {
       var element = const ImageElement(
         ElementBase(id: "i", width: 100, height: 100),
         assetId: "abcdefghij123456",
-        filter: ImageFilterPreset.greyscale,
-        saturation: 0.5,
+        colours: PictureColours(
+            filter: ImageFilterPreset.greyscale, saturation: 0.5),
       );
-      expect(element.filter, ImageFilterPreset.greyscale);
-      expect(element.saturation, 0.5);
+      expect(element.colours.filter, ImageFilterPreset.greyscale);
+      expect(element.colours.saturation, 0.5);
     });
 
     test("crop, frame, filter and overlay survive a round trip", () {
@@ -1211,9 +1211,10 @@ void main() {
         assetId: "abcdefghij123456",
         crop: ImageCrop(left: 0.1, top: 0.2, right: 0.8, bottom: 0.9),
         frame: ShapeKind.circle,
-        filter: ImageFilterPreset.sepia,
-        overlay: Color(0x8812AAFF),
-        blend: OverlayBlend.softLight,
+        colours: PictureColours(
+            filter: ImageFilterPreset.sepia,
+            overlay: Color(0x8812AAFF),
+            blend: OverlayBlend.softLight),
       );
       var back =
           CanvasDocument.decode(CanvasDocument(elements: [element]).encode())!
@@ -1223,9 +1224,9 @@ void main() {
       expect(back.crop.left, 0.1);
       expect(back.crop.bottom, 0.9);
       expect(back.frame, ShapeKind.circle);
-      expect(back.filter, ImageFilterPreset.sepia);
-      expect(back.blend, OverlayBlend.softLight);
-      expect(back.overlay.toARGB32(), 0x8812AAFF);
+      expect(back.colours.filter, ImageFilterPreset.sepia);
+      expect(back.colours.blend, OverlayBlend.softLight);
+      expect(back.colours.overlay.toARGB32(), 0x8812AAFF);
     });
 
     test("an untouched picture carries none of it into the file", () {
@@ -1261,9 +1262,10 @@ void main() {
             elements: [
               ImageElement(
                 const ElementBase(id: "i", x: 10, y: 10, width: 80, height: 60),
-                filter: filter,
-                blend: blend,
-                overlay: const Color(0x8800FF00),
+                colours: PictureColours(
+                    filter: filter,
+                    blend: blend,
+                    overlay: const Color(0x8800FF00)),
               ),
             ],
           );
@@ -1304,13 +1306,13 @@ void main() {
       // sitting under it. The picture goes into a layer of its own first.
       var element = ImageElement(
         const ElementBase(id: "i", width: 100, height: 100),
-        blend: OverlayBlend.multiply,
-        overlay: const Color(0xFF3366FF),
+        colours: const PictureColours(
+            blend: OverlayBlend.multiply, overlay: Color(0xFF3366FF)),
       );
-      expect(element.blend, OverlayBlend.multiply);
+      expect(element.colours.blend, OverlayBlend.multiply);
       // No image resolves in a test, so what this pins is the decision rather
       // than the pixels: with an overlay set, the painter must isolate.
-      expect(element.overlay.a, greaterThan(0));
+      expect(element.colours.overlay.a, greaterThan(0));
     });
 
     test("a new picture keeps its proportions, and anything can", () {
@@ -1586,10 +1588,11 @@ void main() {
 
     test("everything else about the picture is left alone", () {
       var element = squareBox().copyWith(
-          assetId: "abcdefghij123456", filter: ImageFilterPreset.sepia);
+          assetId: "abcdefghij123456",
+          colours: const PictureColours(filter: ImageFilterPreset.sepia));
       var fitted = fitToPicture(element, const Size(200, 100));
       expect(fitted.assetId, "abcdefghij123456");
-      expect(fitted.filter, ImageFilterPreset.sepia);
+      expect(fitted.colours.filter, ImageFilterPreset.sepia);
       expect(fitted.base.id, "i");
     });
   });

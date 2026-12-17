@@ -141,17 +141,18 @@ void main() {
         () {
       var overlaid = ImageElement(_box,
           assetId: "red",
-          overlay: const Color(0x80FF0000),
-          blend: OverlayBlend.softLight);
+          colours: const PictureColours(
+              overlay: Color(0x80FF0000), blend: OverlayBlend.softLight));
       var back = elementFromJson(overlaid.toJson()) as ImageElement;
-      expect(back.blend, OverlayBlend.softLight);
+      expect(back.colours.blend, OverlayBlend.softLight);
       expect(back.base.blend, LayerBlend.normal,
           reason: "the picture is laid over the page as it was");
       var blended = ImageElement(_box.copyWith(blend: LayerBlend.multiply),
           assetId: "red");
       back = elementFromJson(blended.toJson()) as ImageElement;
       expect(back.base.blend, LayerBlend.multiply);
-      expect(back.blend, OverlayBlend.none, reason: "no overlay made up");
+      expect(back.colours.blend, OverlayBlend.none,
+          reason: "no overlay made up");
     });
 
     test(
@@ -168,7 +169,7 @@ void main() {
         "overlay": 0x80FF0000,
         "blend": "softLight",
       }) as ImageElement;
-      expect(old.blend, OverlayBlend.softLight);
+      expect(old.colours.blend, OverlayBlend.softLight);
       expect(old.base.blend, LayerBlend.normal);
       var plain = elementFromJson({
         "kind": "image",
@@ -179,7 +180,49 @@ void main() {
         "blend": "multiply",
       }) as ImageElement;
       expect(plain.base.blend, LayerBlend.multiply);
-      expect(plain.blend, OverlayBlend.none);
+      expect(plain.colours.blend, OverlayBlend.none);
+    });
+
+    test(
+        "a picture's colours, saved among its other settings, are read and "
+        "written back as they were", () {
+      // Each colour under its own key, where a picture has always put it:
+      // the tint and fine-tuning before the crop, the filter after the
+      // frame, the overlay after the outline.
+      var saved = {
+        "kind": "image",
+        "id": "i",
+        "name": "",
+        "x": 0.0,
+        "y": 0.0,
+        "w": 100.0,
+        "h": 100.0,
+        "aspect": false,
+        "asset": "red",
+        "fit": "cover",
+        "box": const BoxSpec(padding: 0).toJson(),
+        "tint": 0x40FF0000,
+        "sat": 1.3,
+        "bri": 0.9,
+        "crop": const ImageCrop(left: 0.1).toJson(),
+        "frame": "star",
+        "filter": "warm",
+        "outline": const ImageOutline(width: 2).toJson(),
+        "overlay": 0x803D7EFF,
+        "overlayBlend": "softLight",
+        "clip": true,
+      };
+      var e = elementFromJson(jsonDecode(jsonEncode(saved))) as ImageElement;
+      expect(
+          e.colours,
+          const PictureColours(
+              filter: ImageFilterPreset.warm,
+              saturation: 1.3,
+              brightness: 0.9,
+              tint: Color(0x40FF0000),
+              overlay: Color(0x803D7EFF),
+              blend: OverlayBlend.softLight));
+      expect(jsonEncode(e.toJson()), jsonEncode(saved));
     });
 
     test("a picture with no layers is written as it always was", () {

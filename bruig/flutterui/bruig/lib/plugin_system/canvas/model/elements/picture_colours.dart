@@ -80,6 +80,11 @@ class PictureColours {
   /// out.
   static const _defaults = PictureColours();
 
+  /// maxTone is the most saturation and brightness go to, as far as the
+  /// picture's colours are drawn (lookMatrix): what a saved one is held to
+  /// and what the panel offers.
+  static const maxTone = 4.0;
+
   PictureColours copyWith({
     ImageFilterPreset? filter,
     double? saturation,
@@ -141,11 +146,10 @@ class PictureColours {
 
   factory PictureColours.fromJson(Map<String, dynamic> json) => PictureColours(
         filter: ImageFilterPreset.fromName(jsonStr(json["filter"])),
-        // As far as the picture's colours are drawn (lookMatrix).
         saturation:
-            jsonDouble(json["sat"], _defaults.saturation).clamp(0.0, 4.0),
+            jsonDouble(json["sat"], _defaults.saturation).clamp(0.0, maxTone),
         brightness:
-            jsonDouble(json["bri"], _defaults.brightness).clamp(0.0, 4.0),
+            jsonDouble(json["bri"], _defaults.brightness).clamp(0.0, maxTone),
         tint: colorFromJson(json["tint"], _defaults.tint),
         overlay: colorFromJson(json["overlay"], _defaults.overlay),
         blend: OverlayBlend.fromName(
