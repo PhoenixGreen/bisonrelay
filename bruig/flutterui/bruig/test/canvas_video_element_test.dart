@@ -147,8 +147,8 @@ void main() {
         clip: MediaClip(playlist: [clipFile(film, start: 2, end: 8)]),
         key: const ChromaKey(on: true, tolerance: 0.4, spill: 0.7),
         look: ImageElement(const ElementBase(id: ""),
-            filter: ImageFilterPreset.values.last,
-            saturation: 1.4,
+            colours: PictureColours(
+                filter: ImageFilterPreset.values.last, saturation: 1.4),
             crop: const ImageCrop(left: 0.1)),
         controls: const [VideoControl.time, VideoControl.volume],
         accent: const Color(0xFF123456),
@@ -160,8 +160,8 @@ void main() {
       expect(source.soundId, filmSound);
       expect(back.key.on, isTrue);
       expect(back.key.tolerance, 0.4);
-      expect(back.look.filter, ImageFilterPreset.values.last);
-      expect(back.look.saturation, 1.4);
+      expect(back.look.colours.filter, ImageFilterPreset.values.last);
+      expect(back.look.colours.saturation, 1.4);
       expect(back.look.crop.left, 0.1);
       expect(back.controls, [VideoControl.time, VideoControl.volume]);
       expect(back.accent, const Color(0xFF123456));
@@ -173,10 +173,11 @@ void main() {
       var e = video("v").copyWith(
           key: const ChromaKey(on: true),
           link: "",
-          look: const ImageElement(ElementBase(id: ""), saturation: 2));
+          look: const ImageElement(ElementBase(id: ""),
+              colours: PictureColours(saturation: 2)));
       var moved = e.withBase(x: 5) as VideoElement;
       expect(moved.key.on, isTrue);
-      expect(moved.look.saturation, 2);
+      expect(moved.look.colours.saturation, 2);
       expect(moved.clip.playlist.single.assetId, film);
     });
 
@@ -736,7 +737,7 @@ void main() {
       filter.onChanged(ImageFilterPreset.values.last);
       await tester.pumpAndSettle();
       var after = c.document.elements.single as VideoElement;
-      expect(after.look.filter, ImageFilterPreset.values.last);
+      expect(after.look.colours.filter, ImageFilterPreset.values.last);
       expect(after.id, "v");
       expect(after.bounds, video("v").bounds);
       // Captions in capitals in a rebuilt (dense) panel.

@@ -461,11 +461,11 @@ void main() {
           findsNothing);
       await tapKey(tester, "imageFilter-sepia");
       ImageElement now() => c.document.elementById("i")! as ImageElement;
-      expect(now().filter, ImageFilterPreset.sepia);
+      expect(now().colours.filter, ImageFilterPreset.sepia);
       expect(find.byKey(const ValueKey("sectionChanged-image.picture.colour")),
           findsOneWidget);
       await tapKey(tester, "sectionReset-image.picture.colour");
-      expect(now().filter, ImageFilterPreset.none);
+      expect(now().colours.filter, ImageFilterPreset.none);
       expect(find.byKey(const ValueKey("sectionChanged-image.picture.colour")),
           findsNothing);
     });
@@ -494,14 +494,15 @@ void main() {
       await openTiles(tester, "image.tiles.filter");
       // Changed from outside the tiles -- the tiles show the same, and are
       // kept as they were built.
-      c.changeImage(now().copyWith(brightness: 1.4));
+      c.changeImage(
+          now().copyWith(colours: now().colours.copyWith(brightness: 1.4)));
       await tester.pumpAndSettle();
       var sepia = find.byKey(const ValueKey("imageFilter-sepia"));
       await tester.ensureVisible(sepia);
       await tester.tap(sepia);
       await tester.pumpAndSettle();
-      expect(now().filter, ImageFilterPreset.sepia);
-      expect(now().brightness, 1.4,
+      expect(now().colours.filter, ImageFilterPreset.sepia);
+      expect(now().colours.brightness, 1.4,
           reason: "the pick of the build it was kept from wrote back the "
               "brightness that build knew");
     });
@@ -555,7 +556,8 @@ void main() {
       var c = await pumpPanel(tester);
       var e = c.document.elementById("i")! as ImageElement;
       // The last filter, so the strip has to be scrolled to show it.
-      c.changeImage(e.copyWith(filter: ImageFilterPreset.values.last));
+      c.changeImage(e.copyWith(
+          colours: PictureColours(filter: ImageFilterPreset.values.last)));
       await tester.pumpAndSettle();
       await openSection(tester, "image.picture.colour");
       // Shut it, if an earlier test opened it.
@@ -609,7 +611,7 @@ void main() {
           reason: "a hover tried it, the strip scrolled to it, and on again");
       await tester.tap(sepia);
       await tester.pumpAndSettle();
-      expect((c.document.elementById("i")! as ImageElement).filter,
+      expect((c.document.elementById("i")! as ImageElement).colours.filter,
           ImageFilterPreset.sepia);
     });
 

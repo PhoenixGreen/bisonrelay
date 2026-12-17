@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_align.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
@@ -106,7 +105,7 @@ class _Sections {
 
   /// _look is the picked picture: the element's own for the base, the
   /// layer's for a picture layer.
-  ImageElement get _look => lookElementOf(e, picked.id)!;
+  PictureLook get _look => lookOf(e, picked.id)!;
 
   /// _kind names the sections' remembered open states, so a picture's and
   /// an adjustment's are kept apart.
@@ -117,13 +116,17 @@ class _Sections {
 
   String _remember(String section) => "image.$_kind.$section";
 
-  void _writeLook(CanvasElement next) =>
-      write(withLookElement(e, picked.id, next as ImageElement));
+  void _writeLook(PictureLook next) => write(withLook(e, picked.id, next));
 
-  void _tryLook(ImageElement? look) => controller
-      .tryElement(look == null ? null : withLookElement(e, picked.id, look));
+  void _tryLook(PictureLook? look) =>
+      controller.tryElement(look == null ? null : withLook(e, picked.id, look));
 
-  Rect? get _layerFrame => picked.isBase ? null : e.box.inner(e.bounds);
+  /// _cropTo crops the picked picture, its place trimmed to match.
+  void _cropTo(ImageCrop next) => write(withCrop(e, picked.id, next));
+
+  /// _putPicture puts a picture in the picked one's place.
+  void _putPicture(String assetId, Size? size) =>
+      write(withPictureFile(e, picked.id, assetId, size));
 
   bool _holds(List<ImageTool> tools) =>
       controller.imageEditing == e.id && tools.contains(controller.imageTool);
@@ -140,27 +143,28 @@ class _Sections {
   /// filter, saturation and brightness.
   Widget quick() {
     var look = _look;
-    void now(ImageElement next) {
+    var colours = look.colours;
+    void now(PictureLook next) {
       begin();
       _writeLook(next);
       commit();
     }
 
     Widget stepper(String key, String label, double value,
-            ImageElement Function(double) set) =>
+            PictureColours Function(double) set) =>
         CanvasStepper(
           key: ValueKey(key),
           label: label,
           value: value * 100,
           min: 0,
-          max: 300,
+          max: PictureColours.maxTone * 100,
           decimals: 0,
           step: 5,
           suffix: "%",
           fill: true,
           onChanged: (v) {
             begin();
-            _writeLook(set(v / 100));
+            _writeLook(look.copyWith(colours: set(v / 100)));
           },
           onCommit: commit,
         );
@@ -181,9 +185,10 @@ class _Sections {
             CanvasDropdown<ImageFilterPreset>(
               key: const ValueKey("quickImageFilter"),
               label: "Filter",
-              value: look.filter,
+              value: colours.filter,
               options: [for (var f in ImageFilterPreset.values) (f, f.label)],
-              onChanged: (v) => now(look.copyWith(filter: v)),
+              onChanged: (v) =>
+                  now(look.copyWith(colours: colours.copyWith(filter: v))),
             ),
             flex: 1,
             min: 104),
@@ -191,13 +196,13 @@ class _Sections {
       const SizedBox(height: 8),
       panelRow([
         cell(
-            stepper("quickImageSaturation", "Saturation", look.saturation,
-                (v) => look.copyWith(saturation: v)),
+            stepper("quickImageSaturation", "Saturation", colours.saturation,
+                (v) => colours.copyWith(saturation: v)),
             flex: 1,
             min: 110),
         cell(
-            stepper("quickImageBrightness", "Brightness", look.brightness,
-                (v) => look.copyWith(brightness: v)),
+            stepper("quickImageBrightness", "Brightness", colours.brightness,
+                (v) => colours.copyWith(brightness: v)),
             flex: 1,
             min: 110),
       ]),
@@ -346,7 +351,6 @@ class _Sections {
               tryLook: _tryLook,
               framing: look.fit == ImageFit.cover,
               shape: false,
-              crop: false,
               filter: false,
               overlay: false,
               outline: false),
@@ -367,7 +371,6 @@ class _Sections {
           : pictureLookGroups(look, _writeLook, begin, commit,
               shown: look.hasImage,
               framing: false,
-              crop: false,
               filter: false,
               overlay: false,
               outline: false),
@@ -409,8 +412,7 @@ class _Sections {
               "take it out.",
           rule: false,
           children: [
-            ...pictureSourceButtons(context, look, _writeLook, begin, commit,
-                layerFrame: _layerFrame),
+            ...pictureSourceButtons(context, look, _putPicture, begin, commit),
           ],
         ),
       ],
@@ -430,9 +432,7 @@ class _Sections {
     var settings = !_holds(tools)
         ? const <Widget>[]
         : switch (controller.imageTool) {
-            ImageTool.crop => cropControls(_look, _writeLook, begin, commit,
-                flipX: !picked.isBase && picked.flipX,
-                flipY: !picked.isBase && picked.flipY),
+            ImageTool.crop => cropControls(_look, _cropTo, begin, commit),
             ImageTool.edge =>
               maskEdgeControls(mask, put, begin, commit, framed: framed),
             _ => maskToolSettings(controller, e, picked),
@@ -536,30 +536,39 @@ class _Sections {
         ? controller.images.resolve(look.assetId, look.removal)
         : null;
     var image = picture == null ? null : controller.images.thumbnail(picture);
+    var colours = look.colours;
+    void now(PictureColours next) {
+      begin();
+      _writeLook(look.copyWith(colours: next));
+      commit();
+    }
+
+    void live(PictureColours next) {
+      begin();
+      _writeLook(look.copyWith(colours: next));
+    }
+
     var changes = [
-      look.filter != ImageFilterPreset.none,
+      colours.filter != ImageFilterPreset.none,
       picked.blend != LayerBlend.normal,
       picked.opacity < 1,
-      look.saturation != 1,
-      look.brightness != 1,
-      look.blend != OverlayBlend.none,
+      colours.saturation != 1,
+      colours.brightness != 1,
+      colours.tint.a > 0,
+      colours.blend != OverlayBlend.none,
       picked.clip,
     ].where((c) => c).length;
     return CanvasSection(
       key: const ValueKey("imageSection-colour"),
       icon: Icons.palette_outlined,
       title: "Colour",
-      summary: "${look.filter.label} · ${picked.blend.label} · "
+      summary: "${colours.filter.label} · ${picked.blend.label} · "
           "${(picked.opacity * 100).round()}%",
       remember: _remember("colour"),
       changes: changes,
       onReset: () {
-        var reset = look.copyWith(
-            filter: ImageFilterPreset.none,
-            saturation: 1,
-            brightness: 1,
-            blend: OverlayBlend.none);
-        var next = withLookElement(e, picked.id, reset);
+        var next = withLook(
+            e, picked.id, look.copyWith(colours: const PictureColours()));
         _now(next.withLayer(
             picked.id,
             (l) =>
@@ -580,22 +589,20 @@ class _Sections {
                   paint: (canvas, size) =>
                       paintFilterPreview(canvas, size, image, f)),
           ],
-          selected: (f) => look.filter == f,
+          selected: (f) => colours.filter == f,
           keyOf: (f) => "imageFilter-${f.name}",
-          onPreview: (f) =>
-              _tryLook(f == null ? null : look.copyWith(filter: f)),
-          onPick: (f) {
-            begin();
-            _writeLook(look.copyWith(filter: f));
-            commit();
-          },
+          onPreview: (f) => _tryLook(f == null
+              ? null
+              : look.copyWith(colours: colours.copyWith(filter: f))),
+          onPick: (f) => now(colours.copyWith(filter: f)),
         ),
         layerBlendTiles(controller, e, picked, write, begin, commit),
         layerStrengthGroup(e, picked, write, begin, commit),
         CanvasControlGroup(
             label: "Fine-tune",
             help: "Small changes on top of the filter. 1 is as the picture "
-                "came.",
+                "came. The tint is a colour its colours are multiplied by; "
+                "clear is none.",
             rule: false,
             children: [
               CanvasStepper(
@@ -605,13 +612,10 @@ class _Sections {
                 step: 0.05,
                 dragStep: 0.01,
                 min: 0,
-                max: 3,
+                max: PictureColours.maxTone,
                 defaultValue: 1,
-                value: look.saturation,
-                onChanged: (v) {
-                  begin();
-                  _writeLook(look.copyWith(saturation: v));
-                },
+                value: colours.saturation,
+                onChanged: (v) => live(colours.copyWith(saturation: v)),
                 onCommit: commit,
               ),
               CanvasStepper(
@@ -621,14 +625,17 @@ class _Sections {
                 step: 0.05,
                 dragStep: 0.01,
                 min: 0,
-                max: 3,
+                max: PictureColours.maxTone,
                 defaultValue: 1,
-                value: look.brightness,
-                onChanged: (v) {
-                  begin();
-                  _writeLook(look.copyWith(brightness: v));
-                },
+                value: colours.brightness,
+                onChanged: (v) => live(colours.copyWith(brightness: v)),
                 onCommit: commit,
+              ),
+              CanvasColorButton(
+                key: const ValueKey("imageTint"),
+                label: "Tint",
+                color: colours.tint,
+                onChanged: (c) => now(colours.copyWith(tint: c)),
               ),
             ]),
         ...pictureLookGroups(look, _writeLook, begin, commit,
@@ -636,7 +643,6 @@ class _Sections {
             tryLook: _tryLook,
             shape: false,
             framing: false,
-            crop: false,
             filter: false,
             outline: false),
         // Designs kept to reuse; actions have their own section.
@@ -664,11 +670,8 @@ class _Sections {
       onReset: () {
         var next = e.withLayer(picked.id, (l) => l.copyWith(effects: const []));
         if (_picture) {
-          var look = _look.copyWith(outline: _look.outline.copyWith(width: 0));
-          next = picked.isBase
-              ? next.copyWith(outline: look.outline)
-              : next.withLayer(picked.id,
-                  (l) => l.copyWith(look: PictureLook.fromElement(look)));
+          next = withLook(next, picked.id,
+              _look.copyWith(outline: _look.outline.copyWith(width: 0)));
         }
         _now(next);
       },
@@ -689,7 +692,6 @@ class _Sections {
               shown: _look.hasImage,
               shape: false,
               framing: false,
-              crop: false,
               filter: false,
               overlay: false),
       ],

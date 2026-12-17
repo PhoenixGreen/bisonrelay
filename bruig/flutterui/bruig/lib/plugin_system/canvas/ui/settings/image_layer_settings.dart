@@ -1029,13 +1029,17 @@ void Function(QuickMove) quickMover(
   }
 
   var place = picked.place;
-  // The picture's proportions in frame units, once loaded: what fit and
-  // fill keep, and what a squashed layer returns to.
-  var image =
-      controller.images.original(lookOf(e, picked.id)?.assetId ?? e.assetId);
+  // The picture's proportions, as cropped, once loaded: what fit and fill
+  // keep, and what a squashed layer returns to.
+  var look = lookOf(e, picked.id);
+  var image = controller.images.original(look?.assetId ?? e.assetId);
+  var file = image == null
+      ? null
+      : Size(image.width.toDouble(), image.height.toDouble());
   double? aspect;
-  if (image != null && inner.width > 0 && inner.height > 0) {
-    aspect = image.width / image.height;
+  if (look != null && file != null && inner.width > 0 && inner.height > 0) {
+    var shown = look.shownOf(file);
+    if (!shown.isEmpty) aspect = shown.width / shown.height;
   }
 
   /// fitted is the layer's place at the picture's proportions, inside or
@@ -1071,14 +1075,11 @@ void Function(QuickMove) quickMover(
                 height: place.height),
             turn: picked.turn));
       case QuickMove.shape:
-        if (image == null) return;
-        now(picked.isBase
-            ? picked.placed(fitted(cover: false))
-            : picked.copyWith(
-                look: PictureLook.fromElement(withPictureProportions(
-                    picked.look!.asElement(),
-                    inner,
-                    Size(image.width.toDouble(), image.height.toDouble())))));
+        // Its width kept, as a new picture's is, for the base and a layer
+        // alike.
+        if (look == null || file == null) return;
+        now(picked.placed(look.withPictureProportions(inner, file).place,
+            turn: picked.turn));
     }
   };
 }
@@ -1173,8 +1174,8 @@ Widget layerPositionGroup(
     VoidCallback commit) {
   var inner = e.box.inner(e.bounds);
   var rect = layerRect(inner, layer.place);
-  // The base picture's own settings are the element's.
-  var look = lookElementOf(e, layer.id) ?? e;
+  var look = lookOf(e, layer.id);
+  var keeps = look?.keepsProportions ?? e.base.lockAspect;
   void live(ImageLayer next) {
     begin();
     write(e.withLayer(layer.id, (_) => next));
@@ -1185,7 +1186,7 @@ Widget layerPositionGroup(
 
   void resize({double? width, double? height}) {
     var w = width ?? rect.width, h = height ?? rect.height;
-    if (look.base.lockAspect && rect.width > 0 && rect.height > 0) {
+    if (keeps && rect.width > 0 && rect.height > 0) {
       var by = width != null ? w / rect.width : h / rect.height;
       w = rect.width * by;
       h = rect.height * by;
@@ -1258,15 +1259,13 @@ Widget layerPositionGroup(
       CanvasToggle(
         key: const ValueKey("layerLockAspect"),
         label: "Keep its proportions",
-        value: look.base.lockAspect,
+        value: keeps,
         onChanged: (v) {
-          if (layer.isBase) {
-            begin();
-            write(e.withProportionsKept(v));
-          } else {
-            live(layer.copyWith(
-                look: PictureLook.fromElement(look.withProportionsKept(v))));
-          }
+          begin();
+          // The base's proportions are the element's box's.
+          write(layer.isBase || look == null
+              ? e.withProportionsKept(v)
+              : withLook(e, layer.id, look.withProportionsKept(v)));
           commit();
         },
       ),

@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart' show BoxSpec;
@@ -64,55 +65,6 @@ class PictureLook {
     this.keepsProportions = false,
   });
 
-  /// fromElement is the picture [e] draws, its own box its place: how a
-  /// picture made as an element of its own is put in a layer.
-  factory PictureLook.fromElement(ImageElement e) => PictureLook(
-        assetId: e.assetId,
-        fit: e.fit,
-        removal: e.removal,
-        colours: e.colours,
-        crop: e.crop,
-        framing: e.framing,
-        warp: e.warp,
-        frame: e.frame,
-        outline: e.outline,
-        mask: e.mask,
-        retouch: e.retouch,
-        place: Rect.fromLTWH(e.x, e.y, e.width, e.height),
-        turn: e.rotation,
-        keepsProportions: e.base.lockAspect,
-      );
-
-  /// asElement is this picture standing as an element of its own, its place
-  /// its box: for code written for a whole picture element. See
-  /// lookElementOf.
-  ImageElement asElement() => ImageElement(
-        ElementBase(
-            id: "",
-            x: place.left,
-            y: place.top,
-            width: place.width,
-            height: place.height,
-            rotation: turn,
-            lockAspect: keepsProportions),
-        assetId: assetId,
-        fit: fit,
-        removal: removal,
-        tint: colours.tint,
-        saturation: colours.saturation,
-        brightness: colours.brightness,
-        filter: colours.filter,
-        overlay: colours.overlay,
-        blend: colours.blend,
-        crop: crop,
-        framing: framing,
-        warp: warp,
-        frame: frame,
-        outline: outline,
-        mask: mask,
-        retouch: retouch,
-      );
-
   bool get hasImage => assetId.isNotEmpty;
 
   /// assetIds are the stored pictures it draws: its own and its mask's
@@ -121,6 +73,48 @@ class PictureLook {
         if (assetId.isNotEmpty) assetId,
         if (mask.subject.isNotEmpty) mask.subject,
       };
+
+  /// shownOf is the size of what this look shows of a [picture]-sized
+  /// file: the part its crop keeps. A picture's proportions are these.
+  Size shownOf(Size picture) =>
+      Size(picture.width * crop.width, picture.height * crop.height);
+
+  /// withPictureProportions is this look with its place given the
+  /// proportions of what it shows of a [picture]-sized file (shownOf), in a
+  /// frame at [inner], keeping its width and middle.
+  PictureLook withPictureProportions(Rect inner, Size picture) {
+    var shown = shownOf(picture);
+    if (shown.isEmpty) return this;
+    var rect = layerRect(inner, place);
+    return copyWith(
+        place: layerPlace(inner, fittedToPicture(rect, shown, BoxHolds.width)));
+  }
+
+  /// croppedTo is this look with [next] as its crop and its place trimmed to
+  /// match, so what is left of the picture stays where it was, however the
+  /// look is turned (a crop alone would refit the rest to the same place: a
+  /// zoom). [unit] is how large one of the place's units is where it is
+  /// drawn, across and down: a layer's place is in layerUnits of its frame.
+  /// [flipX] and [flipY] say the picture is mirrored in its place.
+  PictureLook croppedTo(ImageCrop next,
+          {bool flipX = false,
+          bool flipY = false,
+          Size unit = const Size(1, 1)}) =>
+      copyWith(
+          crop: next,
+          place: croppedPlace(place, crop, next,
+              flipX: flipX,
+              flipY: flipY,
+              unit: unit,
+              turned: BoxFrame(turn, 0, 0)));
+
+  /// withProportionsKept is this look with its proportions held as it is
+  /// sized, or let go: let go, a covering picture becomes stretched, so
+  /// pulling a side squashes rather than trims it. Held again, the fit is
+  /// left alone.
+  PictureLook withProportionsKept(bool keep) => copyWith(
+      keepsProportions: keep,
+      fit: !keep && fit == ImageFit.cover ? ImageFit.stretch : null);
 
   PictureLook copyWith({
     String? assetId,
@@ -298,3 +292,40 @@ Map<String, dynamic> pictureJson(PictureLook look,
         "retouch": [for (var s in look.retouch) s.toJson()],
       ...after,
     };
+
+/// croppedPlace is [place] trimmed as a crop from [was] to [next] trims the
+/// picture in it, so what is left stays where it was drawn; null where that
+/// would leave it under 8 units across or down where drawn, too small to
+/// grab. [unit] is how large one of the place's units is where it is drawn,
+/// across and down; [turned] is the turn and slant it is drawn with about its
+/// middle, which a trimmed place's new middle would otherwise carry what is
+/// left away by. [flipX] and [flipY] say the picture is mirrored in it, its
+/// left on its right.
+Rect? croppedPlace(Rect place, ImageCrop was, ImageCrop next,
+    {bool flipX = false,
+    bool flipY = false,
+    Size unit = const Size(1, 1),
+    BoxFrame? turned}) {
+  var perX = place.width / was.width;
+  var perY = place.height / was.height;
+
+  // How far each side comes in, and on which side of the place.
+  var inL = (next.left - was.left) * perX;
+  var inR = (was.right - next.right) * perX;
+  var inT = (next.top - was.top) * perY;
+  var inB = (was.bottom - next.bottom) * perY;
+  if (flipX) (inL, inR) = (inR, inL);
+  if (flipY) (inT, inB) = (inB, inT);
+  var trimmed = Rect.fromLTRB(
+      place.left + inL, place.top + inT, place.right - inR, place.bottom - inB);
+  if (trimmed.width * unit.width < 8 || trimmed.height * unit.height < 8) {
+    return null;
+  }
+  if (turned == null || turned.upright) return trimmed;
+  if (unit.width <= 0 || unit.height <= 0) return trimmed;
+  // Measured where drawn, as the turn is.
+  var moved = Offset((trimmed.center.dx - place.center.dx) * unit.width,
+      (trimmed.center.dy - place.center.dy) * unit.height);
+  var d = turned.apply(moved) - moved;
+  return trimmed.translate(d.dx / unit.width, d.dy / unit.height);
+}

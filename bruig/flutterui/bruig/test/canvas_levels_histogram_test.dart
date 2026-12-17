@@ -164,7 +164,7 @@ void main() {
         .future!;
     var before = counting();
     var e = c.document.elementById("i")! as ImageElement;
-    c.replaceElement(e.copyWith(brightness: 3));
+    c.replaceElement(e.copyWith(colours: e.colours.copyWith(brightness: 3)));
     await tester.pumpAndSettle();
     var after = counting();
     expect(after, isNot(same(before)));

@@ -255,17 +255,27 @@ void main() {
       const clear = Color(0x005A6B7C);
       expect(
           _shownOf(
-              clear, (f) => ImageElement(base, tint: clear).mapOwnColours(f)),
+              clear,
+              (f) =>
+                  ImageElement(base, colours: const PictureColours(tint: clear))
+                      .mapOwnColours(f)),
           isFalse,
           reason: "transparent tint");
-      expect(_shownOf(p, (f) => ImageElement(base, tint: p).mapOwnColours(f)),
+      expect(
+          _shownOf(
+              p,
+              (f) => ImageElement(base, colours: PictureColours(tint: p))
+                  .mapOwnColours(f)),
           isTrue,
           reason: "tint");
       expectShown(
           "overlay",
           p,
-          (f) => ImageElement(base, overlay: p).mapOwnColours(f),
-          (f) => ImageElement(base, overlay: p, blend: OverlayBlend.screen)
+          (f) => ImageElement(base, colours: PictureColours(overlay: p))
+              .mapOwnColours(f),
+          (f) => ImageElement(base,
+                  colours:
+                      PictureColours(overlay: p, blend: OverlayBlend.screen))
               .mapOwnColours(f));
       expectShown("outline", p, (f) => ImageOutline(color: p).mapColours(f),
           (f) => ImageOutline(color: p, width: 1).mapColours(f));

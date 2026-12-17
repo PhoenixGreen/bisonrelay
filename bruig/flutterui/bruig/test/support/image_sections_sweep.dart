@@ -529,19 +529,23 @@ List<_Row> _pictureRows(String kind) {
         _look("saturation", (l) => l.colours.saturation)),
     r("colour", "imageBrightness",
         _look("brightness", (l) => l.colours.brightness)),
+    r("colour", "imageTint", _look("tint", (l) => l.colours.tint)),
     r("colour", "~CanvasDropdown:Overlay",
         _look("overlay's blend", (l) => l.colours.blend)),
-    // The base's overlay is in use, so its colour shows; and the base's
-    // colours are changed, so its reset shows.
-    if (base) ...[
+    // The base's overlay is in use, so its colour shows.
+    if (base)
       r("colour", "imageOverlayColour",
           _look("overlay's colour", (l) => l.colours.overlay)),
-      r(
-          "colour",
-          "reset",
-          _Lands(_At.element, "the look's colours and the layer's blend",
-              (s) => (s.look.colours, s.picked.blend, s.picked.opacity))),
-    ],
+    // Both are tinted, so their colours are changed and the reset shows.
+    // The colours as saved, since a record is compared by how it prints.
+    r(
+        "colour",
+        "reset",
+        _Lands(
+            _At.element,
+            "the look's colours and the layer's blend",
+            (s) =>
+                (s.look.colours.toJson(), s.picked.blend, s.picked.opacity))),
     r("colour", "elementPresets", _asks("for a saved design")),
     r("colour", "elementPresetSave", _asks("for a name to keep it under")),
 

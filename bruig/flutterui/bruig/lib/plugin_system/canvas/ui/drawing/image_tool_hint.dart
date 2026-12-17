@@ -43,10 +43,7 @@ ImageElement original(ImageElement e) => e.copyWith(
       layers: const [],
       mask: const ImageMask(),
       retouch: const [],
-      filter: ImageFilterPreset.none,
-      saturation: 1,
-      brightness: 1,
-      blend: OverlayBlend.none,
+      colours: const PictureColours(),
       outline: e.outline.copyWith(width: 0),
     );
 

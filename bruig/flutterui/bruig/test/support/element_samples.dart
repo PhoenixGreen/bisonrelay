@@ -611,18 +611,19 @@ ImageElement fullPicture(CanvasDocument doc) {
     box: const BoxSpec(
         padding: 6, borderWidth: 2, borderColor: blue, borderRadius: 8),
     removal: removal,
-    tint: const Color(0x40FF0000),
-    saturation: 1.3,
-    brightness: 0.9,
+    colours: const PictureColours(
+        filter: ImageFilterPreset.warm,
+        saturation: 1.3,
+        brightness: 0.9,
+        tint: Color(0x40FF0000),
+        overlay: blue,
+        blend: OverlayBlend.softLight),
     crop: const ImageCrop(left: 0.05, top: 0.1, right: 0.95, bottom: 0.9),
     framing: const ImageFraming(x: 0.3, y: 0.7, zoom: 1.5),
     warp: warp,
     frame: ShapeKind.star,
-    filter: ImageFilterPreset.warm,
     outline: const ImageOutline(
         color: orange, width: 4, style: OutlineStyle.glow, feather: 0.5),
-    overlay: blue,
-    blend: OverlayBlend.softLight,
     animation: const ElementAnimation(preset: ElementAnimationPreset.fadeUp),
     mask: mask,
     retouch: const [

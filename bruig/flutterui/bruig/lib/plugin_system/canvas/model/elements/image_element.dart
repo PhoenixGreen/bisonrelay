@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -38,11 +37,8 @@ class ImageElement extends CanvasElement {
   final BoxSpec box;
   final BackgroundRemoval removal;
 
-  /// tint, saturation, brightness, [filter], [overlay] and [blend] are its
-  /// colours: see PictureColours, and [colours] for them as one.
-  final Color tint;
-  final double saturation;
-  final double brightness;
+  /// colours are what is done to the picture's colours (picture_colours.dart).
+  final PictureColours colours;
 
   final ImageCrop crop;
   final ImageFraming framing;
@@ -52,13 +48,7 @@ class ImageElement extends CanvasElement {
   /// draw), or null for a rectangle.
   final ShapeKind? frame;
 
-  final ImageFilterPreset filter;
-
   final ImageOutline outline;
-
-  final Color overlay;
-
-  final OverlayBlend blend;
 
   final ElementAnimation animation;
 
@@ -87,17 +77,12 @@ class ImageElement extends CanvasElement {
     this.fit = ImageFit.cover,
     this.box = const BoxSpec(padding: 0),
     this.removal = const BackgroundRemoval(),
-    this.tint = const Color(0x00000000),
-    this.saturation = 1,
-    this.brightness = 1,
+    this.colours = const PictureColours(),
     this.crop = const ImageCrop(),
     this.framing = const ImageFraming(),
     this.warp = const ImageWarp(),
     this.frame,
-    this.filter = ImageFilterPreset.none,
     this.outline = const ImageOutline(),
-    this.overlay = const Color(0x00000000),
-    this.blend = OverlayBlend.none,
     this.animation = const ElementAnimation(),
     this.layers = const [],
     this.mask = const ImageMask(),
@@ -143,15 +128,6 @@ class ImageElement extends CanvasElement {
   /// shape, its rounded corners, its box): a plain picture always is, one
   /// of layers as [clip] says.
   bool get cutsToFrame => !layered || clip;
-
-  /// colours are what is done to the picture's colours, as one.
-  PictureColours get colours => PictureColours(
-      filter: filter,
-      saturation: saturation,
-      brightness: brightness,
-      tint: tint,
-      overlay: overlay,
-      blend: blend);
 
   /// baseLook is the picture the base layer draws: the element's own, in
   /// the base layer's place. Its turn is the element's to give, so none.
@@ -202,47 +178,25 @@ class ImageElement extends CanvasElement {
       withLayers([for (var l in stack) l.id == id ? edit(l) : l]);
 
   /// croppedTo is this element with [next] as its crop and its box trimmed to
-  /// match, so what is left of the picture stays put on the canvas (a crop
-  /// alone would refit the rest to the same box: a zoom). With layers, the
-  /// base layer's place is trimmed, not the frame. [flipX] and [flipY] say a
-  /// mirrored layer's left is on its right; the base uses its own layer's.
-  ImageElement croppedTo(ImageCrop next,
-      {bool flipX = false, bool flipY = false}) {
-    var was = crop;
-    if (was.width <= 0 || was.height <= 0) {
-      return copyWith(crop: next);
+  /// match, so what is left of the picture stays put on the canvas however
+  /// the element is turned or slanted (see croppedPlace). With layers, the
+  /// base layer's place is trimmed, not the frame, mirrored as that layer is.
+  ImageElement croppedTo(ImageCrop next) {
+    var cropped = copyWith(crop: next);
+    if (layered) {
+      var base = stack.firstWhere((l) => l.isBase);
+      var inner = box.inner(bounds);
+      var trimmed = croppedPlace(base.place, crop, next,
+          flipX: base.flipX,
+          flipY: base.flipY,
+          unit: Size(inner.width / layerUnits, inner.height / layerUnits));
+      if (trimmed == null) return cropped;
+      return cropped.withLayer(base.id, (l) => l.copyWith(basePlace: trimmed));
     }
-    var base = layered ? stack.firstWhere((l) => l.isBase) : null;
-    if (base != null) {
-      flipX = base.flipX;
-      flipY = base.flipY;
-    }
-    var box = base?.place ?? Rect.fromLTWH(x, y, width, height);
-    var perX = box.width / was.width;
-    var perY = box.height / was.height;
-
-    // How far each side comes in, and on which side of the box.
-    var inL = (next.left - was.left) * perX;
-    var inR = (was.right - next.right) * perX;
-    var inT = (next.top - was.top) * perY;
-    var inB = (was.bottom - next.bottom) * perY;
-    if (flipX) (inL, inR) = (inR, inL);
-    if (flipY) (inT, inB) = (inB, inT);
-    var trimmed = Rect.fromLTRB(
-        box.left + inL, box.top + inT, box.right - inR, box.bottom - inB);
-
-    // Never inside out or too small to grab: 8 units, canvas or layer.
-    var least = base == null
-        ? 8.0
-        : 8.0 * layerUnits / math.max(1e-9, math.min(width, height));
-    if (trimmed.width < least || trimmed.height < least) {
-      return copyWith(crop: next);
-    }
-    if (base != null) {
-      return copyWith(crop: next)
-          .withLayer(base.id, (l) => l.copyWith(basePlace: trimmed));
-    }
-    return copyWith(crop: next).withBase(
+    var trimmed = croppedPlace(bounds, crop, next,
+        turned: BoxFrame(rotation, base.skewX, base.skewY));
+    if (trimmed == null) return cropped;
+    return cropped.withBase(
       x: trimmed.left,
       y: trimmed.top,
       width: trimmed.width,
@@ -255,13 +209,9 @@ class ImageElement extends CanvasElement {
   /// pulling a side squashes rather than trims it. Held again, the fit is
   /// left alone.
   @override
-  ImageElement withProportionsKept(bool keep) {
-    var next = withBase(lockAspect: keep) as ImageElement;
-    if (!keep && fit == ImageFit.cover) {
-      return next.copyWith(fit: ImageFit.stretch);
-    }
-    return next;
-  }
+  ImageElement withProportionsKept(bool keep) =>
+      (withBase(lockAspect: keep) as ImageElement)
+          .copyWith(fit: baseLook.withProportionsKept(keep).fit);
 
   /// hasImage is whether there is a picture; without one a placeholder is
   /// drawn so it can still be selected.
@@ -278,17 +228,12 @@ class ImageElement extends CanvasElement {
       fit: fit,
       box: box,
       removal: removal,
-      tint: tint,
-      saturation: saturation,
-      brightness: brightness,
+      colours: colours,
       crop: crop,
       framing: framing,
       warp: warp,
       frame: frame,
-      filter: filter,
       outline: outline,
-      overlay: overlay,
-      blend: blend,
       animation: animation,
       layers: layers,
       mask: mask,
@@ -301,19 +246,13 @@ class ImageElement extends CanvasElement {
     ImageFit? fit,
     BoxSpec? box,
     BackgroundRemoval? removal,
-    Color? tint,
-    double? saturation,
-    double? brightness,
+    PictureColours? colours,
     ImageCrop? crop,
     ImageFraming? framing,
     ImageWarp? warp,
     ShapeKind? frame,
     bool clearFrame = false,
-    ImageFilterPreset? filter,
     ImageOutline? outline,
-    Color? overlay,
-    OverlayBlend? blend,
-    PictureColours? colours,
     ElementAnimation? animation,
     List<ImageLayer>? layers,
     ImageMask? mask,
@@ -326,17 +265,12 @@ class ImageElement extends CanvasElement {
           fit: fit ?? this.fit,
           box: box ?? this.box,
           removal: removal ?? this.removal,
-          tint: tint ?? colours?.tint ?? this.tint,
-          saturation: saturation ?? colours?.saturation ?? this.saturation,
-          brightness: brightness ?? colours?.brightness ?? this.brightness,
+          colours: colours ?? this.colours,
           crop: crop ?? this.crop,
           framing: framing ?? this.framing,
           warp: warp ?? this.warp,
           frame: clearFrame ? null : (frame ?? this.frame),
-          filter: filter ?? colours?.filter ?? this.filter,
           outline: outline ?? this.outline,
-          overlay: overlay ?? colours?.overlay ?? this.overlay,
-          blend: blend ?? colours?.blend ?? this.blend,
           animation: animation ?? this.animation,
           layers: layers ?? this.layers,
           mask: mask ?? this.mask,
@@ -391,17 +325,12 @@ class ImageElement extends CanvasElement {
         fit: look.fit,
         box: box,
         removal: look.removal,
-        tint: look.colours.tint,
-        saturation: look.colours.saturation,
-        brightness: look.colours.brightness,
+        colours: look.colours,
         crop: look.crop,
         framing: look.framing,
         warp: look.warp,
         frame: look.frame,
-        filter: look.colours.filter,
         outline: look.outline,
-        overlay: look.colours.overlay,
-        blend: look.colours.blend,
         animation: jsonSpec(
             json["anim"], ElementAnimation.fromJson, _defaults.animation),
         layers: jsonList(json["layers"],

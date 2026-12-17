@@ -346,7 +346,9 @@ void main() {
     expect(plainVideo(plain.copyWith(key: const ChromaKey(on: true))), isFalse,
         reason: "a green screen is the renderer's to take out");
     expect(
-        plainVideo(plain.copyWith(look: plain.look.copyWith(saturation: 0.2))),
+        plainVideo(plain.copyWith(
+            look: plain.look.copyWith(
+                colours: plain.look.colours.copyWith(saturation: 0.2)))),
         isFalse);
   });
 

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
 import 'package:flutter/material.dart';
@@ -16,10 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "cropping a turned picture leaves the rest where it was":
-      "the box is trimmed unturned and turned about its new middle",
-};
+const _failingYet = <String, String>{};
 
 /// _onPage is the point [at] of [e]'s box (0 to 1 across and down) where it
 /// is on the page, turned about the box's middle as the element is.
@@ -173,4 +172,31 @@ void main() {
     var now = _onPage(cropped, const Offset(1, 0.5));
     expect((now - was).distance, closeTo(0, 1e-6), reason: "$was to $now");
   }, skip: _failingYet[name] ?? false);
+
+  test("cropping a turned picture layer leaves the rest where it was", () {
+    // Turned a quarter in a frame twice as wide as high, so a unit of its
+    // place across is not a unit down where it is drawn.
+    const inner = Rect.fromLTWH(0, 0, 400, 200);
+    const look = PictureLook(
+        assetId: "a",
+        fit: ImageFit.stretch,
+        place: Rect.fromLTWH(250, 250, 500, 500),
+        turn: 90);
+    Offset onFrame(PictureLook l, Offset at) {
+      var r = layerRect(inner, l.place);
+      var from =
+          Offset(r.left + r.width * at.dx, r.top + r.height * at.dy) - r.center;
+      var a = l.turn * math.pi / 180;
+      return r.center +
+          Offset(from.dx * math.cos(a) - from.dy * math.sin(a),
+              from.dx * math.sin(a) + from.dy * math.cos(a));
+    }
+
+    var cropped = look.croppedTo(const ImageCrop(left: 0.25),
+        unit: Size(inner.width / layerUnits, inner.height / layerUnits));
+    expect(cropped.place.width, closeTo(375, 1e-9));
+    var was = onFrame(look, const Offset(1, 0.5));
+    var now = onFrame(cropped, const Offset(1, 0.5));
+    expect((now - was).distance, closeTo(0, 1e-6), reason: "$was to $now");
+  });
 }

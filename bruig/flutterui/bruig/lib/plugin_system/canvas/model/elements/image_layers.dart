@@ -691,28 +691,6 @@ ImageElement withMask(ImageElement e, String layerId, ImageMask mask) =>
       null => e,
     };
 
-/// lookElementOf is lookOf for code written for a whole picture element:
-/// for the base layer the element itself, whose picture it is; for a
-/// picture layer its look standing as an element, its place the box (see
-/// PictureLook.asElement); null for a layer with no picture.
-ImageElement? lookElementOf(ImageElement e, String layerId) =>
-    switch (e.layerById(layerId)?.content) {
-      BaseContent _ => e,
-      PictureContent c => c.look.asElement(),
-      _ => null,
-    };
-
-/// withLookElement is [e] with [next] as what lookElementOf gives for
-/// [layerId]: for the base, [next] is the element.
-ImageElement withLookElement(
-        ImageElement e, String layerId, ImageElement next) =>
-    switch (e.layerById(layerId)?.content) {
-      BaseContent _ => next,
-      PictureContent _ => e.withLayer(
-          layerId, (l) => l.copyWith(look: PictureLook.fromElement(next))),
-      _ => e,
-    };
-
 /// layerName is what a layer is called in the layers list.
 String layerName(ImageLayer layer, int index) {
   if (layer.name.isNotEmpty) return layer.name;

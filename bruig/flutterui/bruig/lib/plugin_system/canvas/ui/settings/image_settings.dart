@@ -1,4 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/image_sections.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
@@ -29,18 +30,21 @@ List<Widget> imageSettings(
   return imagePanel(context, controller, e, write, begin, commit);
 }
 
+/// _pictureSettings is a backdrop's picture: its own picture, with no
+/// layers, box or arrival.
 List<Widget> _pictureSettings(
     BuildContext context,
     CanvasController controller,
     ImageElement e,
     SettingsWrite write,
     VoidCallback begin,
-    VoidCallback commit,
-    {Rect? layerFrame,
-    ValueChanged<ImageElement?>? tryLook}) {
-  // A picture layer, not the element's own picture: placed in a frame, and
-  // without removal brushes, which paint on the base picture only.
-  var layer = layerFrame != null;
+    VoidCallback commit) {
+  var look = e.baseLook;
+  void writeLook(PictureLook next) => write(e.withBaseLook(next));
+  void tone(PictureColours next) {
+    begin();
+    writeLook(look.copyWith(colours: next));
+  }
 
   return [
     // No caption: the panel header already says "Picture settings".
@@ -50,16 +54,20 @@ List<Widget> _pictureSettings(
         // No rule: the picture and what is removed from it are one question.
         rule: false,
         children: [
-          ...pictureSourceButtons(context, e, write, begin, commit,
-              layerFrame: layerFrame),
+          ...pictureSourceButtons(
+              context,
+              look,
+              (id, size) => write(withPictureFile(e, baseLayerId, id, size)),
+              begin,
+              commit),
           CanvasDropdown<ImageFit>(
             label: "Fills its box",
-            value: e.fit,
+            value: look.fit,
             width: 106,
             options: [for (var f in ImageFit.values) (f, f.label)],
             onChanged: (v) {
               begin();
-              write(e.copyWith(fit: v));
+              writeLook(look.copyWith(fit: v));
               commit();
             },
           ),
@@ -67,41 +75,40 @@ List<Widget> _pictureSettings(
             label: "Saturation",
             decimals: 2,
             width: 62,
-            value: e.saturation,
+            value: look.colours.saturation,
             min: 0,
-            max: 3,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(saturation: v));
-            },
+            max: PictureColours.maxTone,
+            onChanged: (v) => tone(look.colours.copyWith(saturation: v)),
             onCommit: commit,
           ),
           CanvasNumberField(
             label: "Brightness",
             decimals: 2,
             width: 62,
-            value: e.brightness,
+            value: look.colours.brightness,
             min: 0,
-            max: 3,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(brightness: v));
-            },
+            max: PictureColours.maxTone,
+            onChanged: (v) => tone(look.colours.copyWith(brightness: v)),
             onCommit: commit,
           ),
         ]),
-    pictureRemovalGroup(controller, e, write, begin, commit, layer: layer),
-    ...pictureLookGroups(e, write, begin, commit,
-        shown: e.hasImage, tryLook: tryLook),
+    pictureRemovalGroup(controller, look, writeLook, begin, commit,
+        layer: false),
+    ...pictureLookGroups(look, writeLook, begin, commit,
+        shown: look.hasImage,
+        cropTo: (c) => write(withCrop(e, baseLayerId, c))),
   ];
 }
 
-/// pictureRemovalGroup keys out a flat colour or paper (logos, scans); a
-/// photo's subject is the mask's. [layer]: methods only, as the brushes
-/// paint the base picture.
-Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
-    SettingsWrite write, VoidCallback begin, VoidCallback commit,
+/// pictureRemovalGroup keys out a flat colour or paper (logos, scans) from
+/// [look], written back by [write]; a photo's subject is the mask's.
+/// [layer]: methods only, as the brushes paint the base picture.
+Widget pictureRemovalGroup(CanvasController controller, PictureLook look,
+    ValueChanged<PictureLook> write, VoidCallback begin, VoidCallback commit,
     {required bool layer}) {
+  var removal = look.removal;
+  void remove(BackgroundRemoval next) => write(look.copyWith(removal: next));
+
   return CanvasControlGroup(
       label: "Logos and scans",
       help: "Take out a flat colour or the paper behind a drawing: A colour "
@@ -208,16 +215,15 @@ Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
                 ),
             ],
           ],
-          if (e.removal.strokes.isNotEmpty) ...[
+          if (removal.strokes.isNotEmpty) ...[
             CanvasIconButton(
               icon: Icons.undo,
               tooltip: "Undo the last brush stroke",
               onPressed: () {
                 begin();
-                write(e.copyWith(
-                    removal: e.removal.copyWith(
-                        strokes: e.removal.strokes
-                            .sublist(0, e.removal.strokes.length - 1))));
+                remove(removal.copyWith(
+                    strokes: removal.strokes
+                        .sublist(0, removal.strokes.length - 1)));
                 commit();
               },
             ),
@@ -226,8 +232,7 @@ Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
               tooltip: "Clear every brush stroke",
               onPressed: () {
                 begin();
-                write(
-                    e.copyWith(removal: e.removal.copyWith(strokes: const [])));
+                remove(removal.copyWith(strokes: const []));
                 commit();
               },
             ),
@@ -244,74 +249,73 @@ Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
             (RemovalMode.luminance, "Brightness"),
             // Select subject does this better; kept for pictures already
             // using it.
-            if (e.removal.mode == RemovalMode.learn)
-              (RemovalMode.learn, "Marks"),
+            if (removal.mode == RemovalMode.learn) (RemovalMode.learn, "Marks"),
           ],
-          value: e.removal.mode,
+          value: removal.mode,
           onChanged: (v) {
             begin();
-            write(e.copyWith(removal: e.removal.copyWith(mode: v)));
+            remove(removal.copyWith(mode: v));
             commit();
           },
         ),
-        if (e.removal.mode == RemovalMode.chromaKey)
+        if (removal.mode == RemovalMode.chromaKey)
           CanvasColorButton(
             label: "Key",
-            color: e.removal.keyColor,
+            color: removal.keyColor,
             allowAlpha: false,
             onChanged: (c) {
               begin();
-              write(e.copyWith(removal: e.removal.copyWith(keyColor: c)));
+              remove(removal.copyWith(keyColor: c));
               commit();
             },
           ),
-        if (e.removal.mode == RemovalMode.luminance)
+        if (removal.mode == RemovalMode.luminance)
           CanvasNumberField(
             label: "Threshold",
             min: 0,
             max: 1,
             decimals: 2,
             width: 62,
-            value: e.removal.threshold,
+            value: removal.threshold,
             onChanged: (v) {
               begin();
-              write(e.copyWith(removal: e.removal.copyWith(threshold: v)));
+              remove(removal.copyWith(threshold: v));
             },
             onCommit: commit,
           ),
         // A method's settings only while one is chosen: hand work alone
         // reads no tolerance or softness.
-        if (e.removal.mode != RemovalMode.none) ...[
+        if (removal.mode != RemovalMode.none) ...[
           // Edge first: on a photograph it does the work, setting how sharp a
           // change ends the flood. Tolerance is the runaway guard.
-          if (e.removal.mode == RemovalMode.cornerFlood)
+          if (removal.mode == RemovalMode.cornerFlood)
             CanvasNumberField(
               label: "Edge",
               min: 0.005,
               max: 0.5,
               decimals: 3,
               width: 62,
-              value: e.removal.edge,
+              value: removal.edge,
               onChanged: (v) {
                 begin();
-                write(e.copyWith(removal: e.removal.copyWith(edge: v)));
+                remove(removal.copyWith(edge: v));
               },
               onCommit: commit,
             ),
           // Every method but brightness, which cuts at a threshold.
-          if (e.removal.mode != RemovalMode.luminance)
+          if (removal.mode != RemovalMode.luminance)
             CanvasNumberField(
-              label: e.removal.mode == RemovalMode.cornerFlood
+              label: removal.mode == RemovalMode.cornerFlood
                   ? "Spread"
                   : "Tolerance",
               min: 0,
               decimals: 2,
               width: 62,
-              value: e.removal.tolerance,
+              value: removal.tolerance,
               max: 1,
               onChanged: (v) {
                 begin();
-                write(e.copyWith(removal: e.removal.copyWith(tolerance: v)));
+                remove(removal.copyWith(tolerance: v));
               },
               onCommit: commit,
             ),
@@ -320,17 +324,17 @@ Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
             min: 0,
             decimals: 2,
             width: 62,
-            value: e.removal.softness,
+            value: removal.softness,
             max: 0.3,
             onChanged: (v) {
               begin();
-              write(e.copyWith(removal: e.removal.copyWith(softness: v)));
+              remove(removal.copyWith(softness: v));
             },
             onCommit: commit,
           ),
           // Marks for the learning method: mark some background and some
           // subject; the numbers below only fine-tune.
-          if (e.removal.mode == RemovalMode.learn) ...[
+          if (removal.mode == RemovalMode.learn) ...[
             CanvasIconButton(
               icon: Icons.format_paint_outlined,
               tooltip: controller.retouch == RetouchBrush.markBackground
@@ -355,14 +359,13 @@ Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
                       ? RetouchBrush.off
                       : RetouchBrush.markSubject,
             ),
-            if (e.removal.hints.isNotEmpty)
+            if (removal.hints.isNotEmpty)
               CanvasIconButton(
                 icon: Icons.layers_clear_outlined,
                 tooltip: "Forget the marks and start again",
                 onPressed: () {
                   begin();
-                  write(
-                      e.copyWith(removal: e.removal.copyWith(hints: const [])));
+                  remove(removal.copyWith(hints: const []));
                   commit();
                 },
               ),
@@ -371,20 +374,20 @@ Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
               child: SizedBox(
                 height: controlHeight,
                 child: Center(
-                  child: Txt.S(e.removal.backgroundHints.isEmpty ||
-                          e.removal.subjectHints.isEmpty
+                  child: Txt.S(removal.backgroundHints.isEmpty ||
+                          removal.subjectHints.isEmpty
                       ? "Mark both, then it can compare them"
-                      : "${e.removal.hints.length} marks"),
+                      : "${removal.hints.length} marks"),
                 ),
               ),
             ),
           ],
           CanvasToggle(
             label: "Invert",
-            value: e.removal.invert,
+            value: removal.invert,
             onChanged: (v) {
               begin();
-              write(e.copyWith(removal: e.removal.copyWith(invert: v)));
+              remove(removal.copyWith(invert: v));
               commit();
             },
           ),
@@ -392,35 +395,29 @@ Widget pictureRemovalGroup(CanvasController controller, ImageElement e,
       ]);
 }
 
-/// pictureSourceButtons put in, remove or resize a picture, from a file or
-/// the store; for a layer, [layerFrame] is its frame.
-List<Widget> pictureSourceButtons(BuildContext context, ImageElement e,
-    SettingsWrite write, VoidCallback begin, VoidCallback commit,
-    {Rect? layerFrame}) {
-  void now(ImageElement next) {
+/// pictureSourceButtons put in, remove or resize [look]'s picture, from a
+/// file or the store. [put] puts a picture in by its id ("" to take it
+/// out), with its size where known, so the picture's place can take its
+/// proportions (withPictureFile).
+List<Widget> pictureSourceButtons(
+    BuildContext context,
+    PictureLook look,
+    void Function(String assetId, Size? size) put,
+    VoidCallback begin,
+    VoidCallback commit) {
+  void now(String id, Size? size) {
     begin();
-    write(next);
+    put(id, size);
     commit();
   }
 
-  // A new picture gives the box its proportions, so it is neither cropped
-  // nor squashed; only shrinking, as growing could leave the canvas.
-  Future<void> use(String id) async {
-    var next = e.copyWith(assetId: id);
-    var size = await pictureSize(id);
-    if (size != null) {
-      next = layerFrame != null
-          ? withPictureProportions(next, layerFrame, size)
-          : fitToPicture(next, size);
-    }
-    now(next);
-  }
+  Future<void> use(String id) async => now(id, await pictureSize(id));
 
   return [
     // Somewhere to put a picture: without one the element does nothing.
     CanvasIconButton(
-      icon: e.hasImage ? Icons.image_outlined : Icons.add_photo_alternate,
-      tooltip: e.hasImage ? "Replace this picture" : "Add a picture",
+      icon: look.hasImage ? Icons.image_outlined : Icons.add_photo_alternate,
+      tooltip: look.hasImage ? "Replace this picture" : "Add a picture",
       onPressed: () async {
         var id = await pickCanvasImage(context, vectors: false);
         if (id != null) await use(id);
@@ -437,20 +434,20 @@ List<Widget> pictureSourceButtons(BuildContext context, ImageElement e,
     ),
     // The size controls again: on import they are offered only past half
     // a megabyte. The app's own width, quality and format controls.
-    if (e.hasImage)
+    if (look.hasImage)
       CanvasIconButton(
         icon: Icons.compress,
         tooltip: "Change this picture's size and quality",
         onPressed: () async {
-          var id = await compressCanvasPicture(context, e.assetId);
+          var id = await compressCanvasPicture(context, look.assetId);
           if (id != null) await use(id);
         },
       ),
-    if (e.hasImage)
+    if (look.hasImage)
       CanvasIconButton(
         icon: Icons.hide_image_outlined,
         tooltip: "Take the picture out",
-        onPressed: () => now(e.copyWith(assetId: "")),
+        onPressed: () => now("", null),
       ),
   ];
 }
@@ -474,32 +471,41 @@ ImageElement grownForPadding(ImageElement e, BoxSpec box) {
       height: grown.height) as ImageElement;
 }
 
-/// pictureLookGroups is how a picture is drawn: cut shape, framing, crop,
-/// filter, overlay, outline; shared with video. [shown]: anything yet.
-List<Widget> pictureLookGroups(ImageElement e, SettingsWrite write,
-    VoidCallback begin, VoidCallback commit,
+/// pictureLookGroups is how [look] is drawn: cut shape, framing, crop,
+/// filter, overlay, outline; shared with video. [write] puts the look back
+/// where it came from, [tryLook] shows one for a moment (null for none).
+/// The crop is shown where [cropTo] is given, which crops the picture and
+/// trims its place to match (withCrop). [shown]: anything yet.
+List<Widget> pictureLookGroups(PictureLook look,
+    ValueChanged<PictureLook> write, VoidCallback begin, VoidCallback commit,
     {required bool shown,
-    ValueChanged<ImageElement?>? tryLook,
+    ValueChanged<PictureLook?>? tryLook,
     bool shape = true,
     bool framing = true,
-    bool flipX = false,
-    bool flipY = false,
-    bool crop = true,
+    ValueChanged<ImageCrop>? cropTo,
     bool filter = true,
     bool overlay = true,
     bool outline = true}) {
-  void now(ImageElement next) {
+  void now(PictureLook next) {
     begin();
     write(next);
     commit();
   }
 
+  void live(PictureLook next) {
+    begin();
+    write(next);
+  }
+
+  var colours = look.colours;
+  PictureLook coloured(PictureColours next) => look.copyWith(colours: next);
   return [
     if (shown && shape)
       CanvasControlGroup(label: "Shape", rule: false, children: [
         CanvasDropdown<String>(
           label: "Cut to",
-          value: e.frame == ShapeKind.rectangle ? "" : e.frame?.name ?? "",
+          value:
+              look.frame == ShapeKind.rectangle ? "" : look.frame?.name ?? "",
           width: 128,
           options: [
             ("", "Rectangle"),
@@ -507,32 +513,30 @@ List<Widget> pictureLookGroups(ImageElement e, SettingsWrite write,
             for (var k in ShapeKind.values)
               if (k != ShapeKind.rectangle) (k.name, k.label),
           ],
-          // Cut to a shape, it clips to it: a circle with a stroke running
-          // out of it is not a circle.
           onChanged: (v) => now(v.isEmpty
-              ? e.copyWith(clearFrame: true)
-              : e.copyWith(frame: ShapeKind.fromName(v), clip: true)),
+              ? look.copyWith(clearFrame: true)
+              : look.copyWith(frame: ShapeKind.fromName(v))),
         ),
       ]),
     // Framing is the double-click gesture's three numbers (see
     // CanvasStageState._applyFraming), so pictures can match exactly;
     // explained, not hidden, where they would do nothing.
-    if (shown && framing && e.fit != ImageFit.cover)
+    if (shown && framing && look.fit != ImageFit.cover)
       const CanvasHint(
           "Framing — moving the picture about inside its box and zooming it "
           "— is for a picture that fills its frame. Set Fills its box to Cover to "
           "reach it: contained shows the whole picture and stretched pulls "
           "it to the box, and neither leaves anything to move."),
-    if (shown && framing && e.fit == ImageFit.cover)
+    if (shown && framing && look.fit == ImageFit.cover)
       CanvasControlGroup(label: "Framing", rule: false, children: [
         const CanvasHint(
             "Double-click the picture to drag it about inside its box, "
             "and scroll to zoom."),
         for (var (label, value, apply)
             in <(String, double, ImageFraming Function(double))>[
-          ("Across", e.framing.x, (v) => e.framing.copyWith(x: v)),
-          ("Down", e.framing.y, (v) => e.framing.copyWith(y: v)),
-          ("Zoom", e.framing.zoom, (v) => e.framing.copyWith(zoom: v)),
+          ("Across", look.framing.x, (v) => look.framing.copyWith(x: v)),
+          ("Down", look.framing.y, (v) => look.framing.copyWith(y: v)),
+          ("Zoom", look.framing.zoom, (v) => look.framing.copyWith(zoom: v)),
         ])
           CanvasNumberField(
             label: label,
@@ -541,24 +545,20 @@ List<Widget> pictureLookGroups(ImageElement e, SettingsWrite write,
             decimals: 2,
             width: 62,
             value: value,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(framing: apply(v)));
-            },
+            onChanged: (v) => live(look.copyWith(framing: apply(v))),
             onCommit: commit,
           ),
         CanvasIconButton(
           icon: Icons.filter_center_focus,
           tooltip: "Put the picture back in the middle",
-          onPressed: () => now(e.copyWith(framing: const ImageFraming())),
+          onPressed: () => now(look.copyWith(framing: const ImageFraming())),
         ),
       ]),
-    if (shown && crop)
+    if (shown && cropTo != null)
       CanvasControlGroup(
           label: "Crop",
           rule: false,
-          children: cropControls(e, write, begin, commit,
-              flipX: flipX, flipY: flipY)),
+          children: cropControls(look, cropTo, begin, commit)),
     if (shown && (filter || overlay))
       CanvasControlGroup(
           label: filter ? "Look" : "Overlay",
@@ -567,31 +567,35 @@ List<Widget> pictureLookGroups(ImageElement e, SettingsWrite write,
             if (filter)
               CanvasDropdown<ImageFilterPreset>(
                 label: "Filter",
-                value: e.filter,
+                value: colours.filter,
                 width: 116,
                 options: [for (var f in ImageFilterPreset.values) (f, f.label)],
-                onChanged: (v) => now(e.copyWith(filter: v)),
+                onChanged: (v) => now(coloured(colours.copyWith(filter: v))),
                 onPreview: tryLook == null
                     ? null
-                    : (v) => tryLook(v == null ? null : e.copyWith(filter: v)),
+                    : (v) => tryLook(v == null
+                        ? null
+                        : coloured(colours.copyWith(filter: v))),
               ),
             if (overlay)
               CanvasDropdown<OverlayBlend>(
                 label: "Overlay",
-                value: e.blend,
+                value: colours.blend,
                 width: 116,
                 options: [for (var b in OverlayBlend.values) (b, b.label)],
-                onChanged: (v) => now(e.copyWith(blend: v)),
+                onChanged: (v) => now(coloured(colours.copyWith(blend: v))),
                 onPreview: tryLook == null
                     ? null
-                    : (v) => tryLook(v == null ? null : e.copyWith(blend: v)),
+                    : (v) => tryLook(v == null
+                        ? null
+                        : coloured(colours.copyWith(blend: v))),
               ),
-            if (overlay && e.blend != OverlayBlend.none)
+            if (overlay && colours.blend != OverlayBlend.none)
               CanvasColorButton(
                 key: const ValueKey("imageOverlayColour"),
                 label: "Colour",
-                color: e.overlay,
-                onChanged: (c) => now(e.copyWith(overlay: c)),
+                color: colours.overlay,
+                onChanged: (c) => now(coloured(colours.copyWith(overlay: c))),
               ),
           ]),
     // Not under "Remove background", though that is its use: it traces the
@@ -604,28 +608,26 @@ List<Widget> pictureLookGroups(ImageElement e, SettingsWrite write,
           max: 60,
           decimals: 1,
           width: 62,
-          value: e.outline.width,
-          onChanged: (v) {
-            begin();
-            write(e.copyWith(outline: e.outline.copyWith(width: v)));
-          },
+          value: look.outline.width,
+          onChanged: (v) =>
+              live(look.copyWith(outline: look.outline.copyWith(width: v))),
           onCommit: commit,
         ),
-        if (e.outline.width > 0) ...[
+        if (look.outline.width > 0) ...[
           CanvasColorButton(
             key: const ValueKey("imageOutlineColour"),
             label: "Colour",
-            color: e.outline.color,
+            color: look.outline.color,
             onChanged: (c) =>
-                now(e.copyWith(outline: e.outline.copyWith(color: c))),
+                now(look.copyWith(outline: look.outline.copyWith(color: c))),
           ),
           CanvasDropdown<OutlineStyle>(
             label: "Style",
-            value: e.outline.style,
+            value: look.outline.style,
             width: 116,
             options: [for (var o in OutlineStyle.values) (o, o.label)],
             onChanged: (v) =>
-                now(e.copyWith(outline: e.outline.copyWith(style: v))),
+                now(look.copyWith(outline: look.outline.copyWith(style: v))),
           ),
           CanvasNumberField(
             label: "Feather",
@@ -633,11 +635,9 @@ List<Widget> pictureLookGroups(ImageElement e, SettingsWrite write,
             max: 1,
             decimals: 2,
             width: 62,
-            value: e.outline.feather,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(outline: e.outline.copyWith(feather: v)));
-            },
+            value: look.outline.feather,
+            onChanged: (v) =>
+                live(look.copyWith(outline: look.outline.copyWith(feather: v))),
             onCommit: commit,
           ),
         ],
@@ -645,18 +645,19 @@ List<Widget> pictureLookGroups(ImageElement e, SettingsWrite write,
   ];
 }
 
-/// cropControls are the Crop tool: trims per edge of [e] and a show-all
-/// button. [flipX] and [flipY] are a layer's mirror (see croppedTo).
-List<Widget> cropControls(ImageElement e, SettingsWrite write,
-    VoidCallback begin, VoidCallback commit,
-    {bool flipX = false, bool flipY = false}) {
+/// cropControls are the Crop tool: trims per edge of [look]'s picture and a
+/// show-all button. [cropTo] crops it and trims its place to match, so what
+/// is left stays put (withCrop).
+List<Widget> cropControls(PictureLook look, ValueChanged<ImageCrop> cropTo,
+    VoidCallback begin, VoidCallback commit) {
+  var crop = look.crop;
   return [
     for (var (label, value, apply)
         in <(String, double, ImageCrop Function(double))>[
-      ("Left", e.crop.left, (v) => e.crop.copyWith(left: v)),
-      ("Top", e.crop.top, (v) => e.crop.copyWith(top: v)),
-      ("Right", e.crop.right, (v) => e.crop.copyWith(right: v)),
-      ("Bottom", e.crop.bottom, (v) => e.crop.copyWith(bottom: v)),
+      ("Left", crop.left, (v) => crop.copyWith(left: v)),
+      ("Top", crop.top, (v) => crop.copyWith(top: v)),
+      ("Right", crop.right, (v) => crop.copyWith(right: v)),
+      ("Bottom", crop.bottom, (v) => crop.copyWith(bottom: v)),
     ])
       CanvasNumberField(
         key: ValueKey("crop$label"),
@@ -668,9 +669,7 @@ List<Widget> cropControls(ImageElement e, SettingsWrite write,
         value: value,
         onChanged: (v) {
           begin();
-          // The frame is trimmed with the crop, so what is left stays put
-          // (see ImageElement.croppedTo).
-          write(e.croppedTo(apply(v), flipX: flipX, flipY: flipY));
+          cropTo(apply(v));
         },
         onCommit: commit,
       ),
@@ -680,7 +679,7 @@ List<Widget> cropControls(ImageElement e, SettingsWrite write,
       tooltip: "Show the whole picture again",
       onPressed: () {
         begin();
-        write(e.croppedTo(const ImageCrop(), flipX: flipX, flipY: flipY));
+        cropTo(const ImageCrop());
         commit();
       },
     ),
