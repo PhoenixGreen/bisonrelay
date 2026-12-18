@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -423,9 +424,14 @@ class _CurvePainter extends CustomPainter {
   bool shouldRepaint(_CurvePainter old) => true;
 }
 
-/// _histograms are counts keyed on what is under the layer, not the
-/// picture, which is new on every change, the adjustment's own included.
-final Map<String, (List<Object?>, List<int>)> _histograms = {};
+/// _histograms are counts, done or under way, keyed on what is under the
+/// layer, not the picture, which is new on every change, the adjustment's
+/// own included. Let go of with the Canvas page (forgetHistograms).
+final Map<String, (List<Object?>, Future<List<int>?>)> _histograms = {};
+
+/// forgetHistograms lets go of the counts kept: they name a canvas's
+/// pictures and layers.
+void forgetHistograms() => _histograms.clear();
 
 /// _sameUnder is whether two lists of what is under a layer are the same.
 bool _sameUnder(List<Object?> a, List<Object?> b) {
@@ -437,18 +443,40 @@ bool _sameUnder(List<Object?> a, List<Object?> b) {
 }
 
 /// histogramOf counts the brightness under layer [layerId] of [e] in 256
-/// steps, weighted by each pixel's coverage.
+/// steps, weighted by each pixel's coverage. Asked again while what is under
+/// the layer is the same, it hands back the same count, done or under way.
 Future<List<int>?> histogramOf(
-    ImageElement e, String layerId, CanvasImageSource? images) async {
+    ImageElement e, String layerId, CanvasImageSource? images) {
   var at = e.stack.indexWhere((l) => l.id == layerId);
-  if (at < 0) return null;
+  if (at < 0) return Future.value();
   var inner = e.box.inner(e.bounds);
   var under = [inner.size, ...layersFrom(e, e.stack.sublist(0, at))];
   var name = "${e.id}|$layerId";
-  if (_histograms[name] case (var from, var bins)
+  if (_histograms[name] case (var from, var counting)
       when _sameUnder(from, under)) {
-    return bins;
+    return counting;
   }
+  var counting = _countUnder(e, layerId, images, inner.size);
+  _histograms[name] = (under, counting);
+  // A few dozen pictures' worth at most; the oldest go first.
+  while (_histograms.length > 32) {
+    _histograms.remove(_histograms.keys.first);
+  }
+  // Nothing counted (a picture still loading) is counted again when asked.
+  void drop() {
+    if (identical(_histograms[name]?.$2, counting)) _histograms.remove(name);
+  }
+
+  unawaited(counting.then((bins) {
+    if (bins == null) drop();
+  }, onError: (Object _) => drop()));
+  return counting;
+}
+
+/// _countUnder is histogramOf's count, of what is drawn under layer
+/// [layerId] of [e] in a frame of [inner].
+Future<List<int>?> _countUnder(ImageElement e, String layerId,
+    CanvasImageSource? images, Size inner) async {
   if (inner.width <= 0 || inner.height <= 0) return null;
   // Counted a few hundred pixels across: a histogram's shape, not grain.
   var k = math.min(1.0, 256 / math.max(inner.width, inner.height));
@@ -467,11 +495,6 @@ Future<List<int>?> histogramOf(
       if (p[i + 3] < 8) continue;
       var l = (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]).round();
       bins[l.clamp(0, 255)] += p[i + 3];
-    }
-    _histograms[name] = (under, bins);
-    // A few dozen pictures' worth at most; the oldest go first.
-    while (_histograms.length > 32) {
-      _histograms.remove(_histograms.keys.first);
     }
     return bins;
   } finally {
@@ -498,25 +521,14 @@ class LevelsHistogram extends StatefulWidget {
 }
 
 class _LevelsHistogramState extends State<LevelsHistogram> {
-  Future<List<int>?>? _counting;
-  ImageElement? _countedFor;
   int _held = -1;
 
   @override
   Widget build(BuildContext context) {
-    // Recounted only when the layers under it change, which a handle never
-    // touches.
-    var e = widget.element;
-    var at = e.stack.indexWhere((l) => l.id == widget.layer.id);
-    var below = at < 0 ? const <ImageLayer>[] : e.stack.sublist(0, at);
-    var counted = _countedFor;
-    var same = counted != null &&
-        identical(counted.assetId, e.assetId) &&
-        _sameLayers(counted, below, at);
-    if (!same) {
-      _countedFor = e;
-      _counting = histogramOf(e, widget.layer.id, widget.controller.images);
-    }
+    // Counted again only when what is under it changes, which a handle never
+    // touches: the same count is handed back meanwhile.
+    var counting =
+        histogramOf(widget.element, widget.layer.id, widget.controller.images);
     var theme = Theme.of(context);
     var a = widget.layer.adjust;
     var black = a.value("inBlack"), white = a.value("inWhite");
@@ -577,7 +589,7 @@ class _LevelsHistogramState extends State<LevelsHistogram> {
                     setState(() => _held = -1);
                   },
                   child: FutureBuilder<List<int>?>(
-                    future: _counting,
+                    future: counting,
                     builder: (context, snap) => CustomPaint(
                       size: size,
                       painter: _HistogramPainter(
@@ -595,15 +607,6 @@ class _LevelsHistogramState extends State<LevelsHistogram> {
                 )));
       }),
     );
-  }
-
-  bool _sameLayers(ImageElement was, List<ImageLayer> below, int at) {
-    var before = was.stack.indexWhere((l) => l.id == widget.layer.id);
-    if (before != at) return false;
-    for (var i = 0; i < at; i++) {
-      if (!identical(was.stack[i], below[i])) return false;
-    }
-    return true;
   }
 }
 
@@ -701,6 +704,11 @@ String _withinGroup(String label, String group) {
 
 /// _shownGroup is the group last shown for each kind, for the run.
 final Map<AdjustKind, String> _shownGroup = {};
+
+/// forgetGroupsShownForTest lets go of the groups last shown, as a new run
+/// has them.
+@visibleForTesting
+void forgetGroupsShownForTest() => _shownGroup.clear();
 
 /// _GroupedSettings is a many-setting kind's settings, a group at a time:
 /// the colour mixer's eight colours, colour balance's three tones, the
@@ -851,7 +859,14 @@ Future<(CubeFile?, String?)> readColourTableFile(String path) async {
   }
   var name = p.basenameWithoutExtension(path);
   if (path.toLowerCase().endsWith(".png")) {
+    // Its size read from its header first: a picture is decoded whole, and
+    // a small file can say it is a very large picture.
     var bytes = await file.readAsBytes();
+    var size = pngSize(bytes);
+    if (size == null) return (null, "Could not read that picture.");
+    if (haldSizeProblem(size.$1, size.$2) case var problem?) {
+      return (null, problem);
+    }
     var codec = await ui.instantiateImageCodec(bytes);
     var frame = await codec.getNextFrame();
     codec.dispose();

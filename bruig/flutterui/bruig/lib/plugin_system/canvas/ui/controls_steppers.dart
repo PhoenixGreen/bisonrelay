@@ -265,8 +265,11 @@ class _CanvasStepperState extends State<CanvasStepper> {
           if (_dragging) widget.onCommit?.call();
           _dragging = false;
         },
+        // A drag the system takes away keeps the value it had got to, and
+        // its step is closed.
         onPointerCancel: (_) {
           _down = false;
+          if (_dragging) widget.onCommit?.call();
           _dragging = false;
         },
         child: GestureDetector(

@@ -56,10 +56,7 @@ Future<ui.Image> _halves() {
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "the histogram is counted again when the base's colours change":
-      "the histogram looks at the base layer, which holds none of them",
-};
+const _failingYet = <String, String>{};
 
 ImageElement _levelled(ImageLayer levels) => ImageElement(
     const ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100),
@@ -89,6 +86,26 @@ Future<(CanvasController, ImageLayer, Finder)> _pumpLevels(
   await tester.ensureVisible(plot);
   await tester.pumpAndSettle();
   return (c, levels, plot);
+}
+
+/// _counted is what [counting] comes to. Begun under the test's clock, it
+/// finishes only as that clock is pumped, with the real loop turned between
+/// for the pictures it reads: awaited outside it, it would never finish.
+Future<List<int>?> _counted(
+    WidgetTester tester, Future<List<int>?> counting) async {
+  List<int>? bins;
+  var done = false;
+  unawaited(counting.then((b) {
+    bins = b;
+    done = true;
+  }));
+  for (var i = 0; i < 100 && !done; i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.pump();
+  }
+  expect(done, isTrue, reason: "the count finished");
+  return bins;
 }
 
 void main() {
@@ -166,9 +183,8 @@ void main() {
     await tester.pumpAndSettle();
     var after = counting();
     expect(after, isNot(same(before)));
-    await tester.runAsync(() async {
-      expect(await after, isNot(await before));
-    });
+    expect(
+        await _counted(tester, after), isNot(await _counted(tester, before)));
   }, skip: _failingYet.containsKey(name));
 
   name = "a levels drag the system cancels still closes its step";

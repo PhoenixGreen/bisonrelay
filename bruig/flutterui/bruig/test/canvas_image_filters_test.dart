@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:archive/archive.dart' show getCrc32;
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
@@ -108,6 +110,47 @@ void main() {
       expect(g, closeTo(0.5, 0.01));
       expect(b, closeTo(0.8, 0.01));
       expect(haldCube(rgba, 8, 7).$1, isNull);
+    });
+
+    test("a HaldCLUT picture is measured before it is read", () async {
+      // A PNG with only its header: what a picture says its size is.
+      Uint8List headed(int width, int height) {
+        var ihdr = ByteData(17)
+          ..setUint32(0, 0x49484452) // "IHDR"
+          ..setUint32(4, width)
+          ..setUint32(8, height)
+          ..setUint8(12, 8)
+          ..setUint8(13, 6);
+        var body = ihdr.buffer.asUint8List();
+        var out = BytesBuilder()
+          ..add([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+          ..add((ByteData(4)..setUint32(0, 13)).buffer.asUint8List())
+          ..add(body)
+          ..add(
+              (ByteData(4)..setUint32(0, getCrc32(body))).buffer.asUint8List())
+          ..add([0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]);
+        return out.toBytes();
+      }
+
+      var root = Directory.systemTemp.createTempSync("hald");
+      addTearDown(() => root.deleteSync(recursive: true));
+      var made = 0;
+      var was = ui.Image.onCreate;
+      ui.Image.onCreate = (_) => made++;
+      addTearDown(() => ui.Image.onCreate = was);
+      Future<String?> problemOf(int width, int height) async {
+        var file = File("${root.path}/t${width}x$height.png")
+          ..writeAsBytesSync(headed(width, height));
+        var (read, problem) = await readColourTableFile(file.path);
+        expect(read, isNull);
+        return problem;
+      }
+
+      // Level 17: 289 points a side, past any table read.
+      expect(await problemOf(4913, 4913),
+          "That is too large to be a colour table.");
+      expect(await problemOf(5000, 4000), "That picture is not a HaldCLUT.");
+      expect(made, 0, reason: "neither was decoded");
     });
 
     test("a table read in is kept in the adjustment, whole or not at all", () {

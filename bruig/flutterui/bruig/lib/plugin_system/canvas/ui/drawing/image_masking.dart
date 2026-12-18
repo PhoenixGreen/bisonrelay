@@ -158,11 +158,15 @@ class SubjectFinder {
   }
 }
 
-/// decodeMask turns a stored mask's bytes into a picture.
+/// decodeMask turns a stored mask's bytes into a picture, which the caller
+/// lets go of.
 Future<ui.Image> decodeMask(Uint8List bytes) async {
   var codec = await ui.instantiateImageCodec(bytes);
-  var frame = await codec.getNextFrame();
-  return frame.image;
+  try {
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
 }
 
 /// _greyToAlpha reads a grey mask as alpha, as image_mask_painter does.

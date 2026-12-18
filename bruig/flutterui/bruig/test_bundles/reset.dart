@@ -14,6 +14,8 @@ import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/storage/writing_library.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/picture_options_dialog.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/adjustment_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/effects_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
@@ -38,6 +40,11 @@ void betweenFiles() {
   forgetLooksForTest();
   forgetEffectsForTest();
   forgetDataEditorsForTest();
+  // A picture's panels: the levels counted, the adjustment groups shown,
+  // and the size chosen for a picture brought in.
+  forgetHistograms();
+  forgetGroupsShownForTest();
+  forgetPictureOptionsForTest();
   // The sidebar's panels: the Presets chip pressed, where each element's
   // settings were scrolled to, the layer last clicked.
   CanvasPresetsPanel.forgetForTest();

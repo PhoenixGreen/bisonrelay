@@ -131,12 +131,22 @@ extension StageRelease on CanvasStageState {
         _mode == _DragMode.vectorPoint) {
       controller.endInteraction();
     }
-    if (_mode == _DragMode.imageQuick && _quickTrail.isNotEmpty && !cancelled) {
-      unawaited(controller.imageTool == ImageTool.refine
-          ? controller.refineEdge(_quickTrail)
-          : controller.quickSelect(_quickTrail, subtract: _quickSubtract));
-      // Left on the canvas until the cut lands, so the stroke does not vanish
-      // meanwhile.
+    if (_mode == _DragMode.imageQuick) {
+      var trail = _quickTrail;
+      if (trail.isEmpty || cancelled) {
+        _quickTrail = const [];
+      } else {
+        // Left on the canvas until the cut lands, so the stroke does not
+        // vanish meanwhile; then gone, unless another has begun.
+        var cut = controller.imageTool == ImageTool.refine
+            ? controller.refineEdge(trail)
+            : controller.quickSelect(trail, subtract: _quickSubtract);
+        unawaited(cut.whenComplete(() {
+          if (mounted && identical(_quickTrail, trail)) {
+            setState(() => _quickTrail = const []);
+          }
+        }));
+      }
     }
     _mode = _DragMode.none;
     _maskOn = null;

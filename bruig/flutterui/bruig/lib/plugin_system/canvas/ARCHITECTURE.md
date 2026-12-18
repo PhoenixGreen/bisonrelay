@@ -1105,6 +1105,23 @@ and a tile map's painting, which work in their resting box: see above).
   sharpening reads (4), curve and colour-table strips and filters (6
   each), and pictures made with no name to keep them by (8 each).
   `clearRenderCaches` (`render/render_caches.dart`) lets go of every one.
+- **The panel's**: an Actions tile (and every other picture tile) is drawn
+  once into a picture of its own (`TileSnapshot`,
+  `ui/settings/panel_kit_tiles.dart`), on a canvas in pixels
+  (`pixelCanvas`) so what it rasterises is made at the tile's size, and
+  kept by what it is drawn from (`drawnFrom`): for an action, the picture's
+  layers and look as they draw (`layersFrom`), its size, turn, slant,
+  opacity and blend, whether its file is here, whether the action replaces
+  the look, and which picture shaders have come, so a layer added or a
+  colour changed draws them again and a move or a panel built afresh does
+  not. While a control is dragged they wait and are drawn once as it ends
+  (`TileSnapshot.holding`). They outlast the panel, and are let go of with
+  the Canvas page (`TileSnapshot.letGo`), when the system is short of
+  memory, or oldest first past 240. A levels layer's histogram
+  (`histogramOf`, `ui/settings/adjustment_settings.dart`) is kept, done or
+  under way, by what is under the layer (its size and `layersFrom`), so the
+  base's colours, crop or mask changed count it again; let go of with the
+  page too (`forgetHistograms`).
 
 ### What runs off the main thread
 
@@ -1119,7 +1136,12 @@ and back), `render/edge_cleaning.dart`, `render/image_silhouette.dart` and
 `ui/drawing/image_masking.dart`. What comes back for a page already left
 is dropped (the store's and the edge cleaner's `_round`), as a subject cut
 or a refining is when another canvas has been opened meanwhile
-(`_stillOn`).
+(`_stillOn`). The three mask jobs (`findSubject`, `quickSelect`,
+`refineEdge`, `ui/controller/pictures.dart`) are one job (`_maskJob`):
+saying it is busy, making the new subject, keeping it as a file and laying
+it into the mask of the picture as it is when it lands. A mask picture
+decoded for a job (`decodeMask`, or `_maskImageOf` where the store does not
+hold it, which says so with `owned`) is let go of when the job is done.
 
 ### Limits on a received picture
 

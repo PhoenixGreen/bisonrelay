@@ -32,10 +32,7 @@ const _asset = "0123456789abcdef";
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "a subject added to the mask leaves no picture behind":
-      "the subject found is decoded and never disposed",
-};
+const _failingYet = <String, String>{};
 
 Future<ui.Image> _solid(int w, int h) {
   var pixels = Uint8List(w * h * 4);

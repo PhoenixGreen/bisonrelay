@@ -157,6 +157,7 @@ final _outlivesACanvas = <String, String>{
   "_pictures.paintBrush": "a paint brush setting",
   "_pictures.burning": "a retouch brush setting",
   "_pictures.retouchWholeFrame": "a retouch brush setting",
+  "_pictures.actionReplaces": "how an action is done: a way of working",
   "_playbackState.playheadOnly": "set only while a frame of play is told",
   "_playbackState.clockFrames": "the play clock, set afresh by every Play "
       "before it is read",

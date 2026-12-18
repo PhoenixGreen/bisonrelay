@@ -15,6 +15,8 @@ import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/canvas_screen.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/adjustment_settings.dart'
+    show forgetHistograms;
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
 import 'canvas_app.dart';
@@ -121,6 +123,10 @@ Future<void> settings(WidgetTester tester, {bool layeredActions = true}) async {
   controller.dispose();
   CanvasSection.openAll = false;
   clearRenderCaches();
+  // The tiles and histograms outlast the panel on purpose; they go with the
+  // Canvas page, which this workload never shows.
+  TileSnapshot.letGo();
+  forgetHistograms();
 }
 
 /// setUpLeakTests turns the leak tracker on and makes two tests: [warm]
