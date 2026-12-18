@@ -79,13 +79,7 @@ class _ImageActionsState extends State<ImageActions> {
 
   Widget _body() {
     var controller = widget.controller;
-    var e = widget.element;
-    var offered = [...builtInLooks, ...store.presets];
-    var images = controller.images;
-    var picture = e.hasImage ? images.resolve(e.assetId, e.removal) : null;
-    var done = store.presets.where((p) => p.id == _done).firstOrNull;
     var replacing = controller.actionReplaces;
-    var shown = _TileSource(e, picture != null, replacing);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -107,84 +101,103 @@ class _ImageActionsState extends State<ImageActions> {
             ),
           ],
         ),
-        CanvasTiles<String>(
-          key: const ValueKey("imageActionTiles"),
-          help: "Point at an action to see it on the canvas; click it to do "
-              "it. Every step becomes a layer, there to change afterwards.",
-          columns: 3,
-          previewHeight: 52,
-          tiles: [
-            for (var p in offered)
-              CanvasTile(p.id, p.name,
-                  drawnFrom: shown,
-                  paint: (canvas, size) =>
-                      _paintWearing(canvas, size, _with(p), images)),
-          ],
-          selected: (id) => id == _done,
-          keyOf: (id) => "imageAction-$id",
-          onPreview: (id) {
-            var p = offered.where((p) => p.id == id).firstOrNull;
-            controller.tryElement(p == null ? null : _with(p));
-          },
-          onPick: (id) {
-            var p = offered.where((p) => p.id == id).firstOrNull;
-            if (p == null) return;
-            setState(() => _done = p.id);
-            controller.replaceElement(_with(p));
-          },
+        _actionTiles(),
+        _keepGroup(),
+      ],
+    );
+  }
+
+  /// _actionTiles are the actions to do, each drawn on the picture.
+  Widget _actionTiles() {
+    var controller = widget.controller;
+    var e = widget.element;
+    var offered = [...builtInLooks, ...store.presets];
+    var images = controller.images;
+    var picture = e.hasImage ? images.resolve(e.assetId, e.removal) : null;
+    var shown = _TileSource(e, picture != null, controller.actionReplaces);
+    return CanvasTiles<String>(
+      key: const ValueKey("imageActionTiles"),
+      help: "Point at an action to see it on the canvas; click it to do "
+          "it. Every step becomes a layer, there to change afterwards.",
+      columns: 3,
+      previewHeight: 52,
+      tiles: [
+        for (var p in offered)
+          CanvasTile(p.id, p.name,
+              drawnFrom: shown,
+              paint: (canvas, size) =>
+                  _paintWearing(canvas, size, _with(p), images)),
+      ],
+      selected: (id) => id == _done,
+      keyOf: (id) => "imageAction-$id",
+      onPreview: (id) {
+        var p = offered.where((p) => p.id == id).firstOrNull;
+        controller.tryElement(p == null ? null : _with(p));
+      },
+      onPick: (id) {
+        var p = offered.where((p) => p.id == id).firstOrNull;
+        if (p == null) return;
+        setState(() => _done = p.id);
+        controller.replaceElement(_with(p));
+      },
+    );
+  }
+
+  /// _keepGroup saves this picture's steps as an action or imports one;
+  /// the action last done can be sent, saved as a file or deleted.
+  Widget _keepGroup() {
+    var e = widget.element;
+    var done = store.presets.where((p) => p.id == _done).firstOrNull;
+    return CanvasControlGroup(
+      key: const ValueKey("imageActionKeep"),
+      label: "Yours",
+      rule: false,
+      children: [
+        CanvasIconButton(
+          key: const ValueKey("imageActionSave"),
+          icon: Icons.bookmark_add_outlined,
+          tooltip: "Save this picture's steps as an action",
+          onPressed: e.stack.any((l) => inLook(e, l)) || _baseHasSteps(e)
+              ? _save
+              : null,
         ),
-        CanvasControlGroup(
-          key: const ValueKey("imageActionKeep"),
-          label: "Yours",
-          rule: false,
-          children: [
-            CanvasIconButton(
-              key: const ValueKey("imageActionSave"),
-              icon: Icons.bookmark_add_outlined,
-              tooltip: "Save this picture's steps as an action",
-              onPressed: e.stack.any((l) => inLook(e, l)) || _baseHasSteps(e)
-                  ? _save
-                  : null,
-            ),
-            CanvasIconButton(
-              key: const ValueKey("imageActionImport"),
-              icon: Icons.file_open_outlined,
-              tooltip: "Import an action",
-              onPressed: () => _pickImageActionFile(context),
-            ),
-            if (done != null) ...[
-              CanvasIconButton(
-                key: const ValueKey("imageActionSend"),
-                icon: Icons.send_outlined,
-                tooltip: "Send ${done.name} to a chat",
-                onPressed: () => sendBytesToChat(context,
-                    what: done.name,
-                    fileName: safeFileName(done.name, imageActionExtension,
-                        fallback: "action"),
-                    bytes: () async => packImageAction(done.name, done.action)),
-              ),
-              CanvasIconButton(
-                key: const ValueKey("imageActionExport"),
-                icon: Icons.save_alt,
-                tooltip: "Save ${done.name} as a file",
-                onPressed: () => _export(done),
-              ),
-              CanvasIconButton(
-                key: const ValueKey("imageActionDelete"),
-                icon: Icons.delete_outline,
-                tooltip: "Delete the action ${done.name}",
-                onPressed: () async {
-                  await store.remove(done);
-                  if (mounted) setState(() => _done = null);
-                },
-              ),
-            ],
-            CanvasHint(done != null
-                ? "${done.name}: send it, save it as a file, or delete it."
-                : "Save keeps the steps you choose from this picture -- "
-                    "never the picture -- to do to any other."),
-          ],
+        CanvasIconButton(
+          key: const ValueKey("imageActionImport"),
+          icon: Icons.file_open_outlined,
+          tooltip: "Import an action",
+          onPressed: () => _pickImageActionFile(context),
         ),
+        if (done != null) ...[
+          CanvasIconButton(
+            key: const ValueKey("imageActionSend"),
+            icon: Icons.send_outlined,
+            tooltip: "Send ${done.name} to a chat",
+            onPressed: () => sendBytesToChat(context,
+                what: done.name,
+                fileName: safeFileName(done.name, imageActionExtension,
+                    fallback: "action"),
+                bytes: () async => packImageAction(done.name, done.action)),
+          ),
+          CanvasIconButton(
+            key: const ValueKey("imageActionExport"),
+            icon: Icons.save_alt,
+            tooltip: "Save ${done.name} as a file",
+            onPressed: () => _export(done),
+          ),
+          CanvasIconButton(
+            key: const ValueKey("imageActionDelete"),
+            icon: Icons.delete_outline,
+            tooltip: "Delete the action ${done.name}",
+            onPressed: () async {
+              await store.remove(done);
+              if (mounted) setState(() => _done = null);
+            },
+          ),
+        ],
+        CanvasHint(done != null
+            ? "${done.name}: send it, save it as a file, or delete it."
+            : "Save keeps the steps you choose from this picture -- "
+                "never the picture -- to do to any other."),
       ],
     );
   }
@@ -398,70 +411,92 @@ Future<void> _pickImageActionFile(BuildContext context) async {
 Future<void> importImageActionFile(BuildContext context, String file) async {
   void say(String text) => ScaffoldMessenger.maybeOf(context)
       ?.showSnackBar(SnackBar(content: Text(text)));
-  ReceivedImageAction? action;
-  var note = "";
+  var read = await _readActionFile(file, (text) {
+    if (context.mounted) say(text);
+  });
+  if (read == null || !context.mounted) return;
+  var (action, note) = read;
+  if (!await _askToKeep(context, action, note) || !context.mounted) return;
+  var store = SavedPresetStore.looks;
+  await store.load();
+  var name = action.name;
+  var names = {for (var p in store.presets) p.name};
+  for (var n = 2; names.contains(name); n++) {
+    name = "${action.name} ($n)";
+  }
+  await store.save(name, action.action.toJson());
+  if (context.mounted) say("Kept the action $name.");
+}
+
+/// _readActionFile reads [file] as a Lightroom preset, a colour table or
+/// an image action, by its extension, with a note of what a preset could
+/// not carry over; null, having said why through [say], where it cannot.
+Future<(ReceivedImageAction, String)?> _readActionFile(
+    String file, ValueChanged<String> say) async {
   var lower = file.toLowerCase();
   if (lower.endsWith(".xmp")) {
     String text;
     try {
       var f = File(file);
       if (await f.length() > maxPresetBytes) {
-        if (context.mounted) say("That is too large to be a preset.");
-        return;
+        say("That is too large to be a preset.");
+        return null;
       }
       text = await f.readAsString();
     } catch (e) {
-      if (context.mounted) say("Could not read it: $e");
-      return;
+      say("Could not read it: $e");
+      return null;
     }
     var (preset, problem) =
         readLightroomPreset(text, path.basenameWithoutExtension(file));
-    if (!context.mounted) return;
     if (preset == null) {
       say(problem ?? "That is not a Lightroom preset.");
-      return;
+      return null;
     }
-    action = ReceivedImageAction(preset.name, preset.action);
-    if (preset.left.isNotEmpty) {
-      note = " Not carried over, having nothing here that does it: "
-          "${preset.left.join(", ")}.";
-    }
-  } else if (lower.endsWith(".cube") || lower.endsWith(".png")) {
+    var note = preset.left.isEmpty
+        ? ""
+        : " Not carried over, having nothing here that does it: "
+            "${preset.left.join(", ")}.";
+    return (ReceivedImageAction(preset.name, preset.action), note);
+  }
+  if (lower.endsWith(".cube") || lower.endsWith(".png")) {
     var (read, problem) = await _tableFile(file);
-    if (!context.mounted) return;
     if (read == null) {
       say(problem ?? "That is not a colour table.");
-      return;
+      return null;
     }
-    action = ReceivedImageAction(read.title, _tableAction(read));
-  } else {
-    Uint8List bytes;
-    try {
-      var f = File(file);
-      if (await f.length() > maxImageActionBytes) {
-        if (context.mounted) say("That is too large to be an image action.");
-        return;
-      }
-      bytes = await f.readAsBytes();
-    } catch (e) {
-      if (context.mounted) say("Could not read it: $e");
-      return;
-    }
-    var (read, problem) = readImageAction(bytes);
-    if (!context.mounted) return;
-    if (read == null) {
-      say(problem ?? "That is not an image action.");
-      return;
-    }
-    action = read;
+    return (ReceivedImageAction(read.title, _tableAction(read)), "");
   }
-  var shown = action;
+  Uint8List bytes;
+  try {
+    var f = File(file);
+    if (await f.length() > maxImageActionBytes) {
+      say("That is too large to be an image action.");
+      return null;
+    }
+    bytes = await f.readAsBytes();
+  } catch (e) {
+    say("Could not read it: $e");
+    return null;
+  }
+  var (read, problem) = readImageAction(bytes);
+  if (read == null) {
+    say(problem ?? "That is not an image action.");
+    return null;
+  }
+  return (read, "");
+}
+
+/// _askToKeep shows [action]'s steps, with [note], and asks whether to
+/// keep it.
+Future<bool> _askToKeep(
+    BuildContext context, ReceivedImageAction action, String note) async {
   var keep = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-            title: Text("Keep the action ${shown.name}?"),
-            content: Text("${shown.steps} step${shown.steps == 1 ? "" : "s"}"
-                ": ${lookStepNames(shown.action).join(", ")}. It is settings "
+            title: Text("Keep the action ${action.name}?"),
+            content: Text("${action.steps} step${action.steps == 1 ? "" : "s"}"
+                ": ${lookStepNames(action.action).join(", ")}. It is settings "
                 "only -- no pictures -- and is kept with your actions in a "
                 "picture's Actions.$note"),
             actions: [
@@ -474,16 +509,7 @@ Future<void> importImageActionFile(BuildContext context, String file) async {
                   child: const Text("Keep it")),
             ],
           ));
-  if (keep != true || !context.mounted) return;
-  var store = SavedPresetStore.looks;
-  await store.load();
-  var name = action.name;
-  var names = {for (var p in store.presets) p.name};
-  for (var n = 2; names.contains(name); n++) {
-    name = "${action.name} ($n)";
-  }
-  await store.save(name, action.action.toJson());
-  if (context.mounted) say("Kept the action $name.");
+  return keep == true;
 }
 
 /// _tableFile reads a colour table file, saying why it could not.

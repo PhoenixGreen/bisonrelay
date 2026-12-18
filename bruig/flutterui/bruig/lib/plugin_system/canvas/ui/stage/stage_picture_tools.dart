@@ -88,78 +88,98 @@ extension StagePictureTools on CanvasStageState {
     if (controller.warpLayer case var id?) return _warpView(e, id);
     var picked = controller.pickedLayer;
     var placed = _hit.placed(e);
-    var grows = _brushGrows(placed);
-    // A brush in hand: its ring and, cloning, where it copies from.
     if (controller.imageTool.paints && picked != null) {
-      var tool = controller.imageTool;
-      var hover = _toDocument(_hoverAt);
-      if (!tool.retouches) {
-        var inner = e.box.inner(placed.box);
-        return StageLayers(ring: (
-          hover,
-          controller.paintSize * math.min(inner.width, inner.height) * grows
-        ));
-      }
-      var on = controller.retouchesFrame
-          ? LayerPicture.frame(e, picked, place: placed.place, box: placed.box)
-          : _maskPicture(e);
-      if (on == null) return const StageLayers();
-      Offset? marker;
-      if (tool == ImageTool.clone && controller.cloneFrom != null) {
-        var offset = controller.cloneOffset;
-        marker = offset == null
-            ? on.fromPicture(controller.cloneFrom!)
-            : on.fromPicture(on.toPicture(hover) + offset);
-      }
+      return _brushOverlay(e, picked, placed);
+    }
+    if (controller.imageTool.masks && picked != null) {
+      return _maskOverlay(e, picked, placed);
+    }
+    return _layerOverlay(e, picked, placed);
+  }
+
+  /// _brushOverlay is a brush in hand: its ring and, cloning, where it
+  /// copies from.
+  StageLayers _brushOverlay(
+      ImageElement e, ImageLayer picked, ElementOnPage placed) {
+    var grows = _brushGrows(placed);
+    var tool = controller.imageTool;
+    var hover = _toDocument(_hoverAt);
+    if (!tool.retouches) {
+      var inner = e.box.inner(placed.box);
       return StageLayers(ring: (
         hover,
-        controller.paintSize * on.shortSide * on.canvasPerPixel * grows
-      ), marker: marker);
+        controller.paintSize * math.min(inner.width, inner.height) * grows
+      ));
     }
-    // A mask tool in hand: no boxes, just the picture, its mask and the ring.
-    if (controller.imageTool.masks && picked != null) {
-      var on = _maskPicture(e);
-      var brushes = controller.imageTool.ringed;
-      List<Offset>? lasso;
-      if (_mode == _DragMode.imageMask &&
-          controller.imageTool == ImageTool.lasso &&
-          on != null) {
-        var mask = maskOf(e, picked.id);
-        var last = mask?.marks.lastOrNull;
-        if (last != null && last.kind == MaskMarkKind.lasso) {
-          lasso = [for (var f in last.points) on.fromPicture(f)];
-        }
+    var on = controller.retouchesFrame
+        ? LayerPicture.frame(e, picked, place: placed.place, box: placed.box)
+        : _maskPicture(e);
+    if (on == null) return const StageLayers();
+    Offset? marker;
+    if (tool == ImageTool.clone && controller.cloneFrom != null) {
+      var offset = controller.cloneOffset;
+      marker = offset == null
+          ? on.fromPicture(controller.cloneFrom!)
+          : on.fromPicture(on.toPicture(hover) + offset);
+    }
+    return StageLayers(ring: (
+      hover,
+      controller.paintSize * on.shortSide * on.canvasPerPixel * grows
+    ), marker: marker);
+  }
+
+  /// _maskOverlay is a mask tool in hand: no boxes, just the picture, its
+  /// mask, a lasso being drawn, quick select's trail and the ring.
+  StageLayers _maskOverlay(
+      ImageElement e, ImageLayer picked, ElementOnPage placed) {
+    var grows = _brushGrows(placed);
+    var on = _maskPicture(e);
+    var brushes = controller.imageTool.ringed;
+    List<Offset>? lasso;
+    if (_mode == _DragMode.imageMask &&
+        controller.imageTool == ImageTool.lasso &&
+        on != null) {
+      var mask = maskOf(e, picked.id);
+      var last = mask?.marks.lastOrNull;
+      if (last != null && last.kind == MaskMarkKind.lasso) {
+        lasso = [for (var f in last.points) on.fromPicture(f)];
       }
-      return StageLayers(
-        lasso: lasso,
-        masking: (
-          element: e,
-          layer: picked.id,
-          view: controller.maskView,
-          place: placed.place,
-          box: placed.box,
-        ),
-        trail: on == null || _quickTrail.isEmpty
-            ? null
-            : (
-                [for (var f in _quickTrail) on.fromPicture(f)],
-                controller.maskBrushSize *
-                    on.shortSide *
-                    on.canvasPerPixel *
-                    grows,
-                _quickSubtract,
-              ),
-        ring: brushes && on != null
-            ? (
-                _toDocument(_hoverAt),
-                controller.maskBrushSize *
-                    on.shortSide *
-                    on.canvasPerPixel *
-                    grows
-              )
-            : null,
-      );
     }
+    return StageLayers(
+      lasso: lasso,
+      masking: (
+        element: e,
+        layer: picked.id,
+        view: controller.maskView,
+        place: placed.place,
+        box: placed.box,
+      ),
+      trail: on == null || _quickTrail.isEmpty
+          ? null
+          : (
+              [for (var f in _quickTrail) on.fromPicture(f)],
+              controller.maskBrushSize *
+                  on.shortSide *
+                  on.canvasPerPixel *
+                  grows,
+              _quickSubtract,
+            ),
+      ring: brushes && on != null
+          ? (
+              _toDocument(_hoverAt),
+              controller.maskBrushSize *
+                  on.shortSide *
+                  on.canvasPerPixel *
+                  grows
+            )
+          : null,
+    );
+  }
+
+  /// _layerOverlay is no tool in hand: the picture layers' boxes, the
+  /// picked one's handles and knob where it can be moved.
+  StageLayers _layerOverlay(
+      ImageElement e, ImageLayer? picked, ElementOnPage placed) {
     var also = controller.imageLayers.skip(1).toSet();
     var others = [
       for (var l in e.stack)
@@ -598,37 +618,49 @@ extension StagePictureTools on CanvasStageState {
     var tool = controller.imageTool;
     var alt = HardwareKeyboard.instance.isAltPressed;
     var pressure = _penSample(doc).pressure;
-    if (!tool.retouches) {
-      // Anywhere on a picture that does not clip: the frame grows to take
-      // the paint. One that clips paints only inside itself.
-      if (e.clip && !_containsPoint(e, doc)) return false;
-      controller.beginInteraction();
-      // Paint goes on a paint layer: one is made over the picked layer if it
-      // is not one, in the same step as the stroke.
-      if (controller.pickedLayer?.kind != LayerKind.paint) {
-        controller.addImageLayer(ImageLayer.painting());
-      }
-      var f = _frameFraction(controller.editingImage!, doc);
-      var mark = StrokeMark(
-          kind: tool == ImageTool.erase || alt
-              ? StrokeKind.erase
-              : StrokeKind.paint,
-          points: [f],
-          pressure: pressure == null ? const [] : [pressure],
-          radius: controller.paintSize,
-          hardness: controller.paintHardness,
-          strength: controller.paintStrength,
-          colour: controller.paintColour,
-          tip: controller.paintTip,
-          tilt: [if (_penLean() case var lean?) lean]);
-      controller.changePaint((s) => [...s, mark], transient: true);
-      _brushStroke = (
-        at: (doc) => _frameFraction(controller.editingImage!, doc),
-        write: _paintWrite,
-      );
-      _mode = _DragMode.imageBrush;
-      return true;
+    return tool.retouches
+        ? _pressRetouch(e, doc, tool, alt, pressure)
+        : _pressPaint(e, doc, tool, alt, pressure);
+  }
+
+  /// _pressPaint starts a paint or erase stroke on a paint layer.
+  bool _pressPaint(
+      ImageElement e, Offset doc, ImageTool tool, bool alt, double? pressure) {
+    // Anywhere on a picture that does not clip: the frame grows to take
+    // the paint. One that clips paints only inside itself.
+    if (e.clip && !_containsPoint(e, doc)) return false;
+    controller.beginInteraction();
+    // Paint goes on a paint layer: one is made over the picked layer if it
+    // is not one, in the same step as the stroke.
+    if (controller.pickedLayer?.kind != LayerKind.paint) {
+      controller.addImageLayer(ImageLayer.painting());
     }
+    var f = _frameFraction(controller.editingImage!, doc);
+    var mark = StrokeMark(
+        kind: tool == ImageTool.erase || alt
+            ? StrokeKind.erase
+            : StrokeKind.paint,
+        points: [f],
+        pressure: pressure == null ? const [] : [pressure],
+        radius: controller.paintSize,
+        hardness: controller.paintHardness,
+        strength: controller.paintStrength,
+        colour: controller.paintColour,
+        tip: controller.paintTip,
+        tilt: [if (_penLean() case var lean?) lean]);
+    controller.changePaint((s) => [...s, mark], transient: true);
+    _brushStroke = (
+      at: (doc) => _frameFraction(controller.editingImage!, doc),
+      write: _paintWrite,
+    );
+    _mode = _DragMode.imageBrush;
+    return true;
+  }
+
+  /// _pressRetouch starts a retouch stroke or, cloning with Option, sets
+  /// where to copy from.
+  bool _pressRetouch(
+      ImageElement e, Offset doc, ImageTool tool, bool alt, double? pressure) {
     // Across the whole frame, strokes belong to a paint layer, in fractions
     // of the frame; on one picture, to it, in fractions of it.
     var whole = controller.retouchesFrame;

@@ -57,7 +57,6 @@ class FilmTables {
   FilmTables._();
 
   static Map<String, ColourCube> _tables = const {};
-  static Future<void>? _loading;
   static final ValueNotifier<bool> ready = ValueNotifier(false);
 
   static ColourCube? of(String id) => _tables[id];
@@ -65,17 +64,19 @@ class FilmTables {
   static String nameOf(String id) =>
       filmTables.where((t) => t.id == id).firstOrNull?.name ?? id;
 
-  static Future<void> load() => _loading ??= _read();
-
-  static Future<void> _read() async {
+  /// load reads the tables, once they have been read never again. The
+  /// tables, not the loading, are kept: a load begun where it never
+  /// finishes (a finished test's clock) would leave every later wait
+  /// hanging; two loads at once only read the file twice.
+  static Future<void> load() async {
+    if (ready.value) return;
     try {
       var data = await rootBundle.load(filmTablesAsset);
       _tables = readFilmTables(data.buffer.asUint8List());
       ready.value = true;
     } catch (exception) {
-      debugPrint("The film tables did not load: $exception");
       // Asked again next time, not left empty for the run.
-      _loading = null;
+      debugPrint("The film tables did not load: $exception");
     }
   }
 }

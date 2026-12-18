@@ -359,6 +359,35 @@ Future<Uint8List?> quickSelectMask(ui.Image picture, ImageMask mask,
     }
   });
 
+  var (:seeds, :prior) = _quickSeeds(w, h, brushed, current, subtract);
+  var job = SegmentJob(
+      rgba: rgba,
+      width: w,
+      height: h,
+      seeds: seeds,
+      prior: picked ? prior : null,
+      rounds: 2);
+  return _cutInto(job, size, region, subtract: subtract, base: (canvas, out) {
+    if (!picked) {
+      if (subtract) {
+        canvas.drawRect(
+            Offset.zero & out, Paint()..color = const Color(0xFFFFFFFF));
+      }
+      return;
+    }
+    canvas.save();
+    canvas.scale(out.width / size.width, out.height / size.height);
+    canvas.drawPicture(maskPicture(mask, size, subject));
+    canvas.restore();
+  });
+}
+
+/// _quickSeeds are quick select's seeds over a [w] by [h] region: what
+/// was [brushed] is subject (or, to [subtract], background), and the
+/// region's edge is held to the [current] mask; with the current mask's
+/// alpha as the prior.
+({Uint8List seeds, Uint8List prior}) _quickSeeds(
+    int w, int h, Uint8List brushed, Uint8List? current, bool subtract) {
   var n = w * h;
   var seeds = Uint8List(n);
   var prior = Uint8List(n);
@@ -381,26 +410,7 @@ Future<Uint8List?> quickSelectMask(ui.Image picture, ImageMask mask,
       }
     }
   }
-  var job = SegmentJob(
-      rgba: rgba,
-      width: w,
-      height: h,
-      seeds: seeds,
-      prior: picked ? prior : null,
-      rounds: 2);
-  return _cutInto(job, size, region, subtract: subtract, base: (canvas, out) {
-    if (!picked) {
-      if (subtract) {
-        canvas.drawRect(
-            Offset.zero & out, Paint()..color = const Color(0xFFFFFFFF));
-      }
-      return;
-    }
-    canvas.save();
-    canvas.scale(out.width / size.width, out.height / size.height);
-    canvas.drawPicture(maskPicture(mask, size, subject));
-    canvas.restore();
-  });
+  return (seeds: seeds, prior: prior);
 }
 
 /// guessSubjectMask finds a subject by colour and edge where the operating
@@ -519,6 +529,21 @@ Future<Uint8List?> refineEdgeMask(ui.Image picture, ImageMask mask,
       refineAlpha,
       RefineJob(
           rgba, alpha, band, w, h, math.max(3, (reach * k * 1.5).round())));
+  return _withRefinedBand(mask, subject, size, region,
+      refined: refined, alpha: alpha, band: band, w: w, h: h);
+}
+
+/// _withRefinedBand is [mask] as a grey PNG with [refined] put back in the
+/// brushed [band] of [region], worked on at [w] by [h] from the mask's
+/// [alpha] there.
+Future<Uint8List?> _withRefinedBand(
+    ImageMask mask, ui.Image? subject, Size size, Rect region,
+    {required Uint8List refined,
+    required Uint8List alpha,
+    required Uint8List band,
+    required int w,
+    required int h}) async {
+  var n = w * h;
   // What goes back in: the new alpha's share of each pixel, the brush's
   // share of it -- the rest is the mask as it was, at its own sharpness.
   var share = Uint8List(n);

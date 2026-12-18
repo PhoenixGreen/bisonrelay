@@ -79,8 +79,12 @@ class ImageFraming {
   final double x;
   final double y;
 
-  /// zoom is 1 for just filling the frame, capped at 8.
+  /// zoom is 1 for just filling the frame, capped at [maxZoom].
   final double zoom;
+
+  /// minZoom and maxZoom bound [zoom], for the model and the panel alike.
+  static const double minZoom = 1;
+  static const double maxZoom = 8;
 
   const ImageFraming({this.x = 0.5, this.y = 0.5, this.zoom = 1});
 
@@ -93,7 +97,7 @@ class ImageFraming {
   ImageFraming copyWith({double? x, double? y, double? zoom}) => ImageFraming(
         x: (x ?? this.x).clamp(0.0, 1.0),
         y: (y ?? this.y).clamp(0.0, 1.0),
-        zoom: (zoom ?? this.zoom).clamp(1.0, 8.0),
+        zoom: (zoom ?? this.zoom).clamp(minZoom, maxZoom),
       );
 
   Map<String, dynamic> toJson() => {"x": x, "y": y, "zoom": zoom};
@@ -101,7 +105,7 @@ class ImageFraming {
   factory ImageFraming.fromJson(Map<String, dynamic> json) => ImageFraming(
         x: jsonDouble(json["x"], _defaults.x).clamp(0.0, 1.0),
         y: jsonDouble(json["y"], _defaults.y).clamp(0.0, 1.0),
-        zoom: jsonDouble(json["zoom"], _defaults.zoom).clamp(1.0, 8.0),
+        zoom: jsonDouble(json["zoom"], _defaults.zoom).clamp(minZoom, maxZoom),
       );
 }
 
