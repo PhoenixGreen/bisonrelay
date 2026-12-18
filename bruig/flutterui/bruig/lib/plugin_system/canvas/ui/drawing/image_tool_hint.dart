@@ -2,7 +2,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/image_layer_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 
@@ -83,7 +82,7 @@ class ImageToolHint extends StatelessWidget {
                     height: 20,
                     margin: const EdgeInsets.symmetric(horizontal: 8),
                     color: theme.colors.outlineVariant),
-                Icon(toolIcon(tool), size: 16, color: theme.colors.primary),
+                Icon(tool.icon, size: 16, color: theme.colors.primary),
                 const SizedBox(width: 6),
                 Text(tool.label,
                     style: TextStyle(

@@ -123,9 +123,7 @@ extension StagePictureTools on CanvasStageState {
       if (controller.maskBusy == null && _mode != _DragMode.imageQuick) {
         _quickTrail = const [];
       }
-      var brushes = controller.imageTool == ImageTool.brush ||
-          controller.imageTool == ImageTool.quick ||
-          controller.imageTool == ImageTool.refine;
+      var brushes = controller.imageTool.ringed;
       List<Offset>? lasso;
       if (_mode == _DragMode.imageMask &&
           controller.imageTool == ImageTool.lasso &&
@@ -183,8 +181,7 @@ extension StagePictureTools on CanvasStageState {
     // Layered, the base picture has its own place (see ImageLayer.basePlace)
     // and is handled as a picture layer, without the knob: it turns with the
     // element.
-    var handled = picked != null &&
-        (picked.kind == LayerKind.picture || (picked.isBase && e.layered));
+    var handled = picked != null && picked.placedIn(e);
     if (!handled) {
       var inner = e.box.inner(placed.box);
       var space = _layerSpace(e, ImageLayer.base, placed);
@@ -417,7 +414,7 @@ extension StagePictureTools on CanvasStageState {
     if (controller.imageTool.masks) return _pressMask(e, doc);
     if (controller.imageTool.paints) return _pressBrush(e, doc);
     if (picked != null &&
-        (picked.kind == LayerKind.picture || (picked.isBase && e.layered)) &&
+        picked.placedIn(e) &&
         picked.visible &&
         !controller.layerLocked(picked)) {
       var space = _layerSpace(e, picked);
@@ -509,9 +506,7 @@ extension StagePictureTools on CanvasStageState {
     // Pixel-reading tools have no pixels on an adjustment, a texture, a
     // colour or paint.
     if ((controller.pickedLayer?.framed ?? false) &&
-        (controller.imageTool == ImageTool.subject ||
-            controller.imageTool == ImageTool.quick ||
-            controller.imageTool == ImageTool.refine)) {
+        controller.imageTool.readsPixels) {
       _mode = _DragMode.none;
       controller.noteForBrush("${controller.imageTool.label} looks for a "
           "subject in a picture. On this layer, mask with the brush, the "

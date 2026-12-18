@@ -471,6 +471,24 @@ ImageElement grownForPadding(ImageElement e, BoxSpec box) {
       height: grown.height) as ImageElement;
 }
 
+/// frameShapeDropdown is the shape a picture is cut to, [value], with null
+/// for none. The rectangle is the same as none, so it is shown and written
+/// as none rather than offered twice.
+Widget frameShapeDropdown(ShapeKind? value, ValueChanged<ShapeKind?> onChanged,
+        {Key? key}) =>
+    CanvasDropdown<ShapeKind?>(
+      key: key,
+      label: "Cut to",
+      value: value == ShapeKind.rectangle ? null : value,
+      width: 128,
+      options: [
+        (null, "Rectangle"),
+        for (var k in ShapeKind.values)
+          if (k != ShapeKind.rectangle) (k, k.label),
+      ],
+      onChanged: onChanged,
+    );
+
 /// pictureLookGroups is how [look] is drawn: cut shape, framing, crop,
 /// filter, overlay, outline; shared with video. [write] puts the look back
 /// where it came from, [tryLook] shows one for a moment (null for none).
@@ -502,21 +520,11 @@ List<Widget> pictureLookGroups(PictureLook look,
   return [
     if (shown && shape)
       CanvasControlGroup(label: "Shape", rule: false, children: [
-        CanvasDropdown<String>(
-          label: "Cut to",
-          value:
-              look.frame == ShapeKind.rectangle ? "" : look.frame?.name ?? "",
-          width: 128,
-          options: [
-            ("", "Rectangle"),
-            // "Rectangle" above is no cut; the rectangle shape would repeat it.
-            for (var k in ShapeKind.values)
-              if (k != ShapeKind.rectangle) (k.name, k.label),
-          ],
-          onChanged: (v) => now(v.isEmpty
-              ? look.copyWith(clearFrame: true)
-              : look.copyWith(frame: ShapeKind.fromName(v))),
-        ),
+        frameShapeDropdown(
+            look.frame,
+            (k) => now(k == null
+                ? look.copyWith(clearFrame: true)
+                : look.copyWith(frame: k))),
       ]),
     // Framing is the double-click gesture's three numbers (see
     // CanvasStageState._applyFraming), so pictures can match exactly;

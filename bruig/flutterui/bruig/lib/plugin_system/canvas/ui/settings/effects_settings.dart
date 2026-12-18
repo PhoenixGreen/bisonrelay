@@ -21,19 +21,8 @@ List<Widget> _fields(
         VoidCallback commit) =>
     [
       for (var p in params)
-        CanvasStepper(
-          key: ValueKey("$prefix-${p.key}"),
-          label: p.label,
-          min: p.percent ? p.min * 100 : p.min,
-          max: p.percent ? p.max * 100 : p.max,
-          decimals: p.decimals,
-          step: adjustStep(p),
-          suffix: p.percent ? "%" : "",
-          defaultValue: p.percent ? p.initial * 100 : p.initial,
-          value: p.percent ? value(p.key) * 100 : value(p.key),
-          onChanged: (v) => set(p.key, p.percent ? v / 100 : v),
-          onCommit: commit,
-        ),
+        paramStepper(p, value(p.key), (v) => set(p.key, v), commit,
+            prefix: prefix),
     ];
 
 /// textureSettings is the picked texture layer's settings.

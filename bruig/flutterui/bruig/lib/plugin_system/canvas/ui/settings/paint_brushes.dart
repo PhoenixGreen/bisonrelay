@@ -21,6 +21,9 @@ class PaintBrushCards extends StatefulWidget {
   State<PaintBrushCards> createState() => _PaintBrushCardsState();
 }
 
+/// _tip0 is a new brush tip: where each tip setting starts.
+const _tip0 = BrushTip();
+
 class _PaintBrushCardsState extends State<PaintBrushCards> {
   final store = SavedPresetStore.paintBrushes;
   String? _name;
@@ -42,22 +45,12 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
   void _tip(BrushTip Function(BrushTip) change) =>
       controller.paintTip = change(controller.paintTip);
 
-  /// _percent is a 0..1 tip setting as a percentage stepper.
+  /// _percent is a 0..1 tip setting as a percentage stepper, starting
+  /// where a new tip does ([initial], read from BrushTip's own defaults).
   Widget _percent(String key, String label, double value, double initial,
-          BrushTip Function(BrushTip, double) set,
-          {double max = 100}) =>
-      CanvasStepper(
-        key: ValueKey(key),
-        label: label,
-        value: value * 100,
-        min: 0,
-        max: max,
-        step: 5,
-        dragStep: 1,
-        suffix: "%",
-        defaultValue: initial * 100,
-        onChanged: (v) => _tip((t) => set(t, v / 100)),
-      );
+          BrushTip Function(BrushTip, double) set, {double max = 100}) =>
+      percentStepper(key, label, value, 0, max, (v) => _tip((t) => set(t, v)),
+          initial: initial);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -113,7 +106,11 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
                     "the gaps paper does.",
                 rule: false,
                 children: [
-                  _percent("paintRound", "Roundness", tip.roundness, 1,
+                  _percent(
+                      "paintRound",
+                      "Roundness",
+                      tip.roundness,
+                      _tip0.roundness,
                       (t, v) => t.copyWith(roundness: math.max(0.05, v))),
                   CanvasStepper(
                     key: const ValueKey("paintAngle"),
@@ -124,7 +121,7 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
                     step: 15,
                     dragStep: 1,
                     suffix: "°",
-                    defaultValue: 0,
+                    defaultValue: _tip0.angle,
                     onChanged: (v) => _tip((t) => t.copyWith(angle: v)),
                   ),
                   CanvasToggle(
@@ -133,13 +130,17 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
                     value: tip.followTilt,
                     onChanged: (v) => _tip((t) => t.copyWith(followTilt: v)),
                   ),
-                  _percent("paintSpacing", "Spacing", tip.spacing, 0.2,
+                  _percent(
+                      "paintSpacing",
+                      "Spacing",
+                      tip.spacing,
+                      _tip0.spacing,
                       (t, v) => t.copyWith(spacing: math.max(0.02, v)),
                       max: 200),
-                  _percent("paintScatter", "Scatter", tip.scatter, 0,
-                      (t, v) => t.copyWith(scatter: v),
+                  _percent("paintScatter", "Scatter", tip.scatter,
+                      _tip0.scatter, (t, v) => t.copyWith(scatter: v),
                       max: 200),
-                  _percent("paintGrain", "Grain", tip.grain, 0,
+                  _percent("paintGrain", "Grain", tip.grain, _tip0.grain,
                       (t, v) => t.copyWith(grain: v)),
                 ],
               ),
@@ -158,13 +159,13 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
                       "paintPressureSize",
                       "Pressure to size",
                       tip.pressureSize,
-                      0.75,
+                      _tip0.pressureSize,
                       (t, v) => t.copyWith(pressureSize: v)),
                   _percent(
                       "paintPressureOpacity",
                       "Pressure to opacity",
                       tip.pressureOpacity,
-                      0,
+                      _tip0.pressureOpacity,
                       (t, v) => t.copyWith(pressureOpacity: v)),
                   CanvasDropdown<double>(
                     key: const ValueKey("paintPressureCurve"),
@@ -176,8 +177,8 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
                     options: _curves,
                     onChanged: (v) => _tip((t) => t.copyWith(pressureCurve: v)),
                   ),
-                  _percent("paintTiltSize", "Tilt to size", tip.tiltSize, 0,
-                      (t, v) => t.copyWith(tiltSize: v),
+                  _percent("paintTiltSize", "Tilt to size", tip.tiltSize,
+                      _tip0.tiltSize, (t, v) => t.copyWith(tiltSize: v),
                       max: 300),
                 ],
               ),

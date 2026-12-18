@@ -27,19 +27,25 @@ import 'package:flutter/services.dart';
 // layer strip, adding, tool tiles, blend, strength and place.
 // image_sections.dart lays them into sections.
 
-/// LayerAdd is the kinds of layer that can be added, as the Add tiles show.
+/// LayerAdd is the kinds of layer that can be added, as the Add tiles show:
+/// each named as its kind is, but for the pictures already added.
 enum LayerAdd {
-  picture("Picture", Icons.add_photo_alternate_outlined, "imageAddPicture"),
-  recent("Your pictures", Icons.photo_library_outlined, "imageAddRecent"),
-  adjustment("Adjustment", Icons.tune, "imageAddAdjustment"),
-  texture("Texture", Icons.grain, "imageAddTexture"),
-  paint("Paint", Icons.brush, "imageAddPaint"),
-  fill("Colour fill", Icons.format_color_fill, "imageAddFill");
+  picture(
+      LayerKind.picture, Icons.add_photo_alternate_outlined, "imageAddPicture"),
+  recent(null, Icons.photo_library_outlined, "imageAddRecent"),
+  adjustment(LayerKind.adjustment, Icons.tune, "imageAddAdjustment"),
+  texture(LayerKind.texture, Icons.grain, "imageAddTexture"),
+  paint(LayerKind.paint, Icons.brush, "imageAddPaint"),
+  fill(LayerKind.fill, Icons.format_color_fill, "imageAddFill");
 
-  final String label;
+  /// kind is the kind of layer it adds; null for a picture already added,
+  /// which is a picture layer chosen another way.
+  final LayerKind? kind;
   final IconData icon;
   final String key;
-  const LayerAdd(this.label, this.icon, this.key);
+  const LayerAdd(this.kind, this.icon, this.key);
+
+  String get label => kind?.label ?? "Your pictures";
 }
 
 /// addImageLayerOf adds a [what] layer to [e], opening its layers first so
@@ -63,46 +69,33 @@ Future<void> addImageLayerOf(BuildContext context, CanvasController controller,
     controller.addImageLayer(ImageLayer.picture(id, placeFor(inner, size)));
   }
 
+  /// add opens the picture's layers and adds [layer] over what is picked:
+  /// over an empty base, just over the base, as the picture's bottom.
+  void add(ImageLayer layer) {
+    if (!editing) controller.editImage(e.id);
+    if (!e.hasImage) controller.pickImageLayer(baseLayerId);
+    controller.addImageLayer(layer);
+  }
+
   switch (what) {
     case LayerAdd.picture:
       await picture(await pickCanvasImage(context, vectors: false));
-      return;
     case LayerAdd.recent:
       await picture(await showRecentPictures(context));
-      return;
-    default:
-  }
-  if (!editing) controller.editImage(e.id);
-  // Over an empty base, anything else is the picture's bottom: added just
-  // over the base, whatever was picked.
-  if (!e.hasImage) controller.pickImageLayer(baseLayerId);
-  switch (what) {
     case LayerAdd.adjustment:
-      controller.addImageLayer(ImageLayer.adjusting(AdjustKind.hueSaturation));
+      add(ImageLayer.adjusting(AdjustKind.hueSaturation));
     case LayerAdd.texture:
-      controller.addImageLayer(ImageLayer.texturing(TextureKind.grain));
+      add(ImageLayer.texturing(TextureKind.grain));
     case LayerAdd.paint:
-      controller.addImageLayer(ImageLayer.painting());
+      add(ImageLayer.painting());
       controller.imageTool = ImageTool.paint;
     case LayerAdd.fill:
       // Half strength, so its effect on the layers under it shows at once,
       // not as a frame of flat colour.
-      controller.addImageLayer(
-          ImageLayer.solid(const PaintSpec(Color(0xFF1E2A38)))
-              .copyWith(opacity: 0.5));
-    default:
+      add(ImageLayer.solid(const PaintSpec(Color(0xFF1E2A38)))
+          .copyWith(opacity: 0.5));
   }
 }
-
-/// layerKindLabel is what kind of layer [layer] is, in a word or two.
-String layerKindLabel(ImageLayer layer) => switch (layer.kind) {
-      LayerKind.base => "Base picture",
-      LayerKind.picture => "Picture",
-      LayerKind.fill => "Colour fill",
-      LayerKind.adjustment => "Adjustment",
-      LayerKind.texture => "Texture",
-      LayerKind.paint => "Paint",
-    };
 
 /// LayerThumbnail is a small picture of a layer: its picture, its colour,
 /// or an icon for what it does.
@@ -592,7 +585,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
         );
 
     var details = [
-      layerKindLabel(layer),
+      layer.kind.label,
       if (layer.blend != LayerBlend.normal) layer.blend.label,
       if (layer.opacity < 1) "${(layer.opacity * 100).round()}%",
     ].join(" · ");
@@ -790,77 +783,6 @@ class LayersAddButton extends StatelessWidget {
   }
 }
 
-/// toolIcon is each tool's icon, on its tile and the canvas's hint.
-IconData toolIcon(ImageTool tool) => switch (tool) {
-      ImageTool.move => Icons.open_with,
-      ImageTool.subject => Icons.person_search_outlined,
-      ImageTool.crop => Icons.crop,
-      ImageTool.edge => Icons.deblur,
-      ImageTool.quick => Icons.auto_fix_normal_outlined,
-      ImageTool.refine => Icons.blur_on,
-      ImageTool.brush => Icons.brush_outlined,
-      ImageTool.lasso => Icons.gesture,
-      ImageTool.fade => Icons.gradient,
-      ImageTool.paint => Icons.brush,
-      ImageTool.erase => Icons.auto_fix_off_outlined,
-      ImageTool.clone => Icons.copy_all,
-      ImageTool.heal => Icons.healing,
-      ImageTool.dodge => Icons.exposure,
-      ImageTool.soften => Icons.blur_circular,
-      ImageTool.sharpen => Icons.details,
-      ImageTool.smudge => Icons.touch_app_outlined,
-    };
-
-/// toolShort is each tool's name on its tile, where there is room for a
-/// word.
-String toolShort(ImageTool tool) => switch (tool) {
-      ImageTool.move => "Move",
-      ImageTool.subject => "Subject",
-      ImageTool.crop => "Crop",
-      ImageTool.edge => "Edge",
-      ImageTool.quick => "Quick",
-      ImageTool.refine => "Refine",
-      ImageTool.brush => "Brush",
-      ImageTool.lasso => "Lasso",
-      ImageTool.fade => "Fade",
-      ImageTool.paint => "Paint",
-      ImageTool.erase => "Erase",
-      ImageTool.clone => "Clone",
-      ImageTool.heal => "Heal",
-      ImageTool.dodge => "Light",
-      ImageTool.soften => "Blur",
-      ImageTool.sharpen => "Sharpen",
-      ImageTool.smudge => "Smudge",
-    };
-
-/// maskTools, retouchTools and paintTools are which tools each section
-/// holds.
-const maskTools = [
-  ImageTool.crop,
-  ImageTool.edge,
-  ImageTool.subject,
-  ImageTool.quick,
-  ImageTool.refine,
-  ImageTool.brush,
-  ImageTool.lasso,
-  ImageTool.fade,
-];
-const framedMaskTools = [
-  ImageTool.edge,
-  ImageTool.brush,
-  ImageTool.lasso,
-  ImageTool.fade,
-];
-const retouchTools = [
-  ImageTool.clone,
-  ImageTool.heal,
-  ImageTool.dodge,
-  ImageTool.soften,
-  ImageTool.sharpen,
-  ImageTool.smudge,
-];
-const paintTools = [ImageTool.paint, ImageTool.erase];
-
 /// imageToolTiles is [tools] as tiles over the held tool's settings: picking
 /// one opens [e]'s layers on [picked]; picking the held one puts it down.
 Widget imageToolTiles(CanvasController controller, ImageElement e,
@@ -872,7 +794,7 @@ Widget imageToolTiles(CanvasController controller, ImageElement e,
       : null;
   return CanvasToolTiles<ImageTool>(
     key: ValueKey("imageTools-${tools.first.name}"),
-    tools: [for (var t in tools) (t, toolIcon(t), toolShort(t))],
+    tools: [for (var t in tools) (t, t.icon, t.short)],
     active: active,
     keyOf: (t) => "imageTool-${t.name}",
     tooltipOf: (t) => "${t.label} (${t.key})",
@@ -1280,31 +1202,13 @@ List<Widget> maskToolSettings(
   var tool = controller.imageTool;
   // A frame-masked layer (adjustment, texture, colour, paint) is masked by
   // hand: there is no picture in it to find a subject in.
-  if (picked.framed &&
-      (tool == ImageTool.subject ||
-          tool == ImageTool.quick ||
-          tool == ImageTool.refine)) {
+  if (picked.framed && tool.readsPixels) {
     return [
       CanvasHint("${tool.label} looks for a subject in a picture. On this "
           "layer, mask with the brush, the lasso or a gradient -- where it "
           "shows, it does what it does."),
     ];
   }
-  Widget percent(String key, String label, double value, double min, double max,
-          ValueChanged<double> set,
-          {int decimals = 0}) =>
-      CanvasStepper(
-        key: ValueKey(key),
-        label: label,
-        decimals: decimals,
-        min: min,
-        max: max,
-        step: decimals == 0 ? 5 : 0.5,
-        dragStep: decimals == 0 ? 1 : 0.1,
-        suffix: "%",
-        value: value * 100,
-        onChanged: (v) => set(v / 100),
-      );
   return [
     if (tool == ImageTool.subject) ...[
       const CanvasLineBreak(),
@@ -1315,8 +1219,8 @@ List<Widget> maskToolSettings(
           "Click a person or thing to keep only it. Shift-click adds another, "
               "Option-click takes one away."),
     ] else if (tool == ImageTool.refine) ...[
-      percent("maskRefineSize", "Size", controller.maskBrushSize, 0.1, 50,
-          (v) => controller.maskBrushSize = v,
+      percentStepper("maskRefineSize", "Size", controller.maskBrushSize, 0.1,
+          50, (v) => controller.maskBrushSize = v,
           decimals: 1),
       CanvasHint(controller.maskBusy ??
           controller.maskNote ??
@@ -1324,7 +1228,7 @@ List<Widget> maskToolSettings(
               "it works out from the colours how much of each pixel is the "
               "subject. Keep the brush over the edge, not inside."),
     ] else if (tool == ImageTool.quick) ...[
-      percent("maskQuickSize", "Size", controller.maskBrushSize, 0.1, 50,
+      percentStepper("maskQuickSize", "Size", controller.maskBrushSize, 0.1, 50,
           (v) => controller.maskBrushSize = v,
           decimals: 1),
       CanvasHint(controller.maskBusy ??
@@ -1343,13 +1247,13 @@ List<Widget> maskToolSettings(
           "puts it back. X swaps them; Option swaps them for one stroke."),
     ],
     if (tool == ImageTool.brush) ...[
-      percent("maskBrushSize", "Size", controller.maskBrushSize, 0.1, 50,
+      percentStepper("maskBrushSize", "Size", controller.maskBrushSize, 0.1, 50,
           (v) => controller.maskBrushSize = v,
           decimals: 1),
-      percent("maskHardness", "Hardness", controller.maskHardness, 0, 100,
-          (v) => controller.maskHardness = v),
-      percent("maskStrength", "Strength", controller.maskStrength, 1, 100,
-          (v) => controller.maskStrength = v),
+      percentStepper("maskHardness", "Hardness", controller.maskHardness, 0,
+          100, (v) => controller.maskHardness = v),
+      percentStepper("maskStrength", "Strength", controller.maskStrength, 1,
+          100, (v) => controller.maskStrength = v),
     ],
     if (tool == ImageTool.fade) ...[
       CanvasSegmented<bool>(
@@ -1359,8 +1263,8 @@ List<Widget> maskToolSettings(
         value: controller.maskRadial,
         onChanged: (radial) => controller.maskRadial = radial,
       ),
-      percent("maskFadeStrength", "Strength", controller.maskStrength, 1, 100,
-          (v) => controller.maskStrength = v),
+      percentStepper("maskFadeStrength", "Strength", controller.maskStrength, 1,
+          100, (v) => controller.maskStrength = v),
       // Which end is which is the one thing a fade cannot show before it is
       // drawn, and guessing wrong removes what was meant to stay.
       CanvasHint(switch ((controller.maskRadial, controller.maskHide)) {
@@ -1564,8 +1468,7 @@ List<Widget> maskEdgeControls(ImageMask mask, void Function(ImageMask) put,
 /// retouching brush is held.
 List<Widget> brushToolSettings(CanvasController controller, ImageLayer picked) {
   var tool = controller.imageTool;
-  var picture =
-      picked.kind == LayerKind.base || picked.kind == LayerKind.picture;
+  var picture = picked.isPicture;
   var scope = <Widget>[
     if (tool.retouches && picture) ...[
       CanvasSegmented<bool>(
@@ -1588,21 +1491,6 @@ List<Widget> brushToolSettings(CanvasController controller, ImageLayer picked) {
               "The strokes go on a Retouch layer of their own, at the top "
               "of the picture."),
   ];
-  Widget percent(String key, String label, double value, double min, double max,
-          ValueChanged<double> set,
-          {int decimals = 0}) =>
-      CanvasStepper(
-        key: ValueKey(key),
-        label: label,
-        decimals: decimals,
-        min: min,
-        max: max,
-        step: decimals == 0 ? 5 : 0.5,
-        dragStep: decimals == 0 ? 1 : 0.1,
-        suffix: "%",
-        value: value * 100,
-        onChanged: (v) => set(v / 100),
-      );
   var hint = switch (tool) {
     ImageTool.paint => "Paints on a paint layer -- one is made over the layer "
         "picked if it is not one. Option rubs out. The pen's pressure "
@@ -1631,13 +1519,13 @@ List<Widget> brushToolSettings(CanvasController controller, ImageLayer picked) {
         color: controller.paintColour,
         onChanged: (c) => controller.paintColour = c,
       ),
-    percent("paintSize", "Size", controller.paintSize, 0.1, 50,
+    percentStepper("paintSize", "Size", controller.paintSize, 0.1, 50,
         (v) => controller.paintSize = v,
         decimals: 1),
-    percent("paintHardness", "Hardness", controller.paintHardness, 0, 100,
-        (v) => controller.paintHardness = v),
-    percent("paintStrength", "Strength", controller.paintStrength, 1, 100,
-        (v) => controller.paintStrength = v),
+    percentStepper("paintHardness", "Hardness", controller.paintHardness, 0,
+        100, (v) => controller.paintHardness = v),
+    percentStepper("paintStrength", "Strength", controller.paintStrength, 1,
+        100, (v) => controller.paintStrength = v),
     if (tool == ImageTool.clone && controller.cloneFrom != null)
       CanvasTextButton(
         key: const ValueKey("cloneClear"),

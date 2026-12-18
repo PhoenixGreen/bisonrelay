@@ -39,13 +39,13 @@ const String baseLayerId = "base";
 
 enum LayerKind {
   /// base is the element's own picture, filling the frame.
-  base("Picture"),
+  base("Base picture"),
 
   /// picture is another picture, placed anywhere in the frame.
   picture("Picture"),
 
   /// fill is a colour or a fade over the whole frame.
-  fill("Colour"),
+  fill("Colour fill"),
 
   /// adjustment changes the layers under it. See image_adjustment.dart.
   adjustment("Adjustment"),
@@ -56,6 +56,9 @@ enum LayerKind {
   /// paint is brushwork laid over the layers under it. See image_strokes.dart.
   paint("Paint");
 
+  /// label is the kind's name, as a person sees it on a layer's row, on the
+  /// tile that adds one, and over its settings. A layer's own name is
+  /// layerName's.
   final String label;
   const LayerKind(this.label);
 
@@ -321,6 +324,16 @@ class ImageLayer {
   LayerKind get kind => content.kind;
 
   bool get isBase => content is BaseContent;
+
+  /// isPicture is whether this layer is a picture: the element's own or
+  /// another, each with a look of its own (see lookOf).
+  bool get isPicture => content is BaseContent || content is PictureContent;
+
+  /// placedIn is whether this layer is a picture with a place of its own
+  /// in [e]'s frame, moved, sized and turned as a layer: a picture layer,
+  /// or the base once there are layers over it. A plain picture's base is
+  /// its frame, placed as the element is.
+  bool placedIn(ImageElement e) => isPicture && (!isBase || e.layered);
 
   // What one kind holds, asked of any layer: a kind that does not hold it
   // answers as a new layer of the kind that does, so a panel or painter
@@ -691,15 +704,21 @@ ImageElement withMask(ImageElement e, String layerId, ImageMask mask) =>
       null => e,
     };
 
-/// layerName is what a layer is called in the layers list.
-String layerName(ImageLayer layer, int index) {
+/// layerName is what a layer is called: its own name, or what it is, in
+/// its kind's words (LayerKind.label) where nothing finer says more. A
+/// picture layer is numbered by its [index] in the stack, where one is
+/// given, as the layers list tells them apart.
+String layerName(ImageLayer layer, [int? index]) {
   if (layer.name.isNotEmpty) return layer.name;
-  return switch (layer.kind) {
-    LayerKind.base => "Base picture",
-    LayerKind.picture => "Picture ${index + 1}",
-    LayerKind.fill => layer.fill.fades ? "Fade" : "Colour",
-    LayerKind.adjustment => layer.adjust.kind.label,
-    LayerKind.texture => layer.texture.kind.label,
-    LayerKind.paint => "Paint",
+  return switch (layer.content) {
+    PictureContent _ when index != null => "${layer.kind.label} ${index + 1}",
+    FillContent c when c.fill.fades => "Fade",
+    AdjustmentContent c => c.adjust.kind.label,
+    TextureContent c => c.texture.kind.label,
+    BaseContent _ ||
+    PictureContent _ ||
+    FillContent _ ||
+    PaintContent _ =>
+      layer.kind.label,
   };
 }
