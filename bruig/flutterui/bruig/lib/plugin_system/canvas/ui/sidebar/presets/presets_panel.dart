@@ -265,7 +265,8 @@ class _Looks extends StatelessWidget {
             _needs(context, "Pick a picture to do an action to.");
             return;
           }
-          controller.changeImage(withLookApplied(e, p.action, replace: false));
+          controller
+              .replaceElement(withLookApplied(e, p.action, replace: false));
         },
       );
 }

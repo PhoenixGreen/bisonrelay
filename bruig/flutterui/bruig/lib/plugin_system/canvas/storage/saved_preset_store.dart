@@ -100,6 +100,20 @@ class SavedPresetStore extends ChangeNotifier {
     return preset;
   }
 
+  /// saveReplacing keeps [data] under [name], trimmed, in place of any
+  /// preset already of that name: the same name again overwrites it. Where a
+  /// name must not be lost (an imported file), the caller finds a free one.
+  Future<SavedPreset?> saveReplacing(String name, Map<String, dynamic> data,
+      {Size? madeOn}) async {
+    var clean = name.trim();
+    if (clean.isEmpty) return null;
+    await load();
+    for (var p in [..._saved.where((p) => p.name == clean)]) {
+      await remove(p);
+    }
+    return save(clean, data, madeOn: madeOn);
+  }
+
   Future<bool> rename(SavedPreset preset, String name) async {
     var clean = name.trim();
     if (clean.isEmpty || clean == preset.name) return false;

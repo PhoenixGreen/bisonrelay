@@ -16,21 +16,12 @@ const double maxZoom = 16;
 /// than a tenth a time. Held to a quarter either way, for a fling.
 double scrollZoomFactor(double dy) => math.exp(-dy * 0.0025).clamp(0.8, 1.25);
 
-/// RetouchBrush is what the brush does to a picture's background.
+/// RetouchBrush is the brush that marks a picture's background for
+/// RemovalMode.learn: each mark is a hint (see BackgroundRemoval.hints),
+/// leaving the picture as it is. Taking a background out by hand is the mask
+/// tools' work.
 enum RetouchBrush {
   off("Off"),
-
-  /// erase takes the picture away, for a patch the automatic pass missed.
-  erase("Rub out"),
-
-  /// cutAround draws a boundary: all outside it goes. See RemovalStroke.fill.
-  cutAround("Cut around"),
-
-  /// restore puts it back, for a hand or a shoulder the automatic pass ate.
-  restore("Put back"),
-
-  /// markBackground and markSubject leave the picture as it is: they are
-  /// hints for RemovalMode.learn (see BackgroundRemoval.hints).
   markBackground("Mark background"),
   markSubject("Mark subject");
 
@@ -39,16 +30,8 @@ enum RetouchBrush {
 
   bool get on => this != RetouchBrush.off;
 
-  /// teaches is whether the brush leaves a hint rather than rubbing out.
-  bool get teaches =>
-      this == RetouchBrush.markBackground || this == RetouchBrush.markSubject;
-
   /// keeps is whether the mark is about the subject, not the background.
-  bool get keeps =>
-      this == RetouchBrush.restore || this == RetouchBrush.markSubject;
-
-  /// fills is whether the stroke is a boundary rather than a mark.
-  bool get fills => this == RetouchBrush.cutAround;
+  bool get keeps => this == RetouchBrush.markSubject;
 }
 
 /// CanvasTool is what dragging on the canvas does. An explicit tool rather

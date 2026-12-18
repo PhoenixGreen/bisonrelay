@@ -835,14 +835,14 @@ void main() {
     testWidgets("a brush is not in the document, and still rebuilds them",
         (tester) async {
       // The trap this counts the safe way round for. These controls show the
-      // retouching brush, its size and its hardness, and none of that is in
-      // the document -- so a key naming what the settings read would have
-      // gone stale here. The revision moves for everything except the view.
+      // marking brush and its size, and none of that is in the document --
+      // so a key naming what the settings read would have gone stale here.
+      // The revision moves for everything except the view.
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       var before = controller.revision;
 
-      controller.retouch = RetouchBrush.erase;
+      controller.retouch = RetouchBrush.markBackground;
       expect(controller.revision, greaterThan(before),
           reason: "not a view change, so the settings hear about it");
 

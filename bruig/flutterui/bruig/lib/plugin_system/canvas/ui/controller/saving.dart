@@ -166,7 +166,7 @@ extension CanvasSaving on CanvasController {
     _placingCopies = null;
     _pendingStroke = null;
     _pendingPicture = null;
-    _pendingKeeps = _pendingTeaches = _pendingFills = false;
+    _pendingKeeps = false;
     _sessionState.motionPreview = null;
     _texts = _TextState();
     _keyframes.anchorsShown.clear();

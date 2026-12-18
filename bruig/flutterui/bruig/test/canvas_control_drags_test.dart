@@ -36,7 +36,7 @@ import 'support/canvas_audio_fake.dart';
 // the person doing it sees it: a chart's label, a table's column rule, a
 // counter's loose piece, a team's player, a synth module's key, knob,
 // screen and cable, a Code panel's playbar, divider and tab, the held
-// marker's note on the page, and the retouching brush's stroke. Each is
+// marker's note on the page, and a learning mark's stroke. Each is
 // held two ways: let go, it does what it does; cancelled by the system
 // partway, what it did so far is kept (or, where it finishes by dropping
 // something, nothing is dropped). Either way nothing of the press is left
@@ -601,7 +601,7 @@ void main() {
     }
   });
 
-  group("a retouching stroke", () {
+  group("a learning mark's stroke", () {
     /// seed puts a decoded picture into the store, which the brush needs.
     Future<void> seed(WidgetTester tester, CanvasController c) async {
       var pixels = Uint8List(64 * 64 * 4);
@@ -633,7 +633,7 @@ void main() {
         )));
         addTearDown(c.dispose);
         c.selectOnly("i");
-        c.retouch = RetouchBrush.erase;
+        c.retouch = RetouchBrush.markBackground;
         var stage = await pump(tester, c);
         await seed(tester, c);
 

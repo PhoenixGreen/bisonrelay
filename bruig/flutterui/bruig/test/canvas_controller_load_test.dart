@@ -584,8 +584,7 @@ void main() {
 
     test("a brush stroke held back on a picture", () {
       var c = editor(const CanvasDocument());
-      c.holdStroke("photo", const [Offset(1, 1), Offset(5, 5)],
-          keeps: true, teaches: false);
+      c.holdStroke("photo", const [Offset(1, 1), Offset(5, 5)], keeps: true);
       c.load(const CanvasDocument());
       expect(c.hasPendingStroke, isFalse);
       expect(c.pendingPicture, isNull);

@@ -689,7 +689,7 @@ void main() {
     });
   });
 
-  group("a retouching stroke being drawn", () {
+  group("a learning mark being drawn", () {
     testWidgets("is repainted as it grows", (tester) async {
       var document = const CanvasDocument();
       var c = CanvasController(document.addElement(ImageElement(
@@ -701,7 +701,7 @@ void main() {
       )));
       addTearDown(c.dispose);
       c.selectOnly("i");
-      c.retouch = RetouchBrush.erase;
+      c.retouch = RetouchBrush.markBackground;
       var stage = await pump(tester, c);
       var pixels = Uint8List(64 * 64 * 4)..fillRange(0, 64 * 64 * 4, 200);
       await tester.runAsync(() async {

@@ -49,12 +49,7 @@ const _page = 1000;
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "a learning hint lands on the base picture where it is drawn, "
-          "the base placed in the right half of its frame":
-      "the brush places the picture over the whole frame, not the base's "
-          "place in it",
-};
+const _failingYet = <String, String>{};
 
 /// _midway is the frame each is used on: half-way through its keys and its
 /// clip, and a quarter of the way round its loop.
@@ -452,16 +447,16 @@ final List<_Tool> _tools = [
     },
   ),
   _Tool(
-    "a retouching dab",
+    "a learning mark's dab",
     (c) => _put(
         c, const ImageElement(_base, assetId: _wide, fit: ImageFit.stretch)),
     _imageLooped,
-    (c) => c.retouch = RetouchBrush.erase,
+    (c) => c.retouch = RetouchBrush.markBackground,
     (tester, s) async {
       var at = s.inFrame(const Offset(0.6, 0.7));
       await _tap(tester, s, at);
       var held = s.c.pendingStroke;
-      expect(held, isNotNull, reason: "the stroke is held");
+      expect(held, isNotNull, reason: "the mark is held");
       // A share of the picture, which is stretched over its frame.
       _close(s.inFrame(held!.first), at, "the stroke");
     },

@@ -3084,7 +3084,7 @@ void main() {
     });
   });
 
-  group("painting a retouching stroke", () {
+  group("painting a learning mark", () {
     /// seed puts a decoded picture into the store, which the brush needs: a
     /// stroke is stored in the picture's own coordinates, so with nothing
     /// loaded there is nothing to convert against.
@@ -3118,7 +3118,7 @@ void main() {
       );
       var controller = CanvasController(document.addElement(element));
       controller.selectOnly("i");
-      controller.retouch = RetouchBrush.erase;
+      controller.retouch = RetouchBrush.markBackground;
       return (controller, element);
     }
 
@@ -3144,21 +3144,21 @@ void main() {
         await tester.pump();
       }
 
-      expect(current().removal.strokes, isEmpty,
+      expect(current().removal.hints, isEmpty,
           reason: "nothing written while the line is being drawn");
 
       await gesture.up();
       await tester.pumpAndSettle();
 
-      // Still nothing: the stroke is held so the brush can be adjusted
-      // against it, and applied when the reader is satisfied.
-      expect(current().removal.strokes, isEmpty);
+      // Still nothing: the mark is held so the brush can be adjusted
+      // against it, and kept when the reader is satisfied.
+      expect(current().removal.hints, isEmpty);
       expect(controller.hasPendingStroke, isTrue);
       expect(controller.pendingStroke!.length, greaterThan(3),
           reason: "with every point that was drawn");
 
       controller.applyStroke();
-      expect(current().removal.strokes.length, 1,
+      expect(current().removal.hints.length, 1,
           reason: "and the whole line lands in one go");
       expect(controller.hasPendingStroke, isFalse);
     });
@@ -3180,25 +3180,21 @@ void main() {
       controller.applyStroke();
 
       expect(
-          (controller.document.elementById("i")! as ImageElement)
-              .removal
-              .strokes,
+          (controller.document.elementById("i")! as ImageElement).removal.hints,
           hasLength(1));
       controller.undo();
       expect(
-          (controller.document.elementById("i")! as ImageElement)
-              .removal
-              .strokes,
+          (controller.document.elementById("i")! as ImageElement).removal.hints,
           isEmpty,
           reason: "one press takes the whole line back, not one point of it");
     });
 
-    testWidgets("a marking brush lands in the hints instead", (tester) async {
+    testWidgets("a subject mark lands in the hints, keeping", (tester) async {
       var (controller, _) = withPicture();
       addTearDown(controller.dispose);
-      controller.replaceElement((controller.document.elementById("i")!
-              as ImageElement)
-          .copyWith(removal: const BackgroundRemoval(mode: RemovalMode.learn)));
+      var e = controller.document.elementById("i")! as ImageElement;
+      controller.replaceElement(
+          e.copyWith(removal: e.removal.copyWith(mode: RemovalMode.learn)));
       controller.retouch = RetouchBrush.markSubject;
       var stage = await pump(tester, controller);
       await seed(tester, controller);
@@ -3220,7 +3216,7 @@ void main() {
 
   group("a held stroke", () {
     Future<CanvasController> drawOne(WidgetTester tester,
-        {RetouchBrush brush = RetouchBrush.erase}) async {
+        {RetouchBrush brush = RetouchBrush.markBackground}) async {
       var document = const CanvasDocument();
       var element = ImageElement(
         ElementBase(
@@ -3261,25 +3257,20 @@ void main() {
       return controller;
     }
 
-    testWidgets("takes the brush's settings as they are when it is applied",
+    testWidgets("takes the brush's size as it is when it is kept",
         (tester) async {
-      // The reported fault. A stroke used to take the settings the instant the
-      // pointer came up, so changing hardness or cling afterwards did nothing
-      // to it and the only way to try a setting was to undo and draw again.
+      // A mark that took the size the instant the pointer came up could only
+      // be tried at another size by undoing it and drawing again.
       var controller = await drawOne(tester);
 
-      controller.brushHardness = 0.25;
-      controller.brushSnap = 0.3;
       controller.brushSize = 0.09;
       controller.applyStroke();
 
-      var stroke = (controller.document.elementById("i")! as ImageElement)
+      var hint = (controller.document.elementById("i")! as ImageElement)
           .removal
-          .strokes
+          .hints
           .single;
-      expect(stroke.hardness, 0.25);
-      expect(stroke.snap, 0.3);
-      expect(stroke.radius, 0.09);
+      expect(hint.radius, 0.09);
     });
 
     testWidgets("can be thrown away without touching the picture",
@@ -3289,9 +3280,7 @@ void main() {
 
       expect(controller.hasPendingStroke, isFalse);
       expect(
-          (controller.document.elementById("i")! as ImageElement)
-              .removal
-              .strokes,
+          (controller.document.elementById("i")! as ImageElement).removal.hints,
           isEmpty);
       expect(controller.canUndo, isFalse,
           reason: "and nothing to undo, since nothing was ever done");
@@ -3300,16 +3289,16 @@ void main() {
     testWidgets("remembers which brush drew it", (tester) async {
       // Picking up a different brush before applying is choosing to do
       // something else, not to adjust this.
-      var controller = await drawOne(tester, brush: RetouchBrush.restore);
+      var controller = await drawOne(tester, brush: RetouchBrush.markSubject);
       expect(controller.pendingKeeps, isTrue);
 
-      controller.retouch = RetouchBrush.erase;
+      controller.retouch = RetouchBrush.markBackground;
       controller.applyStroke();
 
       expect(
           (controller.document.elementById("i")! as ImageElement)
               .removal
-              .strokes
+              .hints
               .single
               .keep,
           isTrue);
@@ -3320,8 +3309,6 @@ void main() {
       // A hint is a sample rather than a mark on the picture, so it is taken
       // exactly where it was drawn.
       var controller = await drawOne(tester, brush: RetouchBrush.markSubject);
-      controller.brushHardness = 0.2;
-      controller.brushSnap = 0.4;
       controller.applyStroke();
 
       var hint = (controller.document.elementById("i")! as ImageElement)
@@ -3378,77 +3365,22 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly("i");
-      controller.retouch = RetouchBrush.erase;
+      controller.retouch = RetouchBrush.markBackground;
       await pump(tester, controller);
 
-      controller.holdStroke("i", const [Offset(0.5, 0.5)],
-          keeps: false, teaches: false);
+      controller.holdStroke("i", const [Offset(0.5, 0.5)], keeps: false);
       await tester.pump();
 
       // Nothing has been built yet: the timer has not fired.
       expect(find.byType(CanvasStage), findsOneWidget);
-      controller.brushHardness = 0.5;
-      controller.brushHardness = 0.6;
-      controller.brushHardness = 0.7;
+      controller.brushSize = 0.06;
+      controller.brushSize = 0.07;
+      controller.brushSize = 0.08;
       await tester.pump(const Duration(milliseconds: 50));
       // Still nothing -- three changes in quick succession are one rebuild,
       // not three.
       await tester.pump(const Duration(milliseconds: 400));
       expect(tester.takeException(), isNull);
-    });
-  });
-
-  group("the cut-around brush", () {
-    testWidgets("its stroke is held as a boundary, not a mark", (tester) async {
-      var document = const CanvasDocument();
-      var element = ImageElement(
-        ElementBase(
-          id: "i",
-          x: 0,
-          y: 0,
-          width: document.size.width.toDouble(),
-          height: document.size.height.toDouble(),
-        ),
-        assetId: "abcdefghijklmnop",
-      );
-      var controller = CanvasController(document.addElement(element));
-      addTearDown(controller.dispose);
-      controller.selectOnly("i");
-      controller.retouch = RetouchBrush.cutAround;
-      var stage = await pump(tester, controller);
-
-      var pixels = Uint8List(64 * 64 * 4);
-      for (var i = 0; i < 64 * 64; i++) {
-        pixels[i * 4] = 200;
-        pixels[i * 4 + 1] = 200;
-        pixels[i * 4 + 2] = 200;
-        pixels[i * 4 + 3] = 255;
-      }
-      await tester.runAsync(() async {
-        var done = Completer<ui.Image>();
-        ui.decodeImageFromPixels(
-            pixels, 64, 64, ui.PixelFormat.rgba8888, done.complete);
-        controller.images.putForTest("abcdefghijklmnop", await done.future);
-      });
-
-      var from = stage.pageRect.center;
-      var gesture = await tester.startGesture(from);
-      await gesture.moveTo(from + const Offset(40, 0));
-      await gesture.moveTo(from + const Offset(40, 40));
-      await tester.pump();
-      await gesture.up();
-      await tester.pumpAndSettle();
-
-      expect(controller.pendingFills, isTrue);
-      controller.applyStroke();
-
-      var stroke = (controller.document.elementById("i")! as ImageElement)
-          .removal
-          .strokes
-          .single;
-      expect(stroke.fill, isTrue);
-      expect(stroke.snap, 0,
-          reason: "a boundary does not care what colour anything is");
     });
   });
 

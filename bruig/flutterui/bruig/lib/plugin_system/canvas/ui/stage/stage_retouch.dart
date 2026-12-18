@@ -8,22 +8,19 @@ part of 'canvas_stage.dart';
 // and build are in canvas_stage.dart.
 
 extension StageRetouch on CanvasStageState {
-  /// _previewPlacement is where the held stroke's preview is drawn: in the
-  /// picture's box, and the place the painter lays that box on the page by
-  /// on the frame shown.
+  /// _previewPlacement is where the held stroke's preview is drawn: where
+  /// the base picture is drawn in the picture's box (LayerPicture), and the
+  /// place the painter lays that box on the page by on the frame shown.
   (ImagePlacement, ElementPlace)? _previewPlacement() {
     var id = controller.pendingPicture;
     if (id == null || _preview == null) return null;
     var picture = document.elementById(id);
     if (picture is! ImageElement) return null;
     var on = _hit.placed(picture);
-    var inner = picture.box.inner(on.box);
     var size = Size(_preview!.width.toDouble(), _preview!.height.toDouble());
-    return (
-      placeImage(size, inner, picture.fit,
-          crop: picture.crop, framing: picture.framing),
-      on.place
-    );
+    var drawn = LayerPicture.of(picture, baseLayerId, size,
+        place: on.place, box: on.box);
+    return drawn == null ? null : (drawn.placement, on.place);
   }
 
   /// _refreshPreview rebuilds the held stroke's preview when the stroke or
@@ -46,9 +43,7 @@ extension StageRetouch on CanvasStageState {
     var source = controller.images.original(picture.assetId);
     if (source == null) return;
 
-    var key = "$id|${stroke.points.length}|${stroke.radius}|"
-        "${stroke.hardness}|${stroke.snap}|${stroke.keep}|"
-        "${stroke.fill}|${stroke.fillInside}";
+    var key = "$id|${stroke.points.length}|${stroke.radius}|${stroke.keep}";
     if (key == _previewOf) return;
     _previewOf = key;
 
@@ -57,7 +52,6 @@ extension StageRetouch on CanvasStageState {
     _previewDebounce?.cancel();
     _previewDebounce = Timer(CanvasStageState._previewDelay, () {
       if (!mounted || _previewOf != key) return;
-      // Coloured by the brush's hardness at each pixel, which is judged.
       strokePreview(source, stroke).then((image) {
         if (!mounted || _previewOf != key) return;
         setState(() => _preview = image);
@@ -78,17 +72,10 @@ extension StageRetouch on CanvasStageState {
     var picture = document.elementById(stroke.pictureId);
     if (picture is! ImageElement || points.isEmpty) return;
 
-    // A marking brush teaches the learning method; the other two rub out and
-    // restore. Which is kept with the stroke, since another brush may be
-    // picked before it is applied.
-    var teaching = controller.retouch.teaches;
-
-    // Held, not applied, so the brush can be adjusted while the same stroke
-    // redraws: see CanvasController.holdStroke.
-    controller.holdStroke(picture.id, points,
-        keeps: controller.retouch.keeps,
-        teaches: teaching,
-        fills: controller.retouch.fills);
+    // Held, not kept, so the brush can be adjusted while the same mark
+    // redraws: see CanvasController.holdStroke. Which brush drew it is kept
+    // with it, since another may be picked before it is kept.
+    controller.holdStroke(picture.id, points, keeps: controller.retouch.keeps);
   }
 }
 

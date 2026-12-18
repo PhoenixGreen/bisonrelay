@@ -352,9 +352,14 @@ class CanvasStageState extends State<CanvasStage>
   /// _maskOn is the picture a mark is being made on, while one is.
   LayerPicture? _maskOn;
 
-  /// _strokeAt turns a canvas point into one of the stroke being drawn (a
-  /// fraction of the frame for paint, of the picture for retouching).
-  Offset Function(Offset)? _strokeAt;
+  /// _brushStroke is the brush stroke being drawn: [at] turns a canvas point
+  /// into one of it (a fraction of the frame for paint, of the picture for
+  /// retouching), and [write] changes the strokes it goes into (a paint
+  /// layer's, or the picture's own retouching), both chosen on the press.
+  ({
+    Offset Function(Offset) at,
+    void Function(List<StrokeMark> Function(List<StrokeMark>)) write
+  })? _brushStroke;
 
   /// _quickTrail is a quick-select stroke in fractions of the picture, and
   /// _quickSubtract whether it takes away; it is cut when let go.

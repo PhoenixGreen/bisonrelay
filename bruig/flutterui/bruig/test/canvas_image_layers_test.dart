@@ -201,6 +201,33 @@ void main() {
   });
 
   group("saving", () {
+    test("the Retouch layer is known by its mark, its name only in old files",
+        () {
+      Map<String, dynamic> saved(ImageLayer l) => l.toJson();
+      ImageLayer back(Map<String, dynamic> json) => ImageLayer.fromJson(json)!;
+
+      var made = ImageLayer.retouching();
+      expect(made.isRetouchLayer, isTrue);
+      expect(saved(made).containsKey("retouch"), isFalse,
+          reason: "saved as it always was: its name says it");
+      expect(back(saved(made)).isRetouchLayer, isTrue);
+
+      // A file with no mark knows it only by its name.
+      expect(
+          back({"id": "old", "k": "paint", "name": "Retouch"}).isRetouchLayer,
+          isTrue);
+      expect(back({"id": "old", "k": "paint", "name": "Ink"}).isRetouchLayer,
+          isFalse);
+
+      var renamed = made.copyWith(name: "Fixes");
+      expect(back(saved(renamed)).isRetouchLayer, isTrue,
+          reason: "renamed, it is still the Retouch layer");
+      var mine = ImageLayer.painting().copyWith(name: "Retouch");
+      expect(mine.isRetouchLayer, isFalse);
+      expect(back(saved(mine)).isRetouchLayer, isFalse,
+          reason: "a layer a person names Retouch stays theirs");
+    });
+
     test(
         "an overlay's blend comes back as the overlay's, not the picture's own",
         () {

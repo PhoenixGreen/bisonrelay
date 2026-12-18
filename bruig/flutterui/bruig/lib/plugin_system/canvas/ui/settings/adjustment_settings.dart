@@ -315,6 +315,9 @@ class _CurveEditorState extends State<CurveEditor> {
             onPointerDown: (e) => _down(e.localPosition, size),
             onPointerMove: (e) => _move(e.localPosition, size),
             onPointerUp: (_) => _up(),
+            // A drag the system takes away ends where it had got to, so its
+            // step is closed.
+            onPointerCancel: (_) => _up(),
             child: CustomPaint(
               size: size,
               painter: _CurvePainter(
@@ -564,6 +567,13 @@ class _LevelsHistogramState extends State<LevelsHistogram> {
                   onPointerMove: (ev) => drag(ev.localPosition, done: false),
                   onPointerUp: (ev) {
                     drag(ev.localPosition, done: true);
+                    setState(() => _held = -1);
+                  },
+                  // A drag the system takes away keeps the levels it had got
+                  // to, and its step is closed.
+                  onPointerCancel: (_) {
+                    if (_held < 0) return;
+                    widget.onChanged(a, done: true);
                     setState(() => _held = -1);
                   },
                   child: FutureBuilder<List<int>?>(

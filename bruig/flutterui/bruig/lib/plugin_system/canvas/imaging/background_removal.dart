@@ -39,11 +39,6 @@ class StrokeJob {
   const StrokeJob(this.pixels, this.width, this.height, this.stroke);
 }
 
-/// snapOf is how far [job]'s stroke should cling (see [suggestSnap]), for
-/// compute.
-double? snapOf(StrokeJob job) =>
-    suggestSnap(job.pixels, job.width, job.height, job.stroke);
-
 /// strokePreviewOf is a picture of what [job]'s stroke would do, before it
 /// applies: premultiplied RGBA the size of its pixels, clear where the
 /// stroke does not reach. It runs the brush ([_strokeEffect]) rather than
@@ -181,107 +176,6 @@ void _markClingEdge(Uint8List out, Uint8List cover, int width, int height) {
       out[i * 4 + 2] = (90 * scale).round();
     }
   }
-}
-
-/// suggestSnap works out how far a stroke should cling, from the picture
-/// under it. The pixels under the stroke are histogrammed by distance from
-/// the colour it started on, and Otsu's method finds the gap between the two
-/// clusters. Null when there is no gap: a stroke wholly on the background
-/// has one cluster, and a split in it would cut the background.
-double? suggestSnap(
-    Uint8List pixels, int width, int height, RemovalStroke stroke) {
-  if (stroke.points.isEmpty) return null;
-
-  var shorter = math.min(width, height);
-  var radius = math.max(1.0, stroke.radius * shorter);
-  var reference = _averageAround(
-      pixels,
-      width,
-      height,
-      (stroke.points.first.dx * width).round(),
-      (stroke.points.first.dy * height).round(),
-      math.max(1, radius ~/ 3));
-
-  // How many pixels sit at each distance from that colour, in 256 steps up
-  // to the RGB diagonal.
-  var counts = List<int>.filled(256, 0);
-  var total = 0;
-
-  for (var at in _alongPath([
-    for (var point in stroke.points)
-      Offset(point.dx * width, point.dy * height),
-  ], math.max(1.0, radius / 3))) {
-    var left = math.max(0, (at.dx - radius).floor());
-    var right = math.min(width - 1, (at.dx + radius).ceil());
-    var top = math.max(0, (at.dy - radius).floor());
-    var bottom = math.min(height - 1, (at.dy + radius).ceil());
-
-    // Every third pixel: enough for a histogram, and the user is waiting.
-    for (var y = top; y <= bottom; y += 3) {
-      for (var x = left; x <= right; x += 3) {
-        var dx = x - at.dx, dy = y - at.dy;
-        if (dx * dx + dy * dy > radius * radius) continue;
-        var p = (y * width + x) * 4;
-        var away = _distance([
-          pixels[p].toDouble(),
-          pixels[p + 1].toDouble(),
-          pixels[p + 2].toDouble()
-        ], reference);
-        var bin = (away / _rgbDiagonal * 255).round().clamp(0, 255);
-        counts[bin]++;
-        total++;
-      }
-    }
-  }
-  if (total < 32) return null;
-
-  var split = _otsu(counts, total);
-  if (split == null) return null;
-
-  // A little past the split, so the blend along an outline falls inside the
-  // fading part of the tolerance rather than outside it.
-  return ((split + 1.5) / 255).clamp(0.01, 0.6);
-}
-
-/// _otsu is the threshold leaving the least variation within each of its
-/// two groups, or null when one would be empty.
-int? _otsu(List<int> counts, int total) {
-  var sum = 0.0;
-  for (var i = 0; i < counts.length; i++) {
-    sum += i * counts[i];
-  }
-
-  var belowWeight = 0, best = -1.0;
-  var belowSum = 0.0;
-  // With two flat colours every threshold between is as good, and the first
-  // sits on the background, so the middle of the best run is used.
-  int? first, last;
-
-  for (var i = 0; i < counts.length; i++) {
-    belowWeight += counts[i];
-    if (belowWeight == 0) continue;
-    var aboveWeight = total - belowWeight;
-    if (aboveWeight == 0) break;
-
-    belowSum += i * counts[i];
-    var belowMean = belowSum / belowWeight;
-    var aboveMean = (sum - belowSum) / aboveWeight;
-    var between = belowWeight *
-        aboveWeight *
-        (belowMean - aboveMean) *
-        (belowMean - aboveMean);
-    if (between > best) {
-      best = between;
-      first = i;
-      last = i;
-    } else if (between == best) {
-      last = i;
-    }
-  }
-
-  // One cluster (a stroke drawn wholly on one thing) has no useful split.
-  if (first == null || last == null || best <= 0) return null;
-  return (first + last) ~/ 2;
 }
 
 /// _strokeCoverage is how strongly a stroke touches each pixel, 0 to 255: the

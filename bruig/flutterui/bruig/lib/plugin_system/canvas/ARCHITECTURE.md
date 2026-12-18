@@ -912,13 +912,37 @@ new picture (`withPictureFile`), whose place takes the proportions of what
 its crop shows (`PictureLook.shownOf`), as Cover frame, Inside frame and
 Own shape do.
 
+A photograph's subject is taken out by the mask tools (lasso, subject, mask
+brush), on any layer. The background removal's own brush is only the
+learning method's marks (`RetouchBrush.markBackground` and `markSubject`,
+`ui/controller/brushwork.dart`): a mark is held (`holdStroke`) so its size
+can be tuned against its preview, then kept as a hint. A picture saved with
+removal strokes (rubbed out, put back or cut around: `RemovalStroke`'s
+`keep`, `snap` and `fill`) still reads and cuts with them, and the panel
+takes them back or clears them; nothing makes new ones.
+
+Retouching across the whole frame (a retouching tool on Every layer, or on
+a layer with no picture of its own) goes on the picture's Retouch layer, at
+the top of the stack, where it works on everything under it, made if
+missing (`retouchLayerForFrame`). The layer is known by a mark on its paint
+(`PaintContent.isRetouchLayer`), not by its name, so a layer a person names
+Retouch stays theirs; a file with no mark (an older build's) knows it by
+its name (`retouchLayerName`), and the mark is saved only where the name
+would say otherwise.
+
+A locked layer is held while the others are worked on: it is not picked,
+moved, sized or painted on the canvas, and it is not deleted
+(`removeImageLayer` refuses it, so Backspace leaves it and its bins are
+shown off) until it is unlocked.
+
 Where layers sit is `layer_space.dart` (`LayerSpace`, `contentRectOf`,
 `keptInPlace`); which layer a press lands on is `layerAt`, beside the
 element's press in `ui/stage/stage_hit_test.dart`, since a layer cut to a
 shape is pressed by its outline (`frameOutline`), as the element is; how
 they arrive one at a time
 `layer_timing.dart`. Every mark a round brush makes (paint and retouching,
-a mask's marks, the background brush) is a `BrushPath`
+a mask's marks, a background removal's strokes and learning marks) is a
+`BrushPath`
 (`image_strokes.dart`): its points, pressure, size, hardness and strength,
 read by one `BrushPath.readJson`, each kind keeping its own keys and
 defaults, which are saved. An adjustment's, an effect's and a texture's
@@ -1030,9 +1054,10 @@ it works about the box's middle by that turn and slant alone, so a picture
 at rest gives the very same numbers either way; with no frame (the model's
 own tests) it is `LayerSpace.atRest`. Reframing measures the drag in the
 box (`_applyFraming`), and the faint whole picture behind it is laid on by
-the same place (`StageFraming.place`), as the retouching brush's held
-preview is (`StageRetouchMarks.preview`); the retouching stroke takes each
-point into the box (`inBox`). A brush's ring, given in box units, is drawn
+the same place (`StageFraming.place`), as a learning mark's held preview
+is (`StageRetouchMarks.preview`, where `LayerPicture` draws the base); the
+mark takes each point through the base's `LayerPicture`, so it lands on
+the base however it is placed or mirrored in its frame. A brush's ring, given in box units, is drawn
 grown by the place's `stretch`. `test/canvas_picture_tools_on_page_test.dart`
 holds each tool, and the mask view, to it under each motion (and a sprite's
 and a tile map's painting, which work in their resting box: see above).
@@ -1085,7 +1110,7 @@ and a tile map's painting, which work in their resting box: see above).
 
 `imaging/` is pixel work on plain bytes, importing only `model/`
 (`test/canvas_layers_test.dart` holds it to that): a background taken out
-and the removal brush's preview (`background_removal.dart`), a subject cut
+and a learning mark's preview (`background_removal.dart`), a subject cut
 out (`segmentation.dart`), an edge matted and its colours cleaned
 (`matting.dart`), and where a picture's ink is (`ink_rows.dart`). Each is
 seconds of loops on a large picture, so each runs on another isolate

@@ -160,7 +160,6 @@ import 'package:bruig/plugin_system/canvas/render/code_painter.dart' show CodeSh
 import 'package:bruig/plugin_system/canvas/render/code_run_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/code_task_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_store.dart';
-import 'package:bruig/plugin_system/canvas/render/picture_removal.dart';
 import 'package:bruig/plugin_system/canvas/render/metronome_painter.dart' show MetronomeShow;
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart' show cameraFraming, designedNow, cameraHalfExtents, cameraLookAt, LiveMotion, MotionPreview, MovedElement, PointerLive, cameraOf, facesPointer, isStageScene, motionSoundPeaks, placedPlaying, ElementOnPage, placeOnPage, poseWithMotion, sceneFraming, settledFrameOf, motionTimesOf;
 import 'package:bruig/plugin_system/canvas/render/play_task_painter.dart';
@@ -566,24 +565,14 @@ class CanvasController extends ChangeNotifier {
 
   RetouchBrush _retouch = RetouchBrush.off;
 
-  /// _pendingStroke is a stroke drawn but not applied, on _pendingPicture.
-  /// Held so it redraws as the brush settings change until it is applied.
+  /// _pendingStroke is a mark drawn but not kept, on _pendingPicture. Held
+  /// so it redraws as the brush's size changes until it is kept.
   List<Offset>? _pendingStroke;
   String? _pendingPicture;
 
-  /// _pendingKeeps, _pendingTeaches and _pendingFills are what the brush was
-  /// doing when the stroke was drawn: changing brush starts something else.
+  /// _pendingKeeps is whether the brush marked the subject when the mark was
+  /// drawn: changing brush starts something else.
   bool _pendingKeeps = false;
-  bool _pendingTeaches = false;
-  bool _pendingFills = false;
-
-  double _brushHardness = 0.35;
-
-  bool _cutInside = false;
-
-  /// _brushSnap starts at nothing: clinging is an aid to reach for on
-  /// purpose, and on by default it makes the brush look broken.
-  double _brushSnap = 0;
 
   double _brushSize = 0.05;
 

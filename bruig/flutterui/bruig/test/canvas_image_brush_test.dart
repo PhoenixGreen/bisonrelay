@@ -38,10 +38,7 @@ import 'support/canvas_panel_helpers.dart';
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "a fresh canvas's brush is the Round brush at its own size":
-      "the controller starts its brush size at 0.02, not Round's",
-};
+const _failingYet = <String, String>{};
 
 class _Pictures implements CanvasImageSource {
   final Map<String, ui.Image> images;
@@ -810,6 +807,7 @@ void main() {
       await tester.pumpAndSettle();
       var layer = now(c).stack.last;
       expect(layer.kind, LayerKind.paint);
+      expect(layer.isRetouchLayer, isTrue);
       expect(layer.name, "Retouch");
       expect(c.imageLayer, layer.id);
       expect(layer.strokes.single.kind, StrokeKind.clone);
@@ -959,6 +957,30 @@ void main() {
     expect(c.paintSize, round.size);
     expect(c.paintHardness, round.hardness);
   }, skip: _failingYet[name] ?? false);
+
+  test("retouching every layer goes on the Retouch layer, not one named so",
+      () {
+    var mine = ImageLayer(id: "mine", kind: LayerKind.paint, name: "Retouch");
+    var c = CanvasController(const CanvasDocument().addElement(
+        ImageElement(_box, assetId: "white", layers: [ImageLayer.base, mine])));
+    addTearDown(c.dispose);
+    ImageElement now() => c.document.elementById("i")! as ImageElement;
+    c.editImage("i");
+    c.retouchLayerForFrame();
+    expect(now().stack, hasLength(3),
+        reason: "a paint layer a person names Retouch is theirs");
+    var made = now().stack.last;
+    expect(made.isRetouchLayer, isTrue);
+    expect(c.imageLayer, made.id);
+
+    // Renamed, it is still the one used.
+    c.replaceElement(
+        now().withLayer(made.id, (l) => l.copyWith(name: "Fixes")));
+    c.pickImageLayer(baseLayerId);
+    c.retouchLayerForFrame();
+    expect(now().stack, hasLength(3));
+    expect(c.imageLayer, made.id);
+  });
 
   name = "keeping a brush under a name it already has replaces it";
   testWidgets(name, (tester) async {

@@ -474,7 +474,7 @@ void main() {
         semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       var e = c.document.elementById("i")! as ImageElement;
-      c.changeImage(e.copyWith(retouch: const [
+      c.replaceElement(e.copyWith(retouch: const [
         StrokeMark(kind: StrokeKind.heal, points: [Offset(0.5, 0.5)]),
       ]));
       await tester.pumpAndSettle();
@@ -494,7 +494,7 @@ void main() {
       await openTiles(tester, "image.tiles.filter");
       // Changed from outside the tiles -- the tiles show the same, and are
       // kept as they were built.
-      c.changeImage(
+      c.replaceElement(
           now().copyWith(colours: now().colours.copyWith(brightness: 1.4)));
       await tester.pumpAndSettle();
       var sepia = find.byKey(const ValueKey("imageFilter-sepia"));
@@ -556,7 +556,7 @@ void main() {
       var c = await pumpPanel(tester);
       var e = c.document.elementById("i")! as ImageElement;
       // The last filter, so the strip has to be scrolled to show it.
-      c.changeImage(e.copyWith(
+      c.replaceElement(e.copyWith(
           colours: PictureColours(filter: ImageFilterPreset.values.last)));
       await tester.pumpAndSettle();
       await openSection(tester, "image.picture.colour");

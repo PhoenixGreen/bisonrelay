@@ -132,7 +132,7 @@ class _ImageActionsState extends State<ImageActions> {
             var p = offered.where((p) => p.id == id).firstOrNull;
             if (p == null) return;
             setState(() => _done = p.id);
-            controller.changeImage(_with(p));
+            controller.replaceElement(_with(p));
           },
         ),
         CanvasControlGroup(
@@ -199,11 +199,8 @@ class _ImageActionsState extends State<ImageActions> {
             element: e, name: "Action ${store.presets.length + 1}"));
     if (chosen == null || !mounted) return;
     var (name, only) = chosen;
-    // The same name again overwrites that action.
-    for (var p in store.presets.where((p) => p.name == name).toList()) {
-      await store.remove(p);
-    }
-    var kept = await store.save(name, LookAction.of(e, only: only).toJson());
+    var kept =
+        await store.saveReplacing(name, LookAction.of(e, only: only).toJson());
     if (!mounted) return;
     if (kept == null) {
       _say("Could not save the action.");

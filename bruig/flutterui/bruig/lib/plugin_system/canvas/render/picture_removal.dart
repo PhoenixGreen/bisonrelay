@@ -93,14 +93,6 @@ Future<ui.Image> _atWorkingSize(ui.Image source) async {
   }
 }
 
-/// snapForStroke is how far [stroke] should cling on [source] (suggestSnap).
-Future<double?> snapForStroke(ui.Image source, RemovalStroke stroke) async {
-  var working = await _workingCopy(source);
-  if (working == null) return null;
-  return compute(
-      snapOf, StrokeJob(working.pixels, working.width, working.height, stroke));
-}
-
 /// strokePreview is a picture of what [stroke] would do on [source], before
 /// it applies (see strokePreviewOf): at the working size, sized to the
 /// whole picture to draw through its placement.

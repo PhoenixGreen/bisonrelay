@@ -1519,104 +1519,51 @@ void main() {
     });
   });
 
-  group("the magnet", () {
-    testWidgets("finds the edge a stroke crossed", (tester) async {
-      // The number cling wants is "how different from the background does a
-      // pixel have to be before it is not the background", and nobody can read
-      // that off a photograph -- which is why setting it by hand never worked.
+  group("a picture's saved brush strokes", () {
+    // Nothing in the app draws a rub-out, a put-back or a cut-around stroke,
+    // but a picture saved with them still cuts with them.
+    testWidgets("are read back as saved and still cut the picture",
+        (tester) async {
+      const saved = {
+        "mode": "none",
+        "strokes": [
+          // A cut taking what the line encloses.
+          {
+            "p": [0.3, 0.3, 0.7, 0.3, 0.7, 0.7, 0.3, 0.7, 0.3, 0.3],
+            "r": 0.02,
+            "hard": 1,
+            "fill": true,
+            "inside": true
+          },
+          // A put-back in the middle of it.
+          {
+            "p": [0.5, 0.5],
+            "r": 0.06,
+            "hard": 1,
+            "keep": true
+          },
+          // A rub-out that clings, in a corner.
+          {
+            "p": [0.1, 0.9],
+            "r": 0.06,
+            "hard": 1,
+            "snap": 0.2
+          },
+        ],
+      };
+      var removal = BackgroundRemoval.fromJson(saved);
+      expect(removal.toJson()["strokes"], saved["strokes"],
+          reason: "every setting of every stroke comes back");
+
       const size = 80;
-      var pixels = picture(size, size,
-          (x, y) => x < 40 ? const Color(0xFF3C5AA0) : const Color(0xFFC89678));
-
-      var found = suggestSnap(
-        pixels,
-        size,
-        size,
-        const RemovalStroke(
-          points: [Offset(0.1, 0.5), Offset(0.9, 0.5)],
-          radius: 0.08,
-          keep: false,
-          hardness: 1,
-        ),
-      );
-
-      expect(found, isNotNull);
-
-      // And the number it found actually separates the two: used as the cling,
-      // a stroke that sweeps across takes the sky and leaves the flesh.
-      applyRemoval(
-        pixels,
-        size,
-        size,
-        BackgroundRemoval(
-          mode: RemovalMode.none,
-          strokes: [
-            RemovalStroke(
-              points: const [Offset(0.1, 0.5), Offset(0.9, 0.5)],
-              radius: 0.08,
-              keep: false,
-              hardness: 1,
-              snap: found!,
-            ),
-          ],
-        ),
-      );
-
-      expect(alphaAt(pixels, size, 10, 40), 0, reason: "the sky went");
-      expect(alphaAt(pixels, size, 60, 40), 255, reason: "the flesh stayed");
-    });
-
-    testWidgets("says so when there is no edge to find", (tester) async {
-      // A stroke drawn entirely on the background has one cluster of colours,
-      // and inventing a split in it would cut the background in half.
-      const size = 60;
       var pixels = picture(size, size, (x, y) => const Color(0xFF3C5AA0));
+      applyRemoval(pixels, size, size, removal);
 
-      expect(
-          suggestSnap(
-            pixels,
-            size,
-            size,
-            const RemovalStroke(
-              points: [Offset(0.2, 0.5), Offset(0.8, 0.5)],
-              radius: 0.08,
-              keep: false,
-              hardness: 1,
-            ),
-          ),
-          isNull);
-    });
-
-    testWidgets("a fainter edge gives a tighter cling", (tester) async {
-      // The threshold has to come from the picture rather than from a constant,
-      // which is the whole point: two pictures with different amounts of
-      // contrast need different numbers.
-      double? forGap(int gap) {
-        const size = 80;
-        var pixels = picture(
-            size,
-            size,
-            (x, y) => x < 40
-                ? const Color(0xFF404040)
-                : Color.fromARGB(255, 64 + gap, 64 + gap, 64 + gap));
-        return suggestSnap(
-          pixels,
-          size,
-          size,
-          const RemovalStroke(
-            points: [Offset(0.1, 0.5), Offset(0.9, 0.5)],
-            radius: 0.08,
-            keep: false,
-            hardness: 1,
-          ),
-        );
-      }
-
-      var faint = forGap(30);
-      var strong = forGap(150);
-      expect(faint, isNotNull);
-      expect(strong, isNotNull);
-      expect(faint!, lessThan(strong!));
+      expect(alphaAt(pixels, size, 30, 30), 0, reason: "inside the cut goes");
+      expect(alphaAt(pixels, size, 40, 40), 255,
+          reason: "where it was put back stays");
+      expect(alphaAt(pixels, size, 8, 72), 0, reason: "the rub-out goes");
+      expect(alphaAt(pixels, size, 70, 8), 255, reason: "the rest stays");
     });
   });
 

@@ -1578,52 +1578,15 @@ void main() {
       expect(find.byKey(const ValueKey("imageTool-lasso")), findsOneWidget);
     });
 
-    testWidgets("turning a brush on offers its size, hardness and cling",
+    testWidgets("a marking brush in hand offers its size, and only that",
         semanticsEnabled: false, (tester) async {
-      var controller = await panel(tester);
+      // A hint is a sample rather than a mark on the picture, so it is taken
+      // exactly where it was drawn: no hardness or cling.
+      var controller = await panel(tester,
+          removal: const BackgroundRemoval(mode: RemovalMode.learn));
       expect(text("Brush"), findsNothing,
           reason: "not until there is a brush in hand");
 
-      controller.retouch = RetouchBrush.erase;
-      await tester.pumpAndSettle();
-
-      expect(text("Brush"), findsOneWidget);
-      expect(text("Hardness"), findsOneWidget);
-      expect(text("Cling"), findsOneWidget);
-    });
-
-    testWidgets("the cut offers to take the other side of the line",
-        semanticsEnabled: false, (tester) async {
-      var controller = await panel(tester);
-      const outward = "Taking what is outside the line — press to take what "
-          "is inside";
-      const inward = "Taking what is inside the line — press to take what "
-          "is outside";
-
-      expect(byTip(outward), findsNothing,
-          reason: "only the cut has two sides to choose between");
-
-      controller.retouch = RetouchBrush.cutAround;
-      await tester.pumpAndSettle();
-
-      expect(byTip(outward), findsOneWidget);
-      expect(byTip("Cling"), findsNothing);
-
-      await tester.ensureVisible(byTip(outward));
-      await tester.pumpAndSettle();
-      await tester.tap(byTip(outward));
-      await tester.pumpAndSettle();
-
-      expect(controller.cutInside, isTrue);
-      expect(byTip(inward), findsOneWidget);
-    });
-
-    testWidgets("a marking brush offers neither hardness nor cling",
-        semanticsEnabled: false, (tester) async {
-      // A hint is a sample rather than a mark on the picture, so it is taken
-      // exactly where it was drawn.
-      var controller = await panel(tester,
-          removal: const BackgroundRemoval(mode: RemovalMode.learn));
       controller.retouch = RetouchBrush.markBackground;
       await tester.pumpAndSettle();
 
