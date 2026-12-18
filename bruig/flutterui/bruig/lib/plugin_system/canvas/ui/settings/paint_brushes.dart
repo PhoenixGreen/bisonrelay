@@ -204,12 +204,7 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
                     onPressed: name.trim().isEmpty
                         ? null
                         : () async {
-                            // The same name again overwrites that brush.
-                            for (var p in store.presets
-                                .where((p) => p.name == name.trim())) {
-                              await store.remove(p);
-                            }
-                            var kept = await store.save(
+                            var kept = await store.saveReplacing(
                                 name, controller.currentBrush(name).toJson());
                             if (kept != null) {
                               controller.useBrush(BrushPreset.fromJson(

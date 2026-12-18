@@ -357,8 +357,9 @@ class _Sections {
               filter: false,
               overlay: false,
               outline: false),
-      PositionTool.warp =>
-        warping ? warpControls(controller, e, picked) : const <Widget>[],
+      PositionTool.warp => warping
+          ? warpControls(controller, e, picked, begin, commit)
+          : const <Widget>[],
       null => const <Widget>[],
     };
     return CanvasSection(

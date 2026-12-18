@@ -193,20 +193,32 @@ final class TextureContent extends FramedContent {
 final class PaintContent extends FramedContent {
   final List<StrokeMark> strokes;
 
-  const PaintContent(this.strokes, {super.mask});
+  /// isRetouchLayer marks the picture's Retouch layer, which retouching
+  /// across the whole frame paints on (ImageLayer.retouching): known by what
+  /// it is, so a layer a person names Retouch is not taken for it.
+  final bool isRetouchLayer;
+
+  const PaintContent(this.strokes, {super.mask, this.isRetouchLayer = false});
 
   @override
   LayerKind get kind => LayerKind.paint;
 
   @override
-  PaintContent withMask(ImageMask mask) => PaintContent(strokes, mask: mask);
+  PaintContent withMask(ImageMask mask) =>
+      PaintContent(strokes, mask: mask, isRetouchLayer: isRetouchLayer);
 
   @override
   PaintContent mapColours(ColourMap f) {
     var next = mappedList(strokes, (s) => s.mapColours(f));
-    return identical(next, strokes) ? this : PaintContent(next, mask: mask);
+    return identical(next, strokes)
+        ? this
+        : PaintContent(next, mask: mask, isRetouchLayer: isRetouchLayer);
   }
 }
+
+/// retouchLayerName is the Retouch layer's name as made, and how a file
+/// with no mark on it knows the layer (see PaintContent.isRetouchLayer).
+const retouchLayerName = "Retouch";
 
 /// _black is a colour layer's colour as made.
 const PaintSpec _black = PaintSpec(Color(0xFF000000));
@@ -386,6 +398,13 @@ class ImageLayer {
         _ => const [],
       };
 
+  /// isRetouchLayer is whether this is the picture's Retouch layer (see
+  /// PaintContent.isRetouchLayer).
+  bool get isRetouchLayer => switch (content) {
+        PaintContent c => c.isRetouchLayer,
+        _ => false,
+      };
+
   /// mask is where over the frame a [framed] layer shows. A picture's mask
   /// is its look's and the base's the element's: see maskOf.
   ImageMask get mask => switch (content) {
@@ -428,6 +447,12 @@ class ImageLayer {
 
   factory ImageLayer.painting() =>
       ImageLayer.holding(const PaintContent([]), id: newElementId());
+
+  /// retouching is a new Retouch layer: the paint layer retouching across
+  /// the whole frame goes on.
+  factory ImageLayer.retouching() =>
+      ImageLayer.holding(const PaintContent([], isRetouchLayer: true),
+          id: newElementId(), name: retouchLayerName);
 
   factory ImageLayer.solid(PaintSpec fill) =>
       ImageLayer.holding(FillContent(fill), id: newElementId());
@@ -482,7 +507,8 @@ class ImageLayer {
         AdjustmentContent c =>
           AdjustmentContent(adjust ?? c.adjust, mask: c.mask),
         TextureContent c => TextureContent(texture ?? c.texture, mask: c.mask),
-        PaintContent c => PaintContent(strokes ?? c.strokes, mask: c.mask),
+        PaintContent c => PaintContent(strokes ?? c.strokes,
+            mask: c.mask, isRetouchLayer: c.isRetouchLayer),
       },
       id: id ?? this.id,
       name: name ?? this.name,
@@ -568,6 +594,10 @@ class ImageLayer {
         if (content case TextureContent c) "texture": c.texture.toJson(),
         if (effects.isNotEmpty) "fx": [for (var f in effects) f.toJson()],
         if (strokes.isNotEmpty) "strokes": [for (var s in strokes) s.toJson()],
+        // Left out where the name already says it (_isRetouchLayerFromJson).
+        if (content case PaintContent c
+            when c.isRetouchLayer != (name == retouchLayerName))
+          "retouch": c.isRetouchLayer,
         if (cue != VectorCue.together) "cue": cue.name,
         if (cueGap != 0) "gap": cueGap,
         if (cueLength != null) "len": cueLength,
@@ -611,7 +641,8 @@ class ImageLayer {
                 json["texture"], TextureSpec.fromJson, const TextureSpec()),
             mask: mask());
       case LayerKind.paint:
-        content = PaintContent(strokesFromJson(json["strokes"]), mask: mask());
+        content = PaintContent(strokesFromJson(json["strokes"]),
+            mask: mask(), isRetouchLayer: _isRetouchLayerFromJson(json));
     }
     return settingsFromJson(json, content);
   }
@@ -645,6 +676,13 @@ class ImageLayer {
                 .clamp(1.0, maxFrameCount.toDouble())
                 .round(),
       );
+
+  /// _isRetouchLayerFromJson is whether a saved paint layer is the Retouch
+  /// layer. An older build's file has no mark and knows the layer only by
+  /// its name, so a missing mark is read from the name, and the mark is
+  /// saved wherever the name would say otherwise.
+  static bool _isRetouchLayerFromJson(Map<String, dynamic> json) => jsonBool(
+      json["retouch"], jsonLabel(json["name"], "") == retouchLayerName);
 
   static Rect? _basePlaceFromJson(Object? raw) => switch (raw) {
         [num l, num t, num w, num h]

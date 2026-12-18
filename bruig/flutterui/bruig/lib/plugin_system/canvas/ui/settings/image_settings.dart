@@ -116,22 +116,17 @@ Widget pictureRemovalGroup(CanvasController controller, PictureLook look,
           "cuts at a level. A photograph's subject is the Mask tools' work.",
       rule: false,
       children: [
-        // The brush before the method and outside its check: a fresh picture
-        // has neither, and the brush does photographs no method can.
+        // A picture's saved removal strokes still cut it, and are taken back
+        // or cleared here, though nothing draws new ones. A held learning
+        // mark waits here until kept, so its size can be tuned against it.
         if (!layer) ...[
-          // Brushing is the mask tools' job on every layer (see
-          // image_layer_settings.dart); this serves pictures painted with the
-          // old brushes. A drawn stroke waits here until applied, so the
-          // settings above can be tuned against it.
           if (controller.hasPendingStroke) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: controlLabelHeight, right: 6),
+            const Padding(
+              padding: EdgeInsets.only(top: controlLabelHeight, right: 6),
               child: SizedBox(
                 height: controlHeight,
                 child: Center(
-                  child: Txt.S(controller.pendingTeaches
-                      ? "Mark drawn — adjust the brush, then keep it"
-                      : "Stroke drawn — adjust the brush, then apply it"),
+                  child: Txt.S("Mark drawn — adjust the brush, then keep it"),
                 ),
               ),
             ),
@@ -147,7 +142,7 @@ Widget pictureRemovalGroup(CanvasController controller, PictureLook look,
               onPressed: controller.discardStroke,
             ),
           ],
-          if (controller.retouch.on) ...[
+          if (controller.retouch.on)
             CanvasNumberField(
               label: "Brush",
               min: 0.005,
@@ -157,64 +152,6 @@ Widget pictureRemovalGroup(CanvasController controller, PictureLook look,
               value: controller.brushSize,
               onChanged: (v) => controller.brushSize = v,
             ),
-            // Only for brushes that mark the picture. A hint is a sample,
-            // taken exactly where drawn.
-            if (!controller.retouch.teaches) ...[
-              CanvasNumberField(
-                label: "Hardness",
-                min: 0.05,
-                max: 1,
-                decimals: 2,
-                width: 62,
-                value: controller.brushHardness,
-                onChanged: (v) => controller.brushHardness = v,
-              ),
-              // Not for putting back or cutting around: clinging finds a
-              // background's edge by colour, and a subject is every colour.
-              if (!controller.retouch.keeps && !controller.retouch.fills)
-                CanvasNumberField(
-                  label: "Cling",
-                  min: 0,
-                  max: 0.6,
-                  decimals: 3,
-                  width: 62,
-                  value: controller.brushSnap,
-                  onChanged: (v) => controller.brushSnap = v,
-                ),
-              // Which side goes, read when the stroke is applied, so it can be
-              // flipped with a stroke held.
-              if (controller.retouch.fills)
-                CanvasIconButton(
-                  icon: controller.cutInside
-                      ? Icons.flip_to_back
-                      : Icons.flip_to_front,
-                  tooltip: controller.cutInside
-                      ? "Taking what is inside the line — press to take what is "
-                          "outside"
-                      : "Taking what is outside the line — press to take what is "
-                          "inside",
-                  active: controller.cutInside,
-                  onPressed: () => controller.cutInside = !controller.cutInside,
-                ),
-              // The magnet reads Cling off the picture, as nobody can read it
-              // off a photograph (CanvasController.magnetiseCling).
-              if (!controller.retouch.keeps &&
-                  !controller.retouch.fills &&
-                  controller.hasPendingStroke)
-                CanvasIconButton(
-                  icon: Icons.my_location,
-                  tooltip: "Find the edge this stroke crossed and cling to it",
-                  onPressed: () async {
-                    var found = await controller.magnetiseCling();
-                    if (!found) {
-                      // A stroke wholly on the background has no edge; finding
-                      // one would cut the background in half.
-                      controller.brushSnap = 0;
-                    }
-                  },
-                ),
-            ],
-          ],
           if (removal.strokes.isNotEmpty) ...[
             CanvasIconButton(
               icon: Icons.undo,

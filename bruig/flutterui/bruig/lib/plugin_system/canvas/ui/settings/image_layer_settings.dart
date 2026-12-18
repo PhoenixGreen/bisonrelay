@@ -62,7 +62,7 @@ Future<void> addImageLayerOf(BuildContext context, CanvasController controller,
     // go over, and the frame takes its shape.
     var now = controller.editingImage ?? e;
     if (!now.hasImage) {
-      controller.changeImage(fitToPicture(now.copyWith(assetId: id), size));
+      controller.replaceElement(fitToPicture(now.copyWith(assetId: id), size));
       controller.pickImageLayer(baseLayerId);
       return;
     }
@@ -195,7 +195,7 @@ class _CoverPainter extends CustomPainter {
 void staggerLayers(CanvasController controller, ImageElement e) {
   var span = imageArrivalSpan(e, controller.document.frameRate)?.$2;
   if (span != null && e.animation.on) {
-    controller.changeImage(withLayersStaggered(e, span));
+    controller.replaceElement(withLayersStaggered(e, span));
     return;
   }
   controller.beginInteraction();
@@ -448,7 +448,8 @@ class _ImageLayersListState extends State<ImageLayersList> {
         buildDefaultDragHandles: false,
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         onReorderItem: (from, to) {
-          controller.changeImage(withLayerMoved(e, n - 1 - from, n - 1 - to));
+          controller
+              .replaceElement(withLayerMoved(e, n - 1 - from, n - 1 - to));
         },
         children: [
           for (var row = 0; row < n; row++)
@@ -548,7 +549,8 @@ class _ImageLayersListState extends State<ImageLayersList> {
         physics: const NeverScrollableScrollPhysics(),
         buildDefaultDragHandles: false,
         onReorderItem: (from, to) {
-          controller.changeImage(withLayerMoved(e, n - 1 - from, n - 1 - to));
+          controller
+              .replaceElement(withLayerMoved(e, n - 1 - from, n - 1 - to));
         },
         children: [
           for (var row = 0; row < n; row++)
@@ -564,7 +566,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
     var n = e.stack.length;
     var muted = theme.colors.onSurfaceVariant;
     var on = _picks.contains(layer.id);
-    void change(ImageElement next) => controller.changeImage(next);
+    void change(ImageElement next) => controller.replaceElement(next);
 
     Widget tap(String key, IconData icon, VoidCallback? onTap,
             {String label = ""}) =>
@@ -688,7 +690,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
               tap(
                   "imageLayerDelete",
                   Icons.delete_outline,
-                  layer.isBase
+                  layer.isBase || layer.locked
                       ? null
                       : () => controller.removeImageLayer(layer.id),
                   label: "Delete"),
@@ -1574,9 +1576,11 @@ Widget strokesGroup(String label, List<StrokeMark> strokes,
 }
 
 /// warpControls are the Warp tool's grid size (the shape kept) and a
-/// flatten button; the grid shows on the canvas. See ImageWarp.
-List<Widget> warpControls(
-    CanvasController controller, ImageElement e, ImageLayer picked) {
+/// flatten button; the grid shows on the canvas. See ImageWarp. A stepper
+/// dragged opens a step with [begin] and closes it with [commit], so the
+/// drag is one undo step.
+List<Widget> warpControls(CanvasController controller, ImageElement e,
+    ImageLayer picked, VoidCallback begin, VoidCallback commit) {
   var warp = controller.warpOf(e, picked.id);
   return [
     for (var (key, label, value, across) in [
@@ -1594,11 +1598,15 @@ List<Widget> warpControls(
         defaultValue: 4,
         width: 96,
         onChanged: (v) {
+          begin();
           controller.warpPicks = const {};
-          controller.changeWarp((w) => across
-              ? w.regridded(v.round(), w.rows)
-              : w.regridded(w.cols, v.round()));
+          controller.changeWarp(
+              (w) => across
+                  ? w.regridded(v.round(), w.rows)
+                  : w.regridded(w.cols, v.round()),
+              transient: true);
         },
+        onCommit: commit,
       ),
     CanvasTextButton(
       key: const ValueKey("imageWarpReset"),

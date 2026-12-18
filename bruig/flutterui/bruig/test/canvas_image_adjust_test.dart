@@ -72,10 +72,7 @@ const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "a curve drag the system cancels still closes its step":
-      "the curve listens for a pointer up, not a cancel",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   group("raster size", () {
@@ -842,7 +839,7 @@ void main() {
       await addLayer(tester, "imageAddAdjustment");
       var layer = c.pickedLayer!;
       var e = c.document.elementById("i")! as ImageElement;
-      c.changeImage(e.withLayer(
+      c.replaceElement(e.withLayer(
           layer.id,
           (l) => l.copyWith(
               adjust: const ImageAdjustment(kind: AdjustKind.curves))));
@@ -891,7 +888,7 @@ void main() {
       await addLayer(tester, "imageAddAdjustment");
       var layer = c.pickedLayer!;
       var e = c.document.elementById("i")! as ImageElement;
-      c.changeImage(e.withLayer(
+      c.replaceElement(e.withLayer(
           layer.id,
           (l) => l.copyWith(
               adjust: const ImageAdjustment(kind: AdjustKind.curves))));

@@ -13,11 +13,11 @@ extension StagePictureTools on CanvasStageState {
   }
 
   /// _paintStrokeAt adds a point to [stroke] ([_commitStroke] commits it on
-  /// pointer up). Points are stored in picture coordinates, so the stroke
-  /// stays put when the element is resized, refitted or recropped;
-  /// ImagePlacement converts, as the painter does, in the picture's box,
-  /// which the point is taken into from where the painter lays it out on
-  /// this frame.
+  /// pointer up). Points are stored as fractions of the base picture, so the
+  /// stroke stays put when the element is resized, refitted or recropped;
+  /// LayerPicture turns the point into one of the picture where the painter
+  /// draws the base on this frame, its place in the frame and its mirroring
+  /// included.
   void _paintStrokeAt(_RetouchStroke stroke, Offset doc, {bool start = false}) {
     var picture = document.elementById(stroke.pictureId);
     if (picture is! ImageElement) return;
@@ -28,23 +28,22 @@ extension StagePictureTools on CanvasStageState {
     // Drawn flat, no point is on it.
     var inside = _hit.inBox(picture, doc);
     if (inside == null) return;
-    var inner = picture.box.inner(inside.on.box);
     var size = Size(image.width.toDouble(), image.height.toDouble());
-    var placement = placeImage(size, inner, picture.fit,
-        crop: picture.crop, framing: picture.framing);
-    var at = placement.toImage(inside.point, size);
+    var on = LayerPicture.of(picture, baseLayerId, size,
+        place: inside.on.place, box: inside.on.box);
+    if (on == null) return;
+    var at = on.toPicture(doc);
     // Off the picture the stroke touches nothing but goes on.
-    if (at == null) return;
+    bool within(double v) => v >= 0 && v <= 1;
+    if (!within(at.dx) || !within(at.dy)) return;
 
     if (start) {
       // The brush is a fraction of the picture's shorter side, converted once
       // to canvas units for the preview: box units, grown as the place grows
       // the picture on the page.
-      var shorter = math.min(size.width, size.height);
-      var scale = placement.scaleToImage();
       stroke.radius = controller.brushSize *
-          shorter /
-          (scale == 0 ? 1 : scale) *
+          on.shortSide *
+          on.canvasPerPixel *
           inside.on.place.stretch;
     }
 
@@ -626,7 +625,10 @@ extension StagePictureTools on CanvasStageState {
           tip: controller.paintTip,
           tilt: [if (_penLean() case var lean?) lean]);
       controller.changePaint((s) => [...s, mark], transient: true);
-      _strokeAt = (doc) => _frameFraction(controller.editingImage!, doc);
+      _brushStroke = (
+        at: (doc) => _frameFraction(controller.editingImage!, doc),
+        write: _paintWrite,
+      );
       _mode = _DragMode.imageBrush;
       return true;
     }
@@ -683,28 +685,32 @@ extension StagePictureTools on CanvasStageState {
         strength: controller.paintStrength,
         source: source);
     controller.beginInteraction();
-    if (whole) {
-      // Its own layer at the top of the picture, in the same step as the
-      // stroke, unless a paint layer is picked. See
-      // CanvasController.retouchLayerForFrame.
-      controller.retouchLayerForFrame();
-      controller.changePaint((s) => [...s, mark], transient: true);
-    } else {
-      controller.changeRetouch((s) => [...s, mark], transient: true);
-    }
-    // Across the whole frame, measured in the frame at each step: it grows
-    // as the stroke passes its edge.
-    _strokeAt = whole
-        ? (doc) => _frameFraction(controller.editingImage!, doc)
-        : on.toPicture;
+    // Across the whole frame, strokes go on a paint layer, measured in the
+    // frame at each step as it grows past its edge: its own layer at the top
+    // of the picture, in the same step as the stroke, unless a paint layer
+    // is picked (CanvasController.retouchLayerForFrame).
+    if (whole) controller.retouchLayerForFrame();
+    _brushStroke = whole
+        ? (
+            at: (doc) => _frameFraction(controller.editingImage!, doc),
+            write: _paintWrite,
+          )
+        : (at: on.toPicture, write: _retouchWrite);
+    _brushStroke!.write((s) => [...s, mark]);
     _mode = _DragMode.imageBrush;
     return true;
   }
 
+  void _paintWrite(List<StrokeMark> Function(List<StrokeMark>) edit) =>
+      controller.changePaint(edit, transient: true);
+
+  void _retouchWrite(List<StrokeMark> Function(List<StrokeMark>) edit) =>
+      controller.changeRetouch(edit, transient: true);
+
   void _dragBrush(Offset doc) {
-    var at = _strokeAt;
-    if (at == null) return;
-    var f = at(doc);
+    var stroke = _brushStroke;
+    if (stroke == null) return;
+    var f = stroke.at(doc);
     var pressure = _penSample(doc).pressure;
     var lean = _penLean();
     List<StrokeMark> grown(List<StrokeMark> strokes) {
@@ -724,12 +730,7 @@ extension StagePictureTools on CanvasStageState {
       ];
     }
 
-    if (controller.imageTool.retouches &&
-        controller.pickedLayer?.kind != LayerKind.paint) {
-      controller.changeRetouch(grown, transient: true);
-    } else {
-      controller.changePaint(grown, transient: true);
-    }
+    stroke.write(grown);
   }
 
   bool _holdLayer(ImageLayer layer, _DragMode mode, int handle) {
@@ -786,7 +787,7 @@ extension StagePictureTools on CanvasStageState {
       default:
         return;
     }
-    controller.changeImage(carried.withLayer(was.id, (_) => next),
+    controller.replaceElement(carried.withLayer(was.id, (_) => next),
         transient: true);
   }
 

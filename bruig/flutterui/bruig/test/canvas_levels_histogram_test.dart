@@ -59,8 +59,6 @@ Future<ui.Image> _halves() {
 const _failingYet = <String, String>{
   "the histogram is counted again when the base's colours change":
       "the histogram looks at the base layer, which holds none of them",
-  "a levels drag the system cancels still closes its step":
-      "the histogram listens for a pointer up, not a cancel",
 };
 
 ImageElement _levelled(ImageLayer levels) => ImageElement(

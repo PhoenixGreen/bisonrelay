@@ -158,7 +158,7 @@ extension CanvasPictures on CanvasController {
   set imageTool(ImageTool tool) {
     if (_pictures.tool == tool) return;
     _pictures.tool = tool;
-    // The removal brushes and the mask tools both paint on a press; only
+    // The marking brushes and the mask tools both paint on a press; only
     // one of them can have it.
     if (tool.masks) _retouch = RetouchBrush.off;
     notifyListeners();
@@ -208,15 +208,10 @@ extension CanvasPictures on CanvasController {
     }
     if (_imageLayer == id && _alsoPicked.isEmpty) return;
     _imageLayer = id;
-    // The removal brushes paint on the base picture, and only there.
+    // The marking brushes mark the base picture, and only there.
     if (id != baseLayerId) _retouch = RetouchBrush.off;
     notifyListeners();
   }
-
-  /// changeImage replaces the picture being edited, as one undo step unless
-  /// [transient].
-  void changeImage(ImageElement next, {bool transient = false}) =>
-      replaceElement(next, transient: transient);
 
   /// addImageLayer puts [layer] in just above the one picked, and picks it.
   void addImageLayer(ImageLayer layer, {bool onTop = false}) {
@@ -229,12 +224,14 @@ extension CanvasPictures on CanvasController {
     notifyListeners();
   }
 
-  /// removeImageLayer removes layer [id], picking the one under it.
+  /// removeImageLayer removes layer [id], picking the one under it. A
+  /// locked layer is held while the others are worked on, so it stays until
+  /// it is unlocked.
   void removeImageLayer(String id) {
     var e = editingImage;
     if (e == null || id == baseLayerId) return;
     var at = e.stack.indexWhere((l) => l.id == id);
-    if (at < 0) return;
+    if (at < 0 || e.stack[at].locked) return;
     var next = withoutLayer(e, id);
     _imageLayer = next.stack[(at - 1).clamp(0, next.stack.length - 1)].id;
     replaceElement(next);
@@ -599,8 +596,8 @@ extension CanvasPictures on CanvasController {
 
   /// retouchWholeFrame is whether the retouching brushes work on the whole
   /// frame (every layer, as one picture) rather than the picked picture.
-  /// Such strokes go on a paint layer of their own over the picked layer:
-  /// see retouchesFrame.
+  /// Such strokes go on the Retouch layer at the top of the picture: see
+  /// retouchesFrame and retouchLayerForFrame.
   bool get retouchWholeFrame => _pictures.retouchWholeFrame;
 
   set retouchWholeFrame(bool v) {
@@ -619,11 +616,11 @@ extension CanvasPictures on CanvasController {
     var e = editingImage, picked = pickedLayer;
     if (e == null || picked?.kind == LayerKind.paint) return;
     var top = e.stack.last;
-    if (top.kind == LayerKind.paint && top.name == "Retouch") {
+    if (top.isRetouchLayer) {
       pickImageLayer(top.id);
       return;
     }
-    addImageLayer(ImageLayer.painting().copyWith(name: "Retouch"), onTop: true);
+    addImageLayer(ImageLayer.retouching(), onTop: true);
   }
 
   /// retouchesFrame is whether a retouching stroke works on the whole frame:
@@ -701,11 +698,14 @@ class _PictureState {
 
   bool maskHide = true;
 
-  double maskBrushSize = 0.03;
+  /// _mark is a mask brush's mark as made: where the mask brush starts.
+  static const _mark = MaskMark(kind: MaskMarkKind.brush, points: []);
 
-  double maskHardness = 0.6;
+  double maskBrushSize = _mark.radius;
 
-  double maskStrength = 1;
+  double maskHardness = _mark.hardness;
+
+  double maskStrength = _mark.strength;
 
   bool maskRadial = false;
 
@@ -717,15 +717,16 @@ class _PictureState {
 
   Color paintColour = const Color(0xFFF2B33D);
 
-  double paintSize = 0.02;
+  // The paint brush starts as the first brush that comes with the canvas.
+  double paintSize = brushPresets.first.size;
 
-  double paintHardness = 0.6;
+  double paintHardness = brushPresets.first.hardness;
 
-  double paintStrength = 1;
+  double paintStrength = brushPresets.first.strength;
 
-  BrushTip paintTip = const BrushTip();
+  BrushTip paintTip = brushPresets.first.tip;
 
-  String paintBrush = "round";
+  String paintBrush = brushPresets.first.id;
 
   bool burning = false;
 

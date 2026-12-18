@@ -31,14 +31,7 @@ const _viewport = Size(800, 600);
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "Backspace in the layer list keeps a locked layer":
-      "the list's keys and removeImageLayer do not look at the lock",
-  "a locked layer's own bin is shown off":
-      "the row's bin looks only at whether it is the base",
-  "dragging a warp grid's columns is one undo step":
-      "the grid steppers write each value as its own step",
-};
+const _failingYet = <String, String>{};
 
 /// _wide is a picture twice as wide as it is high.
 const _wide = "widewidewidewide";

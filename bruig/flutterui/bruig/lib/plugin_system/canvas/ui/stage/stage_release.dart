@@ -140,7 +140,7 @@ extension StageRelease on CanvasStageState {
     }
     _mode = _DragMode.none;
     _maskOn = null;
-    _strokeAt = null;
+    _brushStroke = null;
   }
 
   /// _selectWithin toggles each unlocked, shown element that [box], an

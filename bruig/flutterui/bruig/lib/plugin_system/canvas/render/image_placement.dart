@@ -59,9 +59,6 @@ class ImagePlacement {
       (src.top + fy * src.height) / imageSize.height,
     );
   }
-
-  /// scaleToImage is how many picture pixels one canvas unit covers.
-  double scaleToImage() => dst.width <= 0 ? 1 : src.width / dst.width;
 }
 
 /// placeImage works out where [imageSize] goes inside [rect]. [framing] is
