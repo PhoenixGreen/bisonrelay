@@ -74,17 +74,11 @@ class TileSnapshot extends StatelessWidget {
     _snapshots.clear();
   }
 
-  /// stoodIn counts pictures drawn with a stand-in (a body being made): not
-  /// kept, and redrawn when [arrived] says the real thing is here.
-  static int Function() stoodIn = _none;
-  static int _none() => 0;
-  static Listenable? arrived;
-
   @override
   Widget build(BuildContext context) => CustomPaint(
       size: Size.infinite,
       painter: _SnapshotPainter(id, slot, paint, ground, radius,
-          MediaQuery.maybeDevicePixelRatioOf(context) ?? 1, arrived));
+          MediaQuery.maybeDevicePixelRatioOf(context) ?? 1));
 }
 
 /// _TilesMemory lets go of the kept tile pictures when the system is short
@@ -111,9 +105,8 @@ class _SnapshotPainter extends CustomPainter {
   final Color ground;
   final double radius;
   final double ratio;
-  _SnapshotPainter(this.id, this.slot, this.draw, this.ground, this.radius,
-      this.ratio, Listenable? arrived)
-      : super(repaint: arrived);
+  _SnapshotPainter(
+      this.id, this.slot, this.draw, this.ground, this.radius, this.ratio);
 
   /// _stale is whether this showed a picture held during a drag.
   bool _stale = false;
@@ -139,16 +132,10 @@ class _SnapshotPainter extends CustomPainter {
     var recorder = ui.PictureRecorder();
     var canvas = pixelCanvas(recorder)..scale(w / size.width, h / size.height);
     canvas.drawRect(Offset.zero & size, Paint()..color = ground);
-    var stood = TileSnapshot.stoodIn();
     draw(canvas, size);
     var picture = recorder.endRecording();
     var made = picture.toImageSync(w, h);
     picture.dispose();
-    if (TileSnapshot.stoodIn() != stood) {
-      // Not kept: drawn again when what stood in has arrived.
-      _stale = true;
-      return made;
-    }
     if (at != null) _lastIn[at] = key;
     _snapshots[key] = made;
     _TilesMemory.watch();

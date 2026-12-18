@@ -701,7 +701,7 @@ void main() {
       )));
       addTearDown(c.dispose);
       c.selectOnly("i");
-      c.retouch = RetouchBrush.markBackground;
+      c.markBrush = MarkBrush.markBackground;
       var stage = await pump(tester, c);
       var pixels = Uint8List(64 * 64 * 4)..fillRange(0, 64 * 64 * 4, 200);
       await tester.runAsync(() async {
@@ -715,11 +715,11 @@ void main() {
       var g = await tester.startGesture(stage.pageRect.center);
       await tester.pump();
       var before = painted(tester);
-      expect(before.inputs.retouch.stroke.value, hasLength(1));
+      expect(before.inputs.markBrush.stroke.value, hasLength(1));
       await g.moveBy(const Offset(40, 0));
       await tester.pump();
       var after = painted(tester);
-      expect(after.inputs.retouch.stroke.value.length, greaterThan(1));
+      expect(after.inputs.markBrush.stroke.value.length, greaterThan(1));
       expect(after.shouldRepaint(before), isTrue,
           reason: "the stroke has grown, so it is drawn again");
       await g.up();

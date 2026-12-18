@@ -16,22 +16,22 @@ const double maxZoom = 16;
 /// than a tenth a time. Held to a quarter either way, for a fling.
 double scrollZoomFactor(double dy) => math.exp(-dy * 0.0025).clamp(0.8, 1.25);
 
-/// RetouchBrush is the brush that marks a picture's background for
+/// MarkBrush is the brush that marks a picture's background for
 /// RemovalMode.learn: each mark is a hint (see BackgroundRemoval.hints),
 /// leaving the picture as it is. Taking a background out by hand is the mask
 /// tools' work.
-enum RetouchBrush {
+enum MarkBrush {
   off("Off"),
   markBackground("Mark background"),
   markSubject("Mark subject");
 
   final String label;
-  const RetouchBrush(this.label);
+  const MarkBrush(this.label);
 
-  bool get on => this != RetouchBrush.off;
+  bool get on => this != MarkBrush.off;
 
   /// keeps is whether the mark is about the subject, not the background.
-  bool get keeps => this == RetouchBrush.markSubject;
+  bool get keeps => this == MarkBrush.markSubject;
 }
 
 /// CanvasTool is what dragging on the canvas does. An explicit tool rather

@@ -842,7 +842,7 @@ void main() {
       addTearDown(controller.dispose);
       var before = controller.revision;
 
-      controller.retouch = RetouchBrush.markBackground;
+      controller.markBrush = MarkBrush.markBackground;
       expect(controller.revision, greaterThan(before),
           reason: "not a view change, so the settings hear about it");
 

@@ -3,9 +3,9 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/presets_section.dart';
 import 'package:flutter/material.dart';
 
-// image_saved.dart is a picture's saved designs (the whole element, to start
-// another from). Its looks -- the grade without the photo -- grew into
-// actions, which have a section of their own (image_actions.dart).
+// image_saved.dart is a picture's saved designs: the whole element, to
+// start another from. A look kept without the photo is an action, which has
+// a section of its own (image_actions.dart).
 
 class ImageSaved extends StatelessWidget {
   final CanvasController controller;

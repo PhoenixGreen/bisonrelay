@@ -40,7 +40,7 @@ reason, as debts to pay off; nothing may be added to the list without one.
 |---|---|
 | (top) | `canvas_controller.dart` and what every part uses: `controls.dart`, `canvas_dialogs.dart`, `element_factory.dart`, `element_settings.dart`, `canvas_align.dart` (lining chosen elements or a picture's layers up with each other), presets, studio colours. |
 | `controller/` | The controller's own parts, as `extension` files (see below). |
-| `stage/` | The canvas being edited. `canvas_stage.dart` holds its state, lifecycle and build; its keys are a line each of the page's table in `stage_keys.dart` (see Keys, below); what it does is in parts by concern: `stage_coordinates` (the view made from the controller and layout, and the selection's box), `stage_hit_testing` (what is under the pointer), `stage_press` (every press, editing or playing, as a list of steps), `stage_synth_controls` (a synth module's keys, knobs, screens, jacks and cables, and the gestures on them), `stage_code_controls` (a Code or Run panel's controls, the gestures on them, and the editor and live preview over them), `stage_element_controls` (the other elements' controls: counter and its loose pieces, chart key, a chart's placed labels and a table's column rules as drawn and taken, video, speaker, metronome, a play task's steps, a flow link dropped), `stage_gesture` (what the pointer is doing, as one value from press to release: see Gestures on the stage, below), `stage_pending_click` (the clicks that ride on a press, made if it is let go where it began), `stage_drag` (a move, resize, slant or turn, from its start; a chart's label, a table's column rule, an anchor and the held marker's note dragged), `stage_release`, `stage_vector_tools`, `stage_path_points` (a selected path's points and handles: which is under the pointer, and one dragged), `stage_picture_tools`, `stage_framing` (a picture reframed inside its frame), `stage_guides` (guides taken, pulled from a ruler, moved and dropped), `stage_retouch` (the retouching stroke's preview and commit), `stage_team_players` (a team's players pressed and dragged), `stage_3d_view`, `stage_text_pieces`, `stage_layouts`. Like `stage_keys.dart`, fourteen libraries beside it do not import it (`test/canvas_layers_test.dart` holds all fifteen to that): `stage_hit_test.dart`, what is at a point of the document now; `picked_parts.dart`, the parts picked inside one element, which the keys act on too; `stage_transform.dart`, where the page sits in the window and how a stage point becomes a document point; `stage_scroll.dart`, the scroll views kept in step with the controller's pan; `in_place_edit.dart`, the one thing open for typing on the page (a text, a cell or a counter's Set field); `stage_rulers.dart`, the rulers: their strips, the gap between their numbers, and their drawing, in the painter or in a layer of their own over a page that scrolls; `stage_painter_inputs.dart`, what the painter draws from (see Adding a mark to the stage, below); and the seven libraries the painter draws with, one for each subject of the stage, each function given the values it reads: `stage_paint_page.dart`, the page (its shadow, the document with its facing leaf, a transition being watched or a game's change of scene, a held marker's label, a game's level, and the shade, border and hint round the page); `stage_paint_selection.dart`, the selection (its box, handles and turn knob, each element of several, a reused element's copies, the motion trail, the whole chain under a join, its anchors, and the move through the scene's camera they are drawn with); `stage_paint_elements.dart`, the marks on elements (every element's box, cameras, touch areas, text flow links and grips, a chart's labels, a table's column rules, a Layout's lines, knobs and numbers, a path's points); `stage_paint_tools.dart`, the tool in hand (a drawing's points, shape box and mirror lines, a picture's layers and warp grid, a picture being reframed, the knife, the caret, the marquee); `stage_paint_retouch.dart`, the retouching brush; `stage_paint_guides.dart`, the grid, guides and snap lines; and `stage_paint_kit.dart`, the pieces they are all drawn from (the handle blue `stageBlue`, a square handle, a round knob, a dashed line, a line dark under light, a rectangle or line put on screen). `stage_painter.dart` is the painter itself: the order these are drawn in. `stage_geometry.dart` is the sizes and places of what is grabbed, which the painter and the hit-testing share, and the steps a turn takes with Shift. |
+| `stage/` | The canvas being edited. `canvas_stage.dart` holds its state, lifecycle and build; its keys are a line each of the page's table in `stage_keys.dart` (see Keys, below); what it does is in parts by concern: `stage_coordinates` (the view made from the controller and layout, and the selection's box), `stage_hit_testing` (what is under the pointer), `stage_press` (every press, editing or playing, as a list of steps), `stage_synth_controls` (a synth module's keys, knobs, screens, jacks and cables, and the gestures on them), `stage_code_controls` (a Code or Run panel's controls, the gestures on them, and the editor and live preview over them), `stage_element_controls` (the other elements' controls: counter and its loose pieces, chart key, a chart's placed labels and a table's column rules as drawn and taken, video, speaker, metronome, a play task's steps, a flow link dropped), `stage_gesture` (what the pointer is doing, as one value from press to release: see Gestures on the stage, below), `stage_pending_click` (the clicks that ride on a press, made if it is let go where it began), `stage_drag` (a move, resize, slant or turn, from its start; a chart's label, a table's column rule, an anchor and the held marker's note dragged), `stage_release`, `stage_vector_tools`, `stage_path_points` (a selected path's points and handles: which is under the pointer, and one dragged), `stage_picture_tools`, `stage_framing` (a picture reframed inside its frame), `stage_guides` (guides taken, pulled from a ruler, moved and dropped), `stage_marks` (the background removal's marking stroke: its preview and commit), `stage_team_players` (a team's players pressed and dragged), `stage_3d_view`, `stage_text_pieces`, `stage_layouts`. Like `stage_keys.dart`, fourteen libraries beside it do not import it (`test/canvas_layers_test.dart` holds all fifteen to that): `stage_hit_test.dart`, what is at a point of the document now; `picked_parts.dart`, the parts picked inside one element, which the keys act on too; `stage_transform.dart`, where the page sits in the window and how a stage point becomes a document point; `stage_scroll.dart`, the scroll views kept in step with the controller's pan; `in_place_edit.dart`, the one thing open for typing on the page (a text, a cell or a counter's Set field); `stage_rulers.dart`, the rulers: their strips, the gap between their numbers, and their drawing, in the painter or in a layer of their own over a page that scrolls; `stage_painter_inputs.dart`, what the painter draws from (see Adding a mark to the stage, below); and the seven libraries the painter draws with, one for each subject of the stage, each function given the values it reads: `stage_paint_page.dart`, the page (its shadow, the document with its facing leaf, a transition being watched or a game's change of scene, a held marker's label, a game's level, and the shade, border and hint round the page); `stage_paint_selection.dart`, the selection (its box, handles and turn knob, each element of several, a reused element's copies, the motion trail, the whole chain under a join, its anchors, and the move through the scene's camera they are drawn with); `stage_paint_elements.dart`, the marks on elements (every element's box, cameras, touch areas, text flow links and grips, a chart's labels, a table's column rules, a Layout's lines, knobs and numbers, a path's points); `stage_paint_tools.dart`, the tool in hand (a drawing's points, shape box and mirror lines, a picture's layers and warp grid, a picture being reframed, the knife, the caret, the marquee); `stage_paint_marks.dart`, the marking brush; `stage_paint_guides.dart`, the grid, guides and snap lines; and `stage_paint_kit.dart`, the pieces they are all drawn from (the handle blue `stageBlue`, a square handle, a round knob, a dashed line, a line dark under light, a rectangle or line put on screen). `stage_painter.dart` is the painter itself: the order these are drawn in. `stage_geometry.dart` is the sizes and places of what is grabbed, which the painter and the hit-testing share, and the steps a turn takes with Shift. |
 | `screen/` | The editor around the stage: settings bar, dock, play bar, publishing, the file player. |
 | `timeline/` | Rows, channels, scenes, markers, keys, automation. |
 | `mixer/` | The mixer, its strips and devices, the clip slots. |
@@ -914,8 +914,8 @@ Own shape do.
 
 A photograph's subject is taken out by the mask tools (lasso, subject, mask
 brush), on any layer. The background removal's own brush is only the
-learning method's marks (`RetouchBrush.markBackground` and `markSubject`,
-`ui/controller/brushwork.dart`): a mark is held (`holdStroke`) so its size
+learning method's marks (`MarkBrush.markBackground` and `markSubject`,
+the controller's `markBrush`, `ui/controller/brushwork.dart`): a mark is held (`holdStroke`) so its size
 can be tuned against its preview, then kept as a hint. A picture saved with
 removal strokes (rubbed out, put back or cut around: `RemovalStroke`'s
 `keep`, `snap` and `fill`) still reads and cuts with them, and the panel
@@ -960,9 +960,23 @@ own: an adjustment's switches are its kind's `switches`, a layer kind's
 name is `LayerKind.label` and a layer's `layerName`, whether a layer is a
 picture is `ImageLayer.isPicture` (and whether it has a place of its own
 in the frame `placedIn`), and a tool's section, icon, short name and needs
-are fields of `ImageTool` (`ui/drawing/image_editing.dart`), from which
+are fields of `ImageTool` (`ui/controller/image_tools.dart`), from which
 each section's shelf (`maskTools`, `framedMaskTools`, `retouchTools`,
-`paintTools`) is taken in the order the tools are listed.
+`paintTools`) is taken in the order the tools are listed. That file holds
+the panel's tools and nothing else (the Position and Frame shelves'
+`PositionTool` and `FrameTool`, `ToolSection`, `MaskView`): plain values
+the panel lays out, the controller holds as the tool in hand, and the
+stage asks of a press. The names a picture's panel remembers what is open
+by are `ImageMemory`'s, in `image_sections.dart`, each written once: a
+person's open and shut sections are kept under them, so they do not
+change.
+
+The stack changed as a whole is the model's (`model/elements/layer_stack.dart`):
+a layer added, taken out, copied (with a fresh id, made as every new
+layer's is, `newElementId`) or moved up and down, the bottom layer's clip
+taken off where nothing is under it, and picture layers moved, lined up
+and spread in the frame. Which way to line them up is the editor's
+(`CanvasAlign`), handed in as how far a layer moves.
 
 A look carried to another picture, kept as an action, sent as a `.braction`
 file (`model/image_action_file.dart`), written as steps
@@ -1055,7 +1069,7 @@ at rest gives the very same numbers either way; with no frame (the model's
 own tests) it is `LayerSpace.atRest`. Reframing measures the drag in the
 box (`_applyFraming`), and the faint whole picture behind it is laid on by
 the same place (`StageFraming.place`), as a learning mark's held preview
-is (`StageRetouchMarks.preview`, where `LayerPicture` draws the base); the
+is (`StageMarkBrush.preview`, where `LayerPicture` draws the base); the
 mark takes each point through the base's `LayerPicture`, so it lands on
 the base however it is placed or mirrored in its frame. A brush's ring, given in box units, is drawn
 grown by the place's `stretch`. `test/canvas_picture_tools_on_page_test.dart`
@@ -1228,7 +1242,7 @@ which; do the ones it does not ask for first.
    then its row in `test/support/image_sections_sweep.dart`, which fails
    until it has one (not asked).
 
-**A picture tool** (`ImageTool`, `ui/drawing/image_editing.dart`): one
+**A picture tool** (`ImageTool`, `ui/controller/image_tools.dart`): one
 entry, with its label, letter, short name, icon, section and what it
 needs (`settingsOnly`, `readsPixels`, `ringed`, `framedToo`); its tile
 joins its section's shelf where it is listed, its letter the shortcuts,
@@ -1262,8 +1276,8 @@ shelf (`maskToolSettings` or `brushToolSettings`); neither is asked.
    `_lookKinds` (`look_actions.dart`) if a look may carry it (not asked).
 6. The panel: the layer list's thumbnail (its switch in
    `image_layer_settings.dart`, asked; its label is the kind's), the menu
-   that adds a layer (a `LayerAdd` naming the kind, and its case in
-   `addImageLayerOf`, asked once the value is there; not asked before),
+   that adds a layer (a `_LayerAdd` naming the kind, and its case in
+   `_addImageLayerOf`, asked once the value is there; not asked before),
    and, for a framed kind, its own section in `image_sections.dart`'s
    `own()` (asked: a switch on `FramedContent`).
 7. `fullPicture` in `test/support/element_samples.dart`, so the reading
@@ -1296,8 +1310,9 @@ handed what it reads and what to tell: `view_types.dart`;
 `counter_clock.dart`, the counters' clock (a run's count, and a clock
 kept going while shown), which the controller holds one of (`counters.dart`
 is the controller's side of it: a game's counts);
-and `playhead_on.dart`, what the playhead is on (below).
-`test/canvas_layers_test.dart` holds those three to not importing the
+`playhead_on.dart`, what the playhead is on (below); and `image_tools.dart`,
+a picture's tools (see Pictures).
+`test/canvas_layers_test.dart` holds those four to not importing the
 controller.
 
 **Playing.** Whether anything plays is the timer's (`playing`: `_playback`
@@ -1536,8 +1551,8 @@ cell moved, sized or turned in `stage_layouts.dart` (seven cases of one
 sealed `_LayoutDrag`, sharing the layout and the press as it found them,
 each step changing the layout as the document has it then, so a cell taken
 out with Delete partway stays out); a
-team's player in `stage_team_players.dart`; the retouching stroke in
-`stage_retouch.dart`; a 3D stage's camera orbited
+team's player in `stage_team_players.dart`; the marking stroke in
+`stage_marks.dart`; a 3D stage's camera orbited
 or panned, parallax scenery panned and the gizmo dragged in
 `stage_3d_view.dart`. A chart's label, a table's column rule, the held
 marker's note, a reused element's copies moved, sized or turned, and a
@@ -1631,8 +1646,8 @@ To add a mark:
    guides, docSize, scale, origin)`): `stage_paint_page.dart` for the page
    and what is drawn with it, `stage_paint_selection.dart` for the
    selection, `stage_paint_elements.dart` for a mark on elements,
-   `stage_paint_tools.dart` for a tool's marks, `stage_paint_retouch.dart`
-   for the retouching brush, `stage_paint_guides.dart` for the grid, guides
+   `stage_paint_tools.dart` for a tool's marks, `stage_paint_marks.dart`
+   for the marking brush, `stage_paint_guides.dart` for the grid, guides
    and snap lines. Draw its handles, knobs, dashes and outlines with the
    pieces in `stage_paint_kit.dart`. Call it from the painter
    (`stage_painter.dart`) where it should stack: `_paint` for the page,

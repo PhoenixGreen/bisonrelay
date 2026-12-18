@@ -196,7 +196,7 @@ void main() {
       "ui/stage/stage_paint_selection.dart",
       "ui/stage/stage_paint_elements.dart",
       "ui/stage/stage_paint_tools.dart",
-      "ui/stage/stage_paint_retouch.dart",
+      "ui/stage/stage_paint_marks.dart",
       "ui/stage/stage_paint_guides.dart",
     ];
     var offenders = [
@@ -220,6 +220,7 @@ void main() {
       "ui/controller/view_types.dart",
       "ui/controller/counter_clock.dart",
       "ui/controller/playhead_on.dart",
+      "ui/controller/image_tools.dart",
     ];
     for (var path in own) {
       var file = File("$_canvas/$path");

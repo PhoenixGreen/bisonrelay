@@ -23,9 +23,10 @@ import 'package:flutter/services.dart';
 // the picture a layer shows.
 
 /// LayerPicture is where a layer's picture is drawn, for turning points on
-/// the canvas into points of the picture and back: the element's box [box]
-/// laid on the page by [place], where the painter draws it on the frame
-/// shown (see LayerSpace).
+/// the canvas into points of the picture and back: the layer, its picture's
+/// [size] in pixels, the [space] it lies in (the element's box as the
+/// painter lays it on the page on the frame shown: see LayerSpace), and the
+/// [placement] of the picture there.
 class LayerPicture {
   final LayerSpace space;
   final ImageLayer layer;
@@ -169,14 +170,6 @@ Future<ui.Image> decodeMask(Uint8List bytes) async {
   }
 }
 
-/// _greyToAlpha reads a grey mask as alpha, as image_mask_painter does.
-const _greyToAlpha = ColorFilter.matrix([
-  0, 0, 0, 0, 255, //
-  0, 0, 0, 0, 255, //
-  0, 0, 0, 0, 255, //
-  1, 0, 0, 0, 0, //
-]);
-
 /// _alphaToGrey writes alpha back out as grey, opaque, which is how a mask
 /// is stored: the same file whichever way a viewer treats transparency.
 const _alphaToGrey = ColorFilter.matrix([
@@ -205,8 +198,8 @@ Future<Uint8List?> maskPng(Size size, void Function(ui.Canvas) draw) async {
   }
 }
 
-/// drawGreyAsAlpha draws a grey mask picture as alpha across [size].
-void drawGreyAsAlpha(ui.Canvas canvas, ui.Image grey, Size size,
+/// _drawGreyAsAlpha draws a grey mask picture as alpha across [size].
+void _drawGreyAsAlpha(ui.Canvas canvas, ui.Image grey, Size size,
     {BlendMode blend = BlendMode.srcOver}) {
   canvas.drawImageRect(
       grey,
@@ -214,7 +207,7 @@ void drawGreyAsAlpha(ui.Canvas canvas, ui.Image grey, Size size,
       Offset.zero & size,
       Paint()
         ..filterQuality = FilterQuality.medium
-        ..colorFilter = _greyToAlpha
+        ..colorFilter = greyToAlpha
         ..blendMode = blend);
 }
 
@@ -226,13 +219,13 @@ Future<Uint8List?> combinedSubject(ImageMask mask, ui.Image? current,
   return maskPng(size, (canvas) {
     if (how != MaskCombine.replace) {
       if (current != null) {
-        drawGreyAsAlpha(canvas, current, size);
+        _drawGreyAsAlpha(canvas, current, size);
       } else {
         canvas.drawRect(
             Offset.zero & size, Paint()..color = const Color(0xFFFFFFFF));
       }
     }
-    drawGreyAsAlpha(canvas, found, size,
+    _drawGreyAsAlpha(canvas, found, size,
         blend:
             how == MaskCombine.subtract ? BlendMode.dstOut : BlendMode.srcOver);
   });
@@ -298,6 +291,18 @@ Future<Uint8List?> _cutInto(SegmentJob job, Size size, Rect region,
   }
 }
 
+/// _workSize is the size a picture's [area] is worked on at: shrunk by [k]
+/// to no more than [pixels] in all, never grown, and at least eight pixels
+/// each way.
+({double k, int w, int h}) _workSize(Size area, int pixels) {
+  var k = math.min(1.0, math.sqrt(pixels / (area.width * area.height)));
+  return (
+    k: k,
+    w: math.max(8, (area.width * k).round()),
+    h: math.max(8, (area.height * k).round()),
+  );
+}
+
 /// quickSelectMask is [mask] with what a stroke along [stroke] (fractions of
 /// [picture]) found added, or with [subtract] taken out, as a grey PNG. The
 /// cut is made round the stroke only; an empty mask starts with nothing kept.
@@ -323,9 +328,7 @@ Future<Uint8List?> quickSelectMask(ui.Image picture, ImageMask mask,
   if (region.isEmpty) return null;
   // Worked on at no more than about four hundred pixels square: a cut's
   // time grows faster than its size, and a brush has to answer at once.
-  var k = math.min(1.0, math.sqrt(160000 / (region.width * region.height)));
-  var w = math.max(8, (region.width * k).round());
-  var h = math.max(8, (region.height * k).round());
+  var (k: _, :w, :h) = _workSize(region.size, 160000);
   var into = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
 
   var rgba = await drawnPixels(w, h, (canvas) {
@@ -405,9 +408,7 @@ Future<Uint8List?> quickSelectMask(ui.Image picture, ImageMask mask,
 /// cut finding the edge between. Rougher; meant to be finished by brush.
 Future<Uint8List?> guessSubjectMask(ui.Image picture, {Offset? at}) async {
   var size = Size(picture.width.toDouble(), picture.height.toDouble());
-  var k = math.min(1.0, math.sqrt(90000 / (size.width * size.height)));
-  var w = math.max(8, (size.width * k).round());
-  var h = math.max(8, (size.height * k).round());
+  var (k: _, :w, :h) = _workSize(size, 90000);
   var rgba = await drawnPixels(w, h, (canvas) {
     canvas.drawImageRect(
         picture,
@@ -477,9 +478,7 @@ Future<Uint8List?> refineEdgeMask(ui.Image picture, ImageMask mask,
   var region = box.inflate(reach * 3).intersect(Offset.zero & size);
   if (region.isEmpty) return null;
   // Finer than a cut: hair is a pixel or two across.
-  var k = math.min(1.0, math.sqrt(360000 / (region.width * region.height)));
-  var w = math.max(8, (region.width * k).round());
-  var h = math.max(8, (region.height * k).round());
+  var (:k, :w, :h) = _workSize(region.size, 360000);
   void inRegion(ui.Canvas canvas) {
     canvas.scale(w / region.width, h / region.height);
     canvas.translate(-region.left, -region.top);

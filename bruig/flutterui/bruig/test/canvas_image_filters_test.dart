@@ -278,7 +278,7 @@ void main() {
       var c = await pumpPanel(
           tester, const ImageAdjustment(kind: AdjustKind.colourTable));
       expect(find.byType(ColourTableSettings), findsOneWidget);
-      var pick = tester.widget<CanvasDropdown<String>>(
+      var pick = tester.widget<CanvasDropdown<String?>>(
           find.byKey(const ValueKey("adjustTablePick")));
       pick.onChanged("slide-vivid");
       await tester.pumpAndSettle();

@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/components/send_to_chat.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
@@ -151,7 +150,7 @@ class _ImageActionsState extends State<ImageActions> {
               key: const ValueKey("imageActionImport"),
               icon: Icons.file_open_outlined,
               tooltip: "Import an action",
-              onPressed: () => pickImageActionFile(context),
+              onPressed: () => _pickImageActionFile(context),
             ),
             if (done != null) ...[
               CanvasIconButton(
@@ -192,12 +191,12 @@ class _ImageActionsState extends State<ImageActions> {
 
   Future<void> _save() async {
     var e = widget.element;
-    var chosen = await showDialog<(String, Set<String>)>(
+    var chosen = await showDialog<({String name, Set<String> only})>(
         context: context,
         builder: (context) => _SaveActionDialog(
             element: e, name: "Action ${store.presets.length + 1}"));
     if (chosen == null || !mounted) return;
-    var (name, only) = chosen;
+    var (:name, :only) = chosen;
     var kept =
         await store.saveReplacing(name, LookAction.of(e, only: only).toJson());
     if (!mounted) return;
@@ -270,14 +269,10 @@ class _TileSource {
   int get hashCode => Object.hashAll(parts);
 }
 
-/// _baseHasSteps is whether [e]'s picture has settings an action keeps:
-/// effects, a blend, an opacity.
-bool _baseHasSteps(ImageElement e) {
-  var base = e.stack.firstWhere((l) => l.isBase, orElse: () => ImageLayer.base);
-  return base.effects.isNotEmpty ||
-      base.blend != LayerBlend.normal ||
-      base.opacity != 1;
-}
+/// _baseHasSteps is whether [e]'s picture has settings an action keeps, by
+/// the rule an action is made by.
+bool _baseHasSteps(ImageElement e) => !ActionBase.of(
+    e.stack.firstWhere((l) => l.isBase, orElse: () => ImageLayer.base)).isEmpty;
 
 /// _SaveActionDialog asks for a name and which steps to keep.
 class _SaveActionDialog extends StatefulWidget {
@@ -362,7 +357,8 @@ class _SaveActionDialogState extends State<_SaveActionDialog> {
         FilledButton(
             key: const ValueKey("imageActionSaveConfirm"),
             onPressed: ready
-                ? () => Navigator.pop(context, (name.text.trim(), chosen))
+                ? () => Navigator.pop(
+                    context, (name: name.text.trim(), only: chosen))
                 : null,
             child: const Text("Save")),
       ],
@@ -370,8 +366,8 @@ class _SaveActionDialogState extends State<_SaveActionDialog> {
   }
 }
 
-/// pickImageActionFile asks for an action file and imports it.
-Future<void> pickImageActionFile(BuildContext context) async {
+/// _pickImageActionFile asks for an action file and imports it.
+Future<void> _pickImageActionFile(BuildContext context) async {
   FilePickerResult? picked;
   try {
     picked = await FilePicker.platform.pickFiles(
@@ -437,7 +433,7 @@ Future<void> importImageActionFile(BuildContext context, String file) async {
       say(problem ?? "That is not a colour table.");
       return;
     }
-    action = ReceivedImageAction(read.title, tableAction(read));
+    action = ReceivedImageAction(read.title, _tableAction(read));
   } else {
     Uint8List bytes;
     try {
@@ -499,24 +495,21 @@ Future<(CubeFile?, String?)> _tableFile(String file) async {
   }
 }
 
-/// tableAction is an action of one step: [read], as a colour table.
-LookAction tableAction(CubeFile read) {
-  const stand = ImageElement(
-      ElementBase(id: "stand-in", width: 1000, height: 1000),
-      assetId: "stand-in");
-  return LookAction.of(stand.withLayers([
-    ImageLayer.base,
-    ImageLayer.adjusting(AdjustKind.colourTable).copyWith(
-        name: read.title,
-        adjust: ImageAdjustment(
-            kind: AdjustKind.colourTable,
-            cube: read.cube,
-            tableName: read.title)),
-  ]));
+/// _tableAction is an action of one step: [read], as a colour table. Read
+/// back from what it saves, as LookAction.of's are.
+LookAction _tableAction(CubeFile read) {
+  var table = ImageLayer.adjusting(AdjustKind.colourTable).copyWith(
+      name: read.title,
+      adjust: ImageAdjustment(
+          kind: AdjustKind.colourTable,
+          cube: read.cube,
+          tableName: read.title));
+  return LookAction.fromJson(LookAction(over: [LayerStep(table)]).toJson());
 }
 
-/// _paintWearing draws [e] wearing an action, settled: without arrival or
-/// loop, which would draw a picture yet to arrive as nothing.
+/// _paintWearing draws [e] wearing an action, settled: its whole animation
+/// taken off, the arrival and the loop both, since an arrival would draw a
+/// picture yet to arrive as nothing.
 void _paintWearing(
     ui.Canvas canvas, Size size, ImageElement e, CanvasImageSource images) {
   var b = e.bounds;

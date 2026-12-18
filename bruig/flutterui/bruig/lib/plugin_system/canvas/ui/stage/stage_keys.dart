@@ -6,7 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart'
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart'
     show isTypingInAField;
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart'
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart'
     show ImageTool;
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
     show VectorTool;

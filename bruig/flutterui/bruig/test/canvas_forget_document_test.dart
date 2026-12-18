@@ -76,7 +76,7 @@ final _outlivesACanvas = <String, String>{
   "_showAllBounds": "a view setting",
   "_lockJoins": "a view setting",
   "_hideJoins": "a view setting",
-  "_retouch": "the brush in hand: a tool, not part of a canvas",
+  "_markBrush": "the brush in hand: a tool, not part of a canvas",
   "_brushSize": "a brush setting",
   "_pageLocked": "a view setting",
   "_stageTool": "the 3D tool in hand",

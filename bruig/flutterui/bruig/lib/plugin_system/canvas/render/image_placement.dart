@@ -3,9 +3,9 @@ import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 
-// image_placement.dart is where a picture's pixels land in an element, and
-// back: the painter draws with it, the retouching brush maps strokes with
-// it, so one implementation keeps them in agreement.
+// image_placement.dart is where a picture's pixels land in an element: the
+// painter draws with it and LayerPicture maps points on the canvas back into
+// the picture through it, so one implementation keeps them in agreement.
 
 /// ImagePlacement is the picture's source rectangle and where it is drawn.
 class ImagePlacement {
@@ -43,21 +43,6 @@ class ImagePlacement {
         dst.top - (src.top - whole.top) * sy,
         whole.width * sx,
         whole.height * sy);
-  }
-
-  /// toImage turns a point on the canvas into one in the picture, as a
-  /// fraction of its full size: how brush strokes are stored, so they survive
-  /// resizing, refitting and recropping. Null outside the drawn picture.
-  Offset? toImage(Offset onCanvas, Size imageSize) {
-    if (dst.width <= 0 || dst.height <= 0) return null;
-    if (imageSize.width <= 0 || imageSize.height <= 0) return null;
-    var fx = (onCanvas.dx - dst.left) / dst.width;
-    var fy = (onCanvas.dy - dst.top) / dst.height;
-    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
-    return Offset(
-      (src.left + fx * src.width) / imageSize.width,
-      (src.top + fy * src.height) / imageSize.height,
-    );
   }
 }
 

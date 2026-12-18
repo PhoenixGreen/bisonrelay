@@ -160,7 +160,7 @@ extension CanvasPictures on CanvasController {
     _pictures.tool = tool;
     // The marking brushes and the mask tools both paint on a press; only
     // one of them can have it.
-    if (tool.masks) _retouch = RetouchBrush.off;
+    if (tool.masks) _markBrush = MarkBrush.off;
     notifyListeners();
   }
 
@@ -188,7 +188,7 @@ extension CanvasPictures on CanvasController {
       _selection = {id};
       _backgroundSelected = false;
       // A brush left in hand belongs to the base picture.
-      if (_imageLayer != baseLayerId) _retouch = RetouchBrush.off;
+      if (_imageLayer != baseLayerId) _markBrush = MarkBrush.off;
     }
     notifyListeners();
   }
@@ -209,7 +209,7 @@ extension CanvasPictures on CanvasController {
     if (_imageLayer == id && _alsoPicked.isEmpty) return;
     _imageLayer = id;
     // The marking brushes mark the base picture, and only there.
-    if (id != baseLayerId) _retouch = RetouchBrush.off;
+    if (id != baseLayerId) _markBrush = MarkBrush.off;
     notifyListeners();
   }
 
@@ -220,7 +220,7 @@ extension CanvasPictures on CanvasController {
     replaceElement(
         withLayerAdded(e, layer, above: onTop ? e.stack.last.id : _imageLayer));
     _imageLayer = layer.id;
-    _retouch = RetouchBrush.off;
+    _markBrush = MarkBrush.off;
     notifyListeners();
   }
 
@@ -242,8 +242,8 @@ extension CanvasPictures on CanvasController {
     if (e == null) return;
     var copied = withLayerCopied(e, id);
     if (copied == null) return;
-    _imageLayer = copied.$2;
-    replaceElement(copied.$1);
+    _imageLayer = copied.id;
+    replaceElement(copied.element);
   }
 
   /// maskHide is whether the mask tools hide the picture (true) or reveal

@@ -75,7 +75,7 @@ import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/quick_fill.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/tablet_input.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
@@ -143,7 +143,7 @@ part 'stage_path_points.dart';
 part 'stage_picture_tools.dart';
 part 'stage_framing.dart';
 part 'stage_guides.dart';
-part 'stage_retouch.dart';
+part 'stage_marks.dart';
 part 'stage_team_players.dart';
 part 'stage_gesture.dart';
 part 'stage_pending_click.dart';
@@ -909,7 +909,7 @@ class CanvasStageState extends State<CanvasStage>
         selection: _selectionMarks(),
         elements: _elementMarks(),
         tools: _toolMarks(),
-        retouch: _retouchMarks(),
+        markBrush: _markBrushInputs(),
         guides: _guideMarks(),
         text: switch (_editing) {
           TextEdit edit => (element: edit.elementId, item: edit.itemId),
@@ -1070,11 +1070,11 @@ class CanvasStageState extends State<CanvasStage>
     );
   }
 
-  /// _retouchMarks is the retouching brush's held preview and the stroke
+  /// _markBrushInputs is the marking brush's held preview and the stroke
   /// being drawn, as the painter draws them.
-  StageRetouchMarks _retouchMarks() {
+  StageMarkBrush _markBrushInputs() {
     var stroke = switch (_gesture) {
-      _RetouchStroke s => s,
+      _MarkStroke s => s,
       _ => null,
     };
     var points = stroke?.canvasPoints ?? const <Offset>[];
@@ -1091,7 +1091,7 @@ class CanvasStageState extends State<CanvasStage>
       stroke: NotCompared(points),
       strokeLength: points.length,
       radius: stroke?.radius ?? 0.0,
-      keeps: controller.retouch.keeps,
+      keeps: controller.markBrush.keeps,
     );
   }
 
@@ -1514,7 +1514,7 @@ class CanvasStageState extends State<CanvasStage>
 
   MouseCursor _cursor() {
     if (controller.placingCopies != null) return SystemMouseCursors.copy;
-    if (controller.retouch.on && _selectedPicture() != null) {
+    if (controller.markBrush.on && _selectedPicture() != null) {
       return SystemMouseCursors.precise;
     }
     if (controller.editingImage != null &&

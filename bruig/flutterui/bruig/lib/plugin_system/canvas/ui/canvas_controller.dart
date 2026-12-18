@@ -82,6 +82,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_stack.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
@@ -185,7 +186,7 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/controller/counter_clock.dart';
 import 'package:bruig/plugin_system/canvas/ui/controller/playhead_on.dart';
 import 'package:bruig/plugin_system/canvas/ui/controller/view_types.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/tile_painting.dart';
@@ -513,9 +514,6 @@ class CanvasController extends ChangeNotifier {
     if (!_rapid) _chrome.tell();
   }
 
-  /// arrived redraws the settings once something they draw has loaded.
-  void arrived() => notifyListeners();
-
   /// restoreFit puts back the frame last chosen, without notifying: it is
   /// called from initState, and notifying during a build throws. The same
   /// frame as now changes nothing, so coming back to the page finds the
@@ -563,7 +561,7 @@ class CanvasController extends ChangeNotifier {
 
   // ---- controller/brushwork.dart ------------------------------------------
 
-  RetouchBrush _retouch = RetouchBrush.off;
+  MarkBrush _markBrush = MarkBrush.off;
 
   /// _pendingStroke is a mark drawn but not kept, on _pendingPicture. Held
   /// so it redraws as the brush's size changes until it is kept.

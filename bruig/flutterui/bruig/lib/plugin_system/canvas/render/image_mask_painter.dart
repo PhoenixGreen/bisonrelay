@@ -12,8 +12,9 @@ import 'package:flutter/painting.dart';
 // and refined once (_maskImage), and drawn through the placement as a layer
 // whose blend keeps the picture only where the mask is.
 
-/// _subjectAlpha turns a grey mask into alpha: white kept, black gone.
-const _subjectAlpha = ColorFilter.matrix([
+/// greyToAlpha turns a grey mask into alpha, as a mask is stored and read:
+/// white kept, black gone.
+const greyToAlpha = ColorFilter.matrix([
   0, 0, 0, 0, 255, //
   0, 0, 0, 0, 255, //
   0, 0, 0, 0, 255, //
@@ -153,7 +154,7 @@ void _paintMaskMarks(
         whole,
         Paint()
           ..filterQuality = FilterQuality.medium
-          ..colorFilter = _subjectAlpha);
+          ..colorFilter = greyToAlpha);
   } else {
     // Past the picture's edges, as a fade is (see _paintMaskMark).
     canvas.drawRect(_beyond(whole), Paint()..color = const Color(0xFFFFFFFF));

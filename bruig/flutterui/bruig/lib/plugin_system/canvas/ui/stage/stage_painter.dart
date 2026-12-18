@@ -9,7 +9,7 @@ import 'package:bruig/plugin_system/canvas/ui/stage/stage_rulers.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_elements.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_guides.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_page.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_retouch.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_marks.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_selection.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_tools.dart';
 import 'package:flutter/material.dart';
@@ -26,7 +26,7 @@ export 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_selection.dart'
 // are drawn in; how each subject is drawn is in a library of its own, given
 // the values it reads: stage_paint_page.dart (the page and what is on it),
 // stage_paint_selection.dart, stage_paint_elements.dart (marks on
-// elements), stage_paint_tools.dart, stage_paint_retouch.dart,
+// elements), stage_paint_tools.dart, stage_paint_marks.dart,
 // stage_paint_guides.dart and stage_rulers.dart, all drawn with the pieces
 // in stage_paint_kit.dart.
 
@@ -118,7 +118,7 @@ class StagePainter extends CustomPainter {
 
   /// _paintMarks draws everything over the page, inside its clip: the
   /// guides, a picture being reframed, the selection and what is marked on
-  /// elements, the knife, the caret, the marquee and the retouching brush.
+  /// elements, the knife, the caret, the marquee and the marking brush.
   void _paintMarks(Canvas canvas) {
     paintGuideMarks(
         canvas, inputs.guides, _document.size.size, _scale, _origin);
@@ -136,7 +136,7 @@ class StagePainter extends CustomPainter {
     paintMarquee(canvas, inputs.tools.marquee, _scale, _origin);
     // What a held stroke would do, then the stroke being drawn, inside the
     // page clip, or it runs over the sidebar when zoomed.
-    paintRetouchMarks(canvas, inputs.retouch, _scale, _origin);
+    paintMarkBrush(canvas, inputs.markBrush, _scale, _origin);
   }
 
   /// _paintHelpers draws the marks shown while helpers are: those on

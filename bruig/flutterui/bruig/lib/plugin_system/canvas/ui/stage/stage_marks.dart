@@ -1,13 +1,13 @@
 part of 'canvas_stage.dart';
 
-// The retouching brush's stroke on a picture: the gesture that draws it
-// (_RetouchStroke), the held stroke's preview, rebuilt when the stroke or its
+// The marking brush's stroke on a picture: the gesture that draws it
+// (_MarkStroke), the held stroke's preview, rebuilt when the stroke or its
 // settings change, and the finished stroke handed to the controller as one
 // undo step. Each point as it is drawn is _paintStrokeAt, in
 // stage_picture_tools.dart. Part of CanvasStageState: its fields, lifecycle
 // and build are in canvas_stage.dart.
 
-extension StageRetouch on CanvasStageState {
+extension StageMarkStroke on CanvasStageState {
   /// _previewPlacement is where the held stroke's preview is drawn: where
   /// the base picture is drawn in the picture's box (LayerPicture), and the
   /// place the painter lays that box on the page by on the frame shown.
@@ -62,7 +62,7 @@ extension StageRetouch on CanvasStageState {
   /// _commitStroke hands [stroke], finished, to the controller to hold on
   /// its picture: one pass over the pixels when it is applied. The
   /// gesture's end then closes its undo step.
-  void _commitStroke(_RetouchStroke stroke) {
+  void _commitStroke(_MarkStroke stroke) {
     var points = [...stroke.imagePoints];
     setState(() {
       stroke.imagePoints.clear();
@@ -75,16 +75,17 @@ extension StageRetouch on CanvasStageState {
     // Held, not kept, so the brush can be adjusted while the same mark
     // redraws: see CanvasController.holdStroke. Which brush drew it is kept
     // with it, since another may be picked before it is kept.
-    controller.holdStroke(picture.id, points, keeps: controller.retouch.keeps);
+    controller.holdStroke(picture.id, points,
+        keeps: controller.markBrush.keeps);
   }
 }
 
-/// _RetouchStroke is the retouching brush drawn over the selected picture.
+/// _MarkStroke is the marking brush drawn over the selected picture.
 /// What is drawn is kept here, and shown as it grows, until the stroke
 /// ends: written to the picture point by point, each would rebuild the
 /// treated picture. One undo step. A cancel ends it as a release does.
-class _RetouchStroke extends StageGesture {
-  _RetouchStroke(this.pictureId);
+class _MarkStroke extends StageGesture {
+  _MarkStroke(this.pictureId);
 
   /// pictureId is the picture's, by id: the element is replaced when the
   /// stroke lands.

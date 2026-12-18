@@ -462,7 +462,8 @@ extension CanvasElementEditing on CanvasController {
     if (editingImage case var e?) {
       var ids = [for (var l in alignableLayers) l.id];
       if (ids.length >= 2) {
-        replaceElement(withLayersAligned(e, ids, align), transient: transient);
+        replaceElement(withLayersAligned(e, ids, align.offset),
+            transient: transient);
       }
       return;
     }

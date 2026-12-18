@@ -362,17 +362,17 @@ extension StagePress on CanvasStageState {
     return false;
   }
 
-  /// _pressSelectionParts takes a press for the retouching brush, a team's
+  /// _pressSelectionParts takes a press for the marking brush, a team's
   /// player, or a part of the selected element drawn inside its box: a
   /// chart's placed label, a table's column rule. True if it took the
   /// press.
   bool _pressSelectionParts(_Press press) {
     var _Press(:doc) = press;
-    // The retouching brush first: while on, a drag is a stroke.
-    if (controller.retouch.on) {
+    // The marking brush first: while on, a drag is a stroke.
+    if (controller.markBrush.on) {
       var picture = _selectedPicture();
       if (picture != null) {
-        var stroke = _RetouchStroke(picture.id);
+        var stroke = _MarkStroke(picture.id);
         _gesture = stroke;
         _mode = _DragMode.none;
         controller.beginInteraction();

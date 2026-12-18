@@ -667,8 +667,8 @@ void _drawImage(ui.Canvas canvas, ui.Image image, Rect rect, ImageFit fit,
     /// silhouette draws the picture's shape filled with one colour, keeping
     /// its alpha and throwing its own colours away. What an outline traces.
     Color? silhouette}) {
-  // Shared with the retouching brush, which maps it backwards: see
-  // ImagePlacement.toImage.
+  // Shared with LayerPicture, which maps points on the canvas back into the
+  // picture through it.
   var placement = placeImage(
       Size(image.width.toDouble(), image.height.toDouble()), rect, fit,
       crop: crop, framing: framing);

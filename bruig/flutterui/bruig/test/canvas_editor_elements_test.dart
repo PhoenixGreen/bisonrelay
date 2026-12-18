@@ -1587,7 +1587,7 @@ void main() {
       expect(text("Brush"), findsNothing,
           reason: "not until there is a brush in hand");
 
-      controller.retouch = RetouchBrush.markBackground;
+      controller.markBrush = MarkBrush.markBackground;
       await tester.pumpAndSettle();
 
       expect(text("Brush"), findsOneWidget);
