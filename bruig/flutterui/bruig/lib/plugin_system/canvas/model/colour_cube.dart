@@ -18,6 +18,10 @@ import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 /// resampled down when read in.
 const int maxCubeSize = 25;
 
+/// maxCubeRead is the most points a side a table read in may have, in a
+/// file or a picture; it is resampled to [maxCubeSize] as it is read.
+const int maxCubeRead = 256;
+
 /// maxCubeFileBytes is the largest table file read: a 65-point .cube is
 /// about 8 MB of text.
 const int maxCubeFileBytes = 12 * 1024 * 1024;
@@ -165,7 +169,7 @@ class CubeFile {
   }
   double norm(int i, double v) =>
       max[i] == min[i] ? v : (v - min[i]) / (max[i] - min[i]);
-  if (size3 >= 2 && size3 <= 256) {
+  if (size3 >= 2 && size3 <= maxCubeRead) {
     if (values.length != size3 * size3 * size3 * 3) {
       return (null, "That table is not whole.");
     }
@@ -202,13 +206,11 @@ class CubeFile {
 /// haldCube is the table in a HaldCLUT picture of [width] by [height]
 /// pixels, [rgba] four bytes each, or why there is none.
 (ColourCube?, String?) haldCube(Uint8List rgba, int width, int height) {
-  var level = (math.pow(width, 1 / 3) as double).round();
-  if (width != height ||
-      level < 2 ||
-      level * level * level != width ||
-      rgba.length < width * height * 4) {
+  if (haldSizeProblem(width, height) case var problem?) return (null, problem);
+  if (rgba.length < width * height * 4) {
     return (null, "That picture is not a HaldCLUT.");
   }
+  var level = (math.pow(width, 1 / 3) as double).round();
   var n = level * level;
   // Pixel k is the colour for red k % n, green k / n % n, blue k / n².
   return (
@@ -218,6 +220,34 @@ class CubeFile {
     }),
     null
   );
+}
+
+/// haldSizeProblem is why a picture of [width] by [height] pixels cannot be
+/// read as a HaldCLUT, or null: asked of its size before it is decoded, so
+/// a picture too large is never decoded at all.
+String? haldSizeProblem(int width, int height) {
+  var level = (math.pow(width, 1 / 3) as double).round();
+  if (width != height || level < 2 || level * level * level != width) {
+    return "That picture is not a HaldCLUT.";
+  }
+  if (level * level > maxCubeRead) {
+    return "That is too large to be a colour table.";
+  }
+  return null;
+}
+
+/// pngSize is the width and height a PNG's header gives, or null for what
+/// is not a PNG.
+(int, int)? pngSize(Uint8List bytes) {
+  const signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+  if (bytes.length < 24) return null;
+  for (var i = 0; i < signature.length; i++) {
+    if (bytes[i] != signature[i]) return null;
+  }
+  var data = ByteData.sublistView(bytes);
+  // The first chunk is always the header, "IHDR".
+  if (data.getUint32(12) != 0x49484452) return null;
+  return (data.getUint32(16), data.getUint32(20));
 }
 
 /// readFilmTables is the tables in a bundle as the app keeps them (see

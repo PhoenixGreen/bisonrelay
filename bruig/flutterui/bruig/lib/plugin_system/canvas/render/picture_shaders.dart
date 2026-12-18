@@ -48,6 +48,15 @@ class ShaderAsset {
       debugPrint("The $what shader did not load: $exception");
     }
   }
+
+  /// forgetForTest puts the shader back as it is before it has loaded, for
+  /// a test of what is drawn meanwhile.
+  @visibleForTesting
+  void forgetForTest() {
+    _program = null;
+    _unloadable = false;
+    ready.value = false;
+  }
 }
 
 /// adjustShader draws an adjustment layer (adjust_painter.dart), with the

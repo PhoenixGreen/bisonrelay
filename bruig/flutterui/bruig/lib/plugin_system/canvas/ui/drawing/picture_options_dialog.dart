@@ -25,6 +25,12 @@ Future<Uint8List?> showCanvasPictureOptions(
       builder: (context) => _PictureOptionsDialog(original, mime, title),
     );
 
+/// forgetPictureOptionsForTest puts the options remembered between pictures
+/// back as a new run has them.
+@visibleForTesting
+void forgetPictureOptionsForTest() =>
+    _PictureOptionsDialogState._options = _PictureOptionsDialogState._start;
+
 class _PictureOptionsDialog extends StatefulWidget {
   final Uint8List original;
   final String mime;
@@ -38,7 +44,8 @@ class _PictureOptionsDialog extends StatefulWidget {
 class _PictureOptionsDialogState extends State<_PictureOptionsDialog> {
   /// _options are remembered between pictures: a width chosen for one is
   /// meant for all. The default scales to 1600 wide but keeps the encoding.
-  static EmbedOptions _options = const EmbedOptions(maxWidth: 1600);
+  static const _start = EmbedOptions(maxWidth: 1600);
+  static EmbedOptions _options = _start;
 
   PreparedEmbed? _prepared;
   bool _preparing = false;

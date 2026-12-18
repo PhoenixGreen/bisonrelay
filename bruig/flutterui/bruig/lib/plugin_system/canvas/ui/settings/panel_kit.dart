@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 import 'dart:collection';
 import 'dart:math' as math;
 
+import 'package:bruig/plugin_system/canvas/render/raster_cache.dart'
+    show pixelCanvas;
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/storage_manager.dart';
 import 'package:bruig/theming_system/theme_manager.dart';

@@ -295,6 +295,16 @@ extension CanvasPictures on CanvasController {
     notifyListeners();
   }
 
+  /// actionReplaces is whether a picture's action takes the place of its
+  /// look rather than being added to it: a way of working, kept while the
+  /// app runs.
+  bool get actionReplaces => _pictures.actionReplaces;
+
+  set actionReplaces(bool v) {
+    _pictures.actionReplaces = v;
+    notifyListeners();
+  }
+
   /// maskBusy says what is being worked out while finding a subject takes
   /// its moment; maskNote is what the last attempt said, where it found
   /// nothing or failed.
@@ -326,12 +336,8 @@ extension CanvasPictures on CanvasController {
         _pictures.maskBusy != null) {
       return;
     }
-    _pictures.maskBusy = "Finding the subject…";
-    _pictures.maskNote = null;
-    notifyListeners();
-    // Found for the picture of the canvas open now, or for none.
     var loads = _loads;
-    try {
+    await _maskJob(e, layerId, "Finding the subject…", () async {
       // Without the operating system's own finder, a rougher guess from
       // colour and edge, which says so.
       Uint8List? png;
@@ -340,59 +346,42 @@ extension CanvasPictures on CanvasController {
       } else {
         var picture = images.original(look.assetId);
         if (picture != null) png = await guessSubjectMask(picture, at: at);
-        if (!_stillOn(loads)) return;
+        if (!_stillOn(loads)) return null;
         _pictures.maskNote =
             "Found by colour and edge — finish it with Quick select "
             "or the brush";
       }
-      if (!_stillOn(loads)) return;
-      if (png == null) {
-        _pictures.maskNote = at == null
-            ? "No subject could be found in this picture"
-            : "No subject there — try a click on the person or thing itself";
-        return;
+      if (png == null || how == MaskCombine.replace || !_stillOn(loads)) {
+        return png;
       }
-      var bytes = png;
-      if (how != MaskCombine.replace) {
-        var size = await _pictureSizeOf(look.assetId);
-        var found = await decodeMask(png);
-        var current = look.mask.subject.isEmpty
-            ? null
-            : await _maskImageOf(look.mask.subject);
-        bytes = await combinedSubject(
+      var size = await _pictureSizeOf(look.assetId);
+      var found = await decodeMask(png);
+      var current = look.mask.subject.isEmpty
+          ? null
+          : await _maskImageOf(look.mask.subject);
+      try {
+        return await combinedSubject(
                 look.mask,
-                current,
+                current?.image,
                 found,
                 size ?? Size(found.width.toDouble(), found.height.toDouble()),
                 how) ??
             png;
+      } finally {
+        found.dispose();
+        if (current != null && current.owned) current.image.dispose();
       }
-      var id = await CanvasAssets.saveMask(bytes);
-      if (!_stillOn(loads)) return;
-      if (id == null) {
-        _pictures.maskNote = "The subject could not be kept";
-        return;
-      }
-      // Whatever has happened meanwhile, the mask goes on the picture as it
-      // is now.
-      var now = _document.elementById(e.id);
-      var nowLook = now is ImageElement ? lookOf(now, layerId) : null;
-      if (now is! ImageElement || nowLook == null) return;
-      var mask = nowLook.mask.copyWith(
-          subject: id,
-          // A subject found afresh starts the mask afresh: marks made for
-          // the last one would land on the wrong thing.
-          marks: how == MaskCombine.replace ? const [] : null,
-          on: true);
-      replaceElement(withLook(now, layerId, nowLook.copyWith(mask: mask)));
-    } catch (message) {
-      if (_stillOn(loads)) _pictures.maskNote = "$message";
-    } finally {
-      if (_stillOn(loads)) {
-        _pictures.maskBusy = null;
-        notifyListeners();
-      }
-    }
+    },
+        // A subject found afresh starts the mask afresh: marks made for the
+        // last one would land on the wrong thing.
+        (mask, id) => mask.copyWith(
+            subject: id,
+            marks: how == MaskCombine.replace ? const [] : null,
+            on: true),
+        nothing: at == null
+            ? "No subject could be found in this picture"
+            : "No subject there — try a click on the person or thing itself",
+        unkept: "The subject could not be kept");
   }
 
   /// quickSelect grows a quick-select stroke along [stroke] (fractions of
@@ -410,40 +399,19 @@ extension CanvasPictures on CanvasController {
         _pictures.maskBusy != null) {
       return;
     }
-    _pictures.maskBusy = "Selecting…";
-    _pictures.maskNote = null;
-    notifyListeners();
-    var loads = _loads;
-    try {
-      var subject = look.mask.subject.isEmpty
-          ? null
-          : await _maskImageOf(look.mask.subject);
-      var png = await quickSelectMask(
-          picture, look.mask, subject, stroke, _pictures.maskBrushSize,
-          subtract: subtract);
-      var id = png == null ? null : await CanvasAssets.saveMask(png);
-      if (!_stillOn(loads)) return;
-      if (id == null) {
-        _pictures.maskNote = "Nothing could be selected there";
-        return;
-      }
-      var now = _document.elementById(e.id);
-      var nowLook = now is ImageElement ? lookOf(now, layerId) : null;
-      if (now is! ImageElement || nowLook == null) return;
-      replaceElement(withLook(
-          now,
-          layerId,
-          nowLook.copyWith(
-              mask: nowLook.mask.copyWith(
-                  subject: id, marks: const [], invert: false, on: true))));
-    } catch (message) {
-      if (_stillOn(loads)) _pictures.maskNote = "$message";
-    } finally {
-      if (_stillOn(loads)) {
-        _pictures.maskBusy = null;
-        notifyListeners();
-      }
-    }
+    const nothing = "Nothing could be selected there";
+    await _maskJob(
+        e,
+        layerId,
+        "Selecting…",
+        () => _withSubject(
+            look.mask,
+            (subject) => quickSelectMask(
+                picture, look.mask, subject, stroke, _pictures.maskBrushSize,
+                subtract: subtract)),
+        _cutInto,
+        nothing: nothing,
+        unkept: nothing);
   }
 
   /// refineEdge refines the picked layer's mask along [stroke] (fractions of
@@ -465,27 +433,60 @@ extension CanvasPictures on CanvasController {
       notifyListeners();
       return;
     }
-    _pictures.maskBusy = "Refining the edge…";
+    await _maskJob(
+        e,
+        layerId,
+        "Refining the edge…",
+        () => _withSubject(
+            look.mask,
+            (subject) => refineEdgeMask(
+                picture, look.mask, subject, stroke, _pictures.maskBrushSize)),
+        _cutInto);
+  }
+
+  /// _cutInto is [mask] with the cut [id] as its subject, its marks worked
+  /// into it, as quick select and refining leave it.
+  static ImageMask _cutInto(ImageMask mask, String id) =>
+      mask.copyWith(subject: id, marks: const [], invert: false, on: true);
+
+  /// _maskJob is the work of the mask tools that cut a new subject for layer
+  /// [layerId] of [e]: [busy] says what is being worked out meanwhile;
+  /// [work] makes the new subject as a PNG, or null for nothing found, said
+  /// by [nothing]; it is kept as a file ([unkept] said if it cannot be) and
+  /// laid into the mask by [into], on the picture as it is by then. What
+  /// comes back for a canvas no longer open is dropped.
+  Future<void> _maskJob(
+      ImageElement e,
+      String layerId,
+      String busy,
+      Future<Uint8List?> Function() work,
+      ImageMask Function(ImageMask, String) into,
+      {String? nothing,
+      String? unkept}) async {
+    _pictures.maskBusy = busy;
     _pictures.maskNote = null;
     notifyListeners();
     var loads = _loads;
     try {
-      var subject = look.mask.subject.isEmpty
-          ? null
-          : await _maskImageOf(look.mask.subject);
-      var png = await refineEdgeMask(
-          picture, look.mask, subject, stroke, _pictures.maskBrushSize);
-      var id = png == null ? null : await CanvasAssets.saveMask(png);
-      if (id == null || !_stillOn(loads)) return;
+      var png = await work();
+      if (!_stillOn(loads)) return;
+      if (png == null) {
+        if (nothing != null) _pictures.maskNote = nothing;
+        return;
+      }
+      var id = await CanvasAssets.saveMask(png);
+      if (!_stillOn(loads)) return;
+      if (id == null) {
+        if (unkept != null) _pictures.maskNote = unkept;
+        return;
+      }
+      // Whatever has happened meanwhile, the mask goes on the picture as it
+      // is now.
       var now = _document.elementById(e.id);
       var nowLook = now is ImageElement ? lookOf(now, layerId) : null;
       if (now is! ImageElement || nowLook == null) return;
       replaceElement(withLook(
-          now,
-          layerId,
-          nowLook.copyWith(
-              mask: nowLook.mask.copyWith(
-                  subject: id, marks: const [], invert: false, on: true))));
+          now, layerId, nowLook.copyWith(mask: into(nowLook.mask, id))));
     } catch (message) {
       if (_stillOn(loads)) _pictures.maskNote = "$message";
     } finally {
@@ -496,12 +497,31 @@ extension CanvasPictures on CanvasController {
     }
   }
 
-  Future<ui.Image?> _maskImageOf(String id) async {
+  /// _withSubject is what [cut] makes of [mask]'s subject decoded (null for
+  /// none), the decoded picture let go of after, if it was decoded for this.
+  Future<Uint8List?> _withSubject(
+      ImageMask mask, Future<Uint8List?> Function(ui.Image?) cut) async {
+    var subject =
+        mask.subject.isEmpty ? null : await _maskImageOf(mask.subject);
+    try {
+      return await cut(subject?.image);
+    } finally {
+      if (subject != null && subject.owned) subject.image.dispose();
+    }
+  }
+
+  /// _maskImageOf is the stored mask [id] as a picture: the store's, if it
+  /// holds it, or decoded from its file for the caller, who then [owned] it
+  /// and lets go of it.
+  Future<({ui.Image image, bool owned})?> _maskImageOf(String id) async {
     var held = images.resolve(id, const BackgroundRemoval());
-    if (held != null) return held;
+    if (held != null) return (image: held, owned: false);
     var path = await CanvasAssets.pathOf(id);
     if (path == null) return null;
-    return decodeMask(await File(path).readAsBytes());
+    return (
+      image: await decodeMask(await File(path).readAsBytes()),
+      owned: true
+    );
   }
 
   Future<Size?> _pictureSizeOf(String id) async {
@@ -733,4 +753,6 @@ class _PictureState {
   Offset? cloneFrom;
 
   bool retouchWholeFrame = false;
+
+  bool actionReplaces = false;
 }

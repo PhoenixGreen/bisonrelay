@@ -119,9 +119,6 @@ extension StagePictureTools on CanvasStageState {
     // A mask tool in hand: no boxes, just the picture, its mask and the ring.
     if (controller.imageTool.masks && picked != null) {
       var on = _maskPicture(e);
-      if (controller.maskBusy == null && _mode != _DragMode.imageQuick) {
-        _quickTrail = const [];
-      }
       var brushes = controller.imageTool.ringed;
       List<Offset>? lasso;
       if (_mode == _DragMode.imageMask &&

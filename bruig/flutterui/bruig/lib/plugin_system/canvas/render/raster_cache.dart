@@ -230,6 +230,16 @@ const int _maxRasterSide = 4096, _maxRasterPixels = 16000000;
 /// canvas its picture is for.
 final Expando<double> _recordedAt = Expando();
 
+/// pixelCanvas is a canvas recording into [recorder] whose units are
+/// device pixels, as one made into a picture of its own size in pixels is:
+/// what is rasterised on it is made at the size it is drawn, not that again
+/// times the screen's pixel ratio (see deviceScaleOf).
+ui.Canvas pixelCanvas(ui.PictureRecorder recorder) {
+  var canvas = ui.Canvas(recorder);
+  _recordedAt[canvas] = 1;
+  return canvas;
+}
+
 /// recordedFor is what [draw] draws, as a picture to be drawn on [on] in
 /// [on]'s own units. Anything [draw] rasterises on the way (a blur, an
 /// adjustment) is made at the size it will be seen at on [on]: recorded

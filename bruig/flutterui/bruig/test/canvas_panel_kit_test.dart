@@ -140,6 +140,21 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
+    testWidgets("a number's drag the system cancels still commits",
+        semanticsEnabled: false, (tester) async {
+      await pump(tester, 40);
+      var drag = await tester.startGesture(tester.getCenter(find.text("40")));
+      await drag.moveBy(const Offset(10, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(10, 0));
+      await tester.pump();
+      await drag.cancel();
+      await tester.pump();
+      expect(value, greaterThan(40), reason: "where it had got to");
+      expect(commits, 1, reason: "its step closed");
+      await tester.pump(const Duration(seconds: 1));
+    });
+
     testWidgets("double-clicked, a number is typed", semanticsEnabled: false,
         (tester) async {
       await pump(tester, 40);

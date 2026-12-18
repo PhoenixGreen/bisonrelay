@@ -39,7 +39,11 @@ import 'package:bruig/plugin_system/canvas/ui/screen/canvas_settings_bar.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/kept_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/publish_sheet.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/page_keys.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/adjustment_settings.dart'
+    show forgetHistograms;
 import 'package:bruig/plugin_system/canvas/ui/settings/guides_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart'
+    show TileSnapshot;
 import 'package:bruig/plugin_system/canvas/ui/sidebar/canvas_sidebar.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/customise_sidebars.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/sidebar_extras.dart';
@@ -311,6 +315,9 @@ class _CanvasScreenState extends State<CanvasScreen> {
     // frame with the tree locked.
     var controller = _controller;
     scheduleMicrotask(controller.leavePage);
+    // What the panels kept of its pictures: tiles drawn and levels counted.
+    TileSnapshot.letGo();
+    forgetHistograms();
     // Not disposed: the session outlives this page (see _controller).
     super.dispose();
   }

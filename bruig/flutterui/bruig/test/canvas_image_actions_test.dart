@@ -17,6 +17,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
     show VectorCue;
 import 'package:bruig/plugin_system/canvas/model/image_action_file.dart';
 import 'package:bruig/plugin_system/canvas/model/lightroom_preset.dart';
+import 'package:bruig/plugin_system/canvas/presets/image_looks.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -39,14 +41,45 @@ import 'support/canvas_panel_helpers.dart';
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "the action previews are drawn again when a layer is added":
-      "a tile's preview is keyed on the picture's file, not its layers",
-};
+const _failingYet = <String, String>{};
 
 ImageElement _photo(String id, String asset, [List<ImageLayer>? layers]) =>
     ImageElement(ElementBase(id: id, x: 0, y: 0, width: 200, height: 100),
         assetId: asset, layers: layers ?? const []);
+
+/// _colours is a picture of colours across and light down, for an action to
+/// show on.
+Future<ui.Image> _colours() {
+  const w = 48, h = 24;
+  var pixels = Uint8List(w * h * 4);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4;
+      pixels[i] = x * 5;
+      pixels[i + 1] = 255 - x * 5;
+      pixels[i + 2] = y * 10;
+      pixels[i + 3] = 255;
+    }
+  }
+  var done = Completer<ui.Image>();
+  ui.decodeImageFromPixels(
+      pixels, w, h, ui.PixelFormat.rgba8888, done.complete);
+  return done.future;
+}
+
+/// _picturesMade counts the pictures made while [run] runs: each action
+/// tile drawn is one.
+Future<int> _picturesMade(Future<void> Function() run) async {
+  var n = 0;
+  var made = ui.Image.onCreate;
+  ui.Image.onCreate = (_) => n++;
+  try {
+    await run();
+  } finally {
+    ui.Image.onCreate = made;
+  }
+  return n;
+}
 
 /// _glow is a picture with an Orton glow: a blurred copy of itself, screened
 /// over, nudged right, and an adjustment on top.
@@ -482,6 +515,126 @@ void main() {
         expect(after[i], isNot(before[i]), reason: "tile $i");
       }
     }, skip: _failingYet.containsKey(name));
+
+    /// actionsOf is [e]'s panel, its Actions open and its file decoded.
+    Future<CanvasController> actionsOf(
+        WidgetTester tester, ImageElement e) async {
+      SharedPreferences.setMockInitialValues({});
+      var c = CanvasController(const CanvasDocument().addElement(e));
+      addTearDown(c.dispose);
+      await tester.runAsync(
+          () async => c.images.putForTest(e.assetId, await _colours()));
+      c.selectOnly(e.id);
+      keepSection("image.actions", true);
+      addTearDown(() => keepSection("image.actions", false));
+      setTestScreen(tester, const Size(900, 4000));
+      await tester
+          .pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+      await tester.pump();
+      return c;
+    }
+
+    /// tilePixels is what the action [id]'s tile shows.
+    Future<List<int>> tilePixels(WidgetTester tester, String id) async {
+      var paint = find
+          .descendant(
+              of: find.descendant(
+                  of: find.byKey(ValueKey("imageAction-$id")),
+                  matching: find.byType(TileSnapshot)),
+              matching: find.byType(CustomPaint))
+          .first;
+      var size = tester.getSize(paint);
+      var recorder = ui.PictureRecorder();
+      tester.widget<CustomPaint>(paint).painter!.paint(Canvas(recorder), size);
+      var picture = recorder.endRecording();
+      var image = picture.toImageSync(size.width.ceil(), size.height.ceil());
+      picture.dispose();
+      var data = await tester.runAsync(() => image.toByteData());
+      image.dispose();
+      return data!.buffer.asUint8List();
+    }
+
+    testWidgets(
+        "an action's preview is drawn once, and kept while what it shows is",
+        semanticsEnabled: false, (tester) async {
+      var c = await actionsOf(tester, _photo("p", "sunset"));
+      ImageElement now() => c.document.elementById("p")! as ImageElement;
+      expect(
+          await _picturesMade(() async {
+            await tester.pumpWidget(const SizedBox());
+            await tester.pumpWidget(
+                canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+            await tester.pump();
+          }),
+          0,
+          reason: "the panel built again");
+      expect(
+          await _picturesMade(() async {
+            c.replaceElement(now().withBase(x: 40));
+            await tester.pump();
+          }),
+          0,
+          reason: "moved, the picture looks the same");
+      var coloured = await _picturesMade(() async {
+        c.replaceElement(
+            now().copyWith(colours: now().colours.copyWith(saturation: 2)));
+        await tester.pump();
+      });
+      expect(coloured, greaterThan(0), reason: "its colours are in each");
+      // A control dragged: the previews wait for the drag to end.
+      expect(
+          await _picturesMade(() async {
+            c.beginInteraction();
+            for (var s in [1.6, 1.2, 0.8]) {
+              c.replaceElement(
+                  now()
+                      .copyWith(colours: now().colours.copyWith(saturation: s)),
+                  transient: true);
+              await tester.pump();
+            }
+          }),
+          0,
+          reason: "none drawn during the drag");
+      var ended = await _picturesMade(() async {
+        c.endInteraction();
+        await tester.pump();
+        await tester.pump();
+      });
+      expect(ended, inInclusiveRange(1, coloured),
+          reason: "each drawn once as it ends");
+    });
+
+    // A preview drawn while the shaders an adjustment is drawn with are on
+    // their way shows the picture without it: it is drawn again once they
+    // come, not kept as if it were finished.
+    testWidgets(
+        "an action's preview drawn before the shaders came is drawn again "
+        "with them",
+        semanticsEnabled: false, (tester) async {
+      for (var s in pictureShaders) {
+        s.forgetForTest();
+      }
+      var c = await actionsOf(tester, _photo("p", "sunset"));
+      const id = "${builtInLookPrefix}two-tone";
+      var before = await tilePixels(tester, id);
+      await tester.runAsync(() async {
+        for (var s in pictureShaders) {
+          await s.load();
+        }
+      });
+      // Moved, it is built again showing what it showed.
+      c.replaceElement(
+          (c.document.elementById("p")! as ImageElement).withBase(x: 40));
+      await tester.pump();
+      var after = await tilePixels(tester, id);
+      expect(after, isNot(equals(before)), reason: "now in two tones");
+      await tester.pumpWidget(const SizedBox());
+      await tester
+          .pumpWidget(canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+      await tester.pump();
+      expect(await tilePixels(tester, id), equals(after),
+          reason: "and so it stays");
+    });
 
     testWidgets("a .cube file comes in as an action of one step",
         (tester) async {

@@ -72,8 +72,9 @@ class _SettingsBodyState extends State<SettingsPanelBody> {
 
   @override
   void dispose() {
-    // The hook above would hold this panel and its document for the session.
-    TileSnapshot.letGo();
+    // The hook above would hold this panel and its document for the session;
+    // the tiles' pictures stay for the next time the panel is shown.
+    TileSnapshot.stopHolding();
     _remember();
     controller.removeListener(_onSelectionChanged);
     controller.chrome.removeListener(_settled);

@@ -15,6 +15,8 @@ import 'package:bruig/plugin_system/canvas/model/image_action_file.dart';
 import 'package:bruig/plugin_system/canvas/model/lightroom_preset.dart';
 import 'package:bruig/plugin_system/canvas/model/saved_preset.dart';
 import 'package:bruig/plugin_system/canvas/presets/image_looks.dart';
+import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
+import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -37,10 +39,6 @@ import 'package:path/path.dart' as path;
 // looks folder, which they grew from); each tried on the canvas as the
 // pointer passes, done with a click. Added on top of what the picture has,
 // or in place of its look.
-
-/// _replacing is whether an action takes the place of the picture's look
-/// (true) or is added to it, remembered for the run.
-bool _replacing = false;
 
 /// ImageActions is the Actions section's body.
 class ImageActions extends StatefulWidget {
@@ -68,12 +66,17 @@ class _ImageActionsState extends State<ImageActions> {
   void _say(String text) => ScaffoldMessenger.maybeOf(context)
       ?.showSnackBar(SnackBar(content: Text(text)));
 
-  ImageElement _with(SavedPreset p) =>
-      withLookApplied(widget.element, p.action, replace: _replacing);
+  ImageElement _with(SavedPreset p) => withLookApplied(widget.element, p.action,
+      replace: widget.controller.actionReplaces);
+
+  /// _heard is what the tiles are built again for: the actions kept, and the
+  /// shaders they are drawn with arriving.
+  late final Listenable _heard = Listenable.merge(
+      [store, for (var shader in pictureShaders) shader.ready]);
 
   @override
   Widget build(BuildContext context) =>
-      ListenableBuilder(listenable: store, builder: (context, _) => _body());
+      ListenableBuilder(listenable: _heard, builder: (context, _) => _body());
 
   Widget _body() {
     var controller = widget.controller;
@@ -82,6 +85,8 @@ class _ImageActionsState extends State<ImageActions> {
     var images = controller.images;
     var picture = e.hasImage ? images.resolve(e.assetId, e.removal) : null;
     var done = store.presets.where((p) => p.id == _done).firstOrNull;
+    var replacing = controller.actionReplaces;
+    var shown = _TileSource(e, picture != null, replacing);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -97,9 +102,9 @@ class _ImageActionsState extends State<ImageActions> {
                 (false, "Adds to it"),
                 (true, "Replaces its look")
               ],
-              value: _replacing,
+              value: replacing,
               keyOf: (r) => r ? "imageActionReplaces" : "imageActionAdds",
-              onChanged: (r) => setState(() => _replacing = r),
+              onChanged: (r) => controller.actionReplaces = r,
             ),
           ],
         ),
@@ -112,13 +117,7 @@ class _ImageActionsState extends State<ImageActions> {
           tiles: [
             for (var p in offered)
               CanvasTile(p.id, p.name,
-                  drawnFrom: (
-                    p.id,
-                    e.assetId,
-                    e.removal,
-                    picture != null,
-                    _replacing
-                  ),
+                  drawnFrom: shown,
                   paint: (canvas, size) =>
                       _paintWearing(canvas, size, _with(p), images)),
           ],
@@ -226,6 +225,49 @@ class _ImageActionsState extends State<ImageActions> {
       if (mounted) _say("Could not save it: $e");
     }
   }
+}
+
+/// _TileSource is what an action's tile draws besides the action, compared
+/// by value, so a tile is drawn again when what it shows changes and kept
+/// when it does not: the picture's layers and look as they are drawn
+/// (layersFrom), its size, turn, slant, opacity, blend and cut, whether its
+/// file is here, whether the action replaces its look, and which of the
+/// shaders it is drawn with have come. Not where it stands, since a tile
+/// draws it wherever it is.
+class _TileSource {
+  final List<Object?> parts;
+  _TileSource(ImageElement e, bool pictured, bool replacing)
+      : parts = [
+          ...layersFrom(e, e.stack),
+          e.width,
+          e.height,
+          e.base.rotation,
+          e.base.skewX,
+          e.base.skewY,
+          e.base.opacity,
+          e.base.blend,
+          e.base.visible,
+          e.clip,
+          pictured,
+          replacing,
+          for (var shader in pictureShaders) shader.ready.value,
+        ];
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! _TileSource || other.parts.length != parts.length) {
+      return false;
+    }
+    for (var i = 0; i < parts.length; i++) {
+      if (!identical(parts[i], other.parts[i]) && parts[i] != other.parts[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(parts);
 }
 
 /// _baseHasSteps is whether [e]'s picture has settings an action keeps:

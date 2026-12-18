@@ -27,7 +27,10 @@ class CanvasTile<T> {
 
 typedef TilePaint = void Function(Canvas canvas, Size size);
 
-/// _snapshots is every tile's picture, drawn once, most recent last.
+/// _snapshots is every tile's picture, drawn once, most recent last. They
+/// outlast the panel, which is built afresh whenever it is shown, and are
+/// let go of with the Canvas page ([TileSnapshot.letGo]), when the system is
+/// short of memory, or oldest first past [_snapshotsKept].
 final LinkedHashMap<String, ui.Image> _snapshots = LinkedHashMap();
 
 const int _snapshotsKept = 240;
@@ -54,9 +57,17 @@ class TileSnapshot extends StatelessWidget {
   static bool Function() holding = _never;
   static bool _never() => false;
 
-  /// letGo is the panels closed: their editor and kept pictures go.
+  /// stopHolding is the panel that set [holding] gone: the hook goes, since
+  /// it would hold that panel and its document, and the pictures stay.
+  static void stopHolding() => holding = _never;
+
+  /// letGo is the Canvas page left: the kept pictures go, and the hook.
   static void letGo() {
-    holding = _never;
+    stopHolding();
+    _letGoOfPictures();
+  }
+
+  static void _letGoOfPictures() {
     for (var image in _snapshots.values) {
       image.dispose();
     }
@@ -74,6 +85,20 @@ class TileSnapshot extends StatelessWidget {
       size: Size.infinite,
       painter: _SnapshotPainter(id, slot, paint, ground, radius,
           MediaQuery.maybeDevicePixelRatioOf(context) ?? 1, arrived));
+}
+
+/// _TilesMemory lets go of the kept tile pictures when the system is short
+/// of memory; each is drawn again as it is shown.
+class _TilesMemory with WidgetsBindingObserver {
+  static _TilesMemory? _watching;
+
+  static void watch() {
+    if (_watching != null) return;
+    WidgetsBinding.instance.addObserver(_watching = _TilesMemory());
+  }
+
+  @override
+  void didHaveMemoryPressure() => TileSnapshot._letGoOfPictures();
 }
 
 /// _lastIn is the snapshot each tile slot last showed, by key.
@@ -109,8 +134,10 @@ class _SnapshotPainter extends CustomPainter {
         return held;
       }
     }
+    // On a canvas in pixels: what is rasterised on the way is made at the
+    // tile's own size, not the screen's pixel ratio larger again each way.
     var recorder = ui.PictureRecorder();
-    var canvas = Canvas(recorder)..scale(w / size.width, h / size.height);
+    var canvas = pixelCanvas(recorder)..scale(w / size.width, h / size.height);
     canvas.drawRect(Offset.zero & size, Paint()..color = ground);
     var stood = TileSnapshot.stoodIn();
     draw(canvas, size);
@@ -124,6 +151,7 @@ class _SnapshotPainter extends CustomPainter {
     }
     if (at != null) _lastIn[at] = key;
     _snapshots[key] = made;
+    _TilesMemory.watch();
     while (_snapshots.length > _snapshotsKept) {
       _snapshots.remove(_snapshots.keys.first)!.dispose();
     }
