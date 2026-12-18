@@ -299,22 +299,29 @@ class _Sections {
         commit();
       }, key: const ValueKey("imageFrameShapeKind"));
 
+  /// _framedAsElement: a plain picture (nothing over it) is its frame,
+  /// placed as any element; with layers, its base has a place in the frame
+  /// (the Frame section's).
+  bool get _framedAsElement =>
+      picked.isBase &&
+      (!e.layered || (e.stack.length == 1 && picked.basePlace == null));
+
+  /// _positionSummary is the picked picture's place and size, and its turn
+  /// where it has one.
+  String _positionSummary(bool framed) {
+    if (framed) {
+      return "${e.x.round()}, ${e.y.round()} · "
+          "${e.width.round()} × ${e.height.round()}";
+    }
+    var r = layerRect(e.box.inner(e.bounds), picked.place);
+    return "${r.left.round()}, ${r.top.round()} · "
+        "${r.width.round()} × ${r.height.round()}"
+        "${picked.turn != 0 ? " · ${picked.turn.round()}°" : ""}";
+  }
+
   Widget position() {
     var look = _look;
-    String summary;
-    // A plain picture (nothing over it) is its frame, placed as any element;
-    // with layers, its base has a place in the frame (the Frame section's).
-    var framed = picked.isBase &&
-        (!e.layered || (e.stack.length == 1 && picked.basePlace == null));
-    if (framed) {
-      summary = "${e.x.round()}, ${e.y.round()} · "
-          "${e.width.round()} × ${e.height.round()}";
-    } else {
-      var r = layerRect(e.box.inner(e.bounds), picked.place);
-      summary = "${r.left.round()}, ${r.top.round()} · "
-          "${r.width.round()} × ${r.height.round()}"
-          "${picked.turn != 0 ? " · ${picked.turn.round()}°" : ""}";
-    }
+    var framed = _framedAsElement;
     var tools = [
       PositionTool.place,
       if (_picture) ...[
@@ -328,70 +335,11 @@ class _Sections {
     // hides it.
     var open = controller.positionTool;
     if (!tools.contains(open)) open = null;
-    var warping = controller.warpLayer == picked.id;
-    var settings = switch (open) {
-      PositionTool.place => [
-          framed
-              // Compact, as every panel: keyframes are the Chain's.
-              ? positionGroup(controller, e, write, begin, commit)
-              : layerPositionGroup(controller, e, picked, write, begin, commit),
-        ],
-      PositionTool.flip =>
-        flipControls(controller, e, picked, write, begin, commit),
-      PositionTool.fit => [
-          CanvasDropdown<ImageFit>(
-            label: "Fills its box",
-            value: look.fit,
-            width: 106,
-            options: [for (var f in ImageFit.values) (f, f.label)],
-            onChanged: (v) {
-              begin();
-              _writeLook(look.copyWith(fit: v));
-              commit();
-            },
-          ),
-          if (!framed) ...[
-            const CanvasLineBreak(),
-            ...fitButtons(controller, e, picked, write, begin, commit),
-          ],
-          ...pictureLookGroups(look, _writeLook, begin, commit,
-              shown: look.hasImage,
-              tryLook: _tryLook,
-              framing: look.fit == ImageFit.cover,
-              shape: false,
-              filter: false,
-              overlay: false,
-              outline: false),
-          const CanvasHint("Fills its box is how the picture fills the box it "
-              "is in: Cover fills it and trims what runs over, Show whole "
-              "shows all of it inside, Stretch pulls it to the box. Cover "
-              "frame and Inside frame size the picture's box to the frame. "
-              "With Cover, double-click the picture to move it about inside "
-              "its box and scroll to zoom."),
-        ],
-      PositionTool.shape => picked.isBase
-          ? [
-              _frameShapeDropdown(),
-              const CanvasHint("The base picture's shape cuts the whole "
-                  "picture -- every layer and the paint on it -- and turns "
-                  "Clip to frame on."),
-            ]
-          : pictureLookGroups(look, _writeLook, begin, commit,
-              shown: look.hasImage,
-              framing: false,
-              filter: false,
-              overlay: false,
-              outline: false),
-      PositionTool.warp => warping
-          ? warpControls(controller, e, picked, begin, commit)
-          : const <Widget>[],
-      null => const <Widget>[],
-    };
     return CanvasSection(
       key: const ValueKey("imageSection-position"),
       icon: Icons.open_with,
       title: "Position",
-      summary: summary,
+      summary: _positionSummary(framed),
       remember: _remember("position"),
       initiallyOpen: true,
       children: [
@@ -412,7 +360,7 @@ class _Sections {
               controller.editWarp(e.id, picked.id, on: false);
             }
           },
-          settings: settings,
+          settings: _positionSettings(open, framed),
         ),
         CanvasControlGroup(
           label: "Picture",
@@ -426,6 +374,76 @@ class _Sections {
         ),
       ],
     );
+  }
+
+  /// _positionSettings are the settings of the Position tool [open].
+  List<Widget> _positionSettings(PositionTool? open, bool framed) {
+    var look = _look;
+    return switch (open) {
+      PositionTool.place => [
+          framed
+              // Compact, as every panel: keyframes are the Chain's.
+              ? positionGroup(controller, e, write, begin, commit)
+              : layerPositionGroup(controller, e, picked, write, begin, commit),
+        ],
+      PositionTool.flip =>
+        flipControls(controller, e, picked, write, begin, commit),
+      PositionTool.fit => _fitSettings(framed),
+      PositionTool.shape => picked.isBase
+          ? [
+              _frameShapeDropdown(),
+              const CanvasHint("The base picture's shape cuts the whole "
+                  "picture -- every layer and the paint on it -- and turns "
+                  "Clip to frame on."),
+            ]
+          : pictureLookGroups(look, _writeLook, begin, commit,
+              shown: look.hasImage,
+              framing: false,
+              filter: false,
+              overlay: false,
+              outline: false),
+      PositionTool.warp => controller.warpLayer == picked.id
+          ? warpControls(controller, e, picked, begin, commit)
+          : const <Widget>[],
+      null => const <Widget>[],
+    };
+  }
+
+  /// _fitSettings are the Fit tool's: how the picture fills its box, the
+  /// one-press moves for a layer, and the framing.
+  List<Widget> _fitSettings(bool framed) {
+    var look = _look;
+    return [
+      CanvasDropdown<ImageFit>(
+        label: "Fills its box",
+        value: look.fit,
+        width: 106,
+        options: [for (var f in ImageFit.values) (f, f.label)],
+        onChanged: (v) {
+          begin();
+          _writeLook(look.copyWith(fit: v));
+          commit();
+        },
+      ),
+      if (!framed) ...[
+        const CanvasLineBreak(),
+        ...fitButtons(controller, e, picked, write, begin, commit),
+      ],
+      ...pictureLookGroups(look, _writeLook, begin, commit,
+          shown: look.hasImage,
+          tryLook: _tryLook,
+          framing: look.fit == ImageFit.cover,
+          shape: false,
+          filter: false,
+          overlay: false,
+          outline: false),
+      const CanvasHint("Fills its box is how the picture fills the box it "
+          "is in: Cover fills it and trims what runs over, Show whole "
+          "shows all of it inside, Stretch pulls it to the box. Cover "
+          "frame and Inside frame size the picture's box to the frame. "
+          "With Cover, double-click the picture to move it about inside "
+          "its box and scroll to zoom."),
+    ];
   }
 
   // ---- Mask -------------------------------------------------------------
@@ -541,22 +559,7 @@ class _Sections {
 
   Widget colour() {
     var look = _look;
-    var picture = look.hasImage
-        ? controller.images.resolve(look.assetId, look.removal)
-        : null;
-    var image = picture == null ? null : controller.images.thumbnail(picture);
     var colours = look.colours;
-    void now(PictureColours next) {
-      begin();
-      _writeLook(look.copyWith(colours: next));
-      commit();
-    }
-
-    void live(PictureColours next) {
-      begin();
-      _writeLook(look.copyWith(colours: next));
-    }
-
     var changes = [
       colours.filter != ImageFilterPreset.none,
       picked.blend != LayerBlend.normal,
@@ -584,69 +587,10 @@ class _Sections {
                 l.copyWith(blend: LayerBlend.normal, opacity: 1, clip: false)));
       },
       children: [
-        CanvasTiles<ImageFilterPreset>(
-          key: const ValueKey("imageFilter"),
-          foldAs: ImageMemory.tiles("filter"),
-          label: "Filter",
-          help: "A ready-made look for the whole picture. Click one to "
-              "use it.",
-          columns: 4,
-          tiles: [
-            for (var f in ImageFilterPreset.values)
-              CanvasTile(f, f.label,
-                  drawnFrom: (f, image),
-                  paint: (canvas, size) =>
-                      _paintFilterPreview(canvas, size, image, f)),
-          ],
-          selected: (f) => colours.filter == f,
-          keyOf: (f) => "imageFilter-${f.name}",
-          onPreview: (f) => _tryLook(f == null
-              ? null
-              : look.copyWith(colours: colours.copyWith(filter: f))),
-          onPick: (f) => now(colours.copyWith(filter: f)),
-        ),
+        _filterTiles(look),
         layerBlendTiles(controller, e, picked, write, begin, commit),
         layerStrengthGroup(e, picked, write, begin, commit),
-        CanvasControlGroup(
-            label: "Fine-tune",
-            help: "Small changes on top of the filter. 1 is as the picture "
-                "came. The tint is a colour its colours are multiplied by; "
-                "clear is none.",
-            rule: false,
-            children: [
-              CanvasStepper(
-                key: const ValueKey("imageSaturation"),
-                label: "Saturation",
-                decimals: 2,
-                step: 0.05,
-                dragStep: 0.01,
-                min: 0,
-                max: PictureColours.maxTone,
-                defaultValue: 1,
-                value: colours.saturation,
-                onChanged: (v) => live(colours.copyWith(saturation: v)),
-                onCommit: commit,
-              ),
-              CanvasStepper(
-                key: const ValueKey("imageBrightness"),
-                label: "Brightness",
-                decimals: 2,
-                step: 0.05,
-                dragStep: 0.01,
-                min: 0,
-                max: PictureColours.maxTone,
-                defaultValue: 1,
-                value: colours.brightness,
-                onChanged: (v) => live(colours.copyWith(brightness: v)),
-                onCommit: commit,
-              ),
-              CanvasColorButton(
-                key: const ValueKey("imageTint"),
-                label: "Tint",
-                color: colours.tint,
-                onChanged: (c) => now(colours.copyWith(tint: c)),
-              ),
-            ]),
+        _fineTuneGroup(look),
         ...pictureLookGroups(look, _writeLook, begin, commit,
             shown: look.hasImage,
             tryLook: _tryLook,
@@ -658,6 +602,94 @@ class _Sections {
         ImageSaved(controller: controller, element: e),
       ],
     );
+  }
+
+  /// _writeColours writes [next] as [look]'s colours, as one step or, for
+  /// a drag, with the step left open.
+  void _writeColours(PictureLook look, PictureColours next,
+      {bool live = false}) {
+    begin();
+    _writeLook(look.copyWith(colours: next));
+    if (!live) commit();
+  }
+
+  /// _filterTiles are the ready-made filters, each drawn on the picture.
+  Widget _filterTiles(PictureLook look) {
+    var picture = look.hasImage
+        ? controller.images.resolve(look.assetId, look.removal)
+        : null;
+    var image = picture == null ? null : controller.images.thumbnail(picture);
+    var colours = look.colours;
+    return CanvasTiles<ImageFilterPreset>(
+      key: const ValueKey("imageFilter"),
+      foldAs: ImageMemory.tiles("filter"),
+      label: "Filter",
+      help: "A ready-made look for the whole picture. Click one to "
+          "use it.",
+      columns: 4,
+      tiles: [
+        for (var f in ImageFilterPreset.values)
+          CanvasTile(f, f.label,
+              drawnFrom: (f, image),
+              paint: (canvas, size) =>
+                  _paintFilterPreview(canvas, size, image, f)),
+      ],
+      selected: (f) => colours.filter == f,
+      keyOf: (f) => "imageFilter-${f.name}",
+      onPreview: (f) => _tryLook(f == null
+          ? null
+          : look.copyWith(colours: colours.copyWith(filter: f))),
+      onPick: (f) => _writeColours(look, colours.copyWith(filter: f)),
+    );
+  }
+
+  /// _fineTuneGroup is saturation, brightness and tint over the filter.
+  Widget _fineTuneGroup(PictureLook look) {
+    var colours = look.colours;
+    return CanvasControlGroup(
+        label: "Fine-tune",
+        help: "Small changes on top of the filter. 1 is as the picture "
+            "came. The tint is a colour its colours are multiplied by; "
+            "clear is none.",
+        rule: false,
+        children: [
+          CanvasStepper(
+            key: const ValueKey("imageSaturation"),
+            label: "Saturation",
+            decimals: 2,
+            step: 0.05,
+            dragStep: 0.01,
+            min: 0,
+            max: PictureColours.maxTone,
+            defaultValue: 1,
+            value: colours.saturation,
+            onChanged: (v) => _writeColours(
+                look, colours.copyWith(saturation: v),
+                live: true),
+            onCommit: commit,
+          ),
+          CanvasStepper(
+            key: const ValueKey("imageBrightness"),
+            label: "Brightness",
+            decimals: 2,
+            step: 0.05,
+            dragStep: 0.01,
+            min: 0,
+            max: PictureColours.maxTone,
+            defaultValue: 1,
+            value: colours.brightness,
+            onChanged: (v) => _writeColours(
+                look, colours.copyWith(brightness: v),
+                live: true),
+            onCommit: commit,
+          ),
+          CanvasColorButton(
+            key: const ValueKey("imageTint"),
+            label: "Tint",
+            color: colours.tint,
+            onChanged: (c) => _writeColours(look, colours.copyWith(tint: c)),
+          ),
+        ]);
   }
 
   // ---- Effects ----------------------------------------------------------
@@ -914,78 +946,6 @@ class _Sections {
     ];
     var open = controller.frameTool;
     if (open != null && !tools.contains(open)) open = tools.first;
-    var settings = switch (open) {
-      FrameTool.image => [positionGroup(controller, e, write, begin, commit)],
-      FrameTool.content => [
-          CanvasToggle(
-            key: const ValueKey("imageScaleContent"),
-            label: "Scale content",
-            value: e.scaleContent,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(scaleContent: v));
-              commit();
-            },
-          ),
-          CanvasToggle(
-            key: const ValueKey("imageClip"),
-            label: "Clip to frame",
-            value: e.clip,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(clip: v));
-              commit();
-            },
-          ),
-          const CanvasLineBreak(),
-          CanvasTextButton(
-            key: const ValueKey("imageFitFrame"),
-            icon: Icons.fit_screen_outlined,
-            label: "Wrap frame to content",
-            onPressed: () {
-              begin();
-              write(e.fittedToContent());
-              commit();
-            },
-          ),
-          const CanvasHint("Scale content: on, everything in the frame is "
-              "scaled with it when it is resized; off, the frame is resized "
-              "round the layers, each staying its size where it is on the "
-              "page -- so a layer can run past the base picture, and the base "
-              "picture can be sized on its own in Position."),
-          const CanvasHint("Clip to frame: off, nothing is cut -- paint a "
-              "stroke past the frame or drag a layer out of it and the frame "
-              "grows to take it in, and a shadow or a glow is drawn where it "
-              "falls. On, everything is cut to the frame, as a picture cut to "
-              "a shape or with rounded corners needs. Wrap frame to content "
-              "makes the frame exactly round what is in it, smaller as well "
-              "as larger."),
-        ],
-      FrameTool.shape => [
-          _frameShapeDropdown(),
-          const CanvasHint("Cut the whole picture -- every layer and the "
-              "paint on it -- to a shape. Choosing one turns Clip to frame "
-              "on."),
-        ],
-      // Rounding the corners cuts to them: corners round a picture that
-      // spills past them are not corners.
-      FrameTool.box => [
-          boxGroup(
-              e.box,
-              (box) => write(e.copyWith(
-                  box: box,
-                  clip: box.isRounded && !e.box.isRounded ? true : null)),
-              begin,
-              commit,
-              remember: ImageMemory.box,
-              // Unnamed: the shelf already says "Background and border".
-              label: "",
-              fillLabel: "Background",
-              rule: false,
-              onPadding: (box) => write(grownForPadding(e, box))),
-        ],
-      null => const <Widget>[],
-    };
     return CanvasSection(
       key: const ValueKey("imageSection-frame"),
       icon: Icons.crop_square,
@@ -1014,11 +974,77 @@ class _Sections {
                   "background and border. Pick one to see its settings; "
                   "pick it again to put it away.",
           onPick: (t) => controller.frameTool = t,
-          settings: settings,
+          settings: _frameSettings(open),
         ),
       ],
     );
   }
+
+  /// _frameSettings are the settings of the Frame tool [open].
+  List<Widget> _frameSettings(FrameTool? open) => switch (open) {
+        FrameTool.image => [positionGroup(controller, e, write, begin, commit)],
+        FrameTool.content => _frameContentSettings(),
+        FrameTool.shape => [
+            _frameShapeDropdown(),
+            const CanvasHint("Cut the whole picture -- every layer and the "
+                "paint on it -- to a shape. Choosing one turns Clip to frame "
+                "on."),
+          ],
+        // Rounding the corners cuts to them: corners round a picture that
+        // spills past them are not corners.
+        FrameTool.box => [
+            boxGroup(
+                e.box,
+                (box) => write(e.copyWith(
+                    box: box,
+                    clip: box.isRounded && !e.box.isRounded ? true : null)),
+                begin,
+                commit,
+                remember: ImageMemory.box,
+                // Unnamed: the shelf already says "Background and border".
+                label: "",
+                fillLabel: "Background",
+                rule: false,
+                onPadding: (box) => write(grownForPadding(e, box))),
+          ],
+        null => const <Widget>[],
+      };
+
+  /// _frameContentSettings are what the frame does to what is in it: scale
+  /// it, cut it, or wrap round it.
+  List<Widget> _frameContentSettings() => [
+        CanvasToggle(
+          key: const ValueKey("imageScaleContent"),
+          label: "Scale content",
+          value: e.scaleContent,
+          onChanged: (v) => _now(e.copyWith(scaleContent: v)),
+        ),
+        CanvasToggle(
+          key: const ValueKey("imageClip"),
+          label: "Clip to frame",
+          value: e.clip,
+          onChanged: (v) => _now(e.copyWith(clip: v)),
+        ),
+        const CanvasLineBreak(),
+        CanvasTextButton(
+          key: const ValueKey("imageFitFrame"),
+          icon: Icons.fit_screen_outlined,
+          label: "Wrap frame to content",
+          onPressed: () => _now(e.fittedToContent()),
+        ),
+        const CanvasHint("Scale content: on, everything in the frame is "
+            "scaled with it when it is resized; off, the frame is resized "
+            "round the layers, each staying its size where it is on the "
+            "page -- so a layer can run past the base picture, and the base "
+            "picture can be sized on its own in Position."),
+        const CanvasHint("Clip to frame: off, nothing is cut -- paint a "
+            "stroke past the frame or drag a layer out of it and the frame "
+            "grows to take it in, and a shadow or a glow is drawn where it "
+            "falls. On, everything is cut to the frame, as a picture cut to "
+            "a shape or with rounded corners needs. Wrap frame to content "
+            "makes the frame exactly round what is in it, smaller as well "
+            "as larger."),
+      ];
 }
 
 IconData _effectIcon(EffectKind k) => switch (k) {

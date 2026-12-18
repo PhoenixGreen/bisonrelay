@@ -274,43 +274,14 @@ class _ImageLayersListState extends State<ImageLayersList> {
   Widget build(BuildContext context) {
     var theme = ThemeNotifier.of(context);
     var e = widget.element;
-    var stack = e.stack;
-    var n = stack.length;
     // Nothing is lit as picked until the layers are open for editing.
     var picked = controller.imageEditing == e.id ? controller.imageLayer : "";
-    var muted = theme.colors.onSurfaceVariant;
 
     // Backspace or Delete removes the picked layer, here, where the click
     // that picked it put the keys.
     return Focus(
       debugLabel: "imageLayers",
-      onKeyEvent: (node, event) {
-        // The arrows move the picked layers, as with the canvas in focus.
-        if ((event is KeyDownEvent || event is KeyRepeatEvent) &&
-            picked.isNotEmpty) {
-          var step = HardwareKeyboard.instance.isShiftPressed ? 10.0 : 1.0;
-          var by = switch (event.logicalKey) {
-            LogicalKeyboardKey.arrowLeft => Offset(-step, 0),
-            LogicalKeyboardKey.arrowRight => Offset(step, 0),
-            LogicalKeyboardKey.arrowUp => Offset(0, -step),
-            LogicalKeyboardKey.arrowDown => Offset(0, step),
-            _ => null,
-          };
-          if (by != null) {
-            controller.nudgeSelected(by.dx, by.dy);
-            return KeyEventResult.handled;
-          }
-        }
-        if (event is! KeyDownEvent || picked == baseLayerId || picked.isEmpty) {
-          return KeyEventResult.ignored;
-        }
-        if (event.logicalKey != LogicalKeyboardKey.backspace &&
-            event.logicalKey != LogicalKeyboardKey.delete) {
-          return KeyEventResult.ignored;
-        }
-        controller.removeImageLayer(picked);
-        return KeyEventResult.handled;
-      },
+      onKeyEvent: (node, event) => _onKey(event, picked),
       // A context under the Focus, so a press on a layer can take the keys.
       // Painted on its own, as each section is.
       child: Builder(
@@ -325,106 +296,8 @@ class _ImageLayersListState extends State<ImageLayersList> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(children: [
-                      Expanded(
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(
-                            key: const ValueKey("imageLayersOpen"),
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () {
-                              setState(() => _list = !_list);
-                              keepSection(_remember, _list);
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
-                              child: Row(children: [
-                                AnimatedRotation(
-                                  turns: _list ? 0.25 : 0,
-                                  duration: const Duration(milliseconds: 120),
-                                  child: Icon(Icons.chevron_right,
-                                      size: 18, color: muted),
-                                ),
-                                const SizedBox(width: 4),
-                                // Giving way first to the buttons beside it,
-                                // in the narrowest sidebar.
-                                Flexible(
-                                  child: Text("Layers",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: theme.colors.onSurface)),
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                      "$n layer${n == 1 ? "" : "s"} · "
-                                      "${_list ? "front at the top" : "front first"}",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 10.5, color: muted)),
-                                ),
-                              ]),
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Solo: only the picked layer can be worked on, the
-                      // rest held as if locked.
-                      CanvasIconButton(
-                        key: const ValueKey("imageLayersSolo"),
-                        tight: true,
-                        icon: Icons.center_focus_strong_outlined,
-                        tooltip: controller.imageSolo
-                            ? "Solo on: only the picked layer can be edited"
-                            : "Solo: lock every layer but the picked one",
-                        active: controller.imageSolo,
-                        onPressed: () =>
-                            controller.imageSolo = !controller.imageSolo,
-                      ),
-                      // Removes the picked layer, from the strip as well as
-                      // the list: a tablet has no Delete key.
-                      CanvasIconButton(
-                        key: const ValueKey("imageLayersDelete"),
-                        tight: true,
-                        icon: Icons.delete_outline,
-                        tooltip: "Delete the picked layer",
-                        onPressed: picked.isEmpty ||
-                                picked == baseLayerId ||
-                                (e.layerById(picked)?.locked ?? true)
-                            ? null
-                            : () => controller.removeImageLayer(picked),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: LayersAddButton(
-                          open: _adding,
-                          onPressed: () => setState(() => _adding = !_adding),
-                        ),
-                      ),
-                    ]),
-                    if (_adding)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                        child: CanvasTiles<_LayerAdd>(
-                          key: const ValueKey("imageAddTiles"),
-                          tiles: [
-                            for (var a in _LayerAdd.values)
-                              CanvasTile(a, a.label, icon: a.icon),
-                          ],
-                          columns: 3,
-                          previewHeight: 26,
-                          selected: (_) => false,
-                          keyOf: (a) => a.key,
-                          onPick: (a) async {
-                            setState(() => _adding = false);
-                            await _addImageLayerOf(context, controller, e, a);
-                          },
-                        ),
-                      ),
+                    _header(theme, e, picked),
+                    if (_adding) _addTiles(context, e),
                     if (_list)
                       _column(context, theme, e, picked)
                     else
@@ -435,12 +308,148 @@ class _ImageLayersListState extends State<ImageLayersList> {
     );
   }
 
+  /// _onKey moves the picked layers by the arrows, as with the canvas in
+  /// focus, and removes the picked layer by Backspace or Delete.
+  KeyEventResult _onKey(KeyEvent event, String picked) {
+    if ((event is KeyDownEvent || event is KeyRepeatEvent) &&
+        picked.isNotEmpty) {
+      var step = HardwareKeyboard.instance.isShiftPressed ? 10.0 : 1.0;
+      var by = switch (event.logicalKey) {
+        LogicalKeyboardKey.arrowLeft => Offset(-step, 0),
+        LogicalKeyboardKey.arrowRight => Offset(step, 0),
+        LogicalKeyboardKey.arrowUp => Offset(0, -step),
+        LogicalKeyboardKey.arrowDown => Offset(0, step),
+        _ => null,
+      };
+      if (by != null) {
+        controller.nudgeSelected(by.dx, by.dy);
+        return KeyEventResult.handled;
+      }
+    }
+    if (event is! KeyDownEvent || picked == baseLayerId || picked.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.backspace &&
+        event.logicalKey != LogicalKeyboardKey.delete) {
+      return KeyEventResult.ignored;
+    }
+    controller.removeImageLayer(picked);
+    return KeyEventResult.handled;
+  }
+
+  /// _header is the list's top line: open or shut it, solo, delete the
+  /// picked layer, and add one.
+  Widget _header(ThemeNotifier theme, ImageElement e, String picked) =>
+      Row(children: [
+        Expanded(child: _openButton(theme, e.stack.length)),
+        // Solo: only the picked layer can be worked on, the rest held as if
+        // locked.
+        CanvasIconButton(
+          key: const ValueKey("imageLayersSolo"),
+          tight: true,
+          icon: Icons.center_focus_strong_outlined,
+          tooltip: controller.imageSolo
+              ? "Solo on: only the picked layer can be edited"
+              : "Solo: lock every layer but the picked one",
+          active: controller.imageSolo,
+          onPressed: () => controller.imageSolo = !controller.imageSolo,
+        ),
+        // Removes the picked layer, from the strip as well as the list: a
+        // tablet has no Delete key.
+        CanvasIconButton(
+          key: const ValueKey("imageLayersDelete"),
+          tight: true,
+          icon: Icons.delete_outline,
+          tooltip: "Delete the picked layer",
+          onPressed: picked.isEmpty ||
+                  picked == baseLayerId ||
+                  (e.layerById(picked)?.locked ?? true)
+              ? null
+              : () => controller.removeImageLayer(picked),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: LayersAddButton(
+            open: _adding,
+            onPressed: () => setState(() => _adding = !_adding),
+          ),
+        ),
+      ]);
+
+  /// _openButton opens or shuts the list, saying how many layers there are
+  /// and which way round they read.
+  Widget _openButton(ThemeNotifier theme, int n) {
+    var muted = theme.colors.onSurfaceVariant;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: const ValueKey("imageLayersOpen"),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          setState(() => _list = !_list);
+          keepSection(_remember, _list);
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+          child: Row(children: [
+            AnimatedRotation(
+              turns: _list ? 0.25 : 0,
+              duration: const Duration(milliseconds: 120),
+              child: Icon(Icons.chevron_right, size: 18, color: muted),
+            ),
+            const SizedBox(width: 4),
+            // Giving way first to the buttons beside it, in the narrowest
+            // sidebar.
+            Flexible(
+              child: Text("Layers",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colors.onSurface)),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                  "$n layer${n == 1 ? "" : "s"} · "
+                  "${_list ? "front at the top" : "front first"}",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: muted)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// _addTiles are the kinds of layer to add, shown under the header while
+  /// Add is open.
+  Widget _addTiles(BuildContext context, ImageElement e) => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+        child: CanvasTiles<_LayerAdd>(
+          key: const ValueKey("imageAddTiles"),
+          tiles: [
+            for (var a in _LayerAdd.values)
+              CanvasTile(a, a.label, icon: a.icon),
+          ],
+          columns: 3,
+          previewHeight: 26,
+          selected: (_) => false,
+          keyOf: (a) => a.key,
+          onPick: (a) async {
+            setState(() => _adding = false);
+            await _addImageLayerOf(context, controller, e, a);
+          },
+        ),
+      );
+
   /// _strip is the layers in a line, front first.
   Widget _strip(BuildContext context, ThemeNotifier theme, ImageElement e,
       String picked) {
     var stack = e.stack;
     var n = stack.length;
-    var accent = theme.colors.primary;
     // Pressed and held, a layer lifts and is carried to its new place; a
     // press let go picks it.
     return SizedBox(
@@ -468,75 +477,76 @@ class _ImageLayersListState extends State<ImageLayersList> {
                   _thumbPicture(controller, e, stack[n - 1 - row]),
                   theme.colors,
                 ],
-                builder: (context) {
-                  var layer = stack[n - 1 - row];
-                  var on = _picks.contains(layer.id);
-                  return ReorderableDelayedDragStartListener(
-                      index: row,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Opacity(
-                          opacity: layer.visible ? 1 : 0.5,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: InkWell(
-                              key: ValueKey("imageLayer-${layer.id}"),
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () {
-                                _pick(layer.id);
-                                Focus.of(context).requestFocus();
-                              },
-                              child: Container(
-                                width: 70,
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  color: on
-                                      ? accent.withValues(alpha: 0.14)
-                                      : null,
-                                  border: Border.all(
-                                      color: on
-                                          ? accent
-                                          : theme.colors.outlineVariant,
-                                      width: on ? 1.5 : 1),
-                                ),
-                                child: Column(children: [
-                                  Stack(children: [
-                                    _LayerThumbnail(
-                                        controller: controller,
-                                        element: e,
-                                        layer: layer,
-                                        width: 60,
-                                        height: 42),
-                                    if (!layer.visible)
-                                      Positioned(
-                                        right: 2,
-                                        top: 2,
-                                        child: Icon(Icons.visibility_off,
-                                            size: 12,
-                                            color: theme.colors.onSurface),
-                                      ),
-                                  ]),
-                                  const SizedBox(height: 2),
-                                  Text(layerName(layer, n - 1 - row),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: on
-                                              ? FontWeight.w600
-                                              : FontWeight.normal,
-                                          color: theme.colors.onSurface)),
-                                ]),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ));
-                }),
+                builder: (context) =>
+                    _chip(context, theme, e, stack[n - 1 - row], row)),
         ],
       ),
     );
+  }
+
+  /// _chip is one layer in the strip: its thumbnail and name, at [row]
+  /// from the front, lit when picked.
+  Widget _chip(BuildContext context, ThemeNotifier theme, ImageElement e,
+      ImageLayer layer, int row) {
+    var n = e.stack.length;
+    var accent = theme.colors.primary;
+    var on = _picks.contains(layer.id);
+    return ReorderableDelayedDragStartListener(
+        index: row,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Opacity(
+            opacity: layer.visible ? 1 : 0.5,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: ValueKey("imageLayer-${layer.id}"),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  _pick(layer.id);
+                  Focus.of(context).requestFocus();
+                },
+                child: Container(
+                  width: 70,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    color: on ? accent.withValues(alpha: 0.14) : null,
+                    border: Border.all(
+                        color: on ? accent : theme.colors.outlineVariant,
+                        width: on ? 1.5 : 1),
+                  ),
+                  child: Column(children: [
+                    Stack(children: [
+                      _LayerThumbnail(
+                          controller: controller,
+                          element: e,
+                          layer: layer,
+                          width: 60,
+                          height: 42),
+                      if (!layer.visible)
+                        Positioned(
+                          right: 2,
+                          top: 2,
+                          child: Icon(Icons.visibility_off,
+                              size: 12, color: theme.colors.onSurface),
+                        ),
+                    ]),
+                    const SizedBox(height: 2),
+                    Text(layerName(layer, n - 1 - row),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight:
+                                on ? FontWeight.w600 : FontWeight.normal,
+                            color: theme.colors.onSurface)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ));
   }
 
   /// _column is the layers down the panel, front at the top.
@@ -563,37 +573,13 @@ class _ImageLayersListState extends State<ImageLayersList> {
     );
   }
 
+  /// _row is one layer in the list: a drag handle, thumbnail, name and
+  /// details, then its buttons.
   Widget _row(BuildContext context, ThemeNotifier theme, ImageLayer layer,
       int index, int row, String picked) {
     var e = widget.element;
-    var n = e.stack.length;
     var muted = theme.colors.onSurfaceVariant;
     var on = _picks.contains(layer.id);
-    void change(ImageElement next) => controller.replaceElement(next);
-
-    Widget tap(String key, IconData icon, VoidCallback? onTap,
-            {String label = ""}) =>
-        Semantics(
-          button: true,
-          label: label,
-          child: InkWell(
-            key: ValueKey(key),
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: Icon(icon,
-                  size: 15,
-                  color: onTap == null ? muted.withValues(alpha: 0.3) : muted),
-            ),
-          ),
-        );
-
-    var details = [
-      layer.kind.label,
-      if (layer.blend != LayerBlend.normal) layer.blend.label,
-      if (layer.opacity < 1) "${(layer.opacity * 100).round()}%",
-    ].join(" · ");
     var masked = !(maskOf(e, layer.id)?.empty ?? true);
     return Container(
       key: ValueKey("imageLayerRow-${layer.id}"),
@@ -648,82 +634,125 @@ class _ImageLayersListState extends State<ImageLayersList> {
                 child: Icon(Icons.content_cut, size: 12, color: muted),
               ),
             const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(layerName(layer, index),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: on ? FontWeight.w600 : FontWeight.normal,
-                          color:
-                              layer.visible ? theme.colors.onSurface : muted)),
-                  Text(details,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10, color: muted)),
-                ],
-              ),
-            ),
-            if (layer.id == picked) ...[
-              tap(
-                  "imageLayerUp-${layer.id}",
-                  Icons.arrow_upward,
-                  index == n - 1
-                      ? null
-                      : () => change(withLayerMoved(e, index, index + 1)),
-                  label: "Move up"),
-              tap(
-                  "imageLayerDown-${layer.id}",
-                  Icons.arrow_downward,
-                  index == 0
-                      ? null
-                      : () => change(withLayerMoved(e, index, index - 1)),
-                  label: "Move down"),
-              tap(
-                  "imageLayerDuplicate",
-                  Icons.copy_all_outlined,
-                  layer.isBase
-                      ? null
-                      : () => controller.duplicateImageLayer(layer.id),
-                  label: "Duplicate"),
-              tap(
-                  "imageLayerDelete",
-                  Icons.delete_outline,
-                  layer.isBase || layer.locked
-                      ? null
-                      : () => controller.removeImageLayer(layer.id),
-                  label: "Delete"),
-            ],
-            // Locked, it is held while the others are worked on; soloing
-            // holds every other layer likewise, shown by a faint shut lock.
-            tap(
-                "imageLayerLock-${layer.id}",
-                layer.locked
-                    ? Icons.lock
-                    : controller.layerLocked(layer)
-                        ? Icons.lock_outline
-                        : Icons.lock_open_outlined,
-                () => change(e.withLayer(
-                    layer.id, (l) => l.copyWith(locked: !l.locked))),
-                label: layer.locked ? "Unlock" : "Lock"),
-            tap(
-                "imageLayerShow-${layer.id}",
-                layer.visible
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                () => change(e.withLayer(
-                    layer.id, (l) => l.copyWith(visible: !l.visible))),
-                label: layer.visible ? "Hide" : "Show"),
+            Expanded(child: _rowText(theme, layer, index, on)),
+            ..._rowButtons(muted, e, layer, index, picked),
           ]),
         ),
       ),
     );
   }
+
+  /// _rowText is a row's name over its kind, blend and opacity.
+  Widget _rowText(ThemeNotifier theme, ImageLayer layer, int index, bool on) {
+    var muted = theme.colors.onSurfaceVariant;
+    var details = [
+      layer.kind.label,
+      if (layer.blend != LayerBlend.normal) layer.blend.label,
+      if (layer.opacity < 1) "${(layer.opacity * 100).round()}%",
+    ].join(" · ");
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(layerName(layer, index),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: on ? FontWeight.w600 : FontWeight.normal,
+                color: layer.visible ? theme.colors.onSurface : muted)),
+        Text(details,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10, color: muted)),
+      ],
+    );
+  }
+
+  /// _rowButtons are a row's buttons: move, copy and delete on the picked
+  /// layer, then lock and show on every one.
+  List<Widget> _rowButtons(
+      Color muted, ImageElement e, ImageLayer layer, int index, String picked) {
+    var n = e.stack.length;
+    void change(ImageElement next) => controller.replaceElement(next);
+    Widget tap(String key, IconData icon, VoidCallback? onTap,
+            {String label = ""}) =>
+        _rowTap(muted, key, icon, onTap, label: label);
+    return [
+      if (layer.id == picked) ...[
+        tap(
+            "imageLayerUp-${layer.id}",
+            Icons.arrow_upward,
+            index == n - 1
+                ? null
+                : () => change(withLayerMoved(e, index, index + 1)),
+            label: "Move up"),
+        tap(
+            "imageLayerDown-${layer.id}",
+            Icons.arrow_downward,
+            index == 0
+                ? null
+                : () => change(withLayerMoved(e, index, index - 1)),
+            label: "Move down"),
+        tap(
+            "imageLayerDuplicate",
+            Icons.copy_all_outlined,
+            layer.isBase
+                ? null
+                : () => controller.duplicateImageLayer(layer.id),
+            label: "Duplicate"),
+        tap(
+            "imageLayerDelete",
+            Icons.delete_outline,
+            layer.isBase || layer.locked
+                ? null
+                : () => controller.removeImageLayer(layer.id),
+            label: "Delete"),
+      ],
+      // Locked, it is held while the others are worked on; soloing holds
+      // every other layer likewise, shown by a faint shut lock.
+      tap(
+          "imageLayerLock-${layer.id}",
+          layer.locked
+              ? Icons.lock
+              : controller.layerLocked(layer)
+                  ? Icons.lock_outline
+                  : Icons.lock_open_outlined,
+          () => change(
+              e.withLayer(layer.id, (l) => l.copyWith(locked: !l.locked))),
+          label: layer.locked ? "Unlock" : "Lock"),
+      tap(
+          "imageLayerShow-${layer.id}",
+          layer.visible
+              ? Icons.visibility_outlined
+              : Icons.visibility_off_outlined,
+          () => change(
+              e.withLayer(layer.id, (l) => l.copyWith(visible: !l.visible))),
+          label: layer.visible ? "Hide" : "Show"),
+    ];
+  }
 }
+
+/// _rowTap is a layer row's small icon button, faint when [onTap] is null.
+/// A plain InkWell, not a tooltip button: nothing may float over a row
+/// that can be dragged.
+Widget _rowTap(Color muted, String key, IconData icon, VoidCallback? onTap,
+        {String label = ""}) =>
+    Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        key: ValueKey(key),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: Icon(icon,
+              size: 15,
+              color: onTap == null ? muted.withValues(alpha: 0.3) : muted),
+        ),
+      ),
+    );
 
 /// LayersAddButton is a layers strip's "+ Add", opening the picture's and
 /// drawing's layer kinds. Never shortened: it is one word.
@@ -1129,42 +1158,7 @@ Widget layerPositionGroup(
         "turns it.",
     rule: false,
     children: [
-      CanvasStepper(
-        key: const ValueKey("layerX"),
-        // Two to a line, as an element's are (see positionGroup).
-        width: 104,
-        label: "X",
-        value: rect.left,
-        onChanged: (v) => place(rect.translate(v - rect.left, 0)),
-        onCommit: commit,
-      ),
-      CanvasStepper(
-        key: const ValueKey("layerY"),
-        width: 104,
-        label: "Y",
-        value: rect.top,
-        onChanged: (v) => place(rect.translate(0, v - rect.top)),
-        onCommit: commit,
-      ),
-      const CanvasLineBreak(),
-      CanvasStepper(
-        key: const ValueKey("layerW"),
-        width: 104,
-        label: "Width",
-        value: rect.width,
-        min: 1,
-        onChanged: (v) => resize(width: v),
-        onCommit: commit,
-      ),
-      CanvasStepper(
-        key: const ValueKey("layerH"),
-        width: 104,
-        label: "Height",
-        value: rect.height,
-        min: 1,
-        onChanged: (v) => resize(height: v),
-        onCommit: commit,
-      ),
+      ..._layerBoxSteppers(rect, place, resize, commit),
       // The angle on its own full-width line, as a turn is read more finely
       // than a position. Not for the base, which turns with the element.
       if (!layer.isBase) const CanvasBlockBreak(),
@@ -1200,6 +1194,52 @@ Widget layerPositionGroup(
   );
 }
 
+/// _layerBoxSteppers are a layer's X, Y, width and height, two to a line
+/// as an element's are (see positionGroup). [resize] keeps the
+/// proportions where the layer does.
+List<Widget> _layerBoxSteppers(
+        Rect rect,
+        ValueChanged<Rect> place,
+        void Function({double? width, double? height}) resize,
+        VoidCallback commit) =>
+    [
+      CanvasStepper(
+        key: const ValueKey("layerX"),
+        width: 104,
+        label: "X",
+        value: rect.left,
+        onChanged: (v) => place(rect.translate(v - rect.left, 0)),
+        onCommit: commit,
+      ),
+      CanvasStepper(
+        key: const ValueKey("layerY"),
+        width: 104,
+        label: "Y",
+        value: rect.top,
+        onChanged: (v) => place(rect.translate(0, v - rect.top)),
+        onCommit: commit,
+      ),
+      const CanvasLineBreak(),
+      CanvasStepper(
+        key: const ValueKey("layerW"),
+        width: 104,
+        label: "Width",
+        value: rect.width,
+        min: 1,
+        onChanged: (v) => resize(width: v),
+        onCommit: commit,
+      ),
+      CanvasStepper(
+        key: const ValueKey("layerH"),
+        width: 104,
+        label: "Height",
+        value: rect.height,
+        min: 1,
+        onChanged: (v) => resize(height: v),
+        onCommit: commit,
+      ),
+    ];
+
 /// maskToolSettings is the row under the tools while a mask tool is held:
 /// take away or put back, the tool's settings, and how the mask shows.
 List<Widget> maskToolSettings(
@@ -1215,42 +1255,7 @@ List<Widget> maskToolSettings(
     ];
   }
   return [
-    if (tool == ImageTool.subject) ...[
-      const CanvasLineBreak(),
-      _SubjectButton(controller: controller),
-      const CanvasLineBreak(),
-      CanvasHint(controller.maskBusy ??
-          controller.maskNote ??
-          "Click a person or thing to keep only it. Shift-click adds another, "
-              "Option-click takes one away."),
-    ] else if (tool == ImageTool.refine) ...[
-      percentStepper("maskRefineSize", "Size", controller.maskBrushSize, 0.1,
-          50, (v) => controller.maskBrushSize = v,
-          decimals: 1),
-      CanvasHint(controller.maskBusy ??
-          controller.maskNote ??
-          "Brush along a soft edge -- hair, fur, a blurred shoulder -- and "
-              "it works out from the colours how much of each pixel is the "
-              "subject. Keep the brush over the edge, not inside."),
-    ] else if (tool == ImageTool.quick) ...[
-      percentStepper("maskQuickSize", "Size", controller.maskBrushSize, 0.1, 50,
-          (v) => controller.maskBrushSize = v,
-          decimals: 1),
-      CanvasHint(controller.maskBusy ??
-          controller.maskNote ??
-          "Brush over what to keep and it grows to the edges near it. "
-              "Option-brush over what to take away."),
-    ] else ...[
-      CanvasSegmented<bool>(
-        key: const ValueKey("maskHideShow"),
-        options: const [(true, "Hide"), (false, "Show")],
-        value: controller.maskHide,
-        keyOf: (hide) => hide ? "maskHide" : "maskShow",
-        onChanged: (hide) => controller.maskHide = hide,
-      ),
-      const CanvasHint("Hide takes the picture away where you mark it, Show "
-          "puts it back. X swaps them; Option swaps them for one stroke."),
-    ],
+    ..._maskToolHint(controller, tool),
     if (tool == ImageTool.brush) ...[
       percentStepper("maskBrushSize", "Size", controller.maskBrushSize, 0.1, 50,
           (v) => controller.maskBrushSize = v,
@@ -1260,7 +1265,60 @@ List<Widget> maskToolSettings(
       percentStepper("maskStrength", "Strength", controller.maskStrength, 1,
           100, (v) => controller.maskStrength = v),
     ],
-    if (tool == ImageTool.fade) ...[
+    if (tool == ImageTool.fade) ..._maskFadeSettings(controller),
+  ];
+}
+
+/// _maskToolHint is how [tool] is used: the subject finder's button, the
+/// refine and quick brushes' size, or for the hand tools Hide or Show;
+/// each with a line saying what to do.
+List<Widget> _maskToolHint(CanvasController controller, ImageTool tool) =>
+    switch (tool) {
+      ImageTool.subject => [
+          const CanvasLineBreak(),
+          _SubjectButton(controller: controller),
+          const CanvasLineBreak(),
+          CanvasHint(controller.maskBusy ??
+              controller.maskNote ??
+              "Click a person or thing to keep only it. Shift-click adds "
+                  "another, Option-click takes one away."),
+        ],
+      ImageTool.refine => [
+          percentStepper("maskRefineSize", "Size", controller.maskBrushSize,
+              0.1, 50, (v) => controller.maskBrushSize = v,
+              decimals: 1),
+          CanvasHint(controller.maskBusy ??
+              controller.maskNote ??
+              "Brush along a soft edge -- hair, fur, a blurred shoulder -- "
+                  "and it works out from the colours how much of each pixel "
+                  "is the subject. Keep the brush over the edge, not inside."),
+        ],
+      ImageTool.quick => [
+          percentStepper("maskQuickSize", "Size", controller.maskBrushSize, 0.1,
+              50, (v) => controller.maskBrushSize = v,
+              decimals: 1),
+          CanvasHint(controller.maskBusy ??
+              controller.maskNote ??
+              "Brush over what to keep and it grows to the edges near it. "
+                  "Option-brush over what to take away."),
+        ],
+      _ => [
+          CanvasSegmented<bool>(
+            key: const ValueKey("maskHideShow"),
+            options: const [(true, "Hide"), (false, "Show")],
+            value: controller.maskHide,
+            keyOf: (hide) => hide ? "maskHide" : "maskShow",
+            onChanged: (hide) => controller.maskHide = hide,
+          ),
+          const CanvasHint("Hide takes the picture away where you mark it, "
+              "Show puts it back. X swaps them; Option swaps them for one "
+              "stroke."),
+        ],
+    };
+
+/// _maskFadeSettings are the fade's shape and strength, and which end of
+/// the drag is which.
+List<Widget> _maskFadeSettings(CanvasController controller) => [
       CanvasSegmented<bool>(
         key: const ValueKey("maskRadial"),
         label: "Fades",
@@ -1286,9 +1344,7 @@ List<Widget> maskToolSettings(
             "stays as it was, and everything past where you let go comes "
             "back.",
       }),
-    ],
-  ];
-}
+    ];
 
 /// _SubjectButton finds every subject in the picture at once, or says why
 /// this machine cannot.

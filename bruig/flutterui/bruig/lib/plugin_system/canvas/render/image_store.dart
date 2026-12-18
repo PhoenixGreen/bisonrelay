@@ -137,7 +137,7 @@ class CanvasImageStore extends ChangeNotifier
   bool _disposed = false;
 
   /// putForTest seeds the store with an already-decoded picture, for tests
-  /// of the retouching brush, which has no file to load one from.
+  /// (the marking brush's among them) that have no file to load one from.
   @visibleForTesting
   void putForTest(String assetId, ui.Image image) {
     _images[assetId] = image;

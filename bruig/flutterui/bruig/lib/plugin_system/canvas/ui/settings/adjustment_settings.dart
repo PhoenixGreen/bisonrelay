@@ -80,6 +80,50 @@ List<Widget> adjustmentSettings(
   }
 
   return [
+    _adjustGroup(adjust, now, live, commit),
+    if (_groupsOf(adjust.kind).isNotEmpty)
+      _GroupedSettings(
+        key: ValueKey("adjustGroups-${adjust.kind.name}"),
+        adjust: adjust,
+        live: live,
+        now: now,
+        commit: commit,
+      ),
+    if (adjust.kind == AdjustKind.colourTable)
+      ColourTableSettings(
+        key: const ValueKey("adjustTable"),
+        adjust: adjust,
+        now: now,
+      ),
+    if (adjust.kind == AdjustKind.levels)
+      _LevelsHistogram(
+        key: const ValueKey("adjustLevels"),
+        controller: controller,
+        element: e,
+        layer: layer,
+        onChanged: (next, {required bool done}) =>
+            done ? now(next) : live(next),
+      ),
+    if (adjust.kind == AdjustKind.curves)
+      _CurveEditor(
+        key: const ValueKey("adjustCurves"),
+        adjust: adjust,
+        onChanged: (channel, points, {required bool done}) {
+          var next = adjust.withCurve(channel, points);
+          if (done) {
+            now(next);
+          } else {
+            live(next);
+          }
+        },
+      ),
+  ];
+}
+
+/// _adjustGroup is the adjustment's own numbers, colour and switches,
+/// with a word on the kinds that need one.
+Widget _adjustGroup(ImageAdjustment adjust, ValueChanged<ImageAdjustment> now,
+        ValueChanged<ImageAdjustment> live, VoidCallback commit) =>
     CanvasControlGroup(
       key: const ValueKey("adjustGroup"),
       label: "Adjustment",
@@ -136,45 +180,7 @@ List<Widget> adjustmentSettings(
               "everything else loses its colour. Range is how close a colour "
               "has to be to count."),
       ],
-    ),
-    if (_groupsOf(adjust.kind).isNotEmpty)
-      _GroupedSettings(
-        key: ValueKey("adjustGroups-${adjust.kind.name}"),
-        adjust: adjust,
-        live: live,
-        now: now,
-        commit: commit,
-      ),
-    if (adjust.kind == AdjustKind.colourTable)
-      ColourTableSettings(
-        key: const ValueKey("adjustTable"),
-        adjust: adjust,
-        now: now,
-      ),
-    if (adjust.kind == AdjustKind.levels)
-      _LevelsHistogram(
-        key: const ValueKey("adjustLevels"),
-        controller: controller,
-        element: e,
-        layer: layer,
-        onChanged: (next, {required bool done}) =>
-            done ? now(next) : live(next),
-      ),
-    if (adjust.kind == AdjustKind.curves)
-      _CurveEditor(
-        key: const ValueKey("adjustCurves"),
-        adjust: adjust,
-        onChanged: (channel, points, {required bool done}) {
-          var next = adjust.withCurve(channel, points);
-          if (done) {
-            now(next);
-          } else {
-            live(next);
-          }
-        },
-      ),
-  ];
-}
+    );
 
 /// _CurveEditor is a curve in a square: click to add a point and drag it;
 /// drag off or double-click to remove it. Channels are chosen above.
@@ -522,7 +528,34 @@ class _LevelsHistogram extends StatefulWidget {
 }
 
 class _LevelsHistogramState extends State<_LevelsHistogram> {
+  /// _held is the handle being dragged: 0 black, 1 midtone, 2 white, -1
+  /// none.
   int _held = -1;
+
+  /// _nearest is the handle of [handles] nearest [x], the first on a tie.
+  static int _nearest(List<double> handles, double x) {
+    var best = 0;
+    for (var i = 1; i < handles.length; i++) {
+      if ((handles[i] - x).abs() < (handles[best] - x).abs()) best = i;
+    }
+    return best;
+  }
+
+  /// _heldTo is [a] with the held handle moved to [v] along the plot: the
+  /// black and white points kept apart, the midtone as a gamma between them.
+  ImageAdjustment _heldTo(ImageAdjustment a, double v) {
+    var black = a.value("inBlack"), white = a.value("inWhite");
+    switch (_held) {
+      case 0:
+        return a.withValue("inBlack", math.min(v, white - 0.01));
+      case 2:
+        return a.withValue("inWhite", math.max(v, black + 0.01));
+      case 1:
+        var t = ((v - black) / math.max(0.01, white - black)).clamp(0.01, 0.99);
+        return a.withValue("gamma", math.log(t) / math.log(0.5));
+    }
+    return a;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -541,21 +574,9 @@ class _LevelsHistogramState extends State<_LevelsHistogram> {
         var width = math.min(box.maxWidth, 280.0);
         var size = Size(width, 90);
         double xOf(double v) => v * width;
-        void drag(Offset local, {required bool done}) {
-          var v = (local.dx / width).clamp(0.0, 1.0);
-          var next = a;
-          switch (_held) {
-            case 0:
-              next = a.withValue("inBlack", math.min(v, white - 0.01));
-            case 2:
-              next = a.withValue("inWhite", math.max(v, black + 0.01));
-            case 1:
-              var t = ((v - black) / math.max(0.01, white - black))
-                  .clamp(0.01, 0.99);
-              next = a.withValue("gamma", math.log(t) / math.log(0.5));
-          }
-          widget.onChanged(next, done: done);
-        }
+        void drag(Offset local, {required bool done}) =>
+            widget.onChanged(_heldTo(a, (local.dx / width).clamp(0.0, 1.0)),
+                done: done);
 
         // Held to its own size: stretched to the panel, the plot would not
         // match its handles (laid out on 280 pixels) and drags would miss.
@@ -566,15 +587,9 @@ class _LevelsHistogramState extends State<_LevelsHistogram> {
                 child: Listener(
                   key: const ValueKey("levelsHistogram"),
                   onPointerDown: (ev) {
-                    var x = ev.localPosition.dx;
                     var handles = [xOf(black), xOf(mid.toDouble()), xOf(white)];
-                    var best = 0;
-                    for (var i = 1; i < 3; i++) {
-                      if ((handles[i] - x).abs() < (handles[best] - x).abs()) {
-                        best = i;
-                      }
-                    }
-                    setState(() => _held = best);
+                    setState(
+                        () => _held = _nearest(handles, ev.localPosition.dx));
                     drag(ev.localPosition, done: false);
                   },
                   onPointerMove: (ev) => drag(ev.localPosition, done: false),

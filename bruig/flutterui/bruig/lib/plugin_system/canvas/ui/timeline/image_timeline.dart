@@ -139,25 +139,7 @@ class _ImageLayerLanesState extends State<ImageLayerLanes> {
       child: Row(children: [
         SizedBox(
           width: leftWidthIn(context, controller),
-          child: Column(children: [
-            for (var i in shown)
-              SizedBox(
-                height: imageLaneHeight,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(layerName(e.stack[i], i),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                            color: i == picked
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant)),
-                  ),
-                ),
-              ),
-          ]),
+          child: _names(theme, e, shown, picked),
         ),
         Expanded(
           child: LayoutBuilder(builder: (context, constraints) {
@@ -171,20 +153,8 @@ class _ImageLayerLanesState extends State<ImageLayerLanes> {
                   _pick(e, i);
                 }
               },
-              onHorizontalDragDown: (d) {
-                var hit = _hit(e, shown, d.localPosition, width);
-                _index = hit?.$1;
-                _grip = hit?.$2;
-                if (hit == null || hit.$2 == null) return;
-                var (at, span) =
-                    imageArrivalSpan(e, controller.document.frameRate)!;
-                var (start, _) = layerTimes(e.stack, span)[hit.$1];
-                var begins = at + start.round();
-                _offset = hit.$2 == _Grip.bar
-                    ? _frame(d.localPosition.dx, width) - begins
-                    : 0;
-                _was = begins;
-              },
+              onHorizontalDragDown: (d) =>
+                  _holdAt(e, shown, d.localPosition, width),
               onHorizontalDragStart: (_) {
                 if (_grip == null) return;
                 controller.pause();
@@ -213,6 +183,42 @@ class _ImageLayerLanesState extends State<ImageLayerLanes> {
         ),
       ]),
     );
+  }
+
+  /// _names are the shown layers' names down the left, the picked one lit.
+  Widget _names(ThemeData theme, ImageElement e, List<int> shown, int picked) =>
+      Column(children: [
+        for (var i in shown)
+          SizedBox(
+            height: imageLaneHeight,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(layerName(e.stack[i], i),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                        color: i == picked
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant)),
+              ),
+            ),
+          ),
+      ]);
+
+  /// _holdAt takes hold of the lane bar or end under [local], if any,
+  /// noting where the layer begins and how far into its bar it was held.
+  void _holdAt(ImageElement e, List<int> shown, Offset local, double width) {
+    var hit = _hit(e, shown, local, width);
+    _index = hit?.$1;
+    _grip = hit?.$2;
+    if (hit == null || hit.$2 == null) return;
+    var (at, span) = imageArrivalSpan(e, controller.document.frameRate)!;
+    var (start, _) = layerTimes(e.stack, span)[hit.$1];
+    var begins = at + start.round();
+    _offset = hit.$2 == _Grip.bar ? _frame(local.dx, width) - begins : 0;
+    _was = begins;
   }
 
   void _finish() {

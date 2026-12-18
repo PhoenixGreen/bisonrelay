@@ -1125,7 +1125,8 @@ and a tile map's painting, which work in their resting box: see above).
   (`pixelCanvas`) so what it rasterises is made at the tile's size, and
   kept by what it is drawn from (`drawnFrom`): for an action, the picture's
   layers and look as they draw (`layersFrom`), its size, turn, slant,
-  opacity and blend, whether its file is here, whether the action replaces
+  opacity and blend, whether it is shown and cut to its frame, whether its
+  file is here, whether the action replaces
   the look, and which picture shaders have come, so a layer added or a
   colour changed draws them again and a move or a panel built afresh does
   not. While a control is dragged they wait and are drawn once as it ends
