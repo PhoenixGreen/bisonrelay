@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 import 'dart:math' as math;
-import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_align.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
@@ -9,6 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/render/image_look.dart';
 import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
@@ -50,8 +51,7 @@ List<Widget> imagePanel(
   var picked = editing ? controller.pickedLayer ?? base : base;
   var s = _Sections(context, controller, e, picked, write, begin, commit);
   var together = editing && controller.alignableLayers.length >= 2;
-  var picture =
-      picked.kind == LayerKind.base || picked.kind == LayerKind.picture;
+  var picture = picked.isPicture;
   return [
     elementPanel(context, controller, e, write, begin, commit,
         // The layers, over everything, the menu's bar included.
@@ -71,7 +71,7 @@ List<Widget> imagePanel(
         contentOpen: true,
         bits: [
           PanelBit(PanelSection.content, children: [
-            if (!picture) s.own(),
+            if (picked.content case FramedContent own) s.own(own),
             s.mask(),
           ]),
           PanelBit(PanelSection.look, children: [
@@ -100,8 +100,7 @@ class _Sections {
   _Sections(this.context, this.controller, this.e, this.picked, this.write,
       this.begin, this.commit);
 
-  bool get _picture =>
-      picked.kind == LayerKind.base || picked.kind == LayerKind.picture;
+  bool get _picture => picked.isPicture;
 
   /// _look is the picked picture: the element's own for the base, the
   /// layer's for a picture layer.
@@ -109,10 +108,7 @@ class _Sections {
 
   /// _kind names the sections' remembered open states, so a picture's and
   /// an adjustment's are kept apart.
-  String get _kind => switch (picked.kind) {
-        LayerKind.base || LayerKind.picture => "picture",
-        var k => k.name,
-      };
+  String get _kind => _picture ? "picture" : picked.kind.name;
 
   String _remember(String section) => "image.$_kind.$section";
 
@@ -270,25 +266,13 @@ class _Sections {
 
   /// _frameShapeDropdown is the shape the whole picture (every layer and
   /// its paint) is cut to, which turns Clip to frame on.
-  Widget _frameShapeDropdown() => CanvasDropdown<String>(
-        key: const ValueKey("imageFrameShapeKind"),
-        label: "Cut to",
-        value: e.frame == ShapeKind.rectangle ? "" : e.frame?.name ?? "",
-        width: 128,
-        options: [
-          ("", "Rectangle"),
-          // "Rectangle" above is no cut; the rectangle shape would repeat it.
-          for (var k in ShapeKind.values)
-            if (k != ShapeKind.rectangle) (k.name, k.label),
-        ],
-        onChanged: (v) {
-          begin();
-          write(v.isEmpty
-              ? e.copyWith(clearFrame: true)
-              : e.copyWith(frame: ShapeKind.fromName(v), clip: true));
-          commit();
-        },
-      );
+  Widget _frameShapeDropdown() => frameShapeDropdown(e.frame, (k) {
+        begin();
+        write(k == null
+            ? e.copyWith(clearFrame: true)
+            : e.copyWith(frame: k, clip: true));
+        commit();
+      }, key: const ValueKey("imageFrameShapeKind"));
 
   Widget position() {
     var look = _look;
@@ -306,10 +290,9 @@ class _Sections {
           "${r.width.round()} × ${r.height.round()}"
           "${picked.turn != 0 ? " · ${picked.turn.round()}°" : ""}";
     }
-    var picture = picked.kind == LayerKind.picture || picked.isBase;
     var tools = [
       PositionTool.place,
-      if (picture) ...[
+      if (_picture) ...[
         PositionTool.flip,
         PositionTool.fit,
         PositionTool.shape,
@@ -717,15 +700,16 @@ class _Sections {
 
   // ---- A layer's own kind -----------------------------------------------
 
-  Widget own() => switch (picked.kind) {
-        LayerKind.adjustment => _adjustment(),
-        LayerKind.texture => _texture(),
-        LayerKind.paint => _paint(),
-        _ => _fill(),
+  /// own is the section for what a layer over the frame holds: one for
+  /// each kind, so a new kind does not build until it has its own.
+  Widget own(FramedContent content) => switch (content) {
+        AdjustmentContent c => _adjustment(c.adjust),
+        TextureContent c => _texture(c.texture),
+        PaintContent c => _paint(c.strokes),
+        FillContent c => _fill(c.fill),
       };
 
-  Widget _adjustment() {
-    var adjust = picked.adjust;
+  Widget _adjustment(ImageAdjustment adjust) {
     // High pass shows its detail on grey, so it starts in Overlay, where
     // that sharpens; leaving it, an Overlay it brought goes with it.
     LayerBlend? blendFor(AdjustKind k, LayerBlend was) =>
@@ -748,14 +732,9 @@ class _Sections {
           "${picked.clip ? "the layer under it" : "every layer under it"}",
       remember: _remember("own"),
       initiallyOpen: true,
-      changes: adjust.values.isEmpty && adjust.curves.isEmpty ? 0 : 1,
-      onReset: () => _now(e.withLayer(
-          picked.id,
-          (l) => l.copyWith(
-              adjust: ImageAdjustment(
-                  kind: adjust.kind,
-                  colour: adjust.colour,
-                  fade: adjust.fade)))),
+      changes: adjust.changed ? 1 : 0,
+      onReset: () => _now(
+          e.withLayer(picked.id, (l) => l.copyWith(adjust: adjust.reset()))),
       children: [
         CanvasTiles<AdjustKind>(
           help:
@@ -774,14 +753,12 @@ class _Sections {
               controller.tryElement(k == null ? null : withKind(k)),
           onPick: (k) => _now(withKind(k)),
         ),
-        ...adjustmentSettings(controller, e, picked, write, begin, commit,
-            kindPicker: false),
+        ...adjustmentSettings(controller, e, picked, write, begin, commit),
       ],
     );
   }
 
-  Widget _texture() {
-    var texture = picked.texture;
+  Widget _texture(TextureSpec texture) {
     ImageElement withKind(TextureKind k) {
       var next = texture.copyWith(kind: k, plainColours: true);
       // A new kind brings its usual blend unless the blend was chosen by
@@ -825,14 +802,14 @@ class _Sections {
     );
   }
 
-  Widget _paint() {
+  Widget _paint(List<StrokeMark> strokes) {
     var settings = _holds(paintTools)
         ? brushToolSettings(controller, picked)
         : const <Widget>[];
     var retouching = _holds(retouchTools)
         ? brushToolSettings(controller, picked)
         : const <Widget>[];
-    var n = picked.strokes.length;
+    var n = strokes.length;
     void set(List<dynamic> next) {
       begin();
       write(e.withLayer(picked.id, (l) => l.copyWith(strokes: next.cast())));
@@ -858,16 +835,16 @@ class _Sections {
             help: "Retouching on a paint layer works on everything under it, "
                 "anywhere in the frame: copy one part over another, heal, "
                 "lighten or darken, soften, crisp or smudge."),
-        strokesGroup("Paint", picked.strokes, set),
+        strokesGroup("Paint", strokes, set),
       ],
     );
   }
 
-  Widget _fill() => CanvasSection(
+  Widget _fill(PaintSpec fill) => CanvasSection(
         key: const ValueKey("imageSection-fill"),
         icon: Icons.format_color_fill,
-        title: "Colour fill",
-        summary: picked.fill.fades ? "A fade" : "One colour",
+        title: LayerKind.fill.label,
+        summary: fill.fades ? "A fade" : "One colour",
         remember: _remember("own"),
         initiallyOpen: true,
         children: [

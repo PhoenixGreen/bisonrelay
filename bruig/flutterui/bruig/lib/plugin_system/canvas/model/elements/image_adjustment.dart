@@ -435,6 +435,16 @@ class ImageAdjustment {
   ImageAdjustment withSwitch(AdjustSwitch s, bool on) =>
       copyWith(values: {...values, s.key: on ? 1 : 0});
 
+  /// changed is whether any number or curve has been moved from where the
+  /// kind starts it: what a reset would undo.
+  bool get changed => values.isNotEmpty || curves.isNotEmpty;
+
+  /// reset is this with its numbers and curves back where the kind starts
+  /// them. What was chosen rather than moved stays: the kind, its colour
+  /// and gradient, and a colour table with its name, which would otherwise
+  /// have to be found and read in again.
+  ImageAdjustment reset() => copyWith(values: const {}, curves: const {});
+
   /// curve is [channel]'s curve, the straight line where it has none.
   List<Offset> curve(CurveChannel channel) =>
       curves[channel] ?? const [Offset(0, 0), Offset(1, 1)];

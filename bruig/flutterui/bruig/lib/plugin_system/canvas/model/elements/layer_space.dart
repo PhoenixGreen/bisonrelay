@@ -9,9 +9,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 
 // layer_space.dart is where a picture's layers are: a place in layer units
-// and the rectangle it is in a frame, a layer under a press, the box round
-// everything drawn, and the layers kept where they were on the page as the
-// frame is moved or sized.
+// and the rectangle it is in a frame, the box round everything drawn, and
+// the layers kept where they were on the page as the frame is moved or
+// sized. Which layer a press lands on is the stage's (layerAt, in
+// ui/stage/stage_hit_test.dart), since a layer cut to a shape is pressed
+// by its outline, which is drawing's.
 
 /// layerRect is where [place], in layer units, is in a frame drawn at
 /// [inner], before any turn; layerPlace is the reverse.
@@ -122,23 +124,6 @@ class LayerSpace {
     var p = toFrame(canvasPoint) - rect.center;
     return (math.atan2(p.dy, p.dx) + math.pi / 2) * 180 / math.pi;
   }
-}
-
-/// layerAt is [e]'s topmost shown picture layer under [canvasPoint], or
-/// the base; layers [locked] marks are pressed through. The element's box
-/// is [box] laid on the page by [place], where it is drawn (see LayerSpace);
-/// without them, where it rests.
-ImageLayer layerAt(ImageElement e, Offset canvasPoint,
-    {bool Function(ImageLayer)? locked, ElementPlace? place, Rect? box}) {
-  for (var layer in e.stack.reversed) {
-    if (!layer.visible || layer.kind != LayerKind.picture) continue;
-    if (locked?.call(layer) ?? layer.locked) continue;
-    var space = place == null || box == null
-        ? LayerSpace.atRest(e, layer)
-        : LayerSpace(e, layer, place, box);
-    if (space.contains(canvasPoint)) return layer;
-  }
-  return e.stack.firstWhere((l) => l.isBase);
 }
 
 /// withCrop is [e] with [next] as the crop of layer [layerId]'s picture

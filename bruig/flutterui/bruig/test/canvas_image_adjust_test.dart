@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
+import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
@@ -72,8 +73,6 @@ const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
 const _failingYet = <String, String>{
-  "the Adjustment reset keeps a colour table's table":
-      "the reset makes the adjustment afresh, without its table",
   "a curve drag the system cancels still closes its step":
       "the curve listens for a pointer up, not a cancel",
 };
@@ -153,6 +152,30 @@ void main() {
       expect(a.value("inWhite"), 1);
       expect(a.withValue("gamma", 99).value("gamma"), 4);
     });
+  });
+
+  test(
+      "a reset puts the numbers and curves back and keeps what was chosen, "
+      "a colour table read in among it", () {
+    var cube = ColourCube.identity(2);
+    var a = ImageAdjustment(
+            kind: AdjustKind.colourTable,
+            colour: const ui.Color(0xFF112233),
+            table: "",
+            cube: cube,
+            tableName: "Mine",
+            values: const {"amount": 0.5})
+        .withCurve(CurveChannel.red, const [Offset(0, 0.2), Offset(1, 1)]);
+    expect(a.changed, isTrue);
+    var reset = a.reset();
+    expect(reset.changed, isFalse);
+    expect(reset.values, isEmpty);
+    expect(reset.curves, isEmpty);
+    expect(reset.kind, a.kind);
+    expect(reset.colour, a.colour);
+    expect(reset.fade, a.fade);
+    expect(reset.cube, same(cube));
+    expect(reset.tableName, "Mine");
   });
 
   group("curves", () {

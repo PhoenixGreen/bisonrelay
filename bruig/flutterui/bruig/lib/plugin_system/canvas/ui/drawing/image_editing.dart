@@ -44,82 +44,151 @@ enum FrameTool {
   const FrameTool(this.label, this.about, this.icon);
 }
 
-/// ImageTool is what a press on a picture being edited does.
+/// ToolSection is the section of a picture's panel whose shelf holds a
+/// tool.
+enum ToolSection {
+  /// none is on no shelf: Move is what is in hand when nothing else is.
+  none,
+
+  /// mask is the Mask section's: what of a layer shows.
+  mask,
+
+  /// retouch is the Retouch section's, and a paint layer's second shelf.
+  retouch,
+
+  /// paint is a paint layer's.
+  paint,
+}
+
+/// ImageTool is what a press on a picture being edited does. What a tool
+/// is, here, is all the panel and the stage ask of it: a new tool is one
+/// entry, on its section's shelf in the order listed.
 enum ImageTool {
   /// move picks the layer under the press and moves, resizes or turns it --
   /// or, on the base picture, moves it about inside its frame.
-  move("Move", "V"),
-
-  /// subject finds the subject of the picked layer's picture: a click picks
-  /// the one there, Shift adds it, Option takes it away.
-  subject("Select subject", "W"),
+  move("Move", "V", "Move", Icons.open_with, ToolSection.none),
 
   /// crop trims the picked picture's edges by the amounts in its settings.
-  crop("Crop", "C"),
+  crop("Crop", "C", "Crop", Icons.crop, ToolSection.mask, settingsOnly: true),
 
   /// edge shapes the mask's edge -- softened, moved out or in, smoothed,
   /// hardened, its old background's tint taken out. Its settings are the
   /// whole of it: a press on the picture moves it, as Crop's does.
-  edge("Edge", "K"),
+  edge("Edge", "K", "Edge", Icons.deblur, ToolSection.mask,
+      settingsOnly: true, framedToo: true),
+
+  /// subject finds the subject of the picked layer's picture: a click picks
+  /// the one there, Shift adds it, Option takes it away.
+  subject("Select subject", "W", "Subject", Icons.person_search_outlined,
+      ToolSection.mask,
+      readsPixels: true),
 
   /// quick grows what is brushed over out to the edges near it: a stroke
   /// over a shirt takes in the shirt.
-  quick("Quick select", "Q"),
+  quick("Quick select", "Q", "Quick", Icons.auto_fix_normal_outlined,
+      ToolSection.mask,
+      readsPixels: true, ringed: true),
 
   /// refine is brushed along a soft edge -- hair, fur -- and works out how
   /// much of each pixel there is the subject from its colours.
-  refine("Refine edge", "R"),
+  refine("Refine edge", "R", "Refine", Icons.blur_on, ToolSection.mask,
+      readsPixels: true, ringed: true),
 
   /// brush paints the mask: away, or back.
-  brush("Mask brush", "B"),
+  brush("Mask brush", "B", "Brush", Icons.brush_outlined, ToolSection.mask,
+      ringed: true, framedToo: true),
 
   /// lasso takes away, or puts back, whatever a line drawn round it holds.
-  lasso("Lasso", "L"),
+  lasso("Lasso", "L", "Lasso", Icons.gesture, ToolSection.mask,
+      framedToo: true),
 
   /// fade fades the picture out across a dragged line, or out from a middle.
-  fade("Gradient", "G"),
+  fade("Gradient", "G", "Fade", Icons.gradient, ToolSection.mask,
+      framedToo: true),
 
   /// paint lays colour on a paint layer -- making one, where the layer
   /// picked is not one -- and erase takes it off.
-  paint("Paint brush", "P"),
-  erase("Eraser", "E"),
+  paint("Paint brush", "P", "Paint", Icons.brush, ToolSection.paint,
+      ringed: true),
+  erase("Eraser", "E", "Erase", Icons.auto_fix_off_outlined, ToolSection.paint,
+      ringed: true),
 
   /// clone copies from where Option-click chose, heal fills a spot from what
   /// is round it, dodge lightens (Option burns): all on the picture picked.
-  clone("Clone", "S"),
-  heal("Spot heal", "J"),
-  dodge("Dodge and burn", "O"),
-  soften("Blur brush", "U"),
-  sharpen("Sharpen", "Y"),
-  smudge("Smudge", "M");
+  clone("Clone", "S", "Clone", Icons.copy_all, ToolSection.retouch,
+      ringed: true),
+  heal("Spot heal", "J", "Heal", Icons.healing, ToolSection.retouch,
+      ringed: true),
+  dodge("Dodge and burn", "O", "Light", Icons.exposure, ToolSection.retouch,
+      ringed: true),
+  soften("Blur brush", "U", "Blur", Icons.blur_circular, ToolSection.retouch,
+      ringed: true),
+  sharpen("Sharpen", "Y", "Sharpen", Icons.details, ToolSection.retouch,
+      ringed: true),
+  smudge("Smudge", "M", "Smudge", Icons.touch_app_outlined, ToolSection.retouch,
+      ringed: true);
 
   final String label;
 
   /// key is the letter that takes it up.
   final String key;
-  const ImageTool(this.label, this.key);
 
-  /// masks is whether the tool works on the picked layer's mask.
-  bool get masks =>
-      this == subject ||
-      this == quick ||
-      this == refine ||
-      this == brush ||
-      this == lasso ||
-      this == fade;
+  /// short is its name on its tile, where there is room for a word.
+  final String short;
+
+  /// icon is on its tile and the canvas's hint.
+  final IconData icon;
+
+  /// section is the panel section whose shelf holds it.
+  final ToolSection section;
+
+  /// settingsOnly is whether the tool is all in its settings: a press on
+  /// the picture moves it, as Move's does, rather than marking it.
+  final bool settingsOnly;
+
+  /// readsPixels is whether it looks at a picture's pixels, so has nothing
+  /// to work on in a layer over the frame (an adjustment, a texture, a
+  /// colour or paint).
+  final bool readsPixels;
+
+  /// ringed is whether it is a round brush, shown by a ring round the
+  /// pointer as large as it paints.
+  final bool ringed;
+
+  /// framedToo is whether a layer over the frame offers it as well as a
+  /// picture.
+  final bool framedToo;
+
+  const ImageTool(this.label, this.key, this.short, this.icon, this.section,
+      {this.settingsOnly = false,
+      this.readsPixels = false,
+      this.ringed = false,
+      this.framedToo = false});
+
+  /// masks is whether a press with the tool marks the picked layer's mask.
+  bool get masks => section == ToolSection.mask && !settingsOnly;
 
   /// paints is whether the tool lays strokes, of paint or of retouching.
-  bool get paints => !masks && this != move && this != crop && this != edge;
+  bool get paints =>
+      section == ToolSection.paint || section == ToolSection.retouch;
 
   /// retouches is whether the tool works on a picture, not a paint layer.
-  bool get retouches =>
-      this == clone ||
-      this == heal ||
-      this == dodge ||
-      this == soften ||
-      this == sharpen ||
-      this == smudge;
+  bool get retouches => section == ToolSection.retouch;
 }
+
+/// maskTools, framedMaskTools, retouchTools and paintTools are the tools
+/// on each section's shelf, in the order listed: a picture's mask, a layer
+/// over the frame's mask, retouching and paint.
+final List<ImageTool> maskTools = _shelf((t) => t.section == ToolSection.mask);
+final List<ImageTool> framedMaskTools =
+    _shelf((t) => t.section == ToolSection.mask && t.framedToo);
+final List<ImageTool> retouchTools =
+    _shelf((t) => t.section == ToolSection.retouch);
+final List<ImageTool> paintTools =
+    _shelf((t) => t.section == ToolSection.paint);
+
+List<ImageTool> _shelf(bool Function(ImageTool) on) =>
+    List.unmodifiable(ImageTool.values.where(on));
 
 /// MaskView is how a mask being worked on is shown on the canvas.
 enum MaskView {

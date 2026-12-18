@@ -78,16 +78,11 @@ LookAction _cleanAction(LookAction action) {
   return LookAction.of(withLookApplied(stand, action));
 }
 
-/// stepLabel names layer [l] of [e] as a step.
+/// stepLabel names layer [l] of [e] as a step: a copy of the picture it is
+/// laid on as that, and any other layer by its name (layerName).
 String stepLabel(ImageElement e, ImageLayer l) {
-  if (l.name.isNotEmpty) return l.name;
-  if (isPictureCopy(e, l)) return "Copy of the picture";
-  return switch (l.kind) {
-    LayerKind.adjustment => l.adjust.kind.label,
-    LayerKind.texture => l.texture.kind.label,
-    LayerKind.fill => "Colour",
-    LayerKind.base || LayerKind.picture || LayerKind.paint => l.kind.label,
-  };
+  if (l.name.isEmpty && isPictureCopy(e, l)) return "Copy of the picture";
+  return layerName(l);
 }
 
 /// lookStepNames are the steps of [action], as stepLabel names them.

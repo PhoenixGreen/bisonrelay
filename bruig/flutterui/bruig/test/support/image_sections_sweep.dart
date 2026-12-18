@@ -807,21 +807,10 @@ List<_Row> _adjustmentRows(AdjustKind k) {
           _layer("adjustment's ${p.label}", (l) => l.adjust.value(p.key)),
           group: _groupOf(k, p.key)),
     if (grouped) r("adjustGroup-picker", _shown("another group's settings")),
-    if (k == AdjustKind.hueSaturation)
-      r(
-          "adjustColourise",
-          _layer("colourise switch",
-              (l) => l.adjust.isOn(AdjustSwitch.colourise))),
-    if (k == AdjustKind.photoFilter)
-      r(
-          "adjustKeepLight",
-          _layer(
-              "keep brightness", (l) => l.adjust.isOn(AdjustSwitch.keepLight))),
-    if (k == AdjustKind.colourBalance)
-      r(
-          "adjustBalanceKeepLight",
-          _layer(
-              "keep brightness", (l) => l.adjust.isOn(AdjustSwitch.keepLight))),
+    // Every switch the kind lists has its control, keyed by its name.
+    for (var sw in k.switches)
+      r("adjust${sw.name[0].toUpperCase()}${sw.name.substring(1)}",
+          _layer("${sw.label} switch", (l) => l.adjust.isOn(sw))),
     if (k.usesColour)
       r("adjustColour", _layer("adjustment's colour", (l) => l.adjust.colour)),
     if (k == AdjustKind.gradientMap)
@@ -1110,11 +1099,12 @@ Future<bool> _press(WidgetTester tester, Element el) async {
       f.onChanged(_next(f.value, f.min, f.max, (f.max - f.min) / 20));
       f.onCommit?.call();
     case CanvasDropdown _:
-      var other = (d.options as List)
-          .map((o) => (o as dynamic).$1)
-          .firstWhere((v) => v != d.value, orElse: () => null);
-      if (other == null) return false;
-      d.onChanged(other);
+      // By place, not by value: null is an option in a dropdown of choices
+      // that may be none.
+      var values = [for (var o in d.options as List) (o as dynamic).$1];
+      var at = values.indexWhere((v) => v != d.value);
+      if (at < 0) return false;
+      d.onChanged(values[at]);
     case CanvasTiles _:
       // One not chosen, and not ticked as already in use: an effect's tile
       // already on only opens its settings.

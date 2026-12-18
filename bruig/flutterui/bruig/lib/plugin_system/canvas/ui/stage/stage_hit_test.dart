@@ -6,6 +6,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
@@ -16,6 +18,32 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/team_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
+
+/// layerAt is [e]'s topmost shown picture layer under [canvasPoint], or
+/// the base; layers [locked] marks are pressed through. The element's box
+/// is [box] laid on the page by [place], where it is drawn (see LayerSpace);
+/// without them, where it rests. A layer cut to a shape is pressed inside
+/// the shape, mirrored as it is drawn, as a picture element cut to one is
+/// (StageHitTest): its empty corners are left to what is under it.
+ImageLayer layerAt(ImageElement e, Offset canvasPoint,
+    {bool Function(ImageLayer)? locked, ElementPlace? place, Rect? box}) {
+  for (var layer in e.stack.reversed) {
+    if (!layer.visible || layer.kind != LayerKind.picture) continue;
+    if (locked?.call(layer) ?? layer.locked) continue;
+    var space = place == null || box == null
+        ? LayerSpace.atRest(e, layer)
+        : LayerSpace(e, layer, place, box);
+    var local = space.toLayer(canvasPoint);
+    if (!space.rect.contains(local)) continue;
+    var frame = layer.look?.frame;
+    if (frame == null) return layer;
+    var c = space.rect.center;
+    var drawn = Offset(layer.flipX ? 2 * c.dx - local.dx : local.dx,
+        layer.flipY ? 2 * c.dy - local.dy : local.dy);
+    if (frameOutline(frame, space.rect).contains(drawn)) return layer;
+  }
+  return e.stack.firstWhere((l) => l.isBase);
+}
 
 /// _edgesKept is a shape outline's edge walked into points for one reach,
 /// kept with the outline itself: shapeOutline keeps each outline it builds

@@ -912,8 +912,11 @@ new picture (`withPictureFile`), whose place takes the proportions of what
 its crop shows (`PictureLook.shownOf`), as Cover frame, Inside frame and
 Own shape do.
 
-Where layers sit is `layer_space.dart` (`LayerSpace`, `layerAt`,
-`contentRectOf`, `keptInPlace`); how they arrive one at a time
+Where layers sit is `layer_space.dart` (`LayerSpace`, `contentRectOf`,
+`keptInPlace`); which layer a press lands on is `layerAt`, beside the
+element's press in `ui/stage/stage_hit_test.dart`, since a layer cut to a
+shape is pressed by its outline (`frameOutline`), as the element is; how
+they arrive one at a time
 `layer_timing.dart`. Every mark a round brush makes (paint and retouching,
 a mask's marks, the background brush) is a `BrushPath`
 (`image_strokes.dart`): its points, pressure, size, hardness and strength,
@@ -924,6 +927,18 @@ the keys its kind's `AdjustParam`s name, each within its range: what it
 keeps is what is drawn and saved, so a setting left over from the kind a
 layer was before goes too. An adjustment's on-or-off settings are
 `AdjustSwitch`es, listed on their `AdjustKind` and saved among its numbers.
+An adjustment's reset (`ImageAdjustment.reset`) puts its numbers and curves
+back and keeps what was chosen: its kind, colour, gradient and colour
+table.
+
+The panel asks the model what it shows rather than keeping lists of its
+own: an adjustment's switches are its kind's `switches`, a layer kind's
+name is `LayerKind.label` and a layer's `layerName`, whether a layer is a
+picture is `ImageLayer.isPicture` (and whether it has a place of its own
+in the frame `placedIn`), and a tool's section, icon, short name and needs
+are fields of `ImageTool` (`ui/drawing/image_editing.dart`), from which
+each section's shelf (`maskTools`, `framedMaskTools`, `retouchTools`,
+`paintTools`) is taken in the order the tools are listed.
 
 A look carried to another picture, kept as an action, sent as a `.braction`
 file (`model/image_action_file.dart`), written as steps
@@ -1005,7 +1020,7 @@ A picture's own tools work in its box as an element's own parts do
 (`model/elements/layer_space.dart`) is a layer's rectangle in the box and
 the place that lays the box on the page: the stage builds it from
 `placed`, so a layer's outline, handles and knob, a press on a layer
-(`layerAt`), the warp grid's points and a drag of them (`warpSpace`, and an
+(`layerAt`, `ui/stage/stage_hit_test.dart`), the warp grid's points and a drag of them (`warpSpace`, and an
 arrow's nudge, from `placeOnPage` at the controller's frame), a brush's, a
 mask's or a retouch's dab (`LayerPicture`, `image_masking.dart`) all land
 on the pixel drawn under the pointer, and the mask view (`paintMaskView`)
@@ -1108,7 +1123,8 @@ which; do the ones it does not ask for first.
 
 1. The value: its label, a `mode` number not yet used, its `AdjustParam`s
    (key, label, range, default; read, clamped and saved by `ParamValues`
-   with nothing else to do) and any `AdjustSwitch`es. Saved by its name.
+   with nothing else to do) and any `AdjustSwitch`es (each given its
+   toggle by the panel, with nothing else to do). Saved by its name.
 2. `neighbours`, if it reads the pixels round each one (its sizes are then
    thousandths of the frame's shorter side), and `usesColour`, if a colour
    sets it. Not asked.
@@ -1118,9 +1134,9 @@ which; do the ones it does not ask for first.
    that every kind changes a picture (`canvas_image_filters_test.dart`)
    fails until it is there.
 5. The panel (`ui/settings/adjustment_settings.dart`,
-   `image_sections.dart`): its icon in `_adjustIcon` (asked), its tile and
-   its numbers' rows (from the value, nothing to do), and any control of
-   its own, such as a curve or a ramp (not asked). The scripting reference
+   `image_sections.dart`): its icon in `_adjustIcon` (asked), its tile,
+   its numbers' rows and its switches' toggles (from the value, nothing to
+   do), and any control of its own, such as a curve or a ramp (not asked). The scripting reference
    (`imageReference`) lists it from the value.
 
 **An effect** (`EffectKind`, `model/elements/image_effects.dart`):
@@ -1165,6 +1181,15 @@ which; do the ones it does not ask for first.
    then its row in `test/support/image_sections_sweep.dart`, which fails
    until it has one (not asked).
 
+**A picture tool** (`ImageTool`, `ui/drawing/image_editing.dart`): one
+entry, with its label, letter, short name, icon, section and what it
+needs (`settingsOnly`, `readsPixels`, `ringed`, `framedToo`); its tile
+joins its section's shelf where it is listed, its letter the shortcuts,
+and the stage marks the mask or lays strokes by its section (nothing
+asked). Then what a press with it does: its case in `_pressMask` or the
+brush's (`ui/stage/stage_picture_tools.dart`), and its settings under the
+shelf (`maskToolSettings` or `brushToolSettings`); neither is asked.
+
 **A layer kind** (`LayerKind` and a `LayerContent`,
 `model/elements/image_layers.dart`):
 
@@ -1188,11 +1213,12 @@ which; do the ones it does not ask for first.
    (not asked).
 5. Actions: `stepLabel` (`model/image_action_file.dart`, asked), and
    `_lookKinds` (`look_actions.dart`) if a look may carry it (not asked).
-6. The panel: the layer list's label and thumbnail (`layerKindLabel` and
-   the thumbnail's switch in `image_layer_settings.dart`, asked), the menu
-   that adds a layer (not asked), and its own settings in
-   `image_sections.dart`'s `own()` (not asked: it falls to a colour
-   layer's).
+6. The panel: the layer list's thumbnail (its switch in
+   `image_layer_settings.dart`, asked; its label is the kind's), the menu
+   that adds a layer (a `LayerAdd` naming the kind, and its case in
+   `addImageLayerOf`, asked once the value is there; not asked before),
+   and, for a framed kind, its own section in `image_sections.dart`'s
+   `own()` (asked: a switch on `FramedContent`).
 7. `fullPicture` in `test/support/element_samples.dart`, so the reading
    sweeps and the kept pictures see it, and the kind's keys in
    `canvas_image_layers_test.dart`'s "a received layer keeps only what its

@@ -912,6 +912,27 @@ class _CanvasSectionState extends State<CanvasSection> {
   }
 }
 
+/// percentStepper is a setting held from nought to one, shown as a
+/// percentage from [min] to [max]: stepped by fives, or by halves where it
+/// shows a decimal. [initial] is where it starts, for its reset; none where
+/// it has no one start.
+CanvasStepper percentStepper(String key, String label, double value, double min,
+        double max, ValueChanged<double> set,
+        {int decimals = 0, double? initial}) =>
+    CanvasStepper(
+      key: ValueKey(key),
+      label: label,
+      decimals: decimals,
+      min: min,
+      max: max,
+      step: decimals == 0 ? 5 : 0.5,
+      dragStep: decimals == 0 ? 1 : 0.1,
+      suffix: "%",
+      defaultValue: initial == null ? null : initial * 100,
+      value: value * 100,
+      onChanged: (v) => set(v / 100),
+    );
+
 /// forgetPanelsForTest lets go of everything the panel kit keeps for a run,
 /// as a new run has it. State added to this library that outlasts a widget
 /// belongs here.

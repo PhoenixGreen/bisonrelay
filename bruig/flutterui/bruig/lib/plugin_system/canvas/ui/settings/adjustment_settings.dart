@@ -30,15 +30,40 @@ double adjustStep(AdjustParam p) {
   return math.max(digit, (raw / digit).roundToDouble() * digit);
 }
 
-/// adjustmentSettings is the picked adjustment layer's settings.
+/// _switchKey is switch [s]'s control's key: "adjust" and its name, the
+/// same whichever kind it is on.
+String _switchKey(AdjustSwitch s) =>
+    "adjust${s.name[0].toUpperCase()}${s.name.substring(1)}";
+
+/// paramStepper is a stepper for an adjustment's, an effect's or a
+/// texture's number [p], at [value]: a percentage shown out of a hundred,
+/// and stepped as [adjustStep] says. Its key is [prefix] and the number's.
+CanvasStepper paramStepper(AdjustParam p, double value,
+        ValueChanged<double> set, VoidCallback commit,
+        {String prefix = "adjust", String? label}) =>
+    CanvasStepper(
+      key: ValueKey("$prefix-${p.key}"),
+      label: label ?? p.label,
+      min: p.percent ? p.min * 100 : p.min,
+      max: p.percent ? p.max * 100 : p.max,
+      decimals: p.decimals,
+      step: adjustStep(p),
+      suffix: p.percent ? "%" : "",
+      defaultValue: p.percent ? p.initial * 100 : p.initial,
+      value: p.percent ? value * 100 : value,
+      onChanged: (v) => set(p.percent ? v / 100 : v),
+      onCommit: commit,
+    );
+
+/// adjustmentSettings is the picked adjustment layer's settings, under the
+/// Adjustment section's tiles, which choose its kind and hold its reset.
 List<Widget> adjustmentSettings(
     CanvasController controller,
     ImageElement e,
     ImageLayer layer,
     SettingsWrite write,
     VoidCallback begin,
-    VoidCallback commit,
-    {bool kindPicker = true}) {
+    VoidCallback commit) {
   var adjust = layer.adjust;
   ImageElement withAdjust(ImageAdjustment next) =>
       e.withLayer(layer.id, (l) => l.copyWith(adjust: next));
@@ -57,60 +82,15 @@ List<Widget> adjustmentSettings(
     CanvasControlGroup(
       key: const ValueKey("adjustGroup"),
       label: "Adjustment",
-      // Under tiles, in a section of the same name, the caption and reset
-      // are the section's.
-      hideCaption: !kindPicker,
+      // In a section of the same name, the caption and reset are the
+      // section's.
+      hideCaption: true,
       rule: false,
       children: [
-        if (kindPicker)
-          CanvasDropdown<AdjustKind>(
-            key: const ValueKey("adjustKind"),
-            label: "Does",
-            value: adjust.kind,
-            width: 180,
-            options: [for (var k in AdjustKind.values) (k, k.label)],
-            // Each kind previewed on the canvas as the pointer passes.
-            onPreview: (k) => controller.tryElement(
-                k == null ? null : withAdjust(adjust.copyWith(kind: k))),
-            onChanged: (k) => now(adjust.copyWith(kind: k)),
-          ),
-        if (kindPicker)
-          CanvasIconButton(
-            key: const ValueKey("adjustReset"),
-            icon: Icons.restore,
-            tooltip: "Back to where it starts",
-            onPressed: adjust.values.isEmpty && adjust.curves.isEmpty
-                ? null
-                : () => now(ImageAdjustment(
-                    kind: adjust.kind,
-                    colour: adjust.colour,
-                    fade: adjust.fade)),
-          ),
-        if (kindPicker) const CanvasLineBreak(),
-        for (var p in adjust.kind.params)
-          if (_groupsOf(adjust.kind).isEmpty)
-            CanvasStepper(
-              key: ValueKey("adjust-${p.key}"),
-              label: p.label,
-              min: p.percent ? p.min * 100 : p.min,
-              max: p.percent ? p.max * 100 : p.max,
-              decimals: p.decimals,
-              step: adjustStep(p),
-              suffix: p.percent ? "%" : "",
-              defaultValue: p.percent ? p.initial * 100 : p.initial,
-              value:
-                  p.percent ? adjust.value(p.key) * 100 : adjust.value(p.key),
-              onChanged: (v) =>
-                  live(adjust.withValue(p.key, p.percent ? v / 100 : v)),
-              onCommit: commit,
-            ),
-        if (adjust.kind == AdjustKind.hueSaturation)
-          CanvasToggle(
-            key: const ValueKey("adjustColourise"),
-            label: AdjustSwitch.colourise.label,
-            value: adjust.isOn(AdjustSwitch.colourise),
-            onChanged: (v) => now(adjust.withSwitch(AdjustSwitch.colourise, v)),
-          ),
+        if (_groupsOf(adjust.kind).isEmpty)
+          for (var p in adjust.kind.params)
+            paramStepper(p, adjust.value(p.key),
+                (v) => live(adjust.withValue(p.key, v)), commit),
         if (adjust.kind.usesColour)
           CanvasColorButton(
             key: const ValueKey("adjustColour"),
@@ -123,12 +103,13 @@ List<Widget> adjustmentSettings(
             allowAlpha: false,
             onChanged: (c) => now(adjust.copyWith(colour: c)),
           ),
-        if (adjust.kind == AdjustKind.photoFilter)
+        // Every switch the kind lists, so a new one needs no step here.
+        for (var sw in adjust.kind.switches)
           CanvasToggle(
-            key: const ValueKey("adjustKeepLight"),
-            label: AdjustSwitch.keepLight.label,
-            value: adjust.isOn(AdjustSwitch.keepLight),
-            onChanged: (v) => now(adjust.withSwitch(AdjustSwitch.keepLight, v)),
+            key: ValueKey(_switchKey(sw)),
+            label: sw.label,
+            value: adjust.isOn(sw),
+            onChanged: (v) => now(adjust.withSwitch(sw, v)),
           ),
         if (adjust.kind == AdjustKind.gradientMap)
           CanvasColorButton(
@@ -149,13 +130,6 @@ List<Widget> adjustmentSettings(
         if (adjust.kind.neighbours)
           const CanvasHint("Sizes are thousandths of the picture's shorter "
               "side, so it looks the same at any size."),
-        if (adjust.kind == AdjustKind.colourBalance)
-          CanvasToggle(
-            key: const ValueKey("adjustBalanceKeepLight"),
-            label: AdjustSwitch.keepLight.label,
-            value: adjust.isOn(AdjustSwitch.keepLight),
-            onChanged: (v) => now(adjust.withSwitch(AdjustSwitch.keepLight, v)),
-          ),
         if (adjust.kind == AdjustKind.keepColour)
           const CanvasHint("Pick the colour to keep -- a kit, a sign -- and "
               "everything else loses its colour. Range is how close a colour "
@@ -771,21 +745,9 @@ class _GroupedSettingsState extends State<_GroupedSettings> {
           // Every key in a group starts with the group's key: the channel
           // mixer's red channel out is "rr", "rg" and "rb".
           if (p.key.startsWith(group))
-            CanvasStepper(
-              key: ValueKey("adjust-${p.key}"),
-              label: _withinGroup(p.label, groupLabel),
-              min: p.percent ? p.min * 100 : p.min,
-              max: p.percent ? p.max * 100 : p.max,
-              decimals: p.decimals,
-              step: adjustStep(p),
-              suffix: p.percent ? "%" : "",
-              defaultValue: p.percent ? p.initial * 100 : p.initial,
-              value:
-                  p.percent ? adjust.value(p.key) * 100 : adjust.value(p.key),
-              onChanged: (v) =>
-                  widget.live(adjust.withValue(p.key, p.percent ? v / 100 : v)),
-              onCommit: widget.commit,
-            ),
+            paramStepper(p, adjust.value(p.key),
+                (v) => widget.live(adjust.withValue(p.key, v)), widget.commit,
+                label: _withinGroup(p.label, groupLabel)),
       ],
     );
   }

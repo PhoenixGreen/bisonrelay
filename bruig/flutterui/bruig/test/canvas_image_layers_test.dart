@@ -11,10 +11,13 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
+import 'package:bruig/plugin_system/canvas/model/image_action_file.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
@@ -24,7 +27,9 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart' show BoxSpec;
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
     show placeOnPage;
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
+import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,10 +102,7 @@ const _box = ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100);
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with why, skipped until it does.
-const _failingYet = <String, String>{
-  "a layer cut to a circle is not picked in its empty corners":
-      "a press is tested against the layer's rectangle, not its shape",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   test("a layer's blend is read by its name, and an unknown one is normal", () {
@@ -133,6 +135,69 @@ void main() {
     var back = ImageLayer.fromJson(l.toJson())!;
     expect(back.flipX, isTrue);
     expect(back.effects.single.kind, EffectKind.dropShadow);
+  });
+
+  group("what a layer is", () {
+    var picture = ImageLayer.picture("a", const Rect.fromLTWH(0, 0, 500, 500));
+    var fill = ImageLayer.solid(const PaintSpec(Color(0xFF000000)));
+    var fade = ImageLayer.solid(const PaintSpec(Color(0xFF000000),
+        gradient: GradientSpec(to: Color(0xFFFFFFFF))));
+
+    test("the base and a picture layer are pictures, and nothing else is", () {
+      expect(ImageLayer.base.isPicture, isTrue);
+      expect(picture.isPicture, isTrue);
+      for (var l in [
+        fill,
+        ImageLayer.adjusting(AdjustKind.curves),
+        ImageLayer.texturing(TextureKind.grain),
+        ImageLayer.painting(),
+      ]) {
+        expect(l.isPicture, isFalse, reason: l.kind.name);
+      }
+    });
+
+    test("the base has a place of its own only once there are layers", () {
+      var plain = ImageElement(_box, assetId: "p");
+      var layered = ImageElement(_box,
+          assetId: "p", layers: [ImageLayer.base, picture, fill]);
+      expect(ImageLayer.base.placedIn(plain), isFalse);
+      expect(ImageLayer.base.placedIn(layered), isTrue);
+      expect(picture.placedIn(plain), isTrue);
+      expect(fill.placedIn(layered), isFalse);
+    });
+
+    test("a layer is named in its kind's words, and a fade as a fade", () {
+      expect(layerName(ImageLayer.base, 0), LayerKind.base.label);
+      expect(layerName(picture, 2), "${LayerKind.picture.label} 3");
+      expect(layerName(picture), LayerKind.picture.label,
+          reason: "with no place in a list, not numbered");
+      expect(layerName(fill), LayerKind.fill.label);
+      expect(layerName(fade), "Fade");
+      expect(layerName(ImageLayer.adjusting(AdjustKind.curves)),
+          AdjustKind.curves.label);
+      expect(layerName(fill.copyWith(name: "Wash")), "Wash");
+      var e = ImageElement(_box, assetId: "p", layers: [ImageLayer.base, fill]);
+      expect(stepLabel(e, fill), layerName(fill),
+          reason: "a step is named as its layer is");
+    });
+
+    test("each tool is on its section's shelf, and works as its section does",
+        () {
+      for (var t in ImageTool.values) {
+        var shelves = [maskTools, retouchTools, paintTools]
+            .where((shelf) => shelf.contains(t));
+        expect(shelves.length, t.section == ToolSection.none ? 0 : 1,
+            reason: t.name);
+        expect(t.paints, retouchTools.contains(t) || paintTools.contains(t),
+            reason: t.name);
+        if (t.masks) expect(maskTools, contains(t));
+        if (framedMaskTools.contains(t)) {
+          expect(t.readsPixels, isFalse,
+              reason: "${t.name}: a layer over the frame has no pixels");
+        }
+      }
+      expect(ImageTool.crop.masks, isFalse, reason: "Crop is its settings");
+    });
   });
 
   group("saving", () {
@@ -477,6 +542,30 @@ void main() {
       expect(layerAt(e, const Offset(3, 3)).isBase, isTrue,
           reason: "its corner is past the circle");
     }, skip: _failingYet[name] ?? false);
+
+    test("a mirrored layer cut to a shape is pressed where its shape is drawn",
+        () {
+      const rect = Rect.fromLTWH(0, 0, 100, 100);
+      var outline = frameOutline(ShapeKind.arrow, rect);
+      Offset mirrored(Offset p) => Offset(100 - p.dx, p.dy);
+      // A point on the arrow whose mirror image is off it.
+      Offset? on;
+      for (var x = 5.0; x < 100 && on == null; x += 5) {
+        for (var y = 5.0; y < 100 && on == null; y += 5) {
+          var p = Offset(x, y);
+          if (outline.contains(p) && !outline.contains(mirrored(p))) on = p;
+        }
+      }
+      var arrow =
+          ImageLayer.picture("a", const Rect.fromLTWH(0, 0, 1000, 1000));
+      arrow = arrow.copyWith(
+          look: arrow.look!.copyWith(frame: ShapeKind.arrow), flipX: true);
+      var e = ImageElement(_box, layers: [ImageLayer.base, arrow]);
+      expect(layerAt(e, mirrored(on!)).id, arrow.id,
+          reason: "the arrow is drawn mirrored");
+      expect(layerAt(e, on).isBase, isTrue,
+          reason: "where it would be unmirrored is past it");
+    });
 
     test("resizing a turned layer in a turned element keeps the far corner",
         () {
