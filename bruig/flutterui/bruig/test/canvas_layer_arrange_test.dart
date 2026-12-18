@@ -8,12 +8,12 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_align.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_stack.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,14 +109,16 @@ void main() {
 
   group("lining layers up", () {
     test("aligned left, each meets the leftmost; the leftmost stays", () {
-      var e = withLayersAligned(_element(), [_a.id, _b.id], CanvasAlign.left);
+      var e = withLayersAligned(
+          _element(), [_a.id, _b.id], CanvasAlign.left.offset);
       expect(e.layerById(_a.id)!.place.left, closeTo(0, 1e-6));
       expect(e.layerById(_b.id)!.place.left, closeTo(0, 1e-6));
       expect(e.layerById(_b.id)!.place.top, 600, reason: "only sideways");
     });
 
     test("aligned to the bottom, each meets the lowest", () {
-      var e = withLayersAligned(_element(), [_a.id, _b.id], CanvasAlign.bottom);
+      var e = withLayersAligned(
+          _element(), [_a.id, _b.id], CanvasAlign.bottom.offset);
       expect(e.layerById(_a.id)!.place.bottom, closeTo(900, 1e-6));
       expect(e.layerById(_b.id)!.place.bottom, closeTo(900, 1e-6));
     });
@@ -128,7 +130,7 @@ void main() {
               "ccccccccccccccc1", const Rect.fromLTWH(0, 0, 400, 100))
           .placed(const Rect.fromLTWH(0, 0, 400, 100), turn: 90);
       var e = withLayersAligned(_element(layers: [ImageLayer.base, long, _b]),
-          [long.id, _b.id], CanvasAlign.left);
+          [long.id, _b.id], CanvasAlign.left.offset);
       expect(e.layerById(_b.id)!.place.left, closeTo(150, 1e-6));
       expect(e.layerById(long.id)!.place, long.place, reason: "outermost");
     });

@@ -41,7 +41,7 @@ import 'support/kept_pictures.dart';
 // canvas_stage_pictures_test.dart keeps what the stage's painter draws, to
 // the byte, in each of a few dozen states that between them reach every
 // part of the paint: a selection, copies, a trail, every mark on elements,
-// every tool's marks, the retouching brush, the guides and rulers, a facing
+// every tool's marks, the marking brush, the guides and rulers, a facing
 // page and a transition. It is the proof that a change meant only to move
 // painting code (into other files, functions or helpers) draws exactly what
 // it drew before.
@@ -58,7 +58,7 @@ import 'support/kept_pictures.dart';
 // Most states are set up on a real stage through the controller or a real
 // gesture held part way. The marks of a tool whose session needs a decoded
 // picture or a brush held (a picture's layers, a warp grid, a picture being
-// reframed, the retouching preview and stroke, a drawing's text caret), the
+// reframed, the marking brush's preview and stroke, a drawing's text caret), the
 // text being typed into, a transition being watched, a game's level and
 // change of scene, a held marker's label, the page seen through the
 // scene's camera and two copies picked inside the box round them all are
@@ -115,7 +115,7 @@ void main() {
           StageShown? shown,
           StageSelectionMarks? selection,
           StageToolMarks? tools,
-          StageRetouchMarks? retouch,
+          StageMarkBrush? markBrush,
           StageTextEdit? text}) =>
       (
         transform: transform ?? i.transform,
@@ -124,7 +124,7 @@ void main() {
         selection: selection ?? i.selection,
         elements: i.elements,
         tools: tools ?? i.tools,
-        retouch: retouch ?? i.retouch,
+        markBrush: markBrush ?? i.markBrush,
         guides: i.guides,
         text: text ?? i.text,
       );
@@ -970,7 +970,7 @@ void main() {
     });
   });
 
-  group("the retouching brush", () {
+  group("the marking brush", () {
     for (var keeps in [false, true]) {
       testWidgets("its preview and stroke, ${keeps ? "keeping" : "taking"}",
           (tester) async {
@@ -984,7 +984,7 @@ void main() {
           Offset(700, 420),
         ];
         await keep(tester, keeps ? "retouch_keeps" : "retouch",
-            alter: (i) => withInputs(i, retouch: (
+            alter: (i) => withInputs(i, markBrush: (
                   preview: (
                     image: image,
                     src: const Rect.fromLTWH(8, 4, 48, 40),

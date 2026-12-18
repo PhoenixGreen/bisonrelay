@@ -152,7 +152,7 @@ List<Widget> adjustmentSettings(
         now: now,
       ),
     if (adjust.kind == AdjustKind.levels)
-      LevelsHistogram(
+      _LevelsHistogram(
         key: const ValueKey("adjustLevels"),
         controller: controller,
         element: e,
@@ -161,7 +161,7 @@ List<Widget> adjustmentSettings(
             done ? now(next) : live(next),
       ),
     if (adjust.kind == AdjustKind.curves)
-      CurveEditor(
+      _CurveEditor(
         key: const ValueKey("adjustCurves"),
         adjust: adjust,
         onChanged: (channel, points, {required bool done}) {
@@ -176,19 +176,20 @@ List<Widget> adjustmentSettings(
   ];
 }
 
-/// CurveEditor is a curve in a square: click to add a point and drag it;
+/// _CurveEditor is a curve in a square: click to add a point and drag it;
 /// drag off or double-click to remove it. Channels are chosen above.
-class CurveEditor extends StatefulWidget {
+class _CurveEditor extends StatefulWidget {
   final ImageAdjustment adjust;
   final void Function(CurveChannel, List<Offset>, {required bool done})
       onChanged;
-  const CurveEditor({required this.adjust, required this.onChanged, super.key});
+  const _CurveEditor(
+      {required this.adjust, required this.onChanged, super.key});
 
   @override
-  State<CurveEditor> createState() => _CurveEditorState();
+  State<_CurveEditor> createState() => _CurveEditorState();
 }
 
-class _CurveEditorState extends State<CurveEditor> {
+class _CurveEditorState extends State<_CurveEditor> {
   CurveChannel _channel = CurveChannel.rgb;
   int _held = -1;
   List<Offset>? _points;
@@ -502,14 +503,14 @@ Future<List<int>?> _countUnder(ImageElement e, String layerId,
   }
 }
 
-/// LevelsHistogram is a levels adjustment's histogram (the brightness under
+/// _LevelsHistogram is a levels adjustment's histogram (the brightness under
 /// it) with the black, midtone and white input handles dragged along it.
-class LevelsHistogram extends StatefulWidget {
+class _LevelsHistogram extends StatefulWidget {
   final CanvasController controller;
   final ImageElement element;
   final ImageLayer layer;
   final void Function(ImageAdjustment, {required bool done}) onChanged;
-  const LevelsHistogram(
+  const _LevelsHistogram(
       {required this.controller,
       required this.element,
       required this.layer,
@@ -517,10 +518,10 @@ class LevelsHistogram extends StatefulWidget {
       super.key});
 
   @override
-  State<LevelsHistogram> createState() => _LevelsHistogramState();
+  State<_LevelsHistogram> createState() => _LevelsHistogramState();
 }
 
-class _LevelsHistogramState extends State<LevelsHistogram> {
+class _LevelsHistogramState extends State<_LevelsHistogram> {
   int _held = -1;
 
   @override
@@ -677,8 +678,8 @@ class _HistogramPainter extends CustomPainter {
       old.white != white;
 }
 
-/// _groupsOf are the settings of a kind with many, shown a group at a time:
-/// each group's key starts its settings' keys.
+/// _groupsOf are the groups of a kind with many settings, shown a group at
+/// a time: each group's key is its settings' AdjustParam.group.
 List<(String, String)> _groupsOf(AdjustKind k) => switch (k) {
       AdjustKind.colourMixer => [for (var b in mixerBands) (b.key, b.label)],
       AdjustKind.colourBalance => const [
@@ -738,7 +739,7 @@ class _GroupedSettingsState extends State<_GroupedSettings> {
     var group = _shownGroup[kind] ?? groups.first.$1;
     var groupLabel = groups.firstWhere((g) => g.$1 == group).$2;
     bool moved(String g) => kind.params
-        .any((p) => p.key.startsWith(g) && adjust.values.containsKey(p.key));
+        .any((p) => p.group == g && adjust.values.containsKey(p.key));
     return CanvasControlGroup(
       label: switch (kind) {
         AdjustKind.colourMixer => "Colour",
@@ -760,9 +761,7 @@ class _GroupedSettingsState extends State<_GroupedSettings> {
         ),
         const CanvasLineBreak(),
         for (var p in kind.params)
-          // Every key in a group starts with the group's key: the channel
-          // mixer's red channel out is "rr", "rg" and "rb".
-          if (p.key.startsWith(group))
+          if (p.group == group)
             paramStepper(p, adjust.value(p.key),
                 (v) => widget.live(adjust.withValue(p.key, v)), widget.commit,
                 label: _withinGroup(p.label, groupLabel)),
@@ -779,16 +778,16 @@ class ColourTableSettings extends StatelessWidget {
   const ColourTableSettings(
       {required this.adjust, required this.now, super.key});
 
-  static const _own = "own";
-
   @override
   Widget build(BuildContext context) {
-    var picked = adjust.cube != null ? _own : adjust.table;
+    // Null is the table read in and kept in the picture; the film tables
+    // are by id, "" for none.
+    String? picked = adjust.cube != null ? null : adjust.table;
     return CanvasControlGroup(
       label: "Table",
       rule: false,
       children: [
-        CanvasDropdown<String>(
+        CanvasDropdown<String?>(
           key: const ValueKey("adjustTablePick"),
           label: "Look",
           value: picked,
@@ -796,11 +795,11 @@ class ColourTableSettings extends StatelessWidget {
           options: [
             ("", "None"),
             if (adjust.cube != null)
-              (_own, adjust.tableName.isEmpty ? "Read in" : adjust.tableName),
+              (null, adjust.tableName.isEmpty ? "Read in" : adjust.tableName),
             for (var t in filmTables) (t.id, t.name),
           ],
           onChanged: (id) {
-            if (id == _own) return;
+            if (id == null) return;
             now(adjust.copyWith(table: id, clearCube: true, tableName: ""));
           },
         ),
@@ -809,7 +808,7 @@ class ColourTableSettings extends StatelessWidget {
           label: "Load a .cube or HaldCLUT",
           icon: Icons.file_open_outlined,
           onPressed: () async {
-            var read = await pickColourTable(context);
+            var read = await _pickColourTable(context);
             if (read == null) return;
             now(adjust.copyWith(
                 table: "", cube: read.cube, tableName: read.title));
@@ -829,9 +828,9 @@ class ColourTableSettings extends StatelessWidget {
   }
 }
 
-/// pickColourTable asks for a .cube file or a HaldCLUT picture and reads
+/// _pickColourTable asks for a .cube file or a HaldCLUT picture and reads
 /// it, saying why when it cannot.
-Future<CubeFile?> pickColourTable(BuildContext context) async {
+Future<CubeFile?> _pickColourTable(BuildContext context) async {
   void say(String text) => ScaffoldMessenger.maybeOf(context)
       ?.showSnackBar(SnackBar(content: Text(text)));
   try {

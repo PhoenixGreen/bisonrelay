@@ -18,7 +18,7 @@ extension StagePictureTools on CanvasStageState {
   /// LayerPicture turns the point into one of the picture where the painter
   /// draws the base on this frame, its place in the frame and its mirroring
   /// included.
-  void _paintStrokeAt(_RetouchStroke stroke, Offset doc, {bool start = false}) {
+  void _paintStrokeAt(_MarkStroke stroke, Offset doc, {bool start = false}) {
     var picture = document.elementById(stroke.pictureId);
     if (picture is! ImageElement) return;
 

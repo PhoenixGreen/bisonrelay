@@ -88,6 +88,17 @@ class ActionBase {
 
   const ActionBase({this.blend, this.opacity, this.effects = const []});
 
+  /// of is what an action keeps of the picture [base]: its blend and
+  /// opacity where they are not the plain ones, and its effects.
+  factory ActionBase.of(ImageLayer base) => ActionBase(
+        blend: base.blend != LayerBlend.normal ? base.blend : null,
+        opacity: base.opacity != 1 ? base.opacity : null,
+        effects: base.effects,
+      );
+
+  /// isEmpty is whether it does nothing to the picture it is done to.
+  bool get isEmpty => blend == null && opacity == null && effects.isEmpty;
+
   Map<String, dynamic> toJson() => {
         if (blend case var b?) "blend": b.name,
         if (opacity case var o?) "op": o,
@@ -244,11 +255,7 @@ class LookAction {
           .add(isPictureCopy(e, l) ? CopyStep.of(l, base.place) : LayerStep(l));
     }
     var action = LookAction(
-      base: ActionBase(
-        blend: withBase && base.blend != LayerBlend.normal ? base.blend : null,
-        opacity: withBase && base.opacity != 1 ? base.opacity : null,
-        effects: withBase ? base.effects : const [],
-      ),
+      base: withBase ? ActionBase.of(base) : const ActionBase(),
       under: under,
       over: over,
     );

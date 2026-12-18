@@ -1,5 +1,4 @@
 import 'dart:ui' as ui;
-import 'dart:math' as math;
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_align.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart';
@@ -15,7 +14,7 @@ import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/adjustment_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/effects_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
@@ -33,6 +32,32 @@ import 'package:flutter/material.dart';
 // image_sections.dart is a picture's panel: its layers, then the picked
 // layer's folding sections, each summarised in a line when shut. See
 // panel_kit.dart for the parts.
+
+/// ImageMemory is every name a picture's panel remembers what is open by:
+/// its sections, its folding cards of tiles, its layer list. A person's
+/// open and shut choices are kept under these names, so each must stay as
+/// written here for them to be found again.
+abstract final class ImageMemory {
+  /// section is section [section] of a layer of [kind]: "picture" for the
+  /// base and a picture layer, else the layer kind's name, so a picture's
+  /// and an adjustment's are kept apart.
+  static String section(String kind, String section) => "image.$kind.$section";
+
+  /// tiles is the folding card of tiles [card]: filter, adjust, texture,
+  /// brush or blend.
+  static String tiles(String card) => "image.tiles.$card";
+
+  static const arrange = "image.arrange";
+  static const actions = "image.actions";
+  static const frame = "image.frame";
+
+  /// box is the frame's background and border, which boxGroup adds its own
+  /// names to.
+  static const box = "image";
+
+  /// layersList is whether the layers are shown as a list or a strip.
+  static const layersList = "imageLayersList";
+}
 
 /// imagePanel is picture [e]'s settings: layers over a quick strip, then
 /// the usual five sections; the mask in Content, retouch, colour and
@@ -110,7 +135,7 @@ class _Sections {
   /// an adjustment's are kept apart.
   String get _kind => _picture ? "picture" : picked.kind.name;
 
-  String _remember(String section) => "image.$_kind.$section";
+  String _remember(String section) => ImageMemory.section(_kind, section);
 
   void _writeLook(PictureLook next) => write(withLook(e, picked.id, next));
 
@@ -214,7 +239,7 @@ class _Sections {
       icon: Icons.align_horizontal_left,
       title: "Arrange",
       summary: "$n layers picked",
-      remember: "image.arrange",
+      remember: ImageMemory.arrange,
       initiallyOpen: true,
       forceOpen: true,
       children: [
@@ -561,7 +586,7 @@ class _Sections {
       children: [
         CanvasTiles<ImageFilterPreset>(
           key: const ValueKey("imageFilter"),
-          foldAs: "image.tiles.filter",
+          foldAs: ImageMemory.tiles("filter"),
           label: "Filter",
           help: "A ready-made look for the whole picture. Click one to "
               "use it.",
@@ -571,7 +596,7 @@ class _Sections {
               CanvasTile(f, f.label,
                   drawnFrom: (f, image),
                   paint: (canvas, size) =>
-                      paintFilterPreview(canvas, size, image, f)),
+                      _paintFilterPreview(canvas, size, image, f)),
           ],
           selected: (f) => colours.filter == f,
           keyOf: (f) => "imageFilter-${f.name}",
@@ -694,7 +719,7 @@ class _Sections {
       summary: steps == 0
           ? "Steps done to the picture in one go"
           : "$steps step${steps == 1 ? "" : "s"} on this picture",
-      remember: "image.actions",
+      remember: ImageMemory.actions,
       children: [ImageActions(controller: controller, element: e)],
     );
   }
@@ -741,7 +766,7 @@ class _Sections {
           help:
               "What the adjustment does to every layer under it -- or, clipped, to the one under it.",
           key: const ValueKey("adjustKind"),
-          foldAs: "image.tiles.adjust",
+          foldAs: ImageMemory.tiles("adjust"),
           columns: 4,
           previewHeight: 28,
           tiles: [
@@ -783,7 +808,7 @@ class _Sections {
         CanvasTiles<TextureKind>(
           help: "Drawn over the whole frame by the canvas itself, at any size.",
           key: const ValueKey("textureKind"),
-          foldAs: "image.tiles.texture",
+          foldAs: ImageMemory.tiles("texture"),
           columns: 4,
           tiles: [
             for (var k in TextureKind.values)
@@ -952,7 +977,7 @@ class _Sections {
                   clip: box.isRounded && !e.box.isRounded ? true : null)),
               begin,
               commit,
-              remember: "image",
+              remember: ImageMemory.box,
               // Unnamed: the shelf already says "Background and border".
               label: "",
               fillLabel: "Background",
@@ -970,7 +995,7 @@ class _Sections {
           ? "${e.width.round()} × ${e.height.round()} · "
               "${e.scaleContent ? "content scales" : "content stays put"}"
           : "Shape, background and border",
-      remember: "image.frame",
+      remember: ImageMemory.frame,
       children: [
         CanvasToolTiles<FrameTool>(
           key: const ValueKey("imageFrameTools"),
@@ -1037,9 +1062,9 @@ IconData _adjustIcon(AdjustKind k) => switch (k) {
       AdjustKind.ripple => Icons.waves,
     };
 
-/// paintFilterPreview is the picture through [filter], or with no picture
+/// _paintFilterPreview is the picture through [filter], or with no picture
 /// yet a strip of colour, so the tiles still differ.
-void paintFilterPreview(
+void _paintFilterPreview(
     Canvas canvas, Size size, ui.Image? image, ImageFilterPreset filter) {
   var all = Offset.zero & size;
   var matrix = presetMatrix(filter);
@@ -1054,12 +1079,7 @@ void paintFilterPreview(
     canvas.drawRect(all, paint);
     return;
   }
-  // Cover: the picture's middle, cut to the tile's shape.
-  var iw = image.width.toDouble(), ih = image.height.toDouble();
-  var scale = math.max(size.width / iw, size.height / ih);
-  var sw = size.width / scale, sh = size.height / scale;
-  canvas.drawImageRect(
-      image, Rect.fromLTWH((iw - sw) / 2, (ih - sh) / 2, sw, sh), all, paint);
+  canvas.drawImageRect(image, coverPart(image, size), all, paint);
 }
 
 class _TexturePainter extends CustomPainter {

@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_kit.dart';

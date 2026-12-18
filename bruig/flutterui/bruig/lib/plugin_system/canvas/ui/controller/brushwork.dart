@@ -5,13 +5,13 @@ part of '../canvas_controller.dart';
 // CanvasController: its fields and lifecycle are in canvas_controller.dart.
 
 extension CanvasBrushwork on CanvasController {
-  /// retouch is the marking brush in hand. A mode rather than a modifier
+  /// markBrush is the marking brush in hand. A mode rather than a modifier
   /// key, since marking takes a run of strokes.
-  RetouchBrush get retouch => _retouch;
+  MarkBrush get markBrush => _markBrush;
 
-  set retouch(RetouchBrush value) {
-    if (_retouch == value) return;
-    _retouch = value;
+  set markBrush(MarkBrush value) {
+    if (_markBrush == value) return;
+    _markBrush = value;
     notifyListeners();
   }
 

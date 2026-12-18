@@ -20,7 +20,7 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/effects_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
@@ -472,12 +472,12 @@ List<_Row> _pictureRows(String kind) {
           "mask",
           "~CanvasIconButton:Mark some background — draw over a few parts "
               "that should go",
-          _hand("the removal brush", (c) => c.retouch)),
+          _hand("the removal brush", (c) => c.markBrush)),
       r(
           "mask",
           "~CanvasIconButton:Mark the subject — draw over a few parts that "
               "should stay",
-          _hand("the removal brush", (c) => c.retouch)),
+          _hand("the removal brush", (c) => c.markBrush)),
       r("mask", "~CanvasIconButton:Forget the marks and start again",
           _look("removal marks", (l) => l.removal.hints)),
     ],
@@ -1037,7 +1037,7 @@ Future<void> _enter(WidgetTester tester, CanvasController c, String id,
 /// [tool] in hand on [layer].
 void _hold(
     CanvasController c, String id, String layer, _Tool tool, _Hand hand) {
-  c.retouch = RetouchBrush.off;
+  c.markBrush = MarkBrush.off;
   c.imageSolo = false;
   c.skewHandles = false;
   c.retouchWholeFrame = false;

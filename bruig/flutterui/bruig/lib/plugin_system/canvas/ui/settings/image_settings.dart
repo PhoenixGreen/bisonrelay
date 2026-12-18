@@ -142,7 +142,7 @@ Widget pictureRemovalGroup(CanvasController controller, PictureLook look,
               onPressed: controller.discardStroke,
             ),
           ],
-          if (controller.retouch.on)
+          if (controller.markBrush.on)
             CanvasNumberField(
               label: "Brush",
               min: 0.005,
@@ -274,27 +274,27 @@ Widget pictureRemovalGroup(CanvasController controller, PictureLook look,
           if (removal.mode == RemovalMode.learn) ...[
             CanvasIconButton(
               icon: Icons.format_paint_outlined,
-              tooltip: controller.retouch == RetouchBrush.markBackground
+              tooltip: controller.markBrush == MarkBrush.markBackground
                   ? "Stop marking background"
                   : "Mark some background — draw over a few parts that should "
                       "go",
-              active: controller.retouch == RetouchBrush.markBackground,
-              onPressed: () => controller.retouch =
-                  controller.retouch == RetouchBrush.markBackground
-                      ? RetouchBrush.off
-                      : RetouchBrush.markBackground,
+              active: controller.markBrush == MarkBrush.markBackground,
+              onPressed: () => controller.markBrush =
+                  controller.markBrush == MarkBrush.markBackground
+                      ? MarkBrush.off
+                      : MarkBrush.markBackground,
             ),
             CanvasIconButton(
               icon: Icons.person_outline,
-              tooltip: controller.retouch == RetouchBrush.markSubject
+              tooltip: controller.markBrush == MarkBrush.markSubject
                   ? "Stop marking the subject"
                   : "Mark the subject — draw over a few parts that should "
                       "stay",
-              active: controller.retouch == RetouchBrush.markSubject,
-              onPressed: () => controller.retouch =
-                  controller.retouch == RetouchBrush.markSubject
-                      ? RetouchBrush.off
-                      : RetouchBrush.markSubject,
+              active: controller.markBrush == MarkBrush.markSubject,
+              onPressed: () => controller.markBrush =
+                  controller.markBrush == MarkBrush.markSubject
+                      ? MarkBrush.off
+                      : MarkBrush.markSubject,
             ),
             if (removal.hints.isNotEmpty)
               CanvasIconButton(
@@ -477,16 +477,39 @@ List<Widget> pictureLookGroups(PictureLook look,
         const CanvasHint(
             "Double-click the picture to drag it about inside its box, "
             "and scroll to zoom."),
-        for (var (label, value, apply)
-            in <(String, double, ImageFraming Function(double))>[
-          ("Across", look.framing.x, (v) => look.framing.copyWith(x: v)),
-          ("Down", look.framing.y, (v) => look.framing.copyWith(y: v)),
-          ("Zoom", look.framing.zoom, (v) => look.framing.copyWith(zoom: v)),
+        for (var (:label, :value, :min, :max, :apply) in <({
+          String label,
+          double value,
+          double min,
+          double max,
+          ImageFraming Function(double) apply
+        })>[
+          (
+            label: "Across",
+            value: look.framing.x,
+            min: 0,
+            max: 1,
+            apply: (v) => look.framing.copyWith(x: v)
+          ),
+          (
+            label: "Down",
+            value: look.framing.y,
+            min: 0,
+            max: 1,
+            apply: (v) => look.framing.copyWith(y: v)
+          ),
+          (
+            label: "Zoom",
+            value: look.framing.zoom,
+            min: 1,
+            max: 8,
+            apply: (v) => look.framing.copyWith(zoom: v)
+          ),
         ])
           CanvasNumberField(
             label: label,
-            min: label == "Zoom" ? 1 : 0,
-            max: label == "Zoom" ? 8 : 1,
+            min: min,
+            max: max,
             decimals: 2,
             width: 62,
             value: value,

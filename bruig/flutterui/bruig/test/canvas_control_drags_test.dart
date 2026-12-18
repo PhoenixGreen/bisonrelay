@@ -633,7 +633,7 @@ void main() {
         )));
         addTearDown(c.dispose);
         c.selectOnly("i");
-        c.retouch = RetouchBrush.markBackground;
+        c.markBrush = MarkBrush.markBackground;
         var stage = await pump(tester, c);
         await seed(tester, c);
 

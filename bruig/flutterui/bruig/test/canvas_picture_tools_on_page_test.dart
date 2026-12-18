@@ -23,7 +23,7 @@ import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
     show boxHandles;
@@ -263,7 +263,13 @@ Offset? _framedPixel(_Stage s, Offset q) {
   var e = s.now as ImageElement;
   var placement = placeImage(const Size(72, 72), s.inner, e.fit,
       crop: e.crop, framing: e.framing);
-  return placement.toImage(s.on.place.unplace(q), const Size(72, 72));
+  var at = s.on.place.unplace(q);
+  var src = placement.src, dst = placement.dst;
+  var fx = (at.dx - dst.left) / dst.width;
+  var fy = (at.dy - dst.top) / dst.height;
+  if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+  return Offset(
+      (src.left + fx * src.width) / 72, (src.top + fy * src.height) / 72);
 }
 
 /// _layered is the picture with one picture layer, turned 20 degrees in a
@@ -451,7 +457,7 @@ final List<_Tool> _tools = [
     (c) => _put(
         c, const ImageElement(_base, assetId: _wide, fit: ImageFit.stretch)),
     _imageLooped,
-    (c) => c.retouch = RetouchBrush.markBackground,
+    (c) => c.markBrush = MarkBrush.markBackground,
     (tester, s) async {
       var at = s.inFrame(const Offset(0.6, 0.7));
       await _tap(tester, s, at);
@@ -576,7 +582,7 @@ void main() {
                     layerUnits / 2, 0, layerUnits / 2, layerUnits)),
               ])),
       null,
-      (c) => c.retouch = RetouchBrush.markBackground,
+      (c) => c.markBrush = MarkBrush.markBackground,
       (tester, s) async {},
     );
     var s = await open(tester, tool, _motions.first);

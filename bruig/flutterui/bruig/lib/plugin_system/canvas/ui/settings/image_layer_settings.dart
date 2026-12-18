@@ -4,11 +4,12 @@ import 'dart:math' as math;
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_stack.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
@@ -17,6 +18,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_adjustment.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/image_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/recent_pictures.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/image_sections.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -27,9 +29,9 @@ import 'package:flutter/services.dart';
 // layer strip, adding, tool tiles, blend, strength and place.
 // image_sections.dart lays them into sections.
 
-/// LayerAdd is the kinds of layer that can be added, as the Add tiles show:
+/// _LayerAdd is the kinds of layer that can be added, as the Add tiles show:
 /// each named as its kind is, but for the pictures already added.
-enum LayerAdd {
+enum _LayerAdd {
   picture(
       LayerKind.picture, Icons.add_photo_alternate_outlined, "imageAddPicture"),
   recent(null, Icons.photo_library_outlined, "imageAddRecent"),
@@ -43,15 +45,15 @@ enum LayerAdd {
   final LayerKind? kind;
   final IconData icon;
   final String key;
-  const LayerAdd(this.kind, this.icon, this.key);
+  const _LayerAdd(this.kind, this.icon, this.key);
 
   String get label => kind?.label ?? "Your pictures";
 }
 
-/// addImageLayerOf adds a [what] layer to [e], opening its layers first so
+/// _addImageLayerOf adds a [what] layer to [e], opening its layers first so
 /// the new one is ready to work on.
-Future<void> addImageLayerOf(BuildContext context, CanvasController controller,
-    ImageElement e, LayerAdd what) async {
+Future<void> _addImageLayerOf(BuildContext context, CanvasController controller,
+    ImageElement e, _LayerAdd what) async {
   var editing = controller.imageEditing == e.id;
   var inner = e.box.inner(e.bounds);
   Future<void> picture(String? id) async {
@@ -78,18 +80,18 @@ Future<void> addImageLayerOf(BuildContext context, CanvasController controller,
   }
 
   switch (what) {
-    case LayerAdd.picture:
+    case _LayerAdd.picture:
       await picture(await pickCanvasImage(context, vectors: false));
-    case LayerAdd.recent:
+    case _LayerAdd.recent:
       await picture(await showRecentPictures(context));
-    case LayerAdd.adjustment:
+    case _LayerAdd.adjustment:
       add(ImageLayer.adjusting(AdjustKind.hueSaturation));
-    case LayerAdd.texture:
+    case _LayerAdd.texture:
       add(ImageLayer.texturing(TextureKind.grain));
-    case LayerAdd.paint:
+    case _LayerAdd.paint:
       add(ImageLayer.painting());
       controller.imageTool = ImageTool.paint;
-    case LayerAdd.fill:
+    case _LayerAdd.fill:
       // Half strength, so its effect on the layers under it shows at once,
       // not as a frame of flat colour.
       add(ImageLayer.solid(const PaintSpec(Color(0xFF1E2A38)))
@@ -97,21 +99,20 @@ Future<void> addImageLayerOf(BuildContext context, CanvasController controller,
   }
 }
 
-/// LayerThumbnail is a small picture of a layer: its picture, its colour,
+/// _LayerThumbnail is a small picture of a layer: its picture, its colour,
 /// or an icon for what it does.
-class LayerThumbnail extends StatelessWidget {
+class _LayerThumbnail extends StatelessWidget {
   final CanvasController controller;
   final ImageElement element;
   final ImageLayer layer;
   final double width, height;
 
-  const LayerThumbnail(
+  const _LayerThumbnail(
       {required this.controller,
       required this.element,
       required this.layer,
       this.width = 36,
-      this.height = 28,
-      super.key});
+      this.height = 28});
 
   @override
   Widget build(BuildContext context) {
@@ -137,10 +138,7 @@ class LayerThumbnail extends StatelessWidget {
           ),
         );
       case LayerKind.base || LayerKind.picture:
-        var look = lookOf(element, layer.id);
-        var image = look == null || !look.hasImage
-            ? null
-            : controller.images.resolve(look.assetId, look.removal);
+        var image = _thumbPicture(controller, element, layer);
         inside = image == null
             ? Icon(Icons.image_outlined, size: size, color: muted)
             : CustomPaint(
@@ -164,6 +162,15 @@ class LayerThumbnail extends StatelessWidget {
   }
 }
 
+/// _thumbPicture is the picture [layer] of [e] shows, as its thumbnail draws
+/// it, or null for a layer with none.
+ui.Image? _thumbPicture(
+    CanvasController controller, ImageElement e, ImageLayer layer) {
+  var look = lookOf(e, layer.id);
+  if (look == null || !look.hasImage) return null;
+  return controller.images.resolve(look.assetId, look.removal);
+}
+
 /// _CoverPainter draws [image] covering its box with rounded corners in its
 /// own drawing, so a strip of them needs no clipping layer.
 class _CoverPainter extends CustomPainter {
@@ -173,21 +180,24 @@ class _CoverPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     var all = Offset.zero & size;
-    var iw = image.width.toDouble(), ih = image.height.toDouble();
-    var scale = math.max(size.width / iw, size.height / ih);
-    var sw = size.width / scale, sh = size.height / scale;
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(all, const Radius.circular(3)));
-    canvas.drawImageRect(
-        image,
-        Rect.fromLTWH((iw - sw) / 2, (ih - sh) / 2, sw, sh),
-        all,
+    canvas.drawImageRect(image, coverPart(image, size), all,
         Paint()..filterQuality = FilterQuality.medium);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_CoverPainter old) => !identical(old.image, image);
+}
+
+/// coverPart is the part of [image] that covers a tile of [size]: its
+/// middle, cut to the tile's shape.
+Rect coverPart(ui.Image image, Size size) {
+  var iw = image.width.toDouble(), ih = image.height.toDouble();
+  var scale = math.max(size.width / iw, size.height / ih);
+  var sw = size.width / scale, sh = size.height / scale;
+  return Rect.fromLTWH((iw - sw) / 2, (ih - sh) / 2, sw, sh);
 }
 
 /// staggerLayers brings [e]'s layers in one after another over its arrival,
@@ -225,7 +235,7 @@ class ImageLayersList extends StatefulWidget {
 }
 
 class _ImageLayersListState extends State<ImageLayersList> {
-  static const _remember = "imageLayersList";
+  static const _remember = ImageMemory.layersList;
   late bool _list = rememberedSection(_remember) ?? false;
   bool _adding = false;
 
@@ -399,10 +409,10 @@ class _ImageLayersListState extends State<ImageLayersList> {
                     if (_adding)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                        child: CanvasTiles<LayerAdd>(
+                        child: CanvasTiles<_LayerAdd>(
                           key: const ValueKey("imageAddTiles"),
                           tiles: [
-                            for (var a in LayerAdd.values)
+                            for (var a in _LayerAdd.values)
                               CanvasTile(a, a.label, icon: a.icon),
                           ],
                           columns: 3,
@@ -411,7 +421,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
                           keyOf: (a) => a.key,
                           onPick: (a) async {
                             setState(() => _adding = false);
-                            await addImageLayerOf(context, controller, e, a);
+                            await _addImageLayerOf(context, controller, e, a);
                           },
                         ),
                       ),
@@ -423,13 +433,6 @@ class _ImageLayersListState extends State<ImageLayersList> {
                 ),
               ))),
     );
-  }
-
-  /// _thumbOf is the picture [layer]'s thumbnail is of, if it has one.
-  Object? _thumbOf(ImageElement e, ImageLayer layer) {
-    var look = lookOf(e, layer.id);
-    if (look == null || !look.hasImage) return null;
-    return controller.images.resolve(look.assetId, look.removal);
   }
 
   /// _strip is the layers in a line, front first.
@@ -462,7 +465,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
                   _picks.contains(stack[n - 1 - row].id),
                   row,
                   n,
-                  _thumbOf(e, stack[n - 1 - row]),
+                  _thumbPicture(controller, e, stack[n - 1 - row]),
                   theme.colors,
                 ],
                 builder: (context) {
@@ -499,7 +502,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
                                 ),
                                 child: Column(children: [
                                   Stack(children: [
-                                    LayerThumbnail(
+                                    _LayerThumbnail(
                                         controller: controller,
                                         element: e,
                                         layer: layer,
@@ -632,7 +635,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
               ),
             Opacity(
               opacity: layer.visible ? 1 : 0.5,
-              child: LayerThumbnail(
+              child: _LayerThumbnail(
                   controller: controller,
                   element: e,
                   layer: layer,
@@ -852,7 +855,7 @@ Widget layerBlendTiles(
     VoidCallback commit) {
   return CanvasTiles<LayerBlend>(
     key: const ValueKey("imageLayerBlend"),
-    foldAs: "image.tiles.blend",
+    foldAs: ImageMemory.tiles("blend"),
     label: "Blend mode",
     help: "How this layer mixes with the layers under it. Click one to "
         "use it.",
@@ -920,9 +923,9 @@ Widget layerStrengthGroup(ImageElement e, ImageLayer picked,
   );
 }
 
-/// QuickMove is one press that places a picture: mirrored, filling or
+/// _QuickMove is one press that places a picture: mirrored, filling or
 /// fitting its frame, centred, or restored to its own proportions.
-enum QuickMove {
+enum _QuickMove {
   flipX("Flip across", Icons.swap_horiz, "imageLayerFlipX"),
   flipY("Flip down", Icons.swap_vert, "imageLayerFlipY"),
   fill("Cover frame", Icons.fullscreen, "imageLayerFill"),
@@ -933,12 +936,12 @@ enum QuickMove {
   final String label;
   final IconData icon;
   final String key;
-  const QuickMove(this.label, this.icon, this.key);
+  const _QuickMove(this.label, this.icon, this.key);
 }
 
-/// quickMover is what each quick move does to [picked]: flip, cover or fit
+/// _quickMover is what each quick move does to [picked]: flip, cover or fit
 /// the frame, centre, or restore the picture's proportions, each one step.
-void Function(QuickMove) quickMover(
+void Function(_QuickMove) _quickMover(
     CanvasController controller,
     ImageElement e,
     ImageLayer picked,
@@ -956,7 +959,7 @@ void Function(QuickMove) quickMover(
   // The picture's proportions, as cropped, once loaded: what fit and fill
   // keep, and what a squashed layer returns to.
   var look = lookOf(e, picked.id);
-  var image = controller.images.original(look?.assetId ?? e.assetId);
+  var image = look == null ? null : controller.images.original(look.assetId);
   var file = image == null
       ? null
       : Size(image.width.toDouble(), image.height.toDouble());
@@ -983,22 +986,22 @@ void Function(QuickMove) quickMover(
 
   return (m) {
     switch (m) {
-      case QuickMove.flipX:
+      case _QuickMove.flipX:
         now(picked.copyWith(flipX: !picked.flipX));
-      case QuickMove.flipY:
+      case _QuickMove.flipY:
         now(picked.copyWith(flipY: !picked.flipY));
-      case QuickMove.fill:
+      case _QuickMove.fill:
         now(picked.placed(fitted(cover: true), turn: 0));
-      case QuickMove.fit:
+      case _QuickMove.fit:
         now(picked.placed(fitted(cover: false), turn: 0));
-      case QuickMove.centre:
+      case _QuickMove.centre:
         now(picked.placed(
             Rect.fromCenter(
                 center: const Offset(layerUnits / 2, layerUnits / 2),
                 width: place.width,
                 height: place.height),
             turn: picked.turn));
-      case QuickMove.shape:
+      case _QuickMove.shape:
         // Its width kept, as a new picture's is, for the base and a layer
         // alike.
         if (look == null || file == null) return;
@@ -1017,19 +1020,19 @@ List<Widget> flipControls(
     SettingsWrite write,
     VoidCallback begin,
     VoidCallback commit) {
-  var move = quickMover(controller, e, picked, write, begin, commit);
+  var move = _quickMover(controller, e, picked, write, begin, commit);
   return [
     CanvasToggle(
       key: const ValueKey("imageLayerFlipX"),
       label: "Flip across",
       value: picked.flipX,
-      onChanged: (_) => move(QuickMove.flipX),
+      onChanged: (_) => move(_QuickMove.flipX),
     ),
     CanvasToggle(
       key: const ValueKey("imageLayerFlipY"),
       label: "Flip down",
       value: picked.flipY,
-      onChanged: (_) => move(QuickMove.flipY),
+      onChanged: (_) => move(_QuickMove.flipY),
     ),
   ];
 }
@@ -1043,15 +1046,15 @@ List<Widget> fitButtons(
     SettingsWrite write,
     VoidCallback begin,
     VoidCallback commit) {
-  var move = quickMover(controller, e, picked, write, begin, commit);
-  var image =
-      controller.images.original(lookOf(e, picked.id)?.assetId ?? e.assetId);
+  var move = _quickMover(controller, e, picked, write, begin, commit);
+  var look = lookOf(e, picked.id);
+  var image = look == null ? null : controller.images.original(look.assetId);
   return [
     for (var m in [
-      QuickMove.fill,
-      QuickMove.fit,
-      QuickMove.centre,
-      if (image != null) QuickMove.shape,
+      _QuickMove.fill,
+      _QuickMove.fit,
+      _QuickMove.centre,
+      if (image != null) _QuickMove.shape,
     ])
       CanvasTextButton(
         key: ValueKey(m.key),

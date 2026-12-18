@@ -3118,7 +3118,7 @@ void main() {
       );
       var controller = CanvasController(document.addElement(element));
       controller.selectOnly("i");
-      controller.retouch = RetouchBrush.markBackground;
+      controller.markBrush = MarkBrush.markBackground;
       return (controller, element);
     }
 
@@ -3195,7 +3195,7 @@ void main() {
       var e = controller.document.elementById("i")! as ImageElement;
       controller.replaceElement(
           e.copyWith(removal: e.removal.copyWith(mode: RemovalMode.learn)));
-      controller.retouch = RetouchBrush.markSubject;
+      controller.markBrush = MarkBrush.markSubject;
       var stage = await pump(tester, controller);
       await seed(tester, controller);
 
@@ -3216,7 +3216,7 @@ void main() {
 
   group("a held stroke", () {
     Future<CanvasController> drawOne(WidgetTester tester,
-        {RetouchBrush brush = RetouchBrush.markBackground}) async {
+        {MarkBrush brush = MarkBrush.markBackground}) async {
       var document = const CanvasDocument();
       var element = ImageElement(
         ElementBase(
@@ -3231,7 +3231,7 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly("i");
-      controller.retouch = brush;
+      controller.markBrush = brush;
       var stage = await pump(tester, controller);
 
       var pixels = Uint8List(64 * 64 * 4);
@@ -3289,10 +3289,10 @@ void main() {
     testWidgets("remembers which brush drew it", (tester) async {
       // Picking up a different brush before applying is choosing to do
       // something else, not to adjust this.
-      var controller = await drawOne(tester, brush: RetouchBrush.markSubject);
+      var controller = await drawOne(tester, brush: MarkBrush.markSubject);
       expect(controller.pendingKeeps, isTrue);
 
-      controller.retouch = RetouchBrush.markBackground;
+      controller.markBrush = MarkBrush.markBackground;
       controller.applyStroke();
 
       expect(
@@ -3308,7 +3308,7 @@ void main() {
         (tester) async {
       // A hint is a sample rather than a mark on the picture, so it is taken
       // exactly where it was drawn.
-      var controller = await drawOne(tester, brush: RetouchBrush.markSubject);
+      var controller = await drawOne(tester, brush: MarkBrush.markSubject);
       controller.applyStroke();
 
       var hint = (controller.document.elementById("i")! as ImageElement)
@@ -3365,7 +3365,7 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly("i");
-      controller.retouch = RetouchBrush.markBackground;
+      controller.markBrush = MarkBrush.markBackground;
       await pump(tester, controller);
 
       controller.holdStroke("i", const [Offset(0.5, 0.5)], keeps: false);
@@ -3706,7 +3706,7 @@ void main() {
           .whereType<StagePainter>()
           .single;
       var before = painter();
-      controller.arrived();
+      controller.notifyListeners();
       await tester.pump();
       expect(painter().shouldRepaint(before), isFalse,
           reason: "the stage rebuilt with nothing changed is not repainted");

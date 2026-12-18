@@ -9,7 +9,7 @@ part of 'canvas_stage.dart';
 // counter's piece (stage_element_controls.dart), a text's picture piece
 // (stage_text_pieces.dart), a Layout's lines and Free cell
 // (stage_layouts.dart), a team's player (stage_team_players.dart), the
-// retouching stroke (stage_retouch.dart), a 3D stage's camera, parallax
+// marking stroke (stage_marks.dart), a 3D stage's camera, parallax
 // scenery's and the gizmo (stage_3d_view.dart). The kinds not yet made
 // cases still run through _DragMode, in the switch in stage_drag.dart and
 // the branches in stage_release.dart. Part of CanvasStageState: its fields,

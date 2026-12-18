@@ -327,26 +327,26 @@ void main() {
         caret: pick("tools.caret", null, (Offset.zero, const Offset(0, 1))),
         marquee: pick("tools.marquee", null, const Rect.fromLTWH(0, 0, 1, 1)),
       ),
-      retouch: (
+      markBrush: (
         preview: pick(
-            "retouch.preview",
+            "markBrush.preview",
             (
-              image: pick("retouch.preview.image", picture, otherPicture),
-              src: pick("retouch.preview.src", const Rect.fromLTWH(0, 0, 2, 2),
+              image: pick("markBrush.preview.image", picture, otherPicture),
+              src: pick("markBrush.preview.src", const Rect.fromLTWH(0, 0, 2, 2),
                   const Rect.fromLTWH(0, 0, 1, 2)),
-              dst: pick("retouch.preview.dst", const Rect.fromLTWH(0, 0, 4, 4),
+              dst: pick("markBrush.preview.dst", const Rect.fromLTWH(0, 0, 4, 4),
                   const Rect.fromLTWH(0, 0, 5, 4)),
               place: pick(
-                  "retouch.preview.place",
+                  "markBrush.preview.place",
                   ElementPlace(centre: Offset.zero, frame: BoxFrame(0, 0, 0)),
                   ElementPlace(centre: Offset.zero, frame: BoxFrame(1, 0, 0))),
             ),
             null),
         // Grown in place, so never compared: its length stands in.
         stroke: NotCompared([Offset.zero]),
-        strokeLength: pick("retouch.strokeLength", 1, 2),
-        radius: pick("retouch.radius", 4.0, 5.0),
-        keeps: pick("retouch.keeps", false, true),
+        strokeLength: pick("markBrush.strokeLength", 1, 2),
+        radius: pick("markBrush.radius", 4.0, 5.0),
+        keeps: pick("markBrush.keeps", false, true),
       ),
       guides: (
         canvas: pick("guides.canvas", guides, otherGuides),
@@ -390,8 +390,8 @@ void main() {
         identical(once.live.counterValue.value, again.live.counterValue.value),
         isFalse);
     expect(once.live, again.live);
-    expect(once.retouch, again.retouch);
+    expect(once.markBrush, again.markBrush);
     expect(make("live.counterTick").live, isNot(once.live));
-    expect(make("retouch.strokeLength").retouch, isNot(once.retouch));
+    expect(make("markBrush.strokeLength").markBrush, isNot(once.markBrush));
   });
 }

@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/image_sections.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
@@ -72,7 +73,7 @@ class _PaintBrushCardsState extends State<PaintBrushCards> {
               CanvasTiles<String>(
                 key: const ValueKey("paintBrushes"),
                 label: "Brushes",
-                foldAs: "image.tiles.brush",
+                foldAs: ImageMemory.tiles("brush"),
                 help: "Each brush is drawn as a stroke of itself. Pick one to "
                     "start from; change it below, and keep it as your own.",
                 columns: 3,
@@ -241,19 +242,8 @@ const List<(double, String)> _curves = [
   (2.2, "Hard — full press"),
 ];
 
-/// BrushPreview is a brush drawn as a stroke of itself: a wave across,
+/// _PreviewPainter is a brush drawn as a stroke of itself: a wave across,
 /// pressure rising and falling, the pen leaning as a hand does.
-class BrushPreview extends StatelessWidget {
-  final BrushPreset brush;
-  final Color colour;
-  const BrushPreview(this.brush, {required this.colour, super.key});
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-      painter: _PreviewPainter(brush, colour,
-          ThemeNotifier.of(context).colors.surfaceContainerHighest));
-}
-
 class _PreviewPainter extends CustomPainter {
   final BrushPreset brush;
   final Color colour;

@@ -17,6 +17,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/image_action_file.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_space.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layer_stack.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
@@ -29,7 +30,8 @@ import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/image_sections.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -848,6 +850,84 @@ void main() {
       expect(back.look!.assetId, "harbour");
       expect(e.copyWith(colours: colours).colours, colours,
           reason: "the element's own are the same value");
+    });
+  });
+
+  group("kept as it was", () {
+    test("an adjustment's settings are grouped as their keys grouped them", () {
+      // The panel shows these kinds a group at a time. Each setting is in
+      // the group its key begins with, as it always has been, and no other
+      // kind's settings are grouped.
+      Map<String, List<String>> groupsOf(AdjustKind k) {
+        var out = <String, List<String>>{};
+        for (var p in k.params) {
+          if (p.group case var g?) (out[g] ??= []).add(p.key);
+        }
+        return out;
+      }
+
+      List<String> keys(String band) => [
+            for (var end in ["Hue", "Sat", "Lum"]) "$band$end"
+          ];
+      expect(groupsOf(AdjustKind.colourMixer), {
+        for (var b in [
+          "red", "orange", "yellow", "green", "aqua", "blue", "purple", //
+          "magenta",
+        ])
+          b: keys(b),
+      });
+      expect(groupsOf(AdjustKind.colourBalance), {
+        for (var t in ["shadows", "mids", "highs"])
+          t: ["${t}Red", "${t}Green", "${t}Blue"],
+      });
+      expect(groupsOf(AdjustKind.channelMixer), {
+        "r": ["rr", "rg", "rb"],
+        "g": ["gr", "gg", "gb"],
+        "b": ["br", "bg", "bb"],
+      });
+      for (var k in AdjustKind.values) {
+        if (k == AdjustKind.colourMixer ||
+            k == AdjustKind.colourBalance ||
+            k == AdjustKind.channelMixer) {
+          expect(k.params.every((p) => p.group != null), isTrue,
+              reason: "${k.name}: every setting in a group");
+        } else {
+          expect(groupsOf(k), isEmpty, reason: k.name);
+        }
+      }
+    });
+
+    test("a picture's panel remembers what is open by the names it always had",
+        () {
+      // A person's open and shut sections are found again by these.
+      expect(
+          ImageMemory.section("picture", "position"), "image.picture.position");
+      expect(ImageMemory.section("adjustment", "own"), "image.adjustment.own");
+      expect(ImageMemory.section("paint", "blend"), "image.paint.blend");
+      for (var card in ["filter", "adjust", "texture", "brush", "blend"]) {
+        expect(ImageMemory.tiles(card), "image.tiles.$card");
+      }
+      expect(ImageMemory.arrange, "image.arrange");
+      expect(ImageMemory.actions, "image.actions");
+      expect(ImageMemory.frame, "image.frame");
+      expect(ImageMemory.box, "image");
+      expect(ImageMemory.layersList, "imageLayersList");
+    });
+
+    test("a copied layer's id is made as every new layer's is", () {
+      // Ids saved by an earlier scheme, "l" and a number, are read as they
+      // are.
+      var fill = ImageLayer.solid(const PaintSpec(Color(0xFF112233)));
+      var old = ImageLayer.fromJson({...fill.toJson(), "id": "l3"})!;
+      expect(old.id, "l3");
+      var e =
+          ImageElement(_box, assetId: "red", layers: [ImageLayer.base, old]);
+      var copied = withLayerCopied(e, "l3")!;
+      expect([for (var l in copied.element.stack) l.id],
+          [baseLayerId, "l3", copied.id]);
+      var scheme = RegExp(r"^e[0-9a-z]+_[0-9a-z]+$");
+      expect(fill.id, matches(scheme), reason: "a new layer's");
+      expect(copied.id, matches(scheme));
     });
   });
 }

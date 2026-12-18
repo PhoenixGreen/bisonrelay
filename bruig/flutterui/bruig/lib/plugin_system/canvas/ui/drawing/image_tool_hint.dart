@@ -1,7 +1,7 @@
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 
@@ -9,8 +9,8 @@ import 'package:flutter/material.dart';
 // are open: the tool in hand and what to do with it, where the eye already
 // is rather than in the far-off panel, and a hold-to-compare button.
 
-/// toolHint is what to do with [tool], in a line.
-String toolHint(CanvasController controller, ImageTool tool) => switch (tool) {
+/// _toolHint is what to do with [tool], in a line.
+String _toolHint(CanvasController controller, ImageTool tool) => switch (tool) {
       ImageTool.move => "",
       ImageTool.subject => "Click a person or thing to keep only it",
       ImageTool.crop => "Set how much is trimmed off each edge in Crop",
@@ -91,7 +91,8 @@ class ImageToolHint extends StatelessWidget {
                         color: theme.colors.onSurface)),
                 const SizedBox(width: 8),
                 Flexible(
-                  child: Text(controller.maskBusy ?? toolHint(controller, tool),
+                  child: Text(
+                      controller.maskBusy ?? _toolHint(controller, tool),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: muted)),

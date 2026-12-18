@@ -9,10 +9,11 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:flutter/material.dart';
@@ -479,4 +480,53 @@ void main() {
     expect(mask.subject, endsWith(".mask"), reason: "the subject was added");
     expect([for (var i in live) "${i.width}x${i.height}"], isEmpty);
   }, skip: _failingYet.containsKey(name));
+
+  // Quick select and refining work from the mask's subject, read from its
+  // file for the job, and from pictures made along the way: each is let go
+  // of when the job is done.
+  for (var refine in [false, true]) {
+    var job = refine ? "a refined edge" : "a quick selection";
+    testWidgets("$job leaves no picture behind", (tester) async {
+      var root = Directory.systemTemp.createTempSync("mask_leak");
+      addTearDown(() => root.deleteSync(recursive: true));
+      CanvasStorage.rootOverride = root.path;
+      addTearDown(() => CanvasStorage.rootOverride = null);
+      late String subject;
+      late ui.Image picture;
+      await tester.runAsync(() async {
+        var png = (await maskPng(const Size(40, 40), (canvas) {
+          canvas.drawRect(const Rect.fromLTWH(0, 0, 20, 40),
+              Paint()..color = const Color(0xFFFFFFFF));
+        }))!;
+        subject = (await CanvasAssets.saveMask(png))!;
+        picture = await _solid(40, 40);
+      });
+      var e = _picture();
+      e = e.withBaseLook(
+          e.baseLook.copyWith(mask: ImageMask(subject: subject, on: true)));
+      var c = CanvasController(const CanvasDocument().addElement(e));
+      c.images.putForTest(_asset, picture);
+      c.selectOnly("i");
+      c.editImage("i");
+
+      var live = <ui.Image>{};
+      var made = ui.Image.onCreate, gone = ui.Image.onDispose;
+      ui.Image.onCreate = live.add;
+      ui.Image.onDispose = live.remove;
+      addTearDown(() {
+        ui.Image.onCreate = made;
+        ui.Image.onDispose = gone;
+      });
+      const stroke = [Offset(0.4, 0.5), Offset(0.6, 0.5)];
+      await tester.runAsync(
+          () => refine ? c.refineEdge(stroke) : c.quickSelect(stroke));
+      await tester.pump();
+      var mask = (c.document.elementById("i")! as ImageElement).mask;
+      expect(mask.subject, isNot(subject), reason: "the job made a new one");
+      // The store may keep the subject it was asked for; it lets go of
+      // what it keeps with the canvas.
+      c.dispose();
+      expect([for (var i in live) "${i.width}x${i.height}"], isEmpty);
+    });
+  }
 }

@@ -28,7 +28,7 @@ import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/video_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/image_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_transform.dart';
@@ -94,7 +94,7 @@ typedef StageInputs = ({
   StageSelectionMarks selection,
   StageElementMarks elements,
   StageToolMarks tools,
-  StageRetouchMarks retouch,
+  StageMarkBrush markBrush,
   StageGuideMarks guides,
 
   /// text is the text element being typed into, whose words are left to
@@ -415,9 +415,9 @@ typedef StageFraming = ({
   bool flipY,
 });
 
-/// StageRetouchMarks is the retouching brush on a picture: what a held
+/// StageMarkBrush is the marking brush on a picture: what a held
 /// stroke would do, and the stroke being drawn.
-typedef StageRetouchMarks = ({
+typedef StageMarkBrush = ({
   /// preview is a picture of what a held stroke would do, its source
   /// rectangle and where it is drawn in canvas units; null when nothing is
   /// held. A placement, not a destination: "fill the box" crops the
@@ -426,7 +426,7 @@ typedef StageRetouchMarks = ({
   /// where the painter draws it on the frame shown.
   ({ui.Image image, Rect src, Rect dst, ElementPlace place})? preview,
 
-  /// stroke is the retouching stroke being drawn, in canvas coordinates,
+  /// stroke is the marking stroke being drawn, in canvas coordinates,
   /// with radius its width and keeps which way it works. Drawn here because
   /// changing the picture reprocesses every pixel; the picture catches up
   /// when the pointer comes up. The stroke is one list, grown in place and
