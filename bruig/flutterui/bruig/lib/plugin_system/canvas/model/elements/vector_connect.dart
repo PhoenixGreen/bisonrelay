@@ -62,7 +62,11 @@ class VectorConnect {
 
   static VectorConnect? fromJson(Object? json) {
     if (json is! Map) return null;
-    var from = jsonStr(json["from"]) ?? "", to = jsonStr(json["to"]) ?? "";
+    // Each end is a shape's name, which is never longer than a name is read
+    // as: a longer one names no shape.
+    String name(Object? v) =>
+        v is String && v.length <= VectorShape.maxNameLength ? v : "";
+    var from = name(json["from"]), to = name(json["to"]);
     if (from.isEmpty || to.isEmpty) return null;
     return VectorConnect(
         from: from,

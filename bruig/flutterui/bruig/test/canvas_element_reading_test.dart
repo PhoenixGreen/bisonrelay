@@ -79,7 +79,6 @@ Map<String, dynamic> written(CanvasElement e) =>
 const unboundedYet = {
   ElementKind.chart: "a chart's notes, highlights and steps",
   ElementKind.table: "a table's columns, rules and rows",
-  ElementKind.vector: "a vector's shapes",
   ElementKind.audio: "a sound's controls",
   ElementKind.video: "a video's controls",
   ElementKind.code: "a Code element's files",
@@ -88,16 +87,7 @@ const unboundedYet = {
 
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
-const samplesFailingYet = <String, Map<String, String>>{
-  "Vector, every part used": {
-    "a field of the wrong type falls back, never throws":
-        "a bone's x, y, a, l, min and max are read with `as num?`, which "
-            "throws on a string, a bool, a list or a map",
-    "a received file cannot make it huge":
-        "a drawing's shapes and a shape's runs are kept at any length, and "
-            "a bone's numbers throw on a string or a list",
-  },
-};
+const samplesFailingYet = <String, Map<String, String>>{};
 
 void main() {
   for (var (name, element) in [...elementSamples(), ...filledSamples()]) {

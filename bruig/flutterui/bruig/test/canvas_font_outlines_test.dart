@@ -61,19 +61,10 @@ Future<Uint8List> pixels(void Function(Canvas) paint) async {
   return best;
 }
 
-/// _failingYet are the tests here that fail on the app as it is, each with
-/// the reason, skipped until what they ask of the app is true.
-const _failingYet = <String, String>{
-  "a font that failed to load is tried again on the next load":
-      "a failed read stays as the load under way, so every later load "
-          "gives the same failure",
-};
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const again = "a font that failed to load is tried again on the next load";
-  test(again, skip: _failingYet[again], () async {
+  test("a font that failed to load is tried again on the next load", () async {
     addTearDown(FontFiles.forgetForTest);
     FontFiles.forgetForTest();
     var tries = 0;

@@ -64,12 +64,7 @@ const _notMapped = <String, String>{
 /// _failingYet are colours the visitor does not reach yet, each as the
 /// test reports it, with the reason: left out of the failures until they
 /// are mapped, when the line comes off.
-const _failingYet = <String, String>{
-  "filled Vector, every part used: shapes/label/c":
-      "a drawing's shape maps its fill and line but not its words' own colour",
-  "filled Vector, every part used: shapes/repeat/colors":
-      "a drawing's shape maps its fill and line but not its repeat's colours",
-};
+const _failingYet = <String, String>{};
 
 /// _Subject is a thing a canvas saves: its saved form, and its saved form
 /// after its colours went through a map.

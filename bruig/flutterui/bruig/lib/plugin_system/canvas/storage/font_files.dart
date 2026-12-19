@@ -40,15 +40,19 @@ class FontFiles {
   static Future<FontPick?> Function(String family, int weight, bool italic)?
       findForTest;
 
-  /// load is the face for [family], [weight] and [italic], read once.
+  /// load is the face for [family], [weight] and [italic], read once. A
+  /// read that fails is not kept, so the next load tries again: a file
+  /// that could not be read a moment ago may be readable now.
   Future<FontPick?> load(String family, int weight, bool italic) {
     var key = _key(family, weight, italic);
     if (_picks.containsKey(key)) return Future.value(_picks[key]);
     var find = findForTest ?? _find;
-    return _loading[key] ??= find(family, weight, italic).then((pick) {
-      _picks[key] = pick;
+    return _loading[key] ??= find(family, weight, italic)
+        .then((pick) => _picks[key] = pick)
+        // A block, not an arrow: whenComplete waits on a Future its action
+        // returns, and remove returns this very load.
+        .whenComplete(() {
       _loading.remove(key);
-      return pick;
     });
   }
 

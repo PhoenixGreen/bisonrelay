@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
@@ -13,20 +15,9 @@ import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 // a file read from a share or a page, whose numbers the app did not choose.
 // Whatever such a file holds, the drawing must paint in a moment and save
 // again, since one bad drawing would otherwise freeze or lose the whole
-// canvas it is in.
-
-/// _failingYet are the tests here that fail on the app as it is, each with
-/// the reason, skipped until what they ask of the app is true.
-const _failingYet = <String, String>{
-  "a received dash cuts a line into a bounded number of pieces":
-      "a dash is read as any length above nothing, and the painter cuts the "
-          "whole line at that length",
-  "a received drawing with words and a point out of range saves again":
-      "a coordinate read from 1e999 is infinite, and the words' signature "
-          "rounds it, which throws as the drawing is saved",
-};
-
-String? _skip(String name) => _failingYet[name];
+// canvas it is in. A drawing made here at the edge of what reading allows
+// (the finest dash on the longest line, a point worked out as no number)
+// must do the same.
 
 /// _line is a 100-long straight line, as JSON, with [also] laid over its
 /// shape; [raw] is spliced in as written, for numbers that JSON reads as
@@ -49,12 +40,12 @@ Map<String, dynamic> _line(Map<String, dynamic> also, {String raw = ""}) {
   return jsonDecode(text) as Map<String, dynamic>;
 }
 
+/// _pieces is how many pieces [path] is cut into by the painter's dash.
+int _pieces(Path path, List<double> dash) =>
+    vectorDashed(path, dash).computeMetrics().length;
+
 void main() {
-  const hang = "a dash this fine keeps the test isolate busy for hours, and "
-      "no timeout can stop a loop that never yields; the count below "
-      "proves it instead";
-  test("a received dash so fine it would take for ever paints in a moment",
-      skip: hang, () {
+  test("a received dash so fine it would take for ever paints in a moment", () {
     var e = elementFromJson(_line({
       "dash": [1e-12]
     })) as VectorElement;
@@ -64,27 +55,47 @@ void main() {
     recorder.endRecording().dispose();
   });
 
-  const pieces = "a received dash cuts a line into a bounded number of pieces";
-  test(pieces, skip: _skip(pieces), () {
+  test("a received dash is cut into a bounded number of pieces", () {
     var e = elementFromJson(_line({
       "dash": [1e-12]
     })) as VectorElement;
     var shape = e.shapes!.single;
-    var dash = shape.dash ?? const <double>[];
-    var cycle = dash.fold(0.0, (a, b) => a + b);
-    var length = 0.0;
-    for (var m in vectorShapePath(shape).computeMetrics()) {
-      length += m.length;
-    }
-    expect(length, closeTo(100, 0.01));
-    // The painter adds one piece for each "on" length along the line.
-    var count = cycle <= 0 ? 1 : length / cycle * (dash.length / 2).ceil();
-    expect(count, lessThanOrEqualTo(100000));
+    expect(shape.dash, [minDashLength], reason: "read at the floor");
+    expect(_pieces(vectorShapePath(shape), shape.dash!),
+        lessThanOrEqualTo(maxDashPieces + 1));
   });
 
-  const saves =
-      "a received drawing with words and a point out of range saves again";
-  test(saves, skip: _skip(saves), () {
+  test("a dash at the floor on the longest line paints in a moment", () {
+    var line = Path()
+      ..moveTo(-maxDrawingCoordinate, 0)
+      ..lineTo(maxDrawingCoordinate, 0);
+    var watch = Stopwatch()..start();
+    expect(_pieces(line, const [minDashLength, minDashLength]),
+        lessThanOrEqualTo(maxDashPieces + 1));
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+  });
+
+  test("a dash cut short of its line's end draws the rest unbroken", () {
+    var line = Path()
+      ..moveTo(0, 0)
+      ..lineTo(1000, 0);
+    var dashed = vectorDashed(line, const [minDashLength, minDashLength]);
+    var reach = 0.0;
+    for (var m in dashed.computeMetrics()) {
+      reach = math.max(reach, m.getTangentForOffset(m.length)!.position.dx);
+    }
+    expect(reach, closeTo(1000, 1e-6));
+  });
+
+  test("a dash a line holds fewer pieces of than the limit is drawn whole", () {
+    var line = Path()
+      ..moveTo(0, 0)
+      ..lineTo(100, 0);
+    expect(_pieces(line, const [6, 4]), 10);
+  });
+
+  test("a received drawing with words and a point out of range saves again",
+      () {
     var json = _line({
       "p": [
         {"n": "RAW"}
@@ -92,5 +103,16 @@ void main() {
       "text": {"t": "Hi", "font": "Inter", "size": 24, "sig": 0},
     }, raw: "[[1e999,0],[1,1]]");
     expect(() => jsonEncode(elementFromJson(json).toJson()), returnsNormally);
+  });
+
+  test("words whose points were worked out as no number still save", () {
+    for (var bad in [double.infinity, double.nan, 1e307]) {
+      var runs = [
+        VectorPath([VectorNode(bad, 0), const VectorNode(1, 1)])
+      ];
+      var shape = VectorShape(
+          paths: runs, text: VectorText(signature: pathSignature(runs)));
+      expect(() => jsonEncode(shape.toJson()), returnsNormally, reason: "$bad");
+    }
   });
 }

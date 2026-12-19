@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -460,25 +461,31 @@ Offset _drawnOnCanvas(VectorElement v, Offset q) {
       .place(Offset(q.dx * kx + by.dx, q.dy * ky + by.dy), v.bounds.center);
 }
 
-/// _failingYet are the tests here that fail on the app as it is, each with
-/// the reason, skipped until what they ask of the app is true.
-const _failingYet = <String, String>{
-  "a stage taken away leaves the drawings' painter no hold on it":
-      "each stage sets the painter's one rest test as it builds, and nothing "
-          "clears it, so it keeps the last stage's controller alive",
-};
-
 void main() {
-  const gone = "a stage taken away leaves the drawings' painter no hold on it";
-  testWidgets(gone, skip: _failingYet.containsKey(gone), (tester) async {
+  testWidgets(
+      "a drawing is drawn at rest for its skeleton's building only by the "
+      "stage building it", (tester) async {
     var c = CanvasController(_empty());
     addTearDown(c.dispose);
-    c.addElement(_filled());
+    var posed = _filled().copyWith(bones: const [
+      VectorBone(id: "b", x: 40, y: 20, angle: 0, length: 30),
+    ], pose: const BonePose(turns: {"b": 30}));
+    c.addElement(posed);
+    c.editVector("e");
+    c.vectorTool = VectorTool.bones;
+    c.vectorBoneRig = true;
     await tester.pumpWidget(canvasApp(
         SizedBox(width: 800, height: 600, child: CanvasStage(controller: c))));
-    expect(vectorRestOf, isNotNull, reason: "a stage on screen sets it");
+    var painter = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<StagePainter>()
+        .single;
+    expect(painter.inputs.live.atRest, "e",
+        reason: "the stage building it draws it at rest");
     await tester.pumpWidget(const SizedBox());
-    expect(vectorRestOf, isNull);
+    expect(identical(shownDrawing(posed), posed), isFalse,
+        reason: "drawn anywhere else, it is posed");
   });
 
   Future<_Stage> open(WidgetTester tester, _Tool tool, _Motion motion) async {
