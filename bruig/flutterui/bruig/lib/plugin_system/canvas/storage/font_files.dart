@@ -31,13 +31,21 @@ class FontFiles {
   static void forgetForTest() {
     instance._picks.clear();
     instance._loading.clear();
+    findForTest = null;
   }
+
+  /// findForTest stands in for the search for a face, so a test can make a
+  /// read fail without a broken font on the machine.
+  @visibleForTesting
+  static Future<FontPick?> Function(String family, int weight, bool italic)?
+      findForTest;
 
   /// load is the face for [family], [weight] and [italic], read once.
   Future<FontPick?> load(String family, int weight, bool italic) {
     var key = _key(family, weight, italic);
     if (_picks.containsKey(key)) return Future.value(_picks[key]);
-    return _loading[key] ??= _find(family, weight, italic).then((pick) {
+    var find = findForTest ?? _find;
+    return _loading[key] ??= find(family, weight, italic).then((pick) {
       _picks[key] = pick;
       _loading.remove(key);
       return pick;

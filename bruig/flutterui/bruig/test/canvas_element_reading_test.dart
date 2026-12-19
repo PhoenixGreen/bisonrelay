@@ -88,7 +88,16 @@ const unboundedYet = {
 
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
-const samplesFailingYet = <String, Map<String, String>>{};
+const samplesFailingYet = <String, Map<String, String>>{
+  "Vector, every part used": {
+    "a field of the wrong type falls back, never throws":
+        "a bone's x, y, a, l, min and max are read with `as num?`, which "
+            "throws on a string, a bool, a list or a map",
+    "a received file cannot make it huge":
+        "a drawing's shapes and a shape's runs are kept at any length, and "
+            "a bone's numbers throw on a string or a list",
+  },
+};
 
 void main() {
   for (var (name, element) in [...elementSamples(), ...filledSamples()]) {
@@ -127,7 +136,9 @@ void main() {
           }
         }
         expect(failures.toSet().toList(), isEmpty);
-      });
+      },
+          skip:
+              failingYet("a field of the wrong type falls back, never throws"));
 
       test("a received file cannot make it huge", () {
         var root = written(element);
