@@ -103,6 +103,24 @@ void main() {
   // What the controls do, not where they are folded: every section open.
   setUpAll(() => CanvasSection.openAll = true);
   tearDownAll(() => CanvasSection.openAll = false);
+  test(
+      "the eyedropper taken out while a drawing is edited stays out once "
+      "editing ends, and gives its colour where it was taken out for", () {
+    var c = CanvasController(const CanvasDocument().addElement(drawing(square)));
+    addTearDown(c.dispose);
+    c.selectOnly("v");
+    c.editVector("v");
+    var given = <Color>[];
+    c.startSampling(given.add);
+    c.editVector(null);
+    // The Colour panel's button shows it still out: it is that panel's,
+    // not the drawing's, and a press on the page takes the colour.
+    expect(c.sampling, isTrue);
+    c.sampledColour(const Color(0xFF2ED6A1));
+    expect(given, [const Color(0xFF2ED6A1)]);
+    expect(c.sampling, isFalse);
+  });
+
   group("where a point is", () {
     test("on the canvas and back, turned too", () {
       var e = drawing(square, rotation: 90);
@@ -2988,6 +3006,38 @@ void main() {
   });
 
   group("the shapes on the timeline", () {
+    testWidgets("the lanes are drawn again when the canvas's frame rate changes",
+        (tester) async {
+      var e = arrivingOver(
+          drawing('$square'
+                  '<path d="M10 10 L20 10 L20 20 Z" fill="blue"/>')
+              .copyWith(
+                  animation: const ElementAnimation(
+                      preset: ElementAnimationPreset.fadeIn)),
+          from: 0,
+          to: 10);
+      var c = CanvasController(
+          const CanvasDocument().copyWith(frames: 100).addElement(e));
+      addTearDown(c.dispose);
+      c.selectOnly("v");
+      c.vectorLanes = VectorLanes.all;
+      setTestScreen(tester, const Size(1200, 300));
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: ListenableBuilder(
+                  listenable: c,
+                  builder: (context, _) => VectorShapeLanes(
+                      controller: c, view: const TimelineView(0, 100))))));
+      CustomPainter lanes() => tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((p) => p.painter)
+          .firstWhere((p) => "${p.runtimeType}" == "_LanesPainter")!;
+      var before = lanes();
+      c.apply(c.document.copyWith(frameRate: c.document.frameRate * 2));
+      await tester.pump();
+      expect(lanes().shouldRepaint(before), isTrue);
+    });
+
     testWidgets("a lane each: picked by a click, retimed by a drag",
         (tester) async {
       var e = arrivingOver(

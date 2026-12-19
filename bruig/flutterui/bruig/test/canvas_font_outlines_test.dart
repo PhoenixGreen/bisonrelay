@@ -61,8 +61,31 @@ Future<Uint8List> pixels(void Function(Canvas) paint) async {
   return best;
 }
 
+/// _failingYet are the tests here that fail on the app as it is, each with
+/// the reason, skipped until what they ask of the app is true.
+const _failingYet = <String, String>{
+  "a font that failed to load is tried again on the next load":
+      "a failed read stays as the load under way, so every later load "
+          "gives the same failure",
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  const again = "a font that failed to load is tried again on the next load";
+  test(again, skip: _failingYet[again], () async {
+    addTearDown(FontFiles.forgetForTest);
+    FontFiles.forgetForTest();
+    var tries = 0;
+    FontFiles.findForTest = (family, weight, italic) async {
+      if (++tries == 1) throw const FileSystemException("unreadable");
+      return null;
+    };
+    await expectLater(FontFiles.instance.load("Inter", 400, false),
+        throwsA(isA<FileSystemException>()));
+    expect(await FontFiles.instance.load("Inter", 400, false), isNull);
+    expect(tries, 2);
+  });
 
   // The condensed faces bundled for headlines (the owner, 2026-11-11): offered,
   // and a drawing's text set from the weight asked for.

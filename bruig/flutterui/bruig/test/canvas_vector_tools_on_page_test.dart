@@ -460,7 +460,27 @@ Offset _drawnOnCanvas(VectorElement v, Offset q) {
       .place(Offset(q.dx * kx + by.dx, q.dy * ky + by.dy), v.bounds.center);
 }
 
+/// _failingYet are the tests here that fail on the app as it is, each with
+/// the reason, skipped until what they ask of the app is true.
+const _failingYet = <String, String>{
+  "a stage taken away leaves the drawings' painter no hold on it":
+      "each stage sets the painter's one rest test as it builds, and nothing "
+          "clears it, so it keeps the last stage's controller alive",
+};
+
 void main() {
+  const gone = "a stage taken away leaves the drawings' painter no hold on it";
+  testWidgets(gone, skip: _failingYet.containsKey(gone), (tester) async {
+    var c = CanvasController(_empty());
+    addTearDown(c.dispose);
+    c.addElement(_filled());
+    await tester.pumpWidget(canvasApp(
+        SizedBox(width: 800, height: 600, child: CanvasStage(controller: c))));
+    expect(vectorRestOf, isNotNull, reason: "a stage on screen sets it");
+    await tester.pumpWidget(const SizedBox());
+    expect(vectorRestOf, isNull);
+  });
+
   Future<_Stage> open(WidgetTester tester, _Tool tool, _Motion motion) async {
     var (_, moved, loop) = motion;
     var c = CanvasController(_empty());

@@ -28,8 +28,9 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_parts.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
-    show VectorCue;
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_connect.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/text_document.dart';
@@ -126,6 +127,7 @@ List<(String, CanvasElement)> filledSamples() {
     ...fullStrokes(doc),
     ...fullParts(doc),
     ("Image, every part used", fullPicture(doc)),
+    ("Vector, every part used", fullDrawing(doc)),
     (
       "Play task, filled",
       task.copyWith(text: "$long " * 4, checks: [
@@ -729,6 +731,206 @@ ImageElement fullPicture(CanvasDocument doc) {
                 points: [Offset(0.4, 0.6), Offset(0.45, 0.62)]),
             StrokeMark(kind: StrokeKind.smudge, points: [Offset(0.7, 0.2)]),
           ]),
+    ],
+  );
+}
+
+/// fullDrawing is a drawing taken apart with every record a drawing can
+/// hold: a box filled with a fade and lined with a dash, merged into one
+/// layer with an open curve whose points have handles, widths and their
+/// own ends and corners; tints and rub-outs; words on the box, which is
+/// repeated and sized from a sheet; a shape that is still text; a head
+/// with a hole cut by a second shape combined into it; a connector from
+/// the box to the head; hidden, locked words alone; bones posed, pinned
+/// and kept as a named pose; a crop, a fit and a tint over the whole. A
+/// received file may hold any of it, and a panel must open on all of it.
+VectorElement fullDrawing(CanvasDocument doc) {
+  var drawing = newElement(ElementKind.vector, doc) as VectorElement;
+  const red = Color(0xFFE53935), blue = Color(0xFF3D7EFF);
+  const ink = Color(0xFF202124), orange = Color(0xFFFFA726);
+  const box = VectorPath([
+    VectorNode(20, 20),
+    VectorNode(120, 20),
+    VectorNode(120, 90),
+    VectorNode(20, 90),
+  ], closed: true);
+  const curve = VectorPath([
+    VectorNode(20, 120,
+        outX: 30,
+        outY: -20,
+        smooth: true,
+        mirrored: true,
+        cap: StrokeCap.round),
+    VectorNode(100, 140,
+        inX: -20,
+        inY: -10,
+        outX: 30,
+        outY: 15,
+        smooth: true,
+        width: 2,
+        join: StrokeJoin.round),
+    VectorNode(170, 120, inX: -30, inY: 20, width: 0.5),
+  ]);
+  const words = [
+    VectorPath([VectorNode(30, 170), VectorNode(40, 190), VectorNode(50, 170)]),
+    VectorPath([VectorNode(60, 170), VectorNode(60, 190)], part: 1),
+  ];
+  const head = VectorPath([
+    VectorNode(150, 20, outX: 17, inX: -17, smooth: true),
+    VectorNode(180, 50, inY: -17, outY: 17, smooth: true),
+    VectorNode(150, 80, inX: 17, outX: -17, smooth: true),
+    VectorNode(120, 50, inY: 17, outY: -17, smooth: true),
+  ], closed: true);
+  const hole = VectorPath([
+    VectorNode(140, 40),
+    VectorNode(160, 40),
+    VectorNode(150, 60),
+  ], closed: true);
+  const pose = BonePose(turns: {"b2": 20}, moves: {"b1": Offset(2, -3)});
+  return drawing.copyWith(
+    assetId: "drawing.svg",
+    viewBox: const Rect.fromLTWH(0, 0, 200, 200),
+    fit: VectorFit.cover,
+    handleColor: const Color(0xFFFF00FF),
+    handleSize: 10,
+    tint: const Color(0x80FFA726),
+    crop: const ImageCrop(left: 0.05, top: 0.05, right: 0.95, bottom: 0.95),
+    animation: const ElementAnimation(preset: ElementAnimationPreset.fadeUp),
+    bones: const [
+      VectorBone(
+          id: "b1", name: "Spine", x: 100, y: 180, angle: -90, length: 60),
+      VectorBone(
+          id: "b2",
+          name: "Neck",
+          parent: "b1",
+          x: 100,
+          y: 120,
+          angle: -60,
+          length: 40,
+          minTurn: -45,
+          maxTurn: 45,
+          smooth: true,
+          flip: true),
+    ],
+    pose: pose,
+    pins: const {"b2"},
+    poses: const {
+      "Wave": BonePose(turns: {"b2": -30})
+    },
+    shapes: [
+      VectorShape(
+        paths: const [box],
+        name: "Body",
+        layer: "torso",
+        fill: orange,
+        fillFade: const GradientSpec(to: red, angle: 30),
+        stroke: ink,
+        strokeWidth: 3,
+        cap: StrokeCap.square,
+        join: StrokeJoin.bevel,
+        dash: const [6, 3],
+        tints: const [
+          VectorTint(
+              points: [Offset(30, 30), Offset(60, 40), Offset(90, 35)],
+              paint: PaintSpec(red, gradient: GradientSpec(to: blue)),
+              width: 12,
+              soft: 0.25,
+              line: false),
+        ],
+        label: const VectorLabel(
+            text: "Total",
+            family: "Bebas Neue",
+            size: 18,
+            weight: 700,
+            align: TextAlign.center,
+            at: Offset(20, 40),
+            width: 100,
+            spacing: 1,
+            leading: 1.5,
+            color: Color(0xFFFFFFFF)),
+        repeat: const VectorRepeat(
+            count: 3,
+            columns: 2,
+            step: Offset(110, 5),
+            rowStep: 80,
+            colours: [red, blue],
+            each: 6),
+        bind: const VectorBind(
+            sheet: "s1", cell: "B2", max: 50, vertical: true, value: 20),
+        bone: "b1",
+        boneByHand: true,
+        weights: const {
+          "b1": {0: 1, 1: 0.5},
+          "b2": {2: 0.25},
+        },
+        cue: VectorCue.gap,
+        cueGap: 6,
+      ),
+      VectorShape(
+        paths: const [curve],
+        layer: "torso",
+        stroke: blue,
+        strokeFade: const GradientSpec(to: ink),
+        strokeWidth: 4,
+        cap: StrokeCap.round,
+        join: StrokeJoin.round,
+        headStart: VectorHead.dot,
+        headEnd: VectorHead.arrow,
+        headSize: 3,
+        erasures: const [
+          VectorTint(
+              points: [Offset(100, 140)],
+              paint: PaintSpec(Color(0xFF000000)),
+              width: 8,
+              fill: false,
+              erase: true),
+        ],
+        cue: VectorCue.after,
+        cueLength: 8,
+        animation: const ElementAnimation(
+            preset: ElementAnimationPreset.fadeIn,
+            exit: ElementAnimationPreset.fadeUp),
+        owns: const {ShapeAnimationPart.arriving, ShapeAnimationPart.leaving},
+        origin: "svg",
+      ),
+      VectorShape(
+        paths: words,
+        fill: ink,
+        text: VectorText(
+            text: "Hi",
+            weight: 700,
+            italic: true,
+            size: 24,
+            spacing: 0.1,
+            leading: 1.25,
+            align: VectorTextAlign.centre,
+            origin: const Offset(30, 190),
+            fromFirst: const Offset(0, 20),
+            signature: pathSignature(words)),
+        cue: VectorCue.at,
+        cueAt: 5,
+      ),
+      const VectorShape(
+          paths: [head], name: "Head", fill: blue, evenOdd: true, bone: "b2"),
+      const VectorShape(
+          paths: [hole], fill: red, combine: VectorCombine.subtract),
+      const VectorShape(
+        paths: [],
+        name: "Link",
+        stroke: ink,
+        strokeWidth: 2,
+        headEnd: VectorHead.arrow,
+        label: VectorLabel(text: "Yes", size: 10),
+        connect: VectorConnect(
+            from: "Body", to: "Head", route: ConnectRoute.elbow, gap: 4),
+      ),
+      const VectorShape(
+          paths: [],
+          name: "Title",
+          fill: ink,
+          hidden: true,
+          locked: true,
+          label: VectorLabel(text: "Hidden words", size: 12)),
     ],
   );
 }

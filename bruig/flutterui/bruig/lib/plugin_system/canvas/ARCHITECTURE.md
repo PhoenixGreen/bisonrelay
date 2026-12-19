@@ -117,9 +117,9 @@ Three things about the saved form that are easy to get wrong:
 `test/canvas_element_reading_test.dart` holds every kind to this, from the
 samples in `test/support/element_samples.dart` (every kind, each synth
 module, each chart type, and as used: `filledSamples`, among them a picture
-with every part of one in use): read back as written, a wrong type at any
-key never throws, a 2 MB string or 400,000-entry list at any key comes back
-bounded. A new kind, or a new sort of one, belongs in those samples. A
+and a drawing with every part of one in use): read back as written, a wrong
+type at any key never throws, a 2 MB string or 400,000-entry list at any key
+comes back bounded. A new kind, or a new sort of one, belongs in those samples. A
 sample a sweep still finds wrong is named, with what is wrong, in that
 test's `samplesFailingYet`, and skipped there until it is put right.
 
@@ -1817,6 +1817,19 @@ somebody hostile. The rules below and where they are kept:
   `canvas_image_sweep_layers_test.dart` (fill, texture, paint) and
   `canvas_image_sweep_adjustments_test.dart`. `canvas_panel_keys_test.dart`
   keeps what the same states show.
+- **A drawing's panel.** `test/support/vector_sections_sweep.dart` does the
+  same for `fullDrawing`, a drawing with every part of one in use: each tool
+  in hand, nothing in hand, a shape picked, the words picked, and the
+  bones' three jobs. Its table says where each control writes (the drawing,
+  only what is in hand, or nothing, being off or held), and a state lists
+  what it shows beside the state it grows from, so a control added to the
+  quick strip, the layers, the content or the crop fails it until it has a
+  row. It runs a few groups of states to a file:
+  `canvas_vector_sweep_points_test.dart`, `canvas_vector_sweep_shapes_test.dart`,
+  `canvas_vector_sweep_tools_test.dart` and `canvas_vector_sweep_text_test.dart`
+  (also nothing in hand, and the bones). `canvas_vector_panel_keys_test.dart`
+  keeps what the same states show (`vectorPanelStates`), in the same folder
+  as `canvas_panel_keys_test.dart`.
 
 ## Writing the code
 

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
@@ -25,11 +24,8 @@ import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
-import 'support/canvas_app.dart';
-import 'support/canvas_panel_helpers.dart';
-import 'support/canvas_sidebar_host.dart';
 import 'support/element_samples.dart';
-import 'support/kept_lists.dart';
+import 'support/panel_keys_keep.dart';
 
 // canvas_panel_keys_test.dart is what every kind's settings show, in the real
 // sidebar at the width it opens at, with every section, card and "more"
@@ -41,6 +37,7 @@ import 'support/kept_lists.dart';
 // two boxes, and for what a shape's, a line's and a path's panels show
 // beyond the samples (_strokeStates), and the full picture's panel with each
 // of its layers picked and with each of its tools in hand (_pictureStates).
+// The full drawing's states are canvas_vector_panel_keys_test.dart's.
 //
 // It is how a change to how panels are built is shown to change nothing a
 // person sees. Set PANEL_KEYS to a folder and run this file on the code as
@@ -48,8 +45,6 @@ import 'support/kept_lists.dart';
 // again: a state whose lists differ fails, showing both where they part.
 // Without PANEL_KEYS each state is still mounted and nothing is kept.
 // A text's own states are canvas_text_panel_keys_test.dart's.
-
-const _screen = Size(300, 9000);
 
 /// _State is one element on the canvas it is on, selected.
 typedef _State = ({String name, CanvasDocument document, String id});
@@ -236,22 +231,6 @@ List<_State> _strokeStates() {
   ];
 }
 
-/// _steadyIds is [keys] with the ids made fresh each run (newElementId's:
-/// the element's own, a Layout's cells) said the same way every run: the
-/// element's as `<id>`, the others numbered in the order they are met.
-List<String> _steadyIds(List<String> keys, String id) {
-  var fresh =
-      RegExp(r"(?<![A-Za-z0-9])e[0-9a-z]{1,4}_[0-9a-z]{1,4}(?![0-9a-z])");
-  var named = <String, String>{id: "<id>"};
-  return [
-    for (var k in keys)
-      k.replaceAllMapped(fresh, (m) {
-        var seen = m[0]!;
-        return named.putIfAbsent(seen, () => "<id${named.length}>");
-      }),
-  ];
-}
-
 /// _Picked is the full picture (element_samples.dart) with one of its
 /// layers picked and, it may be, a tool in hand.
 typedef _Picked = ({
@@ -311,14 +290,6 @@ List<_Picked> _pictureStates() {
   ];
 }
 
-/// _settle lets what was opened lay out, its chevrons turn and anything read
-/// from disk arrive, without waiting on a panel that never stops moving.
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 8; i++) {
-    await tester.pump(const Duration(milliseconds: 50));
-  }
-}
-
 void main() {
   // Each state from a panel as a new run has it, so that what the one
   // before opened does not show in the next, whichever runs alone.
@@ -332,42 +303,15 @@ void main() {
   for (var state in _states()) {
     testWidgets("${state.name}: what its settings show",
         semanticsEnabled: false, (tester) async {
-      await _keep(tester, state.name, state.document, state.id);
+      await keepPanelKeys(tester, state.name, state.document, state.id);
     });
   }
   for (var state in _pictureStates()) {
     testWidgets("${state.name}: what its settings show",
         semanticsEnabled: false, (tester) async {
       var e = fullPicture(_doc);
-      await _keep(tester, state.name, _doc.addElement(e), e.id,
+      await keepPanelKeys(tester, state.name, _doc.addElement(e), e.id,
           then: state.then);
     });
   }
-}
-
-/// _keep keeps or compares what the settings of [id] in [document] show,
-/// once [then] has picked what it picks.
-Future<void> _keep(
-    WidgetTester tester, String name, CanvasDocument document, String id,
-    {void Function(CanvasController c, String id)? then}) async {
-  SharedPreferences.setMockInitialValues({});
-  setTestScreen(tester, _screen);
-  var c = CanvasController(document);
-  addTearDown(c.dispose);
-  c.selectOnly(id);
-  then?.call(c, id);
-  // Built and laid out at its width but not painted: what is kept is the
-  // tree, and painting a picture's Actions draws the whole picture once for
-  // each tile. canvas_panel_sweep_test.dart and the picture's sweeps
-  // (support/image_sections_sweep.dart) paint these panels.
-  await tester.pumpWidget(canvasApp(Offstage(child: designSidebar(c))));
-  await _settle(tester);
-  var host = find.byType(CanvasSidebarHost, skipOffstage: false);
-  await openEverything(tester, host, skipOffstage: false);
-
-  var (shown, words) = shownUnder(tester, host);
-  expect(shown, isNotEmpty, reason: name);
-  var keys = _steadyIds(shown, id);
-  keepOrCompareLines("PANEL_KEYS", name, "keys", keys);
-  keepOrCompareLines("PANEL_KEYS", name, "words", words);
 }

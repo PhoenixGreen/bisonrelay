@@ -8,11 +8,14 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
     show VectorTool, layerRows, withRowMoved, withRowSplit;
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_animations_panel.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_frame_bounds.dart'
+    show ThumbOnBackdrop;
 import 'package:bruig/plugin_system/canvas/ui/settings/vector_layers.dart';
 
 import 'package:flutter/material.dart';
@@ -58,8 +61,66 @@ CanvasController _editing() {
 VectorElement _v(CanvasController c) =>
     c.document.elementById("v") as VectorElement;
 
+/// _failingYet are the tests here that fail on the app as it is, each with
+/// the reason, skipped until what they ask of the app is true.
+const _failingYet = <String, String>{
+  "a merged layer duplicated is a layer of its own beside it":
+      "the copy keeps the original's layer name and goes straight after it, "
+          "so the two read as one merged row",
+  "the whole drawing's tile is drawn again when the drawing is tinted":
+      "the tile's painter asks to be drawn again only when the shapes change",
+};
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  const copied = "a merged layer duplicated is a layer of its own beside it";
+  testWidgets(copied, skip: _failingYet.containsKey(copied), (tester) async {
+    var c = _editing();
+    addTearDown(c.dispose);
+    var e = _v(c);
+    c.replaceElement(e.copyWith(shapes: [
+      for (var (i, s) in e.shapes!.indexed)
+        i < 2 ? s.copyWith(layer: "arm") : s,
+    ]));
+    expect(layerRows(_v(c)).length, 2, reason: "the first two are merged");
+    // As a list, where a picked layer's own buttons show.
+    keepSection("vectorLayersList", true);
+    addTearDown(forgetSectionsForTest);
+    Widget card() => canvasApp(SizedBox(
+        width: 320,
+        child: SingleChildScrollView(
+            child: VectorLayersList(
+                controller: c, element: _v(c), onChanged: c.replaceElement))));
+    await tester.pumpWidget(card());
+    await tester.tap(find.text("Merged 1"));
+    await tester.pumpWidget(card());
+    await tester.tap(find.byKey(const ValueKey("vectorLayerDuplicate")));
+    await tester.pump();
+    expect(_v(c).shapes!.length, 5);
+    expect(layerRows(_v(c)).length, 3);
+  });
+
+  const tinted =
+      "the whole drawing's tile is drawn again when the drawing is tinted";
+  testWidgets(tinted, skip: _failingYet.containsKey(tinted), (tester) async {
+    var c = _editing();
+    addTearDown(c.dispose);
+    CustomPainter whole() => tester
+        .widgetList<ThumbOnBackdrop>(find.byType(ThumbOnBackdrop))
+        .map((t) => t.painter)
+        .firstWhere((p) => "${p.runtimeType}" == "_WholePainter");
+    Widget card() => canvasApp(SizedBox(
+        width: 320,
+        child: SingleChildScrollView(
+            child: VectorLayersList(
+                controller: c, element: _v(c), onChanged: c.replaceElement))));
+    await tester.pumpWidget(card());
+    var before = whole();
+    c.replaceElement(_v(c).copyWith(tint: const Color(0xFF2ED6A1)));
+    await tester.pumpWidget(card());
+    expect(whole().shouldRepaint(before), isTrue);
+  });
 
   test("a shape's name is kept, and through a saved frame's SVG", () {
     var s = _square(0, const Color(0xFFFF0000), name: "Left \"arm\" & <hand>");
