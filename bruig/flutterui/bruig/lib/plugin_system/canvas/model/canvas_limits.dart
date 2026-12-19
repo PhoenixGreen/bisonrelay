@@ -89,3 +89,45 @@ const int maxFadeColours = 8;
 /// maxLookNameLength is the most characters a name an action, a preset or a
 /// colour table gives itself is read with: it is shown in a list.
 const int maxLookNameLength = 80;
+
+// A drawing (a Vector element). Its points are in its own units, set by the
+// file it came from rather than by the page, so they are held to a range
+// rather than to its box. Each shape, run and point is drawn on every
+// frame, so a received one is read with no more than these.
+
+/// maxDrawingShapes is the most shapes a drawing is read with: over twice
+/// what one import keeps (svg_import.dart stops at 20,000), so a drawing
+/// built from several still reads whole.
+const int maxDrawingShapes = 50000;
+
+/// maxShapeRuns is the most runs one shape is read with: a shape that is a
+/// page of words has a run for each letter and for each hole in one.
+const int maxShapeRuns = 20000;
+
+/// maxShapeTints is the most tint strokes, and the most rub-outs, one
+/// shape is read with: as many as a picture's paint strokes.
+const int maxShapeTints = maxStrokes;
+
+/// maxDrawingPoints is the most points a whole drawing is read with: its
+/// runs' points and its tints' and rub-outs' together, each run and stroke
+/// counting as one more, so empty ones cannot be piled up either. Each
+/// list's own limit alone would let a drawing hold billions; this is past
+/// any drawing drawn or imported here, and few enough that one paints in a
+/// moment.
+const int maxDrawingPoints = 2000000;
+
+/// maxDrawingCoordinate is how far from nought a point, a handle, a step
+/// or a bone of a drawing is read as lying, and how wide a line or a tint
+/// is read as being, in the drawing's own units: past any file's viewBox (a
+/// map drawn in metres runs to tens of millions), and short of the billions
+/// where a point stops being a place that can be drawn and pressed.
+const double maxDrawingCoordinate = 1e8;
+
+/// minDashLength is the shortest a dash or a gap of a drawing's line is
+/// read as, in its units. The panel's dotted line makes its dots a
+/// hundredth of a unit long (round ends make them dots), and a drawing
+/// placed a hundred times smaller makes that a ten-thousandth; nothing is
+/// drawn shorter. A received dash of a trillionth would cut each unit of
+/// line into a trillion pieces; the painter stops cutting at
+/// maxDashPieces (vector_painter.dart) whatever the dash.
+const double minDashLength = 1e-4;

@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart' show MotionKind;
@@ -375,18 +376,35 @@ void _paintLabel(ui.Canvas canvas, VectorLabel label, Color colour) {
   painter.dispose();
 }
 
+/// maxDashPieces is the most dashes one shape's line is cut into: far more
+/// than a line drawn here shows, and few enough to cut again on every
+/// frame. Past it the rest of the line is drawn unbroken, so a dash too fine
+/// to see on a line too long to cut still paints in a moment.
+const maxDashPieces = 20000;
+
+/// vectorDashed is [path] dashed as a shape's line is, for a test to count
+/// the pieces it is cut into.
+@visibleForTesting
+Path vectorDashed(Path path, List<double> dash) => _dashed(path, dash);
+
 /// _dashed is [path] broken into [dash] (on, off, on, off ...) lengths.
 Path _dashed(Path path, List<double> dash) {
   var total = dash.fold(0.0, (a, b) => a + b);
   if (dash.isEmpty || total <= 0) return path;
   var out = Path();
+  var pieces = 0;
   for (var m in path.computeMetrics()) {
     var at = 0.0, k = 0;
     while (at < m.length) {
+      if (pieces >= maxDashPieces) {
+        out.addPath(m.extractPath(at, m.length), Offset.zero);
+        break;
+      }
       var len = dash[k % dash.length];
       if (k.isEven) {
         out.addPath(
             m.extractPath(at, math.min(m.length, at + len)), Offset.zero);
+        pieces++;
       }
       at += len;
       k++;
@@ -516,17 +534,31 @@ void _strokeDrawn(ui.Canvas canvas, VectorDrawn d, Paint paint,
         ..strokeJoin = shape.join);
 }
 
-/// vectorRestOf, set while a drawing's skeleton is being built, says to
-/// draw that drawing at rest rather than posed: bones are built on the
-/// rest pose (see bones.dart).
-bool Function(VectorElement e)? vectorRestOf;
+/// _atRest is the drawing whose skeleton is being built, drawn at rest
+/// rather than posed, since bones are built on the rest pose (bones.dart);
+/// null but while withVectorAtRest runs.
+String? _atRest;
+
+/// withVectorAtRest runs [paint] with the drawing [id] drawn at rest. The
+/// stage building its skeleton paints through it, so no other stage, and
+/// nothing painted once that stage is gone, draws the drawing unposed.
+void withVectorAtRest(String? id, void Function() paint) {
+  if (id == null) return paint();
+  var was = _atRest;
+  _atRest = id;
+  try {
+    paint();
+  } finally {
+    _atRest = was;
+  }
+}
 
 final Expando<VectorElement> _shownKept = Expando<VectorElement>();
 
 /// shownDrawing is [e] as it is drawn: posed by its skeleton (each shape
 /// tied to a bone moved with it), or as it is with none.
 VectorElement shownDrawing(VectorElement e) {
-  if (e.bones.isEmpty || e.pose.isRest || (vectorRestOf?.call(e) ?? false)) return e;
+  if (e.bones.isEmpty || e.pose.isRest || e.id == _atRest) return e;
   var kept = _shownKept[e];
   if (kept != null) return kept;
   var shown = e.copyWith(shapes: e.posedShapes, pose: BonePose.rest);

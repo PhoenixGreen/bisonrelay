@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
@@ -5,6 +6,7 @@ import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/bone_skin.dart';
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_connect.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart'
@@ -116,7 +118,9 @@ class VectorNode {
   /// x, y, inX, inY, outX, outY, then optionally the smooth flag, width, cap
   /// and join index (-1 for the shape's). Trailing zeros are left off.
   List<num> toJson() {
-    num r(double v) => double.parse(v.toStringAsFixed(3));
+    // A point worked out as no number is saved as nought, which a file can
+    // hold, rather than losing the whole canvas as it is saved.
+    num r(double v) => v.isFinite ? double.parse(v.toStringAsFixed(3)) : 0;
     var out = <num>[r(x), r(y), r(inX), r(inY), r(outX), r(outY)];
     if (cap != null || join != null) {
       return [
@@ -138,35 +142,84 @@ class VectorNode {
   /// _smoothFlag is the seventh number: 0 corner, 1 smooth, 2 mirrored.
   int get _smoothFlag => !smooth ? 0 : (mirrored ? 2 : 1);
 
+  /// maxWidth is the thickest a point is read as, times the shape's line:
+  /// five times what the thickness tools set.
+  static const maxWidth = 100.0;
+
   static VectorNode? fromJson(Object? json) {
     if (json is! List || json.length < 2) return null;
-    double at(int i) =>
-        i < json.length && json[i] is num ? (json[i] as num).toDouble() : 0;
-    return VectorNode(at(0), at(1),
-        inX: at(2),
-        inY: at(3),
-        outX: at(4),
-        outY: at(5),
-        smooth: json.length > 6 && (json[6] == 1 || json[6] == 2),
-        mirrored: json.length > 6 && json[6] == 2,
-        width:
-            json.length > 7 && json[7] is num ? (json[7] as num).toDouble() : 1,
-        cap: _pick(StrokeCap.values, json.length > 8 ? json[8] : null),
-        join: _pick(StrokeJoin.values, json.length > 9 ? json[9] : null));
+    Object? at(int i) => i < json.length ? json[i] : null;
+    double place(int i) => _coordinate(at(i));
+    var flag = jsonInt(at(6), 0);
+    return VectorNode(place(0), place(1),
+        inX: place(2),
+        inY: place(3),
+        outX: place(4),
+        outY: place(5),
+        smooth: flag == 1 || flag == 2,
+        mirrored: flag == 2,
+        width: jsonDouble(at(7), 1).clamp(0.0, maxWidth),
+        cap: _pick(StrokeCap.values, at(8)),
+        join: _pick(StrokeJoin.values, at(9)));
   }
 }
 
 /// _strokes reads a list of tint strokes or rub-outs.
-List<VectorTint> _strokes(Object? raw, {bool erase = false}) => [
-      if (raw is List)
-        for (var t in raw)
-          if (VectorTint.fromJson(t) case var tint?) erase ? tint.erased : tint,
-    ];
+List<VectorTint> _strokes(Object? raw, {bool erase = false}) => _counted(
+    raw,
+    (t) => switch (VectorTint.fromJson(t)) {
+          var tint? => erase ? tint.erased : tint,
+          null => null,
+        },
+    maxShapeTints);
 
 /// _pick is [values] at index [i], or null for -1 or anything not an
 /// index into it.
-T? _pick<T>(List<T> values, Object? i) =>
-    i is int && i >= 0 && i < values.length ? values[i] : null;
+T? _pick<T>(List<T> values, Object? i) {
+  var n = jsonInt(i, -1);
+  return n >= 0 && n < values.length ? values[n] : null;
+}
+
+/// _coordinate is [v] as a place or a length in a drawing's units, within
+/// [maxDrawingCoordinate] of nought; or [fallback].
+double _coordinate(Object? v, [double fallback = 0]) =>
+    jsonDouble(v, fallback).clamp(-maxDrawingCoordinate, maxDrawingCoordinate);
+
+/// _point is [v], an [x, y] pair, as a place in a drawing's units, or
+/// nought.
+Offset _point(Object? v) => v is List && v.length == 2
+    ? Offset(_coordinate(v[0]), _coordinate(v[1]))
+    : Offset.zero;
+
+/// _colourOrNone is [v] as a colour, or none where it is not a number.
+Color? _colourOrNone(Object? v) => jsonNum(v) == null ? null : colorFromJson(v);
+
+/// _upTo is [v] where it is a string of at most [most] characters, or
+/// empty: for a name that others find a shape or a bone by, which cut
+/// short could name another.
+String _upTo(Object? v, int most) => v is String && v.length <= most ? v : "";
+
+/// _pointsLeft is how many more points the drawing being read may take
+/// (see maxDrawingPoints), or null while no whole drawing is being read.
+int? _pointsLeft;
+
+/// _counted reads the list [v] as [jsonList] does, at most [most] entries
+/// and no more than the drawing being read has left; every entry looked at
+/// is taken from what it has left, kept or not, so a list of entries that
+/// are all thrown away costs as much as one that is kept.
+List<T> _counted<T>(Object? v, T? Function(Object? entry) parse, int most) {
+  if (v is! List) return const [];
+  var take = _pointsFor(most);
+  _spend(math.min(v.length, take));
+  return jsonList(v, parse, most: take);
+}
+
+/// _pointsFor is how many of [most] points the drawing being read may still
+/// take, and _spend takes [n] from what it has left.
+int _pointsFor(int most) => math.min(most, math.max(0, _pointsLeft ?? most));
+void _spend(int n) {
+  if (_pointsLeft case var left?) _pointsLeft = left - n;
+}
 
 enum VectorHandles {
   /// free: each on its own -- a corner.
@@ -207,14 +260,11 @@ class VectorPath {
 
   static VectorPath? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
-    var raw = json["n"];
-    return VectorPath([
-      if (raw is List)
-        for (var n in raw)
-          if (VectorNode.fromJson(n) case var node?) node,
-    ],
+    // As many points as a picture's brush mark: a pencil line is one run.
+    return VectorPath(_counted(json["n"], VectorNode.fromJson, maxMarkPoints),
         closed: json["c"] == true,
-        part: json["pt"] is int ? json["pt"] as int : 0);
+        // A piece of a cut shape is one of its runs.
+        part: jsonInt(json["pt"], 0).clamp(0, maxShapeRuns));
   }
 }
 
@@ -473,8 +523,9 @@ class VectorShape {
       );
 
   /// mapColours maps the shape's fill and line (none stays none; the line
-  /// hidden with no width), their fades, its tints and its own arrival, all
-  /// hidden while the shape is. Its erasers are left alone.
+  /// hidden with no width), their fades, its tints, its words' own colour,
+  /// its copies' colours and its own arrival, all hidden while the shape is.
+  /// Its erasers are left alone.
   VectorShape mapColours(ColourMap f) {
     var g = f.shownOnlyIf(!hidden);
     var p = ColourPass(g);
@@ -484,6 +535,8 @@ class VectorShape {
     var strokeFade = p.partOrNone(
         this.strokeFade, (x) => x.mapColours(g.shownOnlyIf(strokeWidth > 0)));
     var tints = p.list(this.tints, (t) => t.mapColours(g));
+    var label = p.partOrNone(this.label, (l) => l.mapColours(g));
+    var repeat = p.partOrNone(this.repeat, (r) => r.mapColours(g));
     var animation = p.partOrNone(this.animation, (a) => a.mapColours(g));
     if (!p.changed) return this;
     return copyWith(
@@ -492,6 +545,8 @@ class VectorShape {
       fillFade: fillFade,
       strokeFade: strokeFade,
       tints: tints,
+      label: label,
+      repeat: repeat,
       animation: animation,
     );
   }
@@ -588,24 +643,24 @@ class VectorShape {
     return first == null ? t.origin : first.nodes.first.point + t.fromFirst;
   }
 
+  /// maxHeadSize is the biggest a line's end is read as, times the line's
+  /// width: five times what the panel offers.
+  static const maxHeadSize = 100.0;
+
+  /// maxDashes is the most lengths a dash is read with: the panel makes
+  /// two, and a file's dash array rarely more than six.
+  static const maxDashes = 8;
+
   static VectorShape? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
-    var raw = json["p"];
     return VectorShape(
-      paths: [
-        if (raw is List)
-          for (var p in raw)
-            if (VectorPath.fromJson(p) case var path?) path,
-      ],
-      fill: json["f"] == null ? null : colorFromJson(json["f"]),
-      stroke: json["s"] == null ? null : colorFromJson(json["s"]),
-      fillFade: json["ff"] is Map
-          ? GradientSpec.fromJson((json["ff"] as Map).cast<String, dynamic>())
-          : null,
-      strokeFade: json["sf"] is Map
-          ? GradientSpec.fromJson((json["sf"] as Map).cast<String, dynamic>())
-          : null,
-      strokeWidth: jsonDouble(json["w"], 1),
+      paths: _counted(json["p"], VectorPath.fromJson, maxShapeRuns),
+      fill: _colourOrNone(json["f"]),
+      stroke: _colourOrNone(json["s"]),
+      fillFade: jsonSpec<GradientSpec?>(json["ff"], GradientSpec.fromJson, null),
+      strokeFade:
+          jsonSpec<GradientSpec?>(json["sf"], GradientSpec.fromJson, null),
+      strokeWidth: _coordinate(json["w"], 1).clamp(0.0, maxDrawingCoordinate),
       cap: StrokeCap.values.firstWhere((c) => c.name == json["cap"],
           orElse: () => StrokeCap.butt),
       join: StrokeJoin.values.firstWhere((j) => j.name == json["join"],
@@ -617,44 +672,59 @@ class VectorShape {
       erasures: _strokes(json["rub"], erase: true),
       cue: VectorCue.values.where((c) => c.name == json["cue"]).firstOrNull ??
           VectorCue.together,
-      cueGap: json["cueGap"] is int ? json["cueGap"] as int : 12,
-      cueLength: json["cueLength"] is int ? json["cueLength"] as int : null,
-      text: json["text"] is Map<String, dynamic>
-          ? VectorText.fromJson(json["text"] as Map<String, dynamic>)
-          : null,
-      animation: json["anim"] is Map<String, dynamic>
-          ? ElementAnimation.fromJson(json["anim"] as Map<String, dynamic>)
-          : null,
+      // Frames either way (a gap below nought overlaps the shape before),
+      // no further than a scene runs.
+      cueGap: jsonInt(json["cueGap"], 12).clamp(-maxFrameCount, maxFrameCount),
+      cueLength: jsonNum(json["cueLength"]) == null
+          ? null
+          : jsonInt(json["cueLength"], 0).clamp(0, maxFrameCount),
+      text: jsonSpec<VectorText?>(json["text"], VectorText.fromJson, null),
+      animation:
+          jsonSpec<ElementAnimation?>(json["anim"], ElementAnimation.fromJson, null),
       hidden: json["hid"] == true,
       locked: json["lock"] == true,
-      origin: jsonStr(json["from"]),
-      cueAt: json["cueAt"] is int ? json["cueAt"] as int : 0,
+      origin: switch (json["from"]) {
+        String from => jsonLabel(from, ""),
+        _ => null,
+      },
+      cueAt: jsonInt(json["cueAt"], 0).clamp(-maxFrameCount, maxFrameCount),
       label: VectorLabel.fromJson(json["label"]),
       dash: json["dash"] is List
-          ? [
-              for (var d in json["dash"] as List)
-                if (d is num && d > 0) d.toDouble(),
-            ].take(8).toList()
+          ? jsonList(
+              json["dash"],
+              (d) => switch (jsonNum(d)) {
+                    var n? when n > 0 => n
+                        .toDouble()
+                        .clamp(minDashLength, maxDrawingCoordinate),
+                    _ => null,
+                  },
+              most: maxDashes)
           : null,
       headStart: VectorHead.fromName(jsonStr(json["head0"])),
       headEnd: VectorHead.fromName(jsonStr(json["head1"])),
-      headSize: jsonDouble(json["headSize"], 4),
+      headSize: jsonDouble(json["headSize"], 4).clamp(0.0, maxHeadSize),
       repeat: VectorRepeat.fromJson(json["repeat"]),
       bind: VectorBind.fromJson(json["bind"]),
       connect: VectorConnect.fromJson(json["connect"]),
-      name: (jsonStr(json["name"]) ?? "").length <= 80 ? jsonStr(json["name"]) ?? "" : "",
-      bone: (jsonStr(json["bone"]) ?? "").length <= 40 ? jsonStr(json["bone"]) ?? "" : "",
+      name: _upTo(json["name"], maxNameLength),
+      bone: _upTo(json["bone"], maxBoneIdLength),
       boneByHand: json["boneHand"] == true,
-      weights: weightsFromJson(json["wt"]),
-      layer: (jsonStr(json["layer"]) ?? "").length <= 40 ? jsonStr(json["layer"]) ?? "" : "",
-      owns: json["animOwn"] is List
-          ? {
-              for (var n in json["animOwn"] as List)
-                ...ShapeAnimationPart.values.where((p) => p.name == n),
-            }
-          : const {},
+      weights: weightsFromJson(json["wt"],
+          most: _pointsFor(maxDrawingPoints), looked: _spend),
+      layer: _upTo(json["layer"], maxLayerLength),
+      owns: {
+        ...jsonList(
+            json["animOwn"],
+            (n) => ShapeAnimationPart.values.where((p) => p.name == n).firstOrNull,
+            most: ShapeAnimationPart.values.length),
+      },
     );
   }
+
+  /// maxNameLength and maxLayerLength are the longest a shape's name and its
+  /// layer's are read as: a connector finds a shape by its name, and a layer
+  /// is one row's name in the Layers panel.
+  static const maxNameLength = 80, maxLayerLength = 40;
 }
 
 /// VectorCue is when a shape comes in: with the one before, as it
@@ -759,6 +829,14 @@ class VectorLabel {
 
   VectorLabel moved(Offset by) => copyWith(at: at + by);
 
+  /// mapColours maps the words' own colour; none (the shape's fill) stays
+  /// none.
+  VectorLabel mapColours(ColourMap f) {
+    var p = ColourPass(f);
+    var color = p.orNone(this.color);
+    return p.changed ? copyWith(color: color) : this;
+  }
+
   Map<String, dynamic> toJson() => {
         "t": text,
         if (family != "Inter") "font": family,
@@ -776,21 +854,19 @@ class VectorLabel {
     if (json is! Map<String, dynamic>) return null;
     var at = json["at"];
     return VectorLabel(
-      text: jsonStr(json["t"]) ?? "",
-      family: jsonStr(json["font"]) ?? "Inter",
+      text: jsonString(json["t"], ""),
+      family: jsonLabel(json["font"], "Inter"),
       size: jsonDouble(json["size"], 24).clamp(1, 1000).toDouble(),
-      weight:
-          json["weight"] is int ? (json["weight"] as int).clamp(100, 900) : 600,
+      weight: jsonInt(json["weight"], 600).clamp(100, 900),
       align:
           TextAlign.values.where((a) => a.name == json["align"]).firstOrNull ??
               TextAlign.left,
-      at: at is List && at.length == 2 && at.every((v) => v is num)
-          ? Offset((at[0] as num).toDouble(), (at[1] as num).toDouble())
-          : Offset.zero,
+      at: _point(at),
       width: jsonDouble(json["w"], 200).clamp(1, 1e5).toDouble(),
-      spacing: jsonDouble(json["ls"], 0),
+      // As far apart, or together, as the largest letters are high.
+      spacing: jsonDouble(json["ls"], 0).clamp(-1000.0, 1000.0),
       leading: jsonDouble(json["lh"], 1.2).clamp(0.5, 5).toDouble(),
-      color: json["c"] is num ? colorFromJson(json["c"]) : null,
+      color: _colourOrNone(json["c"]),
     );
   }
 }
@@ -827,6 +903,20 @@ class VectorRepeat {
         step.dx * (i % cols), step.dy * (i % cols) + rowStep * (i ~/ cols));
   }
 
+  /// mapColours maps the colours the copies take in turn.
+  VectorRepeat mapColours(ColourMap f) {
+    var p = ColourPass(f);
+    var colours = p.list(this.colours, (c) => p(c));
+    if (!p.changed) return this;
+    return VectorRepeat(
+        count: count,
+        columns: columns,
+        step: step,
+        rowStep: rowStep,
+        colours: colours,
+        each: each);
+  }
+
   Map<String, dynamic> toJson() => {
         "n": count,
         if (columns != 1) "cols": columns,
@@ -840,21 +930,18 @@ class VectorRepeat {
 
   static VectorRepeat? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
-    var n = json["n"];
-    if (n is! int || n < 1) return null;
+    var n = jsonInt(json["n"], 0);
+    if (n < 1) return null;
     return VectorRepeat(
       count: n.clamp(1, maxCount),
-      columns:
-          json["cols"] is int ? (json["cols"] as int).clamp(1, maxCount) : 1,
-      step: Offset(jsonDouble(json["dx"], 0), jsonDouble(json["dy"], 0)),
-      rowStep: jsonDouble(json["row"], 0),
-      colours: json["colors"] is List
-          ? [
-              for (var c in json["colors"] as List)
-                if (c is num) colorFromJson(c),
-            ]
-          : const [],
-      each: json["each"] is int ? (json["each"] as int).clamp(1, 100000) : null,
+      columns: jsonInt(json["cols"], 1).clamp(1, maxCount),
+      step: Offset(_coordinate(json["dx"]), _coordinate(json["dy"])),
+      rowStep: _coordinate(json["row"]),
+      // One for each copy at most: past that none is used.
+      colours: _counted(json["colors"], _colourOrNone, maxCount),
+      each: jsonNum(json["each"]) == null
+          ? null
+          : jsonInt(json["each"], 1).clamp(1, maxFrameCount),
     );
   }
 }
@@ -900,11 +987,13 @@ class VectorBind {
   static VectorBind? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
     return VectorBind(
-      sheet: jsonStr(json["sheet"]) ?? "",
-      cell: jsonStr(json["cell"]) ?? "",
+      sheet: jsonId(json["sheet"], ""),
+      cell: jsonId(json["cell"], ""),
+      // A sheet's number may be any size, so the full mark and the value
+      // last read are only held to being finite.
       max: jsonDouble(json["max"], 100),
       vertical: json["axis"] == "y",
-      value: json["v"] is num ? (json["v"] as num).toDouble() : null,
+      value: jsonNum(json["v"])?.toDouble(),
     );
   }
 }
@@ -1038,17 +1127,21 @@ class VectorTint {
     if (json is! Map<String, dynamic>) return null;
     var raw = json["p"];
     if (raw is! List || raw.length < 2) return null;
+    // As many points as a picture's brush mark, two numbers each, and every
+    // pair looked at taken from what the drawing being read has left.
+    var pairs = math.min(raw.length ~/ 2, _pointsFor(maxMarkPoints));
+    _spend(pairs);
     var points = <Offset>[
-      for (var i = 0; i + 1 < raw.length; i += 2)
-        if (raw[i] is num && raw[i + 1] is num)
-          Offset((raw[i] as num).toDouble(), (raw[i + 1] as num).toDouble()),
+      for (var i = 0; i < pairs * 2; i += 2)
+        if ((jsonNum(raw[i]), jsonNum(raw[i + 1])) case (var x?, var y?))
+          Offset(_coordinate(x), _coordinate(y)),
     ];
     if (points.isEmpty) return null;
     return VectorTint(
       points: points,
       paint: PaintSpec.fromJson(json["c"], const Color(0xFFE5484D)),
-      width: jsonDouble(json["w"], 10),
-      soft: jsonDouble(json["soft"], 0.5),
+      width: _coordinate(json["w"], 10).clamp(0.0, maxDrawingCoordinate),
+      soft: jsonDouble(json["soft"], 0.5).clamp(0.0, 1.0),
       line: json["line"] != false,
       fill: json["fill"] != false,
       erase: json["erase"] == true,
@@ -1347,47 +1440,62 @@ class VectorElement extends CanvasElement {
         if (poses.isNotEmpty) "poses": {for (var e in poses.entries) e.key: e.value.toJson()},
       };
 
+  /// maxHandleSize is the biggest an edit point is read as being drawn,
+  /// in the screen's pixels: past that it hides what it marks.
+  static const maxHandleSize = 100.0;
+
+  /// maxPoses is the most poses kept by name a drawing is read with, and
+  /// maxPoseNameLength the longest name: each is a row in the Bones panel.
+  static const maxPoses = 100, maxPoseNameLength = 60;
+
   factory VectorElement.fromJson(Map<String, dynamic> json, ElementBase b) {
     var vb = json["vb"];
-    var raw = json["shapes"];
     return VectorElement(b,
-        assetId: jsonString(json["asset"], _defaults.assetId),
-        viewBox: vb is List && vb.length == 4 && vb.every((v) => v is num)
-            ? Rect.fromLTWH(
-                (vb[0] as num).toDouble(),
-                (vb[1] as num).toDouble(),
-                (vb[2] as num).toDouble(),
-                (vb[3] as num).toDouble())
+        assetId: jsonId(json["asset"], _defaults.assetId),
+        viewBox: vb is List && vb.length == 4 && vb.every((v) => jsonNum(v) != null)
+            ? Rect.fromLTWH(_coordinate(vb[0]), _coordinate(vb[1]),
+                _coordinate(vb[2]), _coordinate(vb[3]))
             : Rect.zero,
-        shapes: raw is List
-            ? [
-                for (var s in raw)
-                  if (VectorShape.fromJson(s) case var shape?) shape,
-              ]
-            : null,
+        shapes: _shapesFromJson(json["shapes"]),
         fit: VectorFit.fromName(jsonStr(json["fit"])),
         handleColor: colorFromJson(json["handle"], _defaults.handleColor),
-        handleSize: jsonDouble(json["handleSize"], _defaults.handleSize),
-        tint: json["tint"] is num ? colorFromJson(json["tint"]) : null,
+        handleSize: jsonDouble(json["handleSize"], _defaults.handleSize)
+            .clamp(1.0, maxHandleSize),
+        tint: _colourOrNone(json["tint"]),
         crop: jsonSpec(json["crop"], ImageCrop.fromJson, _defaults.crop),
         animation: jsonSpec(
             json["anim"], ElementAnimation.fromJson, _defaults.animation),
-        bones: [
-          if (json["bones"] case List raw)
-            for (var b in raw.take(200))
-              if (VectorBone.fromJson(b) case var bone?) bone,
-        ],
+        bones: jsonList(json["bones"], VectorBone.fromJson, most: maxBones),
         pose: BonePose.fromJson(json["pose"]),
         pins: {
-          if (json["pins"] case List raw)
-            for (var p in raw.take(200))
-              if (p is String) p,
+          ...jsonList(
+              json["pins"],
+              (p) => switch (_upTo(p, maxBoneIdLength)) {
+                    "" => null,
+                    var id => id,
+                  },
+              most: maxBones),
         },
         poses: {
           if (json["poses"] case Map raw)
-            for (var e in raw.entries.take(100))
-              if (e.key is String && (e.key as String).length <= 60) e.key as String: BonePose.fromJson(e.value),
+            for (var e in raw.entries.take(maxPoses))
+              if (e.key case String name when name.length <= maxPoseNameLength)
+                name: BonePose.fromJson(e.value),
         });
+  }
+
+  /// _shapesFromJson is a drawing's shapes, or null for none taken apart:
+  /// at most [maxDrawingShapes], holding no more than [maxDrawingPoints]
+  /// points between them.
+  static List<VectorShape>? _shapesFromJson(Object? raw) {
+    if (raw is! List) return null;
+    var was = _pointsLeft;
+    _pointsLeft = maxDrawingPoints;
+    try {
+      return _counted(raw, VectorShape.fromJson, maxDrawingShapes);
+    } finally {
+      _pointsLeft = was;
+    }
   }
 }
 
@@ -1438,7 +1546,14 @@ ElementAnimation animatedAs(ElementAnimation drawing, ElementAnimation? mine,
 int pathSignature(List<VectorPath> runs) {
   var first = runs.where((r) => r.nodes.isNotEmpty).firstOrNull?.nodes.first;
   if (first == null) return 0;
-  int r(double v) => (v * 100).round();
+  // A point worked out as no number (a scale by nought, a turn of an
+  // infinite run) still hashes, as nought, rather than throwing as the
+  // drawing is saved.
+  int r(double v) {
+    var hundredths = v * 100;
+    return hundredths.isFinite ? hundredths.round() : 0;
+  }
+
   return Object.hashAll([
     for (var run in runs) ...[
       run.nodes.length,
@@ -1547,24 +1662,23 @@ class VectorText {
       };
 
   static VectorText fromJson(Map<String, dynamic> json) {
-    Offset pair(Object? v) => v is List && v.length == 2
-        ? Offset(jsonDouble(v[0], 0), jsonDouble(v[1], 0))
-        : Offset.zero;
     return VectorText(
       text: jsonString(json["t"], _defaults.text),
       family: jsonLabel(json["font"], _defaults.family),
-      weight: json["weight"] is int ? json["weight"] as int : 400,
+      weight: jsonInt(json["weight"], _defaults.weight).clamp(100, 900),
       italic: json["italic"] == true,
-      size: jsonDouble(json["size"], _defaults.size),
-      spacing: jsonDouble(json["spacing"], _defaults.spacing),
-      leading: jsonDouble(json["leading"], _defaults.leading),
+      // Fifty times what the panel offers either way: words typed at its
+      // largest in a drawing made larger still keep their size.
+      size: jsonDouble(json["size"], _defaults.size).clamp(0.1, 1e5),
+      spacing: jsonDouble(json["spacing"], _defaults.spacing).clamp(-10.0, 10.0),
+      leading: jsonDouble(json["leading"], _defaults.leading).clamp(0.1, 10.0),
       align: VectorTextAlign.values
               .where((a) => a.name == json["align"])
               .firstOrNull ??
           VectorTextAlign.left,
-      origin: pair(json["at"]),
-      fromFirst: pair(json["from"]),
-      signature: json["sig"] is int ? json["sig"] as int : 0,
+      origin: _point(json["at"]),
+      fromFirst: _point(json["from"]),
+      signature: jsonInt(json["sig"], 0),
     );
   }
 }

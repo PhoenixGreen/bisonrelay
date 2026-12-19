@@ -100,7 +100,7 @@ import 'package:bruig/plugin_system/canvas/render/text_flow.dart';
 import 'package:bruig/plugin_system/canvas/render/team_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_paths.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart'
-    show vectorLinePath, vectorShapePath, vectorRestOf;
+    show vectorLinePath, vectorShapePath;
 import 'package:bruig/plugin_system/canvas/model/play.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart'
@@ -768,9 +768,6 @@ class CanvasStageState extends State<CanvasStage>
   Widget build(BuildContext context) {
     // Cheap unless the stroke or its settings changed: see _refreshPreview.
     _refreshPreview();
-    // A skeleton being built is built on the drawing at rest (bones.dart).
-    vectorRestOf = (e) =>
-        e.id == controller.vectorEditing && controller.vectorTool == VectorTool.bones && controller.vectorBoneRig;
     return _buildStage();
   }
 
@@ -973,6 +970,12 @@ class CanvasStageState extends State<CanvasStage>
         keysTick: controller.keysHeld.value,
         spritePaintTick: controller.spritePaint?.tick ?? -1,
         tilePaintTick: controller.tilePaint?.tick ?? -1,
+        // A skeleton being built is built on the drawing at rest
+        // (bones.dart).
+        atRest: controller.vectorTool == VectorTool.bones &&
+                controller.vectorBoneRig
+            ? controller.vectorEditing
+            : null,
       );
 
   /// _selectionMarks is the selection as the painter marks it.

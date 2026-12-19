@@ -4,6 +4,8 @@ import 'package:bruig/plugin_system/canvas/render/canvas_perf.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/render/vector_painter.dart'
+    show withVectorAtRest;
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter_inputs.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_rulers.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_elements.dart';
@@ -80,7 +82,7 @@ class StagePainter extends CustomPainter {
     RasterCache.drafting = inputs.live.drafting;
     betweenFrames = inputs.live.between?.value ?? 0;
     try {
-      _paint(canvas, size);
+      withVectorAtRest(inputs.live.atRest, () => _paint(canvas, size));
     } finally {
       RasterCache.drafting = false;
       betweenFrames = 0;

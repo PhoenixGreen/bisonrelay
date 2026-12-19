@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
+import 'package:bruig/plugin_system/canvas/model/json_read.dart';
+
 // bones.dart is a drawing's skeleton: bones joined at their ends, each with
 // the shapes tied to it, posed by turning them -- a character's limbs moved
 // without drawing them again. Tier 1 of the bone tool (reports/Bone tool):
@@ -13,6 +16,18 @@ import 'dart:ui';
 // and where the root has been moved; a child turns with its parent. The
 // drawing's points never move while posing -- posed, they are drawn
 // through their bone's turn (posedPoint) -- so the rest pose is never lost.
+
+/// maxBones is the most bones a drawing is read with, and the most pins and
+/// turns and moves in a pose: past any skeleton built by hand.
+const int maxBones = 200;
+
+/// maxBoneIdLength is the longest a bone's id is read as: an id is made
+/// here, and short.
+const int maxBoneIdLength = 40;
+
+/// maxBoneTurn is how far a bone is read as turned, in degrees: ten turns
+/// either way, so a bone wound round by hand stays as wound.
+const double maxBoneTurn = 3600;
 
 /// VectorBone is one bone at rest.
 class VectorBone {
@@ -119,11 +134,17 @@ class VectorBone {
   static VectorBone? fromJson(Object? json) {
     if (json is! Map) return null;
     var id = json["id"];
-    double? d(String k) => (json[k] as num?)?.toDouble();
-    var x = d("x"), y = d("y"), a = d("a"), l = d("l");
+    // A place or a length within the drawing's range; an angle within ten
+    // turns either way.
+    double? d(String k, double most) =>
+        jsonNum(json[k])?.toDouble().clamp(-most, most);
+    var x = d("x", maxDrawingCoordinate),
+        y = d("y", maxDrawingCoordinate),
+        a = d("a", maxBoneTurn),
+        l = d("l", maxDrawingCoordinate);
     if (id is! String ||
         id.isEmpty ||
-        id.length > 40 ||
+        id.length > maxBoneIdLength ||
         x == null ||
         y == null ||
         a == null ||
@@ -139,9 +160,9 @@ class VectorBone {
       x: x,
       y: y,
       angle: a,
-      length: l.clamp(0.0, 1e6).toDouble(),
-      minTurn: d("min")?.clamp(-360.0, 360.0),
-      maxTurn: d("max")?.clamp(-360.0, 360.0),
+      length: math.max(0.0, l),
+      minTurn: d("min", 360),
+      maxTurn: d("max", 360),
       smooth: json["smooth"] == true,
       flip: json["flip"] == true,
     );
@@ -188,21 +209,25 @@ class BonePose {
 
   static BonePose fromJson(Object? json) {
     if (json is! Map) return rest;
+    // A turn or a move for each bone at most, each bone named by its id.
+    double place(num v) =>
+        v.toDouble().clamp(-maxDrawingCoordinate, maxDrawingCoordinate);
     return BonePose(
       turns: {
         if (json["t"] case Map t)
-          for (var e in t.entries)
-            if (e.key is String && e.value is num)
-              e.key as String: (e.value as num).toDouble(),
+          for (var MapEntry(:key, :value) in t.entries.take(maxBones))
+            if ((key, jsonNum(value)) case (String id, var turn?)
+                when id.length <= maxBoneIdLength)
+              id: turn.toDouble().clamp(-maxBoneTurn, maxBoneTurn),
       },
       moves: {
         if (json["m"] case Map m)
-          for (var e in m.entries)
-            if (e.key is String &&
-                e.value is List &&
-                (e.value as List).length == 2)
-              e.key as String: Offset(((e.value as List)[0] as num).toDouble(),
-                  ((e.value as List)[1] as num).toDouble()),
+          for (var MapEntry(:key, :value) in m.entries.take(maxBones))
+            if (value is List && value.length == 2)
+              if ((key, jsonNum(value[0]), jsonNum(value[1]))
+                  case (String id, var x?, var y?)
+                  when id.length <= maxBoneIdLength)
+                id: Offset(place(x), place(y)),
       },
     );
   }
@@ -509,10 +534,7 @@ List<VectorBone> bonesFromJson(String? json) {
   try {
     var raw = jsonDecode(json);
     if (raw is! List) return const [];
-    return [
-      for (var b in raw.take(200))
-        if (VectorBone.fromJson(b) case var bone?) bone,
-    ];
+    return jsonList(raw, VectorBone.fromJson, most: maxBones);
   } catch (_) {
     return const [];
   }
@@ -528,15 +550,31 @@ Map<String, List<num>> weightsJson(Map<String, Map<int, double>> weights) => {
           ],
     };
 
-Map<String, Map<int, double>> weightsFromJson(Object? json) {
+///
+/// A bone's pulls are read for no more than a brush mark's points, and
+/// [most] pairs between all the bones; [looked] is told how many pairs were
+/// looked at, kept or not, so a drawing being read can count them against
+/// its own limit.
+Map<String, Map<int, double>> weightsFromJson(Object? json,
+    {int most = maxBones * maxMarkPoints, void Function(int pairs)? looked}) {
   if (json is! Map) return const {};
   var out = <String, Map<int, double>>{};
-  for (var MapEntry(:key, :value) in json.entries.take(200)) {
-    if (key is! String || key.length > 40 || value is! List) continue;
+  var left = most;
+  for (var MapEntry(:key, :value) in json.entries.take(maxBones)) {
+    if (key is! String || key.length > maxBoneIdLength || value is! List) {
+      continue;
+    }
+    var pairs = math.min(value.length ~/ 2, math.min(maxMarkPoints, left));
+    left -= pairs;
+    looked?.call(pairs);
     var points = <int, double>{};
-    for (var i = 0; i + 1 < value.length && i < 200000; i += 2) {
-      var at = value[i], w = value[i + 1];
-      if (at is num && w is num && at >= 0) points[at.toInt()] = w.toDouble().clamp(0.0, 1.0);
+    for (var i = 0; i < pairs * 2; i += 2) {
+      // A point is counted through the shape's runs, so is no further on
+      // than a drawing's points go.
+      var at = jsonInt(value[i], -1), w = jsonNum(value[i + 1]);
+      if (at >= 0 && at < maxDrawingPoints && w != null) {
+        points[at] = w.toDouble().clamp(0.0, 1.0);
+      }
     }
     if (points.isNotEmpty) out[key] = points;
   }

@@ -207,6 +207,10 @@ typedef StageLive = ({
   /// tilePaintTick changes with each change to a map being painted; -1
   /// when none.
   int tilePaintTick,
+
+  /// atRest is the drawing whose skeleton is being built, drawn at rest
+  /// (see withVectorAtRest), or null.
+  String? atRest,
 });
 
 /// StageSelectionMarks is the selection as the stage marks it: its box,

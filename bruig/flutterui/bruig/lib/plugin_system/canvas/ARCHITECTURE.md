@@ -100,6 +100,25 @@ points) are in `model/canvas_limits.dart`. What a picture is made of, how
 its layers and looks are saved, and every limit on one received are in
 Pictures, below.
 
+A drawing (`VectorElement`) is bounded as a whole as well as list by list,
+since a shape, a run and a point are each drawn on every frame. Its limits
+are in `canvas_limits.dart` too: 50,000 shapes (`maxDrawingShapes`), 20,000
+runs a shape (`maxShapeRuns`), 20,000 tints and as many rub-outs a shape
+(`maxShapeTints`), a brush mark's 100,000 points a run or a tint, and
+2,000,000 points between them all (`maxDrawingPoints`, counted in
+`vector_element.dart` as each list is looked at, kept or not, a run and a
+stroke counting one each; a shape's painted weights count against it too).
+Its points, handles, steps, widths and bones lie within
+`maxDrawingCoordinate` of nought in its own units, since those come from
+its file rather than the page; a dash is no shorter than `minDashLength`.
+Bones, pins and named poses are in `bones.dart` (`maxBones`,
+`maxBoneIdLength`, `maxBoneTurn`); a shape's name and layer, and the names a
+connector joins, are kept whole or not at all, since others find the shape
+by them. The painter adds a limit of its own: a dashed line is cut into
+no more than `maxDashPieces` (`render/vector_painter.dart`) and the rest
+drawn unbroken, so a dash made here at the floor on the longest line still
+paints in a moment. `test/canvas_vector_received_test.dart` holds these.
+
 Three things about the saved form that are easy to get wrong:
 
 - **A default is also what a file means by leaving the field out.** `toJson`
@@ -492,6 +511,12 @@ worked out, so their sessions (`sprite_painting.dart`,
 `tile_painting.dart`) only ever see points of that box.
 `test/canvas_picture_tools_on_page_test.dart` holds a picture's tools, its
 mask view, and these, under each motion.
+
+A drawing whose skeleton is being built is drawn at rest, since bones are
+built on the rest pose: the stage names it in its painter's inputs
+(`StageLive.atRest`) and paints through `withVectorAtRest`, so only that
+stage, and only while it paints, draws it unposed; an export, a thumbnail
+or another stage draws it posed.
 
 A drawing's own tools work in its box too. `VectorSpace`
 (`ui/drawing/vector_editing.dart`) is a drawing's units fitted into its box

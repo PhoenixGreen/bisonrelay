@@ -165,6 +165,7 @@ void main() {
         keysTick: pick("live.keysTick", 0, 1),
         spritePaintTick: pick("live.spritePaintTick", -1, 0),
         tilePaintTick: pick("live.tilePaintTick", -1, 0),
+        atRest: pick("live.atRest", null, "v"),
       ),
       selection: (
         ids: EqualSet(pick("selection.ids", ["a", "b"], ["a"])),
