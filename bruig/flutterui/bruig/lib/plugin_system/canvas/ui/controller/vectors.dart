@@ -554,18 +554,13 @@ extension CanvasVectors on CanvasController {
 
   /// setVectorTextStyle sets the type new text is set in -- [size] here in
   /// the canvas's pixels -- and the text being typed, or picked, with it.
-  void setVectorTextStyle(VectorText style) {
+  /// [live] while a value is dragged: the text picked changes as one undo
+  /// step, closed by [endVectorTextStyle] as the drag ends.
+  void setVectorTextStyle(VectorText style, {bool live = false}) {
     // The type and nothing else: the words, place and signature belong to
     // the text the settings were showing, and new text started with
     // another's signature could not be typed into.
-    _vectors.textStyle = VectorText(
-        family: style.family,
-        weight: style.weight,
-        italic: style.italic,
-        size: style.size,
-        spacing: style.spacing,
-        leading: style.leading,
-        align: style.align);
+    _vectors.textStyle = const VectorText().withTypeOf(style);
     var e = editingVector;
     var i = _vectors.typing >= 0 ? _vectors.typing : _vectors.shape;
     var s = e?.shapes != null && i >= 0 && i < e!.shapes!.length
@@ -574,23 +569,25 @@ extension CanvasVectors on CanvasController {
     var t = s?.liveText;
     if (e != null && t != null) {
       var px = vectorSpaceOf(e).unitsPer;
-      retypeVectorText(
-          i,
-          t.copyWith(
-              family: style.family,
-              weight: style.weight,
-              italic: style.italic,
-              size: style.size * px,
-              spacing: style.spacing,
-              leading: style.leading,
-              align: style.align));
+      retypeVectorText(i, t.withTypeOf(style, size: style.size * px),
+          live: live);
     }
     notifyListeners();
   }
 
+  /// endVectorTextStyle closes the undo step a dragged type setting held
+  /// open on the text picked.
+  void endVectorTextStyle() {
+    if (!_vectors.retyping) return;
+    _vectors.retyping = false;
+    endInteraction();
+  }
+
   /// retypeVectorText lays shape [shape] out again as [t] -- once its font
-  /// is read, which is at once where it has been already.
-  void retypeVectorText(int shape, VectorText t) {
+  /// is read, which is at once where it has been already. Typed into, the
+  /// change is part of the typing's undo step; picked, it is a step of its
+  /// own, held open while [live] (see [setVectorTextStyle]).
+  void retypeVectorText(int shape, VectorText t, {bool live = false}) {
     var pick = FontFiles.instance.cached(t.family, t.weight, t.italic);
     if (pick == null) {
       // Laid out once the font is read, if the drawing it was for is still
@@ -606,8 +603,15 @@ extension CanvasVectors on CanvasController {
     if (e == null || shapes == null || shape >= shapes.length) return;
     var s = shapes[shape];
     var origin = s.textOrigin ?? s.text?.origin ?? t.origin;
+    // Its own step only where no other gesture holds one open.
+    var own = _vectors.typing < 0 && (_vectors.retyping || !interacting);
+    if (own) {
+      beginInteraction();
+      _vectors.retyping = true;
+    }
     replaceElement(e.withShape(shape, typed(s, t, origin, pick)),
         transient: true);
+    if (own && !live) endVectorTextStyle();
   }
 
   /// newVectorText starts new text in the drawing being edited, its first
@@ -617,15 +621,8 @@ extension CanvasVectors on CanvasController {
     var e = editingVector;
     if (e == null) return;
     var style = _vectors.textStyle;
-    var t = VectorText(
-        family: style.family,
-        weight: style.weight,
-        italic: style.italic,
-        size: style.size * vectorSpaceOf(e).unitsPer,
-        spacing: style.spacing,
-        leading: style.leading,
-        align: style.align,
-        origin: at);
+    var t = VectorText(origin: at)
+        .withTypeOf(style, size: style.size * vectorSpaceOf(e).unitsPer);
     var loads = _loads;
     await FontFiles.instance.load(t.family, t.weight, t.italic);
     e = editingVector;
@@ -1019,10 +1016,11 @@ extension CanvasVectors on CanvasController {
   }
 
   void _resetVectorEditing() {
-    // Typing ends with the editing: left open, it would swallow every later
-    // change into one undo step.
-    if (_vectors.typing >= 0) {
+    // Typing, or a type setting being dragged, ends with the editing: left
+    // open, it would swallow every later change into one undo step.
+    if (_vectors.typing >= 0 || _vectors.retyping) {
       _vectors.typing = -1;
+      _vectors.retyping = false;
       endInteraction();
     }
     if (_vectors.solo) {
@@ -1617,6 +1615,10 @@ class _VectorState {
   Color textColour = const Color(0xFF000000);
 
   int typing = -1;
+
+  /// retyping is whether the text picked is being set in another type as a
+  /// value is dragged, its undo step held open.
+  bool retyping = false;
 
   ValueChanged<Color>? onSampled;
 

@@ -21,36 +21,78 @@ import 'package:bruig/plugin_system/canvas/model/motion.dart' show MotionKind;
 // canvas and drawing coordinates, what is under the pointer, and the edits
 // themselves. Kept out of the stage, which only has to ask.
 
-/// VectorTool is what a press on a drawing being edited does.
+/// VectorTool is what a press on a drawing being edited does. The tools sit
+/// on the panel's shelf in the order they are written here.
 enum VectorTool {
-  select("Select points", "V"),
-  selectShapes("Select shapes", "G"),
-  pen("Pen", "P"),
-  scale("Line thickness", "S"),
-  tint("Tint", "I"),
+  select("Select points", "Points", "V"),
+  selectShapes("Select shapes", "Shapes", "G"),
+  pen("Pen", "Pen", "P"),
+  scale("Line thickness", "Thickness", "S"),
+  tint("Tint", "Tint", "I"),
 
   /// shadow and highlight paint the tint brush's strokes in each shape's
   /// own colour, darker or lighter: cel shading drawn on by hand. They
   /// have no key of their own.
-  shadow("Shadow"),
-  highlight("Highlight"),
-  boolean("Combine shapes", "B"),
-  align("Align", "A"),
-  corner("Round corners", "C"),
-  pencil("Pencil", "N"),
-  eraser("Eraser", "E"),
-  shapes("Shapes", "R"),
-  knife("Knife", "K"),
+  shadow("Shadow", "Shadow"),
+  highlight("Highlight", "Highlight"),
+  boolean("Combine shapes", "Combine", "B"),
+  align("Align", "Align", "A"),
+  corner("Round corners", "Corners", "C"),
+  pencil("Pencil", "Pencil", "N"),
+  eraser("Eraser", "Eraser", "E"),
+  shapes("Shapes", "Add shape", "R"),
+  knife("Knife", "Knife", "K"),
+  text("Text", "Text", "T"),
 
   /// bones builds a drawing's skeleton and poses it: see bone_editing.dart.
-  bones("Bones", "J"),
-  text("Text", "T");
+  bones("Bones", "Bones", "J");
 
   final String label;
 
+  /// short is its name on the shelf, where there is little room.
+  final String short;
+
   /// key is the letter that takes it up while a drawing is edited, or null.
   final String? key;
-  const VectorTool(this.label, [this.key]);
+  const VectorTool(this.label, this.short, [this.key]);
+
+  /// isBrush is whether the tool paints where the pointer goes, so its
+  /// outline follows the pointer over the drawing.
+  bool get isBrush => switch (this) {
+        tint || shadow || highlight || pencil || eraser => true,
+        select ||
+        selectShapes ||
+        pen ||
+        scale ||
+        boolean ||
+        align ||
+        corner ||
+        shapes ||
+        knife ||
+        text ||
+        bones =>
+          false,
+      };
+
+  /// paintsTint is whether the tool paints tint strokes: the tint, and
+  /// shadow and highlight, which tint in each shape's own colour.
+  bool get paintsTint => switch (this) {
+        tint || shadow || highlight => true,
+        select ||
+        selectShapes ||
+        pen ||
+        scale ||
+        boolean ||
+        align ||
+        corner ||
+        pencil ||
+        eraser ||
+        shapes ||
+        knife ||
+        text ||
+        bones =>
+          false,
+      };
 
   /// showsPoints is whether a drawing's points and their box are shown while
   /// this tool is taken up. Tools that pick no points put them away, so what
@@ -446,6 +488,13 @@ enum VectorAlign {
 
   final String label;
   const VectorAlign(this.label);
+
+  /// fewest is how many must be picked for this to move anything: two to
+  /// line up, three to spread, as the outermost two stay where they are.
+  int get fewest => switch (this) {
+        spreadX || spreadY => 3,
+        left || centreX || right || top || centreY || bottom => 2,
+      };
 }
 
 /// withAligned lines [picks] up as [how] says, in drawing units: to an edge or

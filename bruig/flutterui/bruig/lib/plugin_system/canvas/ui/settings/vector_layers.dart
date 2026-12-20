@@ -687,6 +687,64 @@ class _VectorLayersListState extends State<VectorLayersList> {
       if (style.fill == null && style.stroke == null) "No paint",
       if (style.stroke != null) "line ${_width(style.strokeWidth)}",
     ].join(" · ");
+    // A merged layer's own colours, a few of them.
+    var swatches = {
+      for (var g in r.drawn) ...[g.style.fill, g.style.stroke]
+    }.whereType<Color>().take(merged ? 4 : 2).toList();
+    // The picked layer's own buttons.
+    var own = [
+      if (on && lit.length == 1) ...[
+        tap(
+            "vectorLayerUp-$start",
+            Icons.arrow_upward,
+            index == n - 1
+                ? null
+                : () {
+                    controller.pickVectorShape(-1);
+                    widget.onChanged(withRowMoved(e, index, index + 1));
+                  },
+            label: "Move up"),
+        tap(
+            "vectorLayerDown-$start",
+            Icons.arrow_downward,
+            index == 0
+                ? null
+                : () {
+                    controller.pickVectorShape(-1);
+                    widget.onChanged(withRowMoved(e, index, index - 1));
+                  },
+            label: "Move down"),
+        if (merged)
+          tap("vectorLayerSplit", Icons.call_split,
+              () => widget.onChanged(withRowSplit(e, start)),
+              label: "Split into its shapes again"),
+        tap("vectorLayerDuplicate", Icons.copy_all_outlined,
+            () => _duplicate(start),
+            label: "Duplicate"),
+        tap("vectorLayerDelete", Icons.delete_outline, () => _remove(start),
+            label: "Delete"),
+      ],
+    ];
+    // Every layer's lock and eye. Locked, it is held while the others are
+    // worked on: nothing on the canvas picks it.
+    var kept = [
+      tap(
+          "vectorLayerLock-$start",
+          style.locked
+              ? Icons.lock
+              : shapeHeld(e, start) && !style.hidden
+                  ? Icons.lock_outline
+                  : Icons.lock_open_outlined,
+          () => _change(start, (s) => s.copyWith(locked: !s.locked)),
+          label: style.locked ? "Unlock" : "Lock"),
+      tap(
+          "vectorLayerShow-$start",
+          style.hidden
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_outlined,
+          () => _change(start, (s) => s.copyWith(hidden: !s.hidden)),
+          label: style.hidden ? "Show" : "Hide"),
+    ];
     return Container(
       key: ValueKey("vectorLayerRow-$start"),
       margin: const EdgeInsets.only(bottom: 2),
@@ -703,109 +761,77 @@ class _VectorLayersListState extends State<VectorLayersList> {
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(children: [
-            ReorderableDragStartListener(
-              index: row,
-              child: Semantics(
-                label: "Drag to move",
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.grab,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Icon(Icons.drag_indicator, size: 16, color: muted),
+          // Narrow, the picked layer's own buttons go on a line of their own
+          // under it, as a panel's row stacks: beside its name they would
+          // leave no room for its colours.
+          child: LayoutBuilder(builder: (context, box) {
+            var room = box.maxWidth -
+                _rowFixed -
+                (own.length + kept.length) * _rowTapWidth;
+            var stack = own.isNotEmpty && room < swatches.length * 14 + 16;
+            var line = Row(children: [
+              ReorderableDragStartListener(
+                index: row,
+                child: Semantics(
+                  label: "Drag to move",
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Icon(Icons.drag_indicator, size: 16, color: muted),
+                    ),
                   ),
                 ),
               ),
-            ),
-            Opacity(
-              opacity: style.hidden ? 0.5 : 1,
-              child: _thumb(r, 40, 30, theme),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_name(r, index),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: on ? FontWeight.w600 : FontWeight.normal,
-                          color:
-                              style.hidden ? muted : theme.colors.onSurface)),
-                  Row(children: [
-                    // A merged layer's own colours, a few of them.
-                    for (var c in {
-                      for (var g in r.drawn) ...[g.style.fill, g.style.stroke]
-                    }.whereType<Color>().take(merged ? 4 : 2))
-                      swatch(c),
-                    Flexible(
-                      child: Text(details,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 10, color: muted)),
-                    ),
-                  ]),
-                ],
+              Opacity(
+                opacity: style.hidden ? 0.5 : 1,
+                child: _thumb(r, 40, 30, theme),
               ),
-            ),
-            if (on && lit.length == 1) ...[
-              tap(
-                  "vectorLayerUp-$start",
-                  Icons.arrow_upward,
-                  index == n - 1
-                      ? null
-                      : () {
-                          controller.pickVectorShape(-1);
-                          widget.onChanged(withRowMoved(e, index, index + 1));
-                        },
-                  label: "Move up"),
-              tap(
-                  "vectorLayerDown-$start",
-                  Icons.arrow_downward,
-                  index == 0
-                      ? null
-                      : () {
-                          controller.pickVectorShape(-1);
-                          widget.onChanged(withRowMoved(e, index, index - 1));
-                        },
-                  label: "Move down"),
-              if (merged)
-                tap("vectorLayerSplit", Icons.call_split,
-                    () => widget.onChanged(withRowSplit(e, start)),
-                    label: "Split into its shapes again"),
-              tap("vectorLayerDuplicate", Icons.copy_all_outlined,
-                  () => _duplicate(start),
-                  label: "Duplicate"),
-              tap("vectorLayerDelete", Icons.delete_outline,
-                  () => _remove(start),
-                  label: "Delete"),
-            ],
-            // Locked, it is held while the others are worked on: nothing on
-            // the canvas picks it.
-            tap(
-                "vectorLayerLock-$start",
-                style.locked
-                    ? Icons.lock
-                    : shapeHeld(e, start) && !style.hidden
-                        ? Icons.lock_outline
-                        : Icons.lock_open_outlined,
-                () => _change(start, (s) => s.copyWith(locked: !s.locked)),
-                label: style.locked ? "Unlock" : "Lock"),
-            tap(
-                "vectorLayerShow-$start",
-                style.hidden
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                () => _change(start, (s) => s.copyWith(hidden: !s.hidden)),
-                label: style.hidden ? "Show" : "Hide"),
-          ]),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_name(r, index),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                on ? FontWeight.w600 : FontWeight.normal,
+                            color: style.hidden
+                                ? muted
+                                : theme.colors.onSurface)),
+                    Row(children: [
+                      for (var c in swatches) swatch(c),
+                      Flexible(
+                        child: Text(details,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10, color: muted)),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+              if (!stack) ...own,
+              ...kept,
+            ]);
+            if (!stack) return line;
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              line,
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: own),
+            ]);
+          }),
         ),
       ),
     );
   }
+
+  /// _rowFixed is what a row's drag handle, thumbnail and the gap after it
+  /// take across, and _rowTapWidth one of its buttons.
+  static const _rowFixed = 68.0, _rowTapWidth = 25.0;
 
   static String _width(double w) =>
       w == w.roundToDouble() ? "${w.round()}" : w.toStringAsFixed(1);

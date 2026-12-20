@@ -108,8 +108,7 @@ extension StageVectorTools on CanvasStageState {
         return true;
       case VectorTool.corner when _pressCorner(e, doc, reach):
         return true;
-      case VectorTool.tint || VectorTool.shadow || VectorTool.highlight
-          when _pressTint(e, doc):
+      case VectorTool(paintsTint: true) when _pressTint(e, doc):
         return true;
       default:
         // Otherwise as the select tool (a scale with nothing to scale, a tint
@@ -1037,10 +1036,7 @@ extension StageVectorTools on CanvasStageState {
       };
 
   void _startTint(VectorElement e, Offset doc) {
-    var space = _vectorSpace(e);
-    var unit =
-        (space.toDrawing(doc + const Offset(1, 0)) - space.toDrawing(doc))
-            .distance;
+    var unit = _vectorSpace(e).unitsPer;
     _startStroke(
         e,
         doc,
@@ -1111,12 +1107,7 @@ extension StageVectorTools on CanvasStageState {
   }
 
   void _moveBrush(Offset stage) {
-    var on = controller.editingVector != null &&
-        (controller.vectorTool == VectorTool.tint ||
-            controller.vectorTool == VectorTool.shadow ||
-            controller.vectorTool == VectorTool.highlight ||
-            controller.vectorTool == VectorTool.pencil ||
-            controller.vectorTool == VectorTool.eraser);
+    var on = controller.editingVector != null && controller.vectorTool.isBrush;
     var at = on ? stage : null;
     if (at != _brushAt) setState(() => _brushAt = at);
   }
@@ -1124,17 +1115,12 @@ extension StageVectorTools on CanvasStageState {
   /// _brushRing is the brush outline under the pointer, a stroke's width.
   Widget? _brushRing() {
     var at = _brushAt;
-    var pencil = controller.vectorTool == VectorTool.pencil &&
-        !controller.vectorQuickFill;
-    if (controller.vectorTool == VectorTool.pencil && !pencil) return null;
-    var eraser = controller.vectorTool == VectorTool.eraser;
-    if (at == null ||
-        controller.editingVector == null ||
-        (controller.vectorTool != VectorTool.tint &&
-            controller.vectorTool != VectorTool.shadow &&
-            controller.vectorTool != VectorTool.highlight &&
-            !pencil &&
-            !eraser)) {
+    var tool = controller.vectorTool;
+    // The quick fill fills what is drawn round, so it has no brush's width.
+    var pencil = tool == VectorTool.pencil && !controller.vectorQuickFill;
+    if (tool == VectorTool.pencil && !pencil) return null;
+    var eraser = tool == VectorTool.eraser;
+    if (at == null || controller.editingVector == null || !tool.isBrush) {
       return null;
     }
     var d = math.max(

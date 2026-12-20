@@ -103,6 +103,36 @@ const List<String> canvasFonts = [
   "Impact",
 ];
 
+/// fontWeights are the weights type is offered in, each by its number and
+/// its name. Every panel that names a weight takes it from here, so a
+/// weight reads the same wherever it is chosen; [fontWeightOf] is how one is
+/// drawn.
+const List<(int, String)> fontWeights = [
+  (100, "Thin"),
+  (200, "Extra light"),
+  (300, "Light"),
+  (400, "Regular"),
+  (500, "Medium"),
+  (600, "Semibold"),
+  (700, "Bold"),
+  (800, "Extra bold"),
+  (900, "Black"),
+];
+
+/// fontWeightsAmong is [fontWeights] cut to [weights], in their order, for
+/// a panel that offers only a few.
+List<(int, String)> fontWeightsAmong(Set<int> weights) => [
+      for (var w in fontWeights)
+        if (weights.contains(w.$1)) w,
+    ];
+
+/// fontWeightOf is [weight] as Flutter's weight: the hundred at or below it,
+/// clamped, so a stray saved value cannot index out of range. Every place a
+/// weight is drawn goes through here, so all agree on a weight typed
+/// between the hundreds.
+FontWeight fontWeightOf(int weight) =>
+    FontWeight.values[((weight ~/ 100) - 1).clamp(0, 8)];
+
 enum TextFillKind {
   color("Colour"),
   image("Picture"),
@@ -444,14 +474,7 @@ class TextSpec {
     );
   }
 
-  FontWeight get fontWeight => weightOf(weight);
-
-  /// weightOf is [weight] as Flutter's weight: the hundred at or below it,
-  /// clamped, so a stray saved value cannot index out of range. Every place
-  /// a weight is drawn or shown goes through here, so all agree on a weight
-  /// typed between the hundreds.
-  static FontWeight weightOf(int weight) =>
-      FontWeight.values[((weight ~/ 100) - 1).clamp(0, 8)];
+  FontWeight get fontWeight => fontWeightOf(weight);
 
   /// scaledBy sizes the type and everything in design units by [by] (line
   /// height is relative already).

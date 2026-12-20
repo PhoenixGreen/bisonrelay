@@ -436,7 +436,7 @@ void main() {
       expect(first(c).headEnd, VectorHead.arrow);
       expect(find.byKey(const ValueKey("vectorHeadSize")), findsOneWidget,
           reason: "a head brings its size");
-      pick("vectorDash", 1);
+      pick("vectorDash", DashKind.dashed);
       await tester.pumpAndSettle();
       expect(first(c).dash, [6, 4]);
 

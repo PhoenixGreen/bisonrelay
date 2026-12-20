@@ -5,6 +5,8 @@ import 'package:bruig/components/paint_spec.dart';
 
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart'
+    show fontWeightOf;
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -363,7 +365,7 @@ void _paintLabel(ui.Canvas canvas, VectorLabel label, Color colour) {
       style: TextStyle(
         fontFamily: label.family,
         fontSize: label.size,
-        fontWeight: FontWeight.values[((label.weight ~/ 100) - 1).clamp(0, 8)],
+        fontWeight: fontWeightOf(label.weight),
         letterSpacing: label.spacing,
         height: label.leading,
         color: colour,

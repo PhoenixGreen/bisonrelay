@@ -30,6 +30,8 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/vector_shapes.dart';
 import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart'
+    show fontOptions;
 import 'package:bruig/plugin_system/canvas/ui/settings/vector_layers.dart';
 
 // vector_settings.dart is a drawing's settings: which drawing, its fit,
@@ -175,11 +177,15 @@ List<Widget> vectorSettings(
   var one = picked >= 0 && picked < shapes.length;
 
   /// change applies [edit] to the picked shape, or every shape with none
-  /// picked: recolouring a one-colour icon is one change, not twelve.
-  void change(VectorShape Function(VectorShape) edit, {bool live = false}) {
+  /// picked: recolouring a one-colour icon is one change, not twelve. A
+  /// fill ([fills]) given to every shape passes by those that cannot show
+  /// one, open lines and connectors; a shape picked takes it whatever it is.
+  void change(VectorShape Function(VectorShape) edit,
+      {bool live = false, bool fills = false}) {
     if (shapes.isEmpty) return;
     var next = [
-      for (var (i, s) in shapes.indexed) one && i != picked ? s : edit(s),
+      for (var (i, s) in shapes.indexed)
+        (one ? i != picked : fills && !s.holdsFill) ? s : edit(s),
     ];
     begin();
     write(e.copyWith(shapes: next));
@@ -189,24 +195,6 @@ List<Widget> vectorSettings(
   // What the shape controls show: the picked shape's, or the first's.
   var shown = one ? shapes[picked] : (shapes.isEmpty ? null : shapes.first);
 
-  var short = {
-    VectorTool.select: "Points",
-    VectorTool.selectShapes: "Shapes",
-    VectorTool.pen: "Pen",
-    VectorTool.scale: "Thickness",
-    VectorTool.tint: "Tint",
-    VectorTool.shadow: "Shadow",
-    VectorTool.highlight: "Highlight",
-    VectorTool.boolean: "Combine",
-    VectorTool.align: "Align",
-    VectorTool.corner: "Corners",
-    VectorTool.pencil: "Pencil",
-    VectorTool.eraser: "Eraser",
-    VectorTool.shapes: "Add shape",
-    VectorTool.knife: "Knife",
-    VectorTool.text: "Text",
-    VectorTool.bones: "Bones",
-  };
   // The align tool lights the select tool whose picks it lines up, as well
   // as itself.
   var lit = controller.vectorTool == VectorTool.align
@@ -215,25 +203,8 @@ List<Widget> vectorSettings(
           : VectorTool.select)
       : controller.vectorTool;
   var tools = [
-    for (var tool in const [
-      VectorTool.select,
-      VectorTool.selectShapes,
-      VectorTool.pen,
-      VectorTool.scale,
-      VectorTool.tint,
-      VectorTool.shadow,
-      VectorTool.highlight,
-      VectorTool.boolean,
-      VectorTool.align,
-      VectorTool.corner,
-      VectorTool.pencil,
-      VectorTool.eraser,
-      VectorTool.shapes,
-      VectorTool.knife,
-      VectorTool.text,
-      VectorTool.bones,
-    ])
-      (tool, vectorToolIcon(tool), short[tool]!),
+    for (var tool in VectorTool.values)
+      (tool, vectorToolIcon(tool), tool.short),
   ];
   var drawing = <Widget>[
     // The tools, as a picture's mask tools: picking one opens the drawing
@@ -584,8 +555,7 @@ List<Widget> _toolSettings(VectorElement e, CanvasController controller) {
     case VectorTool.align:
       // Shapes, where the select shapes tool was last used; else points.
       var shapes = controller.vectorAlignsShapes;
-      var enough =
-          shapes ? controller.vectorItems.length >= 2 : picks.length >= 2;
+      var picked = shapes ? controller.vectorItems.length : picks.length;
       return [
         for (var (how, icon) in const [
           (VectorAlign.left, Icons.align_horizontal_left),
@@ -601,7 +571,7 @@ List<Widget> _toolSettings(VectorElement e, CanvasController controller) {
             key: ValueKey("vectorAlign-${how.name}"),
             icon: icon,
             tooltip: how.label,
-            onPressed: !enough
+            onPressed: picked < how.fewest
                 ? null
                 : shapes
                     ? () => controller.alignVectorItems(how)
@@ -716,7 +686,7 @@ List<Widget> _toolSettings(VectorElement e, CanvasController controller) {
         ),
       ];
     case VectorTool.pencil:
-      return [_brushPicker(controller)];
+      return [_BrushPicker(controller: controller)];
     case VectorTool.text:
       return _textSettings(e, controller);
     case VectorTool.bones:
@@ -920,193 +890,230 @@ List<Widget> _toolSettings(VectorElement e, CanvasController controller) {
   }
 }
 
-/// _brushPicker is the pencil's row: brush, colour, size, opacity,
-/// steadying, saving. Watches the saved brushes too.
-Widget _brushPicker(CanvasController controller) {
-  var store = SavedPresetStore.brushes;
-  store.load();
-  return ListenableBuilder(
-    listenable: store,
-    builder: (context, _) {
-      var brush = controller.vectorBrush;
-      var saved = [
-        for (var p in store.presets) (p, VectorBrush.fromJson(p.data)),
-      ];
-      // Which entry the held brush is: the saved or built-in one it still
-      // draws exactly as, by name, or itself, changed.
-      String? picked;
-      for (var (p, b) in saved) {
-        if (p.name == brush.name && b.sameAs(brush)) picked = "saved:${p.id}";
+/// _BrushFrom is where an entry of the brush dropdown comes from: the held
+/// brush, changed from any; one built in; or one saved.
+enum _BrushFrom { changed, builtIn, saved }
+
+/// _BrushChoice is an entry of the brush dropdown: where it comes from, and
+/// the built-in brush's name or the saved one's id.
+typedef _BrushChoice = ({_BrushFrom from, String id});
+
+/// _brushSlider is a 0..1 setting of the pencil's brush, or [min]..[max].
+Widget _brushSlider(CanvasController controller, String key, String label,
+        double value, VectorBrush Function(double) set,
+        {double min = 0, double max = 1}) =>
+    CanvasSlider(
+      key: ValueKey(key),
+      label: label,
+      value: value.clamp(min, max),
+      min: min,
+      max: max,
+      width: 80,
+      onChanged: (v) => controller.vectorBrush = set(v),
+    );
+
+/// _BrushPicker is the pencil's row: brush, colour, size, opacity,
+/// steadying, saving. It asks for the saved brushes once, when first shown,
+/// and is built again as they arrive or change.
+class _BrushPicker extends StatefulWidget {
+  final CanvasController controller;
+  const _BrushPicker({required this.controller});
+
+  @override
+  State<_BrushPicker> createState() => _BrushPickerState();
+}
+
+class _BrushPickerState extends State<_BrushPicker> {
+  final store = SavedPresetStore.brushes;
+
+  @override
+  void initState() {
+    super.initState();
+    store.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) => _row(widget.controller),
+      );
+
+  Widget _row(CanvasController controller) {
+    var brush = controller.vectorBrush;
+    var saved = [
+      for (var p in store.presets) (p, VectorBrush.fromJson(p.data)),
+    ];
+    // Which entry the held brush is: the saved or built-in one it still
+    // draws exactly as, by name, or itself, changed.
+    _BrushChoice? picked;
+    for (var (p, b) in saved) {
+      if (p.name == brush.name && b.sameAs(brush)) {
+        picked = (from: _BrushFrom.saved, id: p.id);
       }
-      for (var b in builtInBrushes) {
-        if (picked == null && b.name == brush.name && b.sameAs(brush)) {
-          picked = "built:${b.name}";
-        }
+    }
+    for (var b in builtInBrushes) {
+      if (picked == null && b.name == brush.name && b.sameAs(brush)) {
+        picked = (from: _BrushFrom.builtIn, id: b.name);
       }
-      var mine = saved.where((s) => s.$1.name == brush.name).firstOrNull;
-      Widget slider(String key, String label, double value,
-              VectorBrush Function(double) set,
-              {double min = 0, double max = 1}) =>
-          CanvasSlider(
-            key: ValueKey(key),
-            label: label,
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            width: 80,
-            onChanged: (v) => controller.vectorBrush = set(v),
-          );
-      return CanvasWrap(children: [
-        CanvasDropdown<String>(
-          key: const ValueKey("vectorBrush"),
-          label: "Brush",
-          value: picked ?? "current",
-          width: 130,
-          options: [
-            if (picked == null) ("current", "${brush.name} (changed)"),
-            for (var b in builtInBrushes) ("built:${b.name}", b.name),
-            for (var (p, _) in saved) ("saved:${p.id}", p.name),
-          ],
-          onChanged: (key) {
-            if (key.startsWith("built:")) {
-              var name = key.substring(6);
+    }
+    var mine = saved.where((s) => s.$1.name == brush.name).firstOrNull;
+    Widget slider(String key, String label, double value,
+            VectorBrush Function(double) set) =>
+        _brushSlider(controller, key, label, value, set);
+    const changed = (from: _BrushFrom.changed, id: "");
+    return CanvasWrap(children: [
+      CanvasDropdown<_BrushChoice>(
+        key: const ValueKey("vectorBrush"),
+        label: "Brush",
+        value: picked ?? changed,
+        width: 130,
+        options: [
+          if (picked == null) (changed, "${brush.name} (changed)"),
+          for (var b in builtInBrushes)
+            ((from: _BrushFrom.builtIn, id: b.name), b.name),
+          for (var (p, _) in saved)
+            ((from: _BrushFrom.saved, id: p.id), p.name),
+        ],
+        onChanged: (choice) {
+          switch (choice.from) {
+            case _BrushFrom.changed:
+              break;
+            case _BrushFrom.builtIn:
               controller.vectorBrush =
-                  builtInBrushes.firstWhere((b) => b.name == name);
-            } else if (key.startsWith("saved:")) {
-              var id = key.substring(6);
-              var (p, b) = saved.firstWhere((s) => s.$1.id == id);
+                  builtInBrushes.firstWhere((b) => b.name == choice.id);
+            case _BrushFrom.saved:
+              var (p, b) = saved.firstWhere((s) => s.$1.id == choice.id);
               controller.vectorBrush = b.copyWith(name: p.name);
-            }
+          }
+        },
+      ),
+      // A line, a fill, or both, never neither: turning one off turns the
+      // other on.
+      CanvasToggle(
+        key: const ValueKey("vectorBrushLine"),
+        label: "Line",
+        value: brush.line || !brush.fill,
+        onChanged: (v) => controller.vectorBrush =
+            brush.copyWith(line: v, fill: v ? brush.fill : true),
+      ),
+      // A fill with no line has no line colour to choose.
+      if (brush.line || !brush.fill)
+        CanvasColorButton(
+          key: const ValueKey("vectorPencilColour"),
+          label: "Line",
+          color: controller.vectorPencilColour,
+          onChanged: (c) => controller.vectorPencilColour = c,
+        ),
+      CanvasToggle(
+        key: const ValueKey("vectorBrushFill"),
+        label: "Fill",
+        value: brush.fill,
+        onChanged: (v) => controller.vectorBrush =
+            brush.copyWith(fill: v, line: v ? brush.line : true),
+      ),
+      // The fill colour by the Fill switch, and the quick fill by it: both
+      // fill with it.
+      CanvasColorButton(
+        key: const ValueKey("vectorPencilFill"),
+        label: "Fill",
+        color: controller.vectorPencilFill,
+        onChanged: (c) => controller.vectorPencilFill = c,
+      ),
+      CanvasIconButton(
+        key: const ValueKey("vectorQuickFill"),
+        icon: Icons.format_color_fill,
+        tooltip: "Quick fill",
+        active: controller.vectorQuickFill,
+        onPressed: () =>
+            controller.vectorQuickFill = !controller.vectorQuickFill,
+      ),
+      if (controller.vectorQuickFill)
+        CanvasNumberField(
+          key: const ValueKey("vectorFillGap"),
+          label: "Gap",
+          value: controller.vectorFillGap,
+          min: 0,
+          max: 50,
+          decimals: 0,
+          width: 48,
+          onChanged: (v) => controller.vectorFillGap = v,
+        ),
+      CanvasNumberField(
+        key: const ValueKey("vectorBrushWidth"),
+        label: "Size",
+        value: brush.size,
+        min: 0.5,
+        max: 400,
+        decimals: 1,
+        width: 56,
+        onChanged: (v) => controller.vectorBrush = brush.copyWith(size: v),
+      ),
+      slider("vectorBrushOpacity", "Opacity", brush.opacity,
+          (v) => brush.copyWith(opacity: v)),
+      slider("vectorBrushSmoothing", "Steady", brush.smoothing,
+          (v) => brush.copyWith(smoothing: v)),
+      CanvasIconButton(
+        key: const ValueKey("vectorMirrorAcross"),
+        icon: Icons.swap_horiz,
+        tooltip: "Vertical mirror",
+        active: controller.vectorMirrorAcross,
+        onPressed: () =>
+            controller.vectorMirrorAcross = !controller.vectorMirrorAcross,
+      ),
+      CanvasIconButton(
+        key: const ValueKey("vectorMirrorDown"),
+        icon: Icons.swap_vert,
+        tooltip: "Horizontal mirror",
+        active: controller.vectorMirrorDown,
+        onPressed: () =>
+            controller.vectorMirrorDown = !controller.vectorMirrorDown,
+      ),
+      const _PenMeter(key: ValueKey("vectorPenMeter")),
+      CanvasIconButton(
+        key: const ValueKey("vectorPencilPoints"),
+        icon: Icons.scatter_plot_outlined,
+        tooltip:
+            controller.vectorPencilPoints ? "Hide points" : "Show points",
+        active: controller.vectorPencilPoints,
+        onPressed: () =>
+            controller.vectorPencilPoints = !controller.vectorPencilPoints,
+      ),
+      CanvasTextField(
+        key: const ValueKey("vectorBrushName"),
+        label: "Name",
+        value: brush.name,
+        width: 110,
+        onChanged: (v) => controller.vectorBrush = brush.copyWith(name: v),
+      ),
+      CanvasIconButton(
+        key: const ValueKey("vectorBrushSave"),
+        icon: Icons.bookmark_add_outlined,
+        tooltip: mine != null ? "Save changes" : "Save brush",
+        onPressed: brush.name.trim().isEmpty
+            ? null
+            : () async {
+                var name = brush.name.trim();
+                // A built-in brush's name belongs to it.
+                if (builtInBrushes.any((b) => b.name == name)) {
+                  name = "$name (mine)";
+                }
+                if (mine != null) await store.remove(mine.$1);
+                await store.save(name, brush.copyWith(name: name).toJson());
+                controller.vectorBrush = brush.copyWith(name: name);
+              },
+      ),
+      if (mine != null)
+        CanvasIconButton(
+          key: const ValueKey("vectorBrushDelete"),
+          icon: Icons.delete_outline,
+          tooltip: "Delete brush",
+          onPressed: () async {
+            await store.remove(mine.$1);
+            controller.vectorBrush = builtInBrushes.first;
           },
         ),
-        // A line, a fill, or both, never neither: turning one off turns the
-        // other on.
-        CanvasToggle(
-          key: const ValueKey("vectorBrushLine"),
-          label: "Line",
-          value: brush.line || !brush.fill,
-          onChanged: (v) => controller.vectorBrush =
-              brush.copyWith(line: v, fill: v ? brush.fill : true),
-        ),
-        // A fill with no line has no line colour to choose.
-        if (brush.line || !brush.fill)
-          CanvasColorButton(
-            key: const ValueKey("vectorPencilColour"),
-            label: "Line",
-            color: controller.vectorPencilColour,
-            onChanged: (c) => controller.vectorPencilColour = c,
-          ),
-        CanvasToggle(
-          key: const ValueKey("vectorBrushFill"),
-          label: "Fill",
-          value: brush.fill,
-          onChanged: (v) => controller.vectorBrush =
-              brush.copyWith(fill: v, line: v ? brush.line : true),
-        ),
-        // The fill colour by the Fill switch, and the quick fill by it: both
-        // fill with it.
-        CanvasColorButton(
-          key: const ValueKey("vectorPencilFill"),
-          label: "Fill",
-          color: controller.vectorPencilFill,
-          onChanged: (c) => controller.vectorPencilFill = c,
-        ),
-        CanvasIconButton(
-          key: const ValueKey("vectorQuickFill"),
-          icon: Icons.format_color_fill,
-          tooltip: "Quick fill",
-          active: controller.vectorQuickFill,
-          onPressed: () =>
-              controller.vectorQuickFill = !controller.vectorQuickFill,
-        ),
-        if (controller.vectorQuickFill)
-          CanvasNumberField(
-            key: const ValueKey("vectorFillGap"),
-            label: "Gap",
-            value: controller.vectorFillGap,
-            min: 0,
-            max: 50,
-            decimals: 0,
-            width: 48,
-            onChanged: (v) => controller.vectorFillGap = v,
-          ),
-        CanvasNumberField(
-          key: const ValueKey("vectorBrushWidth"),
-          label: "Size",
-          value: brush.size,
-          min: 0.5,
-          max: 400,
-          decimals: 1,
-          width: 56,
-          onChanged: (v) => controller.vectorBrush = brush.copyWith(size: v),
-        ),
-        slider("vectorBrushOpacity", "Opacity", brush.opacity,
-            (v) => brush.copyWith(opacity: v)),
-        slider("vectorBrushSmoothing", "Steady", brush.smoothing,
-            (v) => brush.copyWith(smoothing: v)),
-        CanvasIconButton(
-          key: const ValueKey("vectorMirrorAcross"),
-          icon: Icons.swap_horiz,
-          tooltip: "Vertical mirror",
-          active: controller.vectorMirrorAcross,
-          onPressed: () =>
-              controller.vectorMirrorAcross = !controller.vectorMirrorAcross,
-        ),
-        CanvasIconButton(
-          key: const ValueKey("vectorMirrorDown"),
-          icon: Icons.swap_vert,
-          tooltip: "Horizontal mirror",
-          active: controller.vectorMirrorDown,
-          onPressed: () =>
-              controller.vectorMirrorDown = !controller.vectorMirrorDown,
-        ),
-        const _PenMeter(key: ValueKey("vectorPenMeter")),
-        CanvasIconButton(
-          key: const ValueKey("vectorPencilPoints"),
-          icon: Icons.scatter_plot_outlined,
-          tooltip:
-              controller.vectorPencilPoints ? "Hide points" : "Show points",
-          active: controller.vectorPencilPoints,
-          onPressed: () =>
-              controller.vectorPencilPoints = !controller.vectorPencilPoints,
-        ),
-        CanvasTextField(
-          key: const ValueKey("vectorBrushName"),
-          label: "Name",
-          value: brush.name,
-          width: 110,
-          onChanged: (v) => controller.vectorBrush = brush.copyWith(name: v),
-        ),
-        CanvasIconButton(
-          key: const ValueKey("vectorBrushSave"),
-          icon: Icons.bookmark_add_outlined,
-          tooltip: mine != null ? "Save changes" : "Save brush",
-          onPressed: brush.name.trim().isEmpty
-              ? null
-              : () async {
-                  var name = brush.name.trim();
-                  // A built-in brush's name belongs to it.
-                  if (builtInBrushes.any((b) => b.name == name)) {
-                    name = "$name (mine)";
-                  }
-                  if (mine != null) await store.remove(mine.$1);
-                  await store.save(name, brush.copyWith(name: name).toJson());
-                  controller.vectorBrush = brush.copyWith(name: name);
-                },
-        ),
-        if (mine != null)
-          CanvasIconButton(
-            key: const ValueKey("vectorBrushDelete"),
-            icon: Icons.delete_outline,
-            tooltip: "Delete brush",
-            onPressed: () async {
-              await store.remove(mine.$1);
-              controller.vectorBrush = builtInBrushes.first;
-            },
-          ),
-      ]);
-    },
-  );
+    ]);
+  }
 }
 
 /// _toolMore is the held tool's settings beyond its row: for the pencil,
@@ -1117,15 +1124,7 @@ List<Widget> _toolMore(CanvasController controller) {
   Widget slider(String key, String label, double value,
           VectorBrush Function(double) set,
           {double min = 0, double max = 1}) =>
-      CanvasSlider(
-        key: ValueKey(key),
-        label: label,
-        value: value.clamp(min, max),
-        min: min,
-        max: max,
-        width: 80,
-        onChanged: (v) => controller.vectorBrush = set(v),
-      );
+      _brushSlider(controller, key, label, value, set, min: min, max: max);
   return [
     CanvasMoreGroup(
       key: const ValueKey("vectorBrushMore"),
@@ -1173,9 +1172,11 @@ List<Widget> _toolMore(CanvasController controller) {
             onChanged: (v) =>
                 controller.vectorBrush = brush.copyWith(nibAngle: v),
           ),
+        // The same line as the row's Line switch, here beside the fill
+        // that may go without it.
         if (brush.fill)
           CanvasToggle(
-            key: const ValueKey("vectorBrushLine"),
+            key: const ValueKey("vectorBrushLineMore"),
             label: "Line",
             value: brush.line,
             onChanged: (v) => controller.vectorBrush = brush.copyWith(line: v),
@@ -1248,18 +1249,6 @@ List<Widget> _toolMore(CanvasController controller) {
     ),
   ];
 }
-
-String _capName(StrokeCap c) => switch (c) {
-      StrokeCap.butt => "Flat",
-      StrokeCap.round => "Round",
-      StrokeCap.square => "Square",
-    };
-
-String _joinName(StrokeJoin j) => switch (j) {
-      StrokeJoin.miter => "Sharp",
-      StrokeJoin.round => "Round",
-      StrokeJoin.bevel => "Cut",
-    };
 
 /// _toolHint is how [tool] is used, shown where the reader is looking.
 String _toolHint(VectorTool tool) => switch (tool) {
@@ -1360,7 +1349,8 @@ Widget _shapeGroup(
     int picked,
     bool one,
     VectorShape shown,
-    void Function(VectorShape Function(VectorShape), {bool live}) change,
+    void Function(VectorShape Function(VectorShape), {bool live, bool fills})
+        change,
     VoidCallback commit,
     {Set<VectorPick> points = const {},
     void Function(Set<VectorPick>, VectorNode Function(VectorNode))?
@@ -1404,9 +1394,12 @@ Widget _shapeGroup(
           label: "Fill",
           color: shown.fill!,
           gradient: shown.fillFade,
-          onChanged: (c) => change((s) => s.copyWith(fill: c)),
-          onGradientChanged: (g) => change((s) =>
-              g == null ? s.copyWith(flatFill: true) : s.copyWith(fillFade: g)),
+          onChanged: (c) => change((s) => s.copyWith(fill: c), fills: true),
+          onGradientChanged: (g) => change(
+              (s) => g == null
+                  ? s.copyWith(flatFill: true)
+                  : s.copyWith(fillFade: g),
+              fills: true),
         ),
         CanvasIconButton(
           key: const ValueKey("vectorFillOn"),
@@ -1420,7 +1413,8 @@ Widget _shapeGroup(
           icon: Icons.format_color_fill,
           label: "Add fill",
           onPressed: () => change(
-              (s) => s.copyWith(fill: s.fill ?? const Color(0xFF888888))),
+              (s) => s.copyWith(fill: s.fill ?? const Color(0xFF888888)),
+              fills: true),
         ),
       const CanvasLineBreak(),
       if (shown.stroke != null) ...[
@@ -1470,10 +1464,8 @@ Widget _shapeGroup(
           value: nodeOf(ends.first)?.cap,
           width: 96,
           options: [
-            (null, "As shape (${_capName(shown.cap)})"),
-            (StrokeCap.butt, "Flat"),
-            (StrokeCap.round, "Round"),
-            (StrokeCap.square, "Square"),
+            (null, "As shape (${shown.cap.label})"),
+            for (var c in StrokeCap.values) (c, c.label),
           ],
           onChanged: (v) => onPoints(
               ends,
@@ -1487,10 +1479,8 @@ Widget _shapeGroup(
           value: nodeOf(corners.first)?.join,
           width: 96,
           options: [
-            (null, "As shape (${_joinName(shown.join)})"),
-            (StrokeJoin.miter, "Sharp"),
-            (StrokeJoin.round, "Round"),
-            (StrokeJoin.bevel, "Cut"),
+            (null, "As shape (${shown.join.label})"),
+            for (var j in StrokeJoin.values) (j, j.label),
           ],
           onChanged: (v) => onPoints(
               corners,
@@ -1504,11 +1494,7 @@ Widget _shapeGroup(
           label: "Line ends",
           value: shown.cap,
           width: 80,
-          options: const [
-            (StrokeCap.butt, "Flat"),
-            (StrokeCap.round, "Round"),
-            (StrokeCap.square, "Square"),
-          ],
+          options: [for (var c in StrokeCap.values) (c, c.label)],
           onChanged: (v) => change((s) => s.copyWith(cap: v)),
         ),
       if (lined)
@@ -1517,11 +1503,7 @@ Widget _shapeGroup(
           label: "Line corners",
           value: shown.join,
           width: 80,
-          options: const [
-            (StrokeJoin.miter, "Sharp"),
-            (StrokeJoin.round, "Round"),
-            (StrokeJoin.bevel, "Cut"),
-          ],
+          options: [for (var j in StrokeJoin.values) (j, j.label)],
           onChanged: (v) => change((s) => s.copyWith(join: v)),
         ),
       if (lined && open) ...[
@@ -1554,26 +1536,13 @@ Widget _shapeGroup(
           ),
       ],
       if (lined)
-        CanvasDropdown<int>(
+        CanvasDropdown<DashKind>(
           key: const ValueKey("vectorDash"),
           label: "Dashes",
-          value: _dashKind(shown),
+          value: DashKind.of(shown),
           width: 80,
-          options: const [
-            (0, "None"),
-            (1, "Dashed"),
-            (2, "Long"),
-            (3, "Dotted"),
-          ],
-          onChanged: (v) => change((s) {
-            var w = math.max(1.0, s.strokeWidth);
-            return switch (v) {
-              1 => s.copyWith(dash: [w * 3, w * 2]),
-              2 => s.copyWith(dash: [w * 6, w * 3]),
-              3 => s.copyWith(dash: [w * 0.01, w * 2], cap: StrokeCap.round),
-              _ => s.copyWith(clearDash: true),
-            };
-          }),
+          options: [for (var k in DashKind.values) (k, k.label)],
+          onChanged: (k) => change(k.on),
         ),
       if (lined)
         CanvasHint([
@@ -1677,14 +1646,15 @@ List<Widget> _textSettings(VectorElement e, CanvasController controller) {
   var style = t == null
       ? controller.vectorTextStyle
       : t.copyWith(size: t.size / (px == 0 ? 1 : px));
-  void set(VectorText s) => controller.setVectorTextStyle(s);
+  void set(VectorText s, {bool live = false}) =>
+      controller.setVectorTextStyle(s, live: live);
   return [
     CanvasDropdown<String>(
       key: const ValueKey("vectorTextFont"),
       label: "Font",
       value: style.family,
       width: 130,
-      options: [for (var f in canvasFonts) (f, f)],
+      options: fontOptions(style.family),
       onChanged: (f) => set(style.copyWith(family: f)),
     ),
     CanvasDropdown<int>(
@@ -1692,17 +1662,7 @@ List<Widget> _textSettings(VectorElement e, CanvasController controller) {
       label: "Weight",
       value: style.weight,
       width: 104,
-      options: const [
-        (100, "Thin"),
-        (200, "Extra light"),
-        (300, "Light"),
-        (400, "Regular"),
-        (500, "Medium"),
-        (600, "Semibold"),
-        (700, "Bold"),
-        (800, "Extra bold"),
-        (900, "Black"),
-      ],
+      options: fontWeights,
       onChanged: (w) => set(style.copyWith(weight: w)),
     ),
     CanvasIconButton(
@@ -1720,7 +1680,8 @@ List<Widget> _textSettings(VectorElement e, CanvasController controller) {
       max: 2000,
       decimals: 0,
       width: 52,
-      onChanged: (v) => set(style.copyWith(size: v)),
+      onChanged: (v) => set(style.copyWith(size: v), live: true),
+      onCommit: controller.endVectorTextStyle,
     ),
     CanvasNumberField(
       key: const ValueKey("vectorTextSpacing"),
@@ -1731,7 +1692,8 @@ List<Widget> _textSettings(VectorElement e, CanvasController controller) {
       decimals: 0,
       width: 52,
       suffix: "%",
-      onChanged: (v) => set(style.copyWith(spacing: v / 100)),
+      onChanged: (v) => set(style.copyWith(spacing: v / 100), live: true),
+      onCommit: controller.endVectorTextStyle,
     ),
     CanvasNumberField(
       key: const ValueKey("vectorTextLeading"),
@@ -1741,7 +1703,8 @@ List<Widget> _textSettings(VectorElement e, CanvasController controller) {
       max: 4,
       decimals: 2,
       width: 52,
-      onChanged: (v) => set(style.copyWith(leading: v)),
+      onChanged: (v) => set(style.copyWith(leading: v), live: true),
+      onCommit: controller.endVectorTextStyle,
     ),
     for (var (a, icon) in const [
       (VectorTextAlign.left, Icons.format_align_left),
@@ -1774,21 +1737,13 @@ List<Widget> _textSettings(VectorElement e, CanvasController controller) {
   ];
 }
 
-/// _dashKind is which of the Dashes choices [s]'s dashes are: 0 none, 1
-/// dashed, 2 long, 3 dotted.
-int _dashKind(VectorShape s) {
-  var d = s.dash;
-  if (d == null || d.length < 2) return 0;
-  if (d[0] < 0.1 * d[1]) return 3;
-  return d[0] / math.max(1e-6, s.strokeWidth) > 4.5 ? 2 : 1;
-}
-
 /// _shapeExtras is the picked shape's words, its repeat and its data: what
 /// a diagram asks of a shape beyond its colours.
 Widget _shapeExtras(
     CanvasController controller,
     VectorShape shown,
-    void Function(VectorShape Function(VectorShape), {bool live}) change,
+    void Function(VectorShape Function(VectorShape), {bool live, bool fills})
+        change,
     VoidCallback commit) {
   var label = shown.label;
   var repeat = shown.repeat;
@@ -1869,23 +1824,22 @@ Widget _shapeExtras(
         onChanged: (v) => change((s) {
           var n = v.round();
           if (n <= 1) return s.copyWith(clearRepeat: true);
-          var r = s.repeat;
-          var w = s.path.getBounds().width;
-          return s.copyWith(
-              repeat: VectorRepeat(
-                  count: n,
-                  columns: r?.columns ?? n,
-                  step: r?.step ?? Offset(w * 1.2, 0),
-                  rowStep: r?.rowStep ?? s.path.getBounds().height * 1.2,
-                  colours: r?.colours ?? const [],
-                  each: r?.each));
+          var box = s.path.getBounds();
+          // A shape repeated afresh: in one row, a little apart.
+          var r = s.repeat ??
+              VectorRepeat(
+                  columns: n,
+                  step: Offset(box.width * 1.2, 0),
+                  rowStep: box.height * 1.2);
+          return s.copyWith(repeat: r.copyWith(count: n));
         }, live: true),
         onCommit: commit,
       ),
       if (repeat != null)
-        for (var (key, name, get, set) in <(
+        for (var (key, name, get, least, set) in <(
           String,
           String,
+          double,
           double,
           VectorRepeat Function(VectorRepeat, double)
         )>[
@@ -1893,58 +1847,38 @@ Widget _shapeExtras(
             "vectorRepeatCols",
             "Across",
             repeat.columns.toDouble(),
-            (r, v) => VectorRepeat(
-                count: r.count,
-                columns: v.round().clamp(1, r.count),
-                step: r.step,
-                rowStep: r.rowStep,
-                colours: r.colours,
-                each: r.each)
+            1,
+            (r, v) => r.copyWith(columns: v.round().clamp(1, r.count))
           ),
           (
             "vectorRepeatStep",
             "Apart",
             repeat.step.dx,
-            (r, v) => VectorRepeat(
-                count: r.count,
-                columns: r.columns,
-                step: Offset(v, r.step.dy),
-                rowStep: r.rowStep,
-                colours: r.colours,
-                each: r.each)
+            -5000,
+            (r, v) => r.copyWith(step: Offset(v, r.step.dy))
           ),
           (
             "vectorRepeatRow",
             "Row apart",
             repeat.rowStep,
-            (r, v) => VectorRepeat(
-                count: r.count,
-                columns: r.columns,
-                step: r.step,
-                rowStep: v,
-                colours: r.colours,
-                each: r.each)
+            -5000,
+            (r, v) => r.copyWith(rowStep: v)
           ),
           (
             "vectorRepeatEach",
             "Frames each",
             (repeat.each ?? 0).toDouble(),
-            (r, v) => VectorRepeat(
-                count: r.count,
-                columns: r.columns,
-                step: r.step,
-                rowStep: r.rowStep,
-                colours: r.colours,
-                each: v < 1 ? null : v.round())
+            0,
+            (r, v) => v < 1
+                ? r.copyWith(clearEach: true)
+                : r.copyWith(each: v.round())
           ),
         ])
           CanvasNumberField(
             key: ValueKey(key),
             label: name,
             value: get,
-            min: key == "vectorRepeatCols"
-                ? 1
-                : (key == "vectorRepeatEach" ? 0 : -5000),
+            min: least,
             max: 5000,
             width: 56,
             onChanged: (v) => change(
@@ -1968,11 +1902,7 @@ Widget _shapeExtras(
               ? s.copyWith(clearBind: true)
               : bound(
                   s,
-                  VectorBind(
-                      sheet: v,
-                      cell: s.bind?.cell ?? "B2",
-                      max: s.bind?.max ?? 100,
-                      vertical: s.bind?.vertical ?? false))),
+                  (s.bind ?? const VectorBind(cell: "B2")).copyWith(sheet: v))),
         ),
         if (bind != null) ...[
           CanvasTextField(
@@ -1984,13 +1914,7 @@ Widget _shapeExtras(
             onChanged: (v) => change(
                 (s) => s.bind == null
                     ? s
-                    : bound(
-                        s,
-                        VectorBind(
-                            sheet: s.bind!.sheet,
-                            cell: v,
-                            max: s.bind!.max,
-                            vertical: s.bind!.vertical)),
+                    : bound(s, s.bind!.copyWith(cell: v)),
                 live: true),
             onCommit: commit,
           ),
@@ -2005,13 +1929,7 @@ Widget _shapeExtras(
             onChanged: (v) => change(
                 (s) => s.bind == null
                     ? s
-                    : bound(
-                        s,
-                        VectorBind(
-                            sheet: s.bind!.sheet,
-                            cell: s.bind!.cell,
-                            max: v,
-                            vertical: s.bind!.vertical)),
+                    : bound(s, s.bind!.copyWith(max: v)),
                 live: true),
             onCommit: commit,
           ),
@@ -2023,13 +1941,7 @@ Widget _shapeExtras(
             options: const [(false, "Across"), (true, "Up")],
             onChanged: (v) => change((s) => s.bind == null
                 ? s
-                : bound(
-                    s,
-                    VectorBind(
-                        sheet: s.bind!.sheet,
-                        cell: s.bind!.cell,
-                        max: s.bind!.max,
-                        vertical: v))),
+                : bound(s, s.bind!.copyWith(vertical: v))),
           ),
         ],
       ],

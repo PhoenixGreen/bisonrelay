@@ -355,11 +355,7 @@ extension ChartsMotionPanels on ChartsDesignState {
               id: "${id}Weight",
               label: "Weight",
               value: spec.weight,
-              options: const [
-                (400, "Regular"),
-                (600, "Semibold"),
-                (800, "Bold")
-              ],
+              options: fontWeightsAmong({400, 600, 800}),
               onChanged: (w) => set(spec.copyWith(weight: w))),
           colour,
         ], flex: [

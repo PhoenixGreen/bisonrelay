@@ -45,8 +45,14 @@ class SavedPresetStore extends ChangeNotifier {
 
   bool get loaded => _loaded;
 
+  /// loadsAsked counts the calls of [load], for a test that a panel asks
+  /// once rather than on every build.
+  @visibleForTesting
+  int loadsAsked = 0;
+
   /// load reads the folder once; a call during the read joins it.
   Future<void> load() {
+    loadsAsked++;
     if (_loaded) return Future.value();
     return _loading ??= _read();
   }

@@ -274,7 +274,7 @@ List<Widget> _faceRow(TypeEdit t) {
       // Least widths, not widths: six things share the line, and
       // wider minimums push the switches down in a narrow sidebar.
       width: 60,
-      options: [for (var f in canvasFonts) (f, f)],
+      options: fontOptions(spec.fontFamily),
       onChanged: (v) => t.now(spec.copyWith(fontFamily: v)),
     ),
     CanvasNumberField(
@@ -291,16 +291,7 @@ List<Widget> _faceRow(TypeEdit t) {
       label: "Weight",
       value: spec.weight,
       width: 56,
-      options: const [
-        (100, "Thin"),
-        (300, "Light"),
-        (400, "Regular"),
-        (500, "Medium"),
-        (600, "Semibold"),
-        (700, "Bold"),
-        (800, "Extrabold"),
-        (900, "Black"),
-      ],
+      options: fontWeights,
       onChanged: (v) => t.now(spec.copyWith(weight: v)),
     ),
     // Italic and underline, which end the type row.

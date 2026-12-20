@@ -37,10 +37,7 @@ import 'element_samples.dart';
 //
 // _rows is the table of what each control writes, by state and section. A
 // control shown that has no row, or a row whose control is not shown, fails,
-// so a control added to a drawing's panel must be added here. A row with a
-// [skip] is a control known not to land where it says, or not to make one
-// undo step: the reason says why, and it is lifted when the code is put
-// right.
+// so a control added to a drawing's panel must be added here.
 //
 // The states are swept a few to a test (_Group): the first of a group is
 // swept whole, and each after it only for what it shows that the first does
@@ -138,12 +135,6 @@ _State _tool(VectorTool tool, String what,
         failingYet: failingYet,
         base: base);
 
-/// _merged lit overflows its row: its own buttons leave its name too little
-/// room in the narrowest sidebar.
-const _mergedLit = "the layers as a list, the merged layer picked: its row "
-    "overflows by 11 pixels at the narrowest sidebar, its five buttons, lock "
-    "and eye leaving its name and swatches 31 pixels";
-
 /// _textFonts are the faces the text's settings lay it out in when pressed:
 /// as it is, at the first other weight, upright, and in the first other
 /// font.
@@ -184,11 +175,12 @@ List<_Group> _groups() => [
           "points picked",
           [
             _tool(VectorTool.select, ", two points picked",
-                points: _twoPoints, layersList: true, failingYet: _mergedLit),
+                points: _twoPoints, layersList: true),
             _tool(VectorTool.pen, ", two points picked", points: _twoPoints),
             _tool(VectorTool.scale, ", two points picked", points: _twoPoints),
             _tool(VectorTool.align, ", three points picked",
                 points: {..._twoPoints, const VectorPick(_curve, 0, 2)}),
+            _tool(VectorTool.align, ", two points picked", points: _twoPoints),
             _tool(VectorTool.corner, ""),
             _tool(VectorTool.knife, ""),
             _tool(VectorTool.boolean, ", the head and the box combining",
@@ -335,25 +327,40 @@ _Lands _shapes(String what, Object? Function(VectorShape s) read) => _Lands(
     (c, e) => [for (var s in e.shapes!) read(s)],
     (after, before) => after.copyWith(shapes: before.shapes));
 
-/// _picked is the picked shape's [what], or every shape's with none picked,
-/// as the shape's colours and settings write.
-_Lands _picked(String what, Object? Function(VectorShape s) read) {
+/// _fillable are the shapes of _full a fill colour reaches with none picked:
+/// the box, the text, the head, its hole and the words alone; not the open
+/// curve, nor the connector.
+const _fillable = {_box, _text, _head, 4, 6};
+
+/// _fill is the picked shape's fill, or with none picked the fill of every
+/// shape that can hold one (_fillable).
+_Lands get _fill => _picked("fill", (s) => s.fill?.toARGB32(), none: _fillable);
+
+/// _picked is the picked shape's [what], or with none picked every shape's
+/// (or only those at [none]), as the shape's colours and settings write.
+_Lands _picked(String what, Object? Function(VectorShape s) read,
+    {Set<int>? none}) {
   int? one(CanvasController c, VectorElement e) =>
       c.vectorShape >= 0 && c.vectorShape < e.shapes!.length
           ? c.vectorShape
           : null;
   late CanvasController seen;
-  return _Lands(_At.drawing, "the picked shape's (or every shape's) $what",
-      (c, e) {
+  var every = none == null ? "every shape's" : "shapes ${none.join(", ")}'s";
+  return _Lands(_At.drawing, "the picked shape's (or $every) $what", (c, e) {
     seen = c;
     return switch (one(c, e)) {
       var i? => read(e.shapes![i]),
-      null => [for (var s in e.shapes!) read(s)],
+      null => [
+          for (var (i, s) in e.shapes!.indexed)
+            if (none == null || none.contains(i)) read(s)
+        ],
     };
   },
       (after, before) => switch (one(seen, before)) {
             var i? => _withShapes(after, before, {i}),
-            null => after.copyWith(shapes: before.shapes),
+            null => none == null
+                ? after.copyWith(shapes: before.shapes)
+                : _withShapes(after, before, none),
           });
 }
 
@@ -460,12 +467,11 @@ _Lands _asks(String what) => _Lands(_At.asks, "asks $what");
 class _Row {
   final String state, section, control;
   final _Lands lands;
-  final String? skip;
 
   /// disk is whether what it does waits on the disk, given real time to.
   final bool disk;
   const _Row(this.state, this.section, this.control, this.lands,
-      {this.skip, this.disk = false});
+      {this.disk = false});
 }
 
 // ---- The table -----------------------------------------------------------
@@ -503,21 +509,27 @@ List<_Row> _rows() {
     for (var key in ["vectorPointWidth", "vectorPointWidthReset"])
       _Row(_named(VectorTool.scale, ", two points picked"), "content", key,
           _points("thickness", (n) => n.width)),
-    for (var how in [
-      "left",
-      "centreX",
-      "right",
-      "top",
-      "centreY",
-      "bottom",
-      "spreadX",
-      "spreadY"
-    ])
-      _Row(_named(VectorTool.align, ", three points picked"), "content",
-          "vectorAlign-$how", _points("places", (n) => [n.x, n.y])),
+    // Two points line up but cannot be spread: that takes one between.
+    for (var (points, spreads) in [("three", true), ("two", false)])
+      for (var how in [
+        "left",
+        "centreX",
+        "right",
+        "top",
+        "centreY",
+        "bottom",
+        "spreadX",
+        "spreadY"
+      ])
+        _Row(
+            _named(VectorTool.align, ", $points points picked"),
+            "content",
+            "vectorAlign-$how",
+            spreads || !how.startsWith("spread")
+                ? _points("places", (n) => [n.x, n.y])
+                : _off("fewer than three points are picked")),
     for (var tool in [VectorTool.corner, VectorTool.knife])
-      _Row(_named(tool, ""), "content", "vectorFill",
-          _picked("fill", (s) => s.fill?.toARGB32())),
+      _Row(_named(tool, ""), "content", "vectorFill", _fill),
     _Row(_named(VectorTool.corner, ""), "content", "vectorCornerRound",
         _hand("the corner's shape", (c) => c.vectorCornerRound)),
     _Row(_named(VectorTool.corner, ""), "content", "vectorCornerSize",
@@ -599,7 +611,7 @@ List<_Row> _paintRows(String state,
     {required bool open, bool heads = false, bool added = false}) {
   _Row r(String key, _Lands lands) => _Row(state, "content", key, lands);
   return [
-    if (!added) r("vectorFill", _picked("fill", (s) => s.fill?.toARGB32())),
+    if (!added) r("vectorFill", _fill),
     r("vectorFillOn", _picked("fill", (s) => s.fill?.toARGB32())),
     r("vectorStroke", _picked("line", (s) => s.stroke?.toARGB32())),
     r("vectorStrokeWidth", _picked("line's width", (s) => s.strokeWidth)),
@@ -655,13 +667,10 @@ List<_Row> _cropRows(String state) => [
 const _starts = [0, 2, 3, 5, 6];
 
 /// _layersRows are the layers' head, the same as a strip or a list.
-List<_Row> _layersRows(String state,
-    {required bool lit, bool whole = false, bool listed = false}) {
-  _Row r(String key, _Lands lands, {String? skip}) =>
-      _Row(state, "layers", key, lands, skip: skip);
+List<_Row> _layersRows(String state, {required bool lit, bool whole = false}) {
+  _Row r(String key, _Lands lands) => _Row(state, "layers", key, lands);
   return [
-    r("vectorLayersOpen", _shown("the layers as a list or a strip"),
-        skip: lit && !listed ? _mergedLit : null),
+    r("vectorLayersOpen", _shown("the layers as a list or a strip")),
     r("vectorLayersBackdrop",
         _hand("the layers' backdrop", (c) => spriteThumbBackdrop.value.name)),
     r("vectorLayersSolo", _hand("solo", (c) => c.vectorSolo)),
@@ -698,7 +707,7 @@ List<_Row> _stripRows(String state, {bool whole = false}) =>
 List<_Row> _listRows(String state) {
   _Row r(String key, _Lands lands) => _Row(state, "layers", key, lands);
   return [
-    ..._layersRows(state, lit: true, listed: true),
+    ..._layersRows(state, lit: true),
     r("vectorLayerName-0", _renamed(0)),
     r("vectorLayerUp-0", _drawn("the merged layer moved up")),
     r("vectorLayerDown-0", _off("the merged layer is at the back")),
@@ -733,7 +742,7 @@ List<_Row> _combineRows(String state) {
     for (var op in ["unite", "subtract", "intersect", "exclude"])
       r("vectorCombine-$op", _drawn("the head and the box combined")),
     r("vectorSeparate", _drawn("the head and its hole separated")),
-    r("vectorFill", _picked("fill", (s) => s.fill?.toARGB32())),
+    r("vectorFill", _fill),
   ];
 }
 
@@ -872,6 +881,8 @@ List<_Row> _pencilRows(String state, {required bool more}) {
     ] else ...[
       r("vectorFillGap", _hand("quick fill's gap", (c) => c.vectorFillGap)),
       r("vectorBrushNibAngle", brush("nib's angle")),
+      // With a fill, the line beside the brush's shape too.
+      r("vectorBrushLineMore", brush("line")),
     ],
   ];
 }
@@ -879,27 +890,23 @@ List<_Row> _pencilRows(String state, {required bool more}) {
 /// _textRows are the text tool's type and colour: in hand with nothing
 /// picked, and laid on the text with it [picked].
 List<_Row> _textRows(String state, {required bool picked}) {
-  _Row r(String key, _Lands lands, {String? skip}) =>
-      _Row(state, "content", key, lands, skip: skip);
+  _Row r(String key, _Lands lands) => _Row(state, "content", key, lands);
   _Lands type(String what) => picked
       ? _shape(_text, "text's $what", (s) => s.liveText?.toJson())
       : _hand("the type's $what", (c) => c.vectorTextStyle.toJson());
-  // The text picked is laid out again in the type, as a passing change.
-  var retyped = picked ? _retypedYet : null;
   return [
-    r("vectorTextFont", type("font"), skip: retyped),
-    r("vectorTextWeight", type("weight"), skip: retyped),
-    r("vectorTextItalic", type("slant"), skip: retyped),
-    r("vectorTextSize", type("size"), skip: retyped),
-    r("vectorTextSpacing", type("spacing"), skip: retyped),
-    r("vectorTextLeading", type("line spacing"), skip: retyped),
+    r("vectorTextFont", type("font")),
+    r("vectorTextWeight", type("weight")),
+    r("vectorTextItalic", type("slant")),
+    r("vectorTextSize", type("size")),
+    r("vectorTextSpacing", type("spacing")),
+    r("vectorTextLeading", type("line spacing")),
     for (var a in VectorTextAlign.values)
       r(
           "vectorTextAlign-${a.name}",
           !picked && a == VectorTextAlign.left
               ? _shown("the alignment already set")
-              : type("alignment"),
-          skip: retyped),
+              : type("alignment")),
     r(
         "vectorTextColour",
         picked
@@ -912,13 +919,6 @@ List<_Row> _textRows(String state, {required bool picked}) {
     ],
   ];
 }
-
-/// _retypedYet is why the text tool's type, pressed with a text picked, is
-/// skipped: it lays the text out again as a passing change, so the text
-/// changes and no undo step is made to put it back.
-const _retypedYet = "the text is laid out again in the new type with "
-    "replaceElement(transient: true) (retypeVectorText): the text changes, "
-    "and no undo step is made";
 
 List<_Row> _boneRows() {
   var rig = _named(VectorTool.bones, ", rigging");
@@ -1372,7 +1372,6 @@ List<VectorSweep> setUpVectorSweeps(bool Function(String group) which) {
       }
       for (var row in mine) {
         var at = "${state.name}: ${row.section} ${row.control}";
-        if (row.skip != null) continue;
         var c = await _enter(tester, state);
         if (state.failingYet != null) tester.takeException();
         var found = _controls()[row.section]?[row.control];
@@ -1393,12 +1392,8 @@ List<VectorSweep> setUpVectorSweeps(bool Function(String group) which) {
     await tester.pumpWidget(const SizedBox());
     _resetGlobals();
     expect(problems, isEmpty, reason: problems.join("\n"));
-    expect(
-        pressed,
-        rows
-            .where((r) =>
-                r.skip == null && group.states.any((s) => s.name == r.state))
-            .length,
+    expect(pressed,
+        rows.where((r) => group.states.any((s) => s.name == r.state)).length,
         reason: "every row was tried");
   }
 

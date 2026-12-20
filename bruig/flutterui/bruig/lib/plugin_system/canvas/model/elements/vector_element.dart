@@ -551,6 +551,15 @@ class VectorShape {
     );
   }
 
+  /// holdsFill is whether a fill shows in the shape: a closed run, text, or
+  /// words alone, which take the fill as their colour. An open line or a
+  /// connector is a line, and a fill colour for every shape passes it by.
+  bool get holdsFill =>
+      connect == null &&
+      (text != null ||
+          paths.any((p) => p.closed) ||
+          (paths.isEmpty && label != null));
+
   /// tapered is whether any point's width differs (see VectorNode.width).
   bool get tapered => paths.any((p) => p.nodes.any((n) => n.width != 1));
 
@@ -766,6 +775,59 @@ enum VectorHead {
       values.where((h) => h.name == name).firstOrNull ?? VectorHead.none;
 }
 
+/// DashKind is which of the panel's dashes a shape's line is drawn in, each
+/// in proportion to the line's width. A dash read from a file that is none
+/// of these is taken as the nearest.
+enum DashKind {
+  none("None"),
+  dashed("Dashed"),
+  long("Long"),
+  dotted("Dotted");
+
+  final String label;
+  const DashKind(this.label);
+
+  /// of is which kind [s]'s dash is.
+  static DashKind of(VectorShape s) {
+    var d = s.dash;
+    if (d == null || d.length < 2) return none;
+    if (d[0] < 0.1 * d[1]) return dotted;
+    // Measured against the width [on] dashes by, so a line thinner than one
+    // unit reads back as the kind it was given.
+    return d[0] / math.max(1.0, s.strokeWidth) > 4.5 ? long : dashed;
+  }
+
+  /// on is [s] dashed as this kind; dots are round, so a dotted line's ends
+  /// are rounded too.
+  VectorShape on(VectorShape s) {
+    var w = math.max(1.0, s.strokeWidth);
+    return switch (this) {
+      none => s.copyWith(clearDash: true),
+      dashed => s.copyWith(dash: [w * 3, w * 2]),
+      long => s.copyWith(dash: [w * 6, w * 3]),
+      dotted => s.copyWith(dash: [w * 0.01, w * 2], cap: StrokeCap.round),
+    };
+  }
+}
+
+/// StrokeCapLabel is the panel's name for how a line ends.
+extension StrokeCapLabel on StrokeCap {
+  String get label => switch (this) {
+        StrokeCap.butt => "Flat",
+        StrokeCap.round => "Round",
+        StrokeCap.square => "Square",
+      };
+}
+
+/// StrokeJoinLabel is the panel's name for how a line turns a corner.
+extension StrokeJoinLabel on StrokeJoin {
+  String get label => switch (this) {
+        StrokeJoin.miter => "Sharp",
+        StrokeJoin.round => "Round",
+        StrokeJoin.bevel => "Cut",
+      };
+}
+
 /// VectorLabel is words a shape shows as type -- set in a font, not traced
 /// into points, so they stay words: editable, and the same in every export.
 /// They sit in a box [width] wide from [at] (its top left), in the
@@ -896,6 +958,26 @@ class VectorRepeat {
   /// maxCount bounds a repeat read from a file.
   static const maxCount = 2000;
 
+  /// copyWith is this repeat with what is given changed; [clearEach] gives
+  /// the copies the shape's own cue length again.
+  VectorRepeat copyWith({
+    int? count,
+    int? columns,
+    Offset? step,
+    double? rowStep,
+    List<Color>? colours,
+    int? each,
+    bool clearEach = false,
+  }) =>
+      VectorRepeat(
+        count: count ?? this.count,
+        columns: columns ?? this.columns,
+        step: step ?? this.step,
+        rowStep: rowStep ?? this.rowStep,
+        colours: colours ?? this.colours,
+        each: clearEach ? null : each ?? this.each,
+      );
+
   /// offsetOf is where copy [i] sits from the first.
   Offset offsetOf(int i) {
     var cols = columns < 1 ? 1 : columns;
@@ -908,13 +990,7 @@ class VectorRepeat {
     var p = ColourPass(f);
     var colours = p.list(this.colours, (c) => p(c));
     if (!p.changed) return this;
-    return VectorRepeat(
-        count: count,
-        columns: columns,
-        step: step,
-        rowStep: rowStep,
-        colours: colours,
-        each: each);
+    return copyWith(colours: colours);
   }
 
   Map<String, dynamic> toJson() => {
@@ -964,6 +1040,17 @@ class VectorBind {
     this.vertical = false,
     this.value,
   });
+
+  /// copyWith is this bind with what is given changed, its value as last
+  /// read kept: [withValue] reads it again.
+  VectorBind copyWith(
+          {String? sheet, String? cell, double? max, bool? vertical}) =>
+      VectorBind(
+          sheet: sheet ?? this.sheet,
+          cell: cell ?? this.cell,
+          max: max ?? this.max,
+          vertical: vertical ?? this.vertical,
+          value: value);
 
   VectorBind withValue(double? v) => VectorBind(
       sheet: sheet, cell: cell, max: max, vertical: vertical, value: v);
@@ -1647,6 +1734,19 @@ class VectorText {
         origin: origin ?? this.origin,
         fromFirst: fromFirst ?? this.fromFirst,
         signature: signature ?? this.signature,
+      );
+
+  /// withTypeOf is this text set in [other]'s type (its face, weight,
+  /// slant, size, spacing, line spacing and alignment) at [size] where
+  /// given, keeping its own words, place and signature.
+  VectorText withTypeOf(VectorText other, {double? size}) => copyWith(
+        family: other.family,
+        weight: other.weight,
+        italic: other.italic,
+        size: size ?? other.size,
+        spacing: other.spacing,
+        leading: other.leading,
+        align: other.align,
       );
 
   Map<String, dynamic> toJson() => {

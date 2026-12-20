@@ -282,6 +282,14 @@ there are none), so a site that leaves them out does not compile. Labels
 with no parts (a chart's title, a cell, a button) use `layoutText` and
 `paintTextInBox`, which are `layOutWords` with none.
 
+**Type is chosen from one list of each.** A face dropdown offers
+`fontOptions` (`ui/settings/type_parts.dart`): `canvasFonts`, after the face
+set where a received canvas names one not among them. A weight dropdown
+offers `fontWeights` (`model/text_spec.dart`), or `fontWeightsAmong` it for
+a few, and every weight is drawn through `fontWeightOf`: the text, a
+drawing's words and text, a table's cells and a chart's notes all name and
+draw a weight alike.
+
 **Which way a text's words are set** is decided in one place,
 `TextElement.wordsSetIn` (`model/elements/text_element.dart`), which answers a
 `WordsSet`: on a line, wrapped, in columns, in a box, in that order of
@@ -1338,6 +1346,18 @@ shelf (`maskToolSettings` or `brushToolSettings`); neither is asked.
    sweeps and the kept pictures see it, and the kind's keys in
    `canvas_image_layers_test.dart`'s "a received layer keeps only what its
    kind draws" (not asked: that test fails until it is there).
+
+**A drawing tool** (`VectorTool`, `ui/drawing/vector_editing.dart`): one
+value, with its label, short name (its tile) and letter; it sits on the
+panel's shelf where it is written among the others. Whether it shows the
+drawing's points, is a brush (its outline follows the pointer) and paints
+tint strokes are switches on it (`showsPoints`, `isBrush`, `paintsTint`),
+as are its icon and line (`vectorToolIcon`, `vectorToolLine`) and its hint
+(`_toolHint`, `ui/settings/vector_settings.dart`): all asked. Then what a
+press with it does (`_pressVector`, `ui/stage/stage_vector_tools.dart`),
+its settings (`_toolSettings`) and its state in
+`test/support/vector_sections_sweep.dart`, which fails on any control it
+shows without a row: not asked.
 
 ## The editor
 

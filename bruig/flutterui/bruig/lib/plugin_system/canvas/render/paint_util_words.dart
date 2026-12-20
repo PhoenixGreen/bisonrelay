@@ -394,9 +394,8 @@ TextStyle _shapedBy(
       fontSize: part.scale == null
           ? style.fontSize
           : (style.fontSize ?? spec.fontSize * scale) * part.scale!,
-      fontWeight: part.weight == null
-          ? style.fontWeight
-          : TextSpec.weightOf(part.weight!),
+      fontWeight:
+          part.weight == null ? style.fontWeight : fontWeightOf(part.weight!),
       fontStyle: part.italic == null
           ? style.fontStyle
           : (part.italic! ? FontStyle.italic : FontStyle.normal),
