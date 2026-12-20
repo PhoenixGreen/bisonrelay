@@ -20,7 +20,7 @@ import 'package:bruig/plugin_system/canvas/ui/motion/motion_cards.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/own_style.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_shapes.dart'
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart'
     show shapeOf, VectorShapeKind;
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
     show groupStarts;

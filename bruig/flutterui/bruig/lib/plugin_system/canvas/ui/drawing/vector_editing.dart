@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_brush.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart'
@@ -581,10 +582,11 @@ Set<VectorPick> joinedTo(VectorElement e, Set<VectorPick> picks) {
     var nodes = paths[p].nodes;
     var count = paths[p].closed ? nodes.length : nodes.length - 1;
     for (var i = 0; i < count; i++) {
-      var a = nodes[i], b = nodes[(i + 1) % nodes.length];
+      var seg =
+          VectorSegment.between(nodes[i], nodes[(i + 1) % nodes.length]);
       for (var k = 0; k <= 40; k++) {
         var t = k / 40;
-        var at = space.toCanvas(_bezier(a, b, t));
+        var at = space.toCanvas(seg.at(t));
         var d = (at - canvasPoint).distance;
         if (d < bestDistance) {
           bestDistance = d;
@@ -596,43 +598,29 @@ Set<VectorPick> joinedTo(VectorElement e, Set<VectorPick> picks) {
   return best;
 }
 
-Offset _bezier(VectorNode a, VectorNode b, double t) {
-  var p0 = a.point, p1 = a.outHandle, p2 = b.inHandle, p3 = b.point;
-  // A straight segment is straight in t too: as far along as t says.
-  if (!a.hasOut && !b.hasIn) return p0 + (p3 - p0) * t;
-  var u = 1 - t;
-  return p0 * (u * u * u) +
-      p1 * (3 * u * u * t) +
-      p2 * (3 * u * t * t) +
-      p3 * (t * t * t);
-}
-
 /// _split splits the segment [a]-[b] at [t] without changing its shape: [a] and
 /// [b] with shortened handles, and the new point between, as thick as the line
 /// is there.
 (VectorNode, VectorNode, VectorNode) _split(
     VectorNode a, VectorNode b, double t) {
-  // de Casteljau: the curve split in two at t, through the same points.
-  var p0 = a.point, p1 = a.outHandle, p2 = b.inHandle, p3 = b.point;
-  Offset lerp(Offset x, Offset y) => x + (y - x) * t;
-  var q0 = lerp(p0, p1), q1 = lerp(p1, p2), q2 = lerp(p2, p3);
-  var r0 = lerp(q0, q1), r1 = lerp(q1, q2);
-  var m = lerp(r0, r1);
+  var seg = VectorSegment.between(a, b);
   var width = a.width + (b.width - a.width) * t * t * (3 - 2 * t);
-  if (!a.hasOut && !b.hasIn) {
-    var on = p0 + (p3 - p0) * t;
+  if (seg.straight) {
+    var on = seg.at(t);
     return (a, VectorNode(on.dx, on.dy, width: width), b);
   }
+  var (first, second) = seg.split(t);
+  var m = first.p3;
   return (
-    a.copyWith(outX: q0.dx - p0.dx, outY: q0.dy - p0.dy),
+    a.copyWith(outX: first.c1.dx - a.x, outY: first.c1.dy - a.y),
     VectorNode(m.dx, m.dy,
-        inX: r0.dx - m.dx,
-        inY: r0.dy - m.dy,
-        outX: r1.dx - m.dx,
-        outY: r1.dy - m.dy,
+        inX: first.c2.dx - m.dx,
+        inY: first.c2.dy - m.dy,
+        outX: second.c1.dx - m.dx,
+        outY: second.c1.dy - m.dy,
         smooth: true,
         width: width),
-    b.copyWith(inX: q2.dx - p3.dx, inY: q2.dy - p3.dy),
+    b.copyWith(inX: second.c2.dx - b.x, inY: second.c2.dy - b.y),
   );
 }
 
@@ -1155,8 +1143,8 @@ VectorShape? pencilShape(VectorElement e, List<PenSample> samples,
 
   // Only the points the line needs: where it bends, and where it swells or
   // thins, to within a small share of its width.
-  var keep = _simplified(pts, [for (var w in widths) w * width / 2],
-      math.max(width * 0.04, 0.25 * space.unitsPer));
+  var keep = simplified(pts, math.max(width * 0.04, 0.25 * space.unitsPer),
+      widths: [for (var w in widths) w * width / 2]);
 
   // Tapered in and out, by distance along the stroke.
   var along = <double>[0];
@@ -1243,44 +1231,6 @@ List<(List<PenSample>, VectorBrush)> mirroredStrokes(
     if (across) (reflect(true, false), nib(true, false)),
     if (down) (reflect(false, true), nib(false, true)),
     if (across && down) (reflect(true, true), nib(true, true)),
-  ];
-}
-
-/// _simplified is which of [pts] a line needs to within [tolerance]:
-/// Douglas-Peucker, keeping first and last. Half-widths in [halves] count too,
-/// so a stroke swelling on a straight stretch keeps the points it swells at.
-List<int> _simplified(List<Offset> pts, List<double> halves, double tolerance) {
-  if (pts.length < 3) return [for (var i = 0; i < pts.length; i++) i];
-  var keep = List<bool>.filled(pts.length, false);
-  keep[0] = keep[pts.length - 1] = true;
-  var stack = [(0, pts.length - 1)];
-  while (stack.isNotEmpty) {
-    var (a, b) = stack.removeLast();
-    var far = -1;
-    var most = tolerance;
-    var line = pts[b] - pts[a];
-    var len = line.distance;
-    for (var i = a + 1; i < b; i++) {
-      var v = pts[i] - pts[a];
-      var d =
-          len == 0 ? v.distance : (v.dx * line.dy - v.dy * line.dx).abs() / len;
-      var t = (i - a) / (b - a);
-      var w = (halves[i] - (halves[a] + (halves[b] - halves[a]) * t)).abs();
-      if (w > d) d = w;
-      if (d > most) {
-        most = d;
-        far = i;
-      }
-    }
-    if (far >= 0) {
-      keep[far] = true;
-      stack.add((a, far));
-      stack.add((far, b));
-    }
-  }
-  return [
-    for (var i = 0; i < pts.length; i++)
-      if (keep[i]) i
   ];
 }
 
@@ -1959,53 +1909,6 @@ Rect? drawnExtent(VectorShape shape) {
     b = b == null ? label.box : b.expandToInclude(label.box);
   }
   return b;
-}
-
-/// shapeExtent is how far [shape]'s outline actually reaches, in drawing
-/// units: through its curves, not out to their handles as a path's bounds go.
-Rect? shapeExtent(VectorShape shape) {
-  Rect? box;
-  void add(Offset p) => box = box == null
-      ? Rect.fromPoints(p, p)
-      : box!.expandToInclude(Rect.fromPoints(p, p));
-  for (var run in shape.paths) {
-    var nodes = run.nodes;
-    for (var n in nodes) {
-      add(n.point);
-    }
-    var count = run.closed ? nodes.length : nodes.length - 1;
-    for (var i = 0; i < count && nodes.length > 1; i++) {
-      var a = nodes[i], b = nodes[(i + 1) % nodes.length];
-      if (!a.hasOut && !b.hasIn) continue;
-      // Where the curve turns back on itself along each axis: the roots of
-      // its derivative, a quadratic.
-      var p0 = a.point, p1 = a.outHandle, p2 = b.inHandle, p3 = b.point;
-      for (var axis = 0; axis < 2; axis++) {
-        double c(Offset o) => axis == 0 ? o.dx : o.dy;
-        var qa = -c(p0) + 3 * c(p1) - 3 * c(p2) + c(p3);
-        var qb = 2 * (c(p0) - 2 * c(p1) + c(p2));
-        var qc = c(p1) - c(p0);
-        var roots = <double>[];
-        if (qa.abs() < 1e-12) {
-          if (qb.abs() > 1e-12) roots.add(-qc / qb);
-        } else {
-          var disc = qb * qb - 4 * qa * qc;
-          if (disc >= 0) {
-            var r = math.sqrt(disc);
-            roots.add((-qb + r) / (2 * qa));
-            roots.add((-qb - r) / (2 * qa));
-          }
-        }
-        for (var t in roots) {
-          if (t > 0 && t < 1) add(_bezier(a, b, t));
-        }
-      }
-    }
-  }
-  if (box != null && shape.stroke != null) {
-    box = box!.inflate(shape.strokeWidth / 2);
-  }
-  return box;
 }
 
 /// boxedToDrawing fits [e]'s box to what is drawn (every shape plus half its

@@ -595,8 +595,10 @@ extension StageVectorTools on CanvasStageState {
     var e = controller.editingVector;
     if (!apply || e == null || line.length < 2) return;
     var space = _vectorSpace(e);
-    var drawn = simplifiedKnife([for (var p in line) space.toDrawing(p)],
-        0.5 / _scale * space.unitsPer);
+    var traced = [for (var p in line) space.toDrawing(p)];
+    var drawn = [
+      for (var i in simplified(traced, 0.5 / _scale * space.unitsPer)) traced[i]
+    ];
     var gap = controller.vectorKnifeGap * space.unitsPer;
     var shapes = e.shapes ?? const <VectorShape>[];
     var only = controller.vectorShape;

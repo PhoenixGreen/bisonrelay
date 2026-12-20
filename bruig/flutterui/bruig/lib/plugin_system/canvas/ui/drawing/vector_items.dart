@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 
 // vector_items.dart is what the select shapes tool picks: a whole shape (with
 // whatever is combined into it) or one piece of a shape the knife has cut, each

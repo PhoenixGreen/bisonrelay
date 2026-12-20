@@ -17,7 +17,7 @@ import 'package:bruig/plugin_system/canvas/render/element_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_shapes.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 
 // vector_paths.dart turns a Path -- strokes merged, an outline traced -- into
 // a vector drawing's own paths: each outline as nodes with smooth handles,
@@ -25,56 +26,14 @@ List<VectorPath> vectorPathsOf(Path path, {double tolerance = 0.35}) {
       if (metric.getTangentForOffset(length) case var t?) pts.add(t.position);
     }
     if (pts.length < 2) continue;
-    var kept = _simplify(pts, tolerance, closed: closed);
+    // Three points or fewer have nothing worth thinning.
+    var kept = pts.length <= 3
+        ? pts
+        : [for (var i in simplified(pts, tolerance, closed: closed)) pts[i]];
     if (kept.length < 2) continue;
     out.add(VectorPath(_smoothed(kept, closed), closed: closed));
   }
   return out;
-}
-
-/// _simplify is [pts] with every point left out that the line between its
-/// neighbours passes within [tolerance] of.
-List<Offset> _simplify(List<Offset> pts, double tolerance, {required bool closed}) {
-  if (pts.length <= 3) return pts;
-  // A closed outline is split at the point furthest from its start, so it
-  // is simplified as two open runs that meet.
-  if (closed) {
-    var far = 0;
-    var best = -1.0;
-    for (var i = 0; i < pts.length; i++) {
-      var d = (pts[i] - pts[0]).distanceSquared;
-      if (d > best) {
-        best = d;
-        far = i;
-      }
-    }
-    var a = _douglas(pts.sublist(0, far + 1), tolerance);
-    var b = _douglas([...pts.sublist(far), pts[0]], tolerance);
-    return [...a, ...b.sublist(1, b.length - 1)];
-  }
-  return _douglas(pts, tolerance);
-}
-
-List<Offset> _douglas(List<Offset> pts, double tolerance) {
-  if (pts.length <= 2) return pts;
-  var a = pts.first, b = pts.last;
-  var ab = b - a;
-  var len = ab.distance;
-  var worst = -1.0;
-  var at = 0;
-  for (var i = 1; i < pts.length - 1; i++) {
-    var d = len < 1e-9
-        ? (pts[i] - a).distance
-        : ((pts[i] - a).dx * ab.dy - (pts[i] - a).dy * ab.dx).abs() / len;
-    if (d > worst) {
-      worst = d;
-      at = i;
-    }
-  }
-  if (worst <= tolerance) return [a, b];
-  var left = _douglas(pts.sublist(0, at + 1), tolerance);
-  var right = _douglas(pts.sublist(at), tolerance);
-  return [...left, ...right.skip(1)];
 }
 
 /// _smoothed is [pts] as nodes, each with handles along the way the

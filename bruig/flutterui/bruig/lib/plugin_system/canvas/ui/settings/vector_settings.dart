@@ -26,7 +26,7 @@ import 'package:bruig/plugin_system/canvas/ui/settings/bone_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/tablet_input.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_shapes.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';

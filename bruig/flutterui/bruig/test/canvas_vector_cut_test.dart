@@ -9,7 +9,7 @@ import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:flutter/material.dart' hide Color, Offset, Rect;
 import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_shapes.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_vector_cut_test.dart is the knife's geometry: a shape cut along a

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart'
@@ -672,15 +673,12 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
           if (arrow && line >= 1) {
             var tip = m.getTangentForOffset(m.length);
             if (tip != null) {
-              var a = tip.angle;
-              var head = size * 0.7;
-              for (var side in [-0.45, 0.45]) {
-                canvas.drawLine(
-                    tip.position,
-                    tip.position -
-                        Offset(math.cos(-a + side), math.sin(-a + side)) * head,
-                    stroke);
-              }
+              // A Tangent's angle is upside down: the line heads at minus
+              // it, so back along the line is a half turn from there.
+              var (a, b) = arrowBarbs(
+                  tip.position, math.pi - tip.angle, size * 0.7, 0.45);
+              canvas.drawLine(tip.position, a, stroke);
+              canvas.drawLine(tip.position, b, stroke);
             }
           }
         }

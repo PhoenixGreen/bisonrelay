@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 
 // vector_cut.dart is the knife: a freehand line cuts a shape into pieces.
 // The shape stays one shape (one fill, animation and row); its runs are
@@ -11,79 +12,9 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 // stay curves; only the cut line is new. The sides are a hairline apart so
 // they neither touch nor overlap.
 
-/// _Bez is one segment of a run: a cubic, or a straight line where [line].
-class _Bez {
-  final Offset p0, c1, c2, p3;
-  final bool line;
-  const _Bez(this.p0, this.c1, this.c2, this.p3, {this.line = false});
-
-  factory _Bez.straight(Offset a, Offset b) => _Bez(a, a, b, b, line: true);
-
-  Offset at(double t) {
-    if (line) return Offset.lerp(p0, p3, t)!;
-    var u = 1 - t;
-    return p0 * (u * u * u) +
-        c1 * (3 * u * u * t) +
-        c2 * (3 * u * t * t) +
-        p3 * (t * t * t);
-  }
-
-  Offset tangent(double t) {
-    if (line) return p3 - p0;
-    var u = 1 - t;
-    var d = (c1 - p0) * (3 * u * u) +
-        (c2 - c1) * (6 * u * t) +
-        (p3 - c2) * (3 * t * t);
-    // At an end whose handle is folded onto it, the next handle along.
-    if (d.distanceSquared < 1e-18) d = t < 0.5 ? c2 - p0 : p3 - c1;
-    if (d.distanceSquared < 1e-18) d = p3 - p0;
-    return d;
-  }
-
-  (_Bez, _Bez) split(double t) {
-    if (line) {
-      var m = at(t);
-      return (_Bez.straight(p0, m), _Bez.straight(m, p3));
-    }
-    var a = Offset.lerp(p0, c1, t)!,
-        b = Offset.lerp(c1, c2, t)!,
-        c = Offset.lerp(c2, p3, t)!;
-    var d = Offset.lerp(a, b, t)!, e = Offset.lerp(b, c, t)!;
-    var m = Offset.lerp(d, e, t)!;
-    return (_Bez(p0, a, d, m), _Bez(m, e, c, p3));
-  }
-
-  /// between is the stretch from [t0] to [t1].
-  _Bez between(double t0, double t1) {
-    if (t0 <= 0 && t1 >= 1) return this;
-    var tail = t0 <= 0 ? this : split(t0).$2;
-    if (t1 >= 1) return tail;
-    var local = t0 <= 0 ? t1 : (t1 - t0) / (1 - t0);
-    return tail.split(local.clamp(0.0, 1.0)).$1;
-  }
-
-  _Bez get reversed => _Bez(p3, c2, c1, p0, line: line);
-
-  _Bez moved({Offset start = Offset.zero, Offset end = Offset.zero}) =>
-      _Bez(p0 + start, c1 + start, c2 + end, p3 + end, line: line);
-}
-
-/// _segments is [run] as segments, including the closing one when closed.
-List<_Bez> _segments(VectorPath run) {
-  var nodes = run.nodes;
-  var out = <_Bez>[];
-  void add(VectorNode a, VectorNode b) => out.add(!a.hasOut && !b.hasIn
-      ? _Bez.straight(a.point, b.point)
-      : _Bez(a.point, a.outHandle, b.inHandle, b.point));
-  for (var i = 1; i < nodes.length; i++) {
-    add(nodes[i - 1], nodes[i]);
-  }
-  if (run.closed && nodes.length > 1) add(nodes.last, nodes.first);
-  return out;
-}
-
 /// _run joins [segs] into a run; when [closed], the last ends at the first.
-VectorPath _run(List<_Bez> segs, {required bool closed, int part = 0}) {
+VectorPath _run(List<VectorSegment> segs,
+    {required bool closed, int part = 0}) {
   var nodes = <VectorNode>[];
   for (var (i, s) in segs.indexed) {
     var before = i > 0 ? segs[i - 1] : (closed ? segs.last : null);
@@ -96,9 +27,9 @@ VectorPath _run(List<_Bez> segs, {required bool closed, int part = 0}) {
 }
 
 /// _node is a point at [at] with the handles of the segments either side.
-VectorNode _node(Offset at, _Bez? into, _Bez? outOf) {
-  var inH = into == null || into.line ? Offset.zero : into.c2 - at;
-  var outH = outOf == null || outOf.line ? Offset.zero : outOf.c1 - at;
+VectorNode _node(Offset at, VectorSegment? into, VectorSegment? outOf) {
+  var inH = into == null || into.straight ? Offset.zero : into.c2 - at;
+  var outH = outOf == null || outOf.straight ? Offset.zero : outOf.c1 - at;
   // Smooth where the two handles carry on in one line.
   var smooth = inH.distanceSquared > 1e-12 &&
       outH.distanceSquared > 1e-12 &&
@@ -117,7 +48,7 @@ Offset _left(Offset d) {
 
 /// _crossings is where [s] crosses the knife from [a] to [b]: the distance
 /// along each, 0 to 1.
-List<(double, double)> _crossings(_Bez s, Offset a, Offset b) {
+List<(double, double)> _crossings(VectorSegment s, Offset a, Offset b) {
   var d = b - a;
   var len2 = d.distanceSquared;
   if (len2 == 0) return const [];
@@ -131,7 +62,7 @@ List<(double, double)> _crossings(_Bez s, Offset a, Offset b) {
     out.add((t, u.clamp(0.0, 1.0)));
   }
 
-  if (s.line) {
+  if (s.straight) {
     var f0 = side(s.p0), f1 = side(s.p3);
     if ((f0 > 0 && f1 > 0) || (f0 < 0 && f1 < 0) || f0 == f1) return out;
     take(f0 / (f0 - f1));
@@ -198,9 +129,9 @@ double _area(List<Offset> pts) {
 }
 
 /// _flat is a closed run as a polygon, for inside tests.
-List<Offset> _flat(List<_Bez> segs) => [
+List<Offset> _flat(List<VectorSegment> segs) => [
       for (var s in segs)
-        if (s.line)
+        if (s.straight)
           s.p0
         else
           for (var i = 0; i < 8; i++) s.at(i / 8),
@@ -228,11 +159,11 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
 
   // The closed runs, each turned so its area is on the left, so the walk
   // round a piece goes one way for all of them, holes included.
-  var runs = <List<_Bez>>[];
+  var runs = <List<VectorSegment>>[];
   var runOf = <int>[];
   for (var (i, run) in shape.paths.indexed) {
     if (!run.closed || run.nodes.length < 2) continue;
-    var segs = _segments(run);
+    var segs = segmentsOf(run);
     var probe = segs.first;
     var mid = probe.at(0.5), toward = _left(probe.tangent(0.5));
     if (!area.contains(mid + toward * eps) &&
@@ -287,7 +218,7 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
 
     if (ok && partner.isNotEmpty) {
       // Each run split into stretches where cuts meet it.
-      var arcFrom = <_Hit, (_Hit, List<_Bez>)>{};
+      var arcFrom = <_Hit, (_Hit, List<VectorSegment>)>{};
       for (var r = 0; r < runs.length; r++) {
         var on = [
           for (var h in partner.keys)
@@ -305,10 +236,10 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
       // Round each piece: along a run to a cut, across, and on along the
       // run it comes out on, until back at the start.
       var done = <_Hit>{};
-      var faces = <List<_Bez>>[];
+      var faces = <List<VectorSegment>>[];
       for (var start in arcFrom.keys) {
         if (done.contains(start)) continue;
-        var face = <_Bez>[];
+        var face = <VectorSegment>[];
         var cur = start;
         var guard = 0;
         while (guard++ < 4 * arcFrom.length + 4) {
@@ -325,7 +256,7 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
           }
           face.addAll(moved);
           for (var i = 0; i + 1 < q.length; i++) {
-            face.add(_Bez.straight(q[i], q[i + 1]));
+            face.add(VectorSegment.straight(q[i], q[i + 1]));
           }
           cur = across;
           if (identical(cur, start)) break;
@@ -394,7 +325,7 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
       pieces.add(run);
       continue;
     }
-    var segs = _segments(run);
+    var segs = segmentsOf(run);
     var at = <double>[];
     for (var (j, seg) in segs.indexed) {
       for (var k = 0; k < pts.length - 1; k++) {
@@ -429,7 +360,7 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
 
 /// _alongBy is [by] further along [segs] from [c] (back when negative), as
 /// segment number plus distance.
-double _alongBy(List<_Bez> segs, double c, double by) {
+double _alongBy(List<VectorSegment> segs, double c, double by) {
   var j = c.floor().clamp(0, segs.length - 1);
   var t = c - j;
   var speed = segs[j].tangent(t.clamp(0.0, 1.0)).distance;
@@ -439,9 +370,10 @@ double _alongBy(List<_Bez> segs, double c, double by) {
 
 /// _arc is [segs] from [c0] to [c1] (segment plus distance), wrapping past
 /// the end where it [wraps].
-List<_Bez> _arc(List<_Bez> segs, double c0, double c1, {required bool wraps}) {
+List<VectorSegment> _arc(List<VectorSegment> segs, double c0, double c1,
+    {required bool wraps}) {
   var n = segs.length;
-  var out = <_Bez>[];
+  var out = <VectorSegment>[];
   var j0 = c0.floor().clamp(0, n - 1), t0 = c0 - j0;
   var end = wraps ? c1 + n : c1;
   var j1 = end.floor(), t1 = end - j1;
@@ -473,39 +405,6 @@ List<Offset> _offsetLine(List<Offset> line, double by) {
             var l = n.distance;
             return l == 0 ? Offset.zero : n / l * by;
           })(),
-  ];
-}
-
-/// simplifiedKnife drops points within [tolerance] of the line past them.
-List<Offset> simplifiedKnife(List<Offset> pts, double tolerance) {
-  if (pts.length < 3) return pts;
-  var keep = List<bool>.filled(pts.length, false);
-  keep[0] = keep[pts.length - 1] = true;
-  void rdp(int a, int b) {
-    if (b <= a + 1) return;
-    var far = -1.0, at = -1;
-    var d = pts[b] - pts[a];
-    var len = d.distance;
-    for (var i = a + 1; i < b; i++) {
-      var p = pts[i] - pts[a];
-      var dist =
-          len == 0 ? p.distance : (d.dx * p.dy - d.dy * p.dx).abs() / len;
-      if (dist > far) {
-        far = dist;
-        at = i;
-      }
-    }
-    if (far > tolerance) {
-      keep[at] = true;
-      rdp(a, at);
-      rdp(at, b);
-    }
-  }
-
-  rdp(0, pts.length - 1);
-  return [
-    for (var i = 0; i < pts.length; i++)
-      if (keep[i]) pts[i]
   ];
 }
 

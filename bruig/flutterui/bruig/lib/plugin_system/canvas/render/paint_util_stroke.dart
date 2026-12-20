@@ -130,9 +130,6 @@ class EndMark {
     var along = Offset(math.cos(angle), math.sin(angle));
     var across = Offset(-along.dy, along.dx);
     var back = angle + math.pi;
-    Offset barb(double length, double side) => at.translate(
-        math.cos(back + side * EndShape.arrowSpread) * length,
-        math.sin(back + side * EndShape.arrowSpread) * length);
     EndMark mark(List<Offset> corners, {double radius = 0}) =>
         EndMark._(end, at, angle, w, edgeWidth, corners, radius: radius);
 
@@ -141,15 +138,17 @@ class EndMark {
         return null;
       case LineEnd.arrow:
       case LineEnd.hollowArrow:
-        var length = w * EndShape.arrowBarb;
-        return mark([at, barb(length, -1), barb(length, 1)]);
+        var (a, b) =
+            arrowBarbs(at, back, w * EndShape.arrowBarb, EndShape.arrowSpread);
+        return mark([at, a, b]);
       case LineEnd.openArrow:
         // A filled chevron rather than two strokes: thickest at the tip and
         // pointed at each outer end, as an open arrow is drawn by hand. The
         // notch behind the tip gives it its thickness.
         var length = w * EndShape.openArrowBarb;
         var notch = at - along * (length * EndShape.openArrowNotch);
-        return mark([at, barb(length, -1), notch, barb(length, 1)]);
+        var (a, b) = arrowBarbs(at, back, length, EndShape.arrowSpread);
+        return mark([at, a, notch, b]);
       case LineEnd.diamond:
       case LineEnd.hollowDiamond:
         // Centred on the end, like the circle and the square.

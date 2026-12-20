@@ -192,7 +192,7 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/tile_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_items.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_shapes.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart' show newElement, newInstrument, synthRack, synthModule, codeFontFor;
 import 'package:bruig/plugin_system/canvas/ui/game/canvas_game.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart' show MotionEditing, motionId, everyMotion;

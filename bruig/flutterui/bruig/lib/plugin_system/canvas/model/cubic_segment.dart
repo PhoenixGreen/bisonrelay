@@ -4,8 +4,12 @@ import 'dart:ui';
 // cubic_segment.dart is the geometry of a curve made of cubic pieces, in
 // whatever space its points are given in: one piece (CubicSegment), and
 // distance along a run of points (PointsAlong). A path is drawn, split and
-// followed with these; the vector drawing's own copies (vector_editing.dart,
-// vector_cut.dart) are the same arithmetic, and are meant to take these up.
+// followed with these, and a drawing's runs are made of them
+// (vector_geometry.dart's VectorSegment).
+
+/// kappa is how long a circle's handles are, as a share of its radius: the
+/// length that makes four cubic pieces as near a circle as they can be.
+const double kappa = 0.5522847498;
 
 /// CubicSegment is one cubic piece of a curve: from [p0] to [p3], pulled
 /// towards [c1] on leaving and [c2] on arriving. A control point lying on
@@ -41,6 +45,49 @@ class CubicSegment {
     var r0 = lerp(q0, q1), r1 = lerp(q1, q2);
     var mid = lerp(r0, r1);
     return (CubicSegment(p0, q0, r0, mid), CubicSegment(mid, r1, q2, p3));
+  }
+
+  /// tangent is the way the curve heads at [t], as fast as it goes there
+  /// by its own parameter. At an end whose handle lies on it, where that
+  /// speed is nought, it is the way towards the next control point that
+  /// does not, so an end always has a heading; a piece that is a single
+  /// point heads nowhere.
+  Offset tangent(double t) {
+    var u = 1 - t;
+    var d = (c1 - p0) * (3 * u * u) +
+        (c2 - c1) * (6 * u * t) +
+        (p3 - c2) * (3 * t * t);
+    if (d.distanceSquared < 1e-18) d = t < 0.5 ? c2 - p0 : p3 - c1;
+    if (d.distanceSquared < 1e-18) d = p3 - p0;
+    return d;
+  }
+
+  /// turns is where the curve turns back across or down, by its own
+  /// parameter strictly between its ends: where its heading's x or y is
+  /// nought. Its furthest reach each way is at an end or at one of these,
+  /// never out at its control points.
+  List<double> turns() {
+    var out = <double>[];
+    for (var axis = 0; axis < 2; axis++) {
+      double c(Offset o) => axis == 0 ? o.dx : o.dy;
+      // The heading along this axis is a quadratic in t.
+      var qa = -c(p0) + 3 * c(c1) - 3 * c(c2) + c(p3);
+      var qb = 2 * (c(p0) - 2 * c(c1) + c(c2));
+      var qc = c(c1) - c(p0);
+      var roots = <double>[];
+      if (qa.abs() < 1e-12) {
+        if (qb.abs() > 1e-12) roots.add(-qc / qb);
+      } else {
+        var disc = qb * qb - 4 * qa * qc;
+        if (disc >= 0) {
+          var r = math.sqrt(disc);
+          roots.add((-qb + r) / (2 * qa));
+          roots.add((-qb - r) / (2 * qa));
+        }
+      }
+      out.addAll(roots.where((t) => t > 0 && t < 1));
+    }
+    return out;
   }
 
   /// samplesPerPiece is how finely a piece is walked into points: well

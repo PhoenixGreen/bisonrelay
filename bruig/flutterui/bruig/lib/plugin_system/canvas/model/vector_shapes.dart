@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:bruig/plugin_system/canvas/model/cubic_segment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
+import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 
 // vector_shapes.dart is the shape tool's shapes: boxes, circles, polygons,
 // stars, lines, arrows, marks. Each is made of ordinary points and handles, so
@@ -40,10 +42,6 @@ enum VectorShapeKind {
   /// even is whether its box is kept square: a circle is a round oval.
   bool get even => this == circle;
 }
-
-/// kappa is how long a circle's handles are, as a share of its radius: the
-/// length that makes four cubic curves as near a circle as they can be.
-const double kappa = 0.5522847498;
 
 /// shapeOf is [kind] drawn in [box] (or, for a line or an arrow, from [from]
 /// to [to]) in the drawing's units. [sides] is a polygon's sides and a star's
@@ -137,20 +135,17 @@ List<VectorPath> _paths(VectorShapeKind kind, Rect r,
     case VectorShapeKind.polygon:
       return [
         VectorPath(
-            _fitted(r, [
-              for (var i = 0; i < math.max(3, sides); i++)
-                _onCircle(i / math.max(3, sides), 1)
-            ]),
+            _fitted(r, regularPoints(Offset.zero, 1, 1, math.max(3, sides))),
             closed: true)
       ];
     case VectorShapeKind.star:
       var n = math.max(3, sides);
       return [
         VectorPath(
-            _fitted(r, [
-              for (var i = 0; i < n * 2; i++)
-                _onCircle(i / (n * 2), i.isEven ? 1 : inner.clamp(0.05, 1.0))
-            ]),
+            _fitted(
+                r,
+                regularPoints(Offset.zero, 1, 1, n * 2,
+                    inner: inner.clamp(0.05, 1.0))),
             closed: true)
       ];
     case VectorShapeKind.line:
@@ -166,12 +161,8 @@ List<VectorPath> _paths(VectorShapeKind kind, Rect r,
       }
       var u = d / len;
       var head = math.min(len * 0.35, math.max(len * 0.2, 8.0));
-      Offset side(double turn) {
-        var a = math.atan2(-u.dy, -u.dx) + turn;
-        return to + Offset(math.cos(a), math.sin(a)) * head;
-      }
-
-      var left = side(math.pi / 6), right = side(-math.pi / 6);
+      var (right, left) =
+          arrowBarbs(to, math.atan2(-u.dy, -u.dx), head, math.pi / 6);
       return [
         VectorPath([VectorNode(from.dx, from.dy), VectorNode(to.dx, to.dy)]),
         VectorPath([
@@ -224,15 +215,8 @@ List<VectorPath> _paths(VectorShapeKind kind, Rect r,
   }
 }
 
-/// _onCircle is the point [turn] of the way round a circle of [radius],
-/// clockwise from the top, so a polygon or star has a point at the top.
-Offset _onCircle(double turn, double radius) {
-  var a = -math.pi / 2 + turn * 2 * math.pi;
-  return Offset(math.cos(a), math.sin(a)) * radius;
-}
-
 /// _fitted is [points] stretched to fill [box] exactly (a pentagon is not as
-/// tall as it is wide).
+/// tall as it is wide). A polygon or star has a point at the top.
 List<VectorNode> _fitted(Rect box, List<Offset> points) {
   var b = Rect.fromPoints(points.first, points.first);
   for (var p in points) {

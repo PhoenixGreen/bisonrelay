@@ -5,6 +5,7 @@ import 'package:bruig/components/paint_spec.dart';
 
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart'
     show fontWeightOf;
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
@@ -425,6 +426,11 @@ Path _trimmedTo(Path path, double share) {
   return out;
 }
 
+/// _headSpread and _headBarb are a drawing's arrowhead: its barbs end its
+/// size back from the tip and 0.55 of that out either side.
+final double _headSpread = math.atan(0.55);
+final double _headBarb = math.sqrt(1 + 0.55 * 0.55);
+
 /// _withHeads draws [shape]'s line ends on [path]'s open runs, and gives
 /// back the line cut short so it ends inside an arrowhead, not past its tip.
 Path _withHeads(ui.Canvas canvas, VectorShape shape, Path path, Paint paint) {
@@ -452,16 +458,9 @@ Path _withHeads(ui.Canvas canvas, VectorShape shape, Path path, Paint paint) {
       var tip = t.position;
       switch (kind) {
         case VectorHead.arrow:
-          var back = tip - unit * size;
-          canvas.drawPath(
-              Path()
-                ..moveTo(tip.dx, tip.dy)
-                ..lineTo(back.dx + side.dx * size * 0.55,
-                    back.dy + side.dy * size * 0.55)
-                ..lineTo(back.dx - side.dx * size * 0.55,
-                    back.dy - side.dy * size * 0.55)
-                ..close(),
-              solid);
+          var (a, b) = arrowBarbs(tip, math.atan2(-unit.dy, -unit.dx),
+              size * _headBarb, _headSpread);
+          canvas.drawPath(Path()..addPolygon([tip, a, b], true), solid);
           var cut = math.min(size * 0.7, m.length / 2);
           if (atEnd) {
             to -= cut;

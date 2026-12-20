@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_extra.dart';
@@ -306,14 +307,10 @@ Path pictoPath(PictoShape shape, Rect b) {
             bottomLeft: Radius.circular(w * 0.06),
             bottomRight: Radius.circular(w * 0.06)));
     case PictoShape.star:
-      var p = Path();
-      for (var i = 0; i < 10; i++) {
-        var r = i.isEven ? 0.5 : 0.21;
-        var a = -math.pi / 2 + i * math.pi / 5;
-        var pt = at(0.5 + math.cos(a) * r, 0.53 + math.sin(a) * r);
-        i == 0 ? p.moveTo(pt.dx, pt.dy) : p.lineTo(pt.dx, pt.dy);
-      }
-      return p..close();
+      return Path()
+        ..addPolygon(
+            regularPoints(at(0.5, 0.53), w * 0.5, h * 0.5, 10, inner: 0.42),
+            true);
     case PictoShape.heart:
       return Path()
         ..moveTo(at(0.5, 0.92).dx, at(0.5, 0.92).dy)

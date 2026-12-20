@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
+import 'package:bruig/plugin_system/canvas/model/cubic_segment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/json_read.dart'
     show maxListLength;
@@ -572,7 +573,7 @@ class _Importer {
         }
         // Eight points round the box, two to each corner: a straight edge
         // between those of a side, a quarter ellipse between those of a corner.
-        var kx = rx * 0.5523, ky = ry * 0.5523;
+        var kx = rx * kappa, ky = ry * kappa;
         return [
           _Run.closed([
             _P(x + rx, y, inX: -kx),
@@ -610,7 +611,7 @@ class _Importer {
   }
 
   static _Run _ellipse(double cx, double cy, double rx, double ry) {
-    var k = 0.5523;
+    const k = kappa;
     return _Run.closed([
       _P(cx + rx, cy, inY: -ry * k, outY: ry * k),
       _P(cx, cy + ry, inX: rx * k, outX: -rx * k),

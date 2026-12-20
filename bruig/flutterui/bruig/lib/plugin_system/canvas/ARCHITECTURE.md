@@ -715,9 +715,25 @@ A path is made of `CubicSegment`s (`model/cubic_segment.dart`): a piece is
 evaluated, split (`insertAfter`) and walked there, and distance along any
 run of points is `PointsAlong`, which the path's follower and the Follow
 path device share. Whether a handle is pulled out of its point is
-`PathNode.hasIn` and `hasOut`. The vector drawing (`vector_editing.dart`,
-`vector_cut.dart`) still does the same arithmetic in copies of its own;
-`CubicSegment` is there for it to take up.
+`PathNode.hasIn` and `hasOut`.
+
+A drawing's runs are made of them too. `VectorSegment`
+(`model/vector_geometry.dart`) is a `CubicSegment` that is straight, and as
+far along as its parameter says, where neither end pulls a handle out; the
+knife (`model/vector_cut.dart`), a point added to a run, a corner rounded,
+the stretch nearest a press and how far a shape truly reaches
+(`shapeExtent`, through each piece's `turns`) all work with it. Beside it is
+`simplified`, the one thinning of a run of points (Douglas-Peucker), which
+the knife's line, an outline traced into paths (`render/vector_paths.dart`,
+a closed one split at the point furthest from its start) and a pencil
+stroke (each point's width counting too) share. `kappa` is in
+`cubic_segment.dart`, so a circle drawn and a circle imported from SVG have
+the same handles. The shape tool's shapes are model arithmetic over points
+(`model/vector_shapes.dart`): its polygon and star are `regularPoints`
+stretched to fill the box, and every arrowhead's barbs (the arrow shape, a
+drawing's line ends, a line's ends and a chart's arrow note) are
+`arrowBarbs` (`model/outline_points.dart`), each with its own length and
+spread.
 
 A path's follower is baked into its keys (`CanvasController.applyPathFollow`).
 `followTrack` writes the follower's place on every frame of the run, and on
