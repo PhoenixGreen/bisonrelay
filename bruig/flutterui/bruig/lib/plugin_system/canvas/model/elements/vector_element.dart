@@ -1109,7 +1109,9 @@ class VectorTint {
           erase: erase);
 
   Map<String, dynamic> toJson() {
-    num r(double v) => double.parse(v.toStringAsFixed(2));
+    // A number worked out as no number is saved as nought, which a file can
+    // hold, rather than losing the whole canvas as it is saved.
+    num r(double v) => v.isFinite ? double.parse(v.toStringAsFixed(2)) : 0;
     return {
       "p": [
         for (var p in points) ...[r(p.dx), r(p.dy)]

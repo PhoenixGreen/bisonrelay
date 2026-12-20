@@ -168,7 +168,14 @@ class VectorBone {
     );
   }
 
-  static double _r(double v) => (v * 100).roundToDouble() / 100;
+  // A number worked out as no number is saved as nought, which a file can
+  // hold, rather than losing the whole canvas as it is saved; one too big to
+  // round to hundredths is saved as it is.
+  static double _r(double v) {
+    if (!v.isFinite) return 0;
+    var r = (v * 100).roundToDouble() / 100;
+    return r.isFinite ? r : v;
+  }
 }
 
 /// BonePose is a pose: each bone's turn from rest in degrees, and each

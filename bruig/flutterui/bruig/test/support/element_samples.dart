@@ -823,7 +823,16 @@ VectorElement fullDrawing(CanvasDocument doc) {
         name: "Body",
         layer: "torso",
         fill: orange,
-        fillFade: const GradientSpec(to: red, angle: 30),
+        // Every field of a fade set, and colours past the second, so the
+        // reading sweeps hold a received gradient to its ranges and its
+        // count.
+        fillFade: const GradientSpec(
+            start: 0.1,
+            to: red,
+            end: 0.6,
+            toBias: 0.3,
+            angle: 30,
+            more: [GradientStop(blue, 0.8, bias: 0.7), GradientStop(ink, 1)]),
         stroke: ink,
         strokeWidth: 3,
         cap: StrokeCap.square,

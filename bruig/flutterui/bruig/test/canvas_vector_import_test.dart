@@ -1,16 +1,77 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/element_samples.dart';
 
 // canvas_vector_import_test.dart is an .svg taken apart into the shapes a
 // Vector element edits, and the element itself saved and read back.
 
 SvgImport read(String body, {String attrs = 'viewBox="0 0 100 100"'}) =>
     importSvg('<svg xmlns="http://www.w3.org/2000/svg" $attrs>$body</svg>')!;
+
+/// outOfBounds is every number of [read] a saved drawing could not hold: not
+/// finite, or past a drawing's limits (canvas_limits.dart), or a colour's
+/// alpha outside nought to one. Empty for a drawing in bounds.
+List<String> outOfBounds(SvgImport read) {
+  var out = <String>[];
+  void place(String what, double v) {
+    if (!v.isFinite || v.abs() > maxDrawingCoordinate) out.add("$what $v");
+  }
+
+  var box = read.viewBox;
+  for (var v in [box.left, box.top, box.width, box.height]) {
+    place("viewBox", v);
+  }
+  for (var s in read.shapes) {
+    place("line width", s.strokeWidth);
+    if (s.strokeWidth < 0) out.add("line width ${s.strokeWidth}");
+    for (var c in [s.fill, s.stroke]) {
+      if (c != null && !(c.a >= 0 && c.a <= 1)) out.add("alpha ${c.a}");
+    }
+    for (var p in s.paths) {
+      for (var n in p.nodes) {
+        for (var v in [n.x, n.y, n.inX, n.inY, n.outX, n.outY]) {
+          place("point", v);
+        }
+      }
+    }
+    for (var t in [...s.tints, ...s.erasures]) {
+      place("tint width", t.width);
+      for (var p in t.points) {
+        place("tint point", p.dx);
+        place("tint point", p.dy);
+      }
+    }
+    for (var d in s.dash ?? const <double>[]) {
+      if (!(d >= minDashLength && d <= maxDrawingCoordinate)) {
+        out.add("dash $d");
+      }
+    }
+  }
+  return out;
+}
+
+/// pointsIn is how many points [read] holds as a drawing counts them
+/// (maxDrawingPoints): every point, and one more for each run and stroke.
+int pointsIn(SvgImport read) {
+  var n = 0;
+  for (var s in read.shapes) {
+    for (var p in s.paths) {
+      n += p.nodes.length + 1;
+    }
+    for (var t in [...s.tints, ...s.erasures]) {
+      n += t.points.length + 1;
+    }
+  }
+  return n;
+}
 
 void main() {
   group("paths", () {
@@ -44,6 +105,18 @@ void main() {
       var tight = read('<path d="M1-1L2.5.5-3e1,4"/>');
       expect([for (var n in tight.shapes.single.paths.single.nodes) n.point],
           const [Offset(1, -1), Offset(2.5, 0.5), Offset(-30, 4)]);
+    });
+
+    test("numbers run together: signs, points and exponents", () {
+      var s = read('<path d="M-.5.5L1e1-1E-1h+3 2e 1"/>');
+      expect([
+        for (var n in s.shapes.single.paths.single.nodes) n.point
+      ], const [
+        Offset(-0.5, 0.5),
+        Offset(10, -0.1),
+        Offset(13, -0.1),
+        Offset(15, -0.1),
+      ], reason: "an e with no digits after it is no part of the number");
     });
 
     test("curves keep their handles, and a smooth join is smooth", () {
@@ -262,6 +335,184 @@ void main() {
       }
       var read = importSvg(svg(levels.toString()))!;
       expect(read.shapes.length, lessThanOrEqualTo(20000));
+    });
+  });
+
+  group("a drawing someone sent, its numbers", () {
+    SvgImport bounded(String body, {String box = 'viewBox="0 0 10 10"'}) {
+      var read =
+          importSvg('<svg xmlns="http://www.w3.org/2000/svg" $box>$body</svg>');
+      expect(read, isNotNull, reason: "a number too big is still a number");
+      expect(outOfBounds(read!), isEmpty);
+      // And it saves: one infinite number and jsonEncode refuses the lot.
+      jsonEncode([for (var s in read.shapes) s.toJson()]);
+      return read;
+    }
+
+    test(
+        "an infinite or huge number in a path is read within a drawing's "
+        "limits", () {
+      bounded('<path stroke="#000" d="M1e999 10 L1e300 -1e999 '
+          'C 1e999 1e999 1 1 5 5 S -1e999 2 3 1e300 Q 1e999 0 4 4 '
+          'A 1e300 1e999 1e999 1 1 1e999 7 l 1e300 1e300 h 1e300 v -1e999 Z"/>');
+      bounded('<rect x="1e999" y="-1e999" width="1e999" height="1e300" '
+          'rx="1e999"/><circle cx="1e300" r="1e999"/>'
+          '<polygon points="1e999 0 0 -1e999 1e300 1e300"/>');
+    });
+
+    test("an infinite or huge transform is read within a drawing's limits", () {
+      bounded('<g transform="scale(1e999) matrix(1e300 0 0 1e300 1e999 0)">'
+          '<path stroke="#000" stroke-width="1e999" d="M0 0 L10 10"/></g>'
+          '<g transform="rotate(1e999 1e300 1e300) skewX(90) translate(1e999)">'
+          '<path stroke="#000" d="M0 0 L10 10"/></g>'
+          '${'<g transform="scale(1e200)">' * 5}'
+          '<path stroke="#000" stroke-width="3" d="M1 1 L2 2"/>'
+          '${'</g>' * 5}');
+    });
+
+    test("an infinite or tiny dash is read within a drawing's limits", () {
+      bounded('<path stroke="#000" stroke-dasharray="1e-12 1e999" '
+          'd="M0 0 L10 10"/>');
+    });
+
+    test(
+        "an infinite or huge viewBox or size is read within a drawing's "
+        "limits", () {
+      bounded('<path d="M0 0 L1 1 L0 1 Z"/>',
+          box: 'viewBox="-1e999 0 1e999 1e300"');
+      bounded('<path d="M0 0 L1 1 L0 1 Z"/>',
+          box: 'width="1e999in" height="1e300"');
+    });
+
+    test("an infinite colour, opacity or gradient stop is read as a colour",
+        () {
+      var read = bounded('<defs><linearGradient id="g"><stop offset="1e999" '
+          'stop-color="rgb(1e999, -1e999, 50%)" stop-opacity="1e999"/>'
+          '</linearGradient></defs>'
+          '<rect width="5" height="5" fill="url(#g)"/>'
+          '<rect width="5" height="5" fill="hsl(1e999, 1e999%, 50%)"/>'
+          '<rect width="5" height="5" fill="#000" opacity="1e999" '
+          'fill-opacity="-1e999"/>');
+      expect(read.shapes, hasLength(3));
+      expect(read.shapes.first.fill, const Color(0xFFFF0080));
+    });
+
+    test("a path of millions of points is cut at a run's limit", () {
+      var read = bounded('<path stroke="#000" d="M0 0${" 1 1" * 3000000}"/>');
+      expect(read.shapes.single.paths.single.nodes, hasLength(maxMarkPoints));
+      expect(read.dropped, isNotEmpty, reason: "the person is told");
+    });
+
+    test("a file of millions of points keeps no more than a drawing holds", () {
+      // Read but not saved: 2,000,000 points written out would take longer
+      // than the reading, and the tests above save.
+      var run = "M0 0${" 1 1" * (maxMarkPoints - 1)}";
+      var read = importSvg('<svg xmlns="http://www.w3.org/2000/svg">'
+          '<path stroke="#000" d="${"M0 0 " * (maxShapeRuns + 10)}"/>'
+          '${'<path stroke="#000" d="$run"/>' * 21}</svg>')!;
+      expect(read.shapes.first.paths, hasLength(maxShapeRuns));
+      expect(pointsIn(read), lessThanOrEqualTo(maxDrawingPoints));
+      expect(read.dropped, isNotEmpty, reason: "the person is told");
+    });
+  });
+
+  group("a large file", () {
+    /// large is a drawing with every part a file keeps (bones, tints,
+    /// rub-outs, weights) laid out [copies] times over, with its root's box
+    /// taken off where [boxed] is false, so its proportions come from its
+    /// shapes.
+    String large({bool boxed = true}) {
+      var e = fullDrawing(const CanvasDocument(frames: 96, frameRate: 24));
+      var shapes = [for (var i = 0; i < 300; i++) ...e.shapes!];
+      var src = vectorSvg(e.viewBox, shapes, bones: e.bones);
+      if (boxed) return src;
+      return src.replaceFirst(
+          RegExp(r' viewBox="[^"]*" width="[^"]*" height="[^"]*"'), "");
+    }
+
+    // A plain test, not a widget test: under a widget test's clock another
+    // isolate's answer never arrives without runAsync.
+    test("is read on another isolate, the same as in place", () async {
+      for (var boxed in [true, false]) {
+        var src = large(boxed: boxed);
+        expect(src.length, greaterThan(svgInPlaceLength));
+        var here = importSvg(src)!;
+        var there = (await importSvgAsync(src))!;
+        expect(there.viewBox, here.viewBox);
+        expect(there.dropped, here.dropped);
+        expect(there.bones, isNotEmpty);
+        expect(jsonEncode([for (var b in there.bones) b.toJson()]),
+            jsonEncode([for (var b in here.bones) b.toJson()]));
+        expect(jsonEncode([for (var s in there.shapes) s.toJson()]),
+            jsonEncode([for (var s in here.shapes) s.toJson()]));
+      }
+    });
+
+    testWidgets("a small file is read in place, as a widget test can wait for",
+        (tester) async {
+      var small = '<svg xmlns="http://www.w3.org/2000/svg" '
+          'viewBox="0 0 4 2"><rect width="4" height="2"/></svg>';
+      var back = (await importSvgAsync(small))!;
+      expect(back.viewBox, const Rect.fromLTWH(0, 0, 4, 2));
+      expect(back.shapes, hasLength(1));
+    }, timeout: const Timeout(Duration(seconds: 10)));
+  });
+
+  group("a drawing's box, read from the start of its file", () {
+    String file(String attrs, {String before = ""}) =>
+        '$before<svg xmlns="http://www.w3.org/2000/svg" $attrs>'
+        '<rect width="3" height="1"/></svg>';
+
+    test("its viewBox, or its width and height, as the whole file reads", () {
+      for (var (attrs, box) in const [
+        ('viewBox="5 5 40 20"', Rect.fromLTWH(5, 5, 40, 20)),
+        (
+          'viewBox="0,0,40,20" width="1" height="9"',
+          Rect.fromLTWH(0, 0, 40, 20)
+        ),
+        ('width="2in" height="1in"', Rect.fromLTWH(0, 0, 192, 96)),
+        ('viewBox="0 0 10" width="8" height="4"', Rect.fromLTWH(0, 0, 8, 4)),
+      ]) {
+        expect(svgViewBox(file(attrs)), box, reason: attrs);
+        expect(importSvg(file(attrs))!.viewBox, box, reason: attrs);
+      }
+    });
+
+    test("past a prolog, a doctype and a comment holding a tag", () {
+      expect(
+          svgViewBox(file('viewBox="0 0 4 2"',
+              before: '<?xml version="1.0"?>\n<!DOCTYPE svg>\n'
+                  '<!-- <svg viewBox="0 0 1 9"> -->\n')),
+          const Rect.fromLTWH(0, 0, 4, 2));
+    });
+
+    test("none where it gives none: missing, malformed or zero", () {
+      for (var attrs in const [
+        '',
+        'viewBox="a b c d"',
+        'viewBox="0 0 10"',
+        'viewBox="0 0 0 20"',
+        'viewBox="0 0 10 -5" width="0" height="3"',
+        'width="100%"  height=""',
+      ]) {
+        expect(svgViewBox(file(attrs)), isNull, reason: attrs);
+      }
+      expect(svgViewBox("not a drawing"), isNull);
+      expect(svgViewBox('<svg viewBox="0 0 4 2"'), isNull,
+          reason: "a tag never closed");
+    });
+
+    test("an infinite one is read within a drawing's limits", () {
+      var box = svgViewBox(file('viewBox="0 0 1e999 10"'))!;
+      expect(box, const Rect.fromLTWH(0, 0, maxDrawingCoordinate, 10));
+      expect(importSvg(file('viewBox="0 0 1e999 10"'))!.viewBox, box);
+    });
+
+    test("only the start of the file is looked at", () {
+      expect(
+          svgViewBox(file('viewBox="0 0 4 2"',
+              before: '<!-- ${"x" * svgHeadLength} -->')),
+          isNull);
     });
   });
 }

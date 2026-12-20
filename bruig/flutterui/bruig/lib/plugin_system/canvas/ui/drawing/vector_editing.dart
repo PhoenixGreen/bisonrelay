@@ -2012,5 +2012,5 @@ Future<SvgImport?> takeApart(VectorElement e) async {
   if (e.assetId.isEmpty) return null;
   var bytes = await CanvasMedia.load(MediaKind.vector, e.assetId);
   if (bytes == null) return null;
-  return importSvg(utf8.decode(bytes, allowMalformed: true));
+  return importSvgAsync(utf8.decode(bytes, allowMalformed: true));
 }

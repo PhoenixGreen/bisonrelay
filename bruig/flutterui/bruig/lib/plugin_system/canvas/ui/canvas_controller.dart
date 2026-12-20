@@ -146,7 +146,7 @@ import 'package:bruig/plugin_system/canvas/model/stock_eyes.dart';
 import 'package:bruig/plugin_system/canvas/model/eyes.dart';
 import 'package:bruig/plugin_system/canvas/model/bone_skin.dart';
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
-import 'package:bruig/plugin_system/canvas/model/svg_import.dart' show importSvg, SvgImport;
+import 'package:bruig/plugin_system/canvas/model/svg_import.dart' show importSvgAsync, SvgImport;
 import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/model/surround.dart' show Heard, SpeakerGroup;

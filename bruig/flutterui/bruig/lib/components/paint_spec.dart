@@ -11,6 +11,11 @@ import 'package:flutter/material.dart';
 // gets gradients for free the day it asks for a PaintSpec instead of a Color,
 // and nothing has to grow a row of gradient settings of its own beside the
 // swatch.
+//
+// A gradient is read from any canvas, including one somebody else sent, so it
+// is read the way the canvas reads (its json_read.dart, which this shared
+// file may not import: the app reaches the canvas through canvas.dart
+// alone): every number finite and in its range, and its colours counted.
 
 /// GradientStop is one colour and how far along the fade it is reached.
 class GradientStop {
@@ -44,8 +49,8 @@ class GradientStop {
 
   factory GradientStop.fromJson(Map<String, dynamic> json) => GradientStop(
         paintColorFromJson(json["c"], const Color(0xFF101820)),
-        json["at"] is num ? (json["at"] as num).toDouble() : 1,
-        bias: json["bias"] is num ? (json["bias"] as num).toDouble() : 0.5,
+        _fraction(json["at"], 1),
+        bias: _fraction(json["bias"], 0.5),
       );
 
   @override
@@ -101,6 +106,16 @@ class GradientSpec {
 
   /// radial runs it out from the middle instead of across.
   final bool radial;
+
+  /// maxStops is the most colours [more] is read with. Each colour is held
+  /// at least a thousandth of the run from the next ([positions]), so past
+  /// about a thousand they are pushed on top of each other and no fade made
+  /// here holds more; and every one is drawn into the shader each paint.
+  static const maxStops = 1000;
+
+  /// maxAngle is how far either way [angle] is read as turning: ten turns,
+  /// past the picker's one, and finite so the fade has a direction at all.
+  static const maxAngle = 3600.0;
 
   const GradientSpec({
     this.start = 0,
@@ -256,19 +271,17 @@ class GradientSpec {
       };
 
   factory GradientSpec.fromJson(Map<String, dynamic> json) {
-    var raw = json["more"];
     return GradientSpec(
-      start: json["start"] is num ? (json["start"] as num).toDouble() : 0,
+      start: _fraction(json["start"], 0),
       to: paintColorFromJson(json["to"], const Color(0xFF101820)),
-      end: json["end"] is num ? (json["end"] as num).toDouble() : 1,
-      toBias: json["toBias"] is num ? (json["toBias"] as num).toDouble() : 0.5,
-      more: raw is List
-          ? [
-              for (var s in raw)
-                if (s is Map) GradientStop.fromJson(s.cast<String, dynamic>()),
-            ]
-          : const [],
-      angle: json["angle"] is num ? (json["angle"] as num).toDouble() : 180,
+      end: _fraction(json["end"], 1),
+      toBias: _fraction(json["toBias"], 0.5),
+      more: [
+        if (json["more"] case List more)
+          for (var s in more.take(maxStops))
+            if (s is Map) GradientStop.fromJson(s.cast<String, dynamic>()),
+      ],
+      angle: _finite(json["angle"], 180).clamp(-maxAngle, maxAngle),
       radial: json["radial"] == true,
     );
   }
@@ -289,6 +302,16 @@ class GradientSpec {
   int get hashCode =>
       Object.hash(start, to, end, toBias, angle, radial, Object.hashAll(more));
 }
+
+/// _fraction is [v] as a place along the run or a handle on a span, from
+/// nought to one: what the picker sets, and all a fade can show.
+double _fraction(Object? v, double fallback) =>
+    _finite(v, fallback).clamp(0.0, 1.0);
+
+/// _finite is [v] as a finite number, or [fallback]: JSON reads 1e999 as
+/// infinity.
+double _finite(Object? v, double fallback) =>
+    v is num && v.isFinite ? v.toDouble() : fallback;
 
 bool _sameStops(List<GradientStop> a, List<GradientStop> b) {
   if (a.length != b.length) return false;
@@ -451,4 +474,4 @@ int _channel(double v) => (v * 255).round().clamp(0, 255);
 
 Color paintColorFromJson(dynamic v,
         [Color fallback = const Color(0xFFFFFFFF)]) =>
-    v is num ? Color(v.toInt()) : fallback;
+    v is num && v.isFinite ? Color(v.toInt() & 0xFFFFFFFF) : fallback;

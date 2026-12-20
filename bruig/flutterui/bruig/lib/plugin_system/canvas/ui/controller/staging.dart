@@ -347,7 +347,8 @@ extension CanvasStaging on CanvasController {
         // A drawing still as its file: read in.
         var bytes = await CanvasMedia.load(MediaKind.vector, v.assetId);
         if (!_stillOn(loads)) return null;
-        var read = bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true));
+        var read = bytes == null ? null : await importSvgAsync(utf8.decode(bytes, allowMalformed: true));
+        if (!_stillOn(loads)) return null;
         if (read == null) return "${v.name.isEmpty ? "A drawing" : v.name} could not be read.";
         shapes = read.shapes;
         if (v.viewBox.isEmpty) viewed = v.copyWith(viewBox: read.viewBox);
@@ -615,7 +616,8 @@ extension CanvasStaging on CanvasController {
     var loads = _loads;
     var bytes = await CanvasMedia.load(MediaKind.vector, part.vectorFrames[frame]);
     if (!_stillOn(loads)) return null;
-    var read = bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true));
+    var read = bytes == null ? null : await importSvgAsync(utf8.decode(bytes, allowMalformed: true));
+    if (!_stillOn(loads)) return null;
     if (read == null) return "That frame's drawing could not be read.";
     // As the sprite draws the frame now: where the painter lays it out.
     var now = _document.elementById(spriteId);
@@ -807,7 +809,8 @@ extension CanvasStaging on CanvasController {
       if (frame < 0 || frame >= part.frameCount) continue;
       var bytes = await CanvasMedia.load(MediaKind.vector, part.vectorFrames[frame]);
       if (!_stillOn(loads)) return null;
-      var read = bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true));
+      var read = bytes == null ? null : await importSvgAsync(utf8.decode(bytes, allowMalformed: true));
+      if (!_stillOn(loads)) return null;
       if (read == null) return "Frame ${frame + 1}'s drawing could not be read.";
       drawings.add((frame, read));
     }
@@ -973,7 +976,8 @@ extension CanvasStaging on CanvasController {
       for (var id in ids) {
         var bytes = await CanvasMedia.load(MediaKind.vector, id);
         if (!_stillOn(loads)) return;
-        read.add(bytes == null ? null : importSvg(utf8.decode(bytes, allowMalformed: true)));
+        read.add(bytes == null ? null : await importSvgAsync(utf8.decode(bytes, allowMalformed: true)));
+        if (!_stillOn(loads)) return;
       }
       // How far past each edge, as shares of the frame: the most of any
       // frame edited.

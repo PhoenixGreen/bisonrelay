@@ -3,7 +3,11 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/json_read.dart'
+    show maxListLength;
+import 'package:flutter/foundation.dart' show compute;
 
 // svg_import.dart takes an .svg apart into the shapes a Vector element edits:
 // runs of points with handles, each with a fill and a stroke. Its own small
@@ -11,6 +15,10 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 // stylesheet classes. What it cannot keep is listed in [SvgImport.dropped]
 // so the user is told: a gradient becomes its first colour, and text,
 // images, filters and masks are left out.
+//
+// A file is somebody else's, so it is read within a saved drawing's limits
+// (canvas_limits.dart): what it makes reads back whole, and a file of
+// millions of points or numbers past reach is cut, not followed.
 
 class SvgImport {
   final Rect viewBox;
@@ -27,7 +35,14 @@ class SvgImport {
 }
 
 /// importSvg takes [source] apart, or null where it cannot be read at all.
-SvgImport? importSvg(String source) {
+SvgImport? importSvg(String source) => _import(source, extent: true);
+
+/// _importAway is [importSvg] for another isolate: a file that declares no
+/// box comes back with an empty one, since the shapes' extent is measured
+/// with a dart:ui Path, which only the UI isolate can make.
+SvgImport? _importAway(String source) => _import(source, extent: false);
+
+SvgImport? _import(String source, {required bool extent}) {
   // A drawing is somebody else's file: one that trips the reader is no
   // drawing, not an error that stops what asked for it.
   try {
@@ -35,13 +50,62 @@ SvgImport? importSvg(String source) {
     if (root == null) return null;
     var svg = root.name == "svg" ? root : root.find("svg");
     if (svg == null) return null;
-    var read = _Importer(svg).run();
+    var read = _Importer(svg).run(extent: extent);
     var bones = bonesFromJson(svg.attrs["data-bones"]);
     if (bones.isEmpty) return read;
     return SvgImport(read.viewBox, read.shapes, read.dropped, bones: bones);
   } catch (_) {
     return null;
   }
+}
+
+/// svgInPlaceLength is the longest file, in characters, [importSvgAsync]
+/// reads where it is asked. Below about this a file is read in less than a
+/// frame, and starting another isolate costs about as much as the reading;
+/// above it the reading grows to many frames (a 20,000-shape file takes a
+/// third of a second), which would stall whatever is moving on the page.
+const svgInPlaceLength = 100000;
+
+/// importSvgAsync is [importSvg], read on another isolate when [source] is
+/// longer than [svgInPlaceLength]. What comes back is plain values (shapes
+/// of points, colours and numbers), which cross between isolates as they
+/// are; only a file that declares no box has its shapes measured here
+/// after, as a Path cannot be made on the other isolate.
+Future<SvgImport?> importSvgAsync(String source) async {
+  if (source.length <= svgInPlaceLength) return importSvg(source);
+  var read = await compute(_importAway, source, debugLabel: "importSvg");
+  // A declared box always has room in it (_declaredBox).
+  if (read == null || !read.viewBox.isEmpty) return read;
+  return SvgImport(_extentOf(read.shapes), read.shapes, read.dropped,
+      bones: read.bones);
+}
+
+/// svgHeadLength is how far into a file [svgViewBox] looks for its root
+/// tag: past any prolog, doctype and comment a drawing program writes
+/// before it.
+const svgHeadLength = 65536;
+
+/// svgViewBox is the box a drawing's root `svg` tag gives it (its viewBox,
+/// or its width and height), the box [importSvg] reads it with, found
+/// without reading the rest of the file; null where the start of [source]
+/// gives none.
+Rect? svgViewBox(String source) {
+  var head = source.length <= svgHeadLength
+      ? source
+      : source.substring(0, svgHeadLength);
+  var attrs = _Xml.firstSvg(head);
+  return attrs == null ? null : _declaredBox(attrs);
+}
+
+/// _extentOf is [shapes]' own extent, for a drawing that declares no box;
+/// a hundred square where it has no shapes.
+Rect _extentOf(List<VectorShape> shapes) {
+  Rect? all;
+  for (var s in shapes) {
+    var b = s.path.getBounds();
+    all = all == null ? b : all.expandToInclude(b);
+  }
+  return all ?? const Rect.fromLTWH(0, 0, 100, 100);
 }
 
 // ---------------------------------------------------------------------------
@@ -109,25 +173,7 @@ class _Xml {
       }
       var selfClosing = tag.endsWith("/");
       if (selfClosing) tag = tag.substring(0, tag.length - 1);
-      var space = tag.indexOf(RegExp(r"\s"));
-      var name = (space < 0 ? tag : tag.substring(0, space)).trim();
-      // Namespaced names -- svg:path -- are the plain ones.
-      var colon = name.indexOf(":");
-      if (colon >= 0) name = name.substring(colon + 1);
-      var attrs = <String, String>{};
-      if (space >= 0) {
-        for (var m in _attr.allMatches(tag.substring(space))) {
-          var key = m.group(1)!;
-          var k = key.indexOf(":");
-          // xlink:href and href are the same thing; other namespaced
-          // attributes (inkscape:*, sodipodi:*) mean nothing to a drawing.
-          if (k >= 0) {
-            if (key.substring(k + 1) != "href") continue;
-            key = "href";
-          }
-          attrs[key] = _unescape(m.group(3) ?? m.group(4) ?? "");
-        }
-      }
+      var (name, attrs) = _named(tag);
       var node = _Node(name, attrs);
       stack.last.children.add(node);
       // Nested no deeper than any drawing is: it is walked by recursion, and
@@ -138,6 +184,63 @@ class _Xml {
       }
     }
     return top.children.isEmpty ? null : top.children.first;
+  }
+
+  /// firstSvg is the attributes of the first `svg` tag in [s], read as
+  /// [parse] reads them, or null where there is none.
+  static Map<String, String>? firstSvg(String s) {
+    var i = 0;
+    while (i < s.length) {
+      var lt = s.indexOf("<", i);
+      if (lt < 0) return null;
+      String? skipTo = s.startsWith("<!--", lt)
+          ? "-->"
+          : s.startsWith("<![CDATA[", lt)
+              ? "]]>"
+              : s.startsWith("<?", lt) || s.startsWith("<!", lt)
+                  ? ">"
+                  : null;
+      if (skipTo != null) {
+        var end = s.indexOf(skipTo, lt);
+        if (end < 0) return null;
+        i = end + skipTo.length;
+        continue;
+      }
+      var gt = _tagEnd(s, lt);
+      if (gt < 0) return null;
+      var tag = s.substring(lt + 1, gt);
+      i = gt + 1;
+      if (tag.startsWith("/")) continue;
+      if (tag.endsWith("/")) tag = tag.substring(0, tag.length - 1);
+      var (name, attrs) = _named(tag);
+      if (name == "svg") return attrs;
+    }
+    return null;
+  }
+
+  /// _named is a tag's name and attributes, from what is between its
+  /// angle brackets.
+  static (String, Map<String, String>) _named(String tag) {
+    var space = tag.indexOf(RegExp(r"\s"));
+    var name = (space < 0 ? tag : tag.substring(0, space)).trim();
+    // Namespaced names -- svg:path -- are the plain ones.
+    var colon = name.indexOf(":");
+    if (colon >= 0) name = name.substring(colon + 1);
+    var attrs = <String, String>{};
+    if (space >= 0) {
+      for (var m in _attr.allMatches(tag.substring(space))) {
+        var key = m.group(1)!;
+        var k = key.indexOf(":");
+        // xlink:href and href are the same thing; other namespaced
+        // attributes (inkscape:*, sodipodi:*) mean nothing to a drawing.
+        if (k >= 0) {
+          if (key.substring(k + 1) != "href") continue;
+          key = "href";
+        }
+        attrs[key] = _unescape(m.group(3) ?? m.group(4) ?? "");
+      }
+    }
+    return (name, attrs);
   }
 
   /// _tagEnd is the ">" that ends the tag at [from], past any in quotes.
@@ -210,34 +313,28 @@ class _Importer {
   static const _maxVisits = 200000;
   static const _maxShapes = 20000;
 
+  /// _pointsLeft is how many more points the drawing may be made with, by
+  /// the rule a saved drawing is read with (maxDrawingPoints): each point,
+  /// and one more for each run and stroke. Counted here rather than shared
+  /// with the drawing's reader, since a path's points are made from its
+  /// text, not read from a list, so the count has to stop the path's own
+  /// reader part way through.
+  int _pointsLeft = maxDrawingPoints;
+
   _Importer(this.svg);
 
-  SvgImport run() {
+  /// run reads the drawing, its box the one it declares or, where it
+  /// declares none, its shapes' own extent ([extent]) or empty.
+  SvgImport run({required bool extent}) {
     svg.each((n) {
       var id = n.attrs["id"];
       if (id != null) _ids[id] = n;
       if (n.name == "style") _readCss(n.text.toString());
     });
     _walk(svg, const _Style(), _Matrix.identity, inDefs: false);
-    return SvgImport(_viewBox(), _shapes, _dropped);
-  }
-
-  Rect _viewBox() {
-    var vb = _numbers(svg.attrs["viewBox"] ?? "");
-    if (vb.length == 4 && vb[2] > 0 && vb[3] > 0) {
-      return Rect.fromLTWH(vb[0], vb[1], vb[2], vb[3]);
-    }
-    var w = _length(svg.attrs["width"]), h = _length(svg.attrs["height"]);
-    if (w != null && h != null && w > 0 && h > 0) {
-      return Rect.fromLTWH(0, 0, w, h);
-    }
-    // Neither: the shapes' own extent.
-    Rect? all;
-    for (var s in _shapes) {
-      var b = s.path.getBounds();
-      all = all == null ? b : all.expandToInclude(b);
-    }
-    return all ?? const Rect.fromLTWH(0, 0, 100, 100);
+    var box = _declaredBox(svg.attrs) ??
+        (extent ? _extentOf(_shapes) : Rect.zero);
+    return SvgImport(box, _shapes, _dropped);
   }
 
   void _readCss(String css) {
@@ -298,9 +395,9 @@ class _Importer {
           ? _paint(p["stroke"], up.stroke, color)
           : up.stroke,
       strokeWidth: _length(p["stroke-width"]) ?? up.strokeWidth,
-      opacity: up.opacity * (_number(p["opacity"]) ?? 1),
-      fillOpacity: _number(p["fill-opacity"]) ?? up.fillOpacity,
-      strokeOpacity: _number(p["stroke-opacity"]) ?? up.strokeOpacity,
+      opacity: up.opacity * (_opacity(p["opacity"]) ?? 1),
+      fillOpacity: _opacity(p["fill-opacity"]) ?? up.fillOpacity,
+      strokeOpacity: _opacity(p["stroke-opacity"]) ?? up.strokeOpacity,
       evenOdd:
           p.containsKey("fill-rule") ? p["fill-rule"] == "evenodd" : up.evenOdd,
       cap: switch (p["stroke-linecap"]) {
@@ -355,7 +452,7 @@ class _Importer {
                 p["stop-color"] ??
                 "black") ??
             const Color(0xFF000000);
-        var o = _number(stops.first.attrs["stop-opacity"] ?? p["stop-opacity"]);
+        var o = _opacity(stops.first.attrs["stop-opacity"] ?? p["stop-opacity"]);
         return o == null ? c : c.withValues(alpha: c.a * o);
       }
       var href = node.attrs["href"];
@@ -428,13 +525,21 @@ class _Importer {
         if (n.attrs.containsKey("clip-path") || (n.attrs.containsKey("mask") && n.attrs["data-rub"] == null)) {
           _dropped.add("masks and clipping");
         }
+        // Nothing to paint, or no room left: not read at all, so a <use>
+        // of a long path many times over costs nothing once that is so.
+        if (style.fill == null && style.stroke == null) break;
+        if (_shapes.length >= _maxShapes) {
+          _dropped.add("shapes past $_maxShapes");
+          break;
+        }
         var paths = _outline(n);
-        if (paths == null || paths.isEmpty) break;
+        if (paths == null || paths.isEmpty || !_spend(paths)) break;
         _add(paths, style, here, name: n.attrs["data-name"] ?? "", bone: n.attrs["data-bone"] ?? "", layer: n.attrs["data-layer"] ?? "",
             boneByHand: n.attrs["data-bone-hand"] == "1",
-            weights: _weightsIn(n.attrs["data-weights"]),
-            tints: _strokesIn(n.attrs["data-tints"]),
-            erasures: _strokesIn(n.attrs["data-rub"], erase: true));
+            weights: _weightsIn(n.attrs["data-weights"], most: _pointsLeft,
+                looked: (pairs) => _pointsLeft -= pairs),
+            tints: _kept(_strokesIn(n.attrs["data-tints"])),
+            erasures: _kept(_strokesIn(n.attrs["data-rub"], erase: true)));
     }
   }
 
@@ -443,7 +548,10 @@ class _Importer {
     double a(String k) => _length(n.attrs[k]) ?? 0;
     switch (n.name) {
       case "path":
-        return _PathData(n.attrs["d"] ?? "").runs();
+        var data = _PathData(n.attrs["d"] ?? "", most: _pointsLeft);
+        var runs = data.runs();
+        if (data.cut case var why?) _dropped.add(why);
+        return runs;
       case "rect":
         var x = a("x"), y = a("y"), w = a("width"), h = a("height");
         if (w <= 0 || h <= 0) return null;
@@ -490,7 +598,8 @@ class _Importer {
           _Run([_P(a("x1"), a("y1")), _P(a("x2"), a("y2"))])
         ];
       case "polyline" || "polygon":
-        var v = _numbers(n.attrs["points"] ?? "");
+        var v = _numbers(n.attrs["points"] ?? "",
+            most: 2 * math.min(maxMarkPoints, _pointsLeft));
         var pts = [
           for (var i = 0; i + 1 < v.length; i += 2) _P(v[i], v[i + 1]),
         ];
@@ -510,6 +619,38 @@ class _Importer {
     ]);
   }
 
+  /// _spend takes [runs]' points from what the drawing has left, or says
+  /// there is no room for them.
+  bool _spend(List<_Run> runs) {
+    var cost = 0;
+    for (var r in runs) {
+      cost += r.points.length + 1;
+    }
+    if (cost > _pointsLeft) {
+      _dropped.add(_pointsGone);
+      _pointsLeft = 0;
+      return false;
+    }
+    _pointsLeft -= cost;
+    return true;
+  }
+
+  /// _kept is as many of [strokes] as the drawing has room left for.
+  List<VectorTint> _kept(List<VectorTint> strokes) {
+    var out = <VectorTint>[];
+    for (var t in strokes) {
+      var cost = t.points.length + 1;
+      if (cost > _pointsLeft) {
+        _dropped.add(_pointsGone);
+        _pointsLeft = 0;
+        break;
+      }
+      _pointsLeft -= cost;
+      out.add(t);
+    }
+    return out;
+  }
+
   void _add(List<_Run> runs, _Style s, _Matrix m, {String name = "",
       String bone = "",
       String layer = "",
@@ -525,15 +666,11 @@ class _Importer {
       stroke = stroke.withValues(alpha: stroke.a * s.strokeOpacity * s.opacity);
     }
     if (fill == null && stroke == null) return;
-    if (_shapes.length >= _maxShapes) {
-      _dropped.add("shapes past $_maxShapes");
-      return;
-    }
     _shapes.add(VectorShape(
       paths: [for (var r in runs) r.toPath(m)],
       fill: fill,
       stroke: stroke,
-      strokeWidth: s.strokeWidth * m.scale,
+      strokeWidth: _bounded(s.strokeWidth * m.scale).clamp(0.0, maxDrawingCoordinate),
       cap: s.cap,
       join: s.join,
       evenOdd: s.evenOdd,
@@ -547,6 +684,10 @@ class _Importer {
     ));
   }
 }
+
+/// _pointsGone is what the person is told when a file holds more points
+/// than a drawing does.
+const _pointsGone = "points past $maxDrawingPoints";
 
 /// _P is a point being built, with handles as offsets.
 class _P {
@@ -565,14 +706,17 @@ class _Run {
   VectorPath toPath(_Matrix m) {
     var nodes = <VectorNode>[];
     for (var p in points) {
+      // Each number in reach whatever the transforms multiplied it by:
+      // groups scaled inside groups can make any number, or none.
       var at = m.apply(p.x, p.y);
+      var x = _bounded(at.dx), y = _bounded(at.dy);
       var i = m.apply(p.x + p.inX, p.y + p.inY);
       var o = m.apply(p.x + p.outX, p.y + p.outY);
-      var inX = p.inX == 0 && p.inY == 0 ? 0.0 : i.dx - at.dx;
-      var inY = p.inX == 0 && p.inY == 0 ? 0.0 : i.dy - at.dy;
-      var outX = p.outX == 0 && p.outY == 0 ? 0.0 : o.dx - at.dx;
-      var outY = p.outX == 0 && p.outY == 0 ? 0.0 : o.dy - at.dy;
-      nodes.add(VectorNode(at.dx, at.dy,
+      var inX = p.inX == 0 && p.inY == 0 ? 0.0 : _bounded(_bounded(i.dx) - x);
+      var inY = p.inX == 0 && p.inY == 0 ? 0.0 : _bounded(_bounded(i.dy) - y);
+      var outX = p.outX == 0 && p.outY == 0 ? 0.0 : _bounded(_bounded(o.dx) - x);
+      var outY = p.outX == 0 && p.outY == 0 ? 0.0 : _bounded(_bounded(o.dy) - y);
+      nodes.add(VectorNode(x, y,
           inX: inX,
           inY: inY,
           outX: outX,
@@ -598,7 +742,12 @@ class _Run {
 class _PathData {
   final String d;
   int _i = 0;
-  _PathData(this.d);
+
+  /// most is how many points it may make, each run counting one more;
+  /// cut says why it stopped short of the end, or is null.
+  final int most;
+  String? cut;
+  _PathData(this.d, {this.most = maxDrawingPoints});
 
   static final _number = RegExp(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?");
 
@@ -610,6 +759,38 @@ class _PathData {
     // The last control point, for the smooth shorthands.
     double? lastC2x, lastC2y, lastQx, lastQy;
     String? command;
+    // Held to a saved drawing's limits as it is read: a run to a brush
+    // mark's points, a shape to its runs, the whole to what is left.
+    var made = 0;
+    bool room(int n) {
+      if (made + n > most) {
+        cut ??= _pointsGone;
+        return false;
+      }
+      made += n;
+      return true;
+    }
+
+    /// start begins a run at a point, or says there is no room for one.
+    bool start(double x, double y) {
+      if (out.length >= maxShapeRuns) {
+        cut ??= "runs past $maxShapeRuns in one shape";
+        return false;
+      }
+      if (!room(2)) return false;
+      current = [_P(x, y)];
+      return true;
+    }
+
+    /// more says whether the run being drawn has room for one more point.
+    bool more() {
+      if (current == null && !start(cx, cy)) return false;
+      if (current!.length >= maxMarkPoints) {
+        cut ??= "a line's points past $maxMarkPoints";
+        return false;
+      }
+      return room(1);
+    }
 
     void finish() {
       if (current != null && current!.isNotEmpty) {
@@ -630,7 +811,7 @@ class _PathData {
     }
 
     void lineTo(double x, double y) {
-      current ??= [_P(cx, cy)];
+      if (!more()) return;
       current!.add(_P(x, y));
       cx = x;
       cy = y;
@@ -638,7 +819,7 @@ class _PathData {
 
     void cubicTo(
         double x1, double y1, double x2, double y2, double x, double y) {
-      current ??= [_P(cx, cy)];
+      if (!more()) return;
       var last = current!.last;
       last.outX = x1 - last.x;
       last.outY = y1 - last.y;
@@ -651,9 +832,8 @@ class _PathData {
       _skip();
       if (_i >= d.length) break;
       var from = _i;
-      var c = d[_i];
-      if (_letter.hasMatch(c)) {
-        command = c;
+      if (_isLetter(d.codeUnitAt(_i))) {
+        command = d[_i];
         _i++;
       } else if (command == null) {
         break;
@@ -671,7 +851,7 @@ class _PathData {
           cy = ny(y);
           sx = cx;
           sy = cy;
-          current = [_P(cx, cy)];
+          start(cx, cy);
           // Further pairs after a move are lines.
           command = rel ? "l" : "L";
           lastC2x = lastQx = null;
@@ -750,7 +930,8 @@ class _PathData {
           return out;
       }
       // An unreadable number leaves the place unmoved: stop, not loop.
-      if (_i == from) break;
+      // Past a limit, the rest is not read.
+      if (_i == from || cut != null) break;
     }
     finish();
     return out;
@@ -772,10 +953,49 @@ class _PathData {
 
   double? _num() {
     _skip();
-    var m = _number.matchAsPrefix(d, _i);
-    if (m == null) return null;
-    _i = m.end;
-    return double.tryParse(m.group(0)!);
+    var end = _numberEnd(d, _i);
+    if (end < 0) return null;
+    var v = double.tryParse(d.substring(_i, end));
+    _i = end;
+    return v == null ? null : _bounded(v);
+  }
+
+  /// _numberEnd is where the number [_number] would match at [from] ends,
+  /// or -1 where none starts there. By hand rather than by the pattern, as
+  /// a path of a hundred thousand points is two hundred thousand numbers.
+  static int _numberEnd(String d, int from) {
+    var i = from, n = d.length;
+    bool digit(int at) =>
+        at < n && d.codeUnitAt(at) >= 0x30 && d.codeUnitAt(at) <= 0x39;
+    if (i < n && (d.codeUnitAt(i) == 0x2B || d.codeUnitAt(i) == 0x2D)) i++;
+    var whole = i;
+    while (digit(i)) {
+      i++;
+    }
+    var hasWhole = i > whole;
+    if (i < n && d.codeUnitAt(i) == 0x2E) {
+      i++;
+      var fraction = i;
+      while (digit(i)) {
+        i++;
+      }
+      // A point needs a digit before it or after it.
+      if (!hasWhole && i == fraction) return -1;
+    } else if (!hasWhole) {
+      return -1;
+    }
+    // An exponent only where digits follow it.
+    if (i < n && (d.codeUnitAt(i) | 0x20) == 0x65) {
+      var e = i + 1;
+      if (e < n && (d.codeUnitAt(e) == 0x2B || d.codeUnitAt(e) == 0x2D)) e++;
+      if (digit(e)) {
+        i = e;
+        while (digit(i)) {
+          i++;
+        }
+      }
+    }
+    return i;
   }
 
   List<double>? _nums(int count) {
@@ -857,6 +1077,11 @@ class _PathData {
         (-y1p - cyp) / ry);
     if (!sweep && dt > 0) dt -= 2 * math.pi;
     if (sweep && dt < 0) dt += 2 * math.pi;
+    // Radii a long way from the points can leave no angle at all.
+    if (!dt.isFinite || !t1.isFinite) {
+      line(x2, y2);
+      return;
+    }
     var pieces = (dt.abs() / (math.pi / 2)).ceil().clamp(1, 8);
     var step = dt / pieces;
     var k = 4 / 3 * math.tan(step / 4);
@@ -934,9 +1159,18 @@ class _Matrix {
   }
 }
 
-List<double> _numbers(String s) => [
-      for (var m in _PathData._number.allMatches(s))
-        if (double.tryParse(m.group(0)!) case var v?) v,
+/// _bounded is [v] within [maxDrawingCoordinate] of nought, as every
+/// number a drawing holds is: "1e999" reads as infinity, and arithmetic on
+/// numbers that large makes ones that are no number at all.
+double _bounded(double v) =>
+    v.isNaN ? 0 : v.clamp(-maxDrawingCoordinate, maxDrawingCoordinate);
+
+/// _numbers is every number in [s], each [_bounded], and no more than
+/// [most] of them: a polygon's points are read no further than a drawing
+/// could hold.
+List<double> _numbers(String s, {int most = maxListLength}) => [
+      for (var m in _PathData._number.allMatches(s).take(most))
+        if (double.tryParse(m.group(0)!) case var v?) _bounded(v),
     ];
 
 double? _number(String? s) {
@@ -944,9 +1178,28 @@ double? _number(String? s) {
   s = s.trim();
   if (s.endsWith("%")) {
     var v = double.tryParse(s.substring(0, s.length - 1));
-    return v == null ? null : v / 100;
+    return v == null ? null : _bounded(v) / 100;
   }
-  return double.tryParse(s);
+  var v = double.tryParse(s);
+  return v == null ? null : _bounded(v);
+}
+
+/// _opacity is an opacity, from nought to one as SVG clamps it.
+double? _opacity(String? s) => _number(s)?.clamp(0.0, 1.0);
+
+/// _declaredBox is the box an `svg` element's attributes give it: its
+/// viewBox, or its width and height from nought; null where neither gives
+/// one with room in it.
+Rect? _declaredBox(Map<String, String> attrs) {
+  var vb = _numbers(attrs["viewBox"] ?? "", most: 5);
+  if (vb.length == 4 && vb[2] > 0 && vb[3] > 0) {
+    return Rect.fromLTWH(vb[0], vb[1], vb[2], vb[3]);
+  }
+  var w = _length(attrs["width"]), h = _length(attrs["height"]);
+  if (w != null && h != null && w > 0 && h > 0) {
+    return Rect.fromLTWH(0, 0, w, h);
+  }
+  return null;
 }
 
 /// _length reads a length in pixels, units converted at 96 to the inch.
@@ -957,14 +1210,14 @@ double? _length(String? s) {
   if (m == null) return null;
   var v = double.tryParse(m.group(1)!);
   if (v == null) return null;
-  return switch (m.group(2)) {
+  return _bounded(switch (m.group(2)) {
     "pt" => v * 4 / 3,
     "pc" => v * 16,
     "mm" => v * 96 / 25.4,
     "cm" => v * 96 / 2.54,
     "in" => v * 96,
     _ => v,
-  };
+  });
 }
 
 /// parseSvgColor reads a colour as SVG writes one, or null where it cannot.
@@ -991,8 +1244,10 @@ Color? parseSvgColor(String s) {
         .toList();
     if (parts.length < 3) return null;
     double channel(String p, double scale) => p.endsWith("%")
-        ? (double.tryParse(p.substring(0, p.length - 1)) ?? 0) / 100 * scale
-        : (double.tryParse(p) ?? 0);
+        ? _bounded(double.tryParse(p.substring(0, p.length - 1)) ?? 0) /
+            100 *
+            scale
+        : _bounded(double.tryParse(p) ?? 0);
     var alpha = parts.length > 3 ? (_number(parts[3]) ?? 1) : 1.0;
     if (fn.group(1)!.startsWith("rgb")) {
       int c(int i) => channel(parts[i], 255).round().clamp(0, 255);
@@ -1001,7 +1256,7 @@ Color? parseSvgColor(String s) {
     }
     var hsl = _Hsl(
         alpha.clamp(0.0, 1.0),
-        (double.tryParse(parts[0]) ?? 0) % 360,
+        _bounded(double.tryParse(parts[0]) ?? 0) % 360,
         (channel(parts[1], 1)).clamp(0.0, 1.0),
         (channel(parts[2], 1)).clamp(0.0, 1.0));
     return hsl.toColor();
@@ -1090,8 +1345,9 @@ const Map<String, Color> _named = {
   "sienna": Color(0xFFA0522D),
 };
 
-/// _letter is compiled once: every character of a path is tested by it.
-final RegExp _letter = RegExp(r"[A-Za-z]");
+/// _isLetter is whether [c] is A to Z either case: a path command. Every
+/// pair of numbers in a path is tested, so by its code, not a pattern.
+bool _isLetter(int c) => (c | 0x20) >= 0x61 && (c | 0x20) <= 0x7A;
 
 /// _strokesIn reads the tint strokes or rub-outs vectorSvg kept on a path,
 /// as JSON; none where there are none or they cannot be read.
@@ -1110,10 +1366,11 @@ List<VectorTint> _strokesIn(String? raw, {bool erase = false}) {
 }
 
 /// _weightsIn reads the painted weights vectorSvg kept on a path.
-Map<String, Map<int, double>> _weightsIn(String? raw) {
+Map<String, Map<int, double>> _weightsIn(String? raw,
+    {required int most, required void Function(int pairs) looked}) {
   if (raw == null || raw.isEmpty || raw.length > 2000000) return const {};
   try {
-    return weightsFromJson(jsonDecode(raw));
+    return weightsFromJson(jsonDecode(raw), most: most, looked: looked);
   } catch (_) {
     return const {};
   }

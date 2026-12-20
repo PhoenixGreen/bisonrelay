@@ -119,6 +119,26 @@ no more than `maxDashPieces` (`render/vector_painter.dart`) and the rest
 drawn unbroken, so a dash made here at the floor on the longest line still
 paints in a moment. `test/canvas_vector_received_test.dart` holds these.
 
+An imported `.svg` (`model/svg_import.dart`) is held to the same limits as
+it is read, so a file read in is a drawing that reads back whole: its
+structure by depth, visits, shapes and href hops, every number it makes
+within `maxDrawingCoordinate` (a number such as "1e999" reads as infinity,
+and transforms inside transforms can multiply any number past reach),
+opacities nought to one, a run to a brush mark's points, a shape to
+`maxShapeRuns` runs, and the whole to `maxDrawingPoints`, counted in the
+importer by the same rule as the reader (a path's points are made from its
+text, so the count stops the path's own reader part way). What it cuts is
+named in `SvgImport.dropped`, so the person is told. It reads no dashes.
+`svgViewBox` reads a drawing's box from its first tag alone, for what needs
+only its proportions. `test/canvas_vector_import_test.dart` holds these.
+
+A fade (`GradientSpec`, in `lib/components/paint_spec.dart`, shared by every
+kind with a colour that fades) is read through `json_read.dart` too: its
+places and handles nought to one, its angle within `GradientSpec.maxAngle`,
+and its colours past the second to `GradientSpec.maxStops`.
+`test/paint_spec_test.dart` and the reading sweep (`fullDrawing`'s fill
+fade) hold these.
+
 Three things about the saved form that are easy to get wrong:
 
 - **A default is also what a file means by leaving the field out.** `toJson`
@@ -1182,6 +1202,14 @@ saying it is busy, making the new subject, keeping it as a file and laying
 it into the mask of the picture as it is when it lands. A mask picture
 decoded for a job (`decodeMask`, or `_maskImageOf` where the store does not
 hold it, which says so with `owned`) is let go of when the job is done.
+
+An `.svg` longer than `svgInPlaceLength` is read on another isolate
+(`importSvgAsync`, `model/svg_import.dart`): below that it reads in less
+than a frame, which is about what starting an isolate costs. What comes back
+is plain values; only a file that declares no box has its shapes measured
+after, on the UI isolate, since a dart:ui `Path` cannot be made on another.
+Every caller re-checks what it reads into once the answer lands (`_stillOn`,
+or the element looked up again), as the page may have changed meanwhile.
 
 ### Limits on a received picture
 

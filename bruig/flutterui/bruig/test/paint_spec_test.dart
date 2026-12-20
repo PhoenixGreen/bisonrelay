@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:bruig/components/paint_spec.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -278,6 +280,60 @@ void main() {
       expect(a.gradient == b.gradient, isFalse,
           reason: "the angle is still kept, in case it goes back to straight");
       expect(a.shaderFor(square), isNotNull);
+    });
+  });
+
+  group("a gradient someone sent", () {
+    // JSON reads 1e999 as infinity, so these are written as text.
+    PaintSpec received(String gradient) => PaintSpec.fromJson(
+        jsonDecode('{"c": 4282220287, "g": $gradient}'),
+        const Color(0xFF000000));
+
+    test("has every place, handle and angle finite and in its range", () {
+      // No number at all falls back; a number out of range is held to it.
+      var g = received('{"start": -1e999, "to": 1e999, "end": 1e999, '
+              '"toBias": -3, "angle": 1e9, "more": ['
+              '{"c": -1e999, "at": 1e999, "bias": 7}, '
+              '{"c": 4278190080, "at": -5, "bias": -5}]}')
+          .gradient!;
+      expect([g.start, g.end, g.toBias], [0, 1, 0]);
+      expect(g.to, const Color(0xFF101820), reason: "no colour: the default");
+      expect(g.angle, GradientSpec.maxAngle);
+      expect([for (var s in g.more) (s.at, s.bias)], [(1.0, 1.0), (0.0, 0.0)]);
+      expect(g.more.first.color, const Color(0xFF101820));
+      expect(received('{"angle": -1e999}').gradient!.angle, 180);
+      expect(
+          received('{"angle": -1e9}').gradient!.angle, -GradientSpec.maxAngle);
+      // And it paints and saves.
+      expect(PaintSpec(from, gradient: g).shaderFor(area), isNotNull);
+      jsonEncode(PaintSpec(from, gradient: g).toJson());
+    });
+
+    test("keeps no more colours than any fade made here could hold", () {
+      var stop = '{"c": 4278190080, "at": 0.5}';
+      var g = received('{"more": [${List.filled(100000, stop).join(",")}]}')
+          .gradient!;
+      expect(g.more, hasLength(GradientSpec.maxStops));
+    });
+
+    test("a gradient made here reads back exactly", () {
+      var made = GradientSpec(
+        start: 0.125,
+        to: to,
+        end: 0.4,
+        toBias: 0.05,
+        more: [
+          for (var i = 0; i < GradientSpec.maxStops; i++)
+            GradientStop(Color(0xFF000000 + i), 0.4 + i * 0.0006,
+                bias: i.isEven ? 0.95 : 0.5),
+        ],
+        angle: 359.5,
+        radial: true,
+      );
+      var back = PaintSpec.fromJson(
+              jsonDecode(jsonEncode(PaintSpec(from, gradient: made).toJson())))
+          .gradient;
+      expect(back, made);
     });
   });
 }

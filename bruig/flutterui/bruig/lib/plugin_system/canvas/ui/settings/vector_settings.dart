@@ -78,12 +78,16 @@ Future<void> startVectorEditing(
 }
 
 /// _drawingAspect is a drawing's proportions from its file, or null where
-/// it gives none.
+/// it gives none: from the box its first tag declares, read from the start
+/// of the file alone, and only where that gives none from its shapes.
 Future<double?> _drawingAspect(String id) async {
   var bytes = await CanvasMedia.load(MediaKind.vector, id);
   if (bytes == null) return null;
-  var parts = importSvg(utf8.decode(bytes, allowMalformed: true));
-  var box = parts?.viewBox;
+  var head =
+      bytes.length <= svgHeadLength ? bytes : bytes.sublist(0, svgHeadLength);
+  var box = svgViewBox(utf8.decode(head, allowMalformed: true)) ??
+      (await importSvgAsync(utf8.decode(bytes, allowMalformed: true)))
+          ?.viewBox;
   if (box == null || box.width <= 0 || box.height <= 0) return null;
   return box.width / box.height;
 }

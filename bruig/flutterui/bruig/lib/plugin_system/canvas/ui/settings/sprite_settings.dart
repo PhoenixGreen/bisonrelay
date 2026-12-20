@@ -2062,7 +2062,7 @@ Future<(List<String>, Size?, String?)> _storeDrawings(List<String> files) async 
     } on FileSystemException {
       return (ids, size, "${path.basename(f)} could not be opened.");
     }
-    var read = importSvg(text);
+    var read = await importSvgAsync(text);
     if (read == null || read.viewBox.isEmpty) return (ids, size, "${path.basename(f)} could not be read as a drawing.");
     size ??= read.viewBox.size;
     var id = await CanvasMedia.saveVector(utf8.encode(text));
@@ -2178,7 +2178,7 @@ Future<(SpriteElement?, String)> spriteFromDrawings(SpriteElement s, List<String
     } on FileSystemException {
       return (null, "${path.basename(f)} could not be opened.");
     }
-    var read = importSvg(text);
+    var read = await importSvgAsync(text);
     if (read == null || read.viewBox.isEmpty) return (null, "${path.basename(f)} could not be read as a drawing.");
     size ??= read.viewBox.size;
     var id = await CanvasMedia.saveVector(utf8.encode(text));

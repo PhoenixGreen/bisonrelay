@@ -1198,7 +1198,7 @@ extension CanvasVectors on CanvasController {
     var bytes = await CanvasMedia.load(MediaKind.vector, assetId);
     var read = bytes == null
         ? null
-        : importSvg(utf8.decode(bytes, allowMalformed: true));
+        : await importSvgAsync(utf8.decode(bytes, allowMalformed: true));
     if (read == null || read.shapes.isEmpty) {
       return "That drawing could not be read.";
     }

@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bruig/components/paint_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
@@ -114,5 +116,36 @@ void main() {
           paths: runs, text: VectorText(signature: pathSignature(runs)));
       expect(() => jsonEncode(shape.toJson()), returnsNormally, reason: "$bad");
     }
+  });
+
+  test("a tint or a bone worked out as no number still saves, as nought", () {
+    for (var bad in [double.infinity, double.negativeInfinity, double.nan]) {
+      var tint = VectorTint(
+          points: [Offset(bad, 1), const Offset(2, 2)],
+          paint: const PaintSpec(Color(0xFF000000)),
+          width: bad);
+      var back = VectorTint.fromJson(jsonDecode(jsonEncode(tint.toJson())))!;
+      expect(back.points.first, const Offset(0, 1), reason: "$bad");
+      expect(back.width, 0, reason: "$bad");
+      var bone = VectorBone(
+          id: "b", x: bad, y: 1, angle: bad, length: bad, minTurn: bad);
+      var json = jsonDecode(jsonEncode(bone.toJson())) as Map<String, dynamic>;
+      expect([
+        json["x"],
+        json["y"],
+        json["a"],
+        json["l"],
+        json["min"]
+      ], [
+        0,
+        1,
+        0,
+        0,
+        0
+      ], reason: "$bad");
+    }
+    // A number too big to round to hundredths is no number once rounded.
+    var far = VectorBone(id: "b", x: 1e307, y: 0, angle: 0, length: 1);
+    expect(jsonDecode(jsonEncode(far.toJson()))["x"], 1e307);
   });
 }
