@@ -1,7 +1,10 @@
 part of 'canvas_stage.dart';
 
-// Editing a drawing on the canvas: points and handles, the pen, pencil, eraser,
-// tint, corner, knife and scale tools. Part of CanvasStageState: its fields,
+// Editing a drawing on the canvas: what a press on it does with each tool,
+// and the drags of points and handles, the pen, pencil, eraser, tint,
+// corner and scale tools. The knife's, the select shapes tool's and the
+// shapes tool's drags are gestures of their own, in
+// stage_vector_gestures.dart. Part of CanvasStageState: its fields,
 // lifecycle and build are in canvas_stage.dart.
 
 extension StageVectorTools on CanvasStageState {
@@ -79,26 +82,20 @@ extension StageVectorTools on CanvasStageState {
         _mode = _DragMode.none;
         return true;
       case VectorTool.knife:
-        _knife = [doc];
-        _mode = _DragMode.vectorKnife;
+        _gesture = _KnifeLine(doc);
         return true;
       case VectorTool.bones:
         _pressBones(e, doc, space, reach);
         return true;
       case VectorTool.shapes:
-        _vectorBefore = e;
-        _shapeFrom = doc;
         controller.beginInteraction();
         // On the shape just drawn or picked, or its box's handle: moved or
         // resized, not another drawn.
-        if (_shapeGrabbed(e, doc) case (var group, var box, var handle)?) {
-          _shapeGroup = group;
-          _shapeBox = box;
-          _shapeHandle = handle;
-          _mode = _DragMode.vectorShapeFit;
-          return true;
-        }
-        _mode = _DragMode.vectorShapeDraw;
+        _gesture = switch (_shapeGrabbed(e, doc)) {
+          (var group, var box, var handle)? =>
+            _ShapeFit(e, doc, group: group, box: box, handle: handle),
+          null => _ShapeDraw(e, doc),
+        };
         return true;
       case VectorTool.pencil when controller.vectorQuickFill:
         _pressQuickFill(e, doc, reach);
@@ -317,12 +314,8 @@ extension StageVectorTools on CanvasStageState {
     var items = controller.vectorItems;
     var box = itemsExtent(e, items);
     void hold(Rect box, int? handle) {
-      _vectorBefore = e;
-      _shapeFrom = doc;
-      _itemsBox = box;
-      _itemsHandle = handle;
+      _gesture = _ItemsDrag(e, doc, box: box, handle: handle);
       controller.beginInteraction();
-      _mode = _DragMode.vectorItems;
     }
 
     if (box != null && !_shiftHeld) {
@@ -354,38 +347,7 @@ extension StageVectorTools on CanvasStageState {
     }
     // Empty space: a box picks every shape it touches.
     if (!several) controller.pickVectorItem(null);
-    _dragStart = doc;
-    setState(() => _marquee = Rect.fromPoints(doc, doc));
-    _mode = _DragMode.vectorItemsBox;
-  }
-
-  /// _dragItems moves, sizes or turns the picked shapes to follow [doc]: a
-  /// handle keeps its opposite side put (Shift keeps a corner's proportions);
-  /// the turning handle turns about the middle (Shift in 15-degree steps);
-  /// held inside moves the whole.
-  void _dragItems(Offset doc) {
-    var before = _vectorBefore;
-    if (before == null) return;
-    var space = _vectorSpace(before);
-    var at = space.toDrawing(doc);
-    var from = space.toDrawing(_shapeFrom);
-    var box = _itemsBox;
-    var items = controller.vectorItems;
-    VectorElement next;
-    if (_itemsHandle == -1) {
-      var c = box.center;
-      var turn = math.atan2(at.dy - c.dy, at.dx - c.dx) -
-          math.atan2(from.dy - c.dy, from.dx - c.dx);
-      if (_shiftHeld) turn = steppedTurn(turn, radians: true);
-      next = withItemsTurned(before, items, c, turn);
-    } else {
-      var to = _itemsHandle == null
-          ? box.shift(at - from)
-          : boxResized(box, _itemsHandle!, at,
-              even: _shiftHeld, least: space.unitsPer);
-      next = withItemsFitted(before, items, box, to);
-    }
-    controller.replaceElement(next, transient: true);
+    setState(() => _gesture = _ItemsBox(doc));
   }
 
   /// _shapeGrabbed is (group, box, handle) when [doc] is on the picked shape
@@ -405,72 +367,6 @@ extension StageVectorTools on CanvasStageState {
     }
     if (box.contains(space.toDrawing(doc))) return (group, box, null);
     return null;
-  }
-
-  /// _fitShape moves or resizes the held shape to follow [doc]: a handle
-  /// keeps its opposite side put (Shift keeps a corner's proportions); held
-  /// inside moves the whole.
-  void _fitShape(Offset doc) {
-    var before = _vectorBefore;
-    if (before == null) return;
-    var space = _vectorSpace(before);
-    var at = space.toDrawing(doc);
-    var box = _shapeBox;
-    var next = _shapeHandle == null
-        ? box.shift(at - space.toDrawing(_shapeFrom))
-        : boxResized(box, _shapeHandle!, at,
-            even: _shiftHeld, least: space.unitsPer);
-    controller.replaceElement(withGroupFitted(before, _shapeGroup, box, next),
-        transient: true);
-  }
-
-  /// _drawShape draws the shapes tool's shape from the drag's start to [doc]:
-  /// in the box between, or end to end for a line or arrow. Shift keeps a box
-  /// square and a line to 45-degree steps; Alt draws from the middle.
-  /// [clicked] draws one of a good size round a click that never dragged.
-  void _drawShape(Offset doc, {bool clicked = false}) {
-    var before = _vectorBefore;
-    if (before == null) return;
-    var kind = controller.vectorShapeKind;
-    var shift = _shiftHeld, alt = HardwareKeyboard.instance.isAltPressed;
-    var a = _shapeFrom, b = doc;
-    if (clicked) {
-      var half = 40 / _scale;
-      a = _shapeFrom - Offset(half, kind.fromEnds ? 0 : half);
-      b = _shapeFrom + Offset(half, kind.fromEnds ? 0 : half);
-    } else if (kind.fromEnds) {
-      var d = b - a;
-      if (shift && d.distance > 0) {
-        const step = math.pi / 4;
-        var angle = (math.atan2(d.dy, d.dx) / step).round() * step;
-        d = Offset(math.cos(angle), math.sin(angle)) * d.distance;
-      }
-      b = a + d;
-      if (alt) a = a - d;
-    } else {
-      var d = b - a;
-      if (kind.even || shift) {
-        var m = math.max(d.dx.abs(), d.dy.abs());
-        d = Offset(d.dx < 0 ? -m : m, d.dy < 0 ? -m : m);
-      }
-      b = a + d;
-      if (alt) a = a - d;
-    }
-    var space = _vectorSpace(before);
-    var from = space.toDrawing(a), to = space.toDrawing(b);
-    var box = Rect.fromPoints(from, to);
-    var shape = shapeOf(kind, box,
-        from: from,
-        to: to,
-        sides: controller.vectorShapeSides,
-        inner: controller.vectorStarInner,
-        corner: controller.vectorShapeCorner * math.min(box.width, box.height),
-        fill: controller.vectorShapeFill,
-        stroke: controller.vectorShapeLine,
-        strokeWidth: controller.vectorShapeWidth / _scale * space.unitsPer);
-    controller.replaceElement(
-        before.copyWith(shapes: [...?before.shapes, shape]),
-        transient: true);
   }
 
   /// _typedLayout is the text being typed, laid out, with its drawing.
@@ -585,34 +481,6 @@ extension StageVectorTools on CanvasStageState {
     if (bytes == null || !mounted) return;
     controller.sampledColour(Color.fromARGB(bytes.getUint8(3),
         bytes.getUint8(0), bytes.getUint8(1), bytes.getUint8(2)));
-  }
-
-  /// _finishKnife cuts the picked shape, or every shape the knife crossed;
-  /// with [apply] false (a press the system took away) it only lets go.
-  void _finishKnife({bool apply = true}) {
-    var line = _knife;
-    setState(() => _knife = const []);
-    var e = controller.editingVector;
-    if (!apply || e == null || line.length < 2) return;
-    var space = _vectorSpace(e);
-    var traced = [for (var p in line) space.toDrawing(p)];
-    var drawn = [
-      for (var i in simplified(traced, 0.5 / _scale * space.unitsPer)) traced[i]
-    ];
-    var gap = controller.vectorKnifeGap * space.unitsPer;
-    var shapes = e.shapes ?? const <VectorShape>[];
-    var only = controller.vectorShape;
-    var next = <VectorShape>[];
-    var cut = false;
-    for (var (i, s) in shapes.indexed) {
-      var pieces = only >= 0 && i != only ? null : cutShape(s, drawn, gap);
-      cut |= pieces != null;
-      next.add(pieces ?? s);
-    }
-    if (!cut) return;
-    controller.replaceElement(e.copyWith(shapes: next));
-    // The points are renumbered: none stays picked.
-    controller.pickVectorShape(only);
   }
 
   /// _pressQuickFill fills the area the lines close round the click, or

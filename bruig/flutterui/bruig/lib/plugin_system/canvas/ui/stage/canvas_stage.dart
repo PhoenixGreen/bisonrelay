@@ -139,6 +139,7 @@ part 'stage_code_controls.dart';
 part 'stage_element_controls.dart';
 part 'stage_press.dart';
 part 'stage_vector_tools.dart';
+part 'stage_vector_gestures.dart';
 part 'stage_bones.dart';
 part 'stage_path_points.dart';
 part 'stage_picture_tools.dart';
@@ -216,9 +217,6 @@ enum _DragMode {
   /// vectorPencil is a pencil stroke; vectorErase the pen's eraser.
   vectorPencil,
 
-  /// vectorKnife is the knife's line through a drawing. See vector_cut.dart.
-  vectorKnife,
-
   /// vectorBone is a bone taken in Pose: turned, reaching, or moving the
   /// whole. See stage_bones.dart.
   vectorBone,
@@ -226,17 +224,6 @@ enum _DragMode {
 
   /// vectorRub is the eraser rubbing out what it goes over.
   vectorRub,
-
-  /// vectorShapeDraw is a shape dragged out with the shapes tool;
-  /// vectorShapeFit the picked one moved or resized by its box.
-  vectorShapeDraw,
-  vectorShapeFit,
-
-  /// vectorItems is the picked shapes moved, sized or turned by their box.
-  vectorItems,
-
-  /// vectorItemsBox is a box dragged to pick the shapes it touches.
-  vectorItemsBox,
 }
 
 class CanvasStage extends StatefulWidget {
@@ -399,13 +386,15 @@ class CanvasStageState extends State<CanvasStage>
   /// _dragStart is where the gesture began, in document space.
   Offset _dragStart = Offset.zero;
 
-  /// _marquee is the box dragged to pick a drawing's points or shapes, or a
-  /// warp's points. The box that selects elements is its gesture's own.
+  /// _marquee is the box dragged to pick a drawing's points, or a warp's
+  /// points. The boxes that select elements and a drawing's shapes are
+  /// their gestures' own.
   Rect? _marquee;
 
   /// _marqueeDrawn is the box being dragged, whichever kind it is, or null.
   Rect? get _marqueeDrawn => switch (_gesture) {
         _ElementsMarquee(:var box) => box,
+        _ItemsBox(:var box) => box,
         _ => _marquee,
       };
 
@@ -629,21 +618,6 @@ class CanvasStageState extends State<CanvasStage>
   double _penWidth = 1;
   double _eraseReach = 0;
 
-  /// _itemsBox is the box round the picked shapes at the drag's start, in
-  /// drawing units; _itemsHandle the handle held (see boxHandles), -1 for the
-  /// turning handle, or null to move the whole.
-  Rect _itemsBox = Rect.zero;
-  int? _itemsHandle;
-
-  Offset _shapeFrom = Offset.zero;
-
-  /// _shapeGroup, _shapeBox and _shapeHandle are the shape the shapes tool
-  /// moves or resizes: its group, its box at the drag's start (drawing
-  /// units), and the handle held (see boxHandles), or null for the whole.
-  int _shapeGroup = -1;
-  Rect _shapeBox = Rect.zero;
-  int? _shapeHandle;
-
   /// _typing holds a drawing's text being typed, in an unseen field that
   /// takes keys, caret moves, selections and input methods; the letters
   /// appear on the drawing. _typingFor is the shape it was last filled from,
@@ -652,8 +626,6 @@ class CanvasStageState extends State<CanvasStage>
   final FocusNode _typingFocus = FocusNode(debugLabel: "vectorTyping");
   int _typingFor = -1;
   bool _filling = false;
-
-  List<Offset> _knife = const [];
 
   /// _boneDragId, _boneDragKind and _boneDragFrom are the bone a drag in
   /// Pose has, how, and where it was last (stage_bones.dart).
@@ -1019,7 +991,10 @@ class CanvasStageState extends State<CanvasStage>
         vector: _vectorMarks(),
         layers: _layerBoxes(),
         framing: _framingView(),
-        knife: EqualList(_knife),
+        knife: EqualList(switch (_gesture) {
+          _KnifeLine(:var line) => line,
+          _ => const <Offset>[],
+        }),
         bones: _boneMarks(),
         caret: _caret(),
         marquee: _marqueeDrawn,

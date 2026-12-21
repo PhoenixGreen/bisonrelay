@@ -72,17 +72,7 @@ extension StageRelease on CanvasStageState {
         _mode == _DragMode.vectorCorner ||
         _mode == _DragMode.vectorPencil ||
         _mode == _DragMode.vectorErase ||
-        _mode == _DragMode.vectorRub ||
-        _mode == _DragMode.vectorShapeDraw ||
-        _mode == _DragMode.vectorShapeFit ||
-        _mode == _DragMode.vectorItems) {
-      if (_mode == _DragMode.vectorShapeDraw && !cancelled) {
-        if (!_travelled) _drawShape(_shapeFrom, clicked: true);
-        if (_vectorBefore?.shapes case var was?) {
-          controller.vectorShapeMade = was.length;
-          controller.pickVectorShape(was.length);
-        }
-      }
+        _mode == _DragMode.vectorRub) {
       if (_mode == _DragMode.vectorPencil) _mergePencil();
       _penInto = const {};
       _stroke = null;
@@ -105,17 +95,7 @@ extension StageRelease on CanvasStageState {
       }
     }
     if (_mode == _DragMode.warpMarquee) _finishWarpMarquee(pick: !cancelled);
-    if (_mode == _DragMode.vectorKnife) _finishKnife(apply: !cancelled);
     if (_mode == _DragMode.vectorBone) _releaseBone();
-    if (_mode == _DragMode.vectorItemsBox) {
-      var box = _marquee;
-      var e = controller.editingVector;
-      if (!cancelled && box != null && e != null && _travelled) {
-        controller.pickVectorItems(itemsIn(e, box, space: _vectorSpace(e)),
-            add: _shiftHeld);
-      }
-      setState(() => _marquee = null);
-    }
     // Every mode that opened an interaction closes it here: beginInteraction
     // only takes the document if none is held, so one left open would merge
     // into the next gesture's undo step.

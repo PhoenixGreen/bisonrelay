@@ -17,7 +17,7 @@ extension CanvasBones on CanvasController {
     if (_vectors.boneRig == on && !_vectors.bonePaint) return;
     _vectors.boneRig = on;
     _vectors.bonePaint = false;
-    _vectors.bonePending = null;
+    _vectors.hand.bonePending = null;
     notifyListeners();
   }
 
@@ -30,7 +30,7 @@ extension CanvasBones on CanvasController {
     if (_vectors.bonePaint == on) return;
     _vectors.bonePaint = on;
     if (on) _vectors.boneRig = false;
-    _vectors.bonePending = null;
+    _vectors.hand.bonePending = null;
     notifyListeners();
   }
 
@@ -65,7 +65,7 @@ extension CanvasBones on CanvasController {
   /// it had (tied, or bent at a smooth joint).
   void paintBoneWeights(Offset at, double radius, {bool transient = false}) {
     var e = editingVector;
-    var bone = _vectors.bonePicked;
+    var bone = _vectors.hand.bonePicked;
     var shapes = e?.shapes;
     if (e == null || bone == null || shapes == null || radius <= 0) return;
     if (!e.bones.any((b) => b.id == bone)) return;
@@ -137,33 +137,33 @@ extension CanvasBones on CanvasController {
 
   set vectorBoneTie(bool on) {
     _vectors.boneTie = on;
-    _vectors.bonePending = null;
+    _vectors.hand.bonePending = null;
     notifyListeners();
   }
 
   /// vectorBonePicked is the bone picked, or null.
-  String? get vectorBonePicked => _vectors.bonePicked;
+  String? get vectorBonePicked => _vectors.hand.bonePicked;
 
   void pickBone(String? id) {
-    if (_vectors.bonePicked == id) return;
-    _vectors.bonePicked = id;
+    if (_vectors.hand.bonePicked == id) return;
+    _vectors.hand.bonePicked = id;
     notifyListeners();
   }
 
   /// vectorBonePending is the joint a chain being built goes on from, in
   /// the drawing's units, or null with none.
-  Offset? get vectorBonePending => _vectors.bonePending;
+  Offset? get vectorBonePending => _vectors.hand.bonePending;
 
   /// vectorBoneFlip is whether the picked bone, reached by its end, bends
   /// the joint above it the other way (a knee forward, not back): the
   /// picked bone's own, so one leg's bend leaves the others be. Changed,
   /// the limb flips there and then, its end kept where it is.
   bool get vectorBoneFlip =>
-      editingVector?.bones.where((b) => b.id == _vectors.bonePicked).firstOrNull?.flip ?? false;
+      editingVector?.bones.where((b) => b.id == _vectors.hand.bonePicked).firstOrNull?.flip ?? false;
 
   set vectorBoneFlip(bool on) {
     var e = editingVector;
-    var id = _vectors.bonePicked;
+    var id = _vectors.hand.bonePicked;
     var bone = e?.bones.where((b) => b.id == id).firstOrNull;
     if (e == null || id == null || bone == null || bone.flip == on) return;
     var bones = [for (var b in e.bones) b.id == id ? b.copyWith(flip: on) : b];
@@ -188,7 +188,7 @@ extension CanvasBones on CanvasController {
   void putBoneJoint(Offset at, {double snap = 0}) {
     var e = editingVector;
     if (e == null) return;
-    var from = _vectors.bonePending;
+    var from = _vectors.hand.bonePending;
     if (from == null) {
       // On an existing joint or end: go on from there.
       String parent = "";
@@ -202,8 +202,8 @@ extension CanvasBones on CanvasController {
           start = b.start;
         }
       }
-      _vectors.bonePending = start;
-      _vectors.bonePendingParent = parent;
+      _vectors.hand.bonePending = start;
+      _vectors.hand.bonePendingParent = parent;
       notifyListeners();
       return;
     }
@@ -214,22 +214,22 @@ extension CanvasBones on CanvasController {
     var bone = VectorBone(
       id: id,
       name: "Bone ${e.bones.length + 1}",
-      parent: _vectors.bonePendingParent,
+      parent: _vectors.hand.bonePendingParent,
       x: from.dx,
       y: from.dy,
       angle: math.atan2(d.dy, d.dx) * 180 / math.pi,
       length: d.distance,
     );
-    _vectors.bonePending = at;
-    _vectors.bonePendingParent = id;
-    _vectors.bonePicked = id;
+    _vectors.hand.bonePending = at;
+    _vectors.hand.bonePendingParent = id;
+    _vectors.hand.bonePicked = id;
     _withBones(e.copyWith(bones: [...e.bones, bone]));
   }
 
   /// endBoneChain stops building the chain under way.
   void endBoneChain() {
-    if (_vectors.bonePending == null) return;
-    _vectors.bonePending = null;
+    if (_vectors.hand.bonePending == null) return;
+    _vectors.hand.bonePending = null;
     notifyListeners();
   }
 
@@ -238,7 +238,7 @@ extension CanvasBones on CanvasController {
   /// tying each to its nearest leaves it be.
   void tieShapeToBone(int shape) {
     var e = editingVector;
-    var bone = _vectors.bonePicked;
+    var bone = _vectors.hand.bonePicked;
     var shapes = e?.shapes;
     if (e == null || bone == null || shapes == null || shape < 0 || shape >= shapes.length) {
       return;
@@ -306,8 +306,8 @@ extension CanvasBones on CanvasController {
   void moveBoneJoint(Offset from, Offset to, {bool transient = false}) {
     var e = editingVector;
     if (e == null) return;
-    if (_vectors.bonePending case var p? when (p - from).distance < 1e-6) {
-      _vectors.bonePending = to;
+    if (_vectors.hand.bonePending case var p? when (p - from).distance < 1e-6) {
+      _vectors.hand.bonePending = to;
     }
     _withBones(e.copyWith(bones: withJointMoved(e.bones, from, to)), transient: transient);
   }
@@ -331,7 +331,7 @@ extension CanvasBones on CanvasController {
       turns: {...e.pose.turns}..remove(id),
       moves: {...e.pose.moves}..remove(id),
     );
-    if (_vectors.bonePicked == id) _vectors.bonePicked = null;
+    if (_vectors.hand.bonePicked == id) _vectors.hand.bonePicked = null;
     _withBones(e.copyWith(
       bones: [
         for (var b in e.bones)

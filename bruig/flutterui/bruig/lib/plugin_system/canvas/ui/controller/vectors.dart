@@ -17,13 +17,13 @@ extension CanvasVectors on CanvasController {
     return VectorSpace(e, on.place, on.box);
   }
 
-  int get vectorShape => _vectors.shape;
+  int get vectorShape => _vectors.hand.shape;
 
-  Set<VectorPick> get vectorPicks => _vectors.picks;
+  Set<VectorPick> get vectorPicks => _vectors.hand.picks;
 
   /// vectorPick is the one point picked, if exactly one: its handles shown.
   VectorPick? get vectorPick =>
-      _vectors.picks.length == 1 ? _vectors.picks.first : null;
+      _vectors.hand.picks.length == 1 ? _vectors.hand.picks.first : null;
 
   /// vectorSolo holds every layer of the drawing being edited but the one
   /// picked, as a picture's Solo does. For this run of the app only.
@@ -41,8 +41,8 @@ extension CanvasVectors on CanvasController {
   }
 
   int? _soloOf(VectorElement e) =>
-      _vectors.solo && e.id == _vectorEditing && _vectors.shape >= 0
-          ? groupOf(e, _vectors.shape)
+      _vectors.solo && e.id == _vectorEditing && _vectors.hand.shape >= 0
+          ? groupOf(e, _vectors.hand.shape)
           : null;
 
   /// vectorTool is what a press on the drawing being edited does: pick and
@@ -58,13 +58,13 @@ extension CanvasVectors on CanvasController {
     if (tool != VectorTool.text) stopVectorTyping();
     _vectors.tool = tool;
     // The pen taken out with one point picked carries on from that point.
-    _vectors.penFrom = tool == VectorTool.pen && _vectors.picks.length == 1
-        ? _vectors.picks.first
+    _vectors.hand.penFrom = tool == VectorTool.pen && _vectors.hand.picks.length == 1
+        ? _vectors.hand.picks.first
         : null;
     // The corner tool taken out with a rounded corner's point picked takes
     // that corner up, to be reshaped.
-    if (tool == VectorTool.corner && _vectors.picks.length <= 2) {
-      if (_vectors.picks.firstOrNull case var p?) {
+    if (tool == VectorTool.corner && _vectors.hand.picks.length <= 2) {
+      if (_vectors.hand.picks.firstOrNull case var p?) {
         if (editingVector case var e? when cornerAt(e, p) != null) {
           _vectors.tool = tool;
           adoptCorner(p);
@@ -74,11 +74,11 @@ extension CanvasVectors on CanvasController {
     }
     // The Boolean tool taken out with a shape picked starts from that one.
     var e = editingVector;
-    _vectors.combining = tool == VectorTool.boolean &&
+    _vectors.hand.combining = tool == VectorTool.boolean &&
             e != null &&
-            _vectors.shape >= 0 &&
-            _vectors.shape < (e.shapes?.length ?? 0)
-        ? {groupOf(e, _vectors.shape)}
+            _vectors.hand.shape >= 0 &&
+            _vectors.hand.shape < (e.shapes?.length ?? 0)
+        ? {groupOf(e, _vectors.hand.shape)}
         : const {};
     notifyListeners();
   }
@@ -91,24 +91,24 @@ extension CanvasVectors on CanvasController {
 
   /// vectorPenFrom is the point the pen's next point joins on from, or null
   /// when the next point starts a new shape.
-  VectorPick? get vectorPenFrom => _vectors.penFrom;
+  VectorPick? get vectorPenFrom => _vectors.hand.penFrom;
 
   /// vectorPenShape is the shape the pen is drawing, or -1.
-  int get vectorPenShape => _vectors.penFrom?.shape ?? -1;
+  int get vectorPenShape => _vectors.hand.penFrom?.shape ?? -1;
 
   /// penFrom says where the pen's next point joins on from: the point just
   /// put down, or a point picked to carry on from.
   void penFrom(VectorPick? pick) {
-    _vectors.penFrom = pick;
-    if (pick != null) _vectors.shape = pick.shape;
+    _vectors.hand.penFrom = pick;
+    if (pick != null) _vectors.hand.shape = pick.shape;
     notifyListeners();
   }
 
   /// finishPenShape ends the pen's run; the pen stays out for another.
   void finishPenShape() {
-    if (_vectors.penFrom == null) return;
-    _vectors.penFrom = null;
-    _vectors.picks = const {};
+    if (_vectors.hand.penFrom == null) return;
+    _vectors.hand.penFrom = null;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
@@ -139,17 +139,17 @@ extension CanvasVectors on CanvasController {
   /// being made: its size and kind reshape it, and a drag on it goes on
   /// shaping it. Picking anything else finishes it.
   bool get vectorCornerActive {
-    var c = _vectors.corner;
+    var c = _vectors.hand.corner;
     return c != null &&
         identical(editingVector, c.after) &&
-        c.picks.length == _vectors.picks.length &&
-        c.picks.containsAll(_vectors.picks);
+        c.picks.length == _vectors.hand.picks.length &&
+        c.picks.containsAll(_vectors.hand.picks);
   }
 
   /// vectorCornerPoint is where the corner being made was, or null.
   Offset? get vectorCornerPoint {
     if (!vectorCornerActive) return null;
-    var c = _vectors.corner!;
+    var c = _vectors.hand.corner!;
     return vectorNodeAt(c.before, c.at)?.point;
   }
 
@@ -162,9 +162,9 @@ extension CanvasVectors on CanvasController {
     var found = cornerAt(e, pick);
     if (found == null) return false;
     var (before, at, reach, picks) = found;
-    _vectors.corner = (before: before, at: at, after: e, picks: picks);
-    _vectors.picks = picks;
-    _vectors.shape = pick.shape;
+    _vectors.hand.corner = (before: before, at: at, after: e, picks: picks);
+    _vectors.hand.picks = picks;
+    _vectors.hand.shape = pick.shape;
     _vectors.cornerRound = true;
     _vectors.cornerSize = (reach / vectorSpaceOf(e).unitsPer).roundToDouble();
     notifyListeners();
@@ -184,7 +184,7 @@ extension CanvasVectors on CanvasController {
   /// was before it, at the size and kind now set. Answers whether there was.
   bool reshapeCorner({bool transient = false}) {
     if (!vectorCornerActive) return false;
-    var c = _vectors.corner!;
+    var c = _vectors.hand.corner!;
     return _shapeCorner(c.before, c.at, transient: transient);
   }
 
@@ -195,9 +195,9 @@ extension CanvasVectors on CanvasController {
         round: _vectors.cornerRound);
     if (done == null) return false;
     var (after, picks) = done;
-    _vectors.corner = (before: before, at: at, after: after, picks: picks);
-    _vectors.picks = picks;
-    _vectors.shape = at.shape;
+    _vectors.hand.corner = (before: before, at: at, after: after, picks: picks);
+    _vectors.hand.picks = picks;
+    _vectors.hand.shape = at.shape;
     replaceElement(after, transient: transient);
     return true;
   }
@@ -226,9 +226,9 @@ extension CanvasVectors on CanvasController {
     var e = editingVector;
     if (e == null) return false;
     // Shapes picked whole: every point of them.
-    var picks = _vectors.picks.isEmpty && _picksShapes
+    var picks = _vectors.hand.picks.isEmpty && _picksShapes
         ? itemPicks(e, vectorItems)
-        : _vectors.picks;
+        : _vectors.hand.picks;
     if (picks.isEmpty) return false;
     var copied = copiedShapes(e, picks);
     if (copied.isEmpty) return false;
@@ -240,9 +240,9 @@ extension CanvasVectors on CanvasController {
   /// cutVectorPoints copies the points picked and takes them out.
   bool cutVectorPoints() {
     if (!copyVectorPoints()) return false;
-    if (_vectors.picks.isEmpty && _picksShapes) {
-      if (editingVector case var e?) _vectors.picks = itemPicks(e, vectorItems);
-      _vectors.items = const {};
+    if (_vectors.hand.picks.isEmpty && _picksShapes) {
+      if (editingVector case var e?) _vectors.hand.picks = itemPicks(e, vectorItems);
+      _vectors.hand.items = const {};
     }
     deleteVectorPoint();
     _vectors.pastes = -1;
@@ -261,12 +261,12 @@ extension CanvasVectors on CanvasController {
     // Picking shapes, what is pasted is picked as shapes -- its box to move
     // it by; picking points, its points.
     if (_picksShapes) {
-      _vectors.items = itemsOf(next, picks);
-      _vectors.picks = const {};
+      _vectors.hand.items = itemsOf(next, picks);
+      _vectors.hand.picks = const {};
     } else {
-      _vectors.picks = picks;
+      _vectors.hand.picks = picks;
     }
-    _vectors.shape = picks.isEmpty ? -1 : picks.first.shape;
+    _vectors.hand.shape = picks.isEmpty ? -1 : picks.first.shape;
     replaceElement(next);
     return true;
   }
@@ -275,7 +275,7 @@ extension CanvasVectors on CanvasController {
     var e = editingVector;
     if (e == null) return false;
     if (_picksShapes) {
-      _vectors.items = allItems(e);
+      _vectors.hand.items = allItems(e);
       notifyListeners();
       return true;
     }
@@ -288,8 +288,8 @@ extension CanvasVectors on CanvasController {
   void editPickedPoints(
       VectorElement Function(VectorElement, Set<VectorPick>) edit) {
     var e = editingVector;
-    if (e == null || _vectors.picks.isEmpty) return;
-    var next = edit(e, _vectors.picks);
+    if (e == null || _vectors.hand.picks.isEmpty) return;
+    var next = edit(e, _vectors.hand.picks);
     if (!identical(next, e)) replaceElement(next);
   }
 
@@ -357,11 +357,11 @@ extension CanvasVectors on CanvasController {
   /// vectorShapeMade is the shape the shapes tool last drew, while it is
   /// still the one picked: the one its box moves and resizes. -1 with none.
   int get vectorShapeMade =>
-      _vectors.shapeMade >= 0 && _vectors.shapeMade == _vectors.shape
-          ? _vectors.shapeMade
+      _vectors.hand.shapeMade >= 0 && _vectors.hand.shapeMade == _vectors.hand.shape
+          ? _vectors.hand.shapeMade
           : -1;
 
-  set vectorShapeMade(int i) => _vectors.shapeMade = i;
+  set vectorShapeMade(int i) => _vectors.hand.shapeMade = i;
 
   /// vectorShapeKind is the shape the shapes tool draws; vectorShapeSides a
   /// polygon's sides and a star's points; vectorStarInner a star's inner
@@ -516,23 +516,23 @@ extension CanvasVectors on CanvasController {
   set vectorTextColour(Color c) {
     _vectors.textColour = c;
     var e = editingVector;
-    var i = _vectors.typing >= 0 ? _vectors.typing : _vectors.shape;
+    var i = _vectors.hand.typing >= 0 ? _vectors.hand.typing : _vectors.hand.shape;
     if (e?.shapes case var shapes? when i >= 0 && i < shapes.length) {
       if (shapes[i].liveText != null) {
         replaceElement(e!.withShape(i, shapes[i].copyWith(fill: c)),
-            transient: _vectors.typing >= 0);
+            transient: _vectors.hand.typing >= 0);
       }
     }
     notifyListeners();
   }
 
   /// vectorTyping is the shape being typed into with the text tool, or -1.
-  int get vectorTyping => _vectors.typing;
+  int get vectorTyping => _vectors.hand.typing;
 
   /// _typedShape is the drawing, shape index and shape being typed into.
   (VectorElement, int, VectorShape)? _typedShape() {
     var e = editingVector;
-    var i = _vectors.typing;
+    var i = _vectors.hand.typing;
     var shapes = e?.shapes;
     if (e == null || shapes == null || i < 0 || i >= shapes.length) {
       return null;
@@ -545,7 +545,7 @@ extension CanvasVectors on CanvasController {
   VectorText? get typedText {
     if (_typedShape() case (_, _, var s)?) return s.liveText;
     var e = editingVector;
-    var i = _vectors.shape;
+    var i = _vectors.hand.shape;
     if (e?.shapes case var shapes? when i >= 0 && i < shapes.length) {
       return shapes[i].liveText;
     }
@@ -562,7 +562,7 @@ extension CanvasVectors on CanvasController {
     // another's signature could not be typed into.
     _vectors.textStyle = const VectorText().withTypeOf(style);
     var e = editingVector;
-    var i = _vectors.typing >= 0 ? _vectors.typing : _vectors.shape;
+    var i = _vectors.hand.typing >= 0 ? _vectors.hand.typing : _vectors.hand.shape;
     var s = e?.shapes != null && i >= 0 && i < e!.shapes!.length
         ? e.shapes![i]
         : null;
@@ -578,8 +578,8 @@ extension CanvasVectors on CanvasController {
   /// endVectorTextStyle closes the undo step a dragged type setting held
   /// open on the text picked.
   void endVectorTextStyle() {
-    if (!_vectors.retyping) return;
-    _vectors.retyping = false;
+    if (!_vectors.hand.retyping) return;
+    _vectors.hand.retyping = false;
     endInteraction();
   }
 
@@ -604,10 +604,10 @@ extension CanvasVectors on CanvasController {
     var s = shapes[shape];
     var origin = s.textOrigin ?? s.text?.origin ?? t.origin;
     // Its own step only where no other gesture holds one open.
-    var own = _vectors.typing < 0 && (_vectors.retyping || !interacting);
+    var own = _vectors.hand.typing < 0 && (_vectors.hand.retyping || !interacting);
     if (own) {
       beginInteraction();
-      _vectors.retyping = true;
+      _vectors.hand.retyping = true;
     }
     replaceElement(e.withShape(shape, typed(s, t, origin, pick)),
         transient: true);
@@ -635,33 +635,33 @@ extension CanvasVectors on CanvasController {
           VectorShape(paths: const [], fill: _vectors.textColour, text: t),
         ]),
         transient: true);
-    _vectors.typing = shapes.length;
-    _vectors.shape = shapes.length;
-    _vectors.picks = const {};
+    _vectors.hand.typing = shapes.length;
+    _vectors.hand.shape = shapes.length;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
   /// startVectorTyping types into shape [shape], text already.
   void startVectorTyping(int shape) {
-    if (_vectors.typing == shape) return;
+    if (_vectors.hand.typing == shape) return;
     stopVectorTyping();
     beginInteraction();
-    _vectors.typing = shape;
-    _vectors.shape = shape;
-    _vectors.picks = const {};
+    _vectors.hand.typing = shape;
+    _vectors.hand.shape = shape;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
   /// stopVectorTyping finishes the typing as one change; empty text goes.
   void stopVectorTyping() {
-    if (_vectors.typing < 0) return;
+    if (_vectors.hand.typing < 0) return;
     if (_typedShape() case (var e, var i, var s)?
         when (s.liveText?.text.trim() ?? "x").isEmpty) {
       var shapes = [...e.shapes!]..removeAt(i);
       replaceElement(e.copyWith(shapes: shapes), transient: true);
-      if (_vectors.shape == i) _vectors.shape = -1;
+      if (_vectors.hand.shape == i) _vectors.hand.shape = -1;
     }
-    _vectors.typing = -1;
+    _vectors.hand.typing = -1;
     endInteraction();
     notifyListeners();
   }
@@ -751,42 +751,42 @@ extension CanvasVectors on CanvasController {
 
   /// vectorCombining is the shapes picked with the Boolean tool, to be
   /// combined -- each the first of its run of combined shapes.
-  Set<int> get vectorCombining => _vectors.combining;
+  Set<int> get vectorCombining => _vectors.hand.combining;
 
   /// toggleCombining picks shape [shape] for combining, or unpicks it.
   void toggleCombining(int shape) {
-    var next = {..._vectors.combining};
+    var next = {..._vectors.hand.combining};
     if (!next.remove(shape)) next.add(shape);
-    _vectors.combining = next;
+    _vectors.hand.combining = next;
     notifyListeners();
   }
 
   void clearCombining() {
-    if (_vectors.combining.isEmpty) return;
-    _vectors.combining = const {};
+    if (_vectors.hand.combining.isEmpty) return;
+    _vectors.hand.combining = const {};
     notifyListeners();
   }
 
   /// combineVector combines the picked shapes by [op], the result picked.
   void combineVector(VectorCombine op) {
     var e = editingVector;
-    if (e == null || _vectors.combining.length < 2) return;
-    var (next, at) = withCombined(e, _vectors.combining, op);
-    _vectors.combining = at >= 0 ? {at} : const {};
-    _vectors.picks = const {};
-    _vectors.shape = -1;
+    if (e == null || _vectors.hand.combining.length < 2) return;
+    var (next, at) = withCombined(e, _vectors.hand.combining, op);
+    _vectors.hand.combining = at >= 0 ? {at} : const {};
+    _vectors.hand.picks = const {};
+    _vectors.hand.shape = -1;
     replaceElement(next);
   }
 
   /// separateVector undoes the combining of every picked result.
   void separateVector() {
     var e = editingVector;
-    if (e == null || _vectors.combining.isEmpty) return;
+    if (e == null || _vectors.hand.combining.isEmpty) return;
     var next = e;
-    for (var base in _vectors.combining) {
+    for (var base in _vectors.hand.combining) {
       next = withSeparated(next, base);
     }
-    _vectors.combining = const {};
+    _vectors.hand.combining = const {};
     replaceElement(next);
   }
 
@@ -1015,38 +1015,34 @@ extension CanvasVectors on CanvasController {
     notifyListeners();
   }
 
+  /// _resetVectorEditing lets go of what was in hand in the drawing whose
+  /// editing ends: everything in _VectorHand, made anew so nothing added to
+  /// it is missed. The tool goes back to Select, so the next drawing opens
+  /// picking; the tools' settings stay.
   void _resetVectorEditing() {
     // Typing, or a type setting being dragged, ends with the editing: left
     // open, it would swallow every later change into one undo step.
-    if (_vectors.typing >= 0 || _vectors.retyping) {
-      _vectors.typing = -1;
-      _vectors.retyping = false;
-      endInteraction();
-    }
+    if (_vectors.hand.typing >= 0 || _vectors.hand.retyping) endInteraction();
     if (_vectors.solo) {
       _vectors.solo = false;
       if (vectorSoloOf == _soloHook) vectorSoloOf = null;
     }
-    _vectors.items = const {};
-    _vectors.lastSelect = VectorTool.select;
-    _vectors.shape = -1;
-    _vectors.picks = const {};
+    _vectors.hand = _VectorHand();
     _vectors.tool = VectorTool.select;
-    _vectors.penFrom = null;
-    _vectors.combining = const {};
-    _vectors.shapeMade = -1;
-    _vectors.pickSeveral = false;
-    _vectors.bonePending = null;
-    _vectors.bonePendingParent = "";
-    _vectors.bonePicked = null;
+    _vectors.lastSelect = VectorTool.select;
   }
+
+  /// vectorHandAtStart is whether nothing is in hand in the drawing tools:
+  /// everything in _VectorHand as a fresh one has it.
+  @visibleForTesting
+  bool get vectorHandAtStart => _vectors.hand.sameAs(_VectorHand());
 
   /// vectorItems is what the select shapes tool has picked: whole shapes,
   /// and pieces of cut ones. See VectorItem.
   Set<VectorItem> get vectorItems {
     var e = editingVector;
     if (e == null) return const {};
-    return liveItems(e, _vectors.items);
+    return liveItems(e, _vectors.hand.items);
   }
 
   /// pickVectorItem picks [item] alone -- or, with [toggle], adds it to
@@ -1057,7 +1053,7 @@ extension CanvasVectors on CanvasController {
     var e = editingVector;
     var whole = item == null || e == null ? <VectorItem>{if (item != null) item} : layerItems(e, item);
     if (item == null) {
-      _vectors.items = const {};
+      _vectors.hand.items = const {};
     } else if (toggle) {
       var next = {...vectorItems};
       if (next.containsAll(whole)) {
@@ -1065,13 +1061,13 @@ extension CanvasVectors on CanvasController {
       } else {
         next.addAll(whole);
       }
-      _vectors.items = next;
+      _vectors.hand.items = next;
     } else {
-      _vectors.items = whole;
+      _vectors.hand.items = whole;
     }
     // The shape's own settings follow the last one picked.
-    _vectors.shape = item?.shape ?? -1;
-    _vectors.picks = const {};
+    _vectors.hand.shape = item?.shape ?? -1;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
@@ -1087,11 +1083,11 @@ extension CanvasVectors on CanvasController {
 
   /// vectorPickSeveral is whether a click with the shapes tool adds a shape
   /// to those picked, or takes it out, as Shift and a click do.
-  bool get vectorPickSeveral => _vectors.pickSeveral;
+  bool get vectorPickSeveral => _vectors.hand.pickSeveral;
 
   set vectorPickSeveral(bool on) {
-    if (_vectors.pickSeveral == on) return;
-    _vectors.pickSeveral = on;
+    if (_vectors.hand.pickSeveral == on) return;
+    _vectors.hand.pickSeveral = on;
     notifyListeners();
   }
 
@@ -1108,7 +1104,7 @@ extension CanvasVectors on CanvasController {
           if (rowOf(e, i.shape) case var r?) r.start
       };
     }
-    var at = _vectors.shape;
+    var at = _vectors.hand.shape;
     if (at < 0 || at >= (e.shapes?.length ?? 0)) return const {};
     if (rowOf(e, at) case var r?) return {r.start};
     return const {};
@@ -1127,8 +1123,8 @@ extension CanvasVectors on CanvasController {
       // Already picked as the one shape, without the shapes tool: that
       // counts as picked.
       next = {...vectorItems};
-      if (next.isEmpty && _vectors.shape >= 0) {
-        if (rowOf(e, _vectors.shape) case var r? when r.start != start) {
+      if (next.isEmpty && _vectors.hand.shape >= 0) {
+        if (rowOf(e, _vectors.hand.shape) case var r? when r.start != start) {
           next.addAll({for (var g in rowGroups(r)) (shape: g, part: 0)});
         }
       }
@@ -1143,9 +1139,9 @@ extension CanvasVectors on CanvasController {
     if (_vectors.tool != VectorTool.selectShapes) {
       vectorTool = VectorTool.selectShapes;
     }
-    _vectors.items = next;
-    _vectors.shape = next.isEmpty ? -1 : start;
-    _vectors.picks = const {};
+    _vectors.hand.items = next;
+    _vectors.hand.shape = next.isEmpty ? -1 : start;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
@@ -1161,9 +1157,9 @@ extension CanvasVectors on CanvasController {
     if (made == null) return false;
     var (next, at) = made;
     var row = rowOf(next, at)!;
-    _vectors.picks = const {};
-    _vectors.items = {for (var g in rowGroups(row)) (shape: g, part: 0)};
-    _vectors.shape = at;
+    _vectors.hand.picks = const {};
+    _vectors.hand.items = {for (var g in rowGroups(row)) (shape: g, part: 0)};
+    _vectors.hand.shape = at;
     replaceElement(next);
     return true;
   }
@@ -1172,9 +1168,9 @@ extension CanvasVectors on CanvasController {
   void pickVectorItems(Set<VectorItem> items, {bool add = false}) {
     var e = editingVector;
     if (e != null) items = {for (var i in items) ...layerItems(e, i)};
-    _vectors.items = add ? {...vectorItems, ...items} : {...items};
-    _vectors.shape = items.isEmpty ? _vectors.shape : items.first.shape;
-    _vectors.picks = const {};
+    _vectors.hand.items = add ? {...vectorItems, ...items} : {...items};
+    _vectors.hand.shape = items.isEmpty ? _vectors.hand.shape : items.first.shape;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
@@ -1277,9 +1273,9 @@ extension CanvasVectors on CanvasController {
       connect: VectorConnect(from: from, to: to, route: route),
     ));
     replaceElement(e.copyWith(shapes: shapes));
-    _vectors.items = {(shape: shapes.length - 1, part: 0)};
-    _vectors.shape = shapes.length - 1;
-    _vectors.picks = const {};
+    _vectors.hand.items = {(shape: shapes.length - 1, part: 0)};
+    _vectors.hand.shape = shapes.length - 1;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
@@ -1321,16 +1317,16 @@ extension CanvasVectors on CanvasController {
     if (e == null) return const {};
     var items = vectorItems;
     if (items.isNotEmpty) return {for (var i in items) groupOf(e, i.shape)};
-    if (_vectors.shape >= 0 && _vectors.shape < (e.shapes?.length ?? 0)) {
-      return {groupOf(e, _vectors.shape)};
+    if (_vectors.hand.shape >= 0 && _vectors.hand.shape < (e.shapes?.length ?? 0)) {
+      return {groupOf(e, _vectors.hand.shape)};
     }
     return const {};
   }
 
   void pickVectorShape(int shape) {
-    if (_vectors.shape == shape && _vectors.picks.isEmpty) return;
-    _vectors.shape = shape;
-    _vectors.picks = const {};
+    if (_vectors.hand.shape == shape && _vectors.hand.picks.isEmpty) return;
+    _vectors.hand.shape = shape;
+    _vectors.hand.picks = const {};
     notifyListeners();
   }
 
@@ -1341,53 +1337,53 @@ extension CanvasVectors on CanvasController {
     if (pick == null) {
       next = const {};
     } else if (toggle) {
-      next = {..._vectors.picks};
+      next = {..._vectors.hand.picks};
       if (!next.remove(pick)) next.add(pick);
     } else {
       next = {pick};
     }
-    if (setEquals(next, _vectors.picks)) return;
-    _vectors.picks = next;
-    if (pick != null) _vectors.shape = pick.shape;
+    if (setEquals(next, _vectors.hand.picks)) return;
+    _vectors.hand.picks = next;
+    if (pick != null) _vectors.hand.shape = pick.shape;
     notifyListeners();
   }
 
   /// pickVectorPoints picks [picks] at once: a box dragged across them.
   void pickVectorPoints(Set<VectorPick> picks) {
-    _vectors.picks = {...picks};
-    if (picks.isNotEmpty) _vectors.shape = picks.first.shape;
+    _vectors.hand.picks = {...picks};
+    if (picks.isNotEmpty) _vectors.hand.shape = picks.first.shape;
     notifyListeners();
   }
 
   /// deleteVectorPoint takes out the picked points, answering whether any.
   bool deleteVectorPoint() {
-    var e = editingVector, picks = _vectors.picks;
+    var e = editingVector, picks = _vectors.hand.picks;
     if (e == null) return false;
     // Shapes picked with the shapes tool: every point of each of them. Not
     // just the last one picked, and let go of once gone -- left, the picks
     // pointed at the shapes that moved up into their places, which then
     // looked picked but were not, and Delete did nothing (the owner).
-    if (picks.isEmpty && _vectors.items.isNotEmpty) {
+    if (picks.isEmpty && _vectors.hand.items.isNotEmpty) {
       picks = itemPicks(e, vectorItems);
     }
     // A shape picked whole, with no points: every point of it.
-    if (picks.isEmpty && _vectors.shape >= 0) {
-      var shape = e.shapes?.elementAtOrNull(_vectors.shape);
+    if (picks.isEmpty && _vectors.hand.shape >= 0) {
+      var shape = e.shapes?.elementAtOrNull(_vectors.hand.shape);
       if (shape != null) {
         picks = {
           for (var (p, run) in shape.paths.indexed)
             for (var n = 0; n < run.nodes.length; n++)
-              VectorPick(_vectors.shape, p, n),
+              VectorPick(_vectors.hand.shape, p, n),
         };
       }
     }
     if (picks.isEmpty) return false;
     var next = withoutPoints(e, picks);
-    _vectors.picks = const {};
-    _vectors.items = const {};
-    _vectors.penFrom = null;
+    _vectors.hand.picks = const {};
+    _vectors.hand.items = const {};
+    _vectors.hand.penFrom = null;
     if ((next.shapes?.length ?? 0) < (e.shapes?.length ?? 0)) {
-      _vectors.shape = -1;
+      _vectors.hand.shape = -1;
     }
     replaceElement(next);
     return true;
@@ -1534,34 +1530,26 @@ extension CanvasVectors on CanvasController {
   }
 }
 
-/// _VectorState is what CanvasVectors keeps between calls: the tool in hand
-/// and each tool's settings, what is picked, what was copied. The
+/// _VectorState is what CanvasVectors keeps between calls. Its own fields
+/// are the drawing tools' settings: the tool in hand and what the person
+/// chose for each tool, what was copied, the eyedropper's. They stay from
+/// one drawing to the next. What is in hand in the drawing edited is
+/// [hand], made anew when its editing ends (_resetVectorEditing). The
 /// controller holds one, as _vectors. Most fields are read and set through
 /// CanvasVectors' getters and setters above, which say what each is.
 class _VectorState {
-  int shape = -1;
+  /// hand is what is picked and under way in the drawing edited.
+  _VectorHand hand = _VectorHand();
 
-  Set<VectorPick> picks = const {};
-
+  /// solo is the layer shown alone, with its painter hook: let go of with
+  /// the editing, but by hand, as the hook must go too.
   bool solo = false;
 
   VectorTool tool = VectorTool.select;
 
-  VectorPick? penFrom;
-
   bool cornerRound = true;
 
   double cornerSize = 20;
-
-  /// corner is the corner the corner tool last made: the drawing before,
-  /// the point, the drawing after and its two new points. Still in the
-  /// making while those points alone are picked and the drawing unchanged.
-  ({
-    VectorElement before,
-    VectorPick at,
-    VectorElement after,
-    Set<VectorPick> picks
-  })? corner;
 
   VectorHandleDrag handleDrag = VectorHandleDrag.any;
 
@@ -1577,8 +1565,6 @@ class _VectorState {
   bool pencilPoints = false;
 
   VectorLanes lanes = VectorLanes.none;
-
-  int shapeMade = -1;
 
   VectorShapeKind shapeKind = VectorShapeKind.box;
 
@@ -1614,12 +1600,6 @@ class _VectorState {
 
   Color textColour = const Color(0xFF000000);
 
-  int typing = -1;
-
-  /// retyping is whether the text picked is being set in another type as a
-  /// value is dragged, its undo step held open.
-  bool retyping = false;
-
   ValueChanged<Color>? onSampled;
 
   Color? sampled;
@@ -1640,8 +1620,6 @@ class _VectorState {
 
   StylusAction stylusEraser = StylusAction.erase;
 
-  Set<int> combining = const {};
-
   PaintSpec tint = const PaintSpec(Color(0xFFE5484D));
 
   double brushSize = 24;
@@ -1652,19 +1630,9 @@ class _VectorState {
 
   bool tintFill = true;
 
-  Set<VectorItem> items = const {};
-
-  /// pickSeveral is whether a click with the shapes tool adds to what is
-  /// picked, as Shift does: on a pen display there is no Shift to hold.
-  bool pickSeveral = false;
-
-  /// The bone tool's: building (Rig) or posing, the chain under way (its
-  /// last joint and bone), the bone picked, and which way a reached limb
-  /// bends. See bone_editing.dart.
+  /// The bone tool's: building (Rig) or posing, and which way a reached
+  /// limb bends. See bone_editing.dart.
   bool boneRig = true;
-  Offset? bonePending;
-  String bonePendingParent = "";
-  String? bonePicked;
   bool boneTie = false;
 
   /// Painting weights (between Rig and Pose): the brush's size on screen,
@@ -1675,4 +1643,69 @@ class _VectorState {
   bool boneBrushErase = false;
 
   VectorTool lastSelect = VectorTool.select;
+}
+
+/// _VectorHand is what is in hand while one drawing is edited: what is
+/// picked and what a tool has under way. Its editing ending makes a fresh
+/// one (_resetVectorEditing), so a field added here starts again with each
+/// drawing without anyone listing it. Most are read and set through
+/// CanvasVectors' getters and setters above, which say what each is.
+class _VectorHand {
+  int shape = -1;
+
+  Set<VectorPick> picks = const {};
+
+  /// items is what the select shapes tool has picked.
+  Set<VectorItem> items = const {};
+
+  VectorPick? penFrom;
+
+  Set<int> combining = const {};
+
+  int shapeMade = -1;
+
+  /// pickSeveral is whether a click with the shapes tool adds to what is
+  /// picked, as Shift does: on a pen display there is no Shift to hold.
+  bool pickSeveral = false;
+
+  /// corner is the corner the corner tool last made: the drawing before,
+  /// the point, the drawing after and its two new points. Still in the
+  /// making while those points alone are picked and the drawing unchanged.
+  ({
+    VectorElement before,
+    VectorPick at,
+    VectorElement after,
+    Set<VectorPick> picks
+  })? corner;
+
+  /// typing is the text shape being typed into, or -1.
+  int typing = -1;
+
+  /// retyping is whether the text picked is being set in another type as a
+  /// value is dragged, its undo step held open.
+  bool retyping = false;
+
+  /// The bone tool's chain under way (its last joint, and the bone the
+  /// next hangs from) and the bone picked. See bone_editing.dart.
+  Offset? bonePending;
+  String bonePendingParent = "";
+  String? bonePicked;
+
+  /// sameAs is whether [o] holds the same in every field: see
+  /// vectorHandAtStart. Every field is named here, which
+  /// canvas_vector_hand_test holds.
+  bool sameAs(_VectorHand o) =>
+      shape == o.shape &&
+      setEquals(picks, o.picks) &&
+      setEquals(items, o.items) &&
+      penFrom == o.penFrom &&
+      setEquals(combining, o.combining) &&
+      shapeMade == o.shapeMade &&
+      pickSeveral == o.pickSeveral &&
+      corner == o.corner &&
+      typing == o.typing &&
+      retyping == o.retyping &&
+      bonePending == o.bonePending &&
+      bonePendingParent == o.bonePendingParent &&
+      bonePicked == o.bonePicked;
 }

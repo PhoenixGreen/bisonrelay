@@ -169,18 +169,6 @@ extension StageDrag on CanvasStageState {
         _applyPencil(doc);
       case _DragMode.vectorBone:
         _dragBone(doc);
-      case _DragMode.vectorKnife:
-        if ((doc - _knife.last).distance * _scale >= 2) {
-          setState(() => _knife = [..._knife, doc]);
-        }
-      case _DragMode.vectorShapeDraw:
-        _drawShape(doc);
-      case _DragMode.vectorShapeFit:
-        _fitShape(doc);
-      case _DragMode.vectorItems:
-        _dragItems(doc);
-      case _DragMode.vectorItemsBox:
-        setState(() => _marquee = Rect.fromPoints(_dragStart, doc));
       case _DragMode.vectorRub:
         if (_onPage(doc)) _carryStroke(doc);
       case _DragMode.vectorErase:

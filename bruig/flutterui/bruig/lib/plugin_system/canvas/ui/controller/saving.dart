@@ -178,9 +178,8 @@ extension CanvasSaving on CanvasController {
     if (_tilePaint != null) paintTiles(null);
     // A picture's layers or a drawing being edited, with what was picked in
     // them: a layer, a warp grid's points, a clone's source, the copies of
-    // an element reused, a corner being made, typing (whose gesture goes
-    // with the history), and the eyedropper, whose answer was for a setting
-    // of the last canvas's.
+    // an element reused, typing (whose gesture goes with the history), and
+    // the eyedropper, whose answer was for a setting of the last canvas's.
     _imageEditing = null;
     _pictures.layerId = baseLayerId;
     _alsoPicked.clear();
@@ -192,9 +191,8 @@ extension CanvasSaving on CanvasController {
     _pickedCopies = {};
     _allCopiesChosen = false;
     _vectorEditing = null;
-    _vectors.typing = -1;
+    _vectors.hand.typing = -1;
     _resetVectorEditing();
-    _vectors.corner = null;
     _vectors.onSampled = null;
     // The Curves opened on one of its keyframes; a chord being stepped into
     // the piano roll and the clip editor's cursor.
