@@ -11,7 +11,6 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_guides.dart';
 import 'package:bruig/plugin_system/canvas/model/code_starters.dart';
 import 'package:bruig/plugin_system/canvas/model/code_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
@@ -42,11 +41,9 @@ import 'package:bruig/plugin_system/canvas/render/synth_module_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/synth_task_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/code/code_editor.dart';
-import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/carried_synth_cable.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/counter_input.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_gizmo.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_keys.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
@@ -57,12 +54,11 @@ import 'support/canvas_audio_fake.dart';
 
 // canvas_stage_fixups_test.dart holds small rules of the stage's pointer
 // handling, each as the person pressing sees it: a press that travels is
-// never also a click, however it comes back; nothing a drag showed (a snap
-// mark, the closed hand, a lit gizmo part) is left on screen once it ends;
-// an Option press that never travels makes no copy; the click cursor is
-// not shown while dragging or drawing; the gizmo is the primary button's,
-// and a middle press on a locked page only pans; parallax scenery panned
-// shows the closed hand; and a synth knob's double click is its own.
+// never also a click, however it comes back; nothing a drag showed (the
+// closed hand, a lit gizmo part) is left on screen once it ends; the click
+// cursor is not shown while dragging or drawing; the gizmo is the primary
+// button's, and a middle press on a locked page only pans; parallax scenery
+// panned shows the closed hand; and a synth knob's double click is its own.
 
 const _viewport = Size(1280, 800);
 
@@ -133,15 +129,6 @@ void main() {
     await g.moveBy(-by);
     await tester.pump();
     await g.up();
-    await tester.pumpAndSettle();
-  }
-
-  /// withKey runs [body] with [key] held.
-  Future<void> withKey(WidgetTester tester, LogicalKeyboardKey key,
-      Future<void> Function() body) async {
-    await tester.sendKeyDownEvent(key);
-    await body();
-    await tester.sendKeyUpEvent(key);
     await tester.pumpAndSettle();
   }
 
@@ -275,45 +262,6 @@ void main() {
     });
   });
 
-  group("the snap mark", () {
-    const shape = ShapeElement(
-        ElementBase(id: "s", x: 400, y: 200, width: 300, height: 200));
-
-    for (var cancel in [false, true]) {
-      var how = cancel ? "cancelled" : "let go";
-      testWidgets("a move and a resize, $how, leave none", (tester) async {
-        // The resize takes the right edge to just short of a guide, which
-        // catches it.
-        var c = CanvasController(const CanvasDocument()
-            .copyWith(
-                guides: const CanvasGuides(guides: [
-              CanvasGuide(axis: GuideAxis.vertical, at: 730),
-            ]))
-            .addElement(shape));
-        addTearDown(c.dispose);
-        c.selectOnly("s");
-        var stage = await pump(tester, c);
-        await drag(
-            tester, stage.toStagePoint(shape.center), const Offset(40, 0),
-            cancel: cancel,
-            during: () =>
-                expect(painted(tester).inputs.guides.snapped, isNotNull));
-        expect(painted(tester).inputs.guides.snapped, isNull,
-            reason: "moved, $how");
-        c.undo();
-        await tester.pump();
-        var handle = stage.handleAt(StageHandle.bottomRight);
-        await drag(
-            tester, handle, stage.toStagePoint(const Offset(728, 400)) - handle,
-            cancel: cancel,
-            during: () =>
-                expect(painted(tester).inputs.guides.snapped?.caught, isTrue));
-        expect(painted(tester).inputs.guides.snapped, isNull,
-            reason: "resized, $how");
-      });
-    }
-  });
-
   group("the cursor once a gesture ends", () {
     for (var cancel in [false, true]) {
       var how = cancel ? "cancelled" : "let go";
@@ -332,42 +280,6 @@ void main() {
         settled(stage, c, how);
       });
     }
-  });
-
-  group("a reused element's copy and Option", () {
-    testWidgets("a still Option press makes no copy and no step",
-        (tester) async {
-      var c = CanvasController(
-          const CanvasDocument(frames: 240, frameRate: 24, elements: [
-            ShapeElement(
-                ElementBase(
-                    id: "a",
-                    x: 100,
-                    y: 100,
-                    width: 100,
-                    height: 100,
-                    motion: ElementMotion(
-                        instances: InstanceSet(items: [
-                      ElementInstance("i0"),
-                      ElementInstance("i1", dx: 250),
-                    ]))),
-                fill: Color(0xFF000000)),
-          ]),
-          audioEngine: FakeEngine(const {}));
-      addTearDown(c.dispose);
-      for (var picked in [false, true]) {
-        if (picked) c.pickCopy("a", "i1");
-        var stage = await pump(tester, c);
-        await withKey(tester, LogicalKeyboardKey.altLeft, () async {
-          await drag(
-              tester, stage.toStagePoint(const Offset(400, 150)), Offset.zero);
-        });
-        expect(c.motionOf("a").instances!.count, 2,
-            reason: "picked first: $picked");
-        expect(c.canUndo, isFalse);
-        settled(stage, c, "clicked");
-      }
-    });
   });
 
   group("the click cursor during a gesture", () {

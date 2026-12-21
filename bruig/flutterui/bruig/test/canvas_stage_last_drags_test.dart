@@ -200,22 +200,26 @@ void main() {
       expect(c.canUndo, isFalse);
     });
 
-    testWidgets("Alt and a still press: no copy made, no step", (tester) async {
-      // The copy is made as the press travels, so a press that never does
-      // leaves the copies as they were.
-      var c = copies();
-      addTearDown(c.dispose);
-      c.pickCopy("a", "i1");
-      var stage = await pump(tester, c);
-      await withKey(tester, LogicalKeyboardKey.altLeft, () async {
-        await press(tester, stage.toStagePoint(copy(1)));
-        await press(tester, stage.toStagePoint(copy(1)), cancel: true);
+    for (var picked in [false, true]) {
+      testWidgets(
+          "Alt and a still press on a copy ${picked ? "" : "not "}picked: "
+          "no copy made, no step", (tester) async {
+        // The copy is made as the press travels, so a press that never does
+        // leaves the copies as they were.
+        var c = copies();
+        addTearDown(c.dispose);
+        if (picked) c.pickCopy("a", "i1");
+        var stage = await pump(tester, c);
+        await withKey(tester, LogicalKeyboardKey.altLeft, () async {
+          await press(tester, stage.toStagePoint(copy(1)));
+          await press(tester, stage.toStagePoint(copy(1)), cancel: true);
+        });
+        expect(set(c).count, 3);
+        if (picked) expect(c.pickedCopiesOf("a"), {"i1"});
+        settled(stage, c, "clicked");
+        expect(c.canUndo, isFalse);
       });
-      expect(set(c).count, 3);
-      expect(c.pickedCopiesOf("a"), {"i1"});
-      settled(stage, c, "clicked");
-      expect(c.canUndo, isFalse);
-    });
+    }
 
     // The one copy picked has a box of its own: its corner sizes it, its
     // ring turns it, by its own values, not the element's.

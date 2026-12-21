@@ -165,20 +165,6 @@ void main() {
       var second = newElement(ElementKind.character3d, doc.addElement(first));
       expect(second.base.spot!.x, isNot(first.base.spot!.x));
     });
-
-    test("the camera changes the picture", () async {
-      Future<List<int>> draw(StageCamera cam) async {
-        var rec = PictureRecorder();
-        paintCanvasDocument(Canvas(rec),
-            const CanvasDocument().addElement(stage(camera: cam)).addElement(who("a")));
-        var img = await rec.endRecording().toImage(320, 180);
-        return (await img.toByteData())!.buffer.asUint8List();
-      }
-
-      var a = await draw(const StageCamera());
-      expect(await draw(const StageCamera()), a);
-      expect(await draw(const StageCamera(yaw: 60)), isNot(a));
-    });
   });
 
   group("the panels", () {

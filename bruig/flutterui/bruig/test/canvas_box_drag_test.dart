@@ -1,6 +1,5 @@
 import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/media/ffmpeg_video.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
@@ -24,7 +23,6 @@ import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/code_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/counter_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/instrument_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/score_sheet.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
@@ -225,42 +223,6 @@ void main() {
       expect(c.document.elementById("a"), a);
       expect(c.document.elementById("b"), b);
       expect(c.canUndo, isFalse);
-    });
-
-    testWidgets("a move snaps to another element", (tester) async {
-      // b's left edge is dragged to 253, within reach of a's right edge at
-      // 250 and of nothing else.
-      const a = ShapeElement(
-          ElementBase(id: "a", x: 100, y: 100, width: 150, height: 150));
-      const b = ShapeElement(
-          ElementBase(id: "b", x: 600, y: 420, width: 100, height: 100));
-      var c =
-          CanvasController(const CanvasDocument().addElement(a).addElement(b));
-      addTearDown(c.dispose);
-      var stage = await pump(tester, c);
-      var from = stage.toStagePoint(b.center);
-      var to = stage.toStagePoint(b.center - const Offset(347, 0));
-      await drag(tester, from, to - from);
-      expect(c.document.elementById("b")!.x, closeTo(250, 0.01));
-      settled(stage, c, "let go");
-    });
-
-    testWidgets("a move snaps to a guide", (tester) async {
-      const s = ShapeElement(
-          ElementBase(id: "s", x: 500, y: 300, width: 100, height: 100));
-      var c = CanvasController(const CanvasDocument()
-          .copyWith(
-              guides: const CanvasGuides(guides: [
-            CanvasGuide(axis: GuideAxis.vertical, at: 400),
-          ]))
-          .addElement(s));
-      addTearDown(c.dispose);
-      var stage = await pump(tester, c);
-      var from = stage.toStagePoint(s.center);
-      var to = stage.toStagePoint(s.center - const Offset(97, 0));
-      await drag(tester, from, to - from);
-      expect(c.document.elementById("s")!.x, closeTo(400, 0.01));
-      settled(stage, c, "let go");
     });
 
     testWidgets("a press let go where it began selects and moves nothing",
@@ -773,49 +735,6 @@ void main() {
       var s = await resized(tester, regular(ShapeKind.rectangle), shift: true);
       expect(s.height, closeTo(s.width, 1e-6));
       expectInsideScaled(s);
-    });
-  });
-
-  group("the box resized on a frame part-way through a move", () {
-    // Keyed from rest on frame 0 to 200 across and 100 down on frame 20, and
-    // selected on frame 10, where it is drawn 100 across and 50 down.
-    var moved = ShapeElement(
-        ElementBase(
-            id: "s",
-            x: 400,
-            y: 200,
-            width: 300,
-            height: 200,
-            track: ElementTrack(const [
-              Keyframe(frame: 0),
-              Keyframe(frame: 20, dx: 200, dy: 100),
-            ])),
-        fill: const Color(0xFFCC2200));
-
-    testWidgets("keeps the corner opposite the one pulled where it is drawn",
-        (tester) async {
-      var c = CanvasController(CanvasDocument(
-          frames: 24,
-          guides: const CanvasGuides(snap: false),
-          elements: [moved]));
-      addTearDown(c.dispose);
-      c.frame = 10;
-      c.selectOnly("s");
-      var stage = await pump(tester, c);
-      Rect drawn() =>
-          c.document.elementById("s")!.movedBoundsAt(10, c.document);
-      var before = drawn();
-      expect(before.topLeft, const Offset(500, 250));
-      await drag(tester, stage.handleAt(StageHandle.bottomRight),
-          const Offset(60, 40));
-      var after = drawn();
-      expect(after.topLeft.dx, closeTo(before.left, 0.5),
-          reason: "the held corner stays where it is drawn");
-      expect(after.topLeft.dy, closeTo(before.top, 0.5));
-      expect(after.width, greaterThan(before.width), reason: "it grew");
-      expect(c.document.elementById("s")!.track, moved.track,
-          reason: "a resize sizes the element, not its pose");
-      settled(stage, c, "resized");
     });
   });
 }

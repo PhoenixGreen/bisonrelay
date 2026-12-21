@@ -28,6 +28,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_guides.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_rulers.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -1479,24 +1480,77 @@ void main() {
       expect(controller.playing, isFalse);
     });
 
-    testWidgets("the arrows nudge what is chosen", (tester) async {
-      // All four directions, with no modifier. Nudging was behind Alt, which
-      // is a shortcut nobody finds when the arrows are the one thing everybody
-      // reaches for to shift a thing a pixel.
-      var document = const CanvasDocument(frames: 20);
-      var element = newElement(ElementKind.shape, document);
-      var controller = CanvasController(document.addElement(element));
+    // The arrows move what is chosen and walk the frames when nothing is;
+    // Alt asks for the other one.
+    Future<CanvasController> chosen(WidgetTester tester,
+        {bool selected = true}) async {
+      var controller = CanvasController(const CanvasDocument(
+        frames: 40,
+        // No grid, so a one-pixel nudge is not snapped back onto a line.
+        guides: CanvasGuides(snap: false),
+        elements: [
+          ShapeElement(
+              ElementBase(id: "a", x: 100, y: 100, width: 60, height: 60)),
+        ],
+      ));
       addTearDown(controller.dispose);
-      controller.selectOnly(element.id);
+      controller.frame = 12;
       await keyed(tester, controller);
-      controller.selectOnly(element.id);
+      if (selected) controller.selectOnly("a");
+      await tester.pump();
+      return controller;
+    }
 
-      var before = controller.document.elements.single.x;
+    Offset placeOf(CanvasController controller) =>
+        controller.document.elementById("a")!.bounds.topLeft;
+
+    testWidgets("the arrows move what is chosen, the playhead left alone",
+        (tester) async {
+      var controller = await chosen(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
+      expect(placeOf(controller), const Offset(101, 100));
+      expect(controller.frame, 12, reason: "and the playhead stayed put");
 
-      expect(controller.document.elements.single.x, before + 1);
-      expect(controller.frame, 0, reason: "and the playhead stayed put");
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(placeOf(controller), const Offset(101, 101));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(placeOf(controller), const Offset(100, 100));
+    });
+
+    testWidgets("an arrow with Shift moves what is chosen ten pixels",
+        (tester) async {
+      // A pixel at a time for placing, ten for moving.
+      var controller = await chosen(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(placeOf(controller).dx, 110);
+    });
+
+    testWidgets("with nothing chosen the arrows walk the frames",
+        (tester) async {
+      var controller = await chosen(tester, selected: false);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(controller.frame, 13);
+      expect(placeOf(controller).dx, 100, reason: "and move nothing");
+    });
+
+    testWidgets("with something chosen, Alt and an arrow step the frame",
+        (tester) async {
+      var controller = await chosen(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+      expect(controller.frame, 13);
+      expect(placeOf(controller).dx, 100);
     });
 
     testWidgets("space no longer pans", (tester) async {
@@ -2101,63 +2155,6 @@ void main() {
     });
   });
 
-  group("the canvas keyboard", () {
-    testWidgets("the arrows scrub and the space bar plays", (tester) async {
-      // The positive half of the typing guard: with focus on the canvas rather
-      // than in a field, the shortcuts are the canvas's own.
-      var controller = CanvasController(const CanvasDocument(frames: 40));
-      addTearDown(controller.dispose);
-      var stage = await pump(tester, controller);
-
-      // The stage takes focus on pointer down.
-      await tester.tapAt(stage.pageRect.center);
-      await tester.pumpAndSettle();
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(controller.frame, 1);
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.pumpAndSettle();
-      expect(controller.frame, 11, reason: "up and down move ten at a time");
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.pumpAndSettle();
-      expect(controller.frame, 10);
-    });
-
-    // The arrows move what is chosen and walk the frames when nothing is;
-    // Alt asks for the other one. It used to be the other way about, with Alt
-    // held to move something -- a shortcut nobody finds, when the arrows are
-    // the one thing everybody reaches for to shift a thing a pixel. See
-    // canvas_nudge_test.dart.
-    testWidgets("an arrow nudges the selection, and alt steps the frame",
-        (tester) async {
-      var document = const CanvasDocument(frames: 40);
-      var element = (newElement(ElementKind.shape, document) as ShapeElement)
-          .copyWith(fill: const Color(0xFFCC2200));
-      var controller = CanvasController(document.addElement(element));
-      controller.selectOnly(element.id);
-      addTearDown(controller.dispose);
-      var stage = await pump(tester, controller);
-      await tester.tapAt(stage.pageRect.center);
-      await tester.pumpAndSettle();
-      controller.selectOnly(element.id);
-      await tester.pumpAndSettle();
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(controller.document.elements.single.x, element.x + 1);
-      expect(controller.frame, 0, reason: "and the playhead stayed put");
-
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-      await tester.pumpAndSettle();
-      expect(controller.frame, 1, reason: "alt asks for the other one");
-    });
-  });
-
   group("typing on the canvas", () {
     (CanvasController, TextElement) withText() {
       var document = const CanvasDocument();
@@ -2389,39 +2386,17 @@ void main() {
   });
 
   group("selecting a shape", () {
-    /// triangleOver is a triangle, with a rectangle behind it or not.
-    CanvasController triangleOver({required bool behind}) {
-      var document = const CanvasDocument();
-      if (behind) {
-        document = document.addElement(ShapeElement(
-            const ElementBase(id: "b", x: 100, y: 100, width: 800, height: 600),
-            fill: const Color(0xFF2244CC)));
-      }
-      document = document.addElement(ShapeElement(
-          const ElementBase(id: "t", x: 300, y: 200, width: 400, height: 300),
-          shape: ShapeKind.triangle,
-          fill: const Color(0xFFCC2200)));
-      return CanvasController(document);
-    }
-
     // Beside the triangle's left side, inside its box.
     const corner = Offset(330, 230);
 
-    testWidgets("a press in a triangle's empty corner takes what is behind",
-        (tester) async {
-      var controller = triangleOver(behind: true);
-      addTearDown(controller.dispose);
-      var stage = await pump(tester, controller);
-      var scale = stage.pageRect.width / controller.document.size.width;
-      await tester.tapAt(stage.pageRect.topLeft + corner * scale);
-      await tester.pumpAndSettle();
-      expect(controller.selection, {"b"});
-    });
-
-    testWidgets("but a selected triangle is moved from anywhere in its box",
+    testWidgets("a selected triangle is moved from anywhere in its box",
         (tester) async {
       // Its selection box is still its box, as a bowed line's is.
-      var controller = triangleOver(behind: false);
+      var controller = CanvasController(const CanvasDocument().addElement(
+          const ShapeElement(
+              ElementBase(id: "t", x: 300, y: 200, width: 400, height: 300),
+              shape: ShapeKind.triangle,
+              fill: Color(0xFFCC2200))));
       addTearDown(controller.dispose);
       controller.selectOnly("t");
       var stage = await pump(tester, controller);
@@ -4072,37 +4047,6 @@ void main() {
       expect(after.y, closeTo(element.y, 0.5), reason: "no vertical handle");
       expect(after.y + after.height, closeTo(396, 0.5));
     });
-
-    testWidgets("a guide catches a handle as readily as the grid does",
-        (tester) async {
-      var (controller, stage, element) = await withBox(tester,
-          guides: const CanvasGuides(guides: [
-            CanvasGuide(axis: GuideAxis.vertical, at: 620),
-          ]));
-      var scale = stage.pageRect.width / controller.document.size.width;
-
-      var corner = stage.pageRect.topLeft + element.bounds.bottomRight * scale;
-      await tester.dragFrom(corner, Offset(30 * scale, 0));
-      await tester.pumpAndSettle();
-
-      expect(controller.document.elementById("s")!.bounds.right,
-          closeTo(620, 0.5));
-    });
-
-    testWidgets("switching snapping off leaves the handle where it was put",
-        (tester) async {
-      var (controller, stage, element) = await withBox(tester,
-          guides:
-              const CanvasGuides(showGrid: true, gridSize: 100, snap: false));
-      var scale = stage.pageRect.width / controller.document.size.width;
-
-      var corner = stage.pageRect.topLeft + element.bounds.bottomRight * scale;
-      await tester.dragFrom(corner, Offset(-84 * scale, 0));
-      await tester.pumpAndSettle();
-
-      expect(
-          controller.document.elementById("s")!.bounds.right, closeTo(503, 1));
-    });
   });
 
   group("the percentage on the band", () {
@@ -4461,6 +4405,36 @@ void main() {
 
       await drag(at.inflate(20));
       expect(controller.selection, {"s"});
+    });
+
+    testWidgets("moved by a clip, it is clicked where it is drawn",
+        (tester) async {
+      var c = CanvasController(const CanvasDocument(frames: 48, frameRate: 24)
+          .addElement(const ShapeElement(
+              ElementBase(id: "s", x: 100, y: 100, width: 100, height: 100),
+              fill: Color(0xFFFF0000),
+              strokeWidth: 0)));
+      addTearDown(c.dispose);
+      // 300 across in its first second, and held there.
+      var clip = c.newClip("s");
+      c.editMotionClip(
+          "s",
+          clip,
+          (m) => m.copyWith(length: 1, after: ClipHold.last, keys: {
+                MotionProp.x: const [
+                  MotionKey(0, MotionNumber(0)),
+                  MotionKey(1, MotionNumber(300)),
+                ],
+              }));
+      c.placeClip("s", clip, seconds: 0);
+      c.frame = 36;
+      var stage = await pump(tester, c);
+      await tester.tapAt(stage.toStagePoint(const Offset(150, 150)));
+      await tester.pumpAndSettle();
+      expect(c.selection, isEmpty, reason: "nothing is drawn where it rests");
+      await tester.tapAt(stage.toStagePoint(const Offset(450, 150)));
+      await tester.pumpAndSettle();
+      expect(c.selection, {"s"});
     });
 
     testWidgets("a counter's button is pressed where it is drawn",

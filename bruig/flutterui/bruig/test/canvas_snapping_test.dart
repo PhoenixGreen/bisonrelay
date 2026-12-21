@@ -103,6 +103,13 @@ void main() {
         alt: alt, cancel: cancel, during: during);
   }
 
+  /// settled is that the drag let go left no gesture under way and no undo
+  /// step open.
+  void settled(CanvasStageState stage, CanvasController c) {
+    expect(stage.gestureUnderWay, isFalse, reason: "no gesture left");
+    expect(c.interacting, isFalse, reason: "no undo step left open");
+  }
+
   // A vertical guide at 400, and a box whose left edge a move takes to 403.
   const guideAt400 =
       CanvasGuides(guides: [CanvasGuide(axis: GuideAxis.vertical, at: 400)]);
@@ -115,6 +122,7 @@ void main() {
       await moveBy(tester, stage, c, "s", const Offset(-97, 0));
       expect(now(c, "s").x, closeTo(400, 0.01));
       expect(now(c, "s").y, closeTo(150, 0.5), reason: "nothing across");
+      settled(stage, c);
     });
 
     testWidgets("snaps to the grid", (tester) async {
@@ -144,6 +152,7 @@ void main() {
       var stage = await pump(tester, c);
       await moveBy(tester, stage, c, "b", const Offset(-347, 0));
       expect(now(c, "b").x, closeTo(250, 0.01));
+      settled(stage, c);
     });
 
     testWidgets("snaps its middle to another element's middle", (tester) async {

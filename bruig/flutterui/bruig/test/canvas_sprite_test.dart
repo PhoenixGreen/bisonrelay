@@ -410,6 +410,35 @@ void main() {
       expect(spoken, [(frame: 12, shape: MouthShape.open)]);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+        "a drawn part's Frames toolbar wraps to fit a narrow panel at every "
+        "text size", (tester) async {
+      // Edit, pick several, copy, delete, move, backdrop and more, in a
+      // panel 300 wide.
+      SharedPreferences.setMockInitialValues({});
+      var c = CanvasController(CanvasDocument(frames: 24).addElement(
+          const SpriteElement(ElementBase(id: "s", width: 100, height: 120),
+              vectorFrames: ["a", "b", "c"],
+              sheetW: 100,
+              sheetH: 120,
+              actions: [
+                SpriteAction("idle", frames: {
+                  SpriteFacing.front: [0]
+                })
+              ],
+              action: "idle")));
+      addTearDown(c.dispose);
+      c.selectOnly("s");
+      c.pickSpriteFrame("s", 1);
+      setTestScreen(tester, const ui.Size(900, 5000));
+      await tester.pumpWidget(
+          canvasApp(SizedBox(width: 300, child: designSidebar(c))));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey("spriteFramesSeveral")), findsOneWidget);
+      await sweepSizes(tester,
+          sizes: const [ui.Size(900, 5000)], scales: const [1.0, 1.3, 1.5]);
+    });
   });
 
   group("painted", () {
