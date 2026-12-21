@@ -243,11 +243,13 @@ void main() {
   test("a dragged size is stored once the drag has paused, or on dispose",
       () async {
     SharedPreferences.setMockInitialValues({});
+    var stored = await SharedPreferences.getInstance();
     var prefs = CanvasPreferences();
     prefs.dockLower = 200;
     prefs.dockLower = 240.26;
-    await pumpEventQueue();
-    var stored = await SharedPreferences.getInstance();
+    // One turn, not a long wait: the pause is a real timer, and a busy
+    // machine could let it run out while the queue was being emptied.
+    await Future<void>.delayed(Duration.zero);
     expect(stored.containsKey("canvasDockLower"), isFalse,
         reason: "not written at every step of a drag");
     prefs.dispose();

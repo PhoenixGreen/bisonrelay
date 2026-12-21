@@ -203,27 +203,15 @@ enum _DragMode {
   vectorPoints,
   vectorMarquee,
 
-  /// vectorPen is the pen's new point, its handles pulled out by the drag.
-  vectorPen,
-
-  /// vectorScale is picked points scaled; vectorTint the tint tool colouring
-  /// each point it meets.
+  /// vectorScale is picked points scaled.
   vectorScale,
-  vectorTint,
 
   /// vectorCorner is a corner being rounded, the drag setting how far.
   vectorCorner,
 
-  /// vectorPencil is a pencil stroke; vectorErase the pen's eraser.
-  vectorPencil,
-
   /// vectorBone is a bone taken in Pose: turned, reaching, or moving the
   /// whole. See stage_bones.dart.
   vectorBone,
-  vectorErase,
-
-  /// vectorRub is the eraser rubbing out what it goes over.
-  vectorRub,
 }
 
 class CanvasStage extends StatefulWidget {
@@ -612,12 +600,6 @@ class CanvasStageState extends State<CanvasStage>
   /// buttons, which the handlers are not otherwise given.
   PointerEvent? _pointer;
 
-  /// _penSamples is the pencil stroke's readings, _penWidth its full width
-  /// in drawing units.
-  List<PenSample> _penSamples = [];
-  double _penWidth = 1;
-  double _eraseReach = 0;
-
   /// _typing holds a drawing's text being typed, in an unseen field that
   /// takes keys, caret moves, selections and input methods; the letters
   /// appear on the drawing. _typingFor is the shape it was last filled from,
@@ -640,14 +622,6 @@ class CanvasStageState extends State<CanvasStage>
   Offset? _boneTap;
   double _boneTapSnap = 0;
 
-  /// _penRuns is the pencil stroke's stretches on the page, each its own
-  /// line.
-  List<List<PenSample>> _penRuns = [];
-
-  /// _penInto is the shapes picked as the pencil went down: if one filled
-  /// shape, strokes in its colour are added to it (see _mergePencil).
-  Set<int> _penInto = const {};
-
   /// _cornerFrom is the shaped corner's place, a drag's distance's origin.
   Offset _cornerFrom = Offset.zero;
 
@@ -657,16 +631,6 @@ class CanvasStageState extends State<CanvasStage>
   double _scaleReach = 0;
   bool _sweeping = false;
   bool _scaleLetsGo = false;
-
-  /// _tintWaiting is a tint press off the drawing, not yet a stroke.
-  Offset? _tintWaiting;
-
-  /// _stroke is the tint stroke or rub-out being painted, _strokeOn the
-  /// shapes it has crossed, and _strokeRubs whether it rubs out. Each growth
-  /// is laid on the drawing as it was at the start; see withStrokeOn.
-  VectorTint? _stroke;
-  Set<int> _strokeOn = {};
-  bool _strokeRubs = false;
 
   /// _brushAt is where the brush ring is drawn; null hides it.
   Offset? _brushAt;

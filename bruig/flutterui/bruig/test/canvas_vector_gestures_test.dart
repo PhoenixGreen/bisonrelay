@@ -1,12 +1,14 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart' hide Color, Offset, Rect;
+import 'package:flutter/gestures.dart' show kBackMouseButton, kPrimaryButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_brush.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -17,13 +19,15 @@ import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'support/canvas_app.dart';
 
 // canvas_vector_gestures_test.dart is a drag on a drawing being edited, for
-// the knife, the select shapes tool (its box, and the shapes it holds) and
-// the shapes tool (a shape drawn, and the one drawn moved or sized by its
-// box): what each leaves when let go, when Escape cancels it partway
-// (nothing: the drawing as it was before the press, no undo step), and when
-// the system takes the pointer (what the drag did is kept, no click or pick
-// made). Where the others' release is held: canvas_vector_cut_test,
-// canvas_vector_select_shapes_test and canvas_vector_editing_test.
+// the knife, the select shapes tool (its box, and the shapes it holds), the
+// shapes tool (a shape drawn, and the one drawn moved or sized by its box),
+// the brushes (tint, shadow and highlight, the eraser, the pen's eraser
+// button) and the pen and pencil: what each leaves when let go, when Escape
+// cancels it partway (nothing: the drawing as it was before the press, no
+// undo step), and when the system takes the pointer (what the drag did is
+// kept, no click or pick made). Where the others' release is held:
+// canvas_vector_cut_test, canvas_vector_select_shapes_test and
+// canvas_vector_editing_test.
 
 /// _drawing is two squares, 100 across at the left and 50 across further
 /// right and lower, drawn at (100, 100) on the canvas, a unit a pixel.
@@ -53,29 +57,32 @@ class _Stage {
     return page.topLeft + doc * (page.width / c.document.size.size.width);
   }
 
-  /// pressed presses at [from], on the canvas, and takes the pointer to
-  /// [to] in two steps, the button still down.
-  Future<TestGesture> pressed(Offset from, Offset to) async {
-    var g = await tester.startGesture(at(from));
+  /// pressed presses at [from], on the canvas, with [buttons], and takes
+  /// the pointer to [to] in [steps] steps, the button still down.
+  Future<TestGesture> pressed(Offset from, Offset to,
+      {int steps = 2, int buttons = kPrimaryButton}) async {
+    var g = await tester.startGesture(at(from), buttons: buttons);
     await tester.pump();
-    await g.moveTo(at(Offset.lerp(from, to, 0.5)!));
-    await tester.pump();
-    await g.moveTo(at(to));
-    await tester.pump();
+    for (var k = 1; k <= steps; k++) {
+      await g.moveTo(at(Offset.lerp(from, to, k / steps)!));
+      await tester.pump();
+    }
     return g;
   }
 
   /// drag drags from [from] to [to] on the canvas and lets go.
-  Future<void> drag(Offset from, Offset to) async {
-    var g = await pressed(from, to);
+  Future<void> drag(Offset from, Offset to,
+      {int steps = 2, int buttons = kPrimaryButton}) async {
+    var g = await pressed(from, to, steps: steps, buttons: buttons);
     await g.up();
     await tester.pump();
   }
 
   /// escaped drags from [from] to [to], presses Escape partway, and lets
   /// go: the release is not heard.
-  Future<void> escaped(Offset from, Offset to) async {
-    var g = await pressed(from, to);
+  Future<void> escaped(Offset from, Offset to,
+      {int steps = 2, int buttons = kPrimaryButton}) async {
+    var g = await pressed(from, to, steps: steps, buttons: buttons);
     expect(view.gestureUnderWay, isTrue, reason: "under way before Escape");
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
@@ -84,11 +91,16 @@ class _Stage {
   }
 
   /// taken drags from [from] to [to] and has the system take the pointer.
-  Future<void> taken(Offset from, Offset to) async {
-    var g = await pressed(from, to);
+  Future<void> taken(Offset from, Offset to,
+      {int steps = 2, int buttons = kPrimaryButton}) async {
+    var g = await pressed(from, to, steps: steps, buttons: buttons);
     await g.cancel();
     await tester.pump();
   }
+
+  /// later lets the double-click's time go by, so the next press is a
+  /// click of its own: the clock is the test's.
+  Future<void> later() => tester.pump(const Duration(milliseconds: 600));
 
   /// settled is that nothing of the press is left: no gesture under way,
   /// no undo step open, no box drawn.
@@ -250,6 +262,232 @@ void main() {
       expect(made().left, closeTo(50, 0.6));
       s.c.undo();
       expect(identical(s.drawing, drawn), isTrue, reason: "one undo step");
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group("the brushes", () {
+    // Across the big square's middle, near none of its points.
+    const from = Offset(120, 150), to = Offset(180, 150);
+
+    testWidgets(
+        "a tint stroke: one step; Escape takes it back, the system "
+        "taking the pointer keeps it",
+        semanticsEnabled: false, (tester) async {
+      for (var tool in [VectorTool.tint, VectorTool.shadow]) {
+        var s = await _open(tester, tool);
+        var before = s.drawing;
+        await s.drag(from, to);
+        s.settled("$tool let go");
+        expect(s.drawing.shapes![0].tints, hasLength(1), reason: "$tool");
+        expect(s.drawing.shapes![1].tints, isEmpty, reason: "not crossed");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+        s.c.redo();
+        var painted = s.drawing;
+
+        await s.later();
+        await s.escaped(from, to);
+        s.settled("Escape");
+        expect(identical(s.drawing, painted), isTrue,
+            reason: "$tool, Escape: as before the press");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue,
+            reason: "Escape made no step");
+
+        await s.later();
+        await s.taken(from, to);
+        s.settled("taken away");
+        expect(s.drawing.shapes![0].tints, hasLength(1),
+            reason: "$tool, taken away: the stroke as far as it went");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "a still tint press off the drawing ends the editing, unless "
+        "it is cancelled",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.tint);
+      var before = s.drawing;
+      const off = Offset(50, 50);
+      for (var escape in [true, false]) {
+        var g = await tester.startGesture(s.at(off));
+        await tester.pump();
+        expect(s.view.gestureUnderWay, isTrue);
+        if (escape) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          await g.up();
+        } else {
+          await g.cancel();
+        }
+        await tester.pump();
+        s.untouched(before, escape ? "Escape" : "taken away");
+        expect(s.c.vectorEditing, "v", reason: "cancelled: still editing");
+        await s.later();
+      }
+      // From off it onto it: a stroke, and still editing.
+      await s.drag(off, to, steps: 4);
+      s.settled("let go");
+      expect(s.drawing.shapes![0].tints, hasLength(1));
+      expect(s.c.vectorEditing, "v");
+      var painted = s.drawing;
+      await s.later();
+      await tester.tapAt(s.at(off));
+      await tester.pump();
+      expect(s.c.vectorEditing, isNull, reason: "a still click off it ends it");
+      // The drawing's box fitted to it as the editing ends is a step of its
+      // own, after the stroke's.
+      s.c.undo();
+      expect(identical(s.drawing, painted), isTrue, reason: "the box fitted");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "the stroke");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("the eraser's rub-out: one step; cancelled as the tint is",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.eraser);
+      s.c.vectorEraseWhole = false;
+      var before = s.drawing;
+      await s.escaped(from, to);
+      s.untouched(before, "Escape");
+      await s.later();
+      await s.taken(from, to);
+      s.settled("taken away");
+      expect(s.drawing.shapes![0].erasures, hasLength(1),
+          reason: "taken away: rubbed out as far as it went");
+      expect(s.drawing.shapes, hasLength(2));
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      await s.later();
+      await s.drag(from, to);
+      s.settled("let go");
+      expect(
+          s.drawing.shapes![0].erasures.single.points.length, greaterThan(1));
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "whole lines taken out, by the eraser or the pen's button: "
+        "one step; Escape puts them back",
+        semanticsEnabled: false, (tester) async {
+      for (var button in [false, true]) {
+        var s =
+            await _open(tester, button ? VectorTool.pencil : VectorTool.eraser);
+        s.c.vectorEraseWhole = true;
+        if (button) s.c.setStylusButton(2, StylusAction.erase);
+        var buttons = button ? kBackMouseButton : kPrimaryButton;
+        var before = s.drawing;
+        // From the big square to the small one.
+        const a = Offset(150, 150), b = Offset(320, 150);
+        await s.escaped(a, b, steps: 4, buttons: buttons);
+        s.untouched(before, "Escape");
+        await s.later();
+        await s.taken(a, b, steps: 4, buttons: buttons);
+        s.settled("taken away");
+        expect(s.drawing.shapes, isEmpty,
+            reason: "taken away: what it went over is out");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+        await s.later();
+        await s.drag(a, a + const Offset(10, 0), buttons: buttons);
+        s.settled("let go");
+        expect(s.drawing.shapes, hasLength(1), reason: "the one pressed");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      }
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group("the pen and pencil", () {
+    testWidgets("the pen's point, its handles pulled: one step; cancelled",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.pen);
+      var before = s.drawing;
+      // Between the squares, on neither.
+      const from = Offset(270, 150), to = Offset(300, 170);
+      await s.escaped(from, to);
+      s.untouched(before, "Escape");
+      await s.later();
+      await s.drag(from, to);
+      s.settled("let go");
+      var node = s.drawing.shapes!.last.paths.single.nodes.single;
+      expect(s.drawing.shapes, hasLength(3), reason: "a shape of its own");
+      expect(
+          (Offset(node.outX, node.outY) - node.point).distance, greaterThan(10),
+          reason: "its handles pulled out by the drag");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+
+      s.c.finishPenShape();
+      await s.later();
+      await s.taken(from, to);
+      s.settled("taken away");
+      expect(s.drawing.shapes, hasLength(3),
+          reason: "taken away: the point and its handles kept");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("a pencil stroke: one step; cancelled", semanticsEnabled: false,
+        (tester) async {
+      var s = await _open(tester, VectorTool.pencil);
+      s.c.vectorPencilColour = const Color(0xFF00AA00);
+      var before = s.drawing;
+      const from = Offset(120, 130), to = Offset(180, 160);
+      await s.escaped(from, to, steps: 8);
+      s.untouched(before, "Escape");
+      await s.later();
+      await s.drag(from, to, steps: 8);
+      s.settled("let go");
+      expect(s.drawing.shapes, hasLength(3), reason: "a stroke of its own");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      await s.later();
+      await s.taken(from, to, steps: 8);
+      s.settled("taken away");
+      expect(s.drawing.shapes, hasLength(3),
+          reason: "taken away: the stroke as far as it went");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "a pencil stroke into the filled shape picked joins it, let "
+        "go or taken away",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.pencil);
+      s.c.pickVectorShape(0);
+      s.c.vectorPencilColour = const Color(0xFF3366CC);
+      var before = s.drawing;
+      // From inside it out past its right side.
+      const from = Offset(170, 150), to = Offset(240, 150);
+      await s.escaped(from, to, steps: 8);
+      s.untouched(before, "Escape");
+      for (var taken in [false, true]) {
+        await s.later();
+        if (taken) {
+          await s.taken(from, to, steps: 8);
+        } else {
+          await s.drag(from, to, steps: 8);
+        }
+        s.settled(taken ? "taken away" : "let go");
+        expect(s.drawing.shapes, hasLength(2),
+            reason: "drawn into it, not a shape of its own");
+        expect(groupExtent(s.drawing, 0)!.right, greaterThan(120),
+            reason: "grown where drawn");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      }
       expect(tester.takeException(), isNull);
     });
   });

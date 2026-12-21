@@ -11,9 +11,9 @@ part of 'canvas_stage.dart';
 // (stage_layouts.dart), a team's player (stage_team_players.dart), the
 // marking stroke (stage_marks.dart), a 3D stage's camera, parallax
 // scenery's and the gizmo (stage_3d_view.dart), a drawing's knife, shapes'
-// box and shape drags (stage_vector_gestures.dart). The kinds not yet made
-// cases still run through _DragMode, in the switch in stage_drag.dart and
-// the branches in stage_release.dart. Part of CanvasStageState: its fields,
+// box, shape drags, brushes, pen and pencil (stage_vector_gestures.dart).
+// The kinds not yet made cases still run through _DragMode, in the switch in
+// stage_drag.dart and the branches in stage_release.dart. Part of CanvasStageState: its fields,
 // lifecycle and build are in canvas_stage.dart.
 
 /// StageGesture is what the pointer is doing on the stage, from the press

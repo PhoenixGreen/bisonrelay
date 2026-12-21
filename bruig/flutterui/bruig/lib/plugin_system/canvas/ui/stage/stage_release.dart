@@ -66,17 +66,8 @@ extension StageRelease on CanvasStageState {
       setState(() => _marquee = null);
     }
     if (_mode == _DragMode.vectorPoints ||
-        _mode == _DragMode.vectorPen ||
         _mode == _DragMode.vectorScale ||
-        _mode == _DragMode.vectorTint ||
-        _mode == _DragMode.vectorCorner ||
-        _mode == _DragMode.vectorPencil ||
-        _mode == _DragMode.vectorErase ||
-        _mode == _DragMode.vectorRub) {
-      if (_mode == _DragMode.vectorPencil) _mergePencil();
-      _penInto = const {};
-      _stroke = null;
-      _strokeOn = {};
+        _mode == _DragMode.vectorCorner) {
       if (_mode == _DragMode.vectorScale &&
           _scaleLetsGo &&
           !_travelled &&
@@ -84,15 +75,9 @@ extension StageRelease on CanvasStageState {
         controller.pickVectorPoints(const {});
       }
       _scaleLetsGo = false;
-      _penSamples = [];
-      _penRuns = [];
       _vectorBefore = null;
       _widths = {};
       controller.endInteraction();
-      if (_tintWaiting != null) {
-        _tintWaiting = null;
-        if (!cancelled) controller.editVector(null);
-      }
     }
     if (_mode == _DragMode.warpMarquee) _finishWarpMarquee(pick: !cancelled);
     if (_mode == _DragMode.vectorBone) _releaseBone();

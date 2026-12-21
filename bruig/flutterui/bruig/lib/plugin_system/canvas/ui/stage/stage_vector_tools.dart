@@ -1,9 +1,9 @@
 part of 'canvas_stage.dart';
 
 // Editing a drawing on the canvas: what a press on it does with each tool,
-// and the drags of points and handles, the pen, pencil, eraser, tint,
-// corner and scale tools. The knife's, the select shapes tool's and the
-// shapes tool's drags are gestures of their own, in
+// and the drags of points and handles and the corner and scale tools. The
+// knife's, the select shapes tool's, the shapes tool's, the brushes' and the
+// pen's and pencil's drags are gestures of their own, in
 // stage_vector_gestures.dart. Part of CanvasStageState: its fields,
 // lifecycle and build are in canvas_stage.dart.
 
@@ -275,14 +275,11 @@ extension StageVectorTools on CanvasStageState {
     if (!_onPage(doc)) return;
     controller.beginInteraction();
     if (controller.vectorEraseWhole) {
-      _eraseReach = math.max(reach, controller.vectorEraseSize / 2 / _scale);
-      controller.replaceElement(
-          withoutShapesAt(e, doc, _eraseReach, space: _vectorSpace(e)),
-          transient: true);
-      _mode = _DragMode.vectorErase;
+      _gesture = _eraseWhole(
+          e, doc, math.max(reach, controller.vectorEraseSize / 2 / _scale));
       return;
     }
-    _startStroke(
+    _gesture = _RubStroke(_startStroke(
         e,
         doc,
         VectorTint(
@@ -294,8 +291,7 @@ extension StageVectorTools on CanvasStageState {
             line: controller.vectorEraseLine,
             fill: controller.vectorEraseFill,
             erase: true),
-        rubOut: true);
-    _mode = _DragMode.vectorRub;
+        rubOut: true));
   }
 
   /// _picksShapes is whether presses pick whole shapes: the select shapes
@@ -521,106 +517,12 @@ extension StageVectorTools on CanvasStageState {
       _mode = _DragMode.none;
       return;
     }
-    var space = _vectorSpace(e);
-    _vectorBefore = e;
-    _penInto = controller.vectorSelectedShapes;
-    _penWidth = controller.vectorBrush.size / _scale * space.unitsPer;
-    _penSamples = [_penSample(doc)];
-    _penRuns = [_penSamples];
+    var stroke = _PencilStroke(e, _penSample(doc),
+        into: controller.vectorSelectedShapes,
+        width: controller.vectorBrush.size / _scale * _vectorSpace(e).unitsPer);
     controller.beginInteraction();
-    _drawPencil();
-    _mode = _DragMode.vectorPencil;
-  }
-
-  /// _mergePencil adds the pencil's new stroke to the one picked filled shape
-  /// where it touches it, as a blob brush does.
-  void _mergePencil() {
-    var before = _vectorBefore, e = controller.editingVector;
-    if (before == null || e == null || _penInto.length != 1) return;
-    var was = before.shapes ?? const <VectorShape>[];
-    var now = e.shapes ?? const <VectorShape>[];
-    var base = _penInto.first;
-    if (now.length <= was.length || base >= was.length) return;
-    if (groupMembers(before, base).length != 1) return;
-    var target = was[base];
-    // Only in its own colour: a line in another (an eye on a face) is a
-    // shape of its own.
-    var fill = target.fill, ink = controller.vectorPencilColour;
-    if (fill == null ||
-        (fill.r - ink.r).abs() > 0.01 ||
-        (fill.g - ink.g).abs() > 0.01 ||
-        (fill.b - ink.b).abs() > 0.01) {
-      return;
-    }
-    Path area(VectorShape s) {
-      var out = Path();
-      if (s.fill != null) {
-        out = Path.combine(PathOperation.union, out, vectorShapePath(s));
-      }
-      if (s.stroke != null) {
-        out = Path.combine(PathOperation.union, out, vectorLinePath(s));
-      }
-      return out;
-    }
-
-    var added = now.sublist(was.length);
-    if (added.isEmpty) return;
-    var into = vectorShapePath(target);
-    var stroke = added
-        .map(area)
-        .reduce((a, b) => Path.combine(PathOperation.union, a, b));
-    if (Path.combine(PathOperation.intersect, into, stroke)
-        .getBounds()
-        .isEmpty) {
-      return;
-    }
-    var merged = Path.combine(PathOperation.union, into, stroke);
-    var paths =
-        vectorPathsOf(merged, tolerance: 0.35 * _vectorSpace(before).unitsPer);
-    if (paths.isEmpty) return;
-    controller.replaceElement(
-        before.copyWith(shapes: [
-          for (var (i, s) in was.indexed)
-            i == base ? s.copyWith(paths: paths) : s,
-        ]),
-        transient: true);
-  }
-
-  void _applyPencil(Offset doc) {
-    if (!_onPage(doc)) {
-      // Off the page the stretch ends; back on, another starts.
-      _penSamples = [];
-      return;
-    }
-    var last = _penSamples.lastOrNull;
-    if (last != null && (doc - last.at).distance * _scale < 1) return;
-    if (_penSamples.isEmpty) _penRuns.add(_penSamples);
-    _penSamples.add(_penSample(doc));
-    _drawPencil();
-  }
-
-  void _drawPencil() {
-    var before = _vectorBefore;
-    if (before == null) return;
-    var space = _vectorSpace(before);
-    // The stroke and its mirror images, each its own line.
-    var drawn = [
-      for (var run in _penRuns)
-        for (var (samples, brush) in mirroredStrokes(
-            before, run, controller.vectorBrush,
-            across: controller.vectorMirrorAcross,
-            down: controller.vectorMirrorDown,
-            space: space))
-          if (pencilShape(before, samples, brush, controller.vectorPencilColour,
-                  _penWidth,
-                  fillColour: controller.vectorPencilFill, space: space)
-              case var shape?)
-            shape,
-    ];
-    if (drawn.isEmpty) return;
-    controller.replaceElement(
-        before.copyWith(shapes: [...?before.shapes, ...drawn]),
-        transient: true);
+    _drawPencil(stroke);
+    _gesture = stroke;
   }
 
   /// _modifierButton is the pen button a key held as the pen touches stands
@@ -679,12 +581,9 @@ extension StageVectorTools on CanvasStageState {
       case StylusAction.draw:
         return false;
       case StylusAction.erase:
-        _eraseReach = math.max(reach, controller.vectorBrush.size / 2 / _scale);
         controller.beginInteraction();
-        controller.replaceElement(
-            withoutShapesAt(e, doc, _eraseReach, space: _vectorSpace(e)),
-            transient: true);
-        _mode = _DragMode.vectorErase;
+        _gesture = _eraseWhole(
+            e, doc, math.max(reach, controller.vectorBrush.size / 2 / _scale));
       case StylusAction.pickColour:
         var hit = shapeAt(e, doc, reach, space: _vectorSpace(e));
         if (hit >= 0) {
@@ -811,13 +710,12 @@ extension StageVectorTools on CanvasStageState {
             cap: StrokeCap.round,
             join: StrokeJoin.round);
     controller.beginInteraction();
-    _vectorFrom = doc;
     var (next, pick) =
         withPenPoint(e, from, doc, like: like, space: _vectorSpace(e));
     controller.replaceElement(next, transient: true);
     controller.penFrom(pick);
     controller.pickVectorPoint(pick);
-    _mode = _DragMode.vectorPen;
+    _gesture = _PenPull(doc);
   }
 
   /// _pressScale starts the line thickness tool on the picked points (or,
@@ -885,15 +783,11 @@ extension StageVectorTools on CanvasStageState {
   /// _pressTint starts a tint stroke (an eraser's, with Alt).
   bool _pressTint(VectorElement e, Offset doc) {
     controller.beginInteraction();
-    _mode = _DragMode.vectorTint;
     // Off the drawing nothing paints until the brush reaches it; a still
     // release is a click off it. The brush never picks.
-    if (!_onDrawing(e, doc)) {
-      _tintWaiting = doc;
-      return true;
-    }
-    _tintWaiting = null;
-    _startTint(e, doc);
+    _gesture = _onDrawing(e, doc)
+        ? _TintStroke(line: _startTint(e, doc))
+        : _TintStroke(waiting: doc);
     return true;
   }
 
@@ -904,77 +798,6 @@ extension StageVectorTools on CanvasStageState {
         VectorTool.highlight => 1,
         _ => 0,
       };
-
-  void _startTint(VectorElement e, Offset doc) {
-    var unit = _vectorSpace(e).unitsPer;
-    _startStroke(
-        e,
-        doc,
-        VectorTint(
-          points: const [],
-          paint: controller.vectorTint,
-          width: controller.vectorBrushSize / _scale * unit,
-          // Drawn-on shading is cel shading: hard-edged unless softened.
-          soft: _shade != 0
-              ? controller.vectorBrushSoft * 0.5
-              : controller.vectorBrushSoft,
-          line: controller.vectorTintLine,
-          fill: controller.vectorTintFill,
-          erase: HardwareKeyboard.instance.isAltPressed,
-        ));
-  }
-
-  void _applyTint(Offset doc) {
-    var e = controller.editingVector;
-    if (e == null) return;
-    if (_tintWaiting case var from?) {
-      _tintWaiting = null;
-      _startTint(e, from);
-    }
-    _carryStroke(doc);
-  }
-
-  void _startStroke(VectorElement e, Offset doc, VectorTint like,
-      {bool rubOut = false}) {
-    var at = _vectorSpace(e).toDrawing(doc);
-    _vectorBefore = e;
-    _strokeRubs = rubOut;
-    _stroke = VectorTint(
-        points: [at],
-        paint: like.paint,
-        width: like.width,
-        soft: like.soft,
-        line: like.line,
-        fill: like.fill,
-        erase: like.erase);
-    _strokeOn = _onPicked(shapesUnder(e, at, like.width / 2));
-    controller.replaceElement(
-        withStrokeOn(e, _strokeOn, _stroke!,
-            rubOut: rubOut, shade: rubOut ? 0 : _shade),
-        transient: true);
-  }
-
-  /// _onPicked keeps [under] to the picked shapes, if any.
-  Set<int> _onPicked(Set<int> under) {
-    var picked = controller.vectorSelectedShapes;
-    return picked.isEmpty ? under : under.intersection(picked);
-  }
-
-  void _carryStroke(Offset doc) {
-    var before = _vectorBefore, stroke = _stroke;
-    if (before == null || stroke == null) return;
-    var at = _vectorSpace(before).toDrawing(doc);
-    if ((at - stroke.points.last).distance < stroke.width / 10) return;
-    _stroke = stroke.withPoint(at);
-    _strokeOn = {
-      ..._strokeOn,
-      ..._onPicked(shapesUnder(before, at, stroke.width / 2))
-    };
-    controller.replaceElement(
-        withStrokeOn(before, _strokeOn, _stroke!,
-            rubOut: _strokeRubs, shade: _strokeRubs ? 0 : _shade),
-        transient: true);
-  }
 
   void _moveBrush(Offset stage) {
     var on = controller.editingVector != null && controller.vectorTool.isBrush;

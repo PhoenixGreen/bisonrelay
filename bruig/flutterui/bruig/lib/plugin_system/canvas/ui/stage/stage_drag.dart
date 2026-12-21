@@ -161,36 +161,10 @@ extension StageDrag on CanvasStageState {
         setState(() => _marquee = Rect.fromPoints(_dragStart, doc));
       case _DragMode.vectorScale:
         _applyScale(doc);
-      case _DragMode.vectorTint:
-        _applyTint(doc);
       case _DragMode.vectorCorner:
         _applyCorner(doc);
-      case _DragMode.vectorPencil:
-        _applyPencil(doc);
       case _DragMode.vectorBone:
         _dragBone(doc);
-      case _DragMode.vectorRub:
-        if (_onPage(doc)) _carryStroke(doc);
-      case _DragMode.vectorErase:
-        if (controller.editingVector case var e?) {
-          var next =
-              withoutShapesAt(e, doc, _eraseReach, space: _vectorSpace(e));
-          if (!identical(next, e)) {
-            controller.replaceElement(next, transient: true);
-          }
-        }
-      case _DragMode.vectorPen:
-        var e = controller.editingVector, pick = controller.vectorPick;
-        if (e != null && pick != null) {
-          // A hand that shifts a little as it clicks puts a corner down:
-          // handles a few pixels long would round it off.
-          var pulled = (doc - _vectorFrom).distance * _scale >=
-              CanvasStageState._penPullMin;
-          controller.replaceElement(
-              withPenHandles(e, pick, pulled ? doc : _vectorFrom,
-                  space: _vectorSpace(e)),
-              transient: true);
-        }
       case _DragMode.imageFrame:
         _applyFraming(doc);
       case _DragMode.imageLayerMove ||
