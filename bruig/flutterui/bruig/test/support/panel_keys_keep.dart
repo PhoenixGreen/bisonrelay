@@ -11,9 +11,11 @@ import 'canvas_sidebar_host.dart';
 import 'kept_lists.dart';
 
 // panel_keys_keep.dart is how the PANEL_KEYS tests keep or compare what one
-// panel state shows (canvas_panel_keys_test.dart, and the drawing's states in
-// canvas_vector_panel_keys_test.dart), shared so that both keep it the same
-// way into the one folder.
+// panel state shows (canvas_panel_keys_test.dart, and the picture's, the
+// drawing's and the stroked elements' states in
+// canvas_picture_panel_keys_test.dart, canvas_vector_panel_keys_test.dart
+// and canvas_stroke_panel_keys_test.dart), shared so that all keep it the
+// same way into the one folder.
 
 /// panelKeysScreen is tall enough that nothing in a panel scrolls out of
 /// the tree.

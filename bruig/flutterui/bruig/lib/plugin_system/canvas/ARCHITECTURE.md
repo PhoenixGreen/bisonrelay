@@ -1965,6 +1965,13 @@ somebody hostile. The rules below and where they are kept:
   one size fails a test. `sweepSizes` (`test/support/canvas_app.dart`) lays
   one pumped tree out at each size in turn, far cheaper than a test for
   each.
+- **What a panel shows.** `canvas_panel_keys_test.dart` keeps every key and
+  every piece of text each kind's settings show, every section open, in the
+  folder `PANEL_KEYS` names, and compares with what is kept there; unset,
+  each state is only built. `canvas_stroke_panel_keys_test.dart` keeps a
+  shape's, a line's and a path's states beyond the samples in the same
+  folder. A text's states are `canvas_text_panel_keys_test.dart`'s
+  (`TEXT_PANEL`).
 - **A picture's panel.** `test/support/image_sections_sweep.dart` presses
   every control of every section of `fullPicture`, with each kind of layer
   picked and each tool in hand, once, and checks it writes where its row in

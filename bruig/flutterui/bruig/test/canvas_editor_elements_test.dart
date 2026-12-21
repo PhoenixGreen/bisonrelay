@@ -42,6 +42,11 @@ void main() {
       pumpCanvasApp(tester, child, size: const Size(1400, 900), prefs: prefs);
 
   group("a team's settings", () {
+    // Shut but for what a test opens: open, its eleven rows of players are
+    // the dearest panel there is to build.
+    setUp(() => CanvasSection.openAll = false);
+    tearDown(() => CanvasSection.openAll = true);
+
     /// panel pumps the Layers sidebar with a team selected, which is where an
     /// element's settings live.
     Future<CanvasController> panel(WidgetTester tester,
@@ -54,15 +59,17 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       return controller;
     }
 
     TeamElement teamIn(CanvasController c) =>
         c.document.elements.whereType<TeamElement>().single;
 
-    testWidgets("one element is the whole team", semanticsEnabled: false,
-        (tester) async {
+    testWidgets(
+        "one element is the whole team, its numbers and names set by one "
+        "set of type controls",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       expect(teamIn(controller).players.length, 11,
           reason: "ten outfield players and a goalkeeper");
@@ -71,6 +78,11 @@ void main() {
       expect(find.text("TEAM SETTINGS"), findsOneWidget);
       expect(
           find.byKey(const ValueKey("elementSection-players")), findsOneWidget);
+      // Two identical panels drifted apart: a team's names ended up in a
+      // different face from its numbers.
+      expect(
+          find.byKey(const ValueKey("elementSection-labels")), findsOneWidget);
+      expect(teamIn(controller).labelSpec.fontSize, isNotNull);
     });
 
     testWidgets("choosing a formation moves everybody", semanticsEnabled: false,
@@ -127,14 +139,7 @@ void main() {
 
       // Scrolled to first: the squad list is below the fold in a panel this
       // tall, and a tap at a point outside the viewport hits nothing.
-      // Opened only if shut: an expander opened earlier in this file is
-      // remembered open.
-      if (find.byKey(ValueKey("x-0-$id")).evaluate().isEmpty) {
-        await tester.ensureVisible(find.text("PLAYERS"));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text("PLAYERS"));
-        await tester.pumpAndSettle();
-      }
+      await _openPlayers(tester);
 
       await enterValue(tester, find.byKey(ValueKey("x-0-$id")), "260");
       await tester.pump();
@@ -204,16 +209,6 @@ void main() {
       expect(teamIn(controller).dotWidth, 60, reason: "now independent");
       expect(teamIn(controller).dotHeight, 20);
     });
-
-    testWidgets("numbers and names share one set of type controls",
-        semanticsEnabled: false, (tester) async {
-      // They were two identical panels, and the two drifted -- a team's names
-      // ended up in a different face from its numbers.
-      var controller = await panel(tester);
-      expect(
-          find.byKey(const ValueKey("elementSection-labels")), findsOneWidget);
-      expect(teamIn(controller).labelSpec.fontSize, isNotNull);
-    });
   });
 
   group("the element settings", () {
@@ -251,7 +246,7 @@ void main() {
       addTearDown(controller.dispose);
       controller.selectOnly("t");
 
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       // Scrolled to first: the squad list is below the fold in a panel this
       // tall, and a tap at a point outside the viewport hits nothing.
       var more = find.byKey(const ValueKey("more-0-t"));
@@ -293,7 +288,7 @@ void main() {
       var (controller, _) = moving();
       addTearDown(controller.dispose);
       controller.frame = 10;
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       var x = find.byKey(const ValueKey("elementX"));
       expect(find.descendant(of: x, matching: find.text("200")), findsOneWidget,
@@ -305,7 +300,7 @@ void main() {
       var (controller, _) = moving();
       addTearDown(controller.dispose);
       controller.frame = 10;
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       await typeNumber(tester, "elementX", "500");
 
@@ -323,7 +318,7 @@ void main() {
       controller.setKeyframe(
           "s", const Keyframe(frame: 20, rotate: 90, opacity: 0.5));
       controller.frame = 20;
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       expect(
           find.descendant(
@@ -342,7 +337,7 @@ void main() {
           CanvasController(const CanvasDocument().addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       return controller;
     }
 
@@ -365,16 +360,13 @@ void main() {
 
     testWidgets("a bubble shows its own settings, label or no label",
         semanticsEnabled: false, (tester) async {
-      // They were nested inside "if there is a label" by accident, so a bubble
-      // with nothing written in it offered none of them -- which is exactly
-      // the state a bubble is in when it has just been added.
+      // A bubble is just added with nothing written in it, so its settings
+      // cannot wait for a label.
       await panel(tester, shapeOf(ShapeKind.speechBubble));
-      // In its Content, with what shape it is (batch 2 of the rebuild).
-      expect(find.text("Tail"), findsWidgets);
       expect(find.text("Body"), findsOneWidget);
       expect(find.text("Tail"), findsOneWidget);
-      // Where the tail points is a measurement, so it is behind the button
-      // on the end of that line.
+      // Where the tail points is a measurement, behind the button on the end
+      // of that line.
       await tail(tester);
       expect(find.text("Points to"), findsOneWidget);
     });
@@ -390,7 +382,6 @@ void main() {
     testWidgets("another shape shows none of them", semanticsEnabled: false,
         (tester) async {
       await panel(tester, shapeOf(ShapeKind.star), text: "Hi");
-      expect(find.byKey(const ValueKey("elementSection-bubble")), findsNothing);
       expect(find.text("Tail"), findsNothing);
     });
 
@@ -902,7 +893,7 @@ void main() {
           CanvasController(const CanvasDocument().addElement(image));
       addTearDown(controller.dispose);
       controller.selectOnly(image.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       await openSection(tester, "image.picture.colour");
       return controller;
     }
@@ -1033,7 +1024,7 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       expect(find.byType(Slider), findsNothing,
           reason: "no sliders left in an element's settings");
@@ -1050,7 +1041,7 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       var number = find.byKey(const ValueKey("elementOpacity-number"));
       await tester.ensureVisible(number);
@@ -1079,7 +1070,7 @@ void main() {
           .addElement(shape == null ? element : shape(element)));
       addTearDown(controller.dispose);
       controller.selectOnly("n");
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       return controller;
     }
 
@@ -1323,7 +1314,7 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       expect(find.byType(CanvasControlGroup), findsWidgets);
       // A card says where one group ends and the next begins; a rule under
@@ -1342,7 +1333,7 @@ void main() {
       // selected -- so it was the commonest thing on the panel.
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       expect(find.text("BACKGROUND SETTINGS"), findsOneWidget);
       expect(find.text("BACKGROUND"), findsNothing);
@@ -1359,7 +1350,7 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       // Its group's name is in small capitals in the rebuilt panel.
       expect(find.textContaining(RegExp(r"points \(", caseSensitive: false)),
@@ -1379,7 +1370,7 @@ void main() {
       var element = newElement(ElementKind.shape, document);
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       expect(find.text("BACKGROUND SETTINGS"), findsOneWidget,
           reason: "with nothing selected, that is what these are");
@@ -1393,33 +1384,29 @@ void main() {
     testWidgets("and a group does not say it again", semanticsEnabled: false,
         (tester) async {
       // A panel headed "Shape settings" over a group captioned "Shape" over a
-      // control labelled "Shape" is the same word three times in four lines.
+      // control labelled "Shape" says the same word three times.
       var document = const CanvasDocument();
       var element = newElement(ElementKind.shape, document);
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       expect(find.text("SHAPE"), findsNothing,
-          reason: "the group caption is gone; the header carries the name");
-      // The control that chooses which shape keeps its own label. The other
-      // two "Shape"s in the column are the chip that adds one and the layer
-      // row that names it, neither of which is this panel repeating itself.
+          reason: "no group caption; the header carries the name");
       expect(find.byKey(const ValueKey("shapeKind-rectangle")), findsOneWidget,
           reason: "chosen from tiles, each the shape itself");
     });
 
     testWidgets("a field that explains itself has no caption",
         semanticsEnabled: false, (tester) async {
-      // "Label" over a field captioned "Text inside" was the same instruction
-      // twice. The empty field says what it is for.
+      // The empty field says what it is for, so a caption would say it twice.
       var document = const CanvasDocument();
       var element = newElement(ElementKind.shape, document);
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly(element.id);
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       expect(find.text("Text inside"), findsNothing);
       expect(find.text("Type text on the shape"), findsOneWidget);
@@ -1474,7 +1461,7 @@ void main() {
           CanvasController(const CanvasDocument().addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly("i");
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       if (assetId.isNotEmpty) {
         await openSection(tester, "image.picture.effects");
       }
@@ -1556,7 +1543,7 @@ void main() {
           CanvasController(const CanvasDocument().addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly("i");
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       await openSection(tester, "image.picture.mask");
       return controller;
     }
@@ -1682,7 +1669,7 @@ void main() {
       var controller = CanvasController(document.addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly("s");
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
       return controller;
     }
 
@@ -1749,7 +1736,7 @@ void main() {
           fit: ImageFit.cover)));
       addTearDown(controller.dispose);
       controller.selectOnly("p");
-      await pump(tester, designSidebar(controller));
+      await pump(tester, settingsSidebar(controller));
 
       await tester.ensureVisible(find.byIcon(Icons.link));
       await tester.pumpAndSettle();
@@ -1799,6 +1786,8 @@ Future<void> _openPlayers(WidgetTester tester) async {
   var rows = find.byWidgetPredicate((w) =>
       w.key is ValueKey &&
       "${(w.key as ValueKey).value}".startsWith("player-0-"));
+  if (rows.evaluate().isNotEmpty) return;
+  await openSection(tester, "player.players");
   if (rows.evaluate().isNotEmpty) return;
   await tester.ensureVisible(find.text("PLAYERS"));
   await tester.pumpAndSettle();

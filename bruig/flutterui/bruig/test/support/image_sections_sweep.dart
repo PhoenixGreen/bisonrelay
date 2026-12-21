@@ -46,7 +46,10 @@ import 'element_samples.dart';
 //
 // The Frame and Actions sections and the layer list are the whole
 // picture's, the same whichever layer is picked: they are swept with the
-// base picked. The text sizes are canvas_panel_sweep_test.dart's.
+// base picked. The text sizes are canvas_panel_sweep_test.dart's. The
+// panel is put up in a Design sidebar holding only the settings
+// (settingsSidebar): the rest of that sidebar is
+// canvas_panel_sweep_chain_test.dart's.
 //
 // The sweep is run a few kinds of layer to a file (setUpImageSweeps), so
 // no one file runs long: canvas_image_sweep_base_test.dart,
@@ -1015,7 +1018,7 @@ Future<void> _enter(WidgetTester tester, CanvasController c, String id,
       keepSection(s, true);
     }
     keepSection(_actions, actions);
-    await tester.pumpWidget(canvasApp(designSidebar(c)));
+    await tester.pumpWidget(canvasApp(settingsSidebar(c)));
     var shut = _shut()..remove(_actions);
     if (shut.isEmpty) break;
     expect(shut.difference(_opened), isNotEmpty,

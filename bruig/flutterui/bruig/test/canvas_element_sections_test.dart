@@ -23,10 +23,14 @@ void main() {
   /// line has nowhere to go.
   const narrow = 300.0;
 
-  Future<void> pump(WidgetTester tester, CanvasController c) async {
+  /// pump puts [c]'s selection up in the Design sidebar, or with
+  /// [settingsOnly], in one holding only the settings (half the building).
+  Future<void> pump(WidgetTester tester, CanvasController c,
+      {bool settingsOnly = false}) async {
     SharedPreferences.setMockInitialValues({});
     setTestScreen(tester, const Size(narrow, 9000));
-    await tester.pumpWidget(canvasApp(designSidebar(c)));
+    await tester.pumpWidget(
+        canvasApp(settingsOnly ? settingsSidebar(c) : designSidebar(c)));
     await tester.pumpAndSettle();
   }
 
@@ -52,16 +56,16 @@ void main() {
   for (var kind in ElementKind.values) {
     if (kind == ElementKind.image) continue; // see canvas_panel_kit_test
     testWidgets("${kind.label} is sections of cards, open in a sidebar",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var document = const CanvasDocument();
       var element = newElement(kind, document);
       var c = CanvasController(document.addElement(element));
       addTearDown(c.dispose);
       c.selectOnly(element.id);
-      await pump(tester, c);
+      await pump(tester, c, settingsOnly: true);
 
       var all = titles(tester);
-      // Rebuilt round tasks (the owner, 2026-11-11). Content left out where an
+      // Sections round the tasks a person does. Content left out where an
       // element has none of its own.
       expect(all.where((t) => t != "Content"),
           ["Look", "Layout", "Motion", "More"],
@@ -80,25 +84,30 @@ void main() {
       // layout can fix: its right-hand edge is off the panel, a number
       // nobody can finish typing. A table that scrolls sideways is the one
       // place a control may start off the edge: it is scrolled to.
-      var sideways = find.byWidgetPredicate((w) =>
-          w is Scrollable &&
-          axisDirectionToAxis(w.axisDirection) == Axis.horizontal);
-      for (var of in [
-        find.byType(CanvasNumberField),
-        find.byType(CanvasTextField),
-        find.byType(CanvasToggle),
-        find.byType(CanvasIconButton),
+      // One walk of the tree for the controls, and one up from each.
+      bool inSideways(Element control) {
+        var found = false;
+        control.visitAncestorElements((a) {
+          var w = a.widget;
+          found = w is Scrollable &&
+              axisDirectionToAxis(w.axisDirection) == Axis.horizontal;
+          return !found;
+        });
+        return found;
+      }
+
+      for (var type in const [
+        CanvasNumberField,
+        CanvasTextField,
+        CanvasToggle,
+        CanvasIconButton,
       ]) {
-        for (var i = 0; i < of.evaluate().length; i++) {
-          if (find
-              .ancestor(of: of.at(i), matching: sideways)
-              .evaluate()
-              .isNotEmpty) {
-            continue;
-          }
-          var box = tester.getRect(of.at(i));
-          expect(box.right, lessThanOrEqualTo(narrow + 0.5),
-              reason: "${kind.label}: a control runs off the panel: $box");
+        for (var control in find.byType(type).evaluate()) {
+          if (inSideways(control)) continue;
+          var box = control.renderObject! as RenderBox;
+          var rect = box.localToGlobal(Offset.zero) & box.size;
+          expect(rect.right, lessThanOrEqualTo(narrow + 0.5),
+              reason: "${kind.label}: a control runs off the panel: $rect");
         }
       }
     });
@@ -119,6 +128,53 @@ void main() {
     var placed = c.document.elementById(cam.id)!.base.motion.placed.single;
     expect(placed.start, closeTo(1, 1e-9), reason: "at the playhead");
     expect((c.pickedPlacement, c.animationOpen), (placed.id, true));
+  });
+
+  testWidgets(
+      "picked in turn in one sidebar, a text's and a shape's sections are "
+      "each their own, headed and opened as that kind was left",
+      semanticsEnabled: false, (tester) async {
+    CanvasSection.openAll = false;
+    addTearDown(() => CanvasSection.openAll = true);
+    forgetPanelsForTest();
+    forgetSectionsForTest();
+    var document = const CanvasDocument();
+    var text = newElement(ElementKind.text, document);
+    var shape = newElement(ElementKind.shape, document);
+    var c = CanvasController(document.addElement(text).addElement(shape));
+    addTearDown(c.dispose);
+    c.selectOnly(text.id);
+    await pump(tester, c);
+
+    Finder key(String k) => find.byKey(ValueKey(k));
+    // Whose Motion the panel shows: its heading, its fold and whether its
+    // body is out.
+    void motionIs(String kind, {required bool open}) {
+      var other = kind == "text" ? "shape" : "text";
+      expect(key("section-$kind.motion"), findsOneWidget, reason: kind);
+      expect(key("sectionFold-$kind.motion"), findsOneWidget, reason: kind);
+      expect(
+          key("sectionBody-$kind.motion"), open ? findsOneWidget : findsNothing,
+          reason: "$kind's Motion ${open ? "open" : "shut"}");
+      for (var part in ["section", "sectionFold", "sectionBody"]) {
+        expect(key("$part-$other.motion"), findsNothing,
+            reason: "nothing of $other's Motion under $kind's");
+      }
+    }
+
+    motionIs("text", open: false);
+    await tester.ensureVisible(key("section-text.motion"));
+    await tester.tap(key("section-text.motion"));
+    await tester.pumpAndSettle();
+    motionIs("text", open: true);
+
+    c.selectOnly(shape.id);
+    await tester.pumpAndSettle();
+    motionIs("shape", open: false);
+
+    c.selectOnly(text.id);
+    await tester.pumpAndSettle();
+    motionIs("text", open: true);
   });
 
   testWidgets("the canvas's own background is sections too", (tester) async {

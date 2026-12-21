@@ -139,7 +139,7 @@ void main() {
     if (await root.exists()) await root.delete(recursive: true);
   });
 
-  Future<void> idle(WidgetTester tester, [int turns = 30]) async {
+  Future<void> idle(WidgetTester tester, [int turns = 12]) async {
     for (var i = 0; i < turns; i++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 4)));

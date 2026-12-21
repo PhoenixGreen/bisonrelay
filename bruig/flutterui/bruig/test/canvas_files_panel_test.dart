@@ -47,9 +47,13 @@ void main() {
   });
 
   /// idle turns the real event loop and the fake one alternately, which is
-  /// what a widget test over real file I/O needs. See the note at the top.
+  /// what a widget test over real file I/O needs (see the note at the top),
+  /// until the panel's listing has come and a few turns more for what
+  /// follows from it.
   Future<void> idle(WidgetTester tester) async {
-    for (var i = 0; i < 40; i++) {
+    await pumpUntil(tester,
+        () => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    for (var i = 0; i < 6; i++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 4)));
       await tester.pump();

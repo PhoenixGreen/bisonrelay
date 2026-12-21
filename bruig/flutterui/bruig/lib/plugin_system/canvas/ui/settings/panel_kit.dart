@@ -555,12 +555,21 @@ class _CanvasSectionState extends State<CanvasSection> {
   @override
   void initState() {
     super.initState();
+    _readOpen();
+  }
+
+  /// _readOpen opens the section if it is forced, or else asks the disk how
+  /// it was left where that is not yet known.
+  void _readOpen() {
     if (widget.forced) {
       _open = true;
     } else if (!CanvasSection.openAll &&
         rememberedSection(widget.remember) == null) {
-      restoreSection(widget.remember, (open) {
-        if (mounted) setState(() => _open = open);
+      var remember = widget.remember;
+      restoreSection(remember, (open) {
+        if (mounted && widget.remember == remember) {
+          setState(() => _open = open);
+        }
       });
     }
   }
@@ -568,6 +577,13 @@ class _CanvasSectionState extends State<CanvasSection> {
   @override
   void didUpdateWidget(CanvasSection old) {
     super.didUpdateWidget(old);
+    // Another section in this place (another kind of element picked): open
+    // as that one was left, not as this place was.
+    if (widget.remember != old.remember) {
+      _open = CanvasSection.openAll ||
+          (rememberedSection(widget.remember) ?? widget.initiallyOpen);
+      _readOpen();
+    }
     var forced = widget.forced && !old.forced;
     if (forced && !_open) {
       _open = true;
@@ -886,6 +902,7 @@ class _CanvasSectionState extends State<CanvasSection> {
           // The heading is kept unless its text changes: it was half the work.
           CanvasKept(
             deps: [
+              widget.remember,
               widget.icon,
               widget.title,
               widget.summary,

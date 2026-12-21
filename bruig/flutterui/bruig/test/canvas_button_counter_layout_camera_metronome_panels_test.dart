@@ -106,18 +106,15 @@ void main() {
 
   // A Layout's panel with a cell picked, which has its own look, and a
   // button's with its hover colours, at the text sizes people use.
-  for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
-    testWidgets("a Layout's and a button's panels fit at $scale",
-        semanticsEnabled: false, (tester) async {
-      setTestTextScale(tester, scale);
-      var c = await showPanel(tester, _ownStyled);
-      c.pickLayoutCell("L", "a");
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      await showPanel(tester, _button);
-      expect(tester.takeException(), isNull);
-    });
-  }
+  testWidgets("a Layout's and a button's panels fit at every text size",
+      semanticsEnabled: false, (tester) async {
+    var c = await showPanel(tester, _ownStyled);
+    c.pickLayoutCell("L", "a");
+    await tester.pumpAndSettle();
+    await sweepSizes(tester, sizes: const [Size(320, 9000)], scales: _scales);
+    await showPanel(tester, _button);
+    await sweepSizes(tester, sizes: const [Size(320, 9000)], scales: _scales);
+  });
 
   testWidgets("a Camera's blur offers the model's range",
       semanticsEnabled: false, (tester) async {
@@ -174,17 +171,20 @@ void main() {
       expect(cameraOf(c.document)?.id, _wide.id, reason: "one undo step");
     });
 
-    for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
-      testWidgets("the panel of the one not in use fits at $scale",
-          semanticsEnabled: false, (tester) async {
-        setTestTextScale(tester, scale);
-        await showPanel(tester, _close, beside: [_wide]);
-        expect(keyed("cameraNotInUse"), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      });
-    }
+    testWidgets("the panel of the one not in use fits at every text size",
+        semanticsEnabled: false, (tester) async {
+      await showPanel(tester, _close, beside: [_wide]);
+      await sweepSizes(tester,
+          sizes: const [Size(320, 9000)],
+          scales: _scales,
+          check: (at) =>
+              expect(keyed("cameraNotInUse"), findsOneWidget, reason: at));
+    });
   });
 }
+
+/// _scales are the text sizes people use.
+const _scales = [0.65, 1.0, 1.25, 1.5];
 
 T _only<T>(CanvasDocument d) => d.elements.whereType<T>().single;
 

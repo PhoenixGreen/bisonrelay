@@ -66,26 +66,23 @@ void main() {
 
     for (var e in <StrokedElement>[line, path]) {
       var kind = e.kind.label;
-      testWidgets("a $kind's two width controls offer the model's range",
+      testWidgets(
+          "a $kind's widths, dash and end size offer the model's range, "
+          "its quick colour the fade its Look's does",
           semanticsEnabled: false, (tester) async {
         await showPanel(tester, e);
         const range = (StrokeRange.minWidth, StrokeRange.maxWidth);
         expect(rangeOf(tester, stepperIn(quickStrip, "Width")), range);
         expect(rangeOf(tester, numberIn(lookSection, "Width")), range);
-      });
-
-      testWidgets("a $kind's dash and end size offer the model's range",
-          semanticsEnabled: false, (tester) async {
-        await showPanel(tester, e);
         expect(rangeOf(tester, numberIn(lookSection, "Dash")),
             (0.0, StrokeRange.maxDash));
         expect(rangeOf(tester, numberIn(lookSection, "End size")),
             (StrokeRange.minEndSize, StrokeRange.maxEndSize));
-      });
-
-      testWidgets("a $kind's quick colour offers the fade its Look's does",
-          semanticsEnabled: false, (tester) async {
-        await showPanel(tester, e);
+        // A line's quick strip has its dash too.
+        if (e is LineElement) {
+          expect(rangeOf(tester, stepperIn(quickStrip, "Dash")),
+              (0.0, StrokeRange.maxDash));
+        }
         var quick =
             tester.widget<CanvasColorButton>(colourIn(quickStrip, "Colour"));
         var look =
@@ -94,13 +91,6 @@ void main() {
         expect(quick.onGradientChanged, isNotNull);
       });
     }
-
-    testWidgets("a line's quick dash offers the model's range too",
-        semanticsEnabled: false, (tester) async {
-      await showPanel(tester, line);
-      expect(rangeOf(tester, stepperIn(quickStrip, "Dash")),
-          (0.0, StrokeRange.maxDash));
-    });
 
     testWidgets("a shape's two outline widths go from none to the most",
         semanticsEnabled: false, (tester) async {
@@ -640,23 +630,17 @@ void main() {
       PathElement(const ElementBase(id: "p", width: 300, height: 200),
           nodes: PathElement.defaultNodes(frames: 96)),
     ]) {
-      for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
-        testWidgets("a ${e.kind.label.toLowerCase()}'s panel fits at $scale",
-            semanticsEnabled: false, (tester) async {
-          setTestTextScale(tester, scale);
-          SharedPreferences.setMockInitialValues({});
-          var c = CanvasController(
-              const CanvasDocument(targets: ["feedAd", "wide"]).addElement(e));
-          addTearDown(c.dispose);
-          c.selectOnly(e.id);
-          await pumpCanvasApp(tester, designSidebar(c),
-              size: const Size(300, 9000));
-          await openEverything(tester, find.byType(CanvasSidebarHost));
-          expect(
-              find.byKey(const ValueKey("elementTypeScale")), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        });
-      }
+      testWidgets("a ${e.kind.label.toLowerCase()}'s panel fits",
+          semanticsEnabled: false, (tester) async {
+        await showPanel(tester, e,
+            doc: const CanvasDocument(targets: ["feedAd", "wide"]));
+        await sweepSizes(tester,
+            sizes: const [Size(300, 9000)],
+            scales: const [0.65, 1.0, 1.25, 1.5],
+            check: (at) => expect(
+                find.byKey(const ValueKey("elementTypeScale")), findsOneWidget,
+                reason: at));
+      });
     }
   });
 
@@ -669,23 +653,17 @@ void main() {
         const ShapeElement(ElementBase(id: "s", width: 200, height: 120))
             .withKind(ShapeKind.circle);
     for (var held in [false, true]) {
-      for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
-        testWidgets("held ${held ? "by the person" : "by its kind"}, at $scale",
-            semanticsEnabled: false, (tester) async {
-          setTestTextScale(tester, scale);
-          SharedPreferences.setMockInitialValues({});
-          var c = CanvasController(
-              panelDocument.addElement(circle.withBase(lockAspect: held)));
-          addTearDown(c.dispose);
-          c.selectOnly("s");
-          await pumpCanvasApp(tester, designSidebar(c),
-              size: const Size(300, 9000));
-          await openEverything(tester, find.byType(CanvasSidebarHost));
-          expect(find.text(held ? "Inside scales" : "Inside stays"),
-              findsOneWidget);
-          expect(tester.takeException(), isNull);
-        });
-      }
+      testWidgets("held ${held ? "by the person" : "by its kind"}",
+          semanticsEnabled: false, (tester) async {
+        await showPanel(tester, circle.withBase(lockAspect: held));
+        await sweepSizes(tester,
+            sizes: const [Size(300, 9000)],
+            scales: const [0.65, 1.0, 1.25, 1.5],
+            check: (at) => expect(
+                find.text(held ? "Inside scales" : "Inside stays"),
+                findsOneWidget,
+                reason: at));
+      });
     }
   });
 }
