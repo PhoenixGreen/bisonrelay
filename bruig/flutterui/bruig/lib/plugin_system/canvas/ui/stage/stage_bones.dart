@@ -6,7 +6,8 @@ part of 'canvas_stage.dart';
 // picks it and a tap on a shape ties it to the bone picked; in Pose, a
 // drag on a bone turns it, on a hand or foot (a bone's end with a bone
 // above it) reaches, and on the first bone moves the whole. The bones are
-// drawn over the drawing (_boneMarks, paintBones). Part of CanvasStageState.
+// drawn over the drawing (_boneMarks, paintBones). The drag is a _BoneGrab
+// (stage_vector_gestures.dart). Part of CanvasStageState.
 
 extension StageBones on CanvasStageState {
   /// _pressBones answers a press on drawing [e] with the bone tool.
@@ -14,7 +15,6 @@ extension StageBones on CanvasStageState {
       VectorElement e, Offset doc, VectorSpace space, double reach) {
     var p = space.toDrawing(doc);
     var near = reach * space.unitsPer;
-    _mode = _DragMode.none;
     if (controller.vectorBoneRig) {
       // Rest: bones are built on the drawing as it rests.
       var rest = boneTurns(e.bones, BonePose.rest);
@@ -39,6 +39,7 @@ extension StageBones on CanvasStageState {
       // pressed, a chain from there. On a bone's body: picked, and dragged,
       // the bone moves.
       Offset? joint;
+      _BoneGrab grab;
       for (var b in e.bones) {
         if ((b.end - p).distance <= near) {
           joint = b.end;
@@ -47,34 +48,24 @@ extension StageBones on CanvasStageState {
         }
       }
       if (joint != null) {
-        _boneDragKind = _BoneDrag.joint;
-        _boneJointAt = joint;
-        _boneTap = p;
-        _boneTapSnap = near;
-        _boneDragId = null;
+        grab = _BoneGrab(_BoneDrag.joint,
+            from: p, jointAt: joint, tap: p, tapSnap: near);
       } else if (onBone case (var b, var d) when d <= near) {
         controller.pickBone(b.id);
-        _boneDragKind = _BoneDrag.body;
-        _boneDragId = b.id;
+        grab = _BoneGrab(_BoneDrag.body, id: b.id, from: p);
       } else {
         controller.putBoneJoint(p, snap: near);
         return;
       }
-      _boneDragFrom = p;
       controller.beginInteraction();
-      _mode = _DragMode.vectorBone;
+      _gesture = grab;
       return;
     }
     // Paint: brushed, the picked bone's pull painted on the points under
     // the brush; a tap on a bone picks it instead.
     if (controller.vectorBonePaint) {
-      _boneDragKind = _BoneDrag.paint;
-      _boneTap = p;
-      _boneTapSnap = near;
-      _boneDragFrom = p;
-      _boneDragId = null;
       controller.beginInteraction();
-      _mode = _DragMode.vectorBone;
+      _gesture = _BoneGrab(_BoneDrag.paint, from: p, tap: p, tapSnap: near);
       return;
     }
     // Pose: which bone, and how it is taken.
@@ -84,83 +75,79 @@ extension StageBones on CanvasStageState {
       if ((posedTip(b, turns) - p).distance <= near) tipOf = b.id;
     }
     var byId = {for (var b in e.bones) b.id: b};
+    _BoneDrag kind;
+    String id;
     if (tipOf != null) {
       var b = byId[tipOf]!;
       controller.pickBone(b.id);
-      _boneDragId = b.id;
+      id = b.id;
       // A hand or foot: the bone above it bends too. A root's end turns it.
-      _boneDragKind = byId[b.parent] == null ? _BoneDrag.turn : _BoneDrag.reach;
+      kind = byId[b.parent] == null ? _BoneDrag.turn : _BoneDrag.reach;
     } else if (nearestBone(e.bones, p, turns) case (var b, var d)
         when d <= near) {
       controller.pickBone(b.id);
-      _boneDragId = b.id;
-      _boneDragKind = byId[b.parent] == null ? _BoneDrag.move : _BoneDrag.turn;
+      id = b.id;
+      kind = byId[b.parent] == null ? _BoneDrag.move : _BoneDrag.turn;
     } else {
       controller.pickBone(null);
       return;
     }
-    _boneDragFrom = p;
     controller.beginInteraction();
-    _mode = _DragMode.vectorBone;
+    _gesture = _BoneGrab(kind, id: id, from: p);
   }
 
-  /// _dragBone follows a drag on a bone in Pose.
-  void _dragBone(Offset doc) {
+  /// _dragBone follows [grab]'s drag to [doc].
+  void _dragBone(_BoneGrab grab, Offset doc) {
     var e = controller.editingVector;
-    var id = _boneDragId;
+    var id = grab.id;
     if (e == null) return;
     var space = _vectorSpace(e);
     var p = space.toDrawing(doc);
-    if (_boneDragKind == _BoneDrag.paint) {
-      if (_travelled) controller.paintBoneWeights(p, _brushRadius(space), transient: true);
+    if (grab.kind == _BoneDrag.paint) {
+      controller.paintBoneWeights(p, _brushRadius(space), transient: true);
       return;
     }
-    if (_boneDragKind == _BoneDrag.joint) {
-      var at = _boneJointAt;
-      if (at == null || !_travelled) return;
+    if (grab.kind == _BoneDrag.joint) {
+      var at = grab.jointAt;
+      if (at == null) return;
       controller.moveBoneJoint(at, p, transient: true);
-      _boneJointAt = p;
+      grab.jointAt = p;
       return;
     }
     if (id == null) return;
-    switch (_boneDragKind) {
+    switch (grab.kind) {
       case _BoneDrag.turn:
         controller.turnBoneToward(id, p, transient: true);
       case _BoneDrag.reach:
         controller.reachBoneToward(id, p, transient: true);
       case _BoneDrag.move:
-        var from = _boneDragFrom ?? p;
-        controller.moveBoneRoot(id, p - from, transient: true);
+        controller.moveBoneRoot(id, p - grab.from, transient: true);
       case _BoneDrag.body:
-        var from = _boneDragFrom ?? p;
-        if (_travelled) controller.moveBoneWhole(id, p - from, transient: true);
+        controller.moveBoneWhole(id, p - grab.from, transient: true);
       case _BoneDrag.joint || _BoneDrag.paint:
         break;
     }
-    _boneDragFrom = p;
+    grab.from = p;
   }
 
-  /// _releaseBone ends a drag on a bone: one undo step.
-  void _releaseBone() {
-    var tap = _boneTap;
-    if (_boneDragKind == _BoneDrag.joint && !_travelled && tap != null) {
-      controller.putBoneJoint(tap, snap: _boneTapSnap);
+  /// _releaseBone ends [grab]: a press that never [travelled] is a tap,
+  /// which in Rig on a joint starts a chain from there, and in Paint on a
+  /// bone picks it, elsewhere one dab. Within the grab's undo step.
+  void _releaseBone(_BoneGrab grab, {required bool travelled}) {
+    var tap = grab.tap;
+    if (travelled || tap == null) return;
+    if (grab.kind == _BoneDrag.joint) {
+      controller.putBoneJoint(tap, snap: grab.tapSnap);
     }
-    // A tap in Paint: on a bone, picks it; elsewhere, one dab.
     var e = controller.editingVector;
-    if (_boneDragKind == _BoneDrag.paint && !_travelled && tap != null && e != null) {
+    if (grab.kind == _BoneDrag.paint && e != null) {
       var turns = boneTurns(e.bones, e.pose);
-      if (nearestBone(e.bones, tap, turns) case (var b, var d) when d <= _boneTapSnap) {
+      if (nearestBone(e.bones, tap, turns) case (var b, var d) when d <= grab.tapSnap) {
         controller.pickBone(b.id);
       } else {
         controller.paintBoneWeights(tap, _brushRadius(_vectorSpace(e)));
       }
     }
-    _boneDragId = null;
-    _boneDragFrom = null;
-    _boneJointAt = null;
-    _boneTap = null;
-    controller.endInteraction();
   }
 
   /// _brushRadius is the weight brush's reach in the drawing's units.
@@ -227,5 +214,6 @@ extension StageBones on CanvasStageState {
 }
 
 /// _BoneDrag is how a drag on a bone moves it: in Pose turned, reaching or
-/// moving the whole; in Rig, at rest, a joint moved or a bone moved whole.
+/// moving the whole; in Rig, at rest, a joint moved or a bone moved whole;
+/// in Paint, the picked bone's pull brushed on.
 enum _BoneDrag { turn, reach, move, joint, body, paint }

@@ -1,18 +1,100 @@
 part of 'canvas_stage.dart';
 
-// The drags on a drawing being edited that are gestures of their own: the
-// knife's line (_KnifeLine), the select shapes tool's box (_ItemsBox), the
-// drags that reshape the drawing from where it was at the press
-// (_DrawingDrag: the shapes picked moved, sized or turned by their box, a
-// shape drawn with the shapes tool, and the shape drawn moved or sized by
-// its box), the brushes (_BrushDrag: a tint, shadow or highlight stroke, the
-// eraser's rub-out, and whole lines taken out by the eraser or the pen's
-// eraser button), and the pen's and pencil's (_PenDrag: the pen's new point
-// with its handles pulled out, and a pencil stroke). The presses that begin
-// them are in _pressVector and _stylusPress (stage_vector_tools.dart). Part of CanvasStageState: its fields,
-// lifecycle and build are in canvas_stage.dart.
+// The drags on a drawing being edited, each a gesture of its own: a point or
+// handle dragged (_PointDrag), the box that picks points (_PointsBox), the
+// corner tool's drag (_CornerDrag), the knife's line (_KnifeLine), the
+// select shapes tool's box (_ItemsBox), the drags that reshape the drawing
+// from where it was at the press (_DrawingDrag: picked points moved
+// together, a line's thickness, the shapes picked moved, sized or turned by
+// their box, a shape drawn with the shapes tool, and the shape drawn moved
+// or sized by its box), the brushes (_BrushDrag: a tint, shadow or
+// highlight stroke, the eraser's rub-out, and whole lines taken out by the
+// eraser or the pen's eraser button), the pen's and pencil's (_PenDrag: the
+// pen's new point with its handles pulled out, and a pencil stroke), and a
+// bone taken (_BoneGrab, worked in stage_bones.dart). The presses that
+// begin them are in _pressVector and _stylusPress (stage_vector_tools.dart)
+// and _pressBones. Part of CanvasStageState: its fields, lifecycle and
+// build are in canvas_stage.dart.
 
 extension StageVectorGestures on CanvasStageState {
+  /// _dragPoint drags the picked point, or [drag]'s handle of it, to [doc].
+  /// Alt moves a smooth point's handle alone, making it a corner.
+  void _dragPoint(_PointDrag drag, Offset doc) {
+    var e = controller.editingVector, pick = controller.vectorPick;
+    if (e == null || pick == null) return;
+    controller.replaceElement(
+        movedVector(e, pick, drag.part, doc,
+            breakHandles: HardwareKeyboard.instance.isAltPressed,
+            drag: controller.vectorHandleDrag,
+            snap: controller.vectorHandleSnap || _shiftHeld,
+            space: _vectorSpace(e)),
+        transient: true);
+  }
+
+  /// _dragPoints moves the picked points by the drag's travel to [doc].
+  void _dragPoints(_PointsDrag drag, Offset doc) {
+    var before = drag.before;
+    var space = _vectorSpace(before);
+    var by = space.toDrawing(doc) - space.toDrawing(drag.from);
+    controller.replaceElement(
+        withPointsMoved(before, controller.vectorPicks, by),
+        transient: true);
+  }
+
+  /// _pickPointsIn finishes [boxed], let go: the points in a box dragged
+  /// are picked (added to, with Shift). A still click on a shape picks the
+  /// shape; on empty space in the drawing, unpicks; off the drawing, ends
+  /// the editing and does what a click there would have.
+  void _pickPointsIn(_PointsBox boxed, {required bool travelled}) {
+    var box = boxed.box, e = controller.editingVector;
+    if (e != null && box.width > 2 && box.height > 2) {
+      var inside = picksIn(e, box, space: _vectorSpace(e));
+      controller.pickVectorPoints(
+          _shiftHeld ? {...controller.vectorPicks, ...inside} : inside);
+    } else if (boxed.shapeUnder >= 0 && !travelled) {
+      controller.pickVectorShape(boxed.shapeUnder);
+    } else if (!boxed.outside && !_shiftHeld) {
+      controller.pickVectorShape(-1);
+    } else if (boxed.outside && !travelled) {
+      controller.editVector(null);
+      var hit = _hitElement(boxed.start);
+      if (hit == null) {
+        controller.clearSelection();
+      } else if (hit.id != controller.selected?.id) {
+        controller.selectOnly(hit.id);
+      }
+    }
+  }
+
+  /// _sizeCorner sets the corner [drag] shapes as wide as the pointer, at
+  /// [doc], is from it.
+  void _sizeCorner(_CornerDrag drag, Offset doc) {
+    controller.sizeCorner(
+        math.max(0.5, (doc - drag.from).distance).roundToDouble(),
+        transient: true);
+  }
+
+  /// _dragThickness scales [drag]'s points' widths by the pointer's travel
+  /// to [doc]: right or up thicker, left or down thinner, doubling or
+  /// halving every 150 screen pixels at any zoom.
+  void _dragThickness(_ThicknessDrag drag, Offset doc) {
+    var before = drag.before, widths = drag.widths;
+    var moved = (doc - drag.from) * _scale;
+    var factor = math.pow(2, (moved.dx - moved.dy) / 150).toDouble();
+    // A point passed near joins in from its own width.
+    for (var over in drag.sweeping
+        ? pointsNear(before, doc, drag.reach, space: _vectorSpace(before))
+        : const <VectorPick>{}) {
+      if (widths.containsKey(over)) continue;
+      for (var p in joinedTo(before, {over})) {
+        widths[p] = vectorNodeAt(before, p)?.width ?? 1;
+      }
+    }
+    if (widths.isEmpty) return;
+    controller.replaceElement(withWidths(before, widths, factor),
+        transient: true);
+  }
+
   /// _finishKnife cuts the picked shape, or every shape [knife] crossed, as
   /// one undo step.
   void _finishKnife(_KnifeLine knife) {
@@ -364,6 +446,101 @@ extension StageVectorGestures on CanvasStageState {
   }
 }
 
+/// _PointDrag is a drawing's picked point, or one of its handles, dragged.
+/// One undo step, opened by the press.
+class _PointDrag extends StageGesture {
+  _PointDrag(this.part);
+
+  /// part is what of the point is dragged: the point or one of its handles.
+  final VectorPart part;
+
+  @override
+  bool get opensUndoStep => true;
+
+  @override
+  bool get waitsToTravel => true;
+
+  @override
+  void move(CanvasStageState stage, Offset at, Offset doc) =>
+      stage._dragPoint(this, doc);
+
+  @override
+  void release(CanvasStageState stage, Offset at,
+      {required bool travelled, required bool clicked}) {}
+
+  @override
+  void cancel(CanvasStageState stage) {}
+}
+
+/// _PointsBox is a box dragged over a drawing being edited, picking the
+/// points in it when let go; let go where it was pressed, it is a click
+/// (see _pickPointsIn). While it is under way every point shows, and what
+/// was picked stays picked.
+class _PointsBox extends StageGesture {
+  _PointsBox(this.start, {required this.shapeUnder, required this.outside})
+      : box = Rect.fromPoints(start, start);
+
+  /// start is where the press landed, in document space: one corner.
+  final Offset start;
+
+  /// box is the box as far as it has been dragged, in document space.
+  Rect box;
+
+  /// shapeUnder is the shape the press landed on, which a click picks, or
+  /// -1.
+  final int shapeUnder;
+
+  /// outside is whether the press landed off the drawing: a box from there
+  /// can sweep up its edge points, and a click there ends the editing.
+  final bool outside;
+
+  @override
+  bool get opensUndoStep => false;
+
+  @override
+  bool get waitsToTravel => true;
+
+  @override
+  void move(CanvasStageState stage, Offset at, Offset doc) =>
+      stage.setState(() => box = Rect.fromPoints(start, doc));
+
+  @override
+  void release(CanvasStageState stage, Offset at,
+          {required bool travelled, required bool clicked}) =>
+      stage._pickPointsIn(this, travelled: travelled);
+
+  /// cancel picks nothing, and the editing goes on.
+  @override
+  void cancel(CanvasStageState stage) {}
+}
+
+/// _CornerDrag is the corner tool's corner, rounded at the press, sized by
+/// how far the drag goes from it. One undo step, opened by the press.
+class _CornerDrag extends StageGesture {
+  _CornerDrag(this.from);
+
+  /// from is where the corner is, in document space, which the drag's
+  /// distance is measured from.
+  final Offset from;
+
+  @override
+  bool get opensUndoStep => true;
+
+  @override
+  bool get waitsToTravel => true;
+
+  @override
+  void move(CanvasStageState stage, Offset at, Offset doc) =>
+      stage._sizeCorner(this, doc);
+
+  @override
+  void release(CanvasStageState stage, Offset at,
+      {required bool travelled, required bool clicked}) {}
+
+  @override
+  void cancel(CanvasStageState stage) {}
+}
+
 /// _KnifeLine is the knife drawn through the drawing being edited, cutting
 /// as it is let go (see vector_cut.dart). It changes nothing as it is
 /// drawn, so a cancel has nothing to put back.
@@ -454,6 +631,55 @@ sealed class _DrawingDrag extends StageGesture {
 
   @override
   void cancel(CanvasStageState stage) {}
+}
+
+/// _PointsDrag is several picked points dragged together, by one of them
+/// or the box round them.
+class _PointsDrag extends _DrawingDrag {
+  _PointsDrag(super.before, super.from);
+
+  @override
+  void move(CanvasStageState stage, Offset at, Offset doc) =>
+      stage._dragPoints(this, doc);
+}
+
+/// _ThicknessDrag is the thickness tool's drag, scaling the line's width at
+/// [widths]' points, and with nothing picked at the press, at every point
+/// it passes near.
+class _ThicknessDrag extends _DrawingDrag {
+  _ThicknessDrag(super.before, super.from,
+      {required this.widths,
+      required this.reach,
+      required this.sweeping,
+      required this.letsGo});
+
+  /// widths is the points it scales, with their widths when pressed: added
+  /// to as it sweeps up more.
+  final Map<VectorPick, double> widths;
+
+  /// reach is how near, in document units, a point must be passed to be
+  /// swept up.
+  final double reach;
+
+  /// sweeping is whether it sweeps up the points it passes: only a drag
+  /// begun with nothing picked does.
+  final bool sweeping;
+
+  /// letsGo is whether a still click unpicks every point: pressed off them
+  /// all with some picked.
+  final bool letsGo;
+
+  @override
+  void move(CanvasStageState stage, Offset at, Offset doc) =>
+      stage._dragThickness(this, doc);
+
+  /// release unpicks every point on a still click off them all. A cancel
+  /// leaves them picked.
+  @override
+  void release(CanvasStageState stage, Offset at,
+      {required bool travelled, required bool clicked}) {
+    if (letsGo && !travelled) stage.controller.pickVectorPoints(const {});
+  }
 }
 
 /// _ItemsDrag is the shapes the select shapes tool has picked moved, sized
@@ -671,4 +897,52 @@ final class _PencilStroke extends _PenDrag {
 
   @override
   void cancel(CanvasStageState stage) => stage._mergePencil(this);
+}
+
+/// _BoneGrab is a bone taken with the bone tool (stage_bones.dart): in Pose
+/// turned, reaching or moving the whole; in Rig a joint or a bone moved; in
+/// Paint the picked bone's pull brushed on. One undo step, opened by the
+/// press. Let go without moving, it is a tap: in Rig on a joint a chain
+/// from there, in Paint on a bone that bone picked and elsewhere one dab.
+/// The system taking the pointer, or Escape, makes the tap all the same.
+class _BoneGrab extends StageGesture {
+  _BoneGrab(this.kind,
+      {this.id, required this.from, this.jointAt, this.tap, this.tapSnap = 0});
+
+  /// kind is how the drag moves the bone.
+  final _BoneDrag kind;
+
+  /// id is the bone taken, or null for a joint or the weight brush.
+  final String? id;
+
+  /// from is where the pointer was last, in the drawing's units.
+  Offset from;
+
+  /// jointAt is the joint a drag in Rig moves, where it is now.
+  Offset? jointAt;
+
+  /// tap is where the press was, in the drawing's units, and tapSnap how
+  /// near counts as on a joint or a bone, for a press let go without
+  /// moving; tap is null where a tap does nothing more.
+  final Offset? tap;
+  final double tapSnap;
+
+  @override
+  bool get opensUndoStep => true;
+
+  @override
+  bool get waitsToTravel => true;
+
+  @override
+  void move(CanvasStageState stage, Offset at, Offset doc) =>
+      stage._dragBone(this, doc);
+
+  @override
+  void release(CanvasStageState stage, Offset at,
+          {required bool travelled, required bool clicked}) =>
+      stage._releaseBone(this, travelled: travelled);
+
+  @override
+  void cancel(CanvasStageState stage) =>
+      stage._releaseBone(this, travelled: stage._travelled);
 }

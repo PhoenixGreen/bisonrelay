@@ -37,50 +37,7 @@ extension StageRelease on CanvasStageState {
       if (gesture.endsRelease) return;
     }
 
-    if (_mode == _DragMode.vectorMarquee) {
-      var box = _marquee, e = controller.editingVector;
-      if (cancelled) {
-        // Taken away: nothing is picked and the editing goes on.
-      } else if (box != null && e != null && box.width > 2 && box.height > 2) {
-        var inside = picksIn(e, box, space: _vectorSpace(e));
-        controller.pickVectorPoints(
-            _shiftHeld ? {...controller.vectorPicks, ...inside} : inside);
-      } else if (_vectorShapeUnder >= 0 && !_travelled) {
-        controller.pickVectorShape(_vectorShapeUnder);
-      } else if (!_vectorPressedOutside && !_shiftHeld) {
-        // A click on empty space unpicks.
-        controller.pickVectorShape(-1);
-      } else if (_vectorPressedOutside && !_travelled) {
-        // A click off the drawing finishes editing, and does what it would
-        // have.
-        controller.editVector(null);
-        var hit = _hitElement(_dragStart);
-        if (hit == null) {
-          controller.clearSelection();
-        } else if (hit.id != controller.selected?.id) {
-          controller.selectOnly(hit.id);
-        }
-      }
-      _vectorPressedOutside = false;
-      _vectorShapeUnder = -1;
-      setState(() => _marquee = null);
-    }
-    if (_mode == _DragMode.vectorPoints ||
-        _mode == _DragMode.vectorScale ||
-        _mode == _DragMode.vectorCorner) {
-      if (_mode == _DragMode.vectorScale &&
-          _scaleLetsGo &&
-          !_travelled &&
-          !cancelled) {
-        controller.pickVectorPoints(const {});
-      }
-      _scaleLetsGo = false;
-      _vectorBefore = null;
-      _widths = {};
-      controller.endInteraction();
-    }
     if (_mode == _DragMode.warpMarquee) _finishWarpMarquee(pick: !cancelled);
-    if (_mode == _DragMode.vectorBone) _releaseBone();
     // Every mode that opened an interaction closes it here: beginInteraction
     // only takes the document if none is held, so one left open would merge
     // into the next gesture's undo step.
@@ -92,8 +49,7 @@ extension StageRelease on CanvasStageState {
         _mode == _DragMode.imageLayerSize ||
         _mode == _DragMode.imageLayerTurn ||
         _mode == _DragMode.imageMask ||
-        _mode == _DragMode.imageBrush ||
-        _mode == _DragMode.vectorPoint) {
+        _mode == _DragMode.imageBrush) {
       controller.endInteraction();
     }
     if (_mode == _DragMode.imageQuick) {

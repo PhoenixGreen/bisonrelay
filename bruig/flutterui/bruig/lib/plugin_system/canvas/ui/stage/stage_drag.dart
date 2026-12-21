@@ -146,25 +146,6 @@ extension StageDrag on CanvasStageState {
             _DragMode.warpTurn ||
             _DragMode.warpMarquee:
         _dragWarp(doc);
-      case _DragMode.vectorPoint:
-        _applyVectorMove(doc);
-      case _DragMode.vectorPoints:
-        var before = _vectorBefore;
-        if (before != null) {
-          var space = _vectorSpace(before);
-          var by = space.toDrawing(doc) - space.toDrawing(_vectorFrom);
-          controller.replaceElement(
-              withPointsMoved(before, controller.vectorPicks, by),
-              transient: true);
-        }
-      case _DragMode.vectorMarquee:
-        setState(() => _marquee = Rect.fromPoints(_dragStart, doc));
-      case _DragMode.vectorScale:
-        _applyScale(doc);
-      case _DragMode.vectorCorner:
-        _applyCorner(doc);
-      case _DragMode.vectorBone:
-        _dragBone(doc);
       case _DragMode.imageFrame:
         _applyFraming(doc);
       case _DragMode.imageLayerMove ||

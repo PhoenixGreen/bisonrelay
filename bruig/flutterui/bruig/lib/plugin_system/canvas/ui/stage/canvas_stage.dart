@@ -164,8 +164,7 @@ part 'stage_layouts.dart';
 // more than once; handles stay in stage space, one size at any zoom.
 
 /// _DragMode is what the pointer is currently doing, for the kinds of
-/// gesture not yet cases of StageGesture: the vector tools, and the picture
-/// tools and warp.
+/// gesture not yet cases of StageGesture: the picture tools and warp.
 enum _DragMode {
   none,
 
@@ -194,24 +193,6 @@ enum _DragMode {
 
   /// imageBrush is a paint or retouching stroke being drawn.
   imageBrush,
-
-  /// vectorPoint is a drawing's point or handle dragged.
-  vectorPoint,
-
-  /// vectorPoints is several picked points dragged together; vectorMarquee a
-  /// box dragged to pick points.
-  vectorPoints,
-  vectorMarquee,
-
-  /// vectorScale is picked points scaled.
-  vectorScale,
-
-  /// vectorCorner is a corner being rounded, the drag setting how far.
-  vectorCorner,
-
-  /// vectorBone is a bone taken in Pose: turned, reaching, or moving the
-  /// whole. See stage_bones.dart.
-  vectorBone,
 }
 
 class CanvasStage extends StatefulWidget {
@@ -374,15 +355,16 @@ class CanvasStageState extends State<CanvasStage>
   /// _dragStart is where the gesture began, in document space.
   Offset _dragStart = Offset.zero;
 
-  /// _marquee is the box dragged to pick a drawing's points, or a warp's
-  /// points. The boxes that select elements and a drawing's shapes are
-  /// their gestures' own.
+  /// _marquee is the box dragged to pick a warp's points. The boxes that
+  /// select elements, a drawing's shapes and its points are their gestures'
+  /// own.
   Rect? _marquee;
 
   /// _marqueeDrawn is the box being dragged, whichever kind it is, or null.
   Rect? get _marqueeDrawn => switch (_gesture) {
         _ElementsMarquee(:var box) => box,
         _ItemsBox(:var box) => box,
+        _PointsBox(:var box) => box,
         _ => _marquee,
       };
 
@@ -584,18 +566,6 @@ class CanvasStageState extends State<CanvasStage>
   bool _liveTapPending = false;
   int _replayPointer = 0x7FFF0000;
 
-  VectorPart _vectorPart = VectorPart.point;
-
-  /// _vectorBefore and _vectorFrom are the drawing and press a drag began at.
-  VectorElement? _vectorBefore;
-  Offset _vectorFrom = Offset.zero;
-
-  /// _vectorShapeUnder is the shape a box began on, picked by a click.
-  int _vectorShapeUnder = -1;
-
-  /// _vectorPressedOutside is whether a box began off the drawing.
-  bool _vectorPressedOutside = false;
-
   /// _pointer is the event being handled: the pen's pressure, tilt and
   /// buttons, which the handlers are not otherwise given.
   PointerEvent? _pointer;
@@ -608,29 +578,6 @@ class CanvasStageState extends State<CanvasStage>
   final FocusNode _typingFocus = FocusNode(debugLabel: "vectorTyping");
   int _typingFor = -1;
   bool _filling = false;
-
-  /// _boneDragId, _boneDragKind and _boneDragFrom are the bone a drag in
-  /// Pose has, how, and where it was last (stage_bones.dart).
-  String? _boneDragId;
-  _BoneDrag _boneDragKind = _BoneDrag.turn;
-  Offset? _boneDragFrom;
-
-  /// _boneJointAt is the joint a drag in Rig moves, where it is now;
-  /// _boneTap and _boneTapSnap where the press was and how near counts as
-  /// on a joint, for a press let go without moving: a chain from there.
-  Offset? _boneJointAt;
-  Offset? _boneTap;
-  double _boneTapSnap = 0;
-
-  /// _cornerFrom is the shaped corner's place, a drag's distance's origin.
-  Offset _cornerFrom = Offset.zero;
-
-  /// _widths is the points the thickness tool changes, with their widths at
-  /// the start; empty when scaling the whole drawing.
-  Map<VectorPick, double> _widths = {};
-  double _scaleReach = 0;
-  bool _sweeping = false;
-  bool _scaleLetsGo = false;
 
   /// _brushAt is where the brush ring is drawn; null hides it.
   Offset? _brushAt;
@@ -970,7 +917,10 @@ class CanvasStageState extends State<CanvasStage>
     var v = controller.editingVector;
     if (v == null) return null;
     // While a box is dragged, all points show.
-    var boxing = _mode == _DragMode.vectorMarquee && _marquee != null;
+    var box = switch (_gesture) {
+      _PointsBox(:var box) => box,
+      _ => null,
+    };
     var on = _hit.placed(v);
     return (
       element: v,
@@ -982,7 +932,7 @@ class CanvasStageState extends State<CanvasStage>
       // Points and their box are put away for tools that pick nothing (and
       // the pencil, unless set to show them), and while a line's thickness
       // is dragged, so the line can be watched.
-      bare: _mode == _DragMode.vectorScale ||
+      bare: _gesture is _ThicknessDrag ||
           _picksShapes ||
           !(controller.vectorTool.showsPoints ||
               (controller.vectorTool == VectorTool.pencil &&
@@ -1006,9 +956,9 @@ class CanvasStageState extends State<CanvasStage>
       combining: controller.vectorTool == VectorTool.boolean
           ? EqualSet(controller.vectorCombining)
           : null,
-      boxing: boxing,
-      boxed: EqualSet(boxing
-          ? picksIn(v, _marquee!, space: _vectorSpace(v, on))
+      boxing: box != null,
+      boxed: EqualSet(box != null
+          ? picksIn(v, box, space: _vectorSpace(v, on))
           : const <VectorPick>{}),
     );
   }

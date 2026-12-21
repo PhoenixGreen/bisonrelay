@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart' show kBackMouseButton, kPrimaryButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
@@ -22,7 +23,9 @@ import 'support/canvas_app.dart';
 // the knife, the select shapes tool (its box, and the shapes it holds), the
 // shapes tool (a shape drawn, and the one drawn moved or sized by its box),
 // the brushes (tint, shadow and highlight, the eraser, the pen's eraser
-// button) and the pen and pencil: what each leaves when let go, when Escape
+// button), the pen and pencil, a point dragged, picked points dragged
+// together, the box that picks points, the thickness and corner tools, and a
+// bone taken in Pose or Rig: what each leaves when let go, when Escape
 // cancels it partway (nothing: the drawing as it was before the press, no
 // undo step), and when the system takes the pointer (what the drag did is
 // kept, no click or pick made). Where the others' release is held:
@@ -30,15 +33,35 @@ import 'support/canvas_app.dart';
 // canvas_vector_editing_test.
 
 /// _drawing is two squares, 100 across at the left and 50 across further
-/// right and lower, drawn at (100, 100) on the canvas, a unit a pixel.
-VectorElement _drawing() => VectorElement(
-        const ElementBase(id: "v", x: 100, y: 100, width: 300, height: 100),
-        viewBox: const Rect.fromLTWH(0, 0, 300, 100),
+/// right and lower, drawn at (100, 100) on the canvas, a unit a pixel, with
+/// [bones].
+VectorElement _drawing({List<VectorBone> bones = const []}) => VectorElement(
+    const ElementBase(id: "v", x: 100, y: 100, width: 300, height: 100),
+    viewBox: const Rect.fromLTWH(0, 0, 300, 100),
+    shapes: [
+      shapeOf(VectorShapeKind.box, const Rect.fromLTWH(0, 0, 100, 100),
+          fill: const Color(0xFF3366CC)),
+      shapeOf(VectorShapeKind.box, const Rect.fromLTWH(200, 25, 50, 50),
+          fill: const Color(0xFFCC3366)),
+    ],
+    bones: bones);
+
+/// _arm is two bones along the drawing's middle, through the gap between
+/// the squares: "a" from (50, 50) to (100, 50), and "b" on from it to
+/// (150, 50).
+const _arm = [
+  VectorBone(id: "a", x: 50, y: 50, angle: 0, length: 50),
+  VectorBone(id: "b", parent: "a", x: 100, y: 50, angle: 0, length: 50),
+];
+
+/// _other is a second drawing on the page, below the first, at (100, 400)
+/// to (200, 500).
+VectorElement _other() => VectorElement(
+        const ElementBase(id: "w", x: 100, y: 400, width: 100, height: 100),
+        viewBox: const Rect.fromLTWH(0, 0, 100, 100),
         shapes: [
           shapeOf(VectorShapeKind.box, const Rect.fromLTWH(0, 0, 100, 100),
-              fill: const Color(0xFF3366CC)),
-          shapeOf(VectorShapeKind.box, const Rect.fromLTWH(200, 25, 50, 50),
-              fill: const Color(0xFFCC3366)),
+              fill: const Color(0xFF33CC66)),
         ]);
 
 /// _Stage is the drawing open for editing on a stage, with what a test
@@ -119,9 +142,13 @@ class _Stage {
   }
 }
 
-/// _open shows the drawing on a stage, open for editing with [tool].
-Future<_Stage> _open(WidgetTester tester, VectorTool tool) async {
-  var c = CanvasController(const CanvasDocument().addElement(_drawing()));
+/// _open shows the drawing on a stage, open for editing with [tool]: with
+/// [bones], and with [other] beside it if asked.
+Future<_Stage> _open(WidgetTester tester, VectorTool tool,
+    {List<VectorBone> bones = const [], bool other = false}) async {
+  var doc = const CanvasDocument().addElement(_drawing(bones: bones));
+  if (other) doc = doc.addElement(_other());
+  var c = CanvasController(doc);
   addTearDown(c.dispose);
   var key = GlobalKey<CanvasStageState>();
   setTestScreen(tester, const Size(1200, 900));
@@ -487,6 +514,327 @@ void main() {
             reason: "grown where drawn");
         s.c.undo();
         expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      }
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  /// placed is where [pick]'s point is on the canvas: the drawing is a unit
+  /// a pixel at (100, 100).
+  Offset placed(_Stage s, VectorPick pick) =>
+      vectorNodeAt(s.drawing, pick)!.point + const Offset(100, 100);
+
+  group("points and their box", () {
+    // The big square's first point is its top-left corner, at (100, 100).
+    const corner = VectorPick(0, 0, 0);
+
+    testWidgets(
+        "a point dragged: one step; Escape puts it back, taken away "
+        "keeps it",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.select);
+      s.c.pickVectorShape(0);
+      var before = s.drawing;
+      var from = placed(s, corner);
+      await s.escaped(from, from + const Offset(20, 30));
+      s.untouched(before, "Escape");
+      expect(s.c.vectorPick, corner, reason: "the press picked it");
+
+      await s.later();
+      await s.drag(from, from + const Offset(20, 30));
+      s.settled("let go");
+      expect(placed(s, corner), from + const Offset(20, 30));
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+
+      await s.later();
+      await s.taken(from, from + const Offset(20, 30));
+      s.settled("taken away");
+      expect(placed(s, corner), from + const Offset(20, 30),
+          reason: "taken away: as far as it went");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("picked points dragged together: one step; cancelled",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.select);
+      const other = VectorPick(0, 0, 1);
+      s.c.pickVectorPoints({corner, other});
+      var before = s.drawing;
+      var from = placed(s, corner), was = placed(s, other);
+      const by = Offset(0, 20);
+      await s.escaped(from, from + by);
+      s.untouched(before, "Escape");
+      expect(s.c.vectorPicks, {corner, other}, reason: "still picked");
+
+      await s.later();
+      await s.drag(from, from + by);
+      s.settled("let go");
+      expect(placed(s, corner), from + by);
+      expect(placed(s, other), was + by, reason: "both moved");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+
+      await s.later();
+      await s.taken(from, from + by);
+      s.settled("taken away");
+      expect(placed(s, other), was + by, reason: "taken away: kept");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("a box picks the points in it; cancelled, it picks nothing",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.select);
+      var before = s.drawing;
+      // From the gap between the squares, over the big one's top side.
+      const from = Offset(240, 110), to = Offset(90, 90);
+      for (var escape in [true, false]) {
+        if (escape) {
+          await s.escaped(from, to);
+        } else {
+          await s.taken(from, to);
+        }
+        s.untouched(before, escape ? "Escape" : "taken away");
+        expect(s.c.vectorPicks, isEmpty, reason: "nothing picked");
+        expect(s.c.vectorEditing, "v", reason: "still editing");
+        await s.later();
+      }
+      await s.drag(from, to);
+      s.settled("let go");
+      expect(s.c.vectorPicks, {corner, const VectorPick(0, 0, 1)});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "a still click off the drawing ends the editing and selects what it "
+        "lands on, unless it is cancelled",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.select, other: true);
+      // On the drawing below.
+      const off = Offset(150, 450);
+      for (var escape in [true, false]) {
+        var g = await tester.startGesture(s.at(off));
+        await tester.pump();
+        expect(s.view.gestureUnderWay, isTrue);
+        if (escape) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          await g.up();
+        } else {
+          await g.cancel();
+        }
+        await tester.pump();
+        s.settled(escape ? "Escape" : "taken away");
+        expect(s.c.vectorEditing, "v", reason: "cancelled: still editing");
+        expect(s.c.selection, {"v"});
+        await s.later();
+      }
+      await tester.tapAt(s.at(off));
+      await tester.pump();
+      s.settled("let go");
+      expect(s.c.vectorEditing, isNull, reason: "the editing ends");
+      expect(s.c.selection, {"w"}, reason: "what it landed on is selected");
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group("the thickness and corner tools", () {
+    const corner = VectorPick(0, 0, 0);
+
+    testWidgets(
+        "a point's thickness dragged: one step; Escape puts it back, taken "
+        "away keeps it",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.scale);
+      var before = s.drawing;
+      var from = placed(s, corner);
+      double width() => vectorNodeAt(s.drawing, corner)!.width;
+      // Right along the top side: thicker.
+      var to = from + const Offset(60, 0);
+      await s.escaped(from, to);
+      s.untouched(before, "Escape");
+      expect(s.c.vectorPicks, {corner}, reason: "the press picked it");
+
+      await s.later();
+      await s.drag(from, to);
+      s.settled("let go");
+      expect(width(), greaterThan(1));
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+
+      await s.later();
+      await s.taken(from, to);
+      s.settled("taken away");
+      expect(width(), greaterThan(1), reason: "taken away: kept");
+      s.c.undo();
+      expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "with the thickness tool, a still click off every point unpicks "
+        "them, unless it is cancelled",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.scale);
+      var before = s.drawing;
+      s.c.pickVectorPoints({corner});
+      // Inside the big square, far from its points.
+      const off = Offset(150, 150);
+      for (var escape in [true, false]) {
+        var g = await tester.startGesture(s.at(off));
+        await tester.pump();
+        if (escape) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          await g.up();
+        } else {
+          await g.cancel();
+        }
+        await tester.pump();
+        s.untouched(before, escape ? "Escape" : "taken away");
+        expect(s.c.vectorPicks, {corner}, reason: "cancelled: still picked");
+        await s.later();
+      }
+      await tester.tapAt(s.at(off));
+      await tester.pump();
+      s.untouched(before, "let go");
+      expect(s.c.vectorPicks, isEmpty, reason: "a still click unpicks");
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "a corner rounded and dragged: one step; Escape takes it back, "
+        "taken away keeps it",
+        semanticsEnabled: false, (tester) async {
+      for (var how in ["Escape", "taken away", "let go"]) {
+        var s = await _open(tester, VectorTool.corner);
+        s.c.vectorCornerSize = 10;
+        var before = s.drawing;
+        var from = placed(s, corner);
+        // Out along the top side: a wider corner.
+        var to = from + const Offset(30, 0);
+        switch (how) {
+          case "Escape":
+            await s.escaped(from, to);
+          case "taken away":
+            await s.taken(from, to);
+          default:
+            await s.drag(from, to);
+        }
+        if (how == "Escape") {
+          s.untouched(before, how);
+          continue;
+        }
+        s.settled(how);
+        expect(s.drawing.shapes![0].paths.single.nodes, hasLength(5),
+            reason: "$how: rounded");
+        expect(s.c.vectorCornerSize, closeTo(30, 1),
+            reason: "$how: as dragged");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue,
+            reason: "$how: one undo step");
+      }
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group("bones", () {
+    testWidgets(
+        "a bone turned in Pose: one step; Escape puts it back, taken away "
+        "keeps it",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.bones, bones: _arm);
+      s.c.vectorBoneRig = false;
+      var before = s.drawing;
+      // The second bone's middle, turned down.
+      const from = Offset(225, 150), to = Offset(225, 190);
+      await s.escaped(from, to);
+      s.untouched(before, "Escape");
+      expect(s.c.vectorBonePicked, "b", reason: "the press picked it");
+
+      for (var taken in [false, true]) {
+        await s.later();
+        if (taken) {
+          await s.taken(from, to);
+        } else {
+          await s.drag(from, to);
+        }
+        var how = taken ? "taken away" : "let go";
+        s.settled(how);
+        expect(identical(s.drawing.pose, before.pose), isFalse,
+            reason: "$how: turned");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue,
+            reason: "$how: one undo step");
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "a joint dragged in Rig: one step; Escape puts it back, taken away "
+        "keeps it",
+        semanticsEnabled: false, (tester) async {
+      var s = await _open(tester, VectorTool.bones, bones: _arm);
+      var before = s.drawing;
+      // The elbow, dragged down.
+      const from = Offset(200, 150), to = Offset(200, 180);
+      await s.escaped(from, to);
+      s.untouched(before, "Escape");
+
+      for (var taken in [false, true]) {
+        await s.later();
+        if (taken) {
+          await s.taken(from, to);
+        } else {
+          await s.drag(from, to);
+        }
+        var how = taken ? "taken away" : "let go";
+        s.settled(how);
+        expect(s.drawing.bones[0].end.dy, closeTo(80, 0.6), reason: how);
+        expect(s.c.vectorBonePending, isNull, reason: "$how: no chain");
+        s.c.undo();
+        expect(identical(s.drawing, before), isTrue,
+            reason: "$how: one undo step");
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "a still press in Rig on a joint starts a chain from it, and in "
+        "Paint on a bone picks it, cancelled or let go",
+        semanticsEnabled: false, (tester) async {
+      for (var paint in [false, true]) {
+        for (var how in ["Escape", "taken away", "let go"]) {
+          var s = await _open(tester, VectorTool.bones, bones: _arm);
+          if (paint) s.c.vectorBonePaint = true;
+          var before = s.drawing;
+          // The hand in Rig; the second bone's middle in Paint.
+          var at = paint ? const Offset(225, 150) : const Offset(250, 150);
+          var g = await tester.startGesture(s.at(at));
+          await tester.pump();
+          expect(s.view.gestureUnderWay, isTrue);
+          switch (how) {
+            case "Escape":
+              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+              await tester.pump();
+              await g.up();
+            case "taken away":
+              await g.cancel();
+            default:
+              await g.up();
+          }
+          await tester.pump();
+          s.untouched(before, how);
+          if (paint) {
+            expect(s.c.vectorBonePicked, "b", reason: "$how: picked");
+          } else {
+            expect(s.c.vectorBonePending, isNotNull, reason: "$how: a chain");
+          }
+        }
       }
       expect(tester.takeException(), isNull);
     });
