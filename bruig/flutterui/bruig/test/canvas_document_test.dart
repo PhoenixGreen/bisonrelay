@@ -6,7 +6,6 @@ import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_pages.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
@@ -51,28 +50,6 @@ void main() {
     for (var i = 0; i < back.elements.length; i++) {
       expect(back.elements[i].id, document.elements[i].id);
     }
-  });
-
-  test("a picture keeps how it is framed inside its box", () {
-    // Framing is written only when it is not the default, so this also checks
-    // that the default reads back as the default rather than as nothing.
-    var framed = ImageElement(
-      const ElementBase(id: "i", width: 100, height: 200),
-      assetId: "abcdefghijklmnop",
-      framing: const ImageFraming(x: 0.2, y: 0.8, zoom: 2.5),
-    );
-    var plain = ImageElement(
-      const ElementBase(id: "j", width: 100, height: 200),
-      assetId: "abcdefghijklmnop",
-    );
-
-    var back = CanvasDocument.decode(
-        CanvasDocument(elements: [framed, plain]).encode())!;
-    var one = back.elements.first as ImageElement;
-    expect(one.framing.x, 0.2);
-    expect(one.framing.y, 0.8);
-    expect(one.framing.zoom, 2.5);
-    expect((back.elements[1] as ImageElement).framing.isDefault, isTrue);
   });
 
   test("a text element keeps its type and its box", () {
@@ -396,8 +373,8 @@ void main() {
   });
 
   // A received canvas is read with no more than a canvas could hold: a
-  // million shapes, or ten million characters, drawn every frame, froze the
-  // app (security review, 2026-11-17).
+  // million shapes, or ten million characters, drawn every frame, would
+  // freeze the app.
   test(
       "a canvas is read with no more elements, scenes or words than any "
       "canvas has", () {

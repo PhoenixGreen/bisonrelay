@@ -247,8 +247,8 @@ void main() {
       return c;
     }
 
-    // The panels have the half of the bar the middle leaves them (the owner,
-    // 2026-11-08: play and the timer in the middle).
+    // The panels have the half of the bar the middle leaves them (play and
+    // the timer are in the middle).
     for (var (width, scale, named) in [
       (1700.0, 1.0, true),
       (2000.0, 1.2, true),
@@ -258,7 +258,8 @@ void main() {
     ]) {
       testWidgets(
           "the panels' buttons have their names where they fit: "
-          "$width wide at $scale", (tester) async {
+          "$width wide at $scale",
+          semanticsEnabled: false, (tester) async {
         setTestScreen(tester, Size(width, 1000));
         var c = CanvasController(const CanvasDocument(frames: 48),
             audioEngine: FakeEngine(const {}));
@@ -301,7 +302,7 @@ void main() {
     }
 
     testWidgets("the play bar over the timeline, with a button a panel",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       var bar = tester.getRect(find.byKey(const ValueKey("play")));
       var rows = tester.getRect(find.byKey(const ValueKey("keyframeStrip")));
@@ -319,7 +320,7 @@ void main() {
     });
 
     testWidgets("the mixer on the left, beside the timeline, as wide as set",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await tester.tap(find.byKey(const ValueKey("mixerToggle")));
       await tester.pump();
@@ -337,7 +338,7 @@ void main() {
     });
 
     testWidgets("the slots beside the timeline are drawn with it, row by row",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester, set: (c) => c.slotsBeside = true);
       expect(c.slotsWithRows, isTrue);
       expect(find.byKey(const ValueKey("dockPanel-slots")), findsNothing,
@@ -346,7 +347,7 @@ void main() {
     });
 
     testWidgets("one place: every panel full width, each in place of the last",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester,
           set: (c) => c.dock = c.dock.copyWith(places: DockPlaces.one));
       await tester.tap(find.byKey(const ValueKey("mixerToggle")));
@@ -359,7 +360,7 @@ void main() {
     });
 
     testWidgets("tabs over each place switch it, the bar keeps the menu",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester,
           set: (c) => c.dock = c.dock.copyWith(switcher: DockSwitcher.tabs));
       expect(find.byKey(const ValueKey("mixerToggle")), findsNothing);
@@ -370,7 +371,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("layouts only: a button a layout", (tester) async {
+    testWidgets("layouts only: a button a layout", semanticsEnabled: false,
+        (tester) async {
       var c = await show(tester,
           set: (c) => c.dock = c.dock.copyWith(switcher: DockSwitcher.layouts));
       await tester.tap(find.byKey(const ValueKey("dockLayout-Mix")));
@@ -380,7 +382,7 @@ void main() {
     });
 
     testWidgets("the layouts can come off the bar; the menu still has them",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       expect(find.byKey(const ValueKey("dockLayouts")), findsOneWidget);
       c.dock = c.dock.copyWith(showLayouts: false);
@@ -394,7 +396,7 @@ void main() {
     });
 
     testWidgets("the menu sets how many places, and how they are switched",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       await openMore(tester);
       await tester.pumpAndSettle();
@@ -409,7 +411,7 @@ void main() {
     });
 
     testWidgets("one settings button: the panels, the layouts, the timeline",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await show(tester);
       expect(find.byKey(const ValueKey("playBarSettings")), findsOneWidget);
       expect(find.byKey(const ValueKey("dockMenu")), findsNothing);
@@ -434,7 +436,7 @@ void main() {
     });
 
     testWidgets("the Chain's tabs open a channel's notes and its clip",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester,
           set: (c) => c.openEffects("p"),
           document: CanvasDocument(
@@ -468,10 +470,10 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // the owner: Speech is an instrument that is chosen, not there on every
+    // Speech is an instrument that is chosen, not there on every
     // audio channel.
     testWidgets("Speech is chosen as a channel's generator, then has its tab",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester,
           set: (c) => c.openEffects("v"),
           document: const CanvasDocument(frames: 100, elements: [
@@ -510,7 +512,7 @@ void main() {
     });
 
     testWidgets("a timeline squeezed below its rows is cut off, not spilled",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       setTestScreen(tester, const Size(1600, 600));
       // Half a pixel short of its rows, it is still drawn rather than
       // folded to its bar: the height that spilled. And with two scenes
@@ -543,7 +545,7 @@ void main() {
     });
 
     testWidgets("the Chain switches between its sound and its motion",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester, set: (c) => c.toggleDock(DockPanel.chain));
       expect(find.byKey(const ValueKey("chainPanel")), findsOneWidget);
       expect(find.byKey(const ValueKey("chainSound")), findsOneWidget,
@@ -575,7 +577,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("a panel above, over the bottom places", (tester) async {
+    testWidgets("a panel above, over the bottom places",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester, set: (c) {
         c.dock = c.dock.copyWith(places: DockPlaces.three);
         c.moveDockPanel(DockPanel.chain, DockPlace.above);
@@ -588,7 +591,7 @@ void main() {
     });
 
     testWidgets("narrow, the buttons are icons and nothing overflows",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await show(tester, width: 900);
       expect(find.text("Mixer"), findsNothing);
       expect(find.byKey(const ValueKey("mixerToggle")), findsOneWidget);
@@ -596,7 +599,7 @@ void main() {
     });
 
     testWidgets("the bar under the panels, where it is asked to be",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       // After the bar has read the reader's choice back: see CanvasPlayBar.
       c.barBelow = true;

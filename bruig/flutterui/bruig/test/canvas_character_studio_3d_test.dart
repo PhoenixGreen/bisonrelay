@@ -92,14 +92,14 @@ void main() {
   });
 
   testWidgets('without Flutter GPU it says so, and offers no download',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await _show(tester, gpu: false);
     expect(find.byKey(const ValueKey('characterBaseNoGpu')), findsOneWidget);
     expect(find.byKey(const ValueKey('characterBaseFetch')), findsNothing);
   });
 
   testWidgets('with the bodies still to fetch it offers them, and their size',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await _show(tester, gpu: true);
     expect(find.byKey(const ValueKey('characterBaseDownload')), findsOneWidget);
     expect(find.textContaining('66 MB'), findsOneWidget);
@@ -107,7 +107,7 @@ void main() {
   });
 
   testWidgets('fetching through a proxy is refused, and can be tried again',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     final client = _NoDownloads();
     StockClient.instance = client;
     proxiedForTest = true;
@@ -128,7 +128,8 @@ void main() {
         'Try again');
   });
 
-  testWidgets('a failed fetch says which character', (tester) async {
+  testWidgets('a failed fetch says which character', semanticsEnabled: false,
+      (tester) async {
     final client = _NoDownloads();
     StockClient.instance = client;
     proxiedForTest = false;
@@ -145,7 +146,7 @@ void main() {
 
   testWidgets(
       'the steps, the parts and their settings are there from the start',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var done = 0;
     await _show(tester, gpu: false, onDone: (_, __) => done++);
     for (var i = 0; i < 4; i++) {
@@ -167,7 +168,7 @@ void main() {
   });
 
   testWidgets('a ready-made character is started from as a new one',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     CharacterDesign? kept;
     await _show(tester, gpu: false, onDone: (d, _) => kept = d);
     final pill = find.byKey(const ValueKey('studioPill-cast-Juno'));
@@ -190,7 +191,8 @@ void main() {
     expect(kept?.id, isNotEmpty, reason: 'kept as the user\'s own');
   });
 
-  testWidgets('at every text size, the page fits', (tester) async {
+  testWidgets('at every text size, the page fits', semanticsEnabled: false,
+      (tester) async {
     for (final scale in const [0.65, 0.85, 1.0, 1.15, 1.25, 1.5]) {
       await _show(tester, gpu: false, scale: scale);
       for (final part in [
@@ -221,7 +223,7 @@ void main() {
 
   testWidgets(
       'Done keeps a changed character in the library, named, and it opens again',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var done = 0;
     await _show(tester, gpu: false, onDone: (_, __) => done++);
     // Nothing changed: nothing kept.
@@ -274,7 +276,7 @@ void main() {
   });
 
   testWidgets('the Face step opens its own parts, and its face is kept',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     CharacterDesign? kept;
     await _show(tester, gpu: false, onDone: (d, _) => kept = d);
     expect(find.byKey(const ValueKey('facePart-expressions')), findsNothing);
@@ -329,7 +331,8 @@ void main() {
 
   testWidgets(
       'the Test step tries a scene on a timeline, kept for the character it '
-      'was opened for', (tester) async {
+      'was opened for',
+      semanticsEnabled: false, (tester) async {
     CanvasSection.openAll = true;
     addTearDown(() => CanvasSection.openAll = false);
     CharacterPerformance? performed;
@@ -385,7 +388,7 @@ void main() {
   });
 
   testWidgets('opened for no character, the Test step keeps nothing',
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     CanvasSection.openAll = true;
     addTearDown(() => CanvasSection.openAll = false);
     CharacterPerformance? performed;
@@ -406,7 +409,8 @@ void main() {
     expect((done, performed), (1, null));
   });
 
-  testWidgets('at every text size, the Test step fits', (tester) async {
+  testWidgets('at every text size, the Test step fits', semanticsEnabled: false,
+      (tester) async {
     // Every section open: the most there is to fit, and none remembered.
     CanvasSection.openAll = true;
     addTearDown(() => CanvasSection.openAll = false);

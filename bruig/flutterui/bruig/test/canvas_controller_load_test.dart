@@ -34,6 +34,7 @@ import 'package:bruig/plugin_system/canvas/presets/builtin_presets.dart';
 import 'package:bruig/plugin_system/canvas/render/score_sheet.dart';
 import 'package:bruig/plugin_system/canvas/render/sheet_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
 import 'package:flutter/painting.dart' show Color;
@@ -140,6 +141,44 @@ void main() {
     editor.play();
     expect(sheetPlaying!(), isTrue);
     editor.pause();
+  });
+
+  // The painters' hooks a controller puts up (vectorSoloOf, sheetMarksOf)
+  // come down again when what they answer for ends, and when the controller
+  // goes. Each is set to a method of one of the controller's extensions, and
+  // such a method torn off is a new closure each time, never equal to the
+  // one put up: compared that way, a hook would never be recognised as this
+  // controller's, and a sheet painted after it would be marked from a
+  // controller already gone.
+  void clearHooks() {
+    vectorSoloOf = null;
+    sheetMarksOf = null;
+  }
+
+  test("a drawing's Solo takes its hook down when turned off", () {
+    addTearDown(clearHooks);
+    var c = CanvasController(const CanvasDocument());
+    addTearDown(c.dispose);
+    c.vectorSolo = true;
+    expect(vectorSoloOf, isNotNull);
+    c.vectorSolo = false;
+    expect(vectorSoloOf, isNull);
+  });
+
+  test("and a controller that goes takes its hooks with it", () {
+    addTearDown(clearHooks);
+    var piano = newInstrument(const CanvasDocument());
+    var sheet = SheetElement(const ElementBase(id: "sheet"), follows: piano.id);
+    var c = CanvasController(
+        CanvasDocument(frames: 240, frameRate: 24, elements: [piano, sheet]),
+        audioEngine: FakeEngine({}));
+    c.vectorSolo = true;
+    c.startPractice(sheet);
+    expect(vectorSoloOf, isNotNull);
+    expect(sheetMarksOf, isNotNull);
+    c.dispose();
+    expect(vectorSoloOf, isNull);
+    expect(sheetMarksOf, isNull);
   });
 
   test("opening another canvas forgets how the last was looked at", () {

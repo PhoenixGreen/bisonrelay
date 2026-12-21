@@ -24,9 +24,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_data_studio_test.dart is the Data Studio (the owner, 2026-11-15: Table
-// and Chart made one Data element, built in a full-screen studio like
-// Calc): its sheet typed into, pasted, cleared and sorted; rows and columns
+// canvas_data_studio_test.dart is the Data Studio (Table and Chart are one
+// Data element, built in a full-screen studio like Calc): its sheet typed into, pasted, cleared and sorted; rows and columns
 // put in and taken out, the views of the sheet following -- a chart's
 // columns with them; sheets added and named; tables and charts put down
 // from a selection; the picked one's own settings beside it.
@@ -132,7 +131,7 @@ void main() {
 
     testWidgets(
         "a cell clicked and typed into: the sheet, the table and the chart",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       await tester.tapAt(cellAt(tester, 1, 4));
       await tester.pump();
@@ -184,7 +183,8 @@ void main() {
 
     testWidgets(
         "a formula typed shows its answer; a column given Money; the fill "
-        "handle carries a series on", (tester) async {
+        "handle carries a series on",
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       // A total under Pts.
       await tester.tapAt(cellAt(tester, 4, 4));
@@ -243,12 +243,11 @@ void main() {
           ["1", "2", "3", "4"]);
     });
 
-    // the owner, 2026-11-16: "RangeError ... Not in inclusive range 0..3: -3" from
-    // the grid's cells painter. On a Mac the grid bounces past its top and
-    // left edges, and the offset goes negative; the first row drawn was then
-    // row -3.
+    // On a Mac the grid bounces past its top and left edges, and the offset
+    // goes negative: the cells painter must not take the first row drawn to
+    // be row -3 ("RangeError ... Not in inclusive range 0..3: -3").
     testWidgets("dragged past its top-left corner on a Mac: bounces, no error",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
         await studio(tester);
@@ -269,7 +268,7 @@ void main() {
     });
 
     testWidgets("pasted from a spreadsheet: tab-separated rows, put in place",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       await tester.tapAt(cellAt(tester, 4, 0));
       await tester.pump();
@@ -285,7 +284,8 @@ void main() {
 
     testWidgets(
         "＋ Chart puts a chart of the selection on the canvas; a series' "
-        "column deleted lets it go", (tester) async {
+        "column deleted lets it go",
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       var before = c.document.elements.length;
       await tester.tapAt(cellAt(tester, 0, 0));
@@ -316,12 +316,11 @@ void main() {
       expect(table().rows.first, ["Club", "W", "D", "Pts"]);
     });
 
-    // the owner, 2026-11-16: the bar's − Row, + Row, − Column and + Column moved
-    // to the ends of the row numbers and column letters, as − and + with a
-    // box for how many; 40 rows to start. Rows and columns put in or taken
+    // Rows and columns are added or taken at the ends of the row numbers and
+    // column letters, as − and + with a box for how many; 40 rows to start. Rows and columns put in or taken
     // out where the selection is: the headers' right-click menu.
     testWidgets("the grid's ends: 40 rows to start, more or fewer by a number",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       expect(find.byKey(const ValueKey("dataStudioRowIn")), findsNothing);
       expect(sheet().shownRows, 40);
@@ -373,7 +372,7 @@ void main() {
     });
 
     testWidgets("a row number's menu puts rows in above and below; deletes",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       Future<void> menu(int r, String choice) async {
         await tester.tapAt(rowNumber(tester, r),
@@ -401,14 +400,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // the owner, 2026-11-16: the Sheet tab's side panel is about the sheet; what a
+    // The Sheet tab's side panel is about the sheet; what a
     // table or chart looks like is the Table and Charts tabs'.
     testWidgets(
         "the side is the sheet's: its data, itself, the selection, what is "
-        "made from it", (tester) async {
+        "made from it",
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
-      // In the sidebar's order (the sidebar prototype, 2026-11-17): the
+      // In the sidebar's order: the
       // selection's strip first, then what shows the sheet, where it comes
       // from, and the sheet itself; no view's own settings.
       expect(top("dataStudioSum"), lessThan(top("dataStudioFormat")));
@@ -492,7 +492,7 @@ void main() {
     });
 
     testWidgets("nothing overflows at text sizes 0.65 and 1.5, 1280 wide",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       const sizes = [Size(1280, 800)];
       const scales = [0.65, 1.5];
@@ -502,11 +502,11 @@ void main() {
       await sweepSizes(tester, sizes: sizes, scales: scales);
     });
 
-    // the owner, 2026-11-17: sheets left behind by deleted tables piled up, and a
-    // sheet something showed couldn't be removed at all.
+    // Sheets left behind by deleted tables must not pile up, and a sheet
+    // something shows can still be removed.
     testWidgets(
         "a sheet removed with what shows it; sheets nothing shows tidied away",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       Future<void> tap(String key) async {
         await tester.tap(find.byKey(ValueKey(key)));
@@ -551,7 +551,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("sheets added, named and taken out again", (tester) async {
+    testWidgets("sheets added, named and taken out again",
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       expect(find.byKey(const ValueKey("dataStudioImport")), findsOneWidget);
       expect(find.byKey(const ValueKey("dataStudioExport")), findsOneWidget);
@@ -575,7 +576,7 @@ void main() {
     });
 
     testWidgets("the quick settings' Data Studio button opens it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       setTestScreen(tester, const Size(600, 2400));
       var ctl = CanvasController(opened(), audioEngine: FakeEngine({}));
       addTearDown(ctl.dispose);
@@ -597,8 +598,8 @@ void main() {
     });
   });
 
-  // Found making the Charts canvas (the owner, 2026-11-17: "try the whole
-  // system"): a new Data element's first steps.
+  // A new Data element's first steps, as making a whole canvas of charts
+  // takes them.
   group("a new Data element's first steps", () {
     const form = [
       ["Pos", "Club", "Pts", "Form"],
@@ -640,7 +641,7 @@ void main() {
 
     testWidgets(
         "the first chart is chosen from the gallery, and takes its own place",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       setTestScreen(tester, const Size(1600, 1000));
       var c =
           CanvasController(const CanvasDocument(), audioEngine: FakeEngine({}));
@@ -689,8 +690,7 @@ void main() {
     });
   });
 
-  // the owner, 2026-11-17 (the improvements report's last item): a canvas with a
-  // sheet a scene -- the Charts canvas had 46 -- has a way through them.
+  // A canvas with a sheet a scene -- the Charts canvas had 46 -- has a way through them.
   group("many sheets", () {
     CanvasController many() {
       var c =
@@ -723,7 +723,8 @@ void main() {
       expect(ordered.first.id, third.id, reason: "this page's first");
     });
 
-    testWidgets("found by its name, and opened", (tester) async {
+    testWidgets("found by its name, and opened", semanticsEnabled: false,
+        (tester) async {
       setTestScreen(tester, const Size(1600, 1000));
       var c = many();
       addTearDown(c.dispose);

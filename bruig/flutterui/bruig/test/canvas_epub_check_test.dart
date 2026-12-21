@@ -15,8 +15,7 @@ import 'package:path/path.dart' as path;
 
 // canvas_epub_check_test.dart is a book checked before it goes to a store
 // (epub_check.dart): EPUBCheck where it is installed, as Apple refuses a
-// book that fails it, and a check of our own that needs nothing. the owner,
-// 2026-11-19, step 5 of the ebook plan.
+// book that fails it, and a check of our own that needs nothing.
 
 CanvasDocument _book() => const CanvasDocument(
             title: "A book",
@@ -53,7 +52,8 @@ Uint8List _rezip(List<int> bytes,
 }
 
 void main() {
-  testWidgets("every store's book passes our own check", (tester) async {
+  testWidgets("every store's book passes our own check",
+      semanticsEnabled: false, (tester) async {
     for (var p in StoreProfile.values) {
       var out = await tester
           .runAsync(() => renderDocument(_book(), profile: p, spreads: true));
@@ -62,7 +62,8 @@ void main() {
     expect(selfCheckEpub(readerTestBook()), isEmpty, reason: "the test book");
   });
 
-  testWidgets("a broken book is named for what is wrong", (tester) async {
+  testWidgets("a broken book is named for what is wrong",
+      semanticsEnabled: false, (tester) async {
     var good = (await tester.runAsync(
             () => renderDocument(_book(), profile: StoreProfile.plain)))!
         .data;
@@ -129,7 +130,8 @@ printf '{"messages":[{"ID":"OPF-085","severity":"WARNING","message":"dc:identifi
       await scratch.delete(recursive: true);
     });
 
-    testWidgets("its findings are read beside our own", (tester) async {
+    testWidgets("its findings are read beside our own", semanticsEnabled: false,
+        (tester) async {
       var out = await tester
           .runAsync(() => renderDocument(_book(), profile: StoreProfile.apple));
       var report = (await tester.runAsync(() => checkEpub(out!.data)))!;
@@ -139,7 +141,8 @@ printf '{"messages":[{"ID":"OPF-085","severity":"WARNING","message":"dc:identifi
     });
   });
 
-  testWidgets("without EPUBCheck, our own check alone", (tester) async {
+  testWidgets("without EPUBCheck, our own check alone", semanticsEnabled: false,
+      (tester) async {
     useEpubcheckForTest(null);
     addTearDown(forgetEpubcheckForTest);
     var out = await tester

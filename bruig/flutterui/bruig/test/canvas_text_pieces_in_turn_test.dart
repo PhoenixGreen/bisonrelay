@@ -11,7 +11,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_text_pieces_in_turn_test.dart is a text's pieces arriving one after
-// another rather than with its words (the owner, 2026-11-11): a kicker or a badge
+// another rather than with its words: a kicker or a badge
 // coming in just after its headline, set on the text's own arrival rather
 // than given arrivals of their own, which would crowd the timeline.
 

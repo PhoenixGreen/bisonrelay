@@ -91,7 +91,7 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'pattern.mp4':
   });
 
   testWidgets("frames arrive in order, timed from where they were asked for",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
     await tester.runAsync(() async {
       var reader = (await FfmpegFrames(() async => ffmpeg)
@@ -112,7 +112,7 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'pattern.mp4':
   // The runtime with a real decoder behind it, and the fake sound card's
   // clock: moved to a second and a half in, the frame up is the one due then.
   testWidgets("the runtime shows the real frame due at the sound's time",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
     await tester.runAsync(() async {
       var engine = FakeEngine({"sound.flac": 3});
@@ -152,7 +152,8 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'pattern.mp4':
     });
   });
 
-  testWidgets("and stop at the end of the file", (tester) async {
+  testWidgets("and stop at the end of the file", semanticsEnabled: false,
+      (tester) async {
     if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
     await tester.runAsync(() async {
       var reader = (await FfmpegFrames(() async => ffmpeg)

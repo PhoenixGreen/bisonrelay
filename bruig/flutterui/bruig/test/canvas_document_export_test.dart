@@ -12,8 +12,11 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_pages.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/instrument.dart';
+import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
@@ -75,6 +78,22 @@ class _SlowPictures extends CanvasImageSource {
   @override
   bool get loading => _asked && !_arrived;
 }
+
+/// _piano is an instrument of the piano's keys, from [lowKey] up.
+AudioElement _piano(String id, {int lowKey = 48}) =>
+    AudioElement(ElementBase(id: id, x: 100, y: 1000, width: 1000, height: 200),
+        clip: const MediaClip(timed: true),
+        instrument: InstrumentPart(lowKey: lowKey));
+
+/// _pianoBook is an A4 book of a page for each of [pianos].
+CanvasDocument _pianoBook(List<AudioElement> pianos) => const CanvasDocument(
+            title: "Piano",
+            size: CanvasSize(ratio: CanvasRatio.a4, width: 1240))
+        .copyWith(kind: CanvasKind.pages)
+        .withScenes([
+      for (var (i, p) in pianos.indexed)
+        CanvasScene(id: "p$i", name: "Lesson $i", elements: [p]),
+    ], at: 0);
 
 void main() {
   group("the archive itself", () {
@@ -231,7 +250,8 @@ void main() {
           ],
         );
 
-    testWidgets("becomes a book with a page for every leaf", (tester) async {
+    testWidgets("becomes a book with a page for every leaf",
+        semanticsEnabled: false, (tester) async {
       // Through runAsync: rendering a page into an image and encoding it as a
       // PNG both wait on the engine, and a widget test's fake clock never
       // lets them finish. See bisonrelay flutter_test_real_io.
@@ -259,7 +279,7 @@ void main() {
     });
 
     testWidgets("as images, a PNG per page in one zip, in order",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var made = await tester
           .runAsync(() => renderDocument(book(), as: DocumentAs.images));
       expect(made, isNotNull);
@@ -286,14 +306,16 @@ void main() {
       expect(DocumentAs.epub.book, isTrue);
     });
 
-    testWidgets("and a plain one has no links on it", (tester) async {
+    testWidgets("and a plain one has no links on it", semanticsEnabled: false,
+        (tester) async {
       var made = await tester
           .runAsync(() => renderDocument(book(), as: DocumentAs.epub));
       var html = textOf(openEpub(made!.data), "OEBPS/page1.xhtml");
       expect(html, isNot(contains("<a ")));
     });
 
-    testWidgets("while the interactive one keeps the button", (tester) async {
+    testWidgets("while the interactive one keeps the button",
+        semanticsEnabled: false, (tester) async {
       var made = await tester.runAsync(
           () => renderDocument(book(), as: DocumentAs.interactiveEpub));
       var html = textOf(openEpub(made!.data), "OEBPS/page1.xhtml");
@@ -301,7 +323,8 @@ void main() {
           reason: "the button went to the third leaf, which is page2.xhtml");
     });
 
-    testWidgets("a button that moves a playhead is left out", (tester) async {
+    testWidgets("a button that moves a playhead is left out",
+        semanticsEnabled: false, (tester) async {
       // A book has no playhead. A hotspot over one would make the page look
       // broken rather than make it work.
       var playing = CanvasDocument(
@@ -360,7 +383,7 @@ void main() {
     // and the default frame it draws page one. Every leaf of the book came
     // out as the first one, backdrop and all.
     testWidgets("every page is its own page, with its own backdrop",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var doc = coloured();
       var first = await colourAt(tester, doc, 0, 10, 10);
       var second = await colourAt(tester, doc, 1, 10, 10);
@@ -382,7 +405,8 @@ void main() {
     // the other. Printed a page at a time it was cut at the gutter and the
     // half on the other leaf was nowhere -- which is not what a spread is:
     // the left half is on one sheet and the right half on the next.
-    testWidgets("and a spread carries on across the gutter", (tester) async {
+    testWidgets("and a spread carries on across the gutter",
+        semanticsEnabled: false, (tester) async {
       var wide = CanvasDocument(
         title: "Spread",
         kind: CanvasKind.pages,
@@ -411,7 +435,8 @@ void main() {
       expect(await colourAt(tester, wide, 0, 10, 40), isNot(0xFF00FFFF));
     });
 
-    testWidgets("and a PDF is still a PDF", (tester) async {
+    testWidgets("and a PDF is still a PDF", semanticsEnabled: false,
+        (tester) async {
       var made = await tester
           .runAsync(() => renderDocument(book(), as: DocumentAs.pdf));
       expect(made, isNotNull);
@@ -425,7 +450,7 @@ void main() {
   // the facing leaf, which the editor had not drawn since the book was
   // opened. The page waits for its pictures now.
   testWidgets("a page is printed with its pictures, not their placeholders",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await tester.runAsync(() async {
       var recorder = ui.PictureRecorder();
       ui.Canvas(recorder).drawRect(const Rect.fromLTWH(0, 0, 8, 8),
@@ -456,5 +481,38 @@ void main() {
       page.dispose();
       green.dispose();
     });
+  });
+
+  // The size the publish sheet says a book will be: an interactive book's
+  // estimate counts what it carries as well as its page pictures, and a
+  // piano played on every page once.
+  test("a book that plays carries more than its pages", () {
+    var book = _pianoBook([_piano("a"), _piano("b")]);
+    var plain = estimateDocumentBytes(book);
+    var interactive = estimateDocumentBytes(book, interactive: true);
+    expect(interactive, greaterThan(plain * 2),
+        reason: "each page's picture, what plays on it, and its sound");
+  });
+
+  test("the same piano on every page is carried once", () {
+    var same = estimateDocumentBytes(_pianoBook([_piano("a"), _piano("b")]),
+        interactive: true);
+    var two = estimateDocumentBytes(
+        _pianoBook([_piano("a"), _piano("b", lowKey: 36)]),
+        interactive: true);
+    var keys = const InstrumentPart().keys;
+    expect(two - same, (keys * 1.6 * 96 * 1000 / 8).round(),
+        reason: "a second, different piano adds its keys once");
+  });
+
+  test("the videos it carries are added as stored", () {
+    var book = _pianoBook([_piano("a")]);
+    expect(
+        estimateDocumentBytes(book, interactive: true, mediaBytes: 5000000) -
+            estimateDocumentBytes(book, interactive: true),
+        5000000);
+    expect(estimateDocumentBytes(book, mediaBytes: 5000000),
+        estimateDocumentBytes(book),
+        reason: "a plain book carries no video");
   });
 }

@@ -769,7 +769,8 @@ void main() {
       for (var motion in _motions) {
         var (what, _, loop) = motion;
         if (loop != null && kind.looped == null) continue;
-        testWidgets("is pressed where it is drawn, $what", (tester) async {
+        testWidgets("is pressed where it is drawn, $what",
+            semanticsEnabled: false, (tester) async {
           var s = await open(tester, kind, motion);
           await kind.check(tester, s);
           // What a press set going (a sheet's new speed) settles.

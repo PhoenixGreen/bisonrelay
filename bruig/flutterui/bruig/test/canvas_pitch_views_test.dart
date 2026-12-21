@@ -79,7 +79,8 @@ Future<void> _pumpSettings(WidgetTester tester, ProceduralSpec Function() get,
 
 void main() {
   group("pitches", () {
-    testWidgets("every sport draws its own markings", (tester) async {
+    testWidgets("every sport draws its own markings", semanticsEnabled: false,
+        (tester) async {
       var pictures = <PitchSport, List<int>>{};
       await tester.runAsync(() async {
         for (var s in PitchSport.values) {
@@ -96,7 +97,7 @@ void main() {
     });
 
     testWidgets("every view and surround draws, and each differs",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var seen = <String, List<int>>{};
       await tester.runAsync(() async {
         for (var view = 0; view < 4; view++) {
@@ -121,7 +122,8 @@ void main() {
       }
     });
 
-    testWidgets("half a pitch stops at the halfway line", (tester) async {
+    testWidgets("half a pitch stops at the halfway line",
+        semanticsEnabled: false, (tester) async {
       late List<int> px;
       await tester.runAsync(
           () async => px = await _pixels(_pitch.copyWith(params: {"area": 1})));
@@ -169,7 +171,7 @@ void main() {
     }
 
     testWidgets("turning the pitch a little does not change its size",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<int> still, turned, zoomed;
       await tester.runAsync(() async {
         still = await _pixels(_pitch);
@@ -182,7 +184,7 @@ void main() {
     });
 
     testWidgets("size zooms, and the position settings move it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<int> base, zoom, moved, side;
       await tester.runAsync(() async {
         base = await _pixels(_pitch);
@@ -197,7 +199,7 @@ void main() {
     });
 
     testWidgets("choosing a view puts the camera settings in place",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var current = _pitch;
       setTestScreen(tester, const Size(400, 2600));
       await tester.pumpWidget(MaterialApp(
@@ -236,7 +238,7 @@ void main() {
     });
 
     testWidgets("the orbit pad moves the camera in one gesture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var current = _pitch;
       await _pumpSettings(tester, () => current, (s) => current = s);
       var pad = find.byKey(const ValueKey("pitchOrbitPad"));
@@ -279,7 +281,7 @@ void main() {
     });
 
     testWidgets("the stadium and track settings show with their surround",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var current = _pitch;
       await _pumpSettings(tester, () => current, (s) => current = s);
       expect(find.byKey(const ValueKey("param-tiers")), findsNothing);
@@ -296,7 +298,7 @@ void main() {
     });
 
     testWidgets("stadium and track options each change the picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var stadium = _pitch.withParam("surround", 1).withParam("tiltV", 50);
       var track = _pitch.withParam("surround", 2);
       late List<int> s0, t0;
@@ -328,7 +330,8 @@ void main() {
       }
     });
 
-    testWidgets("a track's corners are track, not grass", (tester) async {
+    testWidgets("a track's corners are track, not grass",
+        semanticsEnabled: false, (tester) async {
       // Seen flat, the apron's corner -- 4 m beyond the corner flag -- is
       // outside the kerb, so it is the track's colour and not the pitch's.
       late List<int> px;
@@ -350,7 +353,7 @@ void main() {
     });
 
     testWidgets("each view offers five shots, and the first is where it starts",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var current = _pitch;
       await _pumpSettings(tester, () => current, (s) => current = s);
       await tester.tap(find.byKey(const ValueKey("param-view")));
@@ -390,7 +393,8 @@ void main() {
       }
     });
 
-    testWidgets("a camera is saved as a view, and put back", (tester) async {
+    testWidgets("a camera is saved as a view, and put back",
+        semanticsEnabled: false, (tester) async {
       var root = Directory.systemTemp.createTempSync("pitch-views");
       CanvasStorage.rootOverride = root.path;
       SavedPresetStore.pitchViews.forget();
@@ -441,7 +445,8 @@ void main() {
       expect(SavedPresetStore.pitchViews.presets, isEmpty);
     });
 
-    testWidgets("the stadium never lies over the pitch", (tester) async {
+    testWidgets("the stadium never lies over the pitch",
+        semanticsEnabled: false, (tester) async {
       // However near the stand and however soft, every pixel of the pitch
       // is the pitch's: the same with the near stand at full strength as
       // with none at all.
@@ -473,7 +478,7 @@ void main() {
     });
 
     testWidgets("the near stand is drawn, soft, rather than cut away",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var stand = _pitch
           .withParam("surround", 1)
           .withParam("tiltV", 50)
@@ -503,7 +508,7 @@ void main() {
 
   group("metal finishes", () {
     testWidgets("are different pictures, and the first is the original",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       const steel = ProceduralSpec(
           style: ProceduralStyle.metal,
           background: Color(0xFF8A9099),
@@ -526,7 +531,8 @@ void main() {
       }
     });
 
-    testWidgets("rust reaches the new finishes", (tester) async {
+    testWidgets("rust reaches the new finishes", semanticsEnabled: false,
+        (tester) async {
       var fine = const ProceduralSpec(style: ProceduralStyle.metal, vignette: 0)
           .withParam("finish", 1);
       late List<int> clean, rusty;
@@ -539,7 +545,8 @@ void main() {
   });
 
   group("splatter and blockchain", () {
-    testWidgets("splash and watercolour are new pictures", (tester) async {
+    testWidgets("splash and watercolour are new pictures",
+        semanticsEnabled: false, (tester) async {
       const splat =
           ProceduralSpec(style: ProceduralStyle.splatter, vignette: 0);
       var pictures = <List<int>>[];
@@ -557,7 +564,7 @@ void main() {
     });
 
     testWidgets("the chain's layouts and the globe draw, and the globe turns",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       const chain = ProceduralSpec(
           style: ProceduralStyle.blockchain, vignette: 0, animated: true);
       late List<int> rows, depth, away, globe, later;

@@ -14,8 +14,14 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// What a canvas keeps through a save and a reopen, and what a canvas sent
-// by someone else cannot do to the one who opens it.
+// What a canvas keeps through a save and a reopen, what a canvas sent by
+// someone else cannot do to the one who opens it, and what happens to
+// unsaved work when somebody opens a different canvas.
+//
+// A saved canvas writes itself out three seconds after the editing stops,
+// so moving between canvases inside those three seconds -- which somebody
+// arranging a document does all afternoon -- must not ask whether to throw
+// away work nobody meant to throw away.
 
 CanvasDocument again(CanvasDocument d) => CanvasDocument.decode(d.encode())!;
 
@@ -204,5 +210,74 @@ void main() {
         in TeamFormation.tennisBack.spots(spread: FormationSpread.ownHalf)) {
       expect(x.isFinite && y.isFinite, isTrue);
     }
+  });
+
+  /// inStore points the canvas store at a folder of its own for one test.
+  Future<void> inStore() async {
+    var root = await Directory.systemTemp.createTemp("canvas_leaving");
+    CanvasStorage.rootOverride = root.path;
+    addTearDown(() async {
+      CanvasStorage.rootOverride = null;
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+  }
+
+  CanvasController editing(CanvasDocument document) {
+    var controller = CanvasController(document);
+    addTearDown(controller.dispose);
+    return controller;
+  }
+
+  CanvasDocument withShape(String id) => CanvasDocument(
+        title: "Funding Models",
+        elements: [ShapeElement(ElementBase(id: id, width: 10, height: 10))],
+      );
+
+  test("a canvas with a file of its own is saved, not asked about", () async {
+    // What CanvasScreen._confirmDiscard does: save where there is somewhere
+    // to save to, and only ask where there is not.
+    await inStore();
+    await CanvasStorage.save("", "Funding Models", withShape("a"));
+
+    var controller = editing(withShape("a"));
+    controller.name = "Funding Models";
+    controller.folder = "";
+
+    // An edit, and no waiting for the autosave.
+    controller.replaceElement(
+        ShapeElement(const ElementBase(id: "a", width: 99, height: 10)));
+    expect(controller.dirty, isTrue);
+
+    expect(await controller.save(), isTrue);
+    expect(controller.dirty, isFalse, reason: "nothing left to ask about");
+
+    var back = await CanvasStorage.load("", "Funding Models");
+    expect((back!.elements.single as ShapeElement).width, 99,
+        reason: "and the edit is the thing on disk");
+  });
+
+  test("one that has never been saved has nowhere to put it", () async {
+    // Which is the case still worth a question: walking away really does
+    // lose it.
+    await inStore();
+    var controller = editing(withShape("a"));
+    expect(controller.name, isNull);
+
+    controller.replaceElement(
+        ShapeElement(const ElementBase(id: "a", width: 99, height: 10)));
+    expect(controller.dirty, isTrue);
+    expect(await controller.save(), isFalse,
+        reason: "no file, so no save, so the question is the only option");
+    expect(controller.dirty, isTrue);
+  });
+
+  test("and a canvas nobody has touched is not saved on the way out", () async {
+    await inStore();
+    await CanvasStorage.save("", "Funding Models", withShape("a"));
+    var controller = editing(withShape("a"));
+    controller.name = "Funding Models";
+    controller.folder = "";
+    expect(controller.dirty, isFalse,
+        reason: "there is nothing to write, and nothing to ask");
   });
 }

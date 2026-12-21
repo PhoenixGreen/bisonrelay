@@ -7,10 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 // canvas_text_leaving_test.dart is a text's box and pieces coming and going
 // with it: nothing of it before it arrives, even with words held back as a
 // part, and all of it gone when it has left by its own leaving preset. The
-// words went by the presets; the box and a piece's box (a badge's ring, a
-// card) stood there from the start of the scene and stayed after the words
-// had gone (the owner, 2026-11-24: a scene's first part left its rings behind
-// under the second).
+// box and a piece's box (a badge's ring, a card) go with the words, or a
+// scene's first part leaves its rings behind under the second.
 
 /// _doc is a page with one text: a red box, and a piece with a red box of
 /// its own, arriving at [arriveAt] seconds and leaving half a second later;

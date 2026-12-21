@@ -108,7 +108,7 @@ void main() {
       expect(moved.copyWith(clearStartAt: true).startAt, isNull);
     });
 
-    // the owner, 2026-11-08: a note stretched by its edges, and faded in and out.
+    // A note stretched by its edges, and faded in and out.
     test("stretched by its edges and faded: kept, heard, split and glued", () {
       const n = PitchNote(1, 2, 60);
       var long = n.copyWith(endAt: 2.5);
@@ -372,7 +372,7 @@ void main() {
     });
 
     testWidgets("its Pitch tab, the notes found, and one dragged up a tone",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       setTestScreen(tester, const Size(1800, 900));
       c.showPitch("v");
       await tester.pumpWidget(canvasApp(ListenableBuilder(
@@ -504,10 +504,10 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    // the owner, 2026-11-08: a note's edges stretch it, the squares on its top
+    // A note's edges stretch it, the squares on its top
     // edge fade it.
     testWidgets("a note's edge dragged stretches it; its handle fades it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       setTestScreen(tester, const Size(1800, 900));
       c.showPitch("v");
       await tester.pumpWidget(canvasApp(ListenableBuilder(

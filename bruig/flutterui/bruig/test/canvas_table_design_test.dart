@@ -21,9 +21,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/canvas_panel_helpers.dart';
 
-// canvas_table_design_test.dart is the Data Studio's Table tab (the owner,
-// 2026-11-15: a design view to "select cells or rows or columns or tables
-// ... and be given options to customise"): a table's rules shown as named
+// canvas_table_design_test.dart is the Data Studio's Table tab, a design
+// view where cells, rows, columns or the table are picked and offered what
+// suits them: a table's rules shown as named
 // styles -- what each reaches, what it looks like, whether it does anything
 // -- and the table clicked part by part, a style made, changed, switched off
 // and taken away, each one step to undo.
@@ -242,7 +242,7 @@ void main() {
         .data!;
 
     testWidgets("parts clicked: the table, a column, a row, a cell",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       expect(find.byKey(const ValueKey("tableDesignStage")), findsOneWidget);
       expect(title(tester), "League");
@@ -278,7 +278,7 @@ void main() {
     });
 
     testWidgets("a style made for a column, changed, switched off, deleted",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       await tester.tapAt(at(tester, -1, 3));
       await tester.pumpAndSettle();
@@ -350,7 +350,7 @@ void main() {
     });
 
     testWidgets("the table's own look: a stepper is one step to undo",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       var before = table().cornerRadius;
       await typeNumber(tester, "tableSlider-Corners", "20");
@@ -361,12 +361,12 @@ void main() {
       expect(table().cornerRadius, before);
     });
 
-    // the owner, 2026-11-16: everything about the table is in this tab, moved
-    // from the Sheet tab's side panel -- its rows and their order, its
+    // Everything about the table is in this tab, not the Sheet tab's side
+    // panel -- its rows and their order, its
     // header column, outline, columns, typefaces, padding by side, its
     // colours from the canvas, and how it arrives.
     testWidgets("the table's settings moved here: each one does something",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       Future<void> tap(String key) async {
         var f = find.byKey(ValueKey(key));
@@ -440,9 +440,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // the owner, 2026-11-17: the six styles replace the Looks, in both tabs.
+    // The six styles, in both tabs.
     testWidgets("a style for the whole table: its header, cells and corners",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       final poster = find.byKey(const ValueKey("dataStyle-Poster"));
       await tester.ensureVisible(poster);
@@ -458,7 +458,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // the owner, 2026-11-17: the new cell types -- small lines, ticks, part-filled
+    // The cell types beyond words -- small lines, ticks, part-filled
     // circles, up or down, merged repeats -- and headings across.
     test("cells drawn by their column's kind, saved, and drawn", () {
       var t = const TableElement(ElementBase(id: "t", width: 600, height: 300),
@@ -503,7 +503,7 @@ void main() {
     });
 
     testWidgets("a column's cells shown as ticks; rows as headings across",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       await tester.tapAt(at(tester, -1, 2));
       await tester.pumpAndSettle();
@@ -527,10 +527,10 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // the owner, 2026-11-17 ("do the Not done list"): plans as cards apart, one
+    // Plans as cards apart, one
     // raised under a ribbon.
     testWidgets("columns as cards: one raised, its ribbon's words",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       final cards = find.byKey(const ValueKey("studioPill-tableCards-true"));
       await tester.ensureVisible(cards);
@@ -597,10 +597,10 @@ void main() {
       recorder.endRecording().dispose();
     });
 
-    // the owner, 2026-11-17 (prototype v7): the Table tab's gallery of designs,
+    // The Table tab's gallery of designs,
     // drawn with the table's own cells.
     testWidgets("a design from the gallery: a kind, a design, used",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       var before = table().rules.length;
       await tester.tap(find.byKey(const ValueKey("tableDesignGallery")));
@@ -695,7 +695,7 @@ void main() {
     });
 
     testWidgets("New style by pointing: a team's row that goes with it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       final add = find.byKey(const ValueKey("tableDesignNewStyle"));
       await tester.ensureVisible(add);
@@ -735,7 +735,7 @@ void main() {
     });
 
     testWidgets("rows picked with shift; a number condition; copy and paste",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       await tester.tapAt(at(tester, 1, -1));
       await tester.pump();
@@ -788,7 +788,7 @@ void main() {
     });
 
     testWidgets("a column's edge dragged: it widens, its neighbour narrows",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       var stage = find.byKey(const ValueKey("tableDesignStage"));
       var t = table();
@@ -811,7 +811,8 @@ void main() {
     });
 
     for (var scale in [0.65, 1.0, 1.5]) {
-      testWidgets("nothing overflows at text size $scale", (tester) async {
+      testWidgets("nothing overflows at text size $scale",
+          semanticsEnabled: false, (tester) async {
         await studio(tester, scale: scale);
         for (var (row, col) in [(-1, 2), (2, -1), (0, -1), (3, 0)]) {
           await tester.tapAt(at(tester, row, col));

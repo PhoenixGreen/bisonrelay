@@ -91,10 +91,10 @@ void main() {
   // starts on the defaults, not on what the one before it dragged them to.
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  // the owner, 2026-11-08: a click on its name picks it; a double-click opens it.
+  // A click on its name picks it; a double-click opens it.
   testWidgets(
       "its triangle launches the slot; its name picks it, double-clicked opens",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     expect(find.byKey(const ValueKey("motionStrip-a")), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey("motionLaunch-a-0")));
@@ -113,7 +113,8 @@ void main() {
     c.pause();
   });
 
-  testWidgets("a picked slot goes with Delete or Backspace", (tester) async {
+  testWidgets("a picked slot goes with Delete or Backspace",
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     c.newClip("a", slot: 1);
     await frames(tester);
@@ -133,12 +134,12 @@ void main() {
     expect(c.motionOf("a").slot(1), isNotNull, reason: "one step each");
   });
 
-  // the owner, 2026-11-08: deleting the first clip took the channel with it.
+  // Deleting the last clip leaves the channel.
   testWidgets("its last clip deleted, the element keeps its channel",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     // Picked on the canvas too, as it is when its slot is clicked there:
-    // Delete is the slot's, not the canvas's (the owner: it took the element).
+    // Delete is the slot's, not the canvas's: the element stays.
     c.selectOnly("a");
     await frames(tester);
     await tester.tap(find.byKey(const ValueKey("motionName-a-0")));
@@ -159,7 +160,7 @@ void main() {
   });
 
   testWidgets("an empty slot, double-clicked, makes a clip in it",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     // The empty one shown past the last used.
     var row = c.slotsShown - 1;
@@ -169,7 +170,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(slot);
     await frames(tester);
-    // A clip at once, no list to pick from (the owner).
+    // A clip at once, no list to pick from.
     var made = c.motionOf("a").slot(row);
     expect(made, isNotNull);
     expect(c.slotsShown, row + 2, reason: "and one more slot shown");
@@ -177,10 +178,10 @@ void main() {
     expect(c.animationOpen, isFalse, reason: "a double-click on it opens it");
   });
 
-  // The approved design (the owner, 2026-11-08): one cross-fader over the
+  // One cross-fader over the
   // layers, with pins, in place of three sliders.
   testWidgets("the cross-fader blends the layers; a chip pins one",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     var m = c.motionOf("a");
     c.setMotion(
@@ -223,7 +224,7 @@ void main() {
   // The rail's Motion slots (the approved design): each slot row's motion
   // part shown, thin, or not at all.
   testWidgets("the rail shows, thins or hides the motion slots",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     Future<void> choose(BandState state) async {
       await tester.tap(find.byKey(const ValueKey("section-motion")));
@@ -248,7 +249,7 @@ void main() {
   });
 
   testWidgets("a slot dragged onto the element's row is placed there",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     var lanes =
         tester.getRect(find.byKey(const ValueKey("motionLanesPaint-a")));
@@ -268,7 +269,8 @@ void main() {
     expect(c.spanOf(placed.id)!.start, closeTo(2, 0.3));
   });
 
-  testWidgets("beside the rows, the slots launch there too", (tester) async {
+  testWidgets("beside the rows, the slots launch there too",
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     await tester.tap(find.byKey(const ValueKey("slotsToggle")));
     await frames(tester);
@@ -280,7 +282,7 @@ void main() {
   });
 
   testWidgets("an empty slot beside the rows, double-clicked, makes a clip",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     await tester.tap(find.byKey(const ValueKey("slotsToggle")));
     await frames(tester);
@@ -299,10 +301,11 @@ void main() {
     expect(c.animationOpen, isFalse);
   });
 
-  // the owner, 2026-11-08: Delete on a slot beside the rows took the element.
+  // Delete on a slot beside the rows takes the slot, not the element.
   testWidgets(
       "beside the rows, a clicked slot goes with Delete, the element "
-      "stays", (tester) async {
+      "stays",
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     await tester.tap(find.byKey(const ValueKey("slotsToggle")));
     await frames(tester);
@@ -321,7 +324,8 @@ void main() {
     expect(c.motionOf("a").slot(0), isNotNull, reason: "one step");
   });
 
-  testWidgets("the strips and the slots each have a grip", (tester) async {
+  testWidgets("the strips and the slots each have a grip",
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     await tester.tap(find.byKey(const ValueKey("slotsToggle")));
     await frames(tester);
@@ -339,9 +343,9 @@ void main() {
   });
 
   testWidgets("the channel-height button sizes every element's rows too",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
-    // From S: the timeline opens at M now (the owner, 2026-11-08).
+    // From S: the timeline opens at M.
     while (c.laneSize != 0) {
       c.nextLaneSize();
     }
@@ -399,7 +403,7 @@ void main() {
   });
 
   testWidgets("the slots beside the rows keep one size and scroll together",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     c.newClip("a", slot: 1);
     c.newClip("a", slot: 2);
@@ -434,7 +438,7 @@ void main() {
   });
 
   testWidgets("an element's strip is picked by a press anywhere on it",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     c.clearSelection();
     c.selectedChannel = "x";
@@ -447,7 +451,8 @@ void main() {
     expect(c.selectedChannel, isNull, reason: "the channel's pick moves off");
   });
 
-  testWidgets("an element's strip narrows as a channel's does", (tester) async {
+  testWidgets("an element's strip narrows as a channel's does",
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     var strip = find.byKey(const ValueKey("motionStrip-a"));
     var wide = tester.getSize(strip).width;
@@ -464,7 +469,7 @@ void main() {
   });
 
   testWidgets("a clip starting before the frames shown stays in its lane",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await pumpBoth(tester);
     var lanes = find.byKey(const ValueKey("motionLanesPaint-a"));
     expect(lanes, paints..clipRect(rect: Offset.zero & tester.getSize(lanes)));
@@ -472,7 +477,8 @@ void main() {
 
   // One mixer and timeline, at each text size: as they start, then
   // narrow and with the slots beside the rows, then put back.
-  testWidgets("at every text size, the strip fits", (tester) async {
+  testWidgets("at every text size, the strip fits", semanticsEnabled: false,
+      (tester) async {
     var c = await pumpBoth(tester, scale: null);
     for (var scale in [0.65, 1.5]) {
       setTestTextScale(tester, scale);

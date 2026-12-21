@@ -600,7 +600,8 @@ void main() {
           });
         }
 
-        testWidgets("$name: its selection box holds its ink", (tester) async {
+        testWidgets("$name: its selection box holds its ink",
+            semanticsEnabled: false, (tester) async {
           var quad = await _quadOf(tester, name, doc);
           late _Ink ink;
           await tester.runAsync(() async => ink = await _drawAt(doc, _midway));
@@ -615,7 +616,7 @@ void main() {
 
         if (boxIsInk) {
           testWidgets("$name: its selection box is no bigger than its ink",
-              (tester) async {
+              semanticsEnabled: false, (tester) async {
             var quad = await _quadOf(tester, name, doc);
             late _Ink ink;
             await tester
@@ -633,7 +634,8 @@ void main() {
   group("a lone element's handles are pressed where they are drawn", () {
     testWidgets(
         "a corner of one turned by its keys about its corner is pressed where "
-        "it is drawn, and sizes it", (tester) async {
+        "it is drawn, and sizes it",
+        semanticsEnabled: false, (tester) async {
       var e = ShapeElement(
           _keyed(
               const ElementBase(
@@ -694,7 +696,7 @@ void main() {
       ("beside its turned box", const Offset(198, 188), false),
     ]) {
       testWidgets("a triangle turned as it rests, pressed $name",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var e = ShapeElement(
             const ElementBase(
                 id: "e", x: 100, y: 110, width: 100, height: 80, rotation: 40),
@@ -976,7 +978,7 @@ void main() {
     ];
     for (var (name, base, autoKey, poses) in cases) {
       testWidgets("$name: what is drawn moves with the pointer",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var doc = _pageOf([ShapeElement(base, fill: _orange)]);
         var c = CanvasController(doc);
         addTearDown(c.dispose);
@@ -1026,7 +1028,7 @@ void main() {
 
     for (var (name, e, reaches, misses) in _drawnWays()) {
       testWidgets("several selected, $name is outlined where it is drawn",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var doc = _pageOf([e, partner]);
         var c = CanvasController(doc);
         addTearDown(c.dispose);
@@ -1043,7 +1045,7 @@ void main() {
       });
 
       testWidgets("with every box shown, $name is outlined where it is drawn",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var doc = _pageOf([e, partner]);
         var c = CanvasController(doc);
         addTearDown(c.dispose);
@@ -1059,7 +1061,7 @@ void main() {
       });
 
       testWidgets("several selected with $name are boxed round them as drawn",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var doc = _pageOf([e, partner]);
         var c = CanvasController(doc);
         addTearDown(c.dispose);
@@ -1089,7 +1091,7 @@ void main() {
         ("a marquee reaching it as drawn takes it", reaches, true),
         ("a marquee reaching only where it rests leaves it", misses, false),
       ]) {
-        testWidgets("$name: $what", (tester) async {
+        testWidgets("$name: $what", semanticsEnabled: false, (tester) async {
           var doc = _pageOf([e]);
           var quad = _drawnQuad(e, doc);
           var resting = e.bounds;
@@ -1121,7 +1123,8 @@ void main() {
     // right, snaps there: the edge that shows, not its resting box's.
     testWidgets(
         "a square dragged beside one turned by its keys about its corner "
-        "snaps to its edge as drawn", (tester) async {
+        "snaps to its edge as drawn",
+        semanticsEnabled: false, (tester) async {
       var turned = _drawnWays().first.$2;
       var square = ShapeElement(
           const ElementBase(id: "s", x: 180, y: 30, width: 30, height: 30),
@@ -1158,7 +1161,8 @@ void main() {
     // left comes just past the page's edge, snaps by that drawn left.
     testWidgets(
         "one turned by its keys about its corner, dragged, snaps by its "
-        "edge as drawn", (tester) async {
+        "edge as drawn",
+        semanticsEnabled: false, (tester) async {
       var turned = _drawnWays().first.$2;
       var doc = CanvasDocument(
           size: const CanvasSize(width: _page, ratio: CanvasRatio.square),
@@ -1191,7 +1195,7 @@ void main() {
 
     // Two copies, the second turned: each ringed where it is drawn.
     testWidgets("an element reused has each copy ringed where it is drawn",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var e = ShapeElement(
           const ElementBase(
               id: "e",

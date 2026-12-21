@@ -16,9 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_charts_design_test.dart is the Data Studio's Charts tab (the owner,
-// 2026-11-15: chart design "very visual and flexible"; prototypes v5-v6):
-// the chart drawn large and clicked part by part -- a series, then one bar
+// canvas_charts_design_test.dart is the Data Studio's Charts tab, where
+// chart design is visual and flexible: the chart drawn large and clicked part by part -- a series, then one bar
 // -- a bar highlighted and the highlight changed, a column put in a slot,
 // the rows a chart shows, each one step to undo.
 
@@ -87,7 +86,7 @@ void main() {
   }
 
   testWidgets("a bar clicked: its series, then itself; highlighted",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     expect(title(tester), "Points");
     expect(state(tester).parts.where((p) => p.kind == ChartPartKind.mark),
@@ -128,7 +127,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("a column put in a slot; the rows a chart shows", (tester) async {
+  testWidgets("a column put in a slot; the rows a chart shows",
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     // Last (results) to colour each bar by.
     await tester.tap(find.byKey(const ValueKey("chartsColumn-1")));
@@ -166,7 +166,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("the title and the plot picked from the drawing", (tester) async {
+  testWidgets("the title and the plot picked from the drawing",
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     c.replaceElement(chart().copyWith(title: "Points so far"));
     await tester.pumpAndSettle();
@@ -186,7 +187,7 @@ void main() {
   });
 
   testWidgets("nothing overflows at text sizes 0.65, 1.0 and 1.5",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // One studio taken through its steps; after each, laid out at every
     // text size in place. The size of the screen stays as it is, so a menu
     // left open stays open.
@@ -240,12 +241,11 @@ void main() {
     await everyScale("a design started");
   });
 
-  // the owner, 2026-11-17 (prototype v7): the gallery replaces the suggestions,
-  // built from the columns ticked: every kind drawn with them, the best
+  // The gallery, built from the columns ticked: every kind drawn with them, the best
   // fit first; a kind's starting designs; one picked, given a style and an
   // extra, and started.
   testWidgets("a new chart from the gallery: a kind, a design, a style",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     var before = c.document.elements.length;
     final add = find.byKey(const ValueKey("chartsNew"));
@@ -305,10 +305,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // the owner, 2026-11-17: what the chart's canvas panel could change and the
-  // Charts tab couldn't, now in the part it belongs to.
+  // What the chart's canvas panel can change, the Charts tab changes too,
+  // in the part it belongs to.
   testWidgets("each part's own settings, as on the canvas panel",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     c.replaceElement(chart().copyWith(
         title: "The league", description: "This season", showLegend: true));
@@ -387,7 +387,7 @@ void main() {
   });
 
   testWidgets("steps: added, changed, switched between, previewed, deleted",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     c.replaceElement(chart().copyWith(title: "{leader by Pts} on top"));
     await tester.pumpAndSettle();
@@ -448,9 +448,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // the owner, 2026-11-17: the six styles replace the Looks.
+  // The six styles.
   testWidgets("a style; a check with its fix; the board laid out",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     final broadcast = find.byKey(const ValueKey("dataStyle-Broadcast"));
     await tester.ensureVisible(broadcast);
@@ -507,10 +507,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // the owner, 2026-11-17 (the improvements report's fourth item): notes bound
-  // to the data by name -- a callout, an arrow, a bracket saying the gap.
+  // Notes bound to the data by name -- a callout, an arrow, a bracket saying the gap.
   testWidgets("a callout, an arrow and a bracket bound to the clubs",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     for (var key in [
       "chartsAddCallout",
@@ -543,7 +542,7 @@ void main() {
   });
 
   testWidgets("notes added and changed; a club picked out everywhere",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await studio(tester);
     final average = find.byKey(const ValueKey("chartsAddAverage"));
     await tester.ensureVisible(average);

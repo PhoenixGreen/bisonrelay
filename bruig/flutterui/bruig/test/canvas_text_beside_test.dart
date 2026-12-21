@@ -11,8 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 // canvas_text_beside_test.dart is a piece held beside a text's own words
 // (TextBeside): an icon before a label, a kicker above a title, placed off
-// the words wherever they fall in the box -- no worked-out negative gaps.
-// From the owner's crypto video report, 2026-12-09: "a beside-the-body anchor".
+// the words wherever they fall in the box -- no worked-out negative gaps:
+// an anchor beside the body.
 
 const _bounds = Rect.fromLTWH(0, 0, 400, 200);
 

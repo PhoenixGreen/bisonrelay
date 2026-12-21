@@ -73,7 +73,8 @@ void main() {
 
   testWidgets(
       "a MIDI file dragged onto the canvas is a MIDI channel, as one "
-      "clicked is", (tester) async {
+      "clicked is",
+      semanticsEnabled: false, (tester) async {
     // Clicked in the assets, a MIDI file became a MIDI channel; dropped on
     // the canvas, it became a speaker playing the MIDI file as a sound,
     // which plays nothing.
@@ -178,7 +179,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
 
-    testWidgets("Text lands centred where it was let go", (tester) async {
+    testWidgets("Text lands centred where it was let go",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument());
       addTearDown(c.dispose);
       var at = await drag(tester, c, "Text");
@@ -189,7 +191,8 @@ void main() {
       await close(tester);
     });
 
-    testWidgets("Instrument lands centred where it was let go", (tester) async {
+    testWidgets("Instrument lands centred where it was let go",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument());
       addTearDown(c.dispose);
       var at = await drag(tester, c, "Instrument");
@@ -204,7 +207,7 @@ void main() {
     });
 
     testWidgets("Synth puts its rack down centred where it was let go",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument());
       addTearDown(c.dispose);
       var at = await drag(tester, c, "Synth");
@@ -224,7 +227,7 @@ void main() {
     });
 
     testWidgets("Code puts its two panels down centred where it was let go",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument());
       addTearDown(c.dispose);
       var at = await drag(tester, c, "Code");

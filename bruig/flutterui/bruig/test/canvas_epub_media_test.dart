@@ -19,6 +19,11 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/model/web_link.dart';
+import 'package:bruig/plugin_system/canvas/export/epub_check.dart';
+import 'package:bruig/plugin_system/canvas/export/epub_tasks.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_pages.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/play_task_element.dart';
+import 'package:flutter/painting.dart' show Rect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 // ignore: depend_on_referenced_packages
@@ -28,6 +33,12 @@ import 'package:xml/xml.dart';
 // the pages say, that they are well-formed -- an EPUB reader is an XHTML
 // parser, and one stray bracket is a blank page -- that the script parses,
 // and, with a real ffmpeg, a book that carries its sound and its film.
+//
+// And a play task card in one (epub_tasks.dart): the card as drawn, with a
+// layer that ticks each step as it is played -- through Bison Relay's
+// keyboard, the reader's MIDI or the microphone -- or, where nothing can be
+// heard, as the student taps it. The script itself is checked in a browser;
+// here, what the book carries for it.
 
 Uint8List png() => Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
 
@@ -45,6 +56,24 @@ Map<String, String> unzip(Uint8List bytes) {
 Set<String> names(Uint8List bytes) => {
       for (var f in ZipDecoder().decodeBytes(bytes).files) f.name,
     };
+
+const _task = PlayTaskElement(
+    ElementBase(id: "task1", x: 100, y: 1200, width: 1000, height: 400),
+    title: "Practise",
+    checks: [
+      PlayCheck(PlayCheckKind.keys, "Find every C", steps: "C2 C3 C4 C5"),
+      PlayCheck(PlayCheckKind.order, "Play the tune", steps: "C4 D4 E4+G4"),
+      PlayCheck(PlayCheckKind.along, "Play along with the music"),
+      PlayCheck(PlayCheckKind.self, "Say the finger numbers"),
+    ]);
+
+CanvasDocument _taskBook() => const CanvasDocument(
+            title: "Piano",
+            size: CanvasSize(ratio: CanvasRatio.a4, width: 1240))
+        .copyWith(kind: CanvasKind.pages)
+        .withScenes(const [
+      CanvasScene(id: "p1", name: "Lesson one", elements: [_task]),
+    ], at: 0);
 
 void main() {
   group("the pages", () {
@@ -202,13 +231,12 @@ void main() {
       expect(script, contains("e.stopPropagation()"));
       expect(script, contains("e.preventDefault()"));
       // In Bison Relay's reader there is no Web MIDI: a book's piano hears
-      // the keyboard through the reader, or its keys never light (the owner,
-      // 2026-11-19).
+      // the keyboard through the reader, or its keys never light.
       expect(script, contains("br.midi(function (key, velocity)"));
       // Only a layer with a look under the pointer is marked hovering:
       // hovering hides its pictures for that look, and a piano and a score,
-      // pressed but with none, vanished under the mouse (the owner, 2026-11-19;
-      // checked in a browser on the piano book).
+      // pressed but with none, would vanish under the mouse (checked in a
+      // browser on the piano book).
       var marks = script.indexOf('classList.add("hovering")');
       expect(marks, greaterThan(0));
       var chosen = script.substring(0, marks);
@@ -369,7 +397,7 @@ void main() {
     // export pixels. On a canvas exported at twice its design size, a link
     // sat over the top-left quarter of the button it belonged to.
     testWidgets("a link sits over its button whatever size the page is",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await tester.runAsync(() async {
         var doc = CanvasDocument(
           size: const CanvasSize(
@@ -398,7 +426,7 @@ void main() {
     // A book's navigation lives on the master, and the master's buttons were
     // left out: drawn on every page, pressable on none.
     testWidgets("a master's Go to a scene button works on every page",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await tester.runAsync(() async {
         var doc = CanvasDocument(
           size: const CanvasSize(ratio: CanvasRatio.wide, width: 400),
@@ -444,7 +472,7 @@ void main() {
     // The real thing, with a real ffmpeg: a speaker to press on the first
     // page, a video on the timeline of the second.
     testWidgets("carries its sound, and plays a timeline video in step",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Looked up inside runAsync: it runs a process, and real I/O outside it
       // never finishes in a widget test. It only ever worked here because an
       // earlier test in the file had looked it up already.
@@ -540,5 +568,71 @@ void main() {
     ]) {
       expect(webLink(bad), isNull, reason: bad);
     }
+  });
+
+  test("the card's steps, as notes, and where each is on the page", () {
+    var t = epubTaskOf(_task, 0.5)!;
+    expect(t.box, const Rect.fromLTWH(50, 600, 500, 200));
+    var spec = jsonDecode(t.json) as Map<String, dynamic>;
+    var checks = spec["checks"] as List;
+    expect([for (var c in checks) c["kind"]], ["keys", "order", "self", "self"],
+        reason: "play along is the student's to tick in a book");
+    expect(checks[0]["steps"], [
+      [36],
+      [48],
+      [60],
+      [72]
+    ]);
+    expect(
+        checks[1]["steps"],
+        [
+          [60],
+          [62],
+          [64, 67]
+        ],
+        reason: "a chord's notes together");
+    var mark = (checks[0]["mark"] as List).cast<num>();
+    expect(mark[2], greaterThan(0));
+    expect(spec["again"], isNotNull, reason: "a place for its button");
+    expect(spec["banner"], isNotNull);
+    expect(
+        epubTaskOf(_task.withBase(rotation: 5) as PlayTaskElement, 1), isNull,
+        reason: "a turned card is left as drawn");
+  });
+
+  testWidgets("an interactive book carries the card's layer and its script",
+      semanticsEnabled: false, (tester) async {
+    var out = await tester.runAsync(
+        () => renderDocument(_taskBook(), profile: StoreProfile.direct));
+    var a = ZipDecoder().decodeBytes(out!.data);
+    String text(String name) => utf8
+        .decode(a.files.firstWhere((f) => f.name == name).content as List<int>);
+    var page = text("OEBPS/page0.xhtml");
+    expect(page, contains('class="task"'));
+    expect(page, contains('<script src="tasks.js"></script>'));
+    expect(text("OEBPS/tasks.js"), contains("bisonReader"));
+    expect(text("OEBPS/tasks.js"), contains("requestMIDIAccess"));
+    // Listen is a toggle, one card listens at a time, and a microphone is
+    // let go when none does; checked in a browser.
+    expect(text("OEBPS/tasks.js"), contains("Stop listening"));
+    expect(text("OEBPS/tasks.js"), contains("if (active) active.stop();"));
+    expect(text("OEBPS/tasks.js"), contains("getTracks()"));
+    var opf = text("OEBPS/content.opf");
+    expect(
+        opf, contains('href="tasks.js" media-type="application/javascript"'));
+    expect(opf, contains('properties="scripted"'));
+    expect(selfCheckEpub(out.data), isEmpty);
+  });
+
+  testWidgets("a plain book has the card as drawn, and nothing over it",
+      semanticsEnabled: false, (tester) async {
+    var out = await tester.runAsync(
+        () => renderDocument(_taskBook(), profile: StoreProfile.kindle));
+    var a = ZipDecoder().decodeBytes(out!.data);
+    expect(a.files.any((f) => f.name == "OEBPS/tasks.js"), isFalse);
+    var page = utf8.decode(a.files
+        .firstWhere((f) => f.name == "OEBPS/page0.xhtml")
+        .content as List<int>);
+    expect(page, isNot(contains('class="task"')));
   });
 }

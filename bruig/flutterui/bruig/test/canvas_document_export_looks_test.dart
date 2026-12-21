@@ -14,9 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// A book or a PDF is drawn with the looks' shaders as a video is (the owner,
-// 2026-11-13: the Decred infographic's book had none of the worn print its
-// video had). Its own file: the shaders, once loaded, stay loaded for the
+// A book or a PDF is drawn with the looks' shaders as a video is: a book
+// carries the worn print its video has. Its own file: the shaders, once loaded, stay loaded for the
 // rest of the process, so a test before this one that drew a video frame
 // would hide the bug.
 
@@ -24,7 +23,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets("a page's Wear is drawn, with nothing drawn before it",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var doc = CanvasDocument(
       size: const CanvasSize(ratio: CanvasRatio.wide, width: 320),
       scenes: [

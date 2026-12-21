@@ -21,8 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 // canvas_emphasis_test.dart is an emphasis clip (emphasis.dart): a pulse,
 // a glow, a shake, played once on the timeline while the element is on
 // screen -- when it plays, what it does, how it is kept, and that it joins
-// the element's loop rather than taking its place. the owner, 2026-12-09: "yes,
-// start the emphasis clips".
+// the element's loop rather than taking its place.
 
 /// box is a drawing of one blue square, 40 across, at (100, 100), with
 /// [em] placed from frame 24 for 24 frames (at 24 a second).

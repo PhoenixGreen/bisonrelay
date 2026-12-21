@@ -202,7 +202,7 @@ void main() {
           reason: "a link's files are not the canvas's to keep");
     });
 
-    // the owner, 2026-11-11: the rain in his privacy video slowed by half.
+    // A rain video slowed by half.
     test("a speed of its own: longer on the timeline, slower through the file",
         () {
       const clip = MediaClip(
@@ -485,7 +485,7 @@ void main() {
     // The screen goes whether it is lit or in shadow; what stands in front
     // of it stays, even a yellow that is close to green.
     testWidgets("the green screen goes, from dark to bright, and nothing else",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await tester.runAsync(() async {
         await VideoKey.load();
         expect(VideoKey.ready.value, isTrue);
@@ -521,7 +521,8 @@ void main() {
 
     // The poster is what an export and a stopped video show, so it is keyed
     // and graded exactly as a frame is.
-    testWidgets("a stopped video draws its poster, keyed", (tester) async {
+    testWidgets("a stopped video draws its poster, keyed",
+        semanticsEnabled: false, (tester) async {
       await tester.runAsync(() async {
         await VideoKey.load();
         var green = solid(const Color(0xFF00B140), 64, 36);
@@ -593,7 +594,7 @@ void main() {
     }
 
     testWidgets("a selected video plays when its picture is pressed",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var e = video("v", at: const Rect.fromLTWH(200, 100, 640, 360));
       var c = CanvasController(
           CanvasDocument(
@@ -633,7 +634,7 @@ void main() {
     });
 
     testWidgets("the pointer is a hand over what a click would press",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(
               size: const CanvasSize(ratio: CanvasRatio.wide, width: 1280),
@@ -679,7 +680,8 @@ void main() {
       expect(cursor(), isNot(SystemMouseCursors.click));
     });
 
-    testWidgets("Speed sets how fast it plays", (tester) async {
+    testWidgets("Speed sets how fast it plays", semanticsEnabled: false,
+        (tester) async {
       var c = CanvasController(CanvasDocument(elements: [video("v")]),
           audioEngine: engine, frameSource: frames);
       addTearDown(c.dispose);
@@ -693,7 +695,8 @@ void main() {
       expect((c.document.elementById("v") as VideoElement).clip.speed, 0.5);
     });
 
-    testWidgets("a link hides what only a file can do", (tester) async {
+    testWidgets("a link hides what only a file can do", semanticsEnabled: false,
+        (tester) async {
       var c = CanvasController(
           CanvasDocument(elements: [
             video("v").copyWith(link: "https://youtu.be/x"),
@@ -714,7 +717,7 @@ void main() {
     });
 
     testWidgets("the green screen and the look write the video",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(CanvasDocument(elements: [video("v")]),
           audioEngine: engine, frameSource: frames);
       addTearDown(c.dispose);
@@ -748,7 +751,8 @@ void main() {
       }
     });
 
-    testWidgets("on the master it can be told to keep playing", (tester) async {
+    testWidgets("on the master it can be told to keep playing",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(
               scenes: const [CanvasScene(id: "one")],

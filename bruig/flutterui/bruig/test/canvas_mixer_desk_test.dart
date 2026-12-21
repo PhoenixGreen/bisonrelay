@@ -43,9 +43,9 @@ Future<void> chooseBand(
 }
 
 void main() {
-  // the owner's log: at the app's larger text sizes (Settings > Appearance) the
-  // strips' and devices' labels ran out of them -- twelve pixels at Large.
-  // The desk is zoomed to the text size instead; tried here at each size,
+  // At the app's larger text sizes (Settings > Appearance) the strips' and
+  // devices' labels would run out of them -- twelve pixels at Large -- so
+  // the desk is zoomed to the text size instead; tried here at each size,
   // folded, short and tall, with the effects open and shut.
   testWidgets("the desk fits at every text size and height",
       semanticsEnabled: false, (tester) async {
@@ -144,8 +144,8 @@ void main() {
     expect(failures, isEmpty);
   });
 
-  // the owner: dragging the mixer or the effects to resize them glitched, the
-  // grip needing taking hold of again. With the canvas put away the effects
+  // Dragging the mixer or the effects to resize them is one hold of the
+  // grip, start to end. With the canvas put away the effects
   // sit over the mixer pinned to the top, and their own grip moved the line
   // between the two the other way from the pointer: it is gone there, and
   // the mixer's grip -- that line -- follows the pointer the whole way,
@@ -306,7 +306,7 @@ void main() {
             of: find.byKey(ValueKey(strip)),
             matching: find.byKey(const ValueKey("fader"))));
 
-    // the owner: the returns and the master start their faders on the channels'
+    // The returns and the master start their faders on the channels'
     // line and are as tall; their devices take the room sends take.
     testWidgets("every column's fader starts on one line and is as tall",
         semanticsEnabled: false, (tester) async {
@@ -342,7 +342,7 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: each band's button goes shown, minimised, hidden -- and the
+    // Each band's button goes shown, minimised, hidden -- and the
     // devices show three slots before they scroll, unless the clips or the
     // mixer are minimised or hidden.
     testWidgets("the rail shows, minimises and hides each band, never the last",
@@ -423,7 +423,7 @@ void main() {
       expect(c.bandState(MixerSection.mixer), BandState.minimised,
           reason: "the last band showing stays");
 
-      // the owner: the sends, a band of their own under S -- shown and hidden.
+      // The sends, a band of their own under S -- shown and hidden.
       expect(inStrip("sendsBand"), findsOneWidget);
       await chooseBand(tester, "sends", BandState.hidden);
       expect(c.bandState(MixerSection.sends), BandState.hidden);
@@ -526,7 +526,7 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: the returns pinned to the left of the master, and a button to
+    // The returns pinned to the left of the master, and a button to
     // put them away for the channels' room.
     testWidgets("the returns are pinned beside the master, and hide",
         semanticsEnabled: false, (tester) async {
@@ -575,7 +575,7 @@ void main() {
           matching: find.byKey(ValueKey(k))));
       expect(inStrip("mute").height, lessThanOrEqualTo(14));
       expect(inStrip("arm").height, lessThanOrEqualTo(14));
-      // The fader a well (the owner, 2026-11-09): the meter in it, the cap over
+      // The fader a well: the meter in it, the cap over
       // it, the decibels beside it on a wide strip.
       expect(inStrip("fader").width, lessThanOrEqualTo(80));
       // On, solo and arm in a row, as the layer chips are over them.
@@ -591,7 +591,7 @@ void main() {
 
     // The approved design: short of room, the bands step down a band at a
     // time -- the devices to a line, the sends hidden, the mixer minimised
-    // on its side (the owner) -- each lit amber on the rail, and grow back.
+    // on its side -- each lit amber on the rail, and grow back.
     testWidgets("short of room, the bands step down, lit amber, and grow back",
         semanticsEnabled: false, (tester) async {
       var c = make();
@@ -630,7 +630,7 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner, 2026-11-08: the cue launchers in a column on the left, not in
+    // The cue launchers in a column on the left, not in
     // the master strip; widened by its edge; narrowed, the arrows alone.
     testWidgets("the cues are a column on the left, dragged wider or narrower",
         semanticsEnabled: false, (tester) async {
@@ -710,8 +710,8 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner's log: a channel with a long chain of devices left its clips band
-    // fifteen pixels, and the stop under its slots ran out of it.
+    // A channel with a long chain of devices must not leave its clips band
+    // fifteen pixels, with the stop under its slots run out of it.
     testWidgets("a long chain of devices leaves the clips their room",
         semanticsEnabled: false, (tester) async {
       var failures = <String>[];
@@ -804,9 +804,9 @@ void main() {
     });
   });
 
-  // the owner's log, 2026-11-06: the mixer docked narrow (a 281px room) ran its
-  // pinned strips -- the returns, the master, the rail -- 146 pixels past
-  // its right edge. Now they keep to the room and scroll themselves where
+  // The mixer docked narrow (a 281px room) would run its pinned strips --
+  // the returns, the master, the rail -- 146 pixels past its right edge.
+  // They keep to the room and scroll themselves where
   // a channel would otherwise have none.
   testWidgets("narrow: the pinned strips keep to the room",
       semanticsEnabled: false, (tester) async {

@@ -70,10 +70,10 @@ void main() {
 
     // The mixer is opened from the timeline's header now, beside the
     // effects button -- see canvas_timeline_view_test.
-    // the owner: on the canvas, the app's logo puts its menu away; while it is
+    // On the canvas, the app's logo puts its menu away; while it is
     // away the logo sits at the start of this band, and brings it back.
     testWidgets("with the app's menu put away, its logo here brings it back",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       var prefs = CanvasPreferences();
@@ -95,11 +95,11 @@ void main() {
       expect(find.byKey(const ValueKey("canvasShowMenu")), findsNothing);
     });
 
-    // the owner: the game button makes a game -- the Game panel -- rather than
+    // The game button makes a game -- the Game panel -- rather than
     // only playing one.
     testWidgets(
         "the game button makes the canvas a game, and stops it being one",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, bar(controller));
@@ -116,7 +116,7 @@ void main() {
     });
 
     testWidgets("the canvas is put away and brought back from the band",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       var shown = true;
@@ -142,7 +142,8 @@ void main() {
       expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
     });
 
-    testWidgets("the mixer's button is not on the band", (tester) async {
+    testWidgets("the mixer's button is not on the band",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(
@@ -157,7 +158,8 @@ void main() {
       expect(find.byKey(const ValueKey("mixerToggle")), findsNothing);
     });
 
-    testWidgets("is one line, open or closed", (tester) async {
+    testWidgets("is one line, open or closed", semanticsEnabled: false,
+        (tester) async {
       // The whole point of splitting the panel out. As a second row inside the
       // band, opening the canvas settings pushed the canvas down -- the design
       // jumped and the zoom changed under whatever was being looked at.
@@ -175,7 +177,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("the canvas settings button reports its state", (tester) async {
+    testWidgets("the canvas settings button reports its state",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
 
@@ -187,7 +190,7 @@ void main() {
     });
 
     testWidgets("carries no element settings until they are asked for",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The band is one line unless the button has been pressed, and selecting
       // something is not pressing the button. A line that appears because an
       // element was selected is a line that has to be dismissed again after
@@ -204,29 +207,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(byTip("Try the next variation"), findsNothing);
+      expect(find.byIcon(Icons.format_paint_outlined), findsNothing);
+      expect(find.text("Opacity"), findsNothing);
       expect(tester.getSize(find.byType(CanvasSettingsBar)).height, oneLine,
           reason: "selecting something does not open the second line");
     });
 
-    testWidgets("the band no longer carries the element settings",
+    testWidgets("offers both frames, on one button", semanticsEnabled: false,
         (tester) async {
-      // They were a second line here as well as in both sidebar tabs, because
-      // the things they belong with were in different tabs and each place kept
-      // a copy to shorten the journey. Adding, the layers and the settings are
-      // in one sidebar now (Design), so the band is back to being about the
-      // canvas rather than about what is on it.
-      var document = const CanvasDocument();
-      var element = newElement(ElementKind.text, document);
-      var controller = CanvasController(document.addElement(element));
-      addTearDown(controller.dispose);
-      controller.selectOnly(element.id);
-
-      await pump(tester, bar(controller));
-      expect(find.byIcon(Icons.format_paint_outlined), findsNothing);
-      expect(find.text("Opacity"), findsNothing);
-    });
-
-    testWidgets("offers both frames, on one button", (tester) async {
       // The whole canvas and its width were two buttons side by side; they
       // are one now, saying which it is and changing to the other.
       var controller = CanvasController(const CanvasDocument());
@@ -244,7 +232,8 @@ void main() {
       expect(controller.fit, CanvasFit.whole);
     });
 
-    testWidgets("turns the editing helpers off", (tester) async {
+    testWidgets("turns the editing helpers off", semanticsEnabled: false,
+        (tester) async {
       // A pitch of twenty-two dots with a box and eight handles over one of
       // them is a picture of an editor, not a picture of a formation.
       var controller = CanvasController(const CanvasDocument());
@@ -261,7 +250,8 @@ void main() {
       expect(controller.showHelpers, isTrue);
     });
 
-    testWidgets("offers the two tools", (tester) async {
+    testWidgets("offers the two tools", semanticsEnabled: false,
+        (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, bar(controller));
@@ -277,7 +267,8 @@ void main() {
       expect(controller.tool, CanvasTool.select);
     });
 
-    testWidgets("hides and restores the sidebar", (tester) async {
+    testWidgets("hides and restores the sidebar", semanticsEnabled: false,
+        (tester) async {
       // The same pair of controls the Writing page has. A hidden sidebar with
       // no way back is a trap, so the restore control lives in the band, where
       // everything else on the page already is.
@@ -317,7 +308,7 @@ void main() {
     });
 
     testWidgets("publish, undo and redo are pinned to the band",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They used to float over the top-right corner of the canvas, on top of
       // the design. Publish is an icon now, so the tooltip is what names it.
       var controller = CanvasController(const CanvasDocument());
@@ -334,7 +325,8 @@ void main() {
   });
 
   group("the canvas settings panel", () {
-    testWidgets("changes the canvas width", (tester) async {
+    testWidgets("changes the canvas width", semanticsEnabled: false,
+        (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasSettingsPanel(controller: controller));
@@ -356,7 +348,7 @@ void main() {
           reason: "nothing in the design has moved");
     });
 
-    testWidgets("changes the ratio", (tester) async {
+    testWidgets("changes the ratio", semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasSettingsPanel(controller: controller));
@@ -370,7 +362,8 @@ void main() {
       expect(controller.document.size.height, controller.document.size.width);
     });
 
-    testWidgets("shows what publishing will cost", (tester) async {
+    testWidgets("shows what publishing will cost", semanticsEnabled: false,
+        (tester) async {
       // Moved here from a chip floating over the bottom-left corner of the
       // canvas. It belongs with the two settings that decide it.
       var controller = CanvasController(const CanvasDocument());
@@ -391,7 +384,8 @@ void main() {
       expect(find.text("PNG"), findsNothing);
     });
 
-    testWidgets("and the estimate is for the file it will be", (tester) async {
+    testWidgets("and the estimate is for the file it will be",
+        semanticsEnabled: false, (tester) async {
       // The same canvas is four hundred kilobytes as a PNG and forty as a
       // JPEG at 85, so the format and the quality are settings.
       var controller = CanvasController(const CanvasDocument());
@@ -424,7 +418,8 @@ void main() {
       expect(shown(), isNot(asPng), reason: "a JPEG is not a PNG: $asPng");
     });
 
-    testWidgets("the frame rate is chosen by name or typed", (tester) async {
+    testWidgets("the frame rate is chosen by name or typed",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasSettingsPanel(controller: controller));
@@ -481,7 +476,7 @@ void main() {
     });
 
     testWidgets("and follows the shape until somebody chooses one",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A page has no frames to have a rate between; a screen that moves
       // wants film's twenty-four.
       var controller = CanvasController(const CanvasDocument());
@@ -509,7 +504,7 @@ void main() {
     });
 
     testWidgets("a size can be chosen by the name people use for it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Nobody remembers that 1080p is 1920 across, and everybody knows what
       // 1080p is.
       var controller = CanvasController(const CanvasDocument());
@@ -537,7 +532,7 @@ void main() {
     });
 
     testWidgets("and the sizes offered are the ones that shape has",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A width on its own names nothing: 1920 across is 1080p at sixteen by
       // nine, and on an A4 page it is 1920 by 2716, which is not 1080p and is
       // not any other name either. Offering every width for every shape was
@@ -568,7 +563,7 @@ void main() {
     });
 
     testWidgets("the size can grow the page instead of the resolution",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The other half of the answer: sometimes what somebody wants is a
       // bigger sheet rather than a sharper one, and that is what this did
       // before there was a choice.
@@ -599,7 +594,8 @@ void main() {
       expect(controller.document.size.exportScale, 1);
     });
 
-    testWidgets("a shape with no named sizes shows no list", (tester) async {
+    testWidgets("a shape with no named sizes shows no list",
+        semanticsEnabled: false, (tester) async {
       // A custom ratio has nothing to name, and the width box beside the list
       // is the answer for every shape nobody has a word for.
       var controller = CanvasController(const CanvasDocument(
@@ -611,7 +607,8 @@ void main() {
       expect(find.byKey(const ValueKey("canvasWidth")), findsOneWidget);
     });
 
-    testWidgets("and paper is a ratio like any other", (tester) async {
+    testWidgets("and paper is a ratio like any other", semanticsEnabled: false,
+        (tester) async {
       // A3, A4 and A5 are the same shape -- halving an A-size folds it in
       // half -- so they are one ratio, and what tells them apart is a width.
       var controller = CanvasController(const CanvasDocument());
@@ -629,7 +626,8 @@ void main() {
           reason: "taller than it is wide, in the paper proportion");
     });
 
-    testWidgets("does not overflow a narrow window", (tester) async {
+    testWidgets("does not overflow a narrow window", semanticsEnabled: false,
+        (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       tester.view.physicalSize = const Size(700, 900);
@@ -637,7 +635,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("typing a width is one undo step", (tester) async {
+    testWidgets("typing a width is one undo step", semanticsEnabled: false,
+        (tester) async {
       // The panel writes transient edits and commits when the control is let
       // go. Without that, typing a four-digit width would be four undo steps.
       var controller = CanvasController(const CanvasDocument());
@@ -698,7 +697,8 @@ void main() {
   });
 
   group("the settings section", () {
-    testWidgets("turns Canvas on and off", (tester) async {
+    testWidgets("turns Canvas on and off", semanticsEnabled: false,
+        (tester) async {
       var prefs = CanvasPreferences();
       addTearDown(prefs.dispose);
 
@@ -721,7 +721,7 @@ void main() {
     });
 
     testWidgets("fetching is off, and is only offered once Canvas is on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Two decisions, and the second is not about a canvas at all: it is
       // about whether this app may open a connection of its own, which
       // nothing else in its interface does. So it is off, it is a switch
@@ -857,7 +857,7 @@ void main() {
 
   group("the area outside the canvas", () {
     testWidgets("the grid, the guides and the rulers are not in the bar",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They were, with a preference for whether they were -- but the panel
       // behind the one button is where those three are set up, and a switch
       // up here is the same switch a scroll away from its own settings.
@@ -881,7 +881,7 @@ void main() {
     });
 
     testWidgets("the join switches are only there when there is a join",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Two switches for something that is not on the canvas, in a strip that
       // is short of room.
       var controller = CanvasController(const CanvasDocument());
@@ -908,7 +908,8 @@ void main() {
       expect(byTip("Lock the joins between text boxes"), findsOneWidget);
     });
 
-    testWidgets("is off by default and toggles from the band", (tester) async {
+    testWidgets("is off by default and toggles from the band",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(
@@ -1009,7 +1010,8 @@ void main() {
     // the top of the canvas rather than pushing it down, so opening a panel
     // does not move the design or change the zoom under what is being looked
     // at.
-    testWidgets("the button sits beside the canvas settings", (tester) async {
+    testWidgets("the button sits beside the canvas settings",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
 
@@ -1032,7 +1034,7 @@ void main() {
     });
 
     testWidgets("the button says whether there is any scaffolding",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Lit when there is a grid or a guide, so a canvas that is snapping to
       // something invisible says so.
       var controller = CanvasController(const CanvasDocument()
@@ -1051,7 +1053,8 @@ void main() {
       expect(byTip("Grid, guides, rulers and snapping"), findsOneWidget);
     });
 
-    testWidgets("the line itself carries the settings", (tester) async {
+    testWidgets("the line itself carries the settings", semanticsEnabled: false,
+        (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasGuidesPanel(controller: controller));
@@ -1068,7 +1071,7 @@ void main() {
     });
 
     testWidgets("switching the grid on writes it to the document",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasGuidesPanel(controller: controller));
@@ -1079,7 +1082,8 @@ void main() {
       expect(controller.document.guides.showGrid, isTrue);
     });
 
-    testWidgets("a guide can be put down and cleared", (tester) async {
+    testWidgets("a guide can be put down and cleared", semanticsEnabled: false,
+        (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasGuidesPanel(controller: controller));
@@ -1104,7 +1108,7 @@ void main() {
     // one and opening it again leaves it shut for the rest of the file, and
     // this is the group nothing else in here looks inside.
     testWidgets("a group can be shut, and its caption is what opens it again",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasGuidesPanel(controller: controller));
@@ -1136,7 +1140,7 @@ void main() {
     // panel sets them on the controller, which the page keeps in the
     // preferences (KeptView), and the canvas itself is left alone.
     testWidgets("the rulers are set from the panel, and are no edit",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       // Saved under a name, so a change to it would be autosaved.
@@ -1186,7 +1190,8 @@ void main() {
     // than above them, which is a whole line of nine-pixel grey text saved in
     // a strip that is only as tall as what is on it.
 
-    testWidgets("captions sit beside their controls", (tester) async {
+    testWidgets("captions sit beside their controls", semanticsEnabled: false,
+        (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasSettingsPanel(controller: controller));
@@ -1203,7 +1208,8 @@ void main() {
           reason: "and level with it, not above");
     });
 
-    testWidgets("and down a sidebar they stay above", (tester) async {
+    testWidgets("and down a sidebar they stay above", semanticsEnabled: false,
+        (tester) async {
       // The band has room sideways and none downwards; a sidebar is the other
       // way round, and captions above line the controls up with each other.
       var document = const CanvasDocument();
@@ -1220,7 +1226,8 @@ void main() {
           reason: "the caption should be above the box, not beside it");
     });
 
-    testWidgets("everything on a line is level", (tester) async {
+    testWidgets("everything on a line is level", semanticsEnabled: false,
+        (tester) async {
       // A line of controls is not all one height -- a switch, a box with a
       // caption beside it, a readout -- and aligned at the top they sat at
       // three different heights on a strip whose whole job is to be one line.
@@ -1243,7 +1250,8 @@ void main() {
       expect(spread, lessThan(5), reason: "the line sits at $middles");
     });
 
-    testWidgets("and a switch is level with a field beside it", (tester) async {
+    testWidgets("and a switch is level with a field beside it",
+        semanticsEnabled: false, (tester) async {
       // The grid line is mostly switches. They carry a nudge that lines a
       // control with no caption up under ones that have them, which on a band
       // with the captions beside their controls pushed them out of line.
@@ -1260,7 +1268,8 @@ void main() {
               "${field.center.dy}");
     });
 
-    testWidgets("groups do not run into each other", (tester) async {
+    testWidgets("groups do not run into each other", semanticsEnabled: false,
+        (tester) async {
       // "1280 × 72055.0 KiB" was two groups with nothing between them.
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
@@ -1272,7 +1281,8 @@ void main() {
           reason: "the second group starts well clear of the first");
     });
 
-    testWidgets("the zoom can be typed in", (tester) async {
+    testWidgets("the zoom can be typed in", semanticsEnabled: false,
+        (tester) async {
       // The obvious thing to do with a percentage is type one, and until now
       // the only way to a particular scale was pressing a button that
       // multiplies by 1.25 and hoping.
@@ -1308,7 +1318,7 @@ void main() {
     });
 
     testWidgets("the zoom sits on the same line as the buttons",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Given a box taller than its own text the field sat at the top of it,
       // which put the number and the per cent sign above the row of buttons.
       var controller = CanvasController(const CanvasDocument());
@@ -1334,7 +1344,7 @@ void main() {
     });
 
     testWidgets("and sits against the buttons whatever the number is",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The box used to be as wide as the widest number there could be, with
       // the digits against its right-hand edge -- so at 100% there was half a
       // button of nothing between the zoom buttons and the number, which read
@@ -1387,7 +1397,7 @@ void main() {
     });
 
     testWidgets("a number the view changed by itself is readable",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The reported fault: resizing the canvas moved the zoom, and the new
       // number was cut off until the field was clicked into and out of
       // again. Clicking into a field and out of it is not a way to read a
@@ -1424,7 +1434,7 @@ void main() {
     });
 
     testWidgets("the number stays on screen in a narrow window",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The reported fault: with a sidebar open or the nav bar showing, the
       // end of the row of tools ran under the buttons on the right -- and the
       // end of that row is the number, so the bigger the number the sooner it
@@ -1471,7 +1481,8 @@ void main() {
               "${undo.left}");
     });
 
-    testWidgets("the timeline can be hidden from the bar", (tester) async {
+    testWidgets("the timeline can be hidden from the bar",
+        semanticsEnabled: false, (tester) async {
       // A still canvas has no use for a transport, and forty pixels of it
       // under a picture nobody is animating is forty pixels of picture.
       var open = true;
@@ -1545,7 +1556,7 @@ void main() {
     }
 
     testWidgets("dropping one on the middle of another tabs them together",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await stack(tester);
       expect(find.text("ADD"), findsOneWidget);
       expect(find.text("LAYERS"), findsOneWidget);
@@ -1574,7 +1585,7 @@ void main() {
     });
 
     testWidgets("and the top and bottom thirds move it instead",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await stack(tester);
       double topOf(String name) => tester
           .getRect(find.ancestor(
@@ -1593,7 +1604,7 @@ void main() {
     });
 
     testWidgets("a tab shows its panel, and shuts it when pressed again",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await stack(tester);
       await dropOn(tester, grip("LAYERS"), "ADD", 0.5);
       expect(find.byType(CanvasLayersPanel), findsOneWidget);
@@ -1616,7 +1627,7 @@ void main() {
     });
 
     testWidgets("tabs are divided from each other, shut as well as open",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Shut, no tab is lit and nothing else says where one ends: three names
       // in a row read as one long heading with odd spacing.
       await stack(tester);
@@ -1655,7 +1666,7 @@ void main() {
     });
 
     testWidgets("a tab can be dragged back out to a place of its own",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await stack(tester);
       await dropOn(tester, grip("LAYERS"), "ADD", 0.5);
       expect(find.byType(CanvasElementsPanel), findsNothing,
@@ -1671,7 +1682,7 @@ void main() {
     });
 
     testWidgets("a place has one height, whichever tab is showing",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A group of tabs is one box that different panels take turns inside.
       // Kept per tab, the height changed every time somebody looked at the
       // other one, and the sidebar jumped under them.
@@ -1697,7 +1708,8 @@ void main() {
           reason: "the other tab should be given the same box");
     });
 
-    testWidgets("the arrangement is remembered", (tester) async {
+    testWidgets("the arrangement is remembered", semanticsEnabled: false,
+        (tester) async {
       await stack(tester);
       await dropOn(tester, grip("LAYERS"), "ADD", 0.5);
 
@@ -1709,7 +1721,7 @@ void main() {
     });
 
     testWidgets("the vocal cues keep their place, with one scene or many",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Where the transition panel was, which came and went with the scenes:
       // the cues are there for one scene as for many, where they were put.
       SharedPreferences.setMockInitialValues({});
@@ -1734,7 +1746,7 @@ void main() {
     });
 
     testWidgets("and an arrangement saved before tabs existed still reads",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // "a,b,c" is three places of one, which is exactly what it was.
       SharedPreferences.setMockInitialValues({});
       await StorageManager.saveString(

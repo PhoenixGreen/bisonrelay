@@ -74,7 +74,8 @@ void main() {
   group("opening the editor", () {
     testWidgets(
         "on a counter set to start running starts it, and says so "
-        "after the page is built", (tester) async {
+        "after the page is built",
+        semanticsEnabled: false, (tester) async {
       const e = CounterElement(_base, keyed: false, running: true, to: 1000);
       var c = CanvasController(const CanvasDocument().addElement(e));
       addTearDown(c.dispose);
@@ -110,7 +111,7 @@ void main() {
     }
 
     testWidgets("a fresh counter set to count to 500 counts to 500",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await made(tester);
       var keys = counterIn(c).track!.keys;
       expect(shownAt(c, keys.last.frame), 100, reason: "as made");
@@ -129,7 +130,8 @@ void main() {
       expect(_hint("Counts 20 to 500."), findsOneWidget);
     });
 
-    testWidgets("and the quick strip's ends do the same", (tester) async {
+    testWidgets("and the quick strip's ends do the same",
+        semanticsEnabled: false, (tester) async {
       var c = await made(tester);
       var last = counterIn(c).track!.keys.last.frame;
       await enterValue(
@@ -140,7 +142,8 @@ void main() {
 
     testWidgets(
         "but a key somebody has set to something else stays theirs, "
-        "and the panel says what the keys count", (tester) async {
+        "and the panel says what the keys count",
+        semanticsEnabled: false, (tester) async {
       var c = await made(tester);
       var keys = counterIn(c).track!.keys;
       c.frame = keys.last.frame;
@@ -181,7 +184,7 @@ void main() {
     }
 
     testWidgets("are fitted as they are drawn: upper-cased, as if typed so",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A real face: the test's own draws every letter the same width, so
       // a case would change nothing it measures.
       await tester.runAsync(() async {
@@ -216,7 +219,8 @@ void main() {
   });
 
   group("a loose word", () {
-    testWidgets("is taken wherever its letters are drawn", (tester) async {
+    testWidgets("is taken wherever its letters are drawn",
+        semanticsEnabled: false, (tester) async {
       // "kilograms" at 20: the test face draws each letter a square, so it
       // is drawn 180 wide, centred on the box's middle, 360 to 540.
       const e = CounterElement(_base,
@@ -268,7 +272,7 @@ void main() {
     }
 
     testWidgets("is pressed where it is drawn, across the page",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var doc = left();
       expect(doc.pageIsLeftHand, isTrue);
       var c = CanvasController(doc);
@@ -342,7 +346,8 @@ void main() {
     ]) {
       testWidgets(
           "is resized by its $side handle where it is drawn, "
-          "the side drawn opposite held", (tester) async {
+          "the side drawn opposite held",
+          semanticsEnabled: false, (tester) async {
         var (c, s, scale) = await picked(tester);
         await pull(tester, s, at, by);
         var box = drawn(c);
@@ -359,7 +364,7 @@ void main() {
     }
 
     testWidgets("is nudged by the arrow keys the way they point, as drawn",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var (c, _, _) = await picked(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
@@ -413,7 +418,7 @@ void main() {
       ),
     ]) {
       testWidgets("are not drawn, pressed or offered on $what, and are kept",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         expect(counterButtonRects(e, e.bounds), isEmpty,
             reason: "nothing to press");
         expect(await shot(tester, e),
@@ -435,7 +440,8 @@ void main() {
       });
     }
 
-    testWidgets("are drawn, pressed and offered on a run", (tester) async {
+    testWidgets("are drawn, pressed and offered on a run",
+        semanticsEnabled: false, (tester) async {
       const e = CounterElement(_base, keyed: false, buttons: buttons);
       expect(counterButtonRects(e, e.bounds), hasLength(2));
       expect(await shot(tester, e),
@@ -453,7 +459,8 @@ void main() {
   group("a clock", () {
     testWidgets(
         "keeps the time on the canvas for as long as it is open, "
-        "whether or not it was set to start running", (tester) async {
+        "whether or not it was set to start running",
+        semanticsEnabled: false, (tester) async {
       for (var running in [false, true]) {
         const clock = CounterElement(_base,
             keyed: false,
@@ -477,7 +484,7 @@ void main() {
     });
 
     testWidgets("and one made from a run keeps it from then on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       const run = CounterElement(_base, keyed: false);
       var c = CanvasController(const CanvasDocument().addElement(run));
       addTearDown(c.dispose);
@@ -519,7 +526,8 @@ void main() {
       ),
     ]) {
       for (var scale in const [0.65, 1.0, 1.25, 1.5]) {
-        testWidgets("fits for $what at $scale", (tester) async {
+        testWidgets("fits for $what at $scale", semanticsEnabled: false,
+            (tester) async {
           setTestTextScale(tester, scale);
           SharedPreferences.setMockInitialValues({});
           var c = CanvasController(const CanvasDocument(
