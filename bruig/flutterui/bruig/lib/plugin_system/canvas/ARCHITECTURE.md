@@ -1973,8 +1973,9 @@ somebody hostile. The rules below and where they are kept:
   fails it until it has a row. It runs a few kinds of layer to a file:
   `canvas_image_sweep_base_test.dart`, `canvas_image_sweep_picture_test.dart`,
   `canvas_image_sweep_layers_test.dart` (fill, texture, paint) and
-  `canvas_image_sweep_adjustments_test.dart`. `canvas_panel_keys_test.dart`
-  keeps what the same states show.
+  `canvas_image_sweep_adjustments_test.dart`.
+  `canvas_picture_panel_keys_test.dart` keeps what the same states show, in
+  the same folder as `canvas_panel_keys_test.dart`.
 - **A drawing's panel.** `test/support/vector_sections_sweep.dart` does the
   same for `fullDrawing`, a drawing with every part of one in use: each tool
   in hand, nothing in hand, a shape picked, the words picked, and the

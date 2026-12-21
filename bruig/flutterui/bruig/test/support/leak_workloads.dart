@@ -47,14 +47,22 @@ const slowYet = <String, String>{};
 
 /// everything is a page with one of every kind of element, its sorts and
 /// filled-in versions; not the 3D character, whose scene a test cannot make.
+/// A picture of layers is drawn at a quarter of its size: its layers are
+/// worked out a pixel at a time, which at its own size takes seconds a
+/// frame, and the same code runs whatever the size.
 CanvasDocument everything() {
   var doc = const CanvasDocument(frames: 96, frameRate: 24);
   var k = 0;
   for (var (name, e) in [...elementSamples(), ...filledSamples()]) {
     if (e.kind == ElementKind.character3d) continue;
     if (slowYet.containsKey(name)) continue;
+    var side = e is ImageElement && e.stack.length > 1 ? 0.25 : 1.0;
     doc = doc.addElement(e.rebase(e.base.copyWith(
-        id: "e${k++}", x: 40.0 + (k % 8) * 150, y: 40.0 + (k ~/ 8) * 120)));
+        id: "e${k++}",
+        x: 40.0 + (k % 8) * 150,
+        y: 40.0 + (k ~/ 8) * 120,
+        width: e.base.width * side,
+        height: e.base.height * side)));
   }
   return doc;
 }

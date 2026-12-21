@@ -14,6 +14,17 @@ import 'package:bruig/plugin_system/canvas/ui/sidebar/sidebar_panels.dart';
 Widget designSidebar(CanvasController controller) =>
     CanvasSidebarHost(controller: controller, current: "design");
 
+/// settingsSidebar is the Design sidebar holding only the selection's
+/// settings, the rest taken out of it as a person can: half the building of
+/// the whole, for a test of the settings alone.
+Widget settingsSidebar(CanvasController controller) => CanvasSidebarHost(
+    controller: controller,
+    current: "design",
+    layout: SidebarLayout(current: "design", sidebars: [
+      for (var s in defaultSidebars)
+        s.id == "design" ? s.copyWith(panels: [SidebarPanel.settings]) : s,
+    ]));
+
 /// assetsSidebar is the sidebar on its Assets sidebar.
 Widget assetsSidebar(CanvasController controller) =>
     CanvasSidebarHost(controller: controller, current: "assets");
@@ -27,15 +38,23 @@ class CanvasSidebarHost extends StatefulWidget {
   final String current;
   final ValueChanged<SidebarLayout>? laid;
 
+  /// layout is how it is set out first, if not as it starts on [current].
+  final SidebarLayout? layout;
+
   const CanvasSidebarHost(
-      {required this.controller, required this.current, this.laid, super.key});
+      {required this.controller,
+      required this.current,
+      this.laid,
+      this.layout,
+      super.key});
 
   @override
   State<CanvasSidebarHost> createState() => _CanvasSidebarHostState();
 }
 
 class _CanvasSidebarHostState extends State<CanvasSidebarHost> {
-  late SidebarLayout _layout = SidebarLayout(current: widget.current);
+  late SidebarLayout _layout =
+      widget.layout ?? SidebarLayout(current: widget.current);
   late SidebarPanelBodies _bodies = _bodiesFor(widget.controller);
 
   static SidebarPanelBodies _bodiesFor(CanvasController controller) =>

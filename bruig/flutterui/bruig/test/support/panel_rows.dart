@@ -143,36 +143,53 @@ ControlRow controlRow(
       check: check
     );
 
-/// everyControl tests each of [rows]: pressed, it changes what it says, in
-/// one undo step that takes the document back as it was; or, where it
-/// makes no step, it leaves the document as it was.
+/// everyControl tests each of [rows] in one test: pressed, it changes what
+/// it says, in one undo step that takes the document back as it was; or,
+/// where it makes no step, it leaves the document as it was. Each row has a
+/// controller of its own, shown in the sidebar the row before was built as,
+/// which costs a fraction of building the sidebar afresh; a row that fails
+/// is named with what went wrong, and the rest are still tried.
 void everyControl(List<ControlRow> rows) {
-  for (var row in rows) {
-    var said = row.step ? "in one step" : "and the document not at all";
-    testWidgets("${row.what} changes what it says, $said",
-        semanticsEnabled: false, (tester) async {
-      var c = await showPanel(tester, row.element,
-          beside: row.beside, doc: row.doc);
-      if (row.ready case var ready?) {
-        ready(c);
-        await tester.pumpAndSettle();
+  testWidgets(
+      "each control changes what it says in one undo step, "
+      "or leaves the document as it was",
+      semanticsEnabled: false, (tester) async {
+    var problems = <String>[];
+    for (var row in rows) {
+      try {
+        await _pressRow(tester, row);
+      } catch (e) {
+        problems.add("${row.what}: $e");
       }
-      var before = jsonEncode(c.document.toJson());
-      await row.press(tester);
-      await tester.pumpAndSettle();
-      row.check(c.document);
-      if (!row.step) {
-        expect(c.canUndo, isFalse, reason: "no step was made");
-        expect(jsonEncode(c.document.toJson()), before);
-        return;
+      if (tester.takeException() case var thrown?) {
+        problems.add("${row.what} threw $thrown");
       }
-      expect(c.canUndo, isTrue, reason: "a step was made");
-      c.undo();
-      expect(jsonEncode(c.document.toJson()), before,
-          reason: "and one undo takes it all back");
-      expect(c.canUndo, isFalse, reason: "it was one step");
-    });
+    }
+    expect(problems, isEmpty, reason: problems.join("\n"));
+  });
+}
+
+Future<void> _pressRow(WidgetTester tester, ControlRow row) async {
+  var c =
+      await showPanel(tester, row.element, beside: row.beside, doc: row.doc);
+  if (row.ready case var ready?) {
+    ready(c);
+    await tester.pumpAndSettle();
   }
+  var before = jsonEncode(c.document.toJson());
+  await row.press(tester);
+  await tester.pumpAndSettle();
+  row.check(c.document);
+  if (!row.step) {
+    expect(c.canUndo, isFalse, reason: "no step was made");
+    expect(jsonEncode(c.document.toJson()), before);
+    return;
+  }
+  expect(c.canUndo, isTrue, reason: "a step was made");
+  c.undo();
+  expect(jsonEncode(c.document.toJson()), before,
+      reason: "and one undo takes it all back");
+  expect(c.canUndo, isFalse, reason: "it was one step");
 }
 
 /// rowRed and rowFade are what a colour button is given.

@@ -1097,9 +1097,12 @@ final bool _tabletReading = TabletInput.instance.reading;
 
 /// _enter makes a fresh controller holding the drawing as it was, takes up
 /// [state] on it, and builds the panel afresh with every section and "more"
-/// group open.
-Future<CanvasController> _enter(WidgetTester tester, _State state) async {
-  await tester.pumpWidget(const SizedBox());
+/// group open. With [fresh] false the panel is the one already up given the
+/// new controller, which costs a fraction of building it afresh; what its
+/// widgets hold of their own (an Add strip opened, say) stays.
+Future<CanvasController> _enter(WidgetTester tester, _State state,
+    {bool fresh = true}) async {
+  if (fresh) await tester.pumpWidget(const SizedBox());
   SharedPreferences.setMockInitialValues({});
   forgetPanelsForTest();
   _resetGlobals();
@@ -1285,6 +1288,22 @@ Future<String?> _check(
   return null;
 }
 
+/// _tryRow presses [row]'s control in [state], in a panel built afresh or,
+/// with [fresh] false, the one already up, and says what was wrong, or
+/// nothing.
+Future<String?> _tryRow(WidgetTester tester, _State state, _Row row,
+    {required bool fresh}) async {
+  var c = await _enter(tester, state, fresh: fresh);
+  if (state.failingYet != null) tester.takeException();
+  var found = _controls()[row.section]?[row.control];
+  if (found == null) return "has a row but is not shown";
+  var problem = await _check(tester, c, row, found);
+  var thrown = tester.takeException();
+  if (problem != null) return "${row.lands.what}: $problem";
+  if (thrown != null && state.failingYet == null) return "threw: $thrown";
+  return null;
+}
+
 /// VectorSweep is one group's sweep: [title] names its test, and [run] is
 /// the test, made with testWidgets. It reads no semantics, so its test is
 /// made with semanticsEnabled false.
@@ -1375,21 +1394,16 @@ List<VectorSweep> setUpVectorSweeps(bool Function(String group) which) {
       }
       for (var row in mine) {
         var at = "${state.name}: ${row.section} ${row.control}";
-        var c = await _enter(tester, state);
-        if (state.failingYet != null) tester.takeException();
-        var found = _controls()[row.section]?[row.control];
-        if (found == null) {
-          problems.add("$at has a row but is not shown");
-          continue;
+        // Tried first in the panel already up, and where anything is wrong
+        // there, again in one built afresh, which is what is said.
+        String? problem;
+        for (var fresh in const [false, true]) {
+          problem = await _tryRow(tester, state, row, fresh: fresh);
+          if (problem == null) break;
         }
-        var problem = await _check(tester, c, row, found);
         pressed++;
         if (row.lands.at != _At.asks) vectorSweepPressed.add(row.control);
-        if (problem != null) problems.add("$at ${row.lands.what}: $problem");
-        var thrown = tester.takeException();
-        if (thrown != null && state.failingYet == null) {
-          problems.add("$at threw: $thrown");
-        }
+        if (problem != null) problems.add("$at $problem");
       }
     }
     await tester.pumpWidget(const SizedBox());

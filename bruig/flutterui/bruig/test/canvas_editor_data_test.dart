@@ -1254,12 +1254,10 @@ void main() {
     /// idle turns the real event loop, because a file is read on it while a
     /// widget test runs in a fake one. See the note in the notes tests: one
     /// step of an I/O chain needs one runAsync and one pump.
-    Future<void> idle(WidgetTester tester) async {
-      for (var i = 0; i < 40; i++) {
-        await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 4)));
-        await tester.pump();
-      }
+    /// idle gives what is read from the disk real time until [done] holds,
+    /// and lets what it changed settle.
+    Future<void> idle(WidgetTester tester, bool Function() done) async {
+      await pumpUntil(tester, done, within: const Duration(seconds: 2));
       await tester.pumpAndSettle();
     }
 
@@ -1549,12 +1547,12 @@ void main() {
       await tester.ensureVisible(refresh);
       await tester.pumpAndSettle();
       await tester.tap(refresh);
-      await idle(tester);
+      await idle(tester, () => find.text("Read it").evaluate().isNotEmpty);
       // A path not chosen here is asked about first: the canvas may be
       // someone else's.
       expect(chartIn(controller).data.isEmpty, isTrue);
       await tester.tap(find.text("Read it"));
-      await idle(tester);
+      await idle(tester, () => !chartIn(controller).data.isEmpty);
 
       var data = chartIn(controller).data;
       expect(data.categories.length, 3);
@@ -1599,7 +1597,7 @@ void main() {
       await tester.ensureVisible(refresh);
       await tester.pumpAndSettle();
       await tester.tap(refresh);
-      await idle(tester);
+      await idle(tester, () => !chartIn(controller).data.isEmpty);
       expect(chartIn(controller).data.series.single.name, "Supply");
 
       // Adding a second series redraws from the rows already in hand. It is a
