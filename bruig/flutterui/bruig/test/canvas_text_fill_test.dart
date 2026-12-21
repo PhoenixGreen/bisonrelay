@@ -112,7 +112,8 @@ void main() {
   const plain = TextSpec(fontSize: 40, color: Color(0xFFFFFFFF));
 
   group("a pattern inside the letters", () {
-    testWidgets("is drawn through them and nowhere else", (tester) async {
+    testWidgets("is drawn through them and nowhere else",
+        semanticsEnabled: false, (tester) async {
       // Cut to the type: nothing of the pattern is outside the words, and
       // the words are no longer the flat colour they were.
       late Map<int, int> flat;
@@ -153,7 +154,7 @@ void main() {
     });
 
     testWidgets("runs through the whole word rather than each letter",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A pattern restarted inside every glyph is a row of little patterns.
       // Zoomed right in, one letter's worth of the fill is one flat area --
       // so the number of colours in the word says whether the fill is one
@@ -239,7 +240,7 @@ void main() {
     }
 
     testWidgets("shows the same bit of it through the same letter",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Unlocked, the fill is pinned to the box and the words sweep across
       // it while they arrive: a word that ends up over the red half of the
       // picture spends the animation over the blue half, so what shows
@@ -270,7 +271,7 @@ void main() {
     });
 
     testWidgets("and the words are filled wherever the arrival takes them",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The layer the fill is cut to was the size of the box, so a paragraph
       // that spends its arrival outside the box -- a slide, a slam, a
       // rotate -- was cut off at the edge of it. The outline is drawn outside
@@ -336,7 +337,8 @@ void main() {
   });
 
   group("what stays outside the fill", () {
-    testWidgets("a highlighter band keeps its own colour", (tester) async {
+    testWidgets("a highlighter band keeps its own colour",
+        semanticsEnabled: false, (tester) async {
       // The band is drawn behind the words, not through them, so it belongs
       // outside the layer the fill is cut to. Drawn inside it, it became part
       // of what the pattern was cut to and came out in the pattern's colours
@@ -393,7 +395,8 @@ void main() {
       }
     });
 
-    testWidgets("and each of them draws something", (tester) async {
+    testWidgets("and each of them draws something", semanticsEnabled: false,
+        (tester) async {
       // A style in the list that draws nothing is a style somebody chooses
       // once and never again.
       await tester.runAsync(() async {

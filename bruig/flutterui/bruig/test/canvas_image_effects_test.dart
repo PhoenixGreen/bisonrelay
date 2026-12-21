@@ -421,7 +421,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets("a texture is added and set", (tester) async {
+    testWidgets("a texture is added and set", semanticsEnabled: false,
+        (tester) async {
       var c = await pumpPanel(tester);
       await addLayer(tester, "imageAddTexture");
       expect(c.pickedLayer?.kind, LayerKind.texture);
@@ -433,7 +434,7 @@ void main() {
     });
 
     testWidgets("an effect is added from its tile, and taken off",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await tapKey(tester, "imageLayer-base");
       await openSection(tester, "image.picture.effects");

@@ -22,11 +22,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_text_editing_test.dart is typing into a text element on the canvas:
-// what opening the editor leaves on the page. the owner found three faults: a
-// heading piece folded onto two lines with an underline under it as soon as
-// it was opened; opening the paragraph hid the element's box and every other
-// piece; and the words opened all selected rather than with a caret where
-// the click was.
+// what opening the editor leaves on the page. A heading piece stays on its
+// line with no underline of the field's; opening the paragraph keeps the
+// element's box and every other piece; and the words open with a caret
+// where the click was, not all selected.
 
 const _box = Color(0xFF123456);
 
@@ -96,7 +95,7 @@ void main() {
   }
 
   testWidgets("a heading piece opens on the line it is drawn on",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // The field was exactly as wide as the words, and a TextField keeps room
     // for its caret out of the width it wraps in: the last word fell onto a
     // second line.
@@ -113,7 +112,7 @@ void main() {
   });
 
   testWidgets("a locked piece is not opened, nor the words under it",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // The click lands on the piece, which is locked: it is not the element's
     // own words, so they are not opened in its place.
     var e = _card();
@@ -127,7 +126,8 @@ void main() {
         reason: "the click still selects the text");
   });
 
-  testWidgets("the field has no underline or fill of its own", (tester) async {
+  testWidgets("the field has no underline or fill of its own",
+      semanticsEnabled: false, (tester) async {
     // The app's theme gives every field an underline, drawn here on the page.
     var e = _card();
     var (controller, stage) = await pump(tester, e);
@@ -146,7 +146,7 @@ void main() {
   });
 
   testWidgets("opened words stay drawn by the canvas, the field see-through",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // So nothing changes on the page when it opens: same size, same style,
     // the box and the other pieces where they were. Only the caret shows.
     var e = _card();
@@ -164,7 +164,7 @@ void main() {
   });
 
   testWidgets("words opened elsewhere keep their box and the other pieces",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // Where the field must show the words itself (here, text set in two
     // columns), the canvas leaves out those words alone.
     var e = _card();
@@ -193,7 +193,8 @@ void main() {
     picture.dispose();
   });
 
-  testWidgets("the caret goes where the click was", (tester) async {
+  testWidgets("the caret goes where the click was", semanticsEnabled: false,
+      (tester) async {
     var e = const TextElement(
       ElementBase(id: "t", x: 100, y: 100, width: 1200, height: 120),
       text: "Hello wonderful world",
@@ -219,6 +220,7 @@ void main() {
 
   testWidgets(
     "and where the click was among words of another size",
+    semanticsEnabled: false,
     (tester) async {
       // The field lays the words out in one style; the canvas draws the first
       // word at twice the size, so a click on the second word lands in the
@@ -247,7 +249,7 @@ void main() {
   );
 
   testWidgets("a turned editor is turned as the element is on this frame",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // The see-through field sat at the element's resting turn while the
     // drawing was turned by its keys, so the caret was off the words.
     var e = TextElement(
@@ -289,7 +291,8 @@ void main() {
     expect(angle, closeTo(drawn, 0.001));
   });
 
-  testWidgets("a new element's Text still opens selected", (tester) async {
+  testWidgets("a new element's Text still opens selected",
+      semanticsEnabled: false, (tester) async {
     var e = const TextElement(
       ElementBase(id: "t", x: 100, y: 100, width: 600, height: 120),
       text: "Text",
@@ -306,9 +309,8 @@ void main() {
   });
 
   group("a picture in a text", () {
-    // the owner: "selecting an icon hides the icon and shows an empty text editor;
-    // ideally, double clicking on an icon should allow you to remove, move,
-    // rotate and resize the icon by placing an edit box around it."
+    // A double-click on a picture in a text picks the picture, with a box
+    // round it to remove, move, turn and resize it -- not an empty editor.
     TextElement withPicture() => const TextElement(
           ElementBase(id: "t", x: 200, y: 200, width: 800, height: 400),
           text: "Words",
@@ -337,7 +339,8 @@ void main() {
     TextItem pic(CanvasController c) =>
         (c.document.elementById("t") as TextElement).items.single;
 
-    testWidgets("a double-click picks it, with no editor", (tester) async {
+    testWidgets("a double-click picks it, with no editor",
+        semanticsEnabled: false, (tester) async {
       var (c, s) = await opened(tester);
       expect(find.byType(CanvasTextEditor), findsNothing);
       var e = c.document.elementById("t") as TextElement;
@@ -351,7 +354,8 @@ void main() {
           reason: "the box is round the picture, not the text");
     });
 
-    testWidgets("dragged inside its box it moves, alone", (tester) async {
+    testWidgets("dragged inside its box it moves, alone",
+        semanticsEnabled: false, (tester) async {
       var (c, s) = await opened(tester);
       var scale = s.pageRect.width / c.document.size.width;
       var before = picture(c);
@@ -364,7 +368,8 @@ void main() {
           reason: "the text stays where it was");
     });
 
-    testWidgets("a corner sizes it and the ring turns it", (tester) async {
+    testWidgets("a corner sizes it and the ring turns it",
+        semanticsEnabled: false, (tester) async {
       var (c, s) = await opened(tester);
       var scale = s.pageRect.width / c.document.size.width;
       // Pulled to twice as far from its middle: twice the size.
@@ -386,7 +391,8 @@ void main() {
           reason: "the text itself is not turned");
     });
 
-    testWidgets("Delete takes the picture out, not the text", (tester) async {
+    testWidgets("Delete takes the picture out, not the text",
+        semanticsEnabled: false, (tester) async {
       var (c, _) = await opened(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.delete);
       await tester.pumpAndSettle();
@@ -396,7 +402,7 @@ void main() {
     });
 
     testWidgets("a press elsewhere on the text is the text's again",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var (c, s) = await opened(tester);
       var e = c.document.elementById("t") as TextElement;
       await tester
@@ -406,9 +412,9 @@ void main() {
       expect(c.selection, {"t"});
     });
 
-    testWidgets("the arrows move it alone, Shift by ten", (tester) async {
-      // the owner: "move it using the arrows to do smaller more specific
-      // movement" -- they moved the whole text.
+    testWidgets("the arrows move it alone, Shift by ten",
+        semanticsEnabled: false, (tester) async {
+      // The arrows move it in small steps, not the whole text.
       var (c, _) = await opened(tester);
       var before = picture(c);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);

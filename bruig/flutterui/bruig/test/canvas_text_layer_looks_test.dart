@@ -26,7 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 // (MotionDevice.layer): its own words, or one piece, rather than everything
 // it draws. A text's type kept a shadow, a glow and an outline of its own
 // apart from the Chain's looks; they are read in as looks on their layers,
-// so each is kept once and drawn as it was (the owner, 2026-11-11).
+// so each is kept once and drawn as it was.
 
 const w = 240, h = 160;
 
@@ -219,7 +219,7 @@ void main() {
   });
 
   testWidgets("in the Chain, a text's look says what of it it is on",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     setTestScreen(tester, const Size(2400, 900));
     var t = text(
         items: const [TextItem(id: "kicker", text: "LEDGER")],
@@ -256,10 +256,10 @@ void main() {
         reason: "a shape has no layers to choose from");
   });
 
-  // the owner's log, 2026-12-09: a picked piece's row overflowed by 45 pixels in
+  // A picked piece's row overflowed by 45 pixels in
   // a narrow panel (173 across) -- six buttons and its name.
   testWidgets("narrow, a picked piece's actions fold into one menu",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     CanvasSection.openAll = true;
     addTearDown(() => CanvasSection.openAll = false);
     var c = CanvasController(const CanvasDocument().addElement(text(items: const [
@@ -299,7 +299,7 @@ void main() {
         ];
 
     testWidgets("a copy has looks of its own; a removed piece takes its own",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Read in, its outline is a look on the piece, so the piece's own type
       // no longer carries it: a copy of the piece alone would have none.
       var read = elementFromJson(jsonRoundTrip(text(items: const [

@@ -87,7 +87,8 @@ void main() {
     Finder inType(Finder f) => find.descendant(
         of: find.byKey(const ValueKey("elementSections")), matching: f);
 
-    testWidgets("are sections, in the order the work happens", (tester) async {
+    testWidgets("are sections, in the order the work happens",
+        semanticsEnabled: false, (tester) async {
       // Where it is, how it is set, its box, the line it follows, which
       // words are different, how it arrives -- and the designs saved of its
       // kind, as every element's panel ends. No Words section: where the
@@ -132,7 +133,7 @@ void main() {
     });
 
     testWidgets("the colour settings are in the type card, not behind a button",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // In a card, everything at once: the Type section already folds, and
       // a button inside it was a setting found twice over.
       await panel(tester);
@@ -144,7 +145,7 @@ void main() {
     });
 
     testWidgets("but a shape's label keeps a colour row of its own",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var shape = ShapeElement(
         ElementBase(id: newElementId(), width: 400, height: 200),
         text: "Labelled",
@@ -161,7 +162,7 @@ void main() {
     });
 
     testWidgets("a piece is added, placed and taken away from the panel",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // From the Layers: Add, then Text. The new piece is picked, so the
       // panel is its settings, where it sits among them.
       var controller = await panel(tester);
@@ -209,7 +210,7 @@ void main() {
     });
 
     testWidgets("and each piece's settings are the same control the words get",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Face, size, weight and the rest -- not a second set of controls that
       // happen to do the same things -- shown in Type when the piece is
       // picked in the Layers.
@@ -235,7 +236,8 @@ void main() {
       expect(textIn(controller).textSpec.fontSize, isNot(11));
     });
 
-    testWidgets("picking a layer shows that layer's settings", (tester) async {
+    testWidgets("picking a layer shows that layer's settings",
+        semanticsEnabled: false, (tester) async {
       // The element's own words have a slot, marks and parts; a piece of
       // writing has a place in the box; a picture has a picture's settings
       // and no type at all.
@@ -254,8 +256,7 @@ void main() {
       await pickLayer(tester, "n");
       expect(find.byKey(const ValueKey("textBodySlot")), findsNothing);
       expect(find.byKey(const ValueKey("textItemSlot0")), findsOneWidget);
-      // Held beside the words, and its own time in and out (the crypto
-      // video report, 2026-12-09).
+      // Held beside the words, and its own time in and out.
       expect(find.byKey(const ValueKey("textItemBeside0")), findsOneWidget);
       expect(find.byKey(const ValueKey("textItemArrives0")), findsOneWidget);
       expect(find.byKey(const ValueKey("textItemLeaves0")), findsOneWidget);
@@ -274,7 +275,7 @@ void main() {
     });
 
     testWidgets("a piece can be hidden and locked from its layer",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var element = TextElement(
         ElementBase(id: newElementId(), width: 400, height: 200),
         text: "Spend or burn",
@@ -302,7 +303,7 @@ void main() {
     });
 
     testWidgets("a piece is offered where it sits, not an alignment",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Reported: the alignment dropdowns were there on a piece and did
       // nothing. They could not: a piece is held to the corner of the box its
       // slot names, so its place is the slot's to decide. A control that does
@@ -326,7 +327,7 @@ void main() {
     });
 
     testWidgets("the element's own words can be given a slot too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Which is what lets a title and the paragraph under it stack instead
       // of being drawn over each other.
       var controller = await panel(tester);
@@ -359,7 +360,7 @@ void main() {
     });
 
     testWidgets("a piece keeps two numbers for where it sits, side by side",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Gap down the box and Left/right across it. Both go either way from
       // zero, so four of them -- one per side -- was four fields saying what
       // two say, and a switch to hide them was a switch over nothing.
@@ -388,7 +389,7 @@ void main() {
     });
 
     testWidgets("the layers start with the element's own words",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // In the order the pieces stack, the element's own words first and
       // held there; the pieces after them in the order they were added.
       var element = TextElement(
@@ -422,7 +423,7 @@ void main() {
     });
 
     testWidgets("the colour is in the quick strip and the switches in Look",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // What colour the words are is the first thing anybody changes about
       // them and the last thing that should be behind a button: it is in the
       // quick strip over the sections, with the face and the size. Italic is
@@ -444,7 +445,8 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets("and there is one underline, not two", (tester) async {
+    testWidgets("and there is one underline, not two", semanticsEnabled: false,
+        (tester) async {
       // The face's own underline and a drawn one under the words are two
       // switches called Underline on one panel. The one that can do more --
       // a colour, a width, a distance under the letters -- is the one kept.
@@ -459,7 +461,7 @@ void main() {
     });
 
     testWidgets("a part is there to fill in before anything is added",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Pressing a plus to be shown the controls, and only then being able to
       // use them, is a step that exists because the list is empty -- which is
       // not a thing the reader did. The row is there in its own default
@@ -489,7 +491,7 @@ void main() {
     });
 
     testWidgets("and its switches are buttons, so the row is one line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Bold, italic, an outline and the two marks: five words in a column is
       // a column, and five buttons is a line.
       var element = TextElement(
@@ -522,7 +524,7 @@ void main() {
     });
 
     testWidgets("a part that arrives as a highlight shows its mark's look",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The band's colour, its room round the words and its corners: what a
       // drawn highlight is made of, and nowhere else to set them.
       var element = TextElement(
@@ -545,7 +547,7 @@ void main() {
     });
 
     testWidgets("a face a received canvas names is shown, not a blank",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // As the chart and table panels do: the face is offered as it is,
       // first, so the dropdown says what the words are set in.
       var element = TextElement(
@@ -560,7 +562,7 @@ void main() {
     });
 
     testWidgets("a layer's picture is in the weight the canvas draws",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A weight typed between the hundreds: the canvas draws the hundred
       // below, so the layer's "Aa" must too, not the nearest.
       var element = TextElement(
@@ -579,7 +581,7 @@ void main() {
     });
 
     testWidgets("a style changed later leaves a size typed by hand alone",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The size typed here is this text's own. The text keeps the style's
       // name, so "Change the style to this text's type" is still there to
       // push the edit into the style; until then the style leaves it be.
@@ -615,7 +617,8 @@ void main() {
 
     testWidgets(
         "a style updated from one text restyles those still on it, not one "
-        "edited by hand", (tester) async {
+        "edited by hand",
+        semanticsEnabled: false, (tester) async {
       const heading = TextSpec(fontSize: 30);
       TextElement text(String id, TextSpec spec) =>
           TextElement(ElementBase(id: id, width: 400, height: 200),
@@ -657,7 +660,7 @@ void main() {
 
     testWidgets(
         "a picture's own controls sit with the choice that asked for it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Choosing a picture is the next thing anybody does after saying "a
       // picture", so the two buttons are on the line with Painted with -- not
       // two lines down under the outline. And the outline starts a line of
@@ -692,7 +695,7 @@ void main() {
     });
 
     testWidgets("a picture showing through gets a picture element's Look",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The same two settings, under the same two names and in the same
       // order: Filter and Overlay. A Look that was named differently and had
       // half of it missing was a second answer to a question that has one.
@@ -752,8 +755,8 @@ void main() {
       expect(textIn(controller).textSpec.fill.opacity, 0.25);
 
       // And slid inside its frame, as a share of it -- the same fields a
-      // picture in a Layout cell has (the owner, 2026-11-18: a face moved to the
-      // middle of its panel).
+      // picture in a Layout cell has (a face moved to the middle of its
+      // panel).
       for (var (key, percent) in [
         ("textFillPanX", "30"),
         ("textFillPanY", "-20")
@@ -776,7 +779,7 @@ void main() {
     });
 
     testWidgets("the box can be painted with a picture or a pattern too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The same question of a different shape, so the same three answers --
       // behind the box's own button, where a thing chosen once belongs.
       var controller = await panel(tester);
@@ -813,7 +816,7 @@ void main() {
     });
 
     testWidgets("and its colour goes away while a picture is over it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A picture or a pattern is drawn across the whole box, so the swatch
       // beside it changed nothing anybody could see -- which reads as a
       // broken control rather than as one that has been overruled.
@@ -849,7 +852,7 @@ void main() {
     });
 
     testWidgets("a middle slot says why its block moves as the words change",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Reported as the gap growing when text was taken out: a middle slot
       // centres the stack, so half of whatever the words lose is given back
       // above it. The setting is doing what it says, and the panel is where
@@ -882,7 +885,7 @@ void main() {
     });
 
     testWidgets("a piece is offered a background once it has a colour",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The colour is the switch: with nothing painted behind the words there
       // is no shape to round and no room to keep inside it.
       var element = TextElement(
@@ -924,7 +927,8 @@ void main() {
       }
     });
 
-    testWidgets("a pattern can be put back to how it started", (tester) async {
+    testWidgets("a pattern can be put back to how it started",
+        semanticsEnabled: false, (tester) async {
       // A pattern nobody likes any more is quicker to start again than to
       // put back a colour, a density, a size and a turn at a time.
       var controller = await panel(tester);
@@ -968,7 +972,8 @@ void main() {
       expect(back.style, stirred.style, reason: "the style it was, though");
     });
 
-    testWidgets("a piece can be given a name to find it by", (tester) async {
+    testWidgets("a piece can be given a name to find it by",
+        semanticsEnabled: false, (tester) async {
       // Every picture piece said "Picture", so a card with three of them had
       // three layers called the same thing.
       var element = TextElement(
@@ -997,7 +1002,7 @@ void main() {
     });
 
     testWidgets("a shape can be painted with a picture or a pattern",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The same three answers the letters and a box have, cut to a third
       // shape -- behind the button, where a thing chosen once belongs.
       var shape = ShapeElement(
@@ -1033,7 +1038,7 @@ void main() {
     });
 
     testWidgets("the type settings are out on the panel, not in a section",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They were behind a heading that was open every time anybody looked.
       var controller = await panel(tester);
       expect(find.text("Fit to box"), findsOneWidget);
@@ -1051,7 +1056,8 @@ void main() {
 
     testWidgets(
         "No blank first line is offered without columns, and only "
-        "on the box the words belong to", (tester) async {
+        "on the box the words belong to",
+        semanticsEnabled: false, (tester) async {
       // A chain of boxes asks the same question of boxes that columns ask of
       // columns, so it is not a columns-only setting -- and every box in a
       // chain follows what the head says, so there is nowhere else to ask it.
@@ -1096,7 +1102,8 @@ void main() {
       expect(find.text("No blank first line"), findsNothing);
     });
 
-    testWidgets("the presets section offers to save this one", (tester) async {
+    testWidgets("the presets section offers to save this one",
+        semanticsEnabled: false, (tester) async {
       // A section that lists things and does nothing when they are pressed is
       // what a model-only test cannot see.
       var controller = await panel(tester);
@@ -1123,7 +1130,7 @@ void main() {
     });
 
     testWidgets("turning off From a document gives back what was typed",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Left showing the document's words, the switch would be off and the
       // element would still say what the document says, with nothing on
       // screen to say what was there before.
@@ -1148,7 +1155,7 @@ void main() {
     });
 
     testWidgets("and a box being flowed into is not offered one",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Its words belong to the box in front of it, so a document chosen here
       // would be read, stored and never seen -- and the most confusing
       // version of that is a chain already carrying a document, where every
@@ -1177,7 +1184,7 @@ void main() {
     });
 
     testWidgets("and the columns section still works once it is opened",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A section that shuts its controls away is a section that can hide a
       // dead one, which is what a model-only test cannot see.
       var controller = await panel(tester);

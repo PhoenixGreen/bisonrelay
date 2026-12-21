@@ -1,9 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-
 import 'package:archive/archive.dart' show getCrc32;
-
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
@@ -19,14 +17,15 @@ import 'package:bruig/plugin_system/canvas/ui/settings/adjustment_settings.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
+import 'package:bruig/plugin_system/canvas/render/image_look.dart';
 
 // canvas_image_filters_test.dart covers the adjustments that came with
 // actions: the colour tables (the app's film tables, .cube files and
 // HaldCLUT pictures), the colour mixer, and the kinds that read a pixel's
-// neighbours -- each drawn through the real shader.
+// neighbours -- each drawn through the real shader; and a picture's look as
+// one colour matrix.
 
 void main() {
   group("colour tables", () {
@@ -186,7 +185,7 @@ void main() {
   });
 
   testWidgets("every kind draws through the shader, and changes the picture",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await tester.runAsync(adjustShader.load);
     expect(adjustShader.ready.value, isTrue);
     // A small picture with a little of everything: a ramp and a block.
@@ -255,7 +254,8 @@ void main() {
     ImageAdjustment adjustOf(CanvasController c) =>
         (c.document.elementById("i")! as ImageElement).stack.last.adjust;
 
-    testWidgets("the colour mixer shows one colour at a time", (tester) async {
+    testWidgets("the colour mixer shows one colour at a time",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(
           tester, const ImageAdjustment(kind: AdjustKind.colourMixer));
       expect(find.byKey(const ValueKey("adjust-redHue")), findsOneWidget);
@@ -274,7 +274,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("a film table is picked from the list", (tester) async {
+    testWidgets("a film table is picked from the list", semanticsEnabled: false,
+        (tester) async {
       var c = await pumpPanel(
           tester, const ImageAdjustment(kind: AdjustKind.colourTable));
       expect(find.byType(ColourTableSettings), findsOneWidget);
@@ -287,6 +288,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+  _looks();
 }
 
 Future<Uint8List> _pixels(
@@ -297,4 +299,45 @@ Future<Uint8List> _pixels(
   var data = await tester
       .runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba));
   return data!.buffer.asUint8List();
+}
+
+// A picture's look as one colour matrix: its brightness and saturation
+// first, as a photo is exposed, then the named look. The other way round, a
+// dark photo in noir came out near black, and brightness pushed all the way
+// up only made it more contrasty.
+
+/// _grey is what [m] makes of a mid-dark grey of [v] (0..255), clamped as
+/// the screen clamps it.
+double _grey(List<double>? m, double v) {
+  if (m == null) return v;
+  var out = m[0] * v + m[1] * v + m[2] * v + m[4];
+  return out.clamp(0.0, 255.0);
+}
+
+void _looks() {
+  const dark = 64.0;
+
+  test("noir alone darkens a dark tone, as contrast about the middle does", () {
+    expect(_grey(lookMatrix(ImageFilterPreset.noir, 1, 1), dark),
+        lessThan(dark / 2));
+  });
+
+  test("brightness lifts a dark photo before noir is laid on it", () {
+    var lifted = _grey(lookMatrix(ImageFilterPreset.noir, 1, 2), dark);
+    expect(lifted, greaterThan(dark), reason: "brighter than it was, in noir");
+    // The other way round -- the look, then brightness -- it could not be:
+    // the brightness multiplied noir's dark offset as well.
+    var after = _grey(
+        combineMatrices(
+            presetMatrix(ImageFilterPreset.noir), colorMatrix(1, 2)),
+        dark);
+    expect(after, lessThan(dark));
+  });
+
+  test("with no filter, or no sliders, nothing else changes", () {
+    expect(lookMatrix(ImageFilterPreset.none, 1, 1), isNull);
+    expect(lookMatrix(ImageFilterPreset.noir, 1, 1),
+        presetMatrix(ImageFilterPreset.noir));
+    expect(lookMatrix(ImageFilterPreset.none, 1.2, 0.8), colorMatrix(1.2, 0.8));
+  });
 }

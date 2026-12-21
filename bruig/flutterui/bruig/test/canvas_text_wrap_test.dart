@@ -153,7 +153,7 @@ void main() {
     }
 
     testWidgets("keeps out of the way of what overlaps the box",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The shape sits over the right of the box between y 40 and 120, so
       // there should be no words in that rectangle at all.
       const behind = Rect.fromLTWH(250, 45, 140, 70);
@@ -176,7 +176,7 @@ void main() {
     });
 
     testWidgets("and only when something is actually in the way",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A box with nothing overlapping it sets exactly as it always did.
       late int alone;
       late int asked;
@@ -509,7 +509,7 @@ void main() {
     });
 
     testWidgets("and its ink is read from the picture's own alpha",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The whole point of the profile: a picture with its background taken
       // out is mostly nothing, and where the nothing is is a fact about the
       // pixels.
@@ -907,7 +907,7 @@ void main() {
           _blocker(x: 240, width: 160),
         ]);
 
-    testWidgets("with their outline", (tester) async {
+    testWidgets("with their outline", semanticsEnabled: false, (tester) async {
       // Wrapped text was laid out and painted straight, so the Outline
       // setting stopped meaning anything the moment Wrap around things was
       // turned on -- which is the sort of thing nobody thinks to check,
@@ -929,7 +929,8 @@ void main() {
       expect(green, greaterThan(200));
     });
 
-    testWidgets("and with a pattern showing through them", (tester) async {
+    testWidgets("and with a pattern showing through them",
+        semanticsEnabled: false, (tester) async {
       // The same for Painted with: a wrapped paragraph was drawn in the flat
       // colour whatever the fill said.
       late int patterned;
@@ -956,7 +957,8 @@ void main() {
       expect(patterned, greaterThan(200));
     });
 
-    testWidgets("and with their highlights and underlines", (tester) async {
+    testWidgets("and with their highlights and underlines",
+        semanticsEnabled: false, (tester) async {
       // Wrapped, the marks were not drawn at all: the wrap draws line by
       // line and never asked for them.
       late Map<int, int> marked;
@@ -982,7 +984,7 @@ void main() {
     });
 
     testWidgets("and with a part counted in letters on a later line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Each line's parts are counted again from its first word, and a part
       // counted in letters was left out: its colour and its highlight were
       // drawn on the first line and nowhere else.

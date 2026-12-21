@@ -313,7 +313,8 @@ void main() {
       return (text, rule);
     }
 
-    testWidgets("stops with the text rather than with the box", (tester) async {
+    testWidgets("stops with the text rather than with the box",
+        semanticsEnabled: false, (tester) async {
       // The columns hold a whole number of lines, so the room under the last
       // one is not text -- and a rule drawn through it is a line beside a row
       // that is not there. It reached the bottom of the box, which on the
@@ -390,7 +391,8 @@ void main() {
       return outside;
     }
 
-    testWidgets("is not cut off at the edge of its column", (tester) async {
+    testWidgets("is not cut off at the edge of its column",
+        semanticsEnabled: false, (tester) async {
       // Each column is clipped to the lines it holds, because every column
       // draws the same paragraph at a different offset and the clip is what
       // makes it show its own share. Animated inside that clip, the clip

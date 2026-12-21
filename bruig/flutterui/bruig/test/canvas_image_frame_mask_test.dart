@@ -127,7 +127,7 @@ void main() {
   });
 
   testWidgets("the lasso masks a picked adjustment over the frame",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var adjust = ImageLayer.adjusting(AdjustKind.invert);
     var key = GlobalKey<CanvasStageState>();
     var c = CanvasController(const CanvasDocument().addElement(ImageElement(

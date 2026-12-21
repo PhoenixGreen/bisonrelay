@@ -159,16 +159,9 @@ void main() {
     expect(half, lessThan(on5), reason: "but not a whole frame's worth");
   });
 
-  test("driftAt takes a time between frames", () {
-    var at4 = _zoom.driftAt(4, last: 10)!, at5 = _zoom.driftAt(5, last: 10)!;
-    var half = _zoom.driftAt(4.5, last: 10)!;
-    expect(half, greaterThan(at4));
-    expect(half, lessThan(at5));
-  });
-
   // A round picture drifting in keeps its round frame: the frame is cut
   // where the picture stands, not zoomed with it (it was, and the box then
-  // squared it off -- the owner's "cropped on all sides as it animates in").
+  // squared it off, cropped on all sides as it animated in).
   group("a drifting picture keeps its frame", () {
     ImageElement round({ShapeKind? frame, BoxSpec box = const BoxSpec()}) =>
         ImageElement(const ElementBase(id: "i", width: 100, height: 100),

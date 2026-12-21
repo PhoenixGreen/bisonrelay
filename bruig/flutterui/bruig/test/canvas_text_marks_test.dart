@@ -105,7 +105,8 @@ void main() {
   group("a part's own marks", () {
     const green = 0x00FF00FF;
 
-    testWidgets("a highlight is a band behind the words", (tester) async {
+    testWidgets("a highlight is a band behind the words",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> plain;
       late Map<int, int> marked;
       await tester.runAsync(() async {
@@ -128,7 +129,8 @@ void main() {
       expect(marked[0xFFFFFFFF] ?? 0, greaterThan(100));
     });
 
-    testWidgets("and its padding gives it room", (tester) async {
+    testWidgets("and its padding gives it room", semanticsEnabled: false,
+        (tester) async {
       late int tight;
       late int roomy;
       await tester.runAsync(() async {
@@ -166,7 +168,7 @@ void main() {
     });
 
     testWidgets("an underline is drawn under them, in its own colour",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> plain;
       late Map<int, int> lined;
       await tester.runAsync(() async {
@@ -185,7 +187,8 @@ void main() {
       expect(lined[green] ?? 0, greaterThan(60));
     });
 
-    testWidgets("a hand-drawn line is not the ruled one", (tester) async {
+    testWidgets("a hand-drawn line is not the ruled one",
+        semanticsEnabled: false, (tester) async {
       // The whole point of the style: it wanders, leans and overshoots. Drawn
       // from the same straight path it would be a rule with a different name.
       late Map<int, int> ruled;
@@ -213,7 +216,7 @@ void main() {
     });
 
     testWidgets("a marker stroke is heavier in the middle than at the ends",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> marker;
       await tester.runAsync(() async {
         marker = await _ink(_document([
@@ -232,7 +235,8 @@ void main() {
       expect(marker[green] ?? 0, greaterThan(60));
     });
 
-    testWidgets("a part can carry an outline of its own", (tester) async {
+    testWidgets("a part can carry an outline of its own",
+        semanticsEnabled: false, (tester) async {
       // In a paragraph that has none: the words nobody asked about are
       // stroked with nothing, and only the part's own run has a width to
       // draw. Stroked at zero width instead, every word would have got a
@@ -258,7 +262,7 @@ void main() {
     });
 
     testWidgets("and nothing takes the outline off those words alone",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       const green = 0x00FF00FF;
       TextElement at(List<TextPart> parts) => TextElement(
             const ElementBase(id: "t", x: 0, y: 20, width: 400, height: 90),
@@ -286,7 +290,7 @@ void main() {
     });
 
     testWidgets("the element has a pair of its own, on all of the words",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Highlighting a whole headline used to mean first making a part that
       // covered it.
       const green = 0x00FF00FF;
@@ -380,7 +384,8 @@ void main() {
           animation: animation,
         );
 
-    testWidgets("what does not fit is hidden", (tester) async {
+    testWidgets("what does not fit is hidden", semanticsEnabled: false,
+        (tester) async {
       const below = Rect.fromLTWH(0, 62, 400, 138);
       late int outside;
       await tester.runAsync(() async {
@@ -389,7 +394,8 @@ void main() {
       expect(outside, 0, reason: "nothing is drawn under the box");
     });
 
-    testWidgets("but an arrival is still allowed outside it", (tester) async {
+    testWidgets("but an arrival is still allowed outside it",
+        semanticsEnabled: false, (tester) async {
       // Half the presets bring the words in from outside the box and an echo
       // leaves its copies there; a clip that was always on would cut every
       // animation into a box-shaped hole.
@@ -410,7 +416,8 @@ void main() {
   });
 
   group("a drawn mark's padding", () {
-    testWidgets("reaches past the words at both ends", (tester) async {
+    testWidgets("reaches past the words at both ends", semanticsEnabled: false,
+        (tester) async {
       // The two ends were clipped straight off by the piece's own clip, so
       // the left and right fields appeared to do nothing while the top and
       // bottom worked.
@@ -466,7 +473,8 @@ void main() {
         ]),
         within: firstHalf));
 
-    testWidgets("echoes that part and not the line", (tester) async {
+    testWidgets("echoes that part and not the line", semanticsEnabled: false,
+        (tester) async {
       // The block-scoped copies were drawn from the whole paragraph, so an
       // echo aimed at one word echoed every word in the line.
       late int plain;
@@ -489,7 +497,7 @@ void main() {
     });
 
     testWidgets("and a word-scoped echo draws its copies at all",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They were clipped by the rectangle of the word they came from, which
       // is exactly where they are not.
       // Counted well below the words, where only copies can be: clipped to
@@ -519,7 +527,8 @@ void main() {
   });
 
   group("a trail", () {
-    testWidgets("is spent rather than kept", (tester) async {
+    testWidgets("is spent rather than kept", semanticsEnabled: false,
+        (tester) async {
       // Which is the difference between it and an echo: the copies thin out
       // as the words settle, and when it is over there are only the words.
       late int halfway;
@@ -584,7 +593,8 @@ void main() {
           }(),
         ]);
 
-    testWidgets("arrives like anything else", (tester) async {
+    testWidgets("arrives like anything else", semanticsEnabled: false,
+        (tester) async {
       // It did not: the presets could be chosen and the words simply sat
       // there, because the curve was drawn by a routine that had never heard
       // of the animation.
@@ -606,7 +616,7 @@ void main() {
     });
 
     testWidgets("letter by letter, in the order they lie along it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late int early;
       late int late_;
       await tester.runAsync(() async {
@@ -650,7 +660,7 @@ void main() {
     });
 
     testWidgets("and a mask cuts off whatever has slid past the end",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The words follow the line past its ends -- that is what lets a
       // caption travel off and back on -- so without a mask a slide carries
       // them across whatever else is on the canvas.
@@ -693,7 +703,8 @@ void main() {
           isFalse);
     });
 
-    testWidgets("and a part colours the letters it names", (tester) async {
+    testWidgets("and a part colours the letters it names",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> plain;
       late Map<int, int> parted;
       await tester.runAsync(() async {
@@ -768,7 +779,8 @@ void main() {
       expect(placed(0.5).left, greaterThan(placed(0).left + 100));
     });
 
-    testWidgets("and its highlight and underline are drawn", (tester) async {
+    testWidgets("and its highlight and underline are drawn",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> marked;
       await tester.runAsync(() async {
         marked = await _ink(onALine(parts: const [

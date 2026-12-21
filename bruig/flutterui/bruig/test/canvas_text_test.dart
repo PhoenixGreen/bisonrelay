@@ -77,7 +77,7 @@ void main() {
     // so a centred line was centred inside a box exactly its own size and then
     // drawn at the element's left edge.
     testWidgets("left, centre and right put the words in different places",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<double> left, centre, right;
       await tester.runAsync(() async {
         left = await inkColumns(withText(text(align: TextAlignSpec.left)));
@@ -92,7 +92,8 @@ void main() {
       expect(right.last, greaterThan(0.9));
     });
 
-    testWidgets("centred text is centred on the box", (tester) async {
+    testWidgets("centred text is centred on the box", semanticsEnabled: false,
+        (tester) async {
       late List<double> ink;
       await tester.runAsync(() async {
         ink = await inkColumns(withText(text(align: TextAlignSpec.center)));
@@ -104,7 +105,7 @@ void main() {
 
   group("columns", () {
     testWidgets("two columns put ink on both halves with a gutter between",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<double> one, two;
       await tester.runAsync(() async {
         var body = List.filled(60, "word").join(" ");
@@ -171,7 +172,7 @@ void main() {
         );
 
     testWidgets("the words follow the line rather than the box",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<double> ink;
       await tester.runAsync(() async {
         ink = await inkColumns(onALine());
@@ -275,7 +276,8 @@ void main() {
           ],
         );
 
-    testWidgets("the text turns with it", (tester) async {
+    testWidgets("the text turns with it", semanticsEnabled: false,
+        (tester) async {
       // Changing a line's angle moved the line and left its text lying flat
       // where the line used to be -- the one thing attaching text to a line is
       // supposed to prevent.
@@ -305,7 +307,8 @@ void main() {
           reason: "the line is still in the document, just not drawn");
     });
 
-    testWidgets("a hidden line draws nothing of itself", (tester) async {
+    testWidgets("a hidden line draws nothing of itself",
+        semanticsEnabled: false, (tester) async {
       late List<double> shown, hidden;
       await tester.runAsync(() async {
         shown = await inkColumns(angled(0));
@@ -370,7 +373,7 @@ void main() {
     });
 
     testWidgets("an animated slide moves the words along the line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<double> early, late_;
       await tester.runAsync(() async {
         CanvasDocument at(int frame) => CanvasDocument(

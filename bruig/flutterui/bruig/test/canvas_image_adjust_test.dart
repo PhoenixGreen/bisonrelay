@@ -809,7 +809,8 @@ void main() {
             .stack
             .firstWhere((l) => l.kind == LayerKind.adjustment);
 
-    testWidgets("an adjustment is added, picked, and set", (tester) async {
+    testWidgets("an adjustment is added, picked, and set",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await addLayer(tester, "imageAddAdjustment");
       expect(c.imageEditing, "i");
@@ -834,7 +835,7 @@ void main() {
     });
 
     testWidgets("a click on the curve puts a point down and drags it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await addLayer(tester, "imageAddAdjustment");
       var layer = c.pickedLayer!;
@@ -861,7 +862,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
     var name = "the Adjustment reset keeps a colour table's table";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       var table = ImageLayer.adjusting(AdjustKind.colourTable).copyWith(
           adjust: ImageAdjustment(
               kind: AdjustKind.colourTable,
@@ -883,7 +884,7 @@ void main() {
     }, skip: _failingYet.containsKey(name));
 
     name = "a curve drag the system cancels still closes its step";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       await addLayer(tester, "imageAddAdjustment");
       var layer = c.pickedLayer!;

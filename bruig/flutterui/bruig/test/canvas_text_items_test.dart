@@ -419,7 +419,8 @@ void main() {
       ];
     }
 
-    testWidgets("a piece is drawn in its slot", (tester) async {
+    testWidgets("a piece is drawn in its slot", semanticsEnabled: false,
+        (tester) async {
       late List<Offset> drawn;
       await tester.runAsync(() async => drawn = await ink(_card()));
       expect(drawn, isNotEmpty, reason: "the pieces are there at all");
@@ -434,7 +435,7 @@ void main() {
     });
 
     testWidgets("moving it to another slot moves what is drawn",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<Offset> before;
       late List<Offset> after;
       var e = _card();
@@ -453,7 +454,8 @@ void main() {
     });
   });
 
-  testWidgets("a piece's settings fit a narrow sidebar", (tester) async {
+  testWidgets("a piece's settings fit a narrow sidebar",
+      semanticsEnabled: false, (tester) async {
     // 300 is about the narrowest anybody leaves the panel. A piece picked in
     // the Layers has the element's own type controls -- face, size, weight
     // -- and none of them may run off the side.
@@ -524,7 +526,7 @@ void main() {
     }
 
     testWidgets("a second click on a piece types into that piece",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The words of an item are typed where they are drawn, like every other
       // words on the canvas. A field in the settings panel would be a second
       // place to type, at a size and a face that are not the ones it will be
@@ -555,7 +557,8 @@ void main() {
           reason: "the element's own words are untouched");
     });
 
-    testWidgets("a piece outside the box can still be reached", (tester) async {
+    testWidgets("a piece outside the box can still be reached",
+        semanticsEnabled: false, (tester) async {
       // A gap or a side can put a piece outside the box it belongs to.
       // Nothing clips it, so it is plainly there on the canvas -- and the
       // ordinary hit test asks the box, so it could be seen and not touched.
@@ -596,7 +599,8 @@ void main() {
           "Decred");
     });
 
-    testWidgets("and reached without finding the box first", (tester) async {
+    testWidgets("and reached without finding the box first",
+        semanticsEnabled: false, (tester) async {
       // The first click out there has to select the element, or there is no
       // second click to open it with. Asking only the *selected* element
       // meant a piece outside its box could be reached only by clicking the
@@ -640,7 +644,7 @@ void main() {
     });
 
     testWidgets("even where it sits against the element's own edge",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The resize handles are on that outline and answer anything within
       // their reach of it, so the second click -- the one that opens the
       // piece for typing -- started a resize instead. Whether it did came
@@ -677,7 +681,8 @@ void main() {
       }
     });
 
-    testWidgets("even with something else drawn behind it", (tester) async {
+    testWidgets("even with something else drawn behind it",
+        semanticsEnabled: false, (tester) async {
       // A piece hanging over a photograph is on top of the photograph, so
       // the press should land on it. Asking the boxes first, it could only
       // be reached by locking whatever was behind it.
@@ -716,7 +721,7 @@ void main() {
     });
 
     testWidgets("and a second click anywhere else types into the element",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var card = _card();
       var controller = CanvasController(CanvasDocument(
         size: const CanvasSize(width: 800, ratio: CanvasRatio.wide),

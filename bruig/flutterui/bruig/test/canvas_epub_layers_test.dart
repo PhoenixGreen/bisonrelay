@@ -159,7 +159,7 @@ void main() {
   });
 
   testWidgets("a page that moves is its elements, animated by the reader",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var bytes = await publish(
         tester,
         book([
@@ -225,7 +225,7 @@ void main() {
   });
 
   testWidgets("an arrival is the element's own motion, not a run of pictures",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var wiping = ShapeElement(
       ElementBase(
           id: "w",
@@ -284,7 +284,7 @@ void main() {
   // arrival chosen now is a clip from the start: the book moves them all
   // the same.
   testWidgets("moved and arriving by clips, it is animated just the same",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     CanvasElement clipped(CanvasElement e) => convertElement(e, 12)!;
     var wiping = arrivingOver(
         ShapeElement(
@@ -305,7 +305,7 @@ void main() {
   });
 
   testWidgets("word by word, each word is its own picture on its own time",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var words = TextElement(
       ElementBase(
           id: "t",
@@ -334,10 +334,10 @@ void main() {
     expect(starts, orderedEquals([...starts]..sort()));
   });
 
-  // the owner, 2026-11-13: the mixer's "2.00 DCR" chips, arriving word by word,
-  // had their outline cut up with the words -- slices of it, popping in.
+  // Chips like "2.00 DCR", arriving word by word, must not have their
+  // outline cut up with the words -- slices of it, popping in.
   testWidgets("a box behind words arriving one by one is a picture of its own",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var chip = TextElement(
       ElementBase(
           id: "t",
@@ -373,7 +373,7 @@ void main() {
   });
 
   testWidgets("a hidden element a button shows is a layer, hidden",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var secret = ShapeElement(
         const ElementBase(
             id: "secret", x: 200, y: 20, width: 60, height: 60, visible: false),
@@ -398,7 +398,8 @@ void main() {
     expect(press.getAttribute("data-target"), "secret");
   });
 
-  testWidgets("a button that moves takes its press with it", (tester) async {
+  testWidgets("a button that moves takes its press with it",
+      semanticsEnabled: false, (tester) async {
     var bytes = await publish(
         tester,
         book([
@@ -425,7 +426,7 @@ void main() {
   // as layers, a button that moves carries that box with its move). The
   // editor presses where it is drawn. See button_actions.dart.
   testWidgets("a turned button is pressed in the book where it rests upright",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var secret = ShapeElement(
         const ElementBase(
             id: "secret", x: 200, y: 20, width: 60, height: 60, visible: false),
@@ -445,7 +446,7 @@ void main() {
   // The playhead's buttons are made only on a page that moves: on a still
   // one there is no playhead, and no press.
   testWidgets("a still page has no press for a playhead's button",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var bytes = await publish(
         tester,
         book([
@@ -459,7 +460,7 @@ void main() {
   // A Play to frame aimed past the page's end stops on its last frame, as
   // in the editor: the frame it is given is held to the page.
   testWidgets("a Play to frame past the page's end stops on its last frame",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var bytes = await publish(
         tester,
         book([
@@ -485,7 +486,7 @@ void main() {
   for (var open in [0, 1]) {
     testWidgets(
         "a master's button is on the pages that show it, page $open open",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var doc = CanvasDocument(
         size: const CanvasSize(ratio: CanvasRatio.wide, width: 320),
         frameRate: 12,
@@ -515,7 +516,7 @@ void main() {
   }
 
   testWidgets("a moving background holds still, and a still page is a picture",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var bytes = await publish(
         tester,
         book([
@@ -540,7 +541,7 @@ void main() {
   // clip, transform and opacity at the frame -- they are the page the canvas
   // draws, at every frame.
   testWidgets("played by CSS, the layers are the page at every frame",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var doc = CanvasDocument(
       size: const CanvasSize(ratio: CanvasRatio.wide, width: 320),
       frameRate: 12,
@@ -734,7 +735,8 @@ void main() {
     });
   });
 
-  testWidgets("a growing chart is a video of the chart alone", (tester) async {
+  testWidgets("a growing chart is a video of the chart alone",
+      semanticsEnabled: false, (tester) async {
     var ffmpeg = await tester.runAsync(ffmpegPath);
     if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
     var chart = ChartElement(
@@ -830,10 +832,10 @@ void main() {
   // A chart's key switches its series on and off on the canvas, and does in
   // the book: the chart for each set of them switched, and an entry to press
   // for each -- on a page that does not otherwise move at all.
-  // the owner's crypto video report, 2026-12-09: emphases in an EPUB. A light
+  // Emphases in an EPUB. A light
   // one (a glow) is drawn, not moved, so the element is filmed alone.
   testWidgets("a glowing emphasis is a video of the element alone",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var ffmpeg = await tester.runAsync(ffmpegPath);
     if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
     var glow = withEmphasis(
@@ -856,7 +858,8 @@ void main() {
     expect(films, ["OEBPS/media/p0-s.mp4"]);
   });
 
-  testWidgets("a chart's key switches its series", (tester) async {
+  testWidgets("a chart's key switches its series", semanticsEnabled: false,
+      (tester) async {
     var bytes = await publish(tester, book([twoSeries()]));
     var layer = byId(pageOf(bytes, 0), "l-c")!;
     var switched = layer.childElements
@@ -876,7 +879,7 @@ void main() {
   // with the look it changes to, and the press is inside it -- a button that
   // does nothing a book can do still gets something to be pointed at.
   testWidgets("a button's hover look is there on a page that does not move",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     ButtonElement hovering(String id, double x, ButtonAction action) =>
         ButtonElement(ElementBase(id: id, x: x, y: 150, width: 60, height: 24),
             action: action, hoverFill: const Color(0xFFFF8800));
@@ -918,7 +921,7 @@ void main() {
 
   testWidgets(
       "Apple Books is told the book is fixed, and the cover stands alone",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var doc = CanvasDocument(
       kind: CanvasKind.pages,
       pages: const PagesSpec(facing: true),
@@ -942,12 +945,11 @@ void main() {
             '<itemref idref="page0" properties="rendition:page-spread-center"/>'));
   });
 
-  // the owner, 2026-11-13: a clip started by a click, or by another clip ending,
-  // was left out of the book -- "is there a way to fix this export
-  // limitation that also complies with the epub3 format?" EPUB 3 lets a page
+  // A clip started by a click, or by another clip ending, belongs in the
+  // book too, within the EPUB 3 format. EPUB 3 lets a page
   // run script when the package says so; the clips go in as keyframes.
   testWidgets("a clip started by a click, and one after it, are in the book",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var jump = presetNamed("Jump")!.clip("jump").copyWith(
         triggers: const [ClipTrigger(ClipTriggerKind.clicked, target: "dot")]);
     var shake = presetNamed("Shake")!.clip("shake").copyWith(triggers: const [
@@ -1005,11 +1007,11 @@ void main() {
         utf8.decode(files(bytes)["OEBPS/media.js"]!), contains("media.react"));
   });
 
-  // the owner, 2026-11-13: the book opened on a blank page -- frame 0, nothing
-  // arrived, its Play not there yet -- and slowly.
+  // The book must not open on a blank page -- frame 0, nothing arrived, its
+  // Play not there yet -- nor slowly.
   testWidgets(
       "a page that plays starts behind its start: the page, a Play, a bar",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var bytes = await publish(tester, book([sliding()]));
     var page = pageOf(bytes, 0);
     var stage = byId(page, "stage")!;
@@ -1026,11 +1028,11 @@ void main() {
     expect(css, contains("width: 0;"), reason: "a layer as big as it paints");
   });
 
-  // the owner, 2026-11-13: "Move the play button to the first scene" -- a title
+  // The play button on the first scene: a title
   // page whose Play goes to the page that builds, so the book has its Play
   // and the video does not. The press that went there was the press to play.
   testWidgets("a Play on a title page plays the page it goes to",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var doc = CanvasDocument(
       size: const CanvasSize(ratio: CanvasRatio.wide, width: 320),
       frameRate: 12,
@@ -1066,10 +1068,11 @@ void main() {
     expect(js, contains('window.location.hash === "#play"'));
   });
 
-  // the owner, 2026-11-13: in Apple Books the title's Play went to the page, which
-  // asked for a Play again -- a press on one page cannot start the next
+  // In Apple Books a title's Play that went to the page would have it
+  // ask for a Play again -- a press on one page cannot start the next
   // one's sound -- and was pressed before that page had loaded.
-  testWidgets("a title page is folded into the page it plays", (tester) async {
+  testWidgets("a title page is folded into the page it plays",
+      semanticsEnabled: false, (tester) async {
     var doc = CanvasDocument(
       size: const CanvasSize(ratio: CanvasRatio.wide, width: 320),
       frameRate: 12,
@@ -1113,9 +1116,9 @@ void main() {
     expect(all["OEBPS/start0-play.png"], isNotNull);
   });
 
-  // the owner, 2026-11-13: Apple Books showed no cover at first.
+  // Apple Books shows no cover unless it is a page of its own.
   testWidgets("the cover is a picture of its own, and a landmark",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var bytes = await publish(tester, book([sliding()]));
     var all = files(bytes);
     var cover = all["OEBPS/cover.png"]!;
@@ -1136,8 +1139,7 @@ void main() {
     expect(imageWidth(cover), greaterThan(100));
   });
 
-  // the owner, 2026-11-13: "the rain video and background audio is still very
-  // glitchy" -- a page of video blended over the page, every frame.
+  // A page of video blended over the page, every frame, must stay smooth.
   // Each blend at an opacity where getting ffmpeg's inputs the wrong way
   // round shows: the background (0.125, 0.25, 0.375) and white --
   // screened at half, about (143, 160, 175); laid on at a quarter, about
@@ -1148,7 +1150,8 @@ void main() {
   ]) {
     testWidgets(
         "a video washed over the page is drawn into its background: "
-        "${blend.name}", (tester) async {
+        "${blend.name}",
+        semanticsEnabled: false, (tester) async {
       var ffmpeg = await tester.runAsync(ffmpegPath);
       if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
       Uint8List? bytes;
@@ -1234,7 +1237,7 @@ void main() {
   // A book exported at full size had its rain as a 2480 by 3508 video,
   // too big to play smoothly: the reader scales it to the page anyway.
   testWidgets("a baked background is written no wider than washWidth",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var ffmpeg = await tester.runAsync(ffmpegPath);
     if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
     String? size;
@@ -1280,10 +1283,10 @@ void main() {
     expect(size, "${washWidth}x720");
   });
 
-  // the owner, 2026-11-14: the Decred infographic's camera zooms in on each panel
-  // as it builds -- the book showed the whole page throughout.
+  // A camera that zooms in on each panel as it builds does so in the book
+  // too, not showing the whole page throughout.
   testWidgets("the camera frames the book's page as it frames the canvas",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var doc = book([
       CameraElement(ElementBase(
           id: "cam",
@@ -1323,11 +1326,11 @@ void main() {
         isFalse);
   });
 
-  // the owner, 2026-11-14: the camera's lens in the book as in the video --
+  // The camera's lens in the book as in the video --
   // roll, depth of field, parallax and a vignette (motion blur is the
   // video's alone).
   testWidgets("the camera's lens: roll, depth of field, parallax, vignette",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var doc = book([
       ShapeElement(
           const ElementBase(id: "near", x: 20, y: 40, width: 60, height: 60),
@@ -1367,8 +1370,8 @@ void main() {
     expect(vignette.getAttribute("style"), contains("radial-gradient"));
   });
 
-  // the owner, 2026-11-13: the Rain, screened at a tenth on the canvas, played
-  // full and black over the book's page.
+  // A video screened at a tenth on the canvas must not play full and black
+  // over the book's page.
   test("a video's opacity and blend go with it into the book", () {
     var m = EpubMedia(
         id: "v",
@@ -1622,7 +1625,7 @@ ${steps.map((s) {
     double t(Map<String, dynamic> seen) => (seen["t"] as num).toDouble();
 
     testWidgets("its own buttons drive it, and it plays through once",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var bytes = await publish(
           tester,
@@ -1670,7 +1673,7 @@ ${steps.map((s) {
     // With nothing of its own to press, it waits on its start screen's Play
     // (a reader lets sound start only on a press), then plays to the stop.
     testWidgets("with nothing to press, its start plays it and it obeys a stop",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var bytes = await publish(
           tester,
@@ -1693,7 +1696,7 @@ ${steps.map((s) {
     // the playhead from its frame -- waiting on its first picture before,
     // playing in step during, and both stopping when the playhead does.
     testWidgets("sound and video on the timeline follow the playhead",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var ffmpeg = await tester.runAsync(ffmpegPath);
       if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
@@ -1792,10 +1795,10 @@ ${steps.map((s) {
       expect(player(paused, "soundtrack")["paused"], isTrue);
     });
 
-    // the owner, 2026-11-13: the book's music stuttered -- the script moved the
-    // sound to its own clock whenever they drifted, each move a gap.
+    // The book's music stuttered when the script moved the sound to its own
+    // clock whenever they drifted, each move a gap.
     testWidgets("the sound is the clock: held back, the page waits for it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var ffmpeg = await tester.runAsync(ffmpegPath);
       if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
@@ -1843,11 +1846,11 @@ ${steps.map((s) {
           reason: "the page gone back to the sound");
     });
 
-    // the owner, 2026-11-14, in Apple Books: "the music plays but the playbar
-    // sticks on the first note it plays". A sound whose time stands still
+    // In Apple Books the music can play while its time sticks on the first
+    // note. A sound whose time stands still
     // while it plays is not the clock.
     testWidgets("the sound's time standing still, the page plays on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var ffmpeg = await tester.runAsync(ffmpegPath);
       if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
@@ -1904,7 +1907,8 @@ ${steps.map((s) {
 
     // The Rain, at half speed on the canvas, went round twice as fast in
     // the book.
-    testWidgets("a video at half speed plays at half speed", (tester) async {
+    testWidgets("a video at half speed plays at half speed",
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var ffmpeg = await tester.runAsync(ffmpegPath);
       if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
@@ -1958,7 +1962,7 @@ ${steps.map((s) {
     // The book's baked rain stood still: its start screen loaded it again
     // after it had been started, which stops a video.
     testWidgets("behind a start screen, the background goes round on Play",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var ffmpeg = await tester.runAsync(ffmpegPath);
       if (ffmpeg == null) return markTestSkipped("ffmpeg is not installed");
@@ -2009,7 +2013,7 @@ ${steps.map((s) {
     });
 
     testWidgets("pressing the key shows the chart with that series off",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var bytes = await publish(tester, book([twoSeries()]));
       var ids = [
@@ -2038,7 +2042,8 @@ ${steps.map((s) {
           reason: "the chart as it plays is back once none are switched");
     });
 
-    testWidgets("Show or hide flips the layer", (tester) async {
+    testWidgets("Show or hide flips the layer", semanticsEnabled: false,
+        (tester) async {
       if (node.isEmpty) return markTestSkipped("node is not installed");
       var bytes = await publish(
           tester,

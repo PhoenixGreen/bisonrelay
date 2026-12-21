@@ -44,7 +44,7 @@ void main() {
       ];
 
   testWidgets("Shift-click picks the rows between, not a sound with no row",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // Deleting the selection then took the sound with it, unseen.
     var c = CanvasController(_between());
     addTearDown(c.dispose);
@@ -62,7 +62,7 @@ void main() {
   });
 
   testWidgets("Move forward and Move back pass over a sound with no row",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // One press swapped the row with the sound, and nothing was seen to move.
     var c = CanvasController(_between());
     addTearDown(c.dispose);
@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets("the top row cannot move forward, nor the bottom one back",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // Though, in the document's order, a sound is over the top row.
     var c = CanvasController(CanvasDocument(elements: [
       ..._between().elements,
@@ -103,7 +103,7 @@ void main() {
   });
 
   testWidgets("the background's row names a 3D stage and a parallax backdrop",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // It named the pattern's style whatever the backdrop was.
     for (var (kind, name) in [
       (BackdropKind.flat, "Background — Plain"),
@@ -120,7 +120,7 @@ void main() {
   });
 
   testWidgets("under a shared canvas's backdrop, the row names that one",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // It is the one on screen, and the one a press on the row selects: the
     // row named the scene's own, which nobody could see.
     var c = CanvasController(const CanvasDocument()

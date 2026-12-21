@@ -1,7 +1,6 @@
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -19,8 +18,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'dart:convert';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 
-// canvas_text_animation_test.dart is a paragraph arriving.
+// canvas_text_animation_test.dart is a paragraph arriving, and the words'
+// and a chart's loops and directions.
 //
 // The thing worth pinning is that thirty names are not thirty animations: a
 // preset is a scope -- the block, a line, a word, a letter -- and a motion,
@@ -156,7 +160,8 @@ void main() {
           ]),
         ) as TextElement;
 
-    testWidgets("nothing has arrived at the start", (tester) async {
+    testWidgets("nothing has arrived at the start", semanticsEnabled: false,
+        (tester) async {
       late int none;
       late int all;
       await tester.runAsync(() async {
@@ -167,7 +172,8 @@ void main() {
       expect(all, greaterThan(100));
     });
 
-    testWidgets("and half of it is on the way", (tester) async {
+    testWidgets("and half of it is on the way", semanticsEnabled: false,
+        (tester) async {
       // Every motion has to do *something* different half way through, or it
       // is a name in a list that draws the finished thing.
       for (var preset in [
@@ -291,9 +297,9 @@ void main() {
     });
   });
 
-  // the owner's privacy video, 2026-11-11: four headline slabs, each to arrive on
-  // its own word, stood empty on screen from the start of the scene -- the
-  // words waited for their arrival, the box did not.
+  // Four headline slabs, each to arrive on its own word, stood empty on
+  // screen from the start of the scene -- the words waited for their
+  // arrival, the box did not.
   test("a box waits for its words: nothing of it before the arrival", () async {
     const red = Color(0xFFFF0000);
     var e = TextElement(
@@ -371,7 +377,7 @@ void main() {
         );
 
     testWidgets("a letter rising does not bring its neighbours",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The clip around a piece used to be the piece plus a line height in
       // every direction, so a letter dragged whatever was beside it into
       // view -- which is why letter by letter looked like whole words moving
@@ -391,7 +397,7 @@ void main() {
     });
 
     testWidgets("and the ones that have not started are not drawn at all",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The trailing ghost was the paragraph drawn again through a clip wide
       // enough to show the next few letters at whatever opacity the piece
       // being animated happened to have.
@@ -406,7 +412,8 @@ void main() {
   });
 
   group("a drawn decoration", () {
-    testWidgets("stays after it has been drawn", (tester) async {
+    testWidgets("stays after it has been drawn", semanticsEnabled: false,
+        (tester) async {
       // An underline taken away the moment it finishes being drawn is not an
       // underline, it is a flicker.
       expect(TextMotion.underline.keeps, isTrue);
@@ -481,7 +488,8 @@ void main() {
   });
 
   group("an outlined headline", () {
-    testWidgets("takes its outline with it", (tester) async {
+    testWidgets("takes its outline with it", semanticsEnabled: false,
+        (tester) async {
       // The outline used to be drawn once, before the animation, so the words
       // slid out from under their own outline and left it behind.
       const size = Size(400, 120);
@@ -572,7 +580,8 @@ void main() {
       return on;
     }
 
-    testWidgets("draws onto words that are already there", (tester) async {
+    testWidgets("draws onto words that are already there",
+        semanticsEnabled: false, (tester) async {
       // It is a mark drawn on the words, like an underline: they are there
       // from the first frame and the stroke arrives over them. Hiding them
       // and writing them on -- as this did -- turned the whole element into a
@@ -594,7 +603,7 @@ void main() {
     });
 
     testWidgets("and invents no outline for type that has none",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Every colour that could be made up for that stroke came from
       // somewhere else -- the Text colour, which is not on the canvas at all
       // once a pattern has been chosen; the pattern's ink; the pattern cut
@@ -649,7 +658,8 @@ void main() {
               "${half.difference(rest).length} pixels were");
     });
 
-    testWidgets("is written along the words, not faded up", (tester) async {
+    testWidgets("is written along the words, not faded up",
+        semanticsEnabled: false, (tester) async {
       // A stroke that simply appears is a fade with another name. What reads
       // as drawing is the outline arriving *along* the line, so half way
       // through there should be ink at the start of the word and none at the
@@ -709,7 +719,8 @@ void main() {
           reason: "and by the end of it has got there");
     });
 
-    testWidgets("over a pattern as well as over a colour", (tester) async {
+    testWidgets("over a pattern as well as over a colour",
+        semanticsEnabled: false, (tester) async {
       // A paragraph with a picture or a pattern showing through it is drawn
       // in two passes, and the preset needs both paragraphs at once -- so
       // each pass had only half of what it needed, fell through to the plain
@@ -784,7 +795,8 @@ void main() {
       expect(late_.$1, 0);
     });
 
-    testWidgets("and leaves nothing behind when it is over", (tester) async {
+    testWidgets("and leaves nothing behind when it is over",
+        semanticsEnabled: false, (tester) async {
       // Kept, the outline it invented would sit there for good and a headline
       // with no outline set would be permanently fatter than the one beside
       // it.
@@ -858,7 +870,7 @@ void main() {
     }
 
     testWidgets("animates column by column rather than fading as one block",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Columns used to fall back to fading the whole thing, so every
       // sequential and reveal preset looked like a fade in.
       for (var preset in [
@@ -882,7 +894,7 @@ void main() {
     });
 
     testWidgets("and the stagger carries on from one column to the next",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Worked out per column, the first word of every column would start at
       // once and three columns would arrive in parallel.
       late List<int> early;
@@ -939,7 +951,8 @@ void main() {
           2.5);
     });
 
-    testWidgets("scaling past full size carries the words off", (tester) async {
+    testWidgets("scaling past full size carries the words off",
+        semanticsEnabled: false, (tester) async {
       // Which is what it is for on the way out: 2 and above takes them past
       // the edge of the box rather than shrinking them away.
       const size = Size(300, 120);
@@ -1020,7 +1033,8 @@ void main() {
       return counts;
     }
 
-    testWidgets("the words are there before the mark is", (tester) async {
+    testWidgets("the words are there before the mark is",
+        semanticsEnabled: false, (tester) async {
       // A draw preset hid the headline until the first frame was over, so an
       // underline being drawn under a sentence began with no sentence.
       late Map<int, int> atNothing;
@@ -1032,7 +1046,8 @@ void main() {
           reason: "the words should already be there");
     });
 
-    testWidgets("unless they are asked to come in with it", (tester) async {
+    testWidgets("unless they are asked to come in with it",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> atNothing;
       await tester.runAsync(() async {
         atNothing = await ink(
@@ -1044,7 +1059,8 @@ void main() {
       expect(atNothing[0xFFFFFFFF] ?? 0, 0);
     });
 
-    testWidgets("the mark takes its own colour", (tester) async {
+    testWidgets("the mark takes its own colour", semanticsEnabled: false,
+        (tester) async {
       late Map<int, int> drawn;
       await tester.runAsync(() async {
         drawn = await ink(
@@ -1059,7 +1075,8 @@ void main() {
               "a solid block");
     });
 
-    testWidgets("and its padding gives it room", (tester) async {
+    testWidgets("and its padding gives it room", semanticsEnabled: false,
+        (tester) async {
       late Map<int, int> tight;
       late Map<int, int> roomy;
       await tester.runAsync(() async {
@@ -1151,7 +1168,7 @@ void main() {
     }
 
     testWidgets("leave the words exactly as they were at the end",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late Map<TextAnimationPreset, Set<int>> ends;
       late Set<int> plain;
       await tester.runAsync(() async {
@@ -1172,7 +1189,8 @@ void main() {
       }
     });
 
-    testWidgets("and are on their way part of the way through", (tester) async {
+    testWidgets("and are on their way part of the way through",
+        semanticsEnabled: false, (tester) async {
       // Something is drawn, and it is not the finished paragraph: a preset
       // whose pieces never moved would pass the test above and still do
       // nothing at all.
@@ -1239,7 +1257,7 @@ void main() {
     }
 
     testWidgets("a trail's copies lie back along the way it came",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Half way in from the right, the word is 180 to the right of where
       // it lands (0.9 of the box) and "Go" ends at 220; its copies lie
       // further right still, back along its path.
@@ -1261,5 +1279,77 @@ void main() {
       expect(room.left, lessThan(box.left - 100),
           reason: "turned to come from the left, it comes from the left");
     });
+  });
+  _wordsAndChartLoops();
+}
+
+// The words' and a chart's animations brought up to what every other
+// element's has: a loop, a
+// direction and a strength each way, and the one Timing / Keyframe group.
+
+void _wordsAndChartLoops() {
+  group("the words", () {
+    test("a direction and a strength each way, kept", () {
+      const a = TextAnimation(
+          preset: TextAnimationPreset.slideLeft,
+          exit: TextAnimationPreset.slideLeft,
+          direction: AnimationDirection.above,
+          strength: 2,
+          exitDirection: AnimationDirection.right);
+      expect(a.spec.dx, closeTo(0, 1e-9));
+      expect(a.spec.dy, closeTo(-1.2, 1e-9),
+          reason: "from above, twice as far");
+      expect(a.leaving.spec.dx, closeTo(0.6, 1e-9),
+          reason: "out to the right, its own way");
+      // Nothing set: exactly the preset's own.
+      const plain = TextAnimation(preset: TextAnimationPreset.slideUp);
+      expect(plain.spec.dy, TextAnimationPreset.slideUp.spec.dy);
+      var back = TextAnimation.fromJson(
+          jsonDecode(jsonEncode(a.toJson())) as Map<String, dynamic>);
+      expect(back.direction, a.direction);
+      expect(back.exitDirection, a.exitDirection);
+      expect(back.strength, 2);
+    });
+
+    test("a loop of their own, kept with nothing else, and drawn", () async {
+      var doc = const CanvasDocument().copyWith(frames: 120);
+      var t = newElement(ElementKind.text, doc) as TextElement;
+      t = t.copyWith(
+          animation: const TextAnimation(
+              loop: ElementLoop(preset: LoopPreset.float, cycle: 40)));
+      var back = elementFromJson(
+          jsonDecode(jsonEncode(t.toJson())) as Map<String, dynamic>);
+      expect((back as TextElement).animation.loop.preset, LoopPreset.float,
+          reason: "a loop alone is still kept");
+
+      Future<List<int>> draw(int frame) async {
+        var rec = ui.PictureRecorder();
+        paintElement(Canvas(rec), t, frame);
+        var img = await rec.endRecording().toImage(1400, 900);
+        return (await img.toByteData())!.buffer.asUint8List();
+      }
+
+      var at0 = await draw(0), at10 = await draw(10);
+      var moved = false;
+      for (var i = 0; i < at0.length && !moved; i += 4) {
+        if (at0[i + 3] != at10[i + 3]) moved = true;
+      }
+      expect(moved, isTrue, reason: "floating, a quarter of the way round");
+    });
+  });
+
+  test("a chart's loop is kept with nothing else", () {
+    var doc = const CanvasDocument();
+    var c = newElement(ElementKind.chart, doc);
+    var json = c.toJson();
+    expect(json.containsKey("anim"), isFalse);
+    var looped = elementFromJson({
+      ...json,
+      "anim": const ChartAnimation(loop: ElementLoop(preset: LoopPreset.pulse))
+          .toJson(),
+    });
+    var again = elementFromJson(
+        jsonDecode(jsonEncode(looped.toJson())) as Map<String, dynamic>);
+    expect(CanvasController.elementLoopOf(again).preset, LoopPreset.pulse);
   });
 }

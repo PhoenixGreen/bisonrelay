@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:bruig/plugin_system/canvas/model/automation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -18,8 +17,9 @@ import 'package:bruig/plugin_system/canvas/model/session.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_keys.dart';
-
 import 'support/canvas_audio_fake.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 
 // canvas_playback_fixups_test.dart holds the editor's playing to what it
 // says: a button's Play to frame stopping on its frame, the metronome while
@@ -27,8 +27,9 @@ import 'support/canvas_audio_fake.dart';
 // a transition watched while the slots play, Stop during one, Stop at the
 // start of a run, every road to Play doing what the play bar's button does,
 // clips that start with the scene starting again as play goes round, the
-// scene turned by playing every scene as a turn by hand is, and the bar's
-// Pause holding a game.
+// scene turned by playing every scene as a turn by hand is, the bar's Pause
+// holding a game, a sound carried with the clip it is attached to, and the
+// clips that start with a scene started by Play and put back by Stop.
 
 /// spin is a clip that starts with the scene.
 MotionClip spin() => presetNamed("Spin once")!
@@ -652,5 +653,216 @@ void main() {
       c.goToScene(0);
       expect(c.codeShowFor(code()).picked, isEmpty);
     });
+  });
+  _soundWithClip();
+  _playSceneStarts();
+}
+
+// A sound attached to an element's arrival (or any clip): linked, started as
+// the clip starts, and carried wherever the clip goes -- by a pin, a word's
+// cue moved, its Starts -- not only when it is dragged. And a clip can start
+// as another starts (PinKind.withStart).
+
+CanvasController _make() {
+  var box = ShapeElement(ElementBase(
+      id: "box",
+      motion: ElementMotion.none
+          .withClip(
+              const MotionClip(id: "in", kind: MotionKind.arrive, length: 1))
+          .withPlacement(const ClipPlacement(id: "p", clip: "in", start: 1))
+          .withClip(const MotionClip(id: "sp", length: 1))
+          .withPlacement(const ClipPlacement(id: "q", clip: "sp", start: 5))));
+  var whoosh = AudioElement(const ElementBase(id: "whoosh", name: "Whoosh"),
+      clip: const MediaClip(timed: true, at: 0, playlist: [
+        MediaSource(assetId: "w.wav", name: "Whoosh", length: 1)
+      ]));
+  var c = CanvasController(CanvasDocument(
+      frames: 240,
+      frameRate: 24,
+      elements: [box, whoosh],
+      cues: const [TimelineCue(id: "k", name: "key", frame: 72)]));
+  return c;
+}
+
+int _soundAt(CanvasController c) =>
+    (c.document.elementById("whoosh") as AudioElement).clip.at;
+
+void _soundWithClip() {
+  test("a clip can start as another starts", () {
+    var c = _make();
+    addTearDown(c.dispose);
+    c.pinPlacement("box", "q", const ClipPin(PinKind.withStart, target: "p"));
+    expect(motionTimesOf(c.document).span("q")!.start, closeTo(1, 1e-9));
+  });
+
+  test("a sound with it: linked, and started as it starts", () {
+    var c = _make();
+    addTearDown(c.dispose);
+    c.soundWithClip("box", "p", "whoosh");
+    expect(_soundAt(c), 24, reason: "at 1 s");
+    expect(c.linkedSound("box", "p")?.element.id, "whoosh");
+  });
+
+  test("pinned elsewhere, or its cue moved, the sound goes with it", () {
+    var c = _make();
+    addTearDown(c.dispose);
+    c.soundWithClip("box", "p", "whoosh");
+    // On the word's cue, at 3 s.
+    c.pinPlacement(
+        "box", "p", ClipPin(PinKind.marker, target: cueMarkerKey("k")));
+    expect(_soundAt(c), 72);
+    // The cue dragged to 4 s: the arrival follows it, and so does its sound.
+    c.moveCue("k", 96);
+    expect(motionTimesOf(c.document).span("p")!.start, closeTo(4, 1e-9));
+    expect(_soundAt(c), 96);
+  });
+
+  test("let go of, it stays where it is", () {
+    var c = _make();
+    addTearDown(c.dispose);
+    c.soundWithClip("box", "p", "whoosh");
+    c.soundWithClip("box", "p", "");
+    expect(c.linkedSound("box", "p"), isNull);
+    expect(_soundAt(c), 24);
+    c.pinPlacement("box", "p", const ClipPin(PinKind.sceneStart));
+    expect(_soundAt(c), 24, reason: "no longer carried");
+  });
+}
+
+// The editor's Play starts "The scene starts" clips as a published canvas
+// does -- from the top, and as each scene begins playing them all -- and
+// its Stop puts what they moved back on the timeline, so the next Play
+// starts as whoever the canvas is sent to will see it.
+
+void _playSceneStarts() {
+  CanvasController editor(CanvasDocument doc) {
+    var c = CanvasController(doc, audioEngine: FakeEngine({}));
+    addTearDown(() {
+      c.pause();
+      c.dispose();
+    });
+    return c;
+  }
+
+  CanvasDocument one(List<ShapeElement> elements) =>
+      const CanvasDocument(frames: 48).copyWith(elements: elements);
+
+  // With Play all scenes on, To the start stuck at the
+  // start of every scene joined to the one before by a cut.
+  test("To the start walks back a scene at a time, cut or transition", () {
+    var c = editor(CanvasDocument(scenes: const [
+      CanvasScene(id: "a", frames: 48),
+      CanvasScene(id: "b", frames: 48),
+      CanvasScene(
+          id: "c",
+          frames: 48,
+          transition: SceneTransition(
+              kind: SceneTransitionKind.fade, frames: 12, overlap: 12)),
+      CanvasScene(id: "d", frames: 48),
+    ]));
+    c.playAll = true;
+    c.goToScene(3);
+    c.frame = 20;
+    var visited = <int>[];
+    for (var i = 0; i < 6; i++) {
+      c.toStart();
+      visited.add(c.document.startOfScene(c.document.at) + c.frame);
+    }
+    var d = c.document;
+    expect(visited, [
+      d.startOfScene(3), // its own start, in the transition into it
+      d.startOfScene(2),
+      d.startOfScene(1), // across the cut
+      d.startOfScene(0),
+      0,
+      0,
+    ]);
+  });
+
+  test("Play from part-way through does not: the scene has not started", () {
+    var c = editor(one([box("a", spin())]));
+    c.frame = 12;
+    c.play();
+    expect(c.motionPlayer.isOff("a"), isFalse);
+  });
+
+  test("Stop puts what the scene started back on the timeline", () {
+    var c = editor(one([box("a", spin())]));
+    expect(c.motionPlayer.isOff("a"), isFalse);
+    c.play();
+    expect(c.motionPlayer.isOff("a"), isTrue,
+        reason: "played from the top, the scene started");
+    c.pause();
+    expect(c.motionPlayer.isOff("a"), isTrue,
+        reason: "paused, it stays where it was stopped");
+    c.play();
+    c.stopPlaying();
+    expect(c.motionPlayer.isOff("a"), isFalse, reason: "stopped, it is back");
+
+    c.play();
+    expect(c.motionPlayer.isOff("a"), isTrue,
+        reason: "and the next Play from the top starts it again");
+    c.stop();
+    expect(c.motionPlayer.isOff("a"), isFalse);
+  });
+
+  test("but what was launched from a slot stays off until Back", () {
+    var c = editor(one([box("a", spin()), box("b", slotted())]));
+    c.play();
+    expect(c.motionPlayer.isOff("b"), isFalse,
+        reason: "a clip with no trigger waits for its slot");
+    c.pressMotionSlot("b", 0);
+    expect(c.motionPlayer.isOff("b"), isTrue);
+    c.stopPlaying();
+    expect(c.motionPlayer.isOff("a"), isFalse);
+    expect(c.motionPlayer.isOff("b"), isTrue, reason: "as it always has");
+    c.backToTimeline();
+    expect(c.motionPlayer.isOff("b"), isFalse);
+  });
+
+  test("playing every scene, each scene's clips start as it begins", () {
+    var c = editor(const CanvasDocument().withScenes([
+      CanvasScene(id: "s1", frames: 3, elements: [box("a", spin())]),
+      CanvasScene(id: "s2", frames: 3, elements: [box("b", spin())]),
+    ]));
+    c.playAll = true;
+    c.play();
+    expect(c.motionPlayer.isOff("a"), isTrue);
+    for (var i = 0; i < 3; i++) {
+      c.tickForTest();
+    }
+    expect(c.document.at, 1);
+    expect(c.motionPlayer.isOff("b"), isTrue, reason: "the second began");
+    expect(c.motionPlayer.isOff("a"), isFalse,
+        reason: "the first's elements are not on it");
+  });
+
+  test("a game still starts its scene's clips, by its own start", () {
+    var c = editor(one([box("a", spin())]).copyWith(game: true));
+    c.gaming = true;
+    addTearDown(() => c.gaming = false);
+    expect(c.motionPlayer.isOff("a"), isTrue);
+  });
+
+  // The Decred infographic's Play moved to a title scene,
+  // so the book has it and the video does not. Pressed, it went to the page
+  // and left it standing, unbuilt.
+  test("a button to a scene that moves plays it from its start", () {
+    var c = editor(CanvasDocument(scenes: [
+      const CanvasScene(id: "title"),
+      CanvasScene(id: "page", frames: 48, elements: [box("a", spin())]),
+      const CanvasScene(id: "end"),
+    ]));
+    c.runButtonAction(const ButtonAction(
+        kind: ButtonActionKind.goToScene, elementId: "page"));
+    expect(c.document.at, 1);
+    expect(c.frame, 0);
+    expect(c.playing, isTrue);
+    c.pause();
+    // A still page is only turned to.
+    c.runButtonAction(
+        const ButtonAction(kind: ButtonActionKind.goToScene, elementId: "end"));
+    expect(c.document.at, 2);
+    expect(c.playing, isFalse);
   });
 }

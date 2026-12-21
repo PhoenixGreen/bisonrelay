@@ -53,7 +53,8 @@ void main() {
       s.pageRect.width / c.document.size.width;
 
   group("on a line, the words have no box", () {
-    testWidgets("so a piece is neither drawn nor pressed", (tester) async {
+    testWidgets("so a piece is neither drawn nor pressed",
+        semanticsEnabled: false, (tester) async {
       // The piece's place in the box is nowhere on the page while the words
       // ride the line: a click there found it all the same, and took the text.
       const text = TextElement(
@@ -77,7 +78,8 @@ void main() {
           reason: "nothing is drawn there, so nothing is pressed");
     });
 
-    testWidgets("and the type is not fitted to it", (tester) async {
+    testWidgets("and the type is not fitted to it", semanticsEnabled: false,
+        (tester) async {
       // Fit to box sizes the type to the text's own box, which a line does
       // not have: the line draws it at its own size, and the editor opened
       // over it showed it at the fitted one.
@@ -143,7 +145,8 @@ void main() {
     // its box must be what it is everywhere.
     const away = TextOnCurve(elementId: "gone");
 
-    testWidgets("whose slot holds them", (tester) async {
+    testWidgets("whose slot holds them", semanticsEnabled: false,
+        (tester) async {
       const text = TextElement(
         ElementBase(id: "t", x: 100, y: 100, width: 800, height: 400),
         text: "WORDS",
@@ -184,7 +187,7 @@ void main() {
     });
 
     testWidgets("whose picture piece is handled by its own box",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       const text = TextElement(
         ElementBase(id: "t", x: 200, y: 200, width: 800, height: 400),
         text: "Words",

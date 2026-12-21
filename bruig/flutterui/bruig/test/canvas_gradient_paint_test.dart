@@ -82,7 +82,7 @@ void main() {
         reason: "the second colour is at the bottom, the first at the top");
   }
 
-  testWidgets("a shape's fill", (tester) async {
+  testWidgets("a shape's fill", semanticsEnabled: false, (tester) async {
     var e = const ShapeElement(
       ElementBase(id: "s", width: 120, height: 120),
       fill: _from,
@@ -92,12 +92,13 @@ void main() {
 
   testWidgets(
       "a box's fill -- a picture's background, a button, a band "
-      "behind words", (tester) async {
+      "behind words",
+      semanticsEnabled: false, (tester) async {
     const box = BoxSpec(fill: _from, fillFade: _fade);
     await fadesDown(tester, (canvas) => paintBox(canvas, area, box));
   });
 
-  testWidgets("a line's stroke", (tester) async {
+  testWidgets("a line's stroke", semanticsEnabled: false, (tester) async {
     // Down the picture, so the fade has somewhere to run.
     var e = const LineElement(
       ElementBase(id: "l", x: 0, y: 0, width: 4, height: 120),
@@ -108,7 +109,8 @@ void main() {
         top: 20, bottom: 100);
   });
 
-  testWidgets("a table's cells, once across the whole table", (tester) async {
+  testWidgets("a table's cells, once across the whole table",
+      semanticsEnabled: false, (tester) async {
     var e = const TableElement(
       ElementBase(id: "t", width: 120, height: 120),
       rows: [
@@ -135,7 +137,8 @@ void main() {
     return most;
   }
 
-  testWidgets("a fade is not dimmed by the colour it replaced", (tester) async {
+  testWidgets("a fade is not dimmed by the colour it replaced",
+      semanticsEnabled: false, (tester) async {
     // A paint's own alpha multiplies whatever its shader draws, so the flat
     // colour left on the paint was knocking the whole fade back by it: the
     // transparency set on the sliders tab was being applied on top of a
@@ -164,7 +167,7 @@ void main() {
   });
 
   testWidgets("and a fade shows even where that colour has nothing left",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // Turning the colour all the way down is what somebody on their way to
     // the gradient tab may well have done. A painter that asked only whether
     // the flat colour had any alpha in it drew nothing at all.
@@ -196,7 +199,8 @@ void main() {
     }
   });
 
-  testWidgets("and a flat colour stays flat", (tester) async {
+  testWidgets("and a flat colour stays flat", semanticsEnabled: false,
+      (tester) async {
     // The other half of every one of these: no second colour, no fade.
     const e = ShapeElement(
       ElementBase(id: "s", width: 120, height: 120),

@@ -16,8 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 // canvas_text_editor_scale_test.dart is the typing field over a paragraph
 // keeping to the words the canvas draws when the app's text is made larger
-// (the owner, 2026-11-24: in Absolute Beginners Piano, a double-click on "under"
-// lit "bers und", a line low). The canvas draws its words at their own size
+// (a double-click on "under" lit "bers und", a line low). The canvas draws its words at their own size
 // whatever the reader's text setting; the field took the setting, so its
 // words were larger than the ones drawn and drifted off them down the
 // paragraph. In a real typeface, the page zoomed out.
@@ -46,7 +45,7 @@ void main() {
   });
 
   testWidgets("a double-click picks the word drawn under it, text made larger",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     const e = TextElement(
       ElementBase(id: "t", x: 80, y: 100, width: 1080, height: 400),
       text: _words,
@@ -59,7 +58,7 @@ void main() {
     // A window narrower than the page: the page drawn at about half size.
     const viewport = Size(700, 600);
     setTestScreen(tester, viewport);
-    // The app's text made larger, as the owner has it.
+    // The app's text made larger, as the author runs it.
     await tester.pumpWidget(canvasApp(MediaQuery(
         data: const MediaQueryData(
             size: viewport, textScaler: TextScaler.linear(1.25)),

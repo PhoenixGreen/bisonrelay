@@ -11,7 +11,7 @@ import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// The layer cross-fader of the approved design (the owner, 2026-11-08), in the
+// The layer cross-fader, in the
 // model: one fader blending an element's free layers, pinned layers played
 // in full; how much of the motion is seen; and its motion switched off.
 
@@ -134,7 +134,7 @@ void main() {
   });
 
   testWidgets("the row's motion button on the timeline switches it",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(CanvasDocument(frames: 240, elements: [
       ShapeElement(ElementBase(
           id: "a",

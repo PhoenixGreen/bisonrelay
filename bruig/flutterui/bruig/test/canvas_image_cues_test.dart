@@ -4,7 +4,6 @@ import 'support/canvas_sidebar_host.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -31,11 +30,16 @@ import 'package:bruig/plugin_system/canvas/presets/image_looks.dart';
 import 'package:bruig/plugin_system/canvas/model/saved_preset.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/image_timeline.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/vector_timeline.dart'
+    show VectorLanes;
 
 import 'support/canvas_panel_helpers.dart';
 
 // canvas_image_cues_test.dart is a picture built up a layer at a time as it
-// arrives, and a look kept and put on another picture.
+// arrives, and a look kept and put on another picture; and its layers on
+// the timeline.
 
 class _Pictures implements CanvasImageSource {
   final Map<String, ui.Image> images;
@@ -293,7 +297,7 @@ void main() {
     });
 
     testWidgets("with none kept yet, the app's own looks are offered",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var root = Directory.systemTemp.createTempSync("looks");
       addTearDown(() => root.deleteSync(recursive: true));
       CanvasStorage.rootOverride = root.path;
@@ -325,7 +329,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("a look is kept, and worn by another picture", (tester) async {
+    testWidgets("a look is kept, and worn by another picture",
+        semanticsEnabled: false, (tester) async {
       var root = Directory.systemTemp.createTempSync("looks");
       addTearDown(() => root.deleteSync(recursive: true));
       CanvasStorage.rootOverride = root.path;
@@ -364,5 +369,99 @@ void main() {
       expect(t.assetId, "photo");
       expect(tester.takeException(), isNull);
     });
+  });
+  _lanes();
+}
+
+// A picture's layers on the timeline: a lane each, picked by a click and
+// retimed by a drag.
+
+final _lanesTop =
+    ImageLayer.picture("blue", const Rect.fromLTWH(0, 0, 500, 500));
+
+/// _lanesPicture arrives over its first ten frames, by its own arrival clip.
+ImageElement _lanesPicture() => withOwnSpan(
+    ImageElement(
+      const ElementBase(id: "i", x: 0, y: 0, width: 100, height: 100),
+      assetId: "red",
+      animation: const ElementAnimation(preset: ElementAnimationPreset.fadeIn),
+      layers: [ImageLayer.base, _lanesTop],
+    ),
+    MotionKind.arrive,
+    0,
+    10,
+    defaultFrameRate) as ImageElement;
+
+void _lanes() {
+  group("timing by frames", () {
+    test("a start is said as the cue that puts it there", () {
+      var e = _lanesPicture();
+      expect(withLayerStartAt(e, 1, 0, 10).stack[1].cue, VectorCue.together);
+      expect(withLayerStartAt(e, 1, 10, 10).stack[1].cue, VectorCue.after);
+      var gap = withLayerStartAt(e, 1, 14, 10).stack[1];
+      expect(gap.cue, VectorCue.gap);
+      expect(gap.cueGap, 4);
+    });
+
+    test("the arrival is fitted round the layers again", () {
+      var e =
+          withLayerSpanFitted(withLayerStartAt(_lanesPicture(), 1, 10, 10), 24);
+      expect(imageArrivalSpan(e, 24), (0, 20),
+          reason: "ten for the base, then ten for the layer");
+    });
+  });
+
+  testWidgets("a lane each: picked by a click, retimed by a drag",
+      semanticsEnabled: false, (tester) async {
+    var c = CanvasController(const CanvasDocument()
+        .copyWith(frames: 100)
+        .addElement(_lanesPicture()));
+    addTearDown(c.dispose);
+    c.selectOnly("i");
+    expect(imageLanesFor(c), isNotNull,
+        reason: "offered before anything is staggered");
+    expect(imageLanesShown(c, imageLanesFor(c)!), isEmpty);
+    c.vectorLanes = VectorLanes.all;
+    expect(imageLanesShown(c, imageLanesFor(c)!), [0, 1]);
+    expect(imageLanesLabel(VectorLanes.picked), "Layer picked");
+
+    setTestScreen(tester, const Size(1200, 300));
+    const view = TimelineView(0, 100);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) =>
+                    ImageLayerLanes(controller: c, view: view)))));
+    ImageElement now() => c.document.elementById("i")! as ImageElement;
+    var lanes = find.byKey(const ValueKey("imageLayerLanes"));
+    var origin = tester.getTopLeft(lanes) + Offset(c.headerWidth, 0);
+    var width = 1200 - c.headerWidth;
+    Offset at(int frame, int lane) =>
+        origin +
+        Offset(view.centreOf(frame, width),
+            lane * imageLaneHeight + imageLaneHeight / 2);
+
+    // A click on the second lane picks the layer over the base.
+    await tester.tapAt(at(5, 1));
+    await tester.pump();
+    expect(c.imageEditing, "i");
+    expect(c.imageLayer, _lanesTop.id);
+
+    // Its end dragged from frame 10 to 4: it takes four frames.
+    await tester.dragFrom(at(10, 1), at(4, 1) - at(10, 1));
+    await tester.pumpAndSettle();
+    expect(now().layerById(_lanesTop.id)!.cueLength, 4);
+
+    // Its bar dragged on to where the base ends: after it.
+    await tester.dragFrom(at(2, 1), at(12, 1) - at(2, 1));
+    await tester.pumpAndSettle();
+    expect(now().layerById(_lanesTop.id)!.cue, VectorCue.after);
+    expect(imageArrivalSpan(now(), 24), (0, 14),
+        reason: "the arrival fitted round both: ten, then four");
+    c.undo();
+    expect(now().layerById(_lanesTop.id)!.cue, VectorCue.together,
+        reason: "a drag is one undo step");
+    expect(tester.takeException(), isNull);
   });
 }

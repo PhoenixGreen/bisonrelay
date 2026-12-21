@@ -24,11 +24,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // canvas_text_fields_test.dart is the fields a text may hold, filled in by
-// the page it is drawn on (text_fields.dart). the owner wanted the piano book's
-// header on the master canvas, reading "Lesson # of 10" there and the
-// lesson's number on each page, and asked for three ways to get the number:
-// the page number, the words of a text on the page, and a value the page is
-// given.
+// the page it is drawn on (text_fields.dart): a book's header on the master
+// canvas, reading "Lesson # of 10" there and the lesson's number on each
+// page, the number got three ways: the page number, the words of a text on
+// the page, and a value the page is given.
 
 /// book is a front cover and three pages, each page's title piece named
 /// "Lesson number" and the second page given a chapter.
@@ -188,7 +187,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets("a page is given a value in its settings", (tester) async {
+    testWidgets("a page is given a value in its settings",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(book().goToScene(2));
       addTearDown(controller.dispose);
       await show(tester, CanvasSettingsPanel(controller: controller));
@@ -220,7 +220,8 @@ void main() {
       expect(controller.document.scene.values, isEmpty);
     });
 
-    testWidgets("Master on covers is a switch with the pages", (tester) async {
+    testWidgets("Master on covers is a switch with the pages",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(book());
       addTearDown(controller.dispose);
       await show(tester, CanvasSettingsPanel(controller: controller));
@@ -233,7 +234,7 @@ void main() {
     });
 
     testWidgets("a field is added to the words from the text's settings",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var doc = book().goToScene(1);
       var controller = CanvasController(doc);
       addTearDown(controller.dispose);
@@ -260,7 +261,7 @@ void main() {
     });
 
     testWidgets("a text read from a document is not offered a field",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Its words are the document's: each read puts them back as written,
       // so a field added here would be gone a few seconds later.
       var root = Directory.systemTemp.createTempSync("text-field-doc");

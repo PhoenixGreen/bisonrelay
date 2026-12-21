@@ -103,7 +103,8 @@ void main() {
   const green = 0x00FF00FF;
 
   group("a picture in a text element", () {
-    testWidgets("is drawn where its slot puts it", (tester) async {
+    testWidgets("is drawn where its slot puts it", semanticsEnabled: false,
+        (tester) async {
       late Map<int, int> plain;
       late Map<int, int> left;
       late Map<int, int> right;
@@ -125,7 +126,8 @@ void main() {
           reason: "the same picture, the same ink, in another corner");
     });
 
-    testWidgets("on the side its slot names", (tester) async {
+    testWidgets("on the side its slot names", semanticsEnabled: false,
+        (tester) async {
       late Map<int, int> onLeft;
       late Map<int, int> onRight;
       await tester.runAsync(() async {
@@ -145,7 +147,8 @@ void main() {
       expect(onRight[red] ?? 0, greaterThan(2000));
     });
 
-    testWidgets("a tint repaints it in one colour", (tester) async {
+    testWidgets("a tint repaints it in one colour", semanticsEnabled: false,
+        (tester) async {
       late Map<int, int> tinted;
       await tester.runAsync(() async {
         var pictures = _Pictures(await _square(const Color(0xFFFF0000)));
@@ -160,7 +163,7 @@ void main() {
     });
 
     testWidgets("a drawing with no size of its own still shows",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // An .svg with no width, height or viewBox cannot be scaled to fit
       // anything, so the rasterised copy is drawn instead of nothing.
       late Map<int, int> drawn;
@@ -176,7 +179,8 @@ void main() {
       expect(drawn[red] ?? 0, greaterThan(2000));
     });
 
-    testWidgets("and a box can be painted with one too", (tester) async {
+    testWidgets("and a box can be painted with one too",
+        semanticsEnabled: false, (tester) async {
       // The same question of a different shape: what is this filled with. A
       // box that could only be a colour meant a card with a photograph behind
       // it was a picture element under a text element, lined up by hand.
@@ -249,7 +253,7 @@ void main() {
     });
 
     testWidgets("and a shape can be filled with one, cut to its outline",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> plain;
       late Map<int, int> painted;
       await tester.runAsync(() async {
@@ -275,7 +279,7 @@ void main() {
     });
 
     testWidgets("a fill's look is the look a picture element has",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Greyscale is greyscale wherever the picture is: in a frame, behind a
       // box, or showing through the letters.
       late Map<int, int> plain;
@@ -305,7 +309,7 @@ void main() {
     });
 
     testWidgets("and an overlay tints it, the way it tints a picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The other half of a picture element's Look, on a picture showing
       // through something else: a named filter cannot put a photograph into
       // the palette, and an overlay can.
@@ -346,7 +350,7 @@ void main() {
     });
 
     testWidgets("and it can be knocked back, so it is a ground",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A picture or a pattern used behind words has no alpha of its own --
       // a colour has one in the picker and a photograph has none -- so
       // without this there is no way to have the picture sit *behind* the
@@ -380,7 +384,7 @@ void main() {
     });
 
     testWidgets("and an overlay can fade from one colour to another",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Like every other swatch in the panel: an overlay that runs across
       // the picture is how a photograph is faded into a ground.
       late Map<int, int> faded;

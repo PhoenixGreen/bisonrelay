@@ -130,7 +130,8 @@ void main() {
               offset: offset),
         );
 
-    testWidgets("lands after the line it is in", (tester) async {
+    testWidgets("lands after the line it is in", semanticsEnabled: false,
+        (tester) async {
       // The arrival runs 0 to 10; the part starts at 6 and so is barely
       // there when the line has finished.
       late int lineAt10;
@@ -149,7 +150,7 @@ void main() {
     });
 
     testWidgets("and the rest of the line does not wait for it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Which is the whole point of a part having a moment of its own: at
       // frame 10 the sentence is there even though its last word is not.
       const leftHalf = Rect.fromLTWH(0, 0, 200, 200);
@@ -161,7 +162,8 @@ void main() {
       expect(left, greaterThan(300), reason: "the line is there");
     });
 
-    testWidgets("a negative offset brings it forward", (tester) async {
+    testWidgets("a negative offset brings it forward", semanticsEnabled: false,
+        (tester) async {
       late int early;
       late int onTime;
       await tester.runAsync(() async {
@@ -215,7 +217,8 @@ void main() {
   });
 
   group("a part's mark", () {
-    testWidgets("is drawn on when it is asked to be", (tester) async {
+    testWidgets("is drawn on when it is asked to be", semanticsEnabled: false,
+        (tester) async {
       // A word arrives and *then* gets underlined, which is the usual thing
       // and what a mark that simply appeared could not do.
       const green = 0x00FF00FF;
@@ -251,7 +254,7 @@ void main() {
     });
 
     testWidgets("and it arrives and leaves with the words it is on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Drawn outside the animation, as it was, an underline stayed behind on
       // an empty canvas after the sentence it belonged to had left.
       const green = 0x00FF00FF;
@@ -291,7 +294,7 @@ void main() {
     });
 
     testWidgets("and it is drawn to the end by the time it is over",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       const green = 0x00FF00FF;
       late int done;
       await tester.runAsync(() async {
@@ -314,7 +317,7 @@ void main() {
 
   group("the presets that were not working", () {
     testWidgets("a mask pointed at a part raises the part, not its line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A line-scoped piece narrowed to a part is that part's own line: the
       // whole line, as it was, is a mask that raised the sentence.
       // Well clear of the part, and at a frame where the part is half way
@@ -346,7 +349,7 @@ void main() {
     });
 
     testWidgets("a scramble pointed at a part churns only that part",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Well clear of the part, so nothing the layer's own clip does at its
       // edges can be mistaken for the letters having changed.
       const start = Rect.fromLTWH(0, 0, 150, 200);
@@ -372,7 +375,7 @@ void main() {
     });
 
     testWidgets("draw the outline leaves the words where they are",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // It is a mark drawn *on* the words, like an underline: they are there
       // from the first frame and the stroke arrives over them. Hiding them
       // and writing them on turned the whole element into a wipe.
@@ -403,7 +406,8 @@ void main() {
       expect(noColour, lessThan(early));
     });
 
-    testWidgets("an outline draws on text that has parts", (tester) async {
+    testWidgets("an outline draws on text that has parts",
+        semanticsEnabled: false, (tester) async {
       // A style cannot carry both a stroke and a colour, so a part's colour
       // applied to an outline run threw -- and the paragraph could not be
       // built at all.
@@ -652,7 +656,8 @@ void main() {
         leaves: (20, 30),
         rate: _rate);
 
-    testWidgets("takes the parts with it", (tester) async {
+    testWidgets("takes the parts with it", semanticsEnabled: false,
+        (tester) async {
       // A part has a moment of its own on the way in. On the way out the
       // paragraph goes as one -- a word left hanging in mid-air while the
       // line it belongs to leaves is not an exit.
@@ -667,7 +672,8 @@ void main() {
           reason: "and so has the word that arrived on its own");
     });
 
-    testWidgets("and they are all still there half way out", (tester) async {
+    testWidgets("and they are all still there half way out",
+        semanticsEnabled: false, (tester) async {
       late int lit;
       await tester.runAsync(() async {
         lit = _lit(await _ink(leaving(partly: true), 20));
@@ -685,7 +691,8 @@ void main() {
                 echo: TextEchoSpec(resolve: resolve))),
         frame));
 
-    testWidgets("leaves nothing behind when it is over", (tester) async {
+    testWidgets("leaves nothing behind when it is over",
+        semanticsEnabled: false, (tester) async {
       late int kept;
       late int gone;
       late int midway;

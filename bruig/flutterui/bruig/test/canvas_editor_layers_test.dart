@@ -53,7 +53,8 @@ void main() {
       expect(all, hasLength(wanted.length));
     });
 
-    testWidgets("has a chip for every offer of every kind", (tester) async {
+    testWidgets("has a chip for every offer of every kind",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasElementsPanel(controller: controller));
@@ -73,7 +74,8 @@ void main() {
       }
     });
 
-    testWidgets("each chip pressed adds something, selected", (tester) async {
+    testWidgets("each chip pressed adds something, selected",
+        semanticsEnabled: false, (tester) async {
       for (var offer in addOffers) {
         var controller = CanvasController(const CanvasDocument());
         await pump(tester, CanvasElementsPanel(controller: controller));
@@ -93,7 +95,8 @@ void main() {
       }
     });
 
-    testWidgets("the Data chip puts down a table", (tester) async {
+    testWidgets("the Data chip puts down a table", semanticsEnabled: false,
+        (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasElementsPanel(controller: controller));
@@ -104,7 +107,8 @@ void main() {
       expect(controller.document.elements.single.kind, ElementKind.table);
     });
 
-    testWidgets("a new element lands inside the canvas", (tester) async {
+    testWidgets("a new element lands inside the canvas",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(tester, CanvasElementsPanel(controller: controller));
@@ -120,7 +124,8 @@ void main() {
       expect(element.height, greaterThan(0));
     });
 
-    testWidgets("is the grid and nothing else", (tester) async {
+    testWidgets("is the grid and nothing else", semanticsEnabled: false,
+        (tester) async {
       // It carried the layer list once and the settings after that, both
       // because the three were in different tabs and each kept a copy of its
       // neighbour. They share a column now, so this is one thing again.
@@ -136,7 +141,8 @@ void main() {
   });
 
   group("the layers panel", () {
-    testWidgets("the layer list reorders, hides and locks", (tester) async {
+    testWidgets("the layer list reorders, hides and locks",
+        semanticsEnabled: false, (tester) async {
       // A handful of plain elements rather than a preset: the football preset
       // is two team elements now, and swapping two of anything cannot show
       // that a reorder left the rest of the stack alone.
@@ -173,7 +179,7 @@ void main() {
     });
 
     testWidgets("shows the selected element's settings below the list",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var document = const CanvasDocument();
       var element = newElement(ElementKind.text, document);
       var controller = CanvasController(document.addElement(element));
@@ -189,7 +195,7 @@ void main() {
     });
 
     testWidgets("the background is the bottom layer, and selectable",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // It is not an element, so it cannot be reordered into the middle of
       // them -- it is painted before all of them. Showing it in the list is
       // what makes it findable at all; it used to be reachable only by
@@ -222,8 +228,7 @@ void main() {
       expect(controller.document.background.spec.seed, isNot(seed));
     });
 
-    testWidgets("selecting an element deselects the background",
-        (tester) async {
+    test("selecting an element deselects the background", () {
       // The two are exclusive: both mean "this is what the settings below the
       // list are about", and there is only one of those.
       var document = const CanvasDocument();
@@ -243,7 +248,8 @@ void main() {
       expect(controller.backgroundSelected, isFalse);
     });
 
-    testWidgets("a panel's top edge resizes the one above it", (tester) async {
+    testWidgets("a panel's top edge resizes the one above it",
+        semanticsEnabled: false, (tester) async {
       // The grip is the header's own top edge rather than a bar of its own: a
       // bar between two panels is a row of pixels that does nothing but be
       // dragged, in a column where every row is wanted for something.
@@ -283,7 +289,8 @@ void main() {
           greaterThan(before));
     });
 
-    testWidgets("the stacked settings fit a narrow sidebar", (tester) async {
+    testWidgets("the stacked settings fit a narrow sidebar",
+        semanticsEnabled: false, (tester) async {
       // The same controls as the band above the canvas, laid out stacked. A
       // control sized past its parent overflows rather than shrinking, and the
       // chart's data box asks for 260 -- so without the scope's width cap this
@@ -346,7 +353,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets("double clicking the name opens a field", (tester) async {
+    testWidgets("double clicking the name opens a field",
+        semanticsEnabled: false, (tester) async {
       // Double click rather than a pencil button: the row already carries five
       // controls, and a sixth for something done occasionally would be paid
       // for on every row of every canvas.
@@ -365,7 +373,8 @@ void main() {
       expect(field, findsNothing);
     });
 
-    testWidgets("clearing it puts the kind's own name back", (tester) async {
+    testWidgets("clearing it puts the kind's own name back",
+        semanticsEnabled: false, (tester) async {
       // An empty name is not a name, and it is also how the model says "use
       // the kind's label" -- so clearing the field is how you undo a rename
       // rather than how you get a row with nothing written on it.
@@ -383,7 +392,7 @@ void main() {
     });
 
     testWidgets("a single click selects it, and does so at once",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Not GestureDetector.onDoubleTap, which holds the arena open for the
       // three hundred milliseconds a second tap might arrive in -- so every
       // single click on a layer name would have selected it a third of a
@@ -415,7 +424,7 @@ void main() {
         [for (var e in controller.document.elements) e.name];
 
     testWidgets("press and hold moves it to the row it is dropped on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A long press to start rather than a plain drag: the list scrolls, and
       // a row that begins moving the moment a pointer travels across it is a
       // row that cannot be scrolled past.
@@ -436,7 +445,8 @@ void main() {
           reason: "what was dropped is what is selected, so it can be found");
     });
 
-    testWidgets("a short drag scrolls rather than reordering", (tester) async {
+    testWidgets("a short drag scrolls rather than reordering",
+        semanticsEnabled: false, (tester) async {
       var controller = await panel(tester);
       await tester.drag(find.text("Top"), const Offset(0, 60));
       await tester.pumpAndSettle();
@@ -446,7 +456,7 @@ void main() {
     });
 
     testWidgets("the background is neither picked up nor dropped on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // It is painted before every element and cannot be reordered into the
       // middle of them, so it is not a row that moves. It has no draggable and
       // no target of its own; a layer dropped on it goes nowhere.
@@ -496,7 +506,7 @@ void main() {
         ];
 
     testWidgets("the Add grid explains itself on a question mark",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       // Through the design panel, because the hint hangs off the Add panel's
@@ -515,7 +525,8 @@ void main() {
       expect(find.text(hint), findsOneWidget);
     });
 
-    testWidgets("so do the presets, in their one panel", (tester) async {
+    testWidgets("so do the presets, in their one panel",
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
       await pump(
@@ -535,7 +546,7 @@ void main() {
     });
 
     testWidgets("and the element settings, on their panel's own header",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var controller = CanvasController(const CanvasDocument());
       addTearDown(controller.dispose);
 
@@ -556,7 +567,8 @@ void main() {
       return controller;
     }
 
-    testWidgets("duplicates rather than copying", (tester) async {
+    testWidgets("duplicates rather than copying", semanticsEnabled: false,
+        (tester) async {
       // A copy did nothing anybody could see: the canvas was unchanged and the
       // only evidence was that a paste somewhere else would now produce this.
       var controller = await panel(tester);
@@ -575,7 +587,8 @@ void main() {
           reason: "and selected, which is what makes it findable");
     });
 
-    testWidgets("duplicating leaves the clipboard alone", (tester) async {
+    testWidgets("duplicating leaves the clipboard alone",
+        semanticsEnabled: false, (tester) async {
       // Wanting a second one of these is not a reason to lose whatever was
       // copied to paste onto another canvas.
       var controller = await panel(tester);
@@ -592,7 +605,8 @@ void main() {
       expect(copied, isNotEmpty);
     });
 
-    testWidgets("the lock is legible either way round", (tester) async {
+    testWidgets("the lock is legible either way round", semanticsEnabled: false,
+        (tester) async {
       // It was lock_outline against lock_open_outlined, which are the same
       // padlock with the shackle moved a couple of pixels. At fourteen pixels
       // on a row of five icons, locking something looked like it had done
@@ -628,7 +642,8 @@ void main() {
       return controller;
     }
 
-    testWidgets("all three are in one column", (tester) async {
+    testWidgets("all three are in one column", semanticsEnabled: false,
+        (tester) async {
       await panel(tester);
       for (var name in ["ADD", "LAYERS", "BACKGROUND SETTINGS"]) {
         expect(find.text(name), findsOneWidget, reason: name);
@@ -636,7 +651,8 @@ void main() {
       expect(find.byType(PanelStack), findsOneWidget);
     });
 
-    testWidgets("the settings are never empty", (tester) async {
+    testWidgets("the settings are never empty", semanticsEnabled: false,
+        (tester) async {
       // Nothing selected is the state a canvas starts in and returns to every
       // time somebody clicks the page. A panel that empties itself is a panel
       // that keeps taking its room back and giving it away again -- so with
@@ -658,7 +674,7 @@ void main() {
     });
 
     testWidgets("a panel closes and stays closed when something is selected",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The instruction that makes closing one worth doing. A panel that
       // reopens because an element was clicked has to be closed again after
       // every click.
@@ -688,7 +704,7 @@ void main() {
     });
 
     testWidgets("every panel can be carried, and none of them by its name",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await panel(tester);
       // One handle each. The name is the switch, so it cannot also be the
       // grip -- a panel that moved when you tried to open it would be a panel
@@ -703,7 +719,7 @@ void main() {
     });
 
     testWidgets("the boundaries are the grips, and the top has none",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Resizing is done on the line between two panels rather than on an icon
       // in a header: the boundary is the thing being moved. Three panels have
       // two boundaries, and the top of the first is not one of them -- there
@@ -723,7 +739,7 @@ void main() {
     });
 
     testWidgets("every handle is in the same place, hard right",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // They were at three different places, because the label was a Flexible
       // and the space after it was a Spacer -- two flexible children of one
       // Row, so the gap was half of whatever was left and the handle sat
@@ -746,7 +762,7 @@ void main() {
     });
 
     testWidgets("a header is a band, and the whole of it is the switch",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // No expander arrow: the whole band opens and closes the panel, and an
       // arrow beside it is a smaller target that looks like the only one.
       await panel(tester);
@@ -780,7 +796,7 @@ void main() {
     // not show is the whole of why clicking around felt slow.
 
     testWidgets("a watch ignores a notification that changes nothing",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var source = ValueNotifier<int>(0);
       addTearDown(source.dispose);
       var builds = 0;
@@ -808,7 +824,8 @@ void main() {
       expect(find.text("1"), findsOneWidget);
     });
 
-    testWidgets("zooming does not rebuild the settings", (tester) async {
+    testWidgets("zooming does not rebuild the settings",
+        semanticsEnabled: false, (tester) async {
       // The zoom, the pan, how the canvas is framed, which tool is held: the
       // settings show none of it.
       var document = const CanvasDocument();
@@ -832,8 +849,7 @@ void main() {
           reason: "the same widget instance: nothing was rebuilt");
     });
 
-    testWidgets("a brush is not in the document, and still rebuilds them",
-        (tester) async {
+    test("a brush is not in the document, and still rebuilds them", () {
       // The trap this counts the safe way round for. These controls show the
       // marking brush and its size, and none of that is in the document --
       // so a key naming what the settings read would have gone stale here.
@@ -854,7 +870,8 @@ void main() {
           reason: "and these are, so they do not");
     });
 
-    testWidgets("moving an element does rebuild them", (tester) async {
+    testWidgets("moving an element does rebuild them", semanticsEnabled: false,
+        (tester) async {
       // The other half of the rule. A panel that is cheap because it is stale
       // is not cheap, it is broken.
       var document = const CanvasDocument();

@@ -163,7 +163,7 @@ void main() {
   });
 
   testWidgets("a drawing chosen as a .png file is kept as a drawing",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var file = File(path.join(root.path, "drawing.png"));
     await tester.runAsync(() => file.writeAsString(_svg));
     FilePicker.platform = _Picker(file.path);

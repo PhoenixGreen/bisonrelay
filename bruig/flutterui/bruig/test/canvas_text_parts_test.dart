@@ -159,7 +159,8 @@ void main() {
           parts: parts,
         );
 
-    testWidgets("one word can be another colour", (tester) async {
+    testWidgets("one word can be another colour", semanticsEnabled: false,
+        (tester) async {
       // The reference: a sentence in a quiet colour with its last word in
       // white.
       late Map<int, int> plain;
@@ -177,7 +178,7 @@ void main() {
           reason: "and the rest should not have changed");
     });
 
-    testWidgets("and a range of them", (tester) async {
+    testWidgets("and a range of them", semanticsEnabled: false, (tester) async {
       late Map<int, int> one;
       late Map<int, int> several;
       await tester.runAsync(() async {
@@ -190,7 +191,7 @@ void main() {
           reason: "four words of white against one");
     });
 
-    testWidgets("a part survives being saved and read back", (tester) async {
+    test("a part survives being saved and read back", () {
       var element = withParts(const [
         TextPart(
             unit: TextUnit.characters,
@@ -268,7 +269,7 @@ void main() {
         (await bandInk(align, radius: radius)).$1;
 
     testWidgets("keeps its padding whichever way the words are aligned",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The box clips what does not fit in it, and on a left-aligned line the
       // words start at the box's own edge -- so the band's left padding was
       // clipped away and its rounded corners came out square. Centred there
@@ -300,7 +301,8 @@ void main() {
       expect(r.width, closeTo(c.width, 2));
     });
 
-    testWidgets("and its corners are rounded, not cut off", (tester) async {
+    testWidgets("and its corners are rounded, not cut off",
+        semanticsEnabled: false, (tester) async {
       late (Rect?, Set<int>) square;
       late (Rect?, Set<int>) rounded;
       await tester.runAsync(() async {
@@ -357,7 +359,7 @@ void main() {
     }
 
     testWidgets("makes copies, and more of them where more are asked for",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late int none;
       late int few;
       late int many;
@@ -376,7 +378,8 @@ void main() {
           reason: "six copies cover more than two: $few then $many");
     });
 
-    testWidgets("and they stay when the animation is over", (tester) async {
+    testWidgets("and they stay when the animation is over",
+        semanticsEnabled: false, (tester) async {
       // A look as much as an arrival, which is what the reference is.
       expect(TextMotion.echo.keeps, isTrue);
       late int drawn;
@@ -461,7 +464,8 @@ void main() {
                   preset: TextAnimationPreset.fadeIn, ease: ChartEase.linear),
         );
 
-    testWidgets("leaves the other words alone", (tester) async {
+    testWidgets("leaves the other words alone", semanticsEnabled: false,
+        (tester) async {
       // The reference: one word arrives and the line it is in sits still.
       late Map<int, int> partly;
       late Map<int, int> wholly;
@@ -476,7 +480,8 @@ void main() {
           reason: "pointed at one word, the rest of the line is already there");
     });
 
-    testWidgets("and the part itself is the thing that moves", (tester) async {
+    testWidgets("and the part itself is the thing that moves",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> atNothing;
       late Map<int, int> atAll;
       await tester.runAsync(() async {

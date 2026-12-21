@@ -199,7 +199,7 @@ void main() {
     }
 
     testWidgets("a locked layer is not picked or dragged on the canvas",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(
           _element(layers: [ImageLayer.base, _a.copyWith(locked: true), _b])));
       addTearDown(c.dispose);
@@ -224,7 +224,8 @@ void main() {
       expect(c.imageLayer, isNot(_a.id), reason: "not picked");
     });
 
-    testWidgets("soloed, only the picked layer moves", (tester) async {
+    testWidgets("soloed, only the picked layer moves", semanticsEnabled: false,
+        (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -249,7 +250,7 @@ void main() {
     });
 
     testWidgets("a corner keeps proportions only where the picture does",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       Future<Rect> afterCornerDrag(bool keep) async {
         var a = _a.copyWith(look: _a.look!.withProportionsKept(keep));
         var c = CanvasController(const CanvasDocument()
@@ -286,7 +287,7 @@ void main() {
     });
 
     testWidgets("Shift-click picks a second layer, and a drag moves both",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -326,8 +327,7 @@ void main() {
   });
 
   group("the arrow keys", () {
-    testWidgets("move the layers picked, a canvas unit at a time",
-        (tester) async {
+    test("move the layers picked, a canvas unit at a time", () {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");
@@ -347,7 +347,8 @@ void main() {
       expect(_now(c).x, 101);
     });
 
-    testWidgets("work from the layers list as from the canvas", (tester) async {
+    testWidgets("work from the layers list as from the canvas",
+        semanticsEnabled: false, (tester) async {
       SharedPreferences.setMockInitialValues({});
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
@@ -374,7 +375,7 @@ void main() {
 
   group("the base picture on the stage", () {
     testWidgets("with layers round it, is dragged about its frame",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var key = GlobalKey<CanvasStageState>();
       setTestScreen(tester, const Size(800, 600));
       var c = CanvasController(const CanvasDocument().addElement(_element()));
@@ -436,7 +437,7 @@ void main() {
     }
 
     testWidgets("Shift-clicking the strip picks layers together, to Arrange",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       if (find.byKey(const ValueKey("imageLayersRows")).evaluate().isNotEmpty) {
         await tapKey(tester, "imageLayersOpen");
@@ -456,7 +457,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("a long press carries a layer along the strip", (tester) async {
+    testWidgets("a long press carries a layer along the strip",
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       if (find.byKey(const ValueKey("imageLayersRows")).evaluate().isNotEmpty) {
         await tapKey(tester, "imageLayersOpen");
@@ -479,7 +481,7 @@ void main() {
     });
 
     testWidgets("a layer locks from its row, and Solo from the heading",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       c.editImage("i", layer: _a.id);
       await tester.pumpAndSettle();
@@ -496,7 +498,7 @@ void main() {
     });
 
     testWidgets("the heading's delete takes out the picked layer, strip too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       VoidCallback? press() => tester
           .widget<CanvasIconButton>(
@@ -515,7 +517,7 @@ void main() {
     });
 
     testWidgets("every number in a card is a stepper -- the crop's too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pumpPanel(tester);
       c.editImage("i", layer: _a.id);
       await tester.pumpAndSettle();

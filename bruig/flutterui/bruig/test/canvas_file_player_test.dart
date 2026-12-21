@@ -23,7 +23,7 @@ import 'package:path/path.dart' as path;
 import 'package:provider/provider.dart';
 
 // canvas_file_player_test.dart is a canvas file previewed in Files, as a
-// PDF is: played, with play, pause and start again (the owner, 2026-11-01). A
+// PDF is: played, with play, pause and start again. A
 // game is previewed as any canvas is: games are no longer published.
 
 void main() {
@@ -85,7 +85,8 @@ void main() {
       }
     }
 
-    testWidgets("a canvas plays, pauses and starts again", (tester) async {
+    testWidgets("a canvas plays, pauses and starts again",
+        semanticsEnabled: false, (tester) async {
       var file = await write(
           tester,
           CanvasDocument(frames: 60, elements: [
@@ -108,9 +109,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // the owner, 2026-11-18: a comic book read panel by panel, back and forward.
+    // A comic book read panel by panel, back and forward.
     testWidgets("a comic is read in Panel mode, and played again",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var file = await write(
           tester,
           const CanvasDocument().addElement(LayoutElement(
@@ -141,7 +142,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets("no Panel mode where there are no panels", (tester) async {
+    testWidgets("no Panel mode where there are no panels",
+        semanticsEnabled: false, (tester) async {
       var file = await write(
           tester,
           CanvasDocument(elements: [
@@ -152,7 +154,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets("its buttons are pressed in the preview", (tester) async {
+    testWidgets("its buttons are pressed in the preview",
+        semanticsEnabled: false, (tester) async {
       var file = await write(
           tester,
           CanvasDocument(frames: 60, elements: [
@@ -213,7 +216,7 @@ void main() {
       ]) {
         testWidgets(
             "a button $name is clicked $point: ${presses ? "it acts" : "nothing"}",
-            (tester) async {
+            semanticsEnabled: false, (tester) async {
           var button = ButtonElement(base,
               action: const ButtonAction(
                   kind: ButtonActionKind.toggleElement, elementId: "door"));
@@ -252,7 +255,7 @@ void main() {
     }
 
     testWidgets("a clip that starts on a click starts when it is clicked",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var hop = MotionClip.ofKind("hop", MotionKind.action, name: "Hop")
           .copyWith(quantise: () => "off", triggers: const [
         ClipTrigger(ClipTriggerKind.clicked, target: "a")
@@ -286,7 +289,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("a game is played as any canvas is", (tester) async {
+    testWidgets("a game is played as any canvas is", semanticsEnabled: false,
+        (tester) async {
       var file = await write(
           tester,
           CanvasDocument(game: true, elements: [
@@ -299,10 +303,10 @@ void main() {
     });
   });
 
-  // the owner: Open on a shared game did nothing -- a .bcanvas has no program of
-  // its own to open it.
+  // A .bcanvas has no program of its own to open it, so Open on a shared
+  // game is the app's to do.
   testWidgets("Open puts a canvas in the library and goes to Canvas",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     SharedPreferences.setMockInitialValues({});
     var root = (await tester
         .runAsync(() => Directory.systemTemp.createTemp("canvas-open")))!;

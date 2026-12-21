@@ -725,7 +725,7 @@ void main() {
         c.document.elementById("i")! as ImageElement;
 
     testWidgets("painting on a picture makes a paint layer for it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var (c, screen) = await open(tester, ImageTool.paint);
       await tester.dragFrom(
           screen(const Offset(150, 200)), const Offset(60, 0));
@@ -742,7 +742,8 @@ void main() {
           reason: "the layer and the stroke are one step");
     });
 
-    testWidgets("Option paints with the eraser", (tester) async {
+    testWidgets("Option paints with the eraser", semanticsEnabled: false,
+        (tester) async {
       var (c, screen) = await open(tester, ImageTool.paint);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
       await tester.dragFrom(
@@ -753,7 +754,7 @@ void main() {
     });
 
     testWidgets("clone wants a source, then keeps its distance from it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var (c, screen) = await open(tester, ImageTool.clone);
       await tester.dragFrom(
           screen(const Offset(250, 200)), const Offset(20, 0));
@@ -793,7 +794,7 @@ void main() {
     });
 
     testWidgets("cloning every layer goes on a Retouch layer of the frame",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var (c, screen) = await open(tester, ImageTool.clone);
       c.retouchWholeFrame = true;
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
@@ -829,7 +830,7 @@ void main() {
     });
 
     testWidgets("the brush's ring stays under the pointer through a stroke",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var (c, screen) = await open(tester, ImageTool.brush);
       Offset? ring() {
         for (var w
@@ -855,7 +856,8 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets("a lasso shows its outline as it is drawn", (tester) async {
+    testWidgets("a lasso shows its outline as it is drawn",
+        semanticsEnabled: false, (tester) async {
       var (c, screen) = await open(tester, ImageTool.lasso);
       List<Offset>? outline() {
         for (var w
@@ -883,7 +885,8 @@ void main() {
       expect(outline(), isNull, reason: "gone once it is closed");
     });
 
-    testWidgets("Option turns dodging into burning", (tester) async {
+    testWidgets("Option turns dodging into burning", semanticsEnabled: false,
+        (tester) async {
       var (c, screen) = await open(tester, ImageTool.dodge);
       await tester.dragFrom(
           screen(const Offset(150, 200)), const Offset(30, 0));
@@ -896,7 +899,7 @@ void main() {
           [StrokeKind.dodge, StrokeKind.burn]);
     });
 
-    testWidgets("the tools' keys", (tester) async {
+    testWidgets("the tools' keys", semanticsEnabled: false, (tester) async {
       var (c, _) = await open(tester, ImageTool.move);
       for (var (key, tool) in const [
         (LogicalKeyboardKey.keyP, ImageTool.paint),
@@ -918,7 +921,7 @@ void main() {
   });
 
   testWidgets("a paint layer's strokes are taken back from the panel",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     SharedPreferences.setMockInitialValues({});
     var layer = ImageLayer(id: "paint", kind: LayerKind.paint, strokes: [
       _across(StrokeKind.paint),
@@ -983,7 +986,7 @@ void main() {
   });
 
   name = "keeping a brush under a name it already has replaces it";
-  testWidgets(name, (tester) async {
+  testWidgets(name, semanticsEnabled: false, (tester) async {
     var root = Directory.systemTemp.createTempSync("brushes");
     addTearDown(() => root.deleteSync(recursive: true));
     CanvasStorage.rootOverride = root.path;

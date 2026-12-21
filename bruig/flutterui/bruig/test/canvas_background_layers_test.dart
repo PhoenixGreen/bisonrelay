@@ -77,7 +77,7 @@ void main() {
 
   group("drawn", () {
     testWidgets("over the background, and not at all when hidden or clear",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late List<int> none, shown, hidden, clear;
       await tester.runAsync(() async {
         none = await _pixels(_base);
@@ -92,7 +92,8 @@ void main() {
       expect(clear, none);
     });
 
-    testWidgets("a plain layer is a wash of its colour", (tester) async {
+    testWidgets("a plain layer is a wash of its colour",
+        semanticsEnabled: false, (tester) async {
       var wash = BackgroundLayer(
           spec: const ProceduralSpec(background: Color(0xFFFF0000)),
           opacity: 0.5);
@@ -105,7 +106,8 @@ void main() {
       expect((p >> 16) & 0xFF, closeTo(0x10, 6));
     });
 
-    testWidgets("multiplied, a layer can only darken", (tester) async {
+    testWidgets("multiplied, a layer can only darken", semanticsEnabled: false,
+        (tester) async {
       var dark = BackgroundLayer(
           spec: const ProceduralSpec(background: Color(0xFF808080)),
           blend: LayerBlend.multiply);
@@ -177,7 +179,7 @@ void main() {
     }
 
     testWidgets("adds a layer, and goes straight to its settings",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var spec = await pump(tester, _base);
       await tester.tap(find.byKey(const ValueKey("addLayer")));
       await tester.pumpAndSettle();
@@ -188,7 +190,8 @@ void main() {
       expect(find.text("Base"), findsNothing);
     });
 
-    testWidgets("edits a layer's blend and its own pattern", (tester) async {
+    testWidgets("edits a layer's blend and its own pattern",
+        semanticsEnabled: false, (tester) async {
       var spec = await pump(tester, _base.copyWith(layers: [_grid]));
       await tester.tap(find.byKey(const ValueKey("layerRow-1")));
       await tester.pumpAndSettle();
@@ -210,7 +213,8 @@ void main() {
           reason: "the background itself is untouched");
     });
 
-    testWidgets("orders, hides and removes them", (tester) async {
+    testWidgets("orders, hides and removes them", semanticsEnabled: false,
+        (tester) async {
       var a = _grid;
       var b = _grid.copyWith(spec: _grid.spec.copyWith(seed: 9));
       var spec = await pump(tester, _base.copyWith(layers: [a, b]));
@@ -229,7 +233,7 @@ void main() {
       expect(spec().layers, hasLength(1));
     });
 
-    testWidgets("stops at three", (tester) async {
+    testWidgets("stops at three", semanticsEnabled: false, (tester) async {
       var spec = await pump(tester, _base.copyWith(layers: [_grid, _grid]));
       await tester.tap(find.byKey(const ValueKey("addLayer")));
       await tester.pumpAndSettle();

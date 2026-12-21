@@ -254,8 +254,7 @@ void main() {
       expect(c.imageEditing, "i", reason: "and the picture is still open");
     });
 
-    testWidgets("picking something else closes the layers",
-        semanticsEnabled: false, (tester) async {
+    test("picking something else closes the layers", () {
       var c = CanvasController(const CanvasDocument().addElement(_element()));
       addTearDown(c.dispose);
       c.selectOnly("i");

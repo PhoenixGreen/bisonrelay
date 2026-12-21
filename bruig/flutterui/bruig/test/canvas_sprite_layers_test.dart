@@ -203,7 +203,7 @@ void main() {
     expect(get().cues.last, (frame: 60, action: "angry", facing: null));
   });
 
-  testWidgets("the panel: layers added and shown, a mouth's shapes, lip sync and walk there", (tester) async {
+  testWidgets("the panel: layers added and shown, a mouth's shapes, lip sync and walk there", semanticsEnabled: false, (tester) async {
     SharedPreferences.setMockInitialValues({});
     CanvasSection.openAll = true;
     addTearDown(() => CanvasSection.openAll = false);
@@ -256,7 +256,7 @@ void main() {
   });
 
   for (var scale in [1.0, 1.5]) {
-    testWidgets("every new control fits 300 wide at text x$scale", (tester) async {
+    testWidgets("every new control fits 300 wide at text x$scale", semanticsEnabled: false, (tester) async {
       SharedPreferences.setMockInitialValues({});
       CanvasSection.openAll = true;
       addTearDown(() => CanvasSection.openAll = false);
@@ -753,9 +753,9 @@ void main() {
       expect(importSvg(utf8.decode(saved!))!.shapes.single.fill, const Color(0xFF0000FF));
     });
 
-    // the owner: closing Bison Relay while drawing a frame left the drawing as a
-    // loose vector element beside a faded, locked sprite. The drawing is
-    // marked with its frame now, and a canvas opens with it still open.
+    // Closing Bison Relay while drawing a frame must not leave the drawing as
+    // a loose vector element beside a faded, locked sprite: the drawing is
+    // marked with its frame, and a canvas opens with it still open.
     test("a frame open when the canvas closed is open again when it opens", () async {
       var c = CanvasController(CanvasDocument(frames: 24, elements: [
         const SpriteElement(ElementBase(id: "s", name: "Bodie", x: 10, y: 20, width: 300, height: 400)),
@@ -800,10 +800,10 @@ void main() {
       c.cancelSpriteFrameEdit();
     });
 
-    // the owner: drawing a frame opened two bars over the canvas, the frame's and
-    // the pen's, as two lines; then a third, the drawing's tools. One bar on
-    // one line now: the frame, the tools and their settings, Cancel, Save.
-    testWidgets("a frame being drawn has one bar on one line, saying the tool", (tester) async {
+    // Drawing a frame opens one bar on one line over the canvas: the frame,
+    // the tools and their settings, Cancel, Save -- not one bar for the
+    // frame, one for the pen and a third for the drawing's tools.
+    testWidgets("a frame being drawn has one bar on one line, saying the tool", semanticsEnabled: false, (tester) async {
       var c = CanvasController(CanvasDocument(elements: [
         const SpriteElement(ElementBase(id: "s", name: "Bodie", width: 300, height: 400)),
       ]));

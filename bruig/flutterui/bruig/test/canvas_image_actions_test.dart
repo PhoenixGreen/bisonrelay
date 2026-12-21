@@ -452,7 +452,7 @@ void main() {
     }
 
     testWidgets("saved with the steps chosen, then done to another picture",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var e = _glow();
       var c = await pumpPanel(tester, e);
       await idle(tester);
@@ -488,7 +488,7 @@ void main() {
     // Added to the picture, an action's preview shows the layers it is
     // added to: a layer more is a preview to draw again.
     var name = "the action previews are drawn again when a layer is added";
-    testWidgets(name, (tester) async {
+    testWidgets(name, semanticsEnabled: false, (tester) async {
       var e = _photo("p", "sunset");
       var c = await pumpPanel(tester, e);
       await idle(tester);
@@ -637,7 +637,7 @@ void main() {
     });
 
     testWidgets("a .cube file comes in as an action of one step",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var file = File("${root.path}/Teal.cube");
       var text = StringBuffer("LUT_3D_SIZE 2\n");
       for (var i = 0; i < 8; i++) {
@@ -661,7 +661,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("an action file is shown, then kept", (tester) async {
+    testWidgets("an action file is shown, then kept", semanticsEnabled: false,
+        (tester) async {
       var file = File("${root.path}/glow$imageActionExtension");
       file.writeAsBytesSync(packImageAction("Glow", LookAction.of(_glow())));
       await pumpPanel(tester, _photo("p", "photo"));
