@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/canvas_timeline_menus.dart';
 
-// canvas_play_bar_test.dart is the play bar as the owner redesigned it (2026-11-08):
+// canvas_play_bar_test.dart is the play bar as it is designed:
 // the panels on the left, play and the timer in the middle, Back to the
 // timeline beside them on the right only when something has left the
 // timeline -- with a list to send back one thing at a time -- and no hover
@@ -44,7 +44,7 @@ void holdByHand(CanvasController c, String key) {
 
 void main() {
   testWidgets("play and the timer are in the middle of the bar",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     await pumpBar(tester, c);
@@ -61,9 +61,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // the owner, 2026-11-09: the settings and the buttons by them were not on the
+  // The settings and the buttons by them were not on the
   // panel's far right.
-  testWidgets("the settings sit at the panel's right edge", (tester) async {
+  testWidgets("the settings sit at the panel's right edge",
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     await pumpBar(tester, c, width: 1200);
@@ -85,11 +86,11 @@ void main() {
     expect(1200 - settings.right, lessThan(24));
   });
 
-  // the owner, 2026-11-09: the timing menu as the prototype's -- the length, its
+  // The timing menu as the prototype's -- the length, its
   // frames a second and how long it runs; the tempo, time and quantise;
   // and the loop, switched on there too -- for any canvas.
   testWidgets("the timing: length, rate, tempo, time, quantise and the loop",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     await pumpBar(tester, c);
@@ -121,7 +122,7 @@ void main() {
 
   // The prototype's transport starts with To the start.
   testWidgets("To the start puts the playhead on the first frame",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     await pumpBar(tester, c);
@@ -139,7 +140,7 @@ void main() {
   });
 
   testWidgets("no hover tips; the ? opens its note and closes it again",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     await pumpBar(tester, c);
@@ -158,7 +159,7 @@ void main() {
   });
 
   testWidgets("Back to the timeline: only when needed, with a count and a list",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     await pumpBar(tester, c);
@@ -209,7 +210,7 @@ void main() {
   });
 
   testWidgets("the timing's length, dragged, shows its number as it runs",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     // The bar is built again on chrome, which passes over a drag's steps;
     // the length is dragged as one, and its box must keep up.
     var c = make();
@@ -234,7 +235,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("the Knife names no key: none picks it", (tester) async {
+  testWidgets("the Knife names no key: none picks it", semanticsEnabled: false,
+      (tester) async {
     // K cuts the selected channel at the playhead (stage_keys.dart); the
     // Knife tool is picked here or on the bar.
     Finder tip(String message) =>

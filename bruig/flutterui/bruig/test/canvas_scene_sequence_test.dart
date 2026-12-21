@@ -77,7 +77,7 @@ Future<Map<int, int>> _ink(CanvasDocument document, int at,
 }
 
 void main() {
-  // the owner's systems review, 2026-11-08: played as a run of scenes, what was
+  // Played as a run of scenes, what was
   // launched from a slot was stepped but never drawn.
   test("a run of scenes draws what plays from slots", () async {
     var box = ShapeElement(
@@ -253,7 +253,7 @@ void main() {
 
   group("what gets published", () {
     testWidgets("is the whole run, not the canvas being edited",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A document of several scenes publishes as the sequence it plays. The
       // export draws it through the same function the preview does, so what
       // was watched is what comes out.
@@ -298,7 +298,8 @@ void main() {
   });
 
   group("what is drawn between two scenes", () {
-    testWidgets("a cut shows one or the other and never both", (tester) async {
+    testWidgets("a cut shows one or the other and never both",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> before;
       late Map<int, int> after;
       await tester.runAsync(() async {
@@ -311,7 +312,8 @@ void main() {
       expect(after[red] ?? 0, 0);
     });
 
-    testWidgets("a cross fade has both of them at once", (tester) async {
+    testWidgets("a cross fade has both of them at once",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> mid;
       await tester.runAsync(() async {
         mid = await _ink(
@@ -328,7 +330,8 @@ void main() {
           reason: "the two colours mixed, which is what a fade is");
     });
 
-    testWidgets("a fade through a colour reaches the colour", (tester) async {
+    testWidgets("a fade through a colour reaches the colour",
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> mid;
       await tester.runAsync(() async {
         mid = await _ink(
@@ -349,7 +352,7 @@ void main() {
     });
 
     testWidgets("a wipe shows the new scene on one side of a line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late Map<int, int> mid;
       await tester.runAsync(() async {
         mid = await _ink(
@@ -368,7 +371,8 @@ void main() {
       expect((mid[red] ?? 0) + (mid[blue] ?? 0), 24000);
     });
 
-    testWidgets("a push moves both of them", (tester) async {
+    testWidgets("a push moves both of them", semanticsEnabled: false,
+        (tester) async {
       late Map<int, int> mid;
       await tester.runAsync(() async {
         mid = await _ink(
@@ -403,7 +407,7 @@ void main() {
         );
 
     testWidgets("each of them hides the change behind its own colour",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       for (var kind in SceneTransitionKind.values.where((k) => k.covers)) {
         late Map<int, int> begins;
         late Map<int, int> middle;
@@ -430,7 +434,7 @@ void main() {
     });
 
     testWidgets("and every one of them is off the page by the end",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The other half of the job. A cover that grows over the join and then
       // stops growing leaves the transition's colour sitting on the page as
       // the next scene starts: arrows parked on the far edge, one big shape
@@ -451,7 +455,7 @@ void main() {
     });
 
     testWidgets("and the colour is the transition's, not a scene's",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // The colour setting did nothing on most of them, because what showed
       // through was the next scene rather than paint.
       late Map<int, int> mid;
@@ -472,7 +476,7 @@ void main() {
     });
 
     testWidgets("a band still passes across rather than growing",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Its own shape among the covers: it arrives from one side and leaves
       // by the other, which is why a quarter of the way through it is half
       // on.
@@ -556,7 +560,7 @@ void _playModes() {
     });
 
     test("with every scene playing, the loop goes round on its scene", () {
-      // the owner, 2026-11-24: the Loop button did nothing while Play ran every
+      // The Loop button did nothing while Play ran every
       // scene: the run's step never looked at the loop.
       var controller = CanvasController(const CanvasDocument().withScenes([
         const CanvasScene(id: "a", frames: 20),

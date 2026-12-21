@@ -13,8 +13,8 @@ import 'package:xml/xml.dart';
 
 import 'canvas_score_sheet_test.dart' as sheet;
 
-// canvas_score_epub_test.dart is a score sheet in an interactive book (the owner,
-// 2026-11-14: "Exporting as an epub on Apple books puts a play button over
+// canvas_score_epub_test.dart is a score sheet in an interactive book
+// ("Exporting as an epub on Apple books puts a play button over
 // the top which when pressed doesn't work ... rather than the ugly play
 // button, ... a playbar"). The sheet is pictures the book's clock switches
 // and moves -- its pages, each note lit, the playhead, the track -- never a
@@ -41,7 +41,7 @@ void main() {
   });
 
   testWidgets("the sheet and its keyboard as layers the clock plays",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await tester.runAsync(() async {
       var c = sheet.lesson();
       c.showSheetKeyboard(sheet.sheetOf(c), true);
@@ -78,7 +78,7 @@ void main() {
   });
 
   testWidgets("written into the book: the playbar, and no start screen",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await tester.runAsync(() async {
       var c = sheet.lesson();
       var export =
@@ -111,10 +111,11 @@ void main() {
     });
   });
 
-  // the owner, 2026-11-14: "would it be possible to click a note on the
+  // "would it be possible to click a note on the
   // instrument and have it play both as a mouse/keyboard input and a midi
   // instrument input?"
-  testWidgets("its instrument is one the reader plays", (tester) async {
+  testWidgets("its instrument is one the reader plays", semanticsEnabled: false,
+      (tester) async {
     var ffmpeg = await tester.runAsync(ffmpegPath);
     await tester.runAsync(() async {
       var c = sheet.lesson();
@@ -136,11 +137,11 @@ void main() {
     });
   });
 
-  // the owner, 2026-11-19: a 17 MB piano book, ten of its megabytes the same
+  // A 17 MB piano book, ten of its megabytes the same
   // piano's sound once a page. The keys are named by what they sound like,
   // so the same instrument on every page is one file.
   testWidgets("the same instrument on two pages is one sound in the book",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await tester.runAsync(() async {
       var c = sheet.lesson();
       c.showSheetKeyboard(sheet.sheetOf(c), true);
@@ -172,7 +173,7 @@ void main() {
   });
 
   testWidgets("written into the book: a surface to play, every key lit",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await tester.runAsync(() async {
       var c = sheet.lesson();
       c.showSheetKeyboard(sheet.sheetOf(c), true);
@@ -208,7 +209,7 @@ void main() {
   });
 
   testWidgets("a range of bars: its Play plays them, its track goes along them",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await tester.runAsync(() async {
       var c = sheet.lesson();
       c.replaceElement(sheet.sheetOf(c).copyWith(fromBar: 2, toBar: 3));

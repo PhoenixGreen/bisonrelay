@@ -120,7 +120,7 @@ void main() {
     }
 
     testWidgets("Audio asks the format, and says when there is nothing to hear",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester);
       await pick<PublishAs>(tester, "Audio");
       expect(find.byType(DropdownButton<AudioFormat>), findsOneWidget);
@@ -135,7 +135,7 @@ void main() {
     });
 
     testWidgets("a video's sound has its settings, and so does a book's",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester);
       await pick<PublishAs>(tester, "Video");
       expect(find.text("SOUND"), findsOneWidget);

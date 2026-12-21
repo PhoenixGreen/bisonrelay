@@ -62,26 +62,18 @@ void main() {
       ]);
 
   group("a button's Play to frame", () {
-    test("stops on its frame", () {
-      var c = editor(const CanvasDocument(frames: 40));
-      c.runButtonAction(
-          const ButtonAction(kind: ButtonActionKind.playToFrame, frame: 9));
-      expect(c.playing, isTrue);
-      for (var i = 0; i < 15 && c.playing; i++) {
-        c.tickForTest();
+    test("stops on its frame; from past it, plays it from the start", () {
+      for (var from in [0, 20]) {
+        var c = editor(const CanvasDocument(frames: 40));
+        c.frame = from;
+        c.runButtonAction(
+            const ButtonAction(kind: ButtonActionKind.playToFrame, frame: 9));
+        expect(c.playing, isTrue, reason: "from $from");
+        for (var i = 0; i < 15 && c.playing; i++) {
+          c.tickForTest();
+        }
+        expect((c.frame, c.playing), (9, false), reason: "from $from");
       }
-      expect((c.frame, c.playing), (9, false));
-    });
-
-    test("from past its frame, plays it from the start", () {
-      var c = editor(const CanvasDocument(frames: 40));
-      c.frame = 20;
-      c.runButtonAction(
-          const ButtonAction(kind: ButtonActionKind.playToFrame, frame: 9));
-      for (var i = 0; i < 15 && c.playing; i++) {
-        c.tickForTest();
-      }
-      expect((c.frame, c.playing), (9, false));
     });
 
     test("while every scene plays, on its own scene's frame", () {

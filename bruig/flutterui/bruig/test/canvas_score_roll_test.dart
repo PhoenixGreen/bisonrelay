@@ -14,8 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_score_roll_test.dart is a score part edited in the piano roll (the owner,
-// 2026-11-14): shown as written, and what is drawn written back as notation
+// canvas_score_roll_test.dart is a score part edited in the piano roll:
+// shown as written, and what is drawn written back as notation
 // -- only the bars touched, markings kept at their beat, a velocity drawn
 // kept on its note.
 
@@ -202,7 +202,7 @@ void main() {
   });
 
   testWidgets("in the roll itself: a note drawn is written in the score",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(const CanvasDocument(frames: 240),
         audioEngine: FakeEngine({}));
     c.addScore(MusicScore.blank("ode", instruments: ["violin"], bars: 2));

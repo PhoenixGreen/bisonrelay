@@ -278,7 +278,7 @@ void main() {
 
     // The waves are what say whether any sound is coming out of it.
     testWidgets("playing lights the waves; muted takes them away",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await tester.runAsync(() async {
         var e = speaker("x").copyWith(accent: const Color(0xFFFF0000));
         expect(await accentPixels(e, const AudioState(volume: 1)), 0);
@@ -586,7 +586,8 @@ void main() {
           ),
         );
 
-    testWidgets("Add offers a speaker, and it arrives empty", (tester) async {
+    testWidgets("Add offers a speaker, and it arrives empty",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument(), audioEngine: engine);
       addTearDown(c.dispose);
       await show(tester, CanvasElementsPanel(controller: c));
@@ -598,7 +599,7 @@ void main() {
     });
 
     testWidgets("turning the volume bar on widens the speaker to use it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(CanvasDocument(elements: [speaker("s")]),
           audioEngine: engine);
       addTearDown(c.dispose);
@@ -622,7 +623,8 @@ void main() {
           reason: "one step, and undoable");
     });
 
-    testWidgets("the playback settings write the clip", (tester) async {
+    testWidgets("the playback settings write the clip", semanticsEnabled: false,
+        (tester) async {
       var c = CanvasController(
           CanvasDocument(elements: [speaker("s", clip: clipOf(song))]),
           audioEngine: engine);
@@ -654,7 +656,8 @@ void main() {
           reason: "only the master can carry a sound across pages");
     });
 
-    testWidgets("on the master it can be told to keep playing", (tester) async {
+    testWidgets("on the master it can be told to keep playing",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(
               scenes: const [CanvasScene(id: "one")],
@@ -676,7 +679,7 @@ void main() {
 
     testWidgets(
         "a button's sound is chosen from the speakers, the master's too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var button = ButtonElement(const ElementBase(id: "b"),
           action: const ButtonAction(kind: ButtonActionKind.playSound));
       var c = CanvasController(
@@ -747,7 +750,7 @@ void main() {
         size: CanvasSize(ratio: CanvasRatio.wide, width: 1280), frames: 10);
 
     testWidgets("a selected speaker plays when pressed, and moves when dragged",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var e = speaker("s",
           clip: clipOf(song),
           controls: const [AudioControl.playPause, AudioControl.volume],
@@ -783,7 +786,7 @@ void main() {
     });
 
     testWidgets("a speaker on the master is pressed from a page",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var music = speaker("music",
           clip: clipOf(song), at: const Rect.fromLTWH(1100, 40, 80, 80));
       var c = CanvasController(

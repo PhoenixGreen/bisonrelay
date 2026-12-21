@@ -31,7 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/canvas_audio_fake.dart';
 
 // canvas_score_sheet_test.dart is a Sheet music element showing a part of a
-// score (the owner, 2026-11-14): engraved from the score, a page at a time; the
+// score: engraved from the score, a page at a time; the
 // playhead the canvas's own, put on a note by a press on the sheet, stepped
 // a note at a time, drawn or left as the highlight alone; the part's
 // keyboard under it lit with what is under the playhead.
@@ -238,7 +238,7 @@ void main() {
   });
 
   testWidgets("on the stage: the sheet picked, a press puts the playhead",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = lesson();
     addTearDown(c.dispose);
     var key = GlobalKey<CanvasStageState>();
@@ -259,7 +259,7 @@ void main() {
   });
 
   testWidgets("its settings step the playhead, turn the line off, show keys",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = lesson();
     addTearDown(c.dispose);
     setTestScreen(tester, const Size(1200, 2400));
@@ -299,7 +299,7 @@ void main() {
     expect(sheetOf(c).playhead, isFalse);
   });
 
-  // the owner, 2026-11-14: "when I export as video ... the notes on the piano
+  // "when I export as video ... the notes on the piano
   // don't show". A frame made with nothing live lights the keys as the
   // editor does while it plays.
   test("made into a video, its keyboard lights the notes under the playhead",
@@ -338,7 +338,7 @@ void main() {
     expect(playing, greaterThan(after + 200));
   });
 
-  // the owner, 2026-11-14: "changing the Paper colour only changes the head of
+  // "changing the Paper colour only changes the head of
   // the sheet music ... not possible to make the paper transparent ... the
   // Ink colour isn't working".
   Future<(ByteData, int)> drawn(SheetElement e, CanvasDocument doc) async {
@@ -433,7 +433,7 @@ void main() {
     expect([back.showTitle, back.showComposer], [true, false]);
   });
 
-  // the owner, 2026-11-14: "the ability for the sheet music canvas to have a
+  // "the ability for the sheet music canvas to have a
   // playbar over the top of the sheet music ... to hide or show this play
   // bar as for things like video export it won't be needed."
   group("its playbar", () {
@@ -486,7 +486,7 @@ void main() {
     });
 
     testWidgets("on the stage, pressed without picking the sheet first",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = lesson();
       addTearDown(c.dispose);
       c.clearSelection();
@@ -556,7 +556,7 @@ void main() {
     expect(back.showNames, isFalse);
   });
 
-  // the owner, 2026-11-14: "the ability to pick a range of bars to display and
+  // "the ability to pick a range of bars to display and
   // playback on canvas" -- "show bars 5 to 8".
   group("a range of bars", () {
     test("only those bars shown, and its span where they play", () {
@@ -653,7 +653,7 @@ void main() {
   });
 
   testWidgets("its instrument shown as another: a guitar's neck",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = lesson();
     addTearDown(c.dispose);
     setTestScreen(tester, const Size(1200, 3000));
@@ -677,11 +677,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(
         c.sheetKeyboard(sheetOf(c))!.instrument!.look, InstrumentLook.guitar);
-    // Chosen, it is shown (the owner, 2026-11-15).
+    // Chosen, it is shown.
     expect(find.text("Hide its instrument"), findsOneWidget);
   });
 
-  // the owner, 2026-11-15: "in the studio each instrument's music is full width
+  // "in the studio each instrument's music is full width
   // of the page ... on the canvas it isn't".
   test("a part fills its sheet's width, however wide the sheet", () {
     var c = lesson();
@@ -713,7 +713,7 @@ void main() {
         c.sheetKeyboard(sheetOf(c))!.instrument!.look, InstrumentLook.keyboard);
   });
 
-  // the owner, 2026-11-15: "different colours highlighted for left/right hands".
+  // "different colours highlighted for left/right hands".
   group("each hand in its colour", () {
     test("the left hand's keys are the bass staff's", () {
       var c = lesson();

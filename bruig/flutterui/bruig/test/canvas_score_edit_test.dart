@@ -226,6 +226,10 @@ void main() {
         .movedBarMark(0, MarkKind.rehearsal, const Offset(-8, 0))
         .movedScoreMark(MarkKind.tempo, const Offset(0, -6));
     expect(s.event(id)!.offsets[MarkKind.dynamic], const Offset(4, 2));
+    expect(
+        s.movedEventMark(id, MarkKind.dynamic, Offset.zero).event(id)!.offsets,
+        isEmpty,
+        reason: "put back");
     expect(s.bars[0].offsets[MarkKind.rehearsal], const Offset(-8, 0));
     expect(s.offsets[MarkKind.tempo], const Offset(0, -6));
     expect(s.movedScoreMark(MarkKind.tempo, Offset.zero).offsets, isEmpty);

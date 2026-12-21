@@ -43,7 +43,7 @@ void main() {
   CanvasDocument one(List<ShapeElement> elements) =>
       const CanvasDocument(frames: 48).copyWith(elements: elements);
 
-  // the owner, 2026-11-11: with Play all scenes on, To the start stuck at the
+  // With Play all scenes on, To the start stuck at the
   // start of every scene joined to the one before by a cut.
   test("To the start walks back a scene at a time, cut or transition", () {
     var c = editor(CanvasDocument(scenes: const [
@@ -75,13 +75,6 @@ void main() {
     ]);
   });
 
-  test("Play from the top starts the clips that start with the scene", () {
-    var c = editor(one([box("a", spin())]));
-    expect(c.motionPlayer.isOff("a"), isFalse);
-    c.play();
-    expect(c.motionPlayer.isOff("a"), isTrue, reason: "the scene started");
-  });
-
   test("Play from part-way through does not: the scene has not started", () {
     var c = editor(one([box("a", spin())]));
     c.frame = 12;
@@ -89,15 +82,12 @@ void main() {
     expect(c.motionPlayer.isOff("a"), isFalse);
   });
 
-  test("a clip with no trigger waits for its slot", () {
-    var c = editor(one([box("a", slotted())]));
-    c.play();
-    expect(c.motionPlayer.isOff("a"), isFalse);
-  });
-
   test("Stop puts what the scene started back on the timeline", () {
     var c = editor(one([box("a", spin())]));
+    expect(c.motionPlayer.isOff("a"), isFalse);
     c.play();
+    expect(c.motionPlayer.isOff("a"), isTrue,
+        reason: "played from the top, the scene started");
     c.pause();
     expect(c.motionPlayer.isOff("a"), isTrue,
         reason: "paused, it stays where it was stopped");
@@ -115,6 +105,8 @@ void main() {
   test("but what was launched from a slot stays off until Back", () {
     var c = editor(one([box("a", spin()), box("b", slotted())]));
     c.play();
+    expect(c.motionPlayer.isOff("b"), isFalse,
+        reason: "a clip with no trigger waits for its slot");
     c.pressMotionSlot("b", 0);
     expect(c.motionPlayer.isOff("b"), isTrue);
     c.stopPlaying();
@@ -148,7 +140,7 @@ void main() {
     expect(c.motionPlayer.isOff("a"), isTrue);
   });
 
-  // the owner, 2026-11-13: the Decred infographic's Play moved to a title scene,
+  // The Decred infographic's Play moved to a title scene,
   // so the book has it and the video does not. Pressed, it went to the page
   // and left it standing, unbuilt.
   test("a button to a scene that moves plays it from its start", () {

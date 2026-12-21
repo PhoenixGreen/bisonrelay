@@ -66,7 +66,7 @@ void main() {
     });
 
     testWidgets("its value double-clicked takes a number; Escape leaves it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.openEffects("m");
@@ -103,7 +103,7 @@ void main() {
     });
   });
 
-  // the owner, 2026-11-12, the Chain's motion side: "How far" typed 100% came
+  // The Chain's motion side: "How far" typed 100% came
   // back 300%; its arrows and scrub jumped too far to fine-tune; the box
   // dragged up and down under an up-and-down cursor, arrows and all.
   group("a boxed value, as the motion side has them", () {
@@ -163,7 +163,8 @@ void main() {
             .first)
         .cursor;
 
-    testWidgets("typed 100 and Enter: 100%", (tester) async {
+    testWidgets("typed 100 and Enter: 100%", semanticsEnabled: false,
+        (tester) async {
       var now = await howFar(tester);
       var v = find.byKey(const ValueKey("knobValue-How far"));
       await tester.tap(v);
@@ -189,7 +190,7 @@ void main() {
     });
 
     testWidgets("its arrows click a percent at a time, under a hand",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var now = await howFar(tester);
       expect(cursorOf(tester, "knobMore-How far"), SystemMouseCursors.click);
       expect(cursorOf(tester, "knobLess-How far"), SystemMouseCursors.click);
@@ -204,7 +205,7 @@ void main() {
     });
 
     testWidgets("its value scrubs left and right, finely; not up and down",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var now = await howFar(tester);
       var v = find.byKey(const ValueKey("knobValue-How far"));
       expect(cursorOf(tester, "knobValue-How far"),
@@ -226,9 +227,9 @@ void main() {
     });
   });
 
-  // the owner: scrolling through the chain with two fingers changed settings.
+  // Scrolling through the chain with two fingers changed settings.
   testWidgets("a trackpad's scroll over a knob scrolls; a drag turns it",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.openEffects("m");
@@ -258,7 +259,7 @@ void main() {
   });
 
   testWidgets("an audio chain starts with its Clips: its level and fades",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.openEffects("m");
@@ -288,10 +289,10 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  // the owner: the Clips device was missing much of the prototype's.
+  // The Clips device was missing much of the prototype's.
   testWidgets(
       "Clips: a chip a sound, its slot clips launched, transposed, warped",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     for (var (i, n) in ["Bed A", "Sting"].indexed) {
@@ -345,7 +346,7 @@ void main() {
   });
 
   testWidgets("Auto-tune: its notes, its key and scale as buttons, Live",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.setDevicesOf("m", const [MixDevice(DeviceKind.autoTune, id: "d0")]);
@@ -403,10 +404,10 @@ void main() {
     expect(now.first.value("depth"), 0.2);
   });
 
-  // the owner, 2026-11-08: "Macro 1 -- what is it set to, what can it be set
+  // "Macro 1 -- what is it set to, what can it be set
   // to, and how can it be set?"
   testWidgets("each macro says what it turns, and is given knobs to turn",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.setDevicesOf("m", [
@@ -447,7 +448,7 @@ void main() {
   });
 
   testWidgets("the macros are eight, set at random, kept as variations",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.setDevicesOf("m", [
@@ -495,9 +496,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  // the owner: the Ducker, the compressor and the EQ taken out as any device is.
+  // The Ducker, the compressor and the EQ taken out as any device is.
   testWidgets("the EQ, compressor and Ducker are taken out and put back",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.openEffects("m");
@@ -535,10 +536,10 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  // the owner: the first Ducker -- the one a channel shows when another ducks it
+  // The first Ducker -- the one a channel shows when another ducks it
   // -- taken out too.
   testWidgets("a channel ducked by another takes its Ducker card out",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(
         CanvasDocument(frames: 100, elements: [
           AudioElement(const ElementBase(id: "m", name: "Music"),
@@ -575,10 +576,10 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  // the owner: no Pitch tab, as the prototype has none -- a voice's pitch is its
+  // No Pitch tab, as the prototype has none -- a voice's pitch is its
   // Speech's Phrasing button.
   testWidgets("there is no Pitch tab; a voice's pitch is its Phrasing",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.setSpeech("m", const SpeechSpec(script: "Hello there."));
@@ -604,9 +605,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  // the owner: each channel's chain where he left it, switching channels.
+  // Each channel's chain where it was left, switching channels.
   testWidgets("each channel's chain is scrolled where it was left",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(
         CanvasDocument(frames: 100, elements: [
           AudioElement(const ElementBase(id: "m", name: "Music"),
@@ -682,7 +683,7 @@ void main() {
     });
 
     testWidgets("its ⋯ freezes up to it; frozen, it is shown and unfrozen",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.openEffects("m");
@@ -710,9 +711,9 @@ void main() {
     });
   });
 
-  // the owner: no "Note clips" for MIDI, no macros for MIDI.
+  // No "Note clips" for MIDI, no macros for MIDI.
   testWidgets("a MIDI chain starts with its Macros and its Note clips",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(
         CanvasDocument(frames: 100, elements: [
           AudioElement(const ElementBase(id: "p", name: "Piano"),
@@ -731,7 +732,7 @@ void main() {
     expect(x("chainZone-Source"), lessThan(x("chainZone-Before")));
     expect(find.byKey(const ValueKey("noteClipsRoll")), findsOneWidget);
     expect(find.text("2 notes, 1 bar"), findsOneWidget);
-    // the owner: with none, the macros are a narrow "+"; pressed, one is added,
+    // With none, the macros are a narrow "+"; pressed, one is added,
     // and kept in its zone.
     expect(tester.getSize(find.byKey(const ValueKey("macrosAdd"))).width,
         lessThan(40));
@@ -751,7 +752,7 @@ void main() {
 
   group("the header", () {
     testWidgets("one row: what it shows, its views, its heights",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.openEffects("m");
@@ -780,7 +781,7 @@ void main() {
     });
 
     testWidgets("an editor opened from a tab makes a short panel taller",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.setSpeech("m", const SpeechSpec());
@@ -801,7 +802,7 @@ void main() {
 
   group("the cards", () {
     testWidgets("no tips on hover; what it does behind its \"?\"",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.openEffects("m");
@@ -835,9 +836,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    // the owner's log: the master's meter, folded, overflowed its fold by 6.
+    // The master's meter, folded, overflowed its fold by 6.
     testWidgets("every card folded fits its fold, text at 1.0x and 1.5x",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 100, elements: [
             AudioElement(const ElementBase(id: "m", name: "Music"),
@@ -882,7 +883,7 @@ void main() {
     });
 
     testWidgets("its ⋯ duplicates it and resets it, as the prototype's",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.openEffects("m");
@@ -914,7 +915,7 @@ void main() {
     });
 
     testWidgets("the header's ⋯ folds every card, and copies a chain",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.openEffects("m");
@@ -943,7 +944,7 @@ void main() {
     });
 
     testWidgets("one kind of card: its dot, its name, the rest behind ⋯",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.openEffects("m");

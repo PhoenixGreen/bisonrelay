@@ -53,7 +53,7 @@ void main() {
   for (var scale in [0.65, 1.0, 1.5]) {
     testWidgets(
         "Source, Transition, Camera, Output; a camera put on, at $scale",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(_two());
       addTearDown(c.dispose);
       c.pickScene(0);
@@ -105,7 +105,8 @@ void main() {
   for (var scale in [0.65, 1.0, 1.5]) {
     testWidgets(
         "a Camera framing the scene stands in for its slow move, at "
-        "$scale", (tester) async {
+        "$scale",
+        semanticsEnabled: false, (tester) async {
       var doc = _two().withScene(
           0, _two().scene.copyWith(camera: CameraMove.pushIn.camera(0.3)));
       var c = CanvasController(doc);
@@ -146,7 +147,7 @@ void main() {
   // Of two Cameras shown, the card names the first in the scene's order,
   // which is the one that frames it, and the next once the first is hidden.
   testWidgets("of two Cameras shown, the card names the one that frames",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(_two());
     addTearDown(c.dispose);
     c.pickScene(0);
@@ -168,7 +169,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets("a scene not open is opened to give it a camera", (tester) async {
+  testWidgets("a scene not open is opened to give it a camera",
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(_two());
     addTearDown(c.dispose);
     c.pickScene(1);

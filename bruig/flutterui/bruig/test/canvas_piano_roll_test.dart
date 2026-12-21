@@ -236,7 +236,7 @@ void main() {
       // Any scroll to the editor done: a scroll view takes no presses while
       // it moves.
       await tester.pump(const Duration(milliseconds: 450));
-      // The lanes start folded (the owner): opened, for the tests that use them.
+      // The lanes start folded: opened, for the tests that use them.
       var folded = find.byKey(const ValueKey("rollLanesFolded"));
       if (lanes && folded.evaluate().isNotEmpty) {
         await tester.tap(folded);
@@ -256,9 +256,10 @@ void main() {
       await tester.pump();
     }
 
-    // the owner's systems review, 2026-11-08: every note laid out again at every
+    // Every note laid out again at every
     // frame of play.
-    testWidgets("playing, only its playhead moves", (tester) async {
+    testWidgets("playing, only its playhead moves", semanticsEnabled: false,
+        (tester) async {
       await open(tester);
       c.play();
       addTearDown(c.pause);
@@ -274,7 +275,7 @@ void main() {
     });
 
     testWidgets("the lanes start folded, a bar to open them by",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, lanes: false);
       expect(find.byKey(const ValueKey("rollLanesFolded")), findsOneWidget);
       expect(find.byKey(const ValueKey("rollLaneHeading-0")), findsNothing);
@@ -301,10 +302,10 @@ void main() {
     List<MidiNote> notes() => c.session.at("p", 0)!.notes;
 
     testWidgets("opens on a clip's notes, from its slot's menu too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       expect(find.byKey(const ValueKey("rollGrid")), findsOneWidget);
-      // No title row above the roll (the owner, 2026-11-08): the clip's Play is
+      // No title row above the roll: the clip's Play is
       // first in the roll's own toolbar, beside its tools.
       expect(find.text("Chords"), findsNothing);
       expect(find.byKey(const ValueKey("clipEditorName")), findsNothing);
@@ -337,7 +338,7 @@ void main() {
     });
 
     testWidgets("a press draws a note a grid step long, on its key",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       await tester.tapAt(at(tester, 4, 67));
       await tester.pump();
@@ -351,7 +352,7 @@ void main() {
     });
 
     testWidgets("drawn by dragging, a note is as long as the drag",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var g = await tester.startGesture(at(tester, 2, 62));
       await g.moveBy(const Offset(20, 0));
@@ -367,7 +368,7 @@ void main() {
     });
 
     testWidgets("a note dragged moves on the grid, and Delete takes it out",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var g = await tester.startGesture(at(tester, 0.3, 60));
       await g.moveBy(const Offset(10, 0));
@@ -385,7 +386,8 @@ void main() {
       await done(tester);
     });
 
-    testWidgets("Quantise puts them on the grid", (tester) async {
+    testWidgets("Quantise puts them on the grid", semanticsEnabled: false,
+        (tester) async {
       await open(tester, row: 0);
       // Along the toolbar, which scrolls where it is longer than the room.
       await tester.ensureVisible(find.byKey(const ValueKey("rollQuantise")));
@@ -397,7 +399,7 @@ void main() {
     });
 
     testWidgets("the velocity lane sets how hard a note is played",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var lane = find.byKey(const ValueKey("rollVelocity"));
       var box = tester.getRect(lane);
@@ -408,7 +410,8 @@ void main() {
       await done(tester);
     });
 
-    testWidgets("a controller's lane takes points", (tester) async {
+    testWidgets("a controller's lane takes points", semanticsEnabled: false,
+        (tester) async {
       await open(tester, row: 0);
       await pickLane(tester, const RollLane(MidiControl.expression));
       var lane = find.byKey(const ValueKey("rollLane-expression"));
@@ -422,11 +425,11 @@ void main() {
       await done(tester);
     });
 
-    // the owner's log: a drag on an empty stretch of a controller's lane threw
+    // A drag on an empty stretch of a controller's lane threw
     // a RangeError -- its first move came before the frame showing the
     // point its press had put down.
     testWidgets("a drag on an empty lane puts a point down and moves it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       await pickLane(tester, const RollLane(MidiControl.modulation));
       var box =
@@ -448,16 +451,16 @@ void main() {
       await done(tester);
     });
 
-    // the owner's log: the clip editor's piano roll overflowed, short.
+    // The clip editor's piano roll overflowed, short.
     testWidgets("short, its lanes fold to a bar, never overflowing",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // In the mixer's effects at any height: never an overflow.
       for (var h in [200.0, 240.0, 300.0, 760.0]) {
         await open(tester, row: 0, height: h);
         expect(tester.takeException(), isNull, reason: "at $h");
         await done(tester);
       }
-      // As short as the owner's log had it: 117 high, the lanes folded away.
+      // As short as it was reported: 117 high, the lanes folded away.
       await open(tester, row: 0);
       for (var (h, lanes) in [(117.0, false), (400.0, true)]) {
         await tester.pumpWidget(canvasApp(Align(
@@ -485,10 +488,11 @@ void main() {
       await done(tester);
     });
 
-    // the owner: the lanes folded, chosen in the lane itself, and a second one.
+    // The lanes folded, chosen in the lane itself, and a second one.
     testWidgets(
         "the lanes fold, are chosen in their panels, and a second is "
-        "added", (tester) async {
+        "added",
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       expect(
           find.descendant(
@@ -516,8 +520,9 @@ void main() {
       await done(tester);
     });
 
-    // the owner: two fingers on a trackpad scroll, and drew notes.
-    testWidgets("a two-finger swipe over the notes draws none", (tester) async {
+    // Two fingers on a trackpad scroll, and drew notes.
+    testWidgets("a two-finger swipe over the notes draws none",
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var before = notes().length;
       var swipe = await tester.createGesture(kind: PointerDeviceKind.trackpad);
@@ -533,9 +538,9 @@ void main() {
       await done(tester);
     });
 
-    // the owner: at its far end the zoom shows every bar -- 32 of them.
+    // At its far end the zoom shows every bar -- 32 of them.
     testWidgets("zoomed all the way out, the whole clip is in view",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0, bars: 32);
       tester
           .widget<Slider>(find.byKey(const ValueKey("rollZoom")))
@@ -557,11 +562,11 @@ void main() {
       await done(tester);
     });
 
-    // the owner: a lane's settings in its panel at the left, not along its top.
+    // A lane's settings in its panel at the left, not along its top.
     // One roll at each text size in turn, the lane added taken away again
     // so each size starts with one.
     testWidgets("a lane's settings are in its panel at its left",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0, scale: null);
       for (var scale in [1.0, 1.5]) {
         setTestTextScale(tester, scale);
@@ -598,9 +603,9 @@ void main() {
       await done(tester);
     });
 
-    // the owner: the lanes made taller or shorter.
+    // The lanes made taller or shorter.
     testWidgets("the lanes' edge is dragged to make them taller or shorter",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       double lane() =>
           tester.getSize(find.byKey(const ValueKey("rollVelocity"))).height;
@@ -624,9 +629,9 @@ void main() {
       await done(tester);
     });
 
-    // the owner: the playhead dragged, for notes copied to be pasted there.
+    // The playhead dragged, for notes copied to be pasted there.
     testWidgets("the ruler's playhead is dragged, and notes paste at it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var ruler = tester.getTopLeft(find.byKey(const ValueKey("rollRuler")));
       var drag = await tester.startGesture(ruler + const Offset(10, 10),
@@ -663,14 +668,14 @@ void main() {
       await done(tester);
     });
 
-    // the owner: a part's piano roll had no settings beside it, and no Play.
+    // A part's piano roll had no settings beside it, and no Play.
     testWidgets("a part's roll has its settings beside it, and Play",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester);
       c.setRollContent(notes: const [MidiNote(60, 0, 1)]);
       await tester.pump();
       expect(find.byKey(const ValueKey("device-roll")), findsOneWidget);
-      // Folded away at first, as the owner asked -- the notes first -- and
+      // Folded away at first -- the notes first -- and
       // opened from the strip at its side.
       expect(find.byKey(const ValueKey("partColumn")), findsNothing);
       await tester.tap(find.byKey(const ValueKey("editorSettingsOpen")));
@@ -734,7 +739,7 @@ void main() {
     });
 
     testWidgets("a part's editor fits, narrow and wide, at every text size",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Filling the panel: every column where there is room for them at
       // each text size, one at a time where not -- and nothing spills. One
       // editor, opened and folded again at each.
@@ -763,7 +768,7 @@ void main() {
     });
 
     testWidgets("Fold shows the scale's keys round the notes, and theirs",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var tall = tester.getSize(find.byKey(const ValueKey("rollGrid"))).height;
       await tester.ensureVisible(find.byKey(const ValueKey("rollFold")));
@@ -786,7 +791,7 @@ void main() {
     }
 
     testWidgets("Erase takes a note out; Split cuts one in two",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       await pick(tester, "rollKnife");
       // The note on C from 0.1 for a beat, cut on the grid at a half.
@@ -807,7 +812,7 @@ void main() {
     });
 
     testWidgets("Mute keeps a note but not its sound, and back",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       await pick(tester, "rollMute");
       await tester.tapAt(at(tester, 0.2, 60));
@@ -819,7 +824,8 @@ void main() {
       await done(tester);
     });
 
-    testWidgets("Paint puts a note on every step dragged over", (tester) async {
+    testWidgets("Paint puts a note on every step dragged over",
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       await pick(tester, "rollPaint");
       var from = at(tester, 2.05, 67);
@@ -840,7 +846,7 @@ void main() {
 
     // The prototype's Step input: each key played a note at the cursor.
     testWidgets("Step input writes what is played at the cursor, and on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var before = notes().length;
       await tester.ensureVisible(find.byKey(const ValueKey("rollStep")));
@@ -872,7 +878,7 @@ void main() {
     });
 
     testWidgets("Transform and Generate are the notes' tools, as menus",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       var before = notes().length;
       await tester.ensureVisible(find.byKey(const ValueKey("rollGenerate")));
@@ -888,7 +894,8 @@ void main() {
       await done(tester);
     });
 
-    testWidgets("a chord drawn at once; kept in key", (tester) async {
+    testWidgets("a chord drawn at once; kept in key", semanticsEnabled: false,
+        (tester) async {
       await open(tester, row: 0);
       await tester.ensureVisible(find.byKey(const ValueKey("rollChord")));
       await tester.pump();
@@ -927,7 +934,7 @@ void main() {
     });
 
     testWidgets("a part is edited in beats, written back in seconds",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await open(tester);
       expect(c.rollContent!.clip, isFalse);
       await tester.tapAt(at(tester, 2, 60));
@@ -939,7 +946,8 @@ void main() {
       await done(tester);
     });
 
-    testWidgets("an empty MIDI slot makes a clip to draw into", (tester) async {
+    testWidgets("an empty MIDI slot makes a clip to draw into",
+        semanticsEnabled: false, (tester) async {
       await open(tester, row: 0);
       c.newMidiClip("p", 1);
       c.openPianoRoll("p", row: 1);
@@ -950,10 +958,10 @@ void main() {
     });
   });
 
-  // the owner's log also had the panel a few pixels too short: a MIDI channel's
+  // The panel was also reported a few pixels too short: a MIDI channel's
   // chain and the piano roll, at every height and text size.
   testWidgets("a MIDI channel's chain and piano roll fit, at every size",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var failures = <String>[];
     // A chain and a roll, each one panel laid out at every text size and
     // resized at each.

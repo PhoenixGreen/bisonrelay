@@ -85,7 +85,7 @@ void main() {
   });
 
   testWidgets("a destination sets the format and the loudness at once",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     setTestScreen(tester, const Size(3200, 900));
     var c = CanvasController(const CanvasDocument(kind: CanvasKind.audio));
     addTearDown(c.dispose);
@@ -124,7 +124,7 @@ void main() {
   });
 
   testWidgets("Ratio None hides the size and the rate; a ratio brings them",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     setTestScreen(tester, const Size(3200, 900));
     var c = CanvasController(const CanvasDocument());
     addTearDown(c.dispose);
@@ -150,7 +150,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("a scenes document has no tempo to set", (tester) async {
+  testWidgets("a scenes document has no tempo to set",
+      semanticsEnabled: false, (tester) async {
     setTestScreen(tester, const Size(3200, 900));
     var c = CanvasController(const CanvasDocument());
     addTearDown(c.dispose);
@@ -161,7 +162,7 @@ void main() {
   });
 
   testWidgets("the publish sheet starts from the document's sound",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     setTestScreen(tester, const Size(1200, 1600));
     await tester.pumpWidget(canvasApp(Builder(builder: (context) => TextButton(onPressed: () => showPublishSheet(context, document: const CanvasDocument(frames: 12, audio: AudioSettings(export: AudioOptions(format: AudioFormat.opus))), images: null, frame: 0, name: "Song"), child: const Text("open")))));
     await tester.tap(find.text("open"));

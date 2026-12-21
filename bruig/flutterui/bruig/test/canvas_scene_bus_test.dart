@@ -34,7 +34,7 @@ import 'support/canvas_audio_fake.dart';
 // way to the master, while every other sound goes through its own channel;
 // each sound still heard from where it is. Each scene had a bus of its own,
 // over everything in it, so a fader moved on one scene left every other
-// transition as it was (the owner, 2026-11-24: one Scenes strip, transitions only).
+// transition as it was (one Scenes strip, transitions only).
 
 const int rate = 48000;
 
@@ -109,7 +109,7 @@ void main() {
     });
 
     test("at its defaults, the Scenes strip still carries the sound", () {
-      // the owner, 2026-11-24: the transitions were heard but nothing reached the
+      // The transitions were heard but nothing reached the
       // Scenes strip: at its defaults it was passed by, straight to the
       // master, and its meter never moved.
       var g = MixGraph()
@@ -221,7 +221,7 @@ void main() {
     });
 
     test("an older file's strip on each scene is read as the one strip", () {
-      // As the owner's own canvas had it: the fader set scene by scene.
+      // As an older file has it: the fader set scene by scene.
       var json = const CanvasDocument(scenes: two).toJson();
       (json["scenes"] as List)[1] = {
         ...(json["scenes"] as List)[1] as Map<String, dynamic>,
@@ -413,7 +413,7 @@ void main() {
       return c;
     }
 
-    // the owner, 2026-11-08: one strip picked at a time -- an element's own sound
+    // One strip picked at a time -- an element's own sound
     // with its element the one exception -- and its chain brought up.
     test("picking a strip picks it alone, and brings its chain up", () {
       var c = CanvasController(doc(), audioEngine: FakeEngine({"t": 2}));
@@ -424,7 +424,7 @@ void main() {
       expect(c.selection, isEmpty, reason: "the element let go");
       expect(c.selectedChannel, sceneBusKey);
       // The Chain on motion: the scene's own motion chain, as a click on
-      // the scene on the timeline opens (the owner, 2026-11-08).
+      // the scene on the timeline opens.
       expect(c.animationOpen, isTrue);
       expect(c.pickedScene, c.document.at);
       // On sound, its bus.
@@ -439,7 +439,8 @@ void main() {
     });
 
     // The prototype's who menu lists the scene's bus among the buses.
-    testWidgets("the Chain's who menu opens the scene's bus", (tester) async {
+    testWidgets("the Chain's who menu opens the scene's bus",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(doc(), audioEngine: FakeEngine({"t": 2}));
       addTearDown(c.dispose);
       c.openEffects(c.timelineChannels.first.key);
@@ -464,12 +465,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     });
 
-    // the owner, 2026-11-08: the prototype's scene chain -- a Source of everything
+    // The prototype's scene chain -- a Source of everything
     // heard in it, and an Output.
     // One chain at each text size in turn: the level turned is undone, so
     // each size starts as the first did.
     testWidgets("its chain starts with what it sums and ends at its Output",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pump(tester, effects: true, scale: null);
       for (var scale in [1.0, 1.5]) {
         setTestTextScale(tester, scale);
@@ -502,7 +503,7 @@ void main() {
 
     for (var scale in [1.0, 1.5]) {
       testWidgets("the scene's strip sits before the master, at $scale",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var c = await pump(tester, scale: scale);
         expect(tester.takeException(), isNull);
         var strip = find.byKey(const ValueKey("strip-scene"));
@@ -529,7 +530,7 @@ void main() {
     // Decision 2 of the approved design: the transitions are the Scenes
     // strip's slots, one per join, outside the cue rows.
     testWidgets("the Scenes strip has a slot for each join, which plays it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pump(tester);
       var strip = find.byKey(const ValueKey("strip-scene"));
       expect(
@@ -539,7 +540,7 @@ void main() {
       expect(find.byKey(const ValueKey("join-1")), findsNothing,
           reason: "two scenes, one join");
       expect(c.previewAt, isNull);
-      // Its triangle, as every slot's (the owner, 2026-11-10).
+      // Its triangle, as every slot's.
       await tester.tap(find.byKey(const ValueKey("joinLaunch-0")));
       await tester.pump();
       expect(c.previewAt, isNotNull, reason: "the join plays");
@@ -548,10 +549,10 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    // the owner, 2026-11-10: clicking or double-clicking it did not bring up the
+    // Clicking or double-clicking it did not bring up the
     // transition's chain.
     testWidgets("a join's slot clicked opens its transition in the Chain",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pump(tester);
       expect(c.animationOpen, isFalse);
       await tester.tap(find.byKey(const ValueKey("joinOpen-0")));
@@ -563,10 +564,10 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    // the owner, 2026-11-10: the transition's slot had no label, nor a way to
+    // The transition's slot had no label, nor a way to
     // give it one.
     testWidgets("a join's slot is named for what it does, and can be named",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await pump(tester);
       var name = find.byKey(const ValueKey("joinName-0"));
       expect(tester.widget<Text>(name).data, startsWith("→ "));
@@ -597,7 +598,7 @@ void main() {
     });
 
     testWidgets("a single canvas with no master has no scene strip",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 20, elements: [
             AudioElement(ElementBase(id: "v", name: "V"),
@@ -619,7 +620,7 @@ void main() {
 
     for (var scale in [1.0, 1.5]) {
       testWidgets("the scene's chain is edited as a channel's, at $scale",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var c = await pump(tester, effects: true, scale: scale);
         expect(tester.takeException(), isNull);
         expect(find.byKey(const ValueKey("eqOn")), findsOneWidget);

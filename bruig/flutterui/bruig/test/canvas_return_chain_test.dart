@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_return_chain_test.dart is a return's chain laid out and run as a
-// channel's (the chain prototype, the owner's comparison 8, 2026-11-08): its EQ
+// channel's (the chain prototype): its EQ
 // and compressor among its devices, moved as a channel's are, and the
 // return run by a channel's strip -- retuned, not rebuilt, when a knob
 // turns, so a reverb's tail carries on.
@@ -127,7 +127,7 @@ void main() {
   });
 
   testWidgets("its Chain: Effects, a join between each, its EQ moved first",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(CanvasDocument(frames: 10, returns: const [
       ReturnChannel("fx",
           name: "Room", devices: [MixDevice(DeviceKind.reverb, id: "rv")]),

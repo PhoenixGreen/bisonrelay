@@ -84,7 +84,8 @@ void main() {
       expect(tapTempo([0, 0.5, 1, 1.5, 9, 9.4, 9.8, 10.2]), 150);
     });
 
-    testWidgets("the TAP button sets it", (tester) async {
+    testWidgets("the TAP button sets it", semanticsEnabled: false,
+        (tester) async {
       var now = 0.0;
       double? tempo;
       await tester.pumpWidget(canvasApp(
@@ -257,7 +258,7 @@ void main() {
       expect(voice.alive, isFalse, reason: "stopped with the playhead");
     });
 
-    // the owner, 2026-11-10: switched on from the timing menu, it did not play
+    // Switched on from the timing menu, it did not play
     // on an animation. Every canvas has a tempo now (the play bar's).
     test("the metronome clicks on an animation too", () async {
       var engine = FakeEngine({});
@@ -288,7 +289,7 @@ void main() {
         of: find.byKey(ValueKey(key)), matching: find.text(text));
 
     testWidgets("a piece of sound: tempo, metre, quantise, in bars",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(sound);
       addTearDown(c.dispose);
       c.frame = 1050;
@@ -330,7 +331,7 @@ void main() {
       ]) {
         expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
       }
-      // The timing is the prototype's for any canvas (the owner, 2026-11-09): a
+      // The timing is the prototype's for any canvas: a
       // piece of sound has its length too.
       expect(find.byKey(const ValueKey("canvasFrames")), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey("metronome")));
@@ -341,7 +342,7 @@ void main() {
       await closeTiming(tester);
       // Stepping by the grid: the bar control was removed for the clips system.
 
-      // The Marker menu is a panel (the owner, 2026-11-08): what a marker does as
+      // The Marker menu is a panel: what a marker does as
       // five buttons; a locator added from it is named as addLocator names it.
       await openMarker(tester);
       await tester.tap(find.byKey(const ValueKey("markerKind-locator")));
@@ -352,7 +353,7 @@ void main() {
     });
 
     testWidgets("a document of scenes keeps its frames and keyframes",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument(frames: 600));
       addTearDown(c.dispose);
       c.frame = 287;
@@ -370,7 +371,7 @@ void main() {
         expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
       }
       // And a document of scenes its tempo: its slots launch on bars too
-      // (the prototype's timing, the owner 2026-11-09).
+      // (the prototype's timing).
       for (var key in ["audioTempo", "metronome"]) {
         expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
       }
@@ -389,7 +390,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("Loop, its fields and its brace", (tester) async {
+    testWidgets("Loop, its fields and its brace", semanticsEnabled: false,
+        (tester) async {
       var c = CanvasController(sound);
       addTearDown(c.dispose);
       await show(tester, c);
@@ -428,7 +430,8 @@ void main() {
 
     testWidgets(
         "an entry that makes no sense stays in its field, picked, to be "
-        "put right", (tester) async {
+        "put right",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(sound);
       addTearDown(c.dispose);
       await show(tester, c);
@@ -472,7 +475,7 @@ void main() {
     });
 
     testWidgets("Follow off: playing leaves the view where it was",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(sound);
       addTearDown(c.dispose);
       await show(tester, c);
@@ -489,7 +492,7 @@ void main() {
     });
 
     testWidgets("Snapping and Scrubbing, which start off, light once on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(sound);
       addTearDown(c.dispose);
       await show(tester, c);
@@ -502,7 +505,7 @@ void main() {
     });
 
     testWidgets("Add a marker on a frame with one leaves that one be",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // As the markers menu and the timeline do: a stop is not lost to a
       // press meant to add.
       var c = CanvasController(sound.copyWith(actions: const [
@@ -517,7 +520,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("narrow, it scrolls rather than overflowing", (tester) async {
+    testWidgets("narrow, it scrolls rather than overflowing",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(sound);
       addTearDown(c.dispose);
       await show(tester, c, width: 700);
@@ -529,12 +533,12 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // the owner's log: two overflows in the app -- the position's two lines two
+    // Two overflows in the app -- the position's two lines two
     // pixels too tall for their box, and a row twelve over on the right.
     // The app lets the reader scale its text (Settings > Appearance), so the
     // bar is tried at every size it offers, in every state it has.
     testWidgets("at every text size, in every state, nothing overflows",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var failures = <String>[];
       setTestScreen(tester, const Size(900, 600));
       // Each state is a canvas of its own; its bar is laid out at every
@@ -592,8 +596,9 @@ void main() {
       expect(failures, isEmpty);
     });
 
-    testWidgets("every number fits its box", (tester) async {
-      // the owner: "the numbers popping out of their boxes". The longest each
+    testWidgets("every number fits its box", semanticsEnabled: false,
+        (tester) async {
+      // "the numbers popping out of their boxes". The longest each
       // can say, at the end of the longest document.
       var c = CanvasController(sound.copyWith(frames: maxFrameCount));
       addTearDown(c.dispose);

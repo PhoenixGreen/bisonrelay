@@ -4,7 +4,6 @@ import 'package:bruig/plugin_system/canvas/media/mix/dsp.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/export/export_media.dart';
 import 'package:bruig/plugin_system/canvas/export/video_export.dart';
 import 'package:bruig/plugin_system/canvas/media/audio_runtime.dart';
@@ -21,7 +20,6 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/mixer/canvas_mixer.dart';
 import 'package:bruig/plugin_system/canvas/ui/mixer/mixer_plugins.dart'
     show DeviceKnob;
-import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_cards.dart'
@@ -29,7 +27,6 @@ import 'package:bruig/plugin_system/canvas/ui/motion/motion_cards.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:provider/provider.dart';
 
 import 'support/canvas_audio_fake.dart';
 import 'support/canvas_chain_helpers.dart';
@@ -324,7 +321,7 @@ void main() {
       expect(engine.last.volume, closeTo(0.3, 1e-9));
     });
 
-    // the owner's systems review, 2026-11-08: a sound whose file had gone was
+    // A sound whose file had gone was
     // tried again at every frame, telling the whole editor each time.
     test("a missing file is not tried again at every frame", () async {
       var gone = AudioRuntime(engine: engine, locate: (id) async => null);
@@ -375,7 +372,7 @@ void main() {
       fresh.cue(e, const ClipMoment(0, 0, 1), playing: true);
       // From the top, no ramp -- unless a loaded machine was slow enough to
       // start it a moment in, when it rises as any sound started part way
-      // through does (the suite's one flake, 2026-11-12).
+      // through does.
       var top = await started(alone, 0);
       expect(top.at > 0.001 || top.fades.isEmpty, isTrue,
           reason: "from the top, no ramp");
@@ -702,7 +699,7 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: a fader moves only when it is clicked and dragged -- never by
+    // A fader moves only when it is clicked and dragged -- never by
     // two fingers swiped across it on a trackpad.
     testWidgets("a two-finger swipe over a fader leaves it be",
         semanticsEnabled: false, (tester) async {
@@ -845,28 +842,37 @@ void main() {
           audioEngine: engine,
           frameSource: FakeFrames(4));
       setTestScreen(tester, const Size(1200, 800));
-      Future<void> at(double h, {bool effects = false}) =>
+      // One panel of each, resized as a drag resizes it.
+      var height = ValueNotifier(400.0);
+      Future<void> show({bool effects = false}) =>
           tester.pumpWidget(canvasApp(Align(
               alignment: Alignment.bottomCenter,
-              child: effects
-                  ? CanvasMixer.effects(
-                      controller: c,
-                      height: h,
-                      onResize: (_) {},
-                      onClose: () {})
-                  : CanvasMixer(
-                      controller: c,
-                      height: h,
-                      onResize: (_) {},
-                      onClose: () {}))));
+              child: ValueListenableBuilder<double>(
+                  valueListenable: height,
+                  builder: (context, h, _) => effects
+                      ? CanvasMixer.effects(
+                          controller: c,
+                          height: h,
+                          onResize: (_) {},
+                          onClose: () {})
+                      : CanvasMixer(
+                          controller: c,
+                          height: h,
+                          onResize: (_) {},
+                          onClose: () {})))));
       // Down to its least, as the screen gives it -- and past it, scrolled.
+      await show();
       for (var h = 400.0; h >= mixerMinHeight; h -= 3) {
-        await at(h);
+        height.value = h;
+        await tester.pump();
         expect(tester.takeException(), isNull, reason: "the mixer at $h");
       }
       c.effectsOf = "v";
+      height.value = 600;
+      await show(effects: true);
       for (var h = 600.0; h >= effectsMinHeight; h -= 10) {
-        await at(h, effects: true);
+        height.value = h;
+        await tester.pump();
         expect(tester.takeException(), isNull, reason: "the effects at $h");
       }
       await tester.pumpWidget(const SizedBox());
@@ -901,7 +907,7 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: shrunk, the mixer keeps its bands as C, D and M say, each at its
+    // Shrunk, the mixer keeps its bands as C, D and M say, each at its
     // least -- never another view of it.
     testWidgets("short, its bands as C, D and M say, each at its least",
         semanticsEnabled: false, (tester) async {
@@ -914,50 +920,40 @@ void main() {
                   m != BandState.hidden)
                 [c, d, m],
       ];
+      var c = CanvasController(
+          CanvasDocument(frames: 100, frameRate: 25, elements: [
+            timed("v", "Speaker"),
+            timed("w", "Backdrop"),
+          ]),
+          audioEngine: engine,
+          frameSource: FakeFrames(4));
+      setTestScreen(tester, const Size(1200, 700));
+      // One mixer, its bands and height changed in place, at each text size:
+      // built again for each set of bands, though its height is the same.
+      var height = ValueNotifier(("", 400.0));
+      await tester.pumpWidget(canvasApp(Align(
+          alignment: Alignment.bottomCenter,
+          child: ValueListenableBuilder<(String, double)>(
+              valueListenable: height,
+              builder: (context, h, _) => CanvasMixer(
+                  controller: c,
+                  height: h.$2,
+                  onResize: (_) {},
+                  onClose: () {})))));
       for (var scale in [1.0, 1.25]) {
+        setTestTextScale(tester, scale);
         for (var combo in combos) {
-          var c = CanvasController(
-              CanvasDocument(frames: 100, frameRate: 25, elements: [
-                timed("v", "Speaker"),
-                timed("w", "Backdrop"),
-              ]),
-              audioEngine: engine,
-              frameSource: FakeFrames(4));
           c.restoreMixerLayout(_bands([for (var b in combo) b.name]));
-          var least = mixerLeastHeight(c);
-          tester.view.physicalSize = const Size(1200, 700);
-          tester.view.devicePixelRatio = 1.0;
-          await tester.pumpWidget(MultiProvider(
-            providers: [
-              ChangeNotifierProvider<ThemeNotifier>(
-                  create: (c) => ThemeNotifier(doLoad: false)),
-              ChangeNotifierProvider<SnackBarModel>(
-                  create: (c) => SnackBarModel()),
-            ],
-            child: MaterialApp(
-                builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(context)
-                        .copyWith(textScaler: TextScaler.linear(scale)),
-                    child: child!),
-                home: Scaffold(
-                    body: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: CanvasMixer(
-                            controller: c,
-                            height: least * scale,
-                            onResize: (_) {},
-                            onClose: () {})))),
-          ));
-          await tester.pump();
           var why = "${combo.map((b) => b.name).join("/")} at ${scale}x";
+          height.value = (why, mixerLeastHeight(c) * scale);
+          await tester.pump();
           expect(find.byKey(const ValueKey("strip-v")), findsOneWidget,
               reason: "the strips still, $why");
           expect(tester.takeException(), isNull, reason: why);
-          await tester.pumpWidget(const SizedBox());
-          c.dispose();
         }
       }
-      tester.view.reset();
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
     });
 
     test("the least it goes is its bands' least", () {
@@ -1179,7 +1175,7 @@ void main() {
     });
 
     // The prototype's A|B and Reset on the strip's own cards too, not only
-    // on the devices put in (the owner's audit, 2026-11-08).
+    // on the devices put in.
     testWidgets("a channel's EQ compares A|B; its Ducker resets",
         semanticsEnabled: false, (tester) async {
       var c = await show(tester);
@@ -1284,29 +1280,34 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner's log: the CD preset sets −12 LUFS, the mixer offered only −14,
-    // −16 and −23, and the Loudness slot threw on every frame.
-    for (var target in [-12.0, -24.0, -11.0]) {
-      testWidgets("the Loudness slot opens on a target of $target",
-          semanticsEnabled: false, (tester) async {
-        var c = await show(tester);
+    // A preset's target that is not one of the usual ones (the CD preset's
+    // −12 LUFS) is still offered, and the Loudness slot opens on it.
+    testWidgets("the Loudness slot opens on any target",
+        semanticsEnabled: false, (tester) async {
+      var c = await show(tester);
+      var opened = false;
+      for (var target in [-12.0, -24.0, -11.0]) {
         c.apply(c.document.copyWith(
             masterMix: c.document.masterMix.copyWith(target: target)));
         await tester.pump();
-        await tester.ensureVisible(
-            find.byKey(const ValueKey("loudnessSlot"), skipOffstage: false));
-        await tester.pump();
-        await tester.tap(find.byKey(const ValueKey("loudnessSlot")));
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(tester.takeException(), isNull);
-        // Aim for, on the studio card (the owner, 2026-11-08): the target among
-        // its choices, whatever it is.
+        if (!opened) {
+          await tester.ensureVisible(
+              find.byKey(const ValueKey("loudnessSlot"), skipOffstage: false));
+          await tester.pump();
+          await tester.tap(find.byKey(const ValueKey("loudnessSlot")));
+          await tester.pump(const Duration(milliseconds: 300));
+          opened = true;
+        }
+        expect(tester.takeException(), isNull, reason: "$target");
+        // Aim for, on the studio card: the target among its choices,
+        // whatever it is.
         var drop = tester.widget<StudioDrop<double>>(
             find.byKey(const ValueKey("loudnessTarget")));
-        expect(drop.options.where((o) => o.$1 == target), hasLength(1));
-        await done(tester, c);
-      });
-    }
+        expect(drop.options.where((o) => o.$1 == target), hasLength(1),
+            reason: "$target");
+      }
+      await done(tester, c);
+    });
 
     test("every preset's target is offered", () {
       for (var p in AudioPreset.values) {

@@ -73,7 +73,7 @@ Uint8List wav(int frames) {
 }
 
 void main() {
-  // the owner's systems review, 2026-11-08: a slot's MIDI clip went on playing
+  // A slot's MIDI clip went on playing
   // its old sound after the instrument's Attack was turned.
   test("a MIDI clip is played again when its instrument's shape changes", () {
     const clip = SessionClip(id: "c", notes: [MidiNote(60, 0, 1)]);
@@ -282,7 +282,7 @@ void main() {
       expect(barsFor(0, 2), 4, reason: "unknown");
     });
 
-    // the owner: a slot dragged onto the timeline is placed there.
+    // A slot dragged onto the timeline is placed there.
     test("a slot put on its lane plays there once through, its length", () {
       var c = make([sound("a")]);
       addTearDown(c.dispose);
@@ -329,7 +329,7 @@ void main() {
       c.pause();
     });
 
-    // the owner: a clip's envelope of a channel's setting, with its own length.
+    // A clip's envelope of a channel's setting, with its own length.
     test("a clip's envelope moves its channel while it plays, then lets go",
         () async {
       var c = make([sound("a")]);
@@ -627,7 +627,7 @@ void main() {
       c.pause();
     });
 
-    // the owner's systems review, 2026-11-08: the session ran on the playhead,
+    // The session ran on the playhead,
     // so a Loop on the timeline sent every slot back with it.
     test("a Loop on the timeline does not send the slots back", () async {
       var c = CanvasController(
@@ -913,7 +913,7 @@ void main() {
         expect(engine.launches, hasLength(1));
       });
 
-      // the owner: "The master music jumps in volume when you switch between the
+      // "The master music jumps in volume when you switch between the
       // master scene and scene 1 whilst playing ... you can hear something
       // is playing from the master scene but getting to those channels
       // isn't possible." On a scene that leaves the master off, its
@@ -931,7 +931,7 @@ void main() {
             reason: "heard through its own strip");
       });
 
-      // the owner: "Pressing the Begin the adventure button doesn't launch the
+      // "Pressing the Begin the adventure button doesn't launch the
       // game properly e.g. the narrative doesn't play." Clicked, it went to
       // the woods as the editor does, starting none of their sounds.
       test("clicked in a game, a button goes on as the game does", () async {
@@ -970,9 +970,9 @@ void main() {
       });
     });
 
-    // the owner: a game's sounds in the mixer's slots, played by what happens --
+    // A game's sounds in the mixer's slots, played by what happens --
     // effects at once, the scene's music as it starts -- and stopped.
-    // the owner, playing Sky Isles: the title's Stop never held, a Loop back
+    // In a game: the title's Stop never held, a Loop back
     // stopped like a Stop, and the music stopped with either. A game's
     // slots keep their own clock, and its flags are obeyed in a run of
     // every scene too.
@@ -1045,8 +1045,7 @@ void main() {
           reason: "nor does it stop the slots");
     });
 
-    // the owner, playing Sky Isles v7: the meadow's music played on into the
-    // caves. A scene says what each channel does as it ends, too.
+    // In a game, one scene's music played on into the next. A scene says what each channel does as it ends, too.
     test("a scene's music stops as the game leaves it, and starts again",
         () async {
       var hero = ShapeElement(const ElementBase(
@@ -1120,7 +1119,7 @@ void main() {
           reason: "the third scene's own start");
     });
 
-    // the owner: ending a game, a hit was sometimes heard once more after it.
+    // Ending a game, a hit was sometimes heard once more after it.
     test("a slot opening as the game ends is never heard", () async {
       var c = CanvasController(
           CanvasDocument(
@@ -1144,7 +1143,7 @@ void main() {
       expect(c.clipState("fx", 0), ClipState.stopped);
     });
 
-    // the owner: paused, a game's sound went on.
+    // Paused, a game's sound went on.
     test("a game paused holds the mix, and lets it go", () {
       var mix = DartAudioEngine();
       var c = CanvasController(const CanvasDocument(game: true, frames: 60),
@@ -1202,7 +1201,7 @@ void main() {
           reason: "the game's slots stop with it");
     });
 
-    // the owner's narrators: a character that speaks for a channel speaks what a
+    // A narrator: a character that speaks for a channel speaks what a
     // slot plays on it.
     test("a 3D character speaking for a channel moves its mouth by the take",
         () async {
@@ -1244,13 +1243,13 @@ void main() {
       c.stopChannelClips("a", now: true);
       at(c, 1.9);
       expect(said().visible, isFalse, reason: "hidden again once it stops");
-      // the owner: "it finishes with the mouth open" -- a face made open-mouthed
+      // "it finishes with the mouth open" -- a face made open-mouthed
       // was its own again after the line. Nothing heard, the mouth is shut.
       expect(mouth(), MouthShape.rest, reason: "shut once nothing is heard");
       c.pause();
     });
 
-    // the owner: "the lip sync ... looks very off compared to the words". Words
+    // "the lip sync ... looks very off compared to the words". Words
     // timed by length drift; the voice's own loudness says when the mouth
     // moves.
     test("a take's mouths are kept to the voice heard", () {
@@ -1343,11 +1342,11 @@ void main() {
       c.dispose();
     }
 
-    // the owner, 2026-11-08: a double-click on an empty slot makes a clip there,
+    // A double-click on an empty slot makes a clip there,
     // as the motion slots do -- of the channel's sound, or, on a MIDI
     // channel, an empty one to draw notes into.
     testWidgets("an empty slot double-clicked makes a clip, picked",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.apply(c.document.copyWith(elements: [
         ...c.document.elements,
@@ -1376,7 +1375,7 @@ void main() {
     });
 
     testWidgets("an empty slot right-clicked takes the channel's sound",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       var slot = find.byKey(const ValueKey("clip-a-0"));
       expect(slot, findsOneWidget);
@@ -1400,7 +1399,7 @@ void main() {
     });
 
     testWidgets("right-clicked, a clip's menu opens -- one after another too",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.clipFromSound("a", 0, c.soundsOf("a").single);
       c.clipFromSound("a", 1, c.soundsOf("a").single);
@@ -1430,7 +1429,7 @@ void main() {
     });
 
     testWidgets("a clip pressed plays; the stop button stops it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.clipFromSound("a", 0, c.soundsOf("a").single);
       await tester.pump();
@@ -1450,7 +1449,7 @@ void main() {
     });
 
     testWidgets("the master's scenes launch rows, and are added and named",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.clipFromSound("a", 1, c.soundsOf("a").single);
       await tester.pump();
@@ -1477,7 +1476,8 @@ void main() {
       await done(tester, c);
     });
 
-    testWidgets("every column's slots scroll together", (tester) async {
+    testWidgets("every column's slots scroll together",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       for (var i = 0; i < 12; i++) {
         c.addClipScene();

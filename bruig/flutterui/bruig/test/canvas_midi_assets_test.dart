@@ -138,7 +138,7 @@ void main() {
   }
 
   testWidgets("the Audio section is filtered by the kind of file",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await showBoth(tester);
     for (var t in ["all", "mid", "mp3", "wav"]) {
       expect(find.byKey(ValueKey("audioType-$t")), findsOneWidget, reason: t);
@@ -176,7 +176,7 @@ void main() {
   }
 
   testWidgets("a sound dragged from the assets onto a clip slot is its clip",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await showBoth(tester);
     await dragTo(tester, take, find.byKey(const ValueKey("clip-a-1")));
     expect(c.session.at("a", 1)?.name, "Voice");
@@ -184,7 +184,7 @@ void main() {
   });
 
   testWidgets("a MIDI file goes on a MIDI channel's slot, not an audio one's",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await showBoth(tester);
     await dragTo(tester, tune, find.byKey(const ValueKey("clip-a-0")));
     expect(c.session.at("a", 0), isNull, reason: "an audio channel");
@@ -194,7 +194,7 @@ void main() {
   });
 
   testWidgets("a MIDI file clicked in the assets is a MIDI channel",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var renderer = CanvasController.partRenderer;
     var store = CanvasController.partStore;
     CanvasController.partRenderer = (part, {bankPath}) async => Uint8List(0);

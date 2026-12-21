@@ -14,8 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/canvas_audio_fake.dart';
 
 // canvas_transition_sound_test.dart is a transition's Sound row: the sound
-// picked can be heard on its own first, to see it is the one wanted (the owner,
-// 2026-11-08: "a preview button so that I can sample the sound").
+// picked can be heard on its own first, to see it is the one wanted
+// ("a preview button so that I can sample the sound").
 
 const whoosh = "a1b2c3d4e5f60718.mp3";
 
@@ -57,7 +57,7 @@ void main() {
   });
 
   testWidgets("the sound picked is heard on its own, and stopped",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var engine = FakeEngine(const {whoosh: 1.5});
     var c = CanvasController(CanvasDocument(), audioEngine: engine);
     addTearDown(c.dispose);
@@ -102,7 +102,8 @@ void main() {
     expect(find.byIcon(Icons.play_arrow), findsOneWidget);
   });
 
-  testWidgets("no sound picked, nothing to hear", (tester) async {
+  testWidgets("no sound picked, nothing to hear", semanticsEnabled: false,
+      (tester) async {
     await tester.pumpWidget(framed(CanvasTransitionSound(
         value: const SceneTransition(kind: SceneTransitionKind.fade),
         onChanged: (_) {},
@@ -113,7 +114,7 @@ void main() {
   });
 
   testWidgets("the row fits a card 400 wide, at every text size",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(CanvasDocument(),
         audioEngine: FakeEngine(const {whoosh: 1.5}));
     addTearDown(c.dispose);

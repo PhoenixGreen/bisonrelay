@@ -112,7 +112,8 @@ void main() {
         "bus");
   });
 
-  testWidgets("on the timeline its sound is under its rows", (tester) async {
+  testWidgets("on the timeline its sound is under its rows",
+      semanticsEnabled: false, (tester) async {
     await pumpBoth(tester);
     var row = tester.getRect(find.byKey(const ValueKey("motionRow-a")));
     var own = tester
@@ -122,11 +123,11 @@ void main() {
     expect(music.top, greaterThanOrEqualTo(own.bottom - 1));
   });
 
-  // the owner, 2026-11-08: one row for an element, its motion and its sound --
+  // One row for an element, its motion and its sound --
   // one header, whose sound and solo buttons are its own sound's; at the
   // channel height S, the motion alone.
   testWidgets("on the timeline one header for an element and its sound",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     var own = elementSoundKey("a");
     expect(c.laneSize, 1, reason: "the timeline opens at M");
@@ -156,10 +157,10 @@ void main() {
         reason: "a sound that is nobody's is still shown");
   });
 
-  // The approved design (the owner, 2026-11-08): one strip per element, its
+  // The approved design: one strip per element, its
   // motion half over its own sound's half.
   testWidgets("in the mixer an element and its sound are one strip",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await pumpBoth(tester);
     var strip = tester.getRect(find.byKey(const ValueKey("motionStrip-a")));
     var own =
@@ -189,7 +190,8 @@ void main() {
     expect(find.byKey(const ValueKey("elementSoundOut-a")), findsOneWidget);
   });
 
-  testWidgets("Show: only the animation, or only the sound", (tester) async {
+  testWidgets("Show: only the animation, or only the sound",
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     c.timelineShow = TimelineShow.animation;
     await tester.pump();
@@ -208,11 +210,12 @@ void main() {
     expect(c.timelineShow, TimelineShow.everything);
   });
 
-  // the owner, 2026-11-08: beside the rows as in the mixer -- an empty slot
+  // Beside the rows as in the mixer -- an empty slot
   // double-clicked has a clip made in it; a clip clicked takes Delete.
   testWidgets(
       "side by side, an empty slot double-clicked makes a clip; "
-      "Delete empties it", (tester) async {
+      "Delete empties it",
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     c.apply(c.document.copyWith(elements: [
       for (var e in c.document.elements)
@@ -255,10 +258,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // the owner, 2026-11-08: a sound on the timeline double-clicked opens its
+  // A sound on the timeline double-clicked opens its
   // channel's chain, as an element's clip opens its own.
   testWidgets("a sound double-clicked on the timeline opens its chain",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     c.apply(c.document.copyWith(elements: [
       for (var e in c.document.elements)
@@ -287,9 +290,9 @@ void main() {
     expect(c.selection, contains("m"), reason: "the sound picked");
   });
 
-  // the owner: no Stop all over the slots.
+  // No Stop all over the slots.
   testWidgets("over the slots, Stop all stops every channel's clips",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     c.apply(c.document.copyWith(elements: [
       for (var e in c.document.elements)
@@ -319,7 +322,7 @@ void main() {
   });
 
   testWidgets("side by side: every row has its slots, the lanes still level",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await pumpBoth(tester);
     var before =
         tester.getRect(find.byKey(const ValueKey("motionLanesPaint-a"))).left;

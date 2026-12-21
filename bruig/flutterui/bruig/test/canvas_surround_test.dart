@@ -460,7 +460,8 @@ void main() {
         child: CanvasMixer(
             controller: c, height: 420, onResize: (_) {}, onClose: () {}));
 
-    testWidgets("Speakers in Canvas settings", (tester) async {
+    testWidgets("Speakers in Canvas settings",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument());
       addTearDown(c.dispose);
       await show(tester, CanvasSettingsPanel(controller: c));
@@ -479,7 +480,7 @@ void main() {
     });
 
     testWidgets("stereo keeps its pan knob; surround opens the Panner",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(CanvasDocument(frames: 50, elements: [timed("a")]),
           audioEngine: FakeEngine({"t": 2}));
       addTearDown(c.dispose);
@@ -520,7 +521,7 @@ void main() {
     });
 
     testWidgets("a placed channel shows where the picture puts it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 50, elements: [
             timed("a",
@@ -534,7 +535,8 @@ void main() {
       expect(find.text("L30°"), findsOneWidget);
     });
 
-    testWidgets("Placement in the sound's settings", (tester) async {
+    testWidgets("Placement in the sound's settings",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 50, elements: [timed("a", x: -20)]),
           audioEngine: FakeEngine({"t": 2}));
@@ -628,7 +630,7 @@ void main() {
     }
 
     testWidgets("in stereo, dragged to the right speaker is hard right",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await open(tester, SpeakerLayout.stereo);
       expect(find.byKey(const ValueKey("pannerBalance")), findsOneWidget);
       await dragTo(tester, 40);
@@ -638,10 +640,10 @@ void main() {
       expect(mixOf(c).balance, 0);
     });
 
-    // the owner: a scroll over the Chain scrolls it; settings are set by a press
+    // A scroll over the Chain scrolls it; settings are set by a press
     // and a drag. The spread is the Width number's.
     testWidgets("in 5.1, dragged round behind; the wheel leaves it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await open(tester, SpeakerLayout.surround51);
       await dragTo(tester, -135);
       expect(mixOf(c).surround!.angle, closeTo(-135, 1));
@@ -662,7 +664,7 @@ void main() {
     });
 
     testWidgets("placed by the picture, it shows where, and stays",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await open(tester, SpeakerLayout.surround71,
           place: const SoundPlacement(by: PlaceBy.canvas));
       expect(find.text("Placed by the picture"), findsOneWidget);

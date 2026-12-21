@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_track_curves_test.dart is the Curves of an element's own keyframes
-// (the owner, 2026-11-09: the approved keyframes prototype, v2): opened from the
+// (the approved keyframes prototype, v2): opened from the
 // Keyframes card on the keyframe picked there; a key dragged up or down
 // changes that value, right-clicked puts it back to rest; a double-click
 // adds a keyframe; the easing set from the toolbar; a value's line hidden
@@ -72,7 +72,8 @@ void main() {
   Offset across(WidgetTester tester, int f, double v) =>
       at(tester, f, v, 0, 100);
 
-  testWidgets("opened on a keyframe: its first value picked", (tester) async {
+  testWidgets("opened on a keyframe: its first value picked",
+      semanticsEnabled: false, (tester) async {
     await show(tester, frame: 24);
     expect(find.text("Location across at frame 24"), findsOneWidget);
     expect(find.byKey(const ValueKey("trackCurvesValue-dx")), findsOneWidget);
@@ -84,7 +85,7 @@ void main() {
   });
 
   testWidgets("opened on nothing: the hint, and a key clicked is picked",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await show(tester);
     expect(find.byKey(const ValueKey("trackCurvesHint")), findsOneWidget);
     await tester.tapAt(across(tester, 48, 100));
@@ -93,7 +94,7 @@ void main() {
   });
 
   testWidgets("a key dragged down lowers that value, at the same frame",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester);
     var from = across(tester, 24, 100);
     var g = await tester.startGesture(from);
@@ -112,7 +113,7 @@ void main() {
   });
 
   testWidgets("a key dragged sideways moves that property's key alone",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester);
     var from = across(tester, 24, 100);
     var to = across(tester, 36, 100);
@@ -131,7 +132,8 @@ void main() {
         reason: "its rotation, held to 24, stays");
   });
 
-  testWidgets("right-clicked, a value goes back to rest", (tester) async {
+  testWidgets("right-clicked, a value goes back to rest",
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester);
     await tester.tapAt(across(tester, 24, 100),
         kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
@@ -140,7 +142,8 @@ void main() {
     expect(framesOf(c), [0, 24, 48], reason: "the keyframe stays");
   });
 
-  testWidgets("the inspector's rest button does the same", (tester) async {
+  testWidgets("the inspector's rest button does the same",
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester, frame: 48);
     await tester.tap(find.byKey(const ValueKey("trackCurvesRest")));
     await tester.pump();
@@ -148,7 +151,7 @@ void main() {
   });
 
   testWidgets("a double-click on a line keys its property there",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester);
     // On the across line, half way to 100 by frame 12.
     var p = across(tester, 12, 50);
@@ -162,7 +165,8 @@ void main() {
     expect(find.text("Location across at frame 12"), findsOneWidget);
   });
 
-  testWidgets("the toolbar eases the picked keyframe", (tester) async {
+  testWidgets("the toolbar eases the picked keyframe", semanticsEnabled: false,
+      (tester) async {
     var c = await show(tester, frame: 24);
     var ease = find.byKey(const ValueKey("trackCurvesEase-easeOut"));
     await tester.ensureVisible(ease);
@@ -172,7 +176,7 @@ void main() {
   });
 
   testWidgets("a value hidden from the list: its keys no longer picked",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     await show(tester);
     await tester.tap(find.byKey(const ValueKey("trackCurvesValue-dx")));
     await tester.pump();
@@ -182,7 +186,8 @@ void main() {
     expect(find.byKey(const ValueKey("trackCurvesHint")), findsOneWidget);
   });
 
-  testWidgets("Speed draws without trouble", (tester) async {
+  testWidgets("Speed draws without trouble", semanticsEnabled: false,
+      (tester) async {
     await show(tester);
     await tester.tap(find.byKey(const ValueKey("trackCurvesSpeed")));
     await tester.pump();
@@ -190,7 +195,7 @@ void main() {
   });
 
   testWidgets("from the Keys strip, in the Motion view, and closed back",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = make();
     addTearDown(c.dispose);
     c.keysShown = true;

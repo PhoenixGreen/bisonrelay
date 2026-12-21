@@ -100,7 +100,7 @@ void main() {
     });
 
     testWidgets("its buttons on the stage, pressed without picking it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c =
           CanvasController(const CanvasDocument(), audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
@@ -295,7 +295,7 @@ void main() {
 
     for (var scale in [0.65, 1.0, 1.5]) {
       testWidgets("its settings offer every number it can hold, at $scale",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var c = CanvasController(const CanvasDocument(),
             audioEngine: FakeEngine({}));
         addTearDown(c.dispose);

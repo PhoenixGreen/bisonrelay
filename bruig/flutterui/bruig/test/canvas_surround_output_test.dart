@@ -228,7 +228,7 @@ void main() {
     }
 
     testWidgets("its speakers, a meter each, and what is heard",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       addTearDown(c.dispose);
       expect(find.byKey(const ValueKey("outputMeters")), findsOneWidget,
@@ -257,7 +257,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets("it fits, at every text size", (tester) async {
+    testWidgets("it fits, at every text size", semanticsEnabled: false,
+        (tester) async {
       var failures = <String>[];
       // A canvas for each speaker layout, its panel laid out at every text
       // size and resized at each.

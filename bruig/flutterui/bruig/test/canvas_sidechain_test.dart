@@ -198,7 +198,8 @@ void main() {
 
     // One mixer at each text size in turn: the Ducker switched off is
     // switched back on, so each size starts as the first did.
-    testWidgets("a ducked channel has the Ducker first", (tester) async {
+    testWidgets("a ducked channel has the Ducker first",
+        semanticsEnabled: false, (tester) async {
       var c = await mixer(tester, "music", scale: null);
       for (var scale in [1.0, 1.5]) {
         setTestTextScale(tester, scale);
@@ -231,7 +232,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets("the voice itself has no ducked card", (tester) async {
+    testWidgets("the voice itself has no ducked card", semanticsEnabled: false,
+        (tester) async {
       await mixer(tester, "voice");
       expect(find.byKey(const ValueKey("duckedOn")), findsNothing);
       expect(find.byKey(const ValueKey("duckOn")), findsOneWidget,
@@ -241,7 +243,7 @@ void main() {
 
     for (var scale in [1.0, 1.5]) {
       testWidgets("the compressor's key is picked on it, at $scale",
-          (tester) async {
+          semanticsEnabled: false, (tester) async {
         var c = await mixer(tester, "music", scale: scale);
         var source = find.byKey(const ValueKey("compSource"));
         await tester.ensureVisible(source);
@@ -261,7 +263,8 @@ void main() {
       });
     }
 
-    testWidgets("a gate's key is picked beside its knobs", (tester) async {
+    testWidgets("a gate's key is picked beside its knobs",
+        semanticsEnabled: false, (tester) async {
       var c = await mixer(tester, "music");
       c.setDevicesOf("music", [const MixDevice(DeviceKind.gate)]);
       await tester.pump(const Duration(milliseconds: 100));

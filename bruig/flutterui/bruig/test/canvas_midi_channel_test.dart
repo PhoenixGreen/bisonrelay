@@ -87,7 +87,7 @@ void main() {
       expect([for (var n in down) n.key], [76, 72, 64, 60]);
     });
 
-    // the owner, 2026-11-08: as it plays live -- and as Ableton's does.
+    // As it plays live -- and as Ableton's does.
     test("a key added to a held chord joins its pattern where it has got to",
         () {
       const arp = MidiEffect(MidiEffectKind.arpeggiator);
@@ -207,7 +207,7 @@ void main() {
           [60, 64, 67]);
     });
 
-    // the owner's systems review, 2026-11-08: notes left ringing.
+    // Notes left ringing.
     test("a key held as the scene turns is let go when it comes up",
         () async {
       var c = CanvasController(
@@ -234,7 +234,7 @@ void main() {
       expect(engine.notes.where((n) => n.$2 == 60 && n.$3 > 0), hasLength(2));
     });
 
-    // the owner, 2026-11-08: one sustain pedal, the instrument's own.
+    // One sustain pedal, the instrument's own.
     test("the pedal is the instrument's: its keys let go at once", () async {
       var c = make([keys("p")]);
       addTearDown(c.dispose);
@@ -333,7 +333,7 @@ void main() {
           reason: "let go, it stops");
     });
 
-    // the owner's systems review, 2026-11-08: the live arpeggiator played the
+    // The live arpeggiator played the
     // key's own velocity, not what the Velocity effect made of it.
     test("a live arpeggio is as loud as its effects make it", () async {
       var c = make([
@@ -406,7 +406,7 @@ void main() {
   });
 
   // The prototype's Note clips card: a feel the notes are played with,
-  // the notes as drawn left alone (the owner's audit, 2026-11-08).
+  // the notes as drawn left alone.
   group("quantise and swing", () {
     const spb = 0.5; // 120 a minute: a sixteenth is an eighth of a second.
     test("pulled onto the sixteenths by as much as asked", () {
@@ -463,7 +463,7 @@ void main() {
 
   group("the chain", () {
     testWidgets("a MIDI channel's chain starts with its In and MIDI effects",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 100, elements: [keys("p")]),
           audioEngine: FakeEngine({}));
@@ -491,7 +491,8 @@ void main() {
       c.dispose();
     });
 
-    testWidgets("the Note clips card sets its quantise and swing", (
+    testWidgets("the Note clips card sets its quantise and swing",
+        semanticsEnabled: false, (
       tester,
     ) async {
       var c = CanvasController(
@@ -543,7 +544,7 @@ void main() {
     // The chain prototype's joins on a MIDI chain: the notes passing as
     // dots, a chord's made three.
     testWidgets("its joins show the notes passing, a chord's three",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 100, elements: [
             keys("p",
@@ -571,10 +572,10 @@ void main() {
     });
 
     // Its rate and style chosen from lists, and a second set to compare,
-    // as a sound device's (the owner's audit, 2026-11-08).
+    // as a sound device's.
     for (var scale in [1.0, 1.5]) {
       testWidgets("an arpeggiator's choices are lists, and it has A|B, at "
-          "$scale", (tester) async {
+          "$scale", semanticsEnabled: false, (tester) async {
         var c = CanvasController(
             CanvasDocument(frames: 100, elements: [
               keys("p",

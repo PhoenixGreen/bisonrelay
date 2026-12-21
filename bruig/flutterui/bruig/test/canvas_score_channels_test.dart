@@ -18,7 +18,7 @@ import 'support/canvas_audio_fake.dart';
 
 // canvas_score_channels_test.dart is each part of a score playing on an
 // instrument channel of its own, its notes made from the score at every
-// edit (the owner, 2026-11-14: "the score works as MIDI: all instruments play").
+// edit ("the score works as MIDI: all instruments play").
 
 /// duet is a two-bar score for piano and violin, each part a scale step.
 MusicScore duet({String violinNote = "E5"}) =>
@@ -157,7 +157,8 @@ void main() {
       expect(sheet.follows, channelOf(c, duet(), "pno").id);
     });
 
-    testWidgets("its settings choose a part of the score", (tester) async {
+    testWidgets("its settings choose a part of the score",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument(frames: 240),
           audioEngine: FakeEngine({}));
       addTearDown(c.dispose);

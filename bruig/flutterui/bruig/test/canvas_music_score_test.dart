@@ -5,7 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/instrument.dart';
 import 'package:bruig/plugin_system/canvas/model/music_score.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_music_score_test.dart is the score as the source (the owner, 2026-11-14):
+// canvas_music_score_test.dart is the score as the source:
 // what is written -- repeats, endings, jumps, dynamics, articulations, ties,
 // strums -- and what is played from it, part by part, for the instrument
 // channel each part plays on.
@@ -396,13 +396,6 @@ void main() {
     expect(back.spanners.single.to, (bar: 1, at: 1.5));
     expect(back.parts[0].channel, "inst1");
     expect(back.offsets[MarkKind.tempo], const Offset(4, -6));
-  });
-
-  test("a mark moved, and put back", () {
-    var e = const ScoreEvent("a", 1, chord: "C")
-        .movedMark(MarkKind.chord, const Offset(5, 5));
-    expect(e.offsets[MarkKind.chord], const Offset(5, 5));
-    expect(e.movedMark(MarkKind.chord, Offset.zero).offsets, isEmpty);
   });
 
   test("a new score: empty bars for each instrument's staves", () {

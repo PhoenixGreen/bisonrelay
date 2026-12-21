@@ -15,8 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_speech_view_test.dart is the Speech view as the owner asked for it
-// (2026-11-08): opened, it fills the Chain as the clip editor does -- no
+// canvas_speech_view_test.dart is the Speech view as it is designed:
+// opened, it fills the Chain as the clip editor does -- no
 // other device beside it, the chain the rail under it -- its side panels
 // and Phrasing's loudness lane fold away and open again, and the chain's
 // Speech card is the prototype's Generator: the take and its words, the
@@ -114,7 +114,7 @@ void main() {
   // One panel at each text size in turn: the editor closed at one is shown
   // again for the next.
   testWidgets("opened, it fills the Chain, the chain the rail under it",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = _make();
     addTearDown(c.dispose);
     c.showSpeech("a");
@@ -149,7 +149,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets("its side panels fold to strips and open again", (tester) async {
+  testWidgets("its side panels fold to strips and open again",
+      semanticsEnabled: false, (tester) async {
     var c = _make();
     addTearDown(c.dispose);
     c.showSpeech("a");
@@ -175,7 +176,7 @@ void main() {
   });
 
   testWidgets("Phrasing's loudness lane folds away, the pitch lane taller",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = _make();
     addTearDown(c.dispose);
     c.showSpeech("a");
@@ -217,7 +218,8 @@ void main() {
   for (var scale in [1.0, 1.5]) {
     testWidgets(
         "the chain's Speech card: its take, knobs, voice and foot "
-        "-- at ${scale}x", (tester) async {
+        "-- at ${scale}x",
+        semanticsEnabled: false, (tester) async {
       var c = _make();
       addTearDown(c.dispose);
       c.openEffects("a");

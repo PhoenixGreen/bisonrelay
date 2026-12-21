@@ -702,7 +702,7 @@ void main() {
     }
 
     testWidgets("an audio clip double-clicked opens on its sound",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       var slot = find.byKey(const ValueKey("clip-a-0"));
       await tester.tap(slot);
@@ -757,7 +757,7 @@ void main() {
     });
 
     testWidgets("the ruler's flag and loop bar are dragged, to the beat",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -787,10 +787,10 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: zoomed in on the sound, a start set finer than a beat -- the
+    // Zoomed in on the sound, a start set finer than a beat -- the
     // silence at the front of a coin's sound cut away.
     testWidgets("zoomed in, the start is dragged finer; a time typed",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -837,7 +837,7 @@ void main() {
     });
 
     testWidgets("places typed, as Ableton's are; Fade switched on",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -878,7 +878,7 @@ void main() {
     });
 
     testWidgets("its fades stepped, the way they go, its Spectrum, Slice",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -931,7 +931,7 @@ void main() {
     });
 
     testWidgets("a MIDI clip opens on its notes, and the tools change them",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("keys", 0);
       await tester.pump();
@@ -953,7 +953,7 @@ void main() {
     });
 
     testWidgets("warped: its tempo heard, halved, and markers put in",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var audioWas = CanvasController.clipAudio;
       var storeWas = CanvasController.partStore;
       addTearDown(() {
@@ -1036,12 +1036,12 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner's log: a device's tooltip showing as the clip editor opened ahead
+    // A device's tooltip showing as the clip editor opened ahead
     // of it -- each device moved, not rebuilt, and a showing tooltip moved
     // in a layout asserts. Needs a real hover and the app's LayoutBuilder
     // over a Navigator, as the canvas page has; without either it passes.
     testWidgets("opened ahead of a device whose tooltip shows, nothing asserts",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(
               frames: 120 * 60,
@@ -1108,7 +1108,7 @@ void main() {
     // The same, from the panel dragged down at a larger text size: its zoom
     // came to one, and the desk was laid out afresh under its tooltip.
     testWidgets("shrunk to its least while a tooltip shows, nothing asserts",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(frames: 120 * 60, frameRate: 120, elements: [
             AudioElement(const ElementBase(id: "a", name: "Vocals"),
@@ -1175,7 +1175,7 @@ void main() {
     });
 
     testWidgets("its Velocity: how much a pad's velocity sets its volume",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -1195,7 +1195,7 @@ void main() {
     });
 
     testWidgets("an audio clip's envelope is drawn over its sound",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -1238,10 +1238,10 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner, 2026-11-08: double-click a setting's number to type it, and an
+    // Double-click a setting's number to type it, and an
     // envelope's point to take it out; and the colour picked shows.
     testWidgets("numbers typed on a double-click; a point double-clicked out",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -1311,9 +1311,9 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: "the envelope settings don't update the look of the audio".
+    // "the envelope settings don't update the look of the audio".
     testWidgets("its gain envelope turns its drawn sound down where it dips",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -1333,9 +1333,9 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: a clip's envelope of a setting of its channel, its own length.
+    // A clip's envelope of a setting of its channel, its own length.
     testWidgets("a clip's envelope can move its channel's settings",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -1400,7 +1400,7 @@ void main() {
     });
 
     testWidgets("a clip dragged by its name moves; with Option, is copied",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       Future<void> drag(String from, String to) async {
         var start = tester.getCenter(find.byKey(ValueKey("clipName-$from")));
@@ -1432,7 +1432,7 @@ void main() {
     });
 
     testWidgets("clicked, a clip is the one the open editor shows",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.setSessionClip(
           "a", 1, c.session.at("a", 0)!.copyWith(id: "two", name: "Chorus"));
@@ -1446,9 +1446,9 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner, 2026-11-08: a slot clicked takes Delete or Backspace.
+    // A slot clicked takes Delete or Backspace.
     testWidgets("a clicked slot goes with Delete or Backspace, one step each",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.setSessionClip(
           "a", 1, c.session.at("a", 0)!.copyWith(id: "two", name: "Chorus"));
@@ -1469,11 +1469,12 @@ void main() {
       await done(tester, c);
     });
 
-    // the owner: the prototype's clip editor -- a bar of tools, one column of
+    // The prototype's clip editor -- a bar of tools, one column of
     // settings, a line of help.
     testWidgets(
         "the prototype's bar: markers asked for Warp, taken out twice-clicked, "
-        "settings hidden", (tester) async {
+        "settings hidden",
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -1513,7 +1514,7 @@ void main() {
     });
 
     testWidgets("the editor's Play plays it on its own; Stop stops it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await show(tester);
       c.openClipEditor("a", 0);
       await tester.pump();
@@ -1529,7 +1530,8 @@ void main() {
       await done(tester, c);
     });
 
-    testWidgets("nothing overflows at a larger text size", (tester) async {
+    testWidgets("nothing overflows at a larger text size",
+        semanticsEnabled: false, (tester) async {
       for (var scale in [1.0, 1.15, 1.25, 1.5]) {
         for (var channel in ["a", "keys"]) {
           var c = await show(tester,

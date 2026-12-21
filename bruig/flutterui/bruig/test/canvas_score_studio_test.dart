@@ -21,7 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_score_studio_test.dart is the Score Studio (the owner, 2026-11-14): a
+// canvas_score_studio_test.dart is the Score Studio: a
 // score written as MuseScore writes one -- note input from the keys, a
 // click on the paper, the palettes, markings dragged -- each change the
 // score's, one step to undo, its channels following. Set STUDIO_PNG to a
@@ -103,7 +103,7 @@ void main() {
   });
 
   testWidgets("a note clicked is picked; ↑ moves it, a step to undo",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var e = scoreOf(c).parts[1].staves[0].bars[0][0]; // the violin's C5
     await tapEvent(tester, c, e.id);
@@ -120,7 +120,8 @@ void main() {
     await settled(tester);
   });
 
-  testWidgets("note input from the keys: N, a value, letters", (tester) async {
+  testWidgets("note input from the keys: N, a value, letters",
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var e = scoreOf(c).parts[1].staves[0].bars[1][0]; // violin bar 2
     await tapEvent(tester, c, e.id);
@@ -146,7 +147,8 @@ void main() {
     await settled(tester);
   });
 
-  testWidgets("note input by a click on the staff", (tester) async {
+  testWidgets("note input by a click on the staff", semanticsEnabled: false,
+      (tester) async {
     var c = await studio(tester);
     await tester.tap(find.byKey(const ValueKey("scoreInput")));
     await tester.pump();
@@ -167,7 +169,8 @@ void main() {
     await settled(tester);
   });
 
-  testWidgets("the palettes mark the note picked", (tester) async {
+  testWidgets("the palettes mark the note picked", semanticsEnabled: false,
+      (tester) async {
     var c = await studio(tester);
     var e = scoreOf(c).parts[1].staves[0].bars[2][0];
     await tapEvent(tester, c, e.id);
@@ -192,7 +195,8 @@ void main() {
     await settled(tester);
   });
 
-  testWidgets("an instrument added gets a channel of its own", (tester) async {
+  testWidgets("an instrument added gets a channel of its own",
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     await tester.tap(find.byKey(const ValueKey("scoreAddPart")));
     await tester.pumpAndSettle();
@@ -206,7 +210,7 @@ void main() {
   });
 
   testWidgets("a chord symbol dragged keeps its offset, one step to undo",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var e = scoreOf(c).parts[0].staves[0].bars[1][0]; // "G" over bar 2
@@ -226,7 +230,8 @@ void main() {
     await settled(tester);
   });
 
-  testWidgets("Done gives the canvas back", (tester) async {
+  testWidgets("Done gives the canvas back", semanticsEnabled: false,
+      (tester) async {
     var c = await studio(tester);
     await tester.tap(find.byKey(const ValueKey("scoreDone")));
     await tester.pump();
@@ -234,10 +239,10 @@ void main() {
     await settled(tester);
   });
 
-  // the owner, 2026-11-14: "write the lyrics directly on the lyric line, pressing
+  // "write the lyrics directly on the lyric line, pressing
   // the spacebar or hyphen to move onto the next note".
   testWidgets("lyrics typed on the score: a hyphen or a space moves on",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var bar = scoreOf(c).parts[1].staves[0].bars[1]; // violin bar 2: B4 G4
@@ -271,7 +276,7 @@ void main() {
 
   // "double click on the chord line and type the chord".
   testWidgets("a chord typed on the score: double-click the chord line, or ⌘K",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var e = scoreOf(c).parts[1].staves[0].bars[2][1]; // violin bar 3 G4
@@ -306,10 +311,10 @@ void main() {
     await settled(tester);
   });
 
-  // the owner, 2026-11-14: "specify in the studio which chord position should
+  // "specify in the studio which chord position should
   // be used and when not specified the common ... chord".
   testWidgets("a guitar chord's box: its positions offered, one chosen",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var strum = scoreOf(c).parts.firstWhere((p) => p.strum);
@@ -340,7 +345,7 @@ void main() {
   });
 
   testWidgets("bars widened by hand: one button puts them all back",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     expect(find.byKey(const ValueKey("scoreResetWidths")), findsNothing,
         reason: "nothing to reset");
@@ -357,7 +362,8 @@ void main() {
     await settled(tester);
   });
 
-  testWidgets("a strum mark clicked turns the other way", (tester) async {
+  testWidgets("a strum mark clicked turns the other way",
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var e = scoreOf(c).parts[2].staves[0].bars[0][0];
@@ -373,7 +379,7 @@ void main() {
   // "redraw/resize and place the dynamic markings".
   testWidgets(
       "a dynamic picked: sized by its handle, changed by a double-click",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var e = scoreOf(c).parts[0].staves[0].bars[0][0]; // the mf
@@ -403,7 +409,7 @@ void main() {
   });
 
   testWidgets("a hairpin picked: stretched by an end, moved by its body",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var paper = tester.getTopLeft(find.byKey(const ValueKey("scorePaper")));
@@ -436,7 +442,7 @@ void main() {
   });
 
   testWidgets("a bar line dragged widens its bar; twice on it, back again",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     var state = tester.state(find.byType(ScoreStudio)) as dynamic;
     var paper = tester.getTopLeft(find.byKey(const ValueKey("scorePaper")));
@@ -456,7 +462,7 @@ void main() {
   });
 
   testWidgets("a key typed in a field is typed, not a Studio key",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await studio(tester);
     await tester.enterText(find.byKey(const ValueKey("scoreTitle")), "Song");
     await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
@@ -467,7 +473,7 @@ void main() {
     await settled(tester);
   });
 
-  testWidgets("the page, for a look", (tester) async {
+  testWidgets("the page, for a look", semanticsEnabled: false, (tester) async {
     var path = Platform.environment["STUDIO_PNG"];
     if (path == null) return;
     var c = await studio(tester);

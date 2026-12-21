@@ -63,7 +63,7 @@ void main() {
     (1300.0, "middling", true),
     (700.0, "narrow", true),
   ]) {
-    testWidgets("the play bar $name", (tester) async {
+    testWidgets("the play bar $name", semanticsEnabled: false, (tester) async {
       var c = _make(held: held);
       addTearDown(c.dispose);
       setTestScreen(tester, Size(width, 1000));
@@ -89,7 +89,8 @@ void main() {
 
   testWidgets(
       "Back to the timeline fits beside the rest at every width and text "
-      "size", (tester) async {
+      "size",
+      semanticsEnabled: false, (tester) async {
     var c = _make(held: true);
     addTearDown(c.dispose);
     setTestScreen(tester, const Size(1300, 1000));

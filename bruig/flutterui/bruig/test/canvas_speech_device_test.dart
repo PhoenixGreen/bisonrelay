@@ -323,7 +323,7 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
 
-  // the owner: the voices of Spanish, French, Hindi, Italian, Japanese and
+  // The voices of Spanish, French, Hindi, Italian, Japanese and
   // Portuguese, with espeak-ng's help where it is installed -- never
   // bundled, it is GPL.
   group("with espeak-ng", () {
@@ -721,7 +721,7 @@ esac
     });
 
     testWidgets("started from the Speech view, spoken, and seen on the strip",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       // Speech makes clips: it is the Chain's Speech view, not a device.
       c.showSpeech("a");
@@ -796,7 +796,8 @@ esac
       c.dispose();
     });
 
-    testWidgets("Stop lets go of a voice that takes too long", (tester) async {
+    testWidgets("Stop lets go of a voice that takes too long",
+        semanticsEnabled: false, (tester) async {
       var held = _Held();
       CanvasController.speechEngineFor = (_) => held;
       var c = make();
@@ -874,7 +875,8 @@ esac
 
     testWidgets(
         "From document: read-only while it reads one; the typed "
-        "script back after", (tester) async {
+        "script back after",
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       c.setSpeech(
@@ -926,23 +928,29 @@ esac
     });
 
     testWidgets("Speak and Sing stay in reach at a larger text size",
-        (tester) async {
-      // the owner's text is larger than the default: the controls above each
-      // button scroll in what room is left, and nothing overflows.
+        semanticsEnabled: false, (tester) async {
+      // At a larger text size the controls above each button scroll in
+      // what room is left, and nothing overflows: for every engine, its
+      // voices downloaded and not.
       var c = make();
       addTearDown(c.dispose);
+      addTearDown(() => QwenDownload.instance.ready = null);
       // Side by side: the Vocaliser is a card of the chain's now, as wide
       // as its knobs and its tune.
       setTestScreen(tester, const Size(1700, 400));
-      // Our own voices downloaded and not, and the expressive voices.
       for (var (engine, here) in [
         (SpeechEngineKind.local, true),
         (SpeechEngineKind.local, false),
+        (SpeechEngineKind.expressive, false),
         (SpeechEngineKind.expressive, true),
       ]) {
         KokoroDownload.instance.ready = here;
         QwenDownload.instance.ready = here;
-        c.setSpeech("a", SpeechSpec(script: "Hello", engine: engine));
+        c.setSpeech(
+            "a",
+            SpeechSpec(
+                script: "[warm] A first line, quite a long one. A second.",
+                engine: engine));
         c.setVocaliser("a", const VocaliserSpec());
         // Built again for each, as the downloads are not listened to; laid
         // out at every text size on that.
@@ -961,17 +969,33 @@ esac
               onFold: () {},
               height: 260)
         ])));
+        var expressive = engine == SpeechEngineKind.expressive;
+        var expressiveHere = expressive && here && qwenSupported;
         await sweepSizes(tester,
             sizes: const [Size(1700, 400)],
             scales: const [1.0, 1.15, 1.25, 1.5],
-            settle: 1, check: (at) {
+            settle: 2, check: (at) {
           var why = "$engine, voices here $here, $at";
-          expect(find.byKey(const ValueKey("speechDownload")),
-              here ? findsNothing : findsOneWidget,
+          if (!expressive || here) {
+            expect(find.byKey(const ValueKey("speechDownload")),
+                here ? findsNothing : findsOneWidget,
+                reason: why);
+          }
+          expect(find.byKey(const ValueKey("speechLanguage")),
+              expressiveHere ? findsOneWidget : findsNothing,
               reason: why);
           for (var button in ["speechSpeak", "vocaliserSing"]) {
             var rect = tester.getRect(find.byKey(ValueKey(button)));
             expect(rect.bottom, lessThanOrEqualTo(260), reason: "$button $why");
+          }
+          if (expressive || here) {
+            expect(
+                tester
+                    .widget<FilledButton>(
+                        find.byKey(const ValueKey("speechSpeak")))
+                    .onPressed,
+                expressive && !expressiveHere ? isNull : isNotNull,
+                reason: why);
           }
         });
       }

@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chain_cards_test.dart is the Chain's cards in the settings
-// panel's style (the owner, 2026-11-12, the approved chain prototype): a look's
+// panel's style (the approved chain prototype): a look's
 // settings in columns, each keyed by its diamond; its A, L, Loop and I; and
 // the element's own Design, whose + Setting adds the settings of its panel.
 
@@ -39,7 +39,7 @@ MotionDevice glowOf(CanvasController c) =>
 
 void main() {
   testWidgets("a look's card: its settings, keyed by their diamonds",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester,
         make(devices: const [MotionDevice(MotionDeviceKind.glow, id: "m0")]));
     expect(find.byKey(const ValueKey("mdevCard-m0")), findsOneWidget);
@@ -54,7 +54,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("A, L, Loop and I: where its keys play", (tester) async {
+  testWidgets("A, L, Loop and I: where its keys play", semanticsEnabled: false,
+      (tester) async {
     var c = await show(tester,
         make(devices: const [MotionDevice(MotionDeviceKind.glow, id: "m0")]));
     expect(glowOf(c).plays, {MotionPhase.free});
@@ -67,7 +68,7 @@ void main() {
   });
 
   testWidgets("Design: there before it has a device, made by a change",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester, make());
     expect(find.byKey(const ValueKey("designCard")), findsOneWidget);
     expect(find.byKey(const ValueKey("designSetting-x")), findsOneWidget);
@@ -84,7 +85,7 @@ void main() {
   });
 
   testWidgets("+ Setting adds a text's font size; × takes it off with its keys",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = await show(tester, make());
     await tester.tap(find.byKey(const ValueKey("designAdd")));
     await tester.pumpAndSettle();
@@ -106,7 +107,8 @@ void main() {
     expect(c.designOf("t")!.keyed("fontSize"), isFalse);
   });
 
-  testWidgets("the filter shows only what plays in one phase", (tester) async {
+  testWidgets("the filter shows only what plays in one phase",
+      semanticsEnabled: false, (tester) async {
     var c = await show(
         tester,
         make(devices: [

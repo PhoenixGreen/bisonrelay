@@ -30,8 +30,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_synth_module_test.dart is synth modules on a canvas (the owner,
-// 2026-11-14: "separate, placeable canvas elements ... chainable on the
+// canvas_synth_module_test.dart is synth modules on a canvas
+// ("separate, placeable canvas elements ... chainable on the
 // canvas with patch cables"): kept, patched, played on their speaker's
 // channel, put back to the teacher's start, and drawn in both looks -- set
 // SYNTH_PNG to a path to have the rack written as a picture.
@@ -351,7 +351,7 @@ void main() {
 
   group("on the stage, pressed without picking first", () {
     testWidgets("a key sounds while held; a knob turns, one undo",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var engine = FakeEngine({});
       var c = CanvasController(page, audioEngine: engine);
       addTearDown(c.dispose);
@@ -390,7 +390,8 @@ void main() {
           reason: "the whole turn one undo");
     });
 
-    testWidgets("an option chosen; a locked module's stay", (tester) async {
+    testWidgets("an option chosen; a locked module's stay",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(page, audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
       c.addSynthRack();
@@ -413,7 +414,7 @@ void main() {
     });
 
     testWidgets("a cable carried from jack to jack; pulled out; a misfit",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(page, audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
       c.addSynthRack();
@@ -457,7 +458,7 @@ void main() {
   });
 
   testWidgets("a digital screen dragged: the envelope's corners, the filter",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(page, audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
     c.addSynthRack();
@@ -492,7 +493,7 @@ void main() {
   });
 
   testWidgets("its settings: a slider, the lock, start, reset all, add",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(page, audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
     c.addSynthRack();
@@ -603,7 +604,7 @@ void main() {
     });
 
     testWidgets("its buttons on the stage, pressed without picking it",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var engine = FakeEngine({});
       var c = CanvasController(page, audioEngine: engine);
       addTearDown(c.dispose);
@@ -701,7 +702,7 @@ void main() {
   });
 
   testWidgets("in a book: the keyboard module played, the cables over all",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var root = Directory.systemTemp.createTempSync("canvas_synth_epub");
     CanvasStorage.rootOverride = root.path;
     addTearDown(() {
@@ -733,7 +734,7 @@ void main() {
     });
   });
 
-  // the owner, 2026-11-15: "make the scopes bigger ... strech the modules to make
+  // "make the scopes bigger ... strech the modules to make
   // the scopes wider".
   test("stretched, a module's screen widens; big, it grows taller", () {
     var c = CanvasController(page, audioEngine: FakeEngine({}));
@@ -785,7 +786,7 @@ void main() {
   });
 
   testWidgets("the stage redraws a held key's screens as they tick",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var c = CanvasController(page, audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
     c.addSynthRack();

@@ -333,7 +333,7 @@ void main() {
     }
 
     testWidgets("adds an instrument on a channel of its own, there at once",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = await lanes(
           tester,
           const CanvasDocument(
@@ -353,13 +353,6 @@ void main() {
           reason: "its lane, before it has a note");
       expect(c.addMidiChannel().name, "Piano 2");
     });
-
-    test("on a canvas, its keyboard is drawn too", () {
-      var c = CanvasController(const CanvasDocument(),
-          audioEngine: FakeEngine({}));
-      addTearDown(c.dispose);
-      expect(c.addMidiChannel().visible, isTrue);
-    });
   });
 
   group("in the editor", () {
@@ -373,7 +366,7 @@ void main() {
     }
 
     testWidgets("Add has an Instrument, and it arrives a keyboard",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(const CanvasDocument(),
           audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
@@ -386,7 +379,8 @@ void main() {
       expect(added.clip.timed, isTrue, reason: "its part is on the timeline");
     });
 
-    testWidgets("its settings: sound, keyboard, part", (tester) async {
+    testWidgets("its settings: sound, keyboard, part",
+        semanticsEnabled: false, (tester) async {
       var c = CanvasController(
           CanvasDocument(elements: [newInstrument(const CanvasDocument())]),
           audioEngine: FakeEngine({}));

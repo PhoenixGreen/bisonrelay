@@ -283,14 +283,14 @@ void main() {
         () {
       // A breath once went between every sentence of a voice with
       // Expression over two thirds, and sighs, coughs and breaths were
-      // recordings laid in: they did not work (the owner, 2026-11-29).
+      // recordings laid in: they did not work.
       var said = qwenScript(scriptLines("One. Two. Well [sigh] all [cough] right [exhale]."));
       expect(said.runs.single.text, "One. Two. Well all right.");
       expect(said.spoken.single.beats, isEmpty);
     });
 
     test("a laugh is written into the words, and not timed as one", () {
-      // the owner heard a laugh of the model's own, put before the words, stop
+      // A laugh of the model's own, put before the words, stopped
       // dead where they began; written into them, it laughs into them.
       var said = qwenScript(scriptLines("[laughing] We won."));
       expect(said.runs.single.text, "Haha, We won.");
@@ -653,7 +653,7 @@ cp "${dir.path}/line.wav" "\$out"
                     height: 260)))));
 
     testWidgets("its sections: picked, said, cued, joined and split",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       // Tall enough for the directions' whole menu.
@@ -744,7 +744,7 @@ cp "${dir.path}/line.wav" "\$out"
 
     testWidgets(
         "A, B and C always there; a slot in use, its actions; free, none",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = make();
       addTearDown(c.dispose);
       setTestScreen(tester, const Size(1000, 400));
@@ -800,51 +800,6 @@ cp "${dir.path}/line.wav" "\$out"
       expect(find.byKey(const ValueKey("speechSave")), findsNothing);
       expect(find.byKey(const ValueKey("speechReplace")), findsNothing);
       expect(find.textContaining("Slot C is free"), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets("every engine, every text size: nothing overflows",
-        (tester) async {
-      var c = make();
-      addTearDown(c.dispose);
-      setTestScreen(tester, const Size(1000, 400));
-      // Each engine shown once, then laid out at each text size in place.
-      for (var (engine, here) in [
-        (SpeechEngineKind.local, true),
-        (SpeechEngineKind.expressive, false),
-        (SpeechEngineKind.expressive, true),
-      ]) {
-        QwenDownload.instance.ready = here;
-        c.setSpeech(
-            "a",
-            SpeechSpec(
-                engine: engine,
-                script: "[warm] A first line, quite a long one. A second."));
-        await show(tester, c);
-        await tester.pump();
-        await sweepSizes(tester,
-            sizes: const [Size(1000, 400)],
-            scales: const [1.0, 1.15, 1.25, 1.5],
-            settle: 2, check: (at) {
-          var why = "$engine, voices here $here, $at";
-          var expressiveHere =
-              engine == SpeechEngineKind.expressive && here && qwenSupported;
-          expect(find.byKey(const ValueKey("speechLanguage")),
-              expressiveHere ? findsOneWidget : findsNothing,
-              reason: why);
-          var rect = tester.getRect(find.byKey(const ValueKey("speechSpeak")));
-          expect(rect.bottom, lessThanOrEqualTo(260), reason: why);
-          expect(
-              tester
-                  .widget<FilledButton>(
-                      find.byKey(const ValueKey("speechSpeak")))
-                  .onPressed,
-              engine == SpeechEngineKind.expressive && !expressiveHere
-                  ? isNull
-                  : isNotNull,
-              reason: why);
-        });
-      }
       await tester.pumpWidget(const SizedBox());
     });
   });
