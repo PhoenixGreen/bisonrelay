@@ -46,7 +46,7 @@ reason, as debts to pay off; nothing may be added to the list without one.
 | `mixer/` | The mixer, its strips and devices, the clip slots. |
 | `sound/` | Clip editor, piano roll, instruments, pitch, speech. |
 | `motion/` | Motion clips, the Chain, curves, the animation panel. |
-| `data/` | The Data Studio: sheets, tables, charts. |
+| `data/` | The Data Studio: sheets, tables, charts, and any element saved as SVG or PDF (`data_save_as.dart`). |
 | `code/` | The Code element's editor, studio and live preview. |
 | `character/` | Character Studio's panels. |
 | `drawing/` | Pictures, vectors, sprites, tiles, backgrounds. |
@@ -572,7 +572,11 @@ taken back into the sprite's box when saved (`_backOnSprite`, and
 `_restUnder` for a body made to fit what was drawn); a sprite moved and no
 more keeps the arithmetic it always had. A walk is keyed from the keys'
 place alone (`placeAt`). `test/canvas_vector_tools_on_page_test.dart` holds
-each tool and the sprite frame to it under each motion.
+each tool and the sprite frame to it under each motion. The bar over the
+canvas while a sprite's frames are open (`SpriteFrameEditBar`) is
+`ui/drawing/sprite_frame_bar.dart`, beside the painting of a sprite's
+pixels; it shows a drawn frame's tools with the drawing's own quick tools
+and pills (`ToolHintPill`, `vector_tool_hint.dart`).
 
 A lone element's selection box, or one picked copy's, is its own box laid on
 the page by that place (`_placedBox`, by `ElementPlace.boxOnPage`): a box
@@ -734,6 +738,29 @@ stretched to fill the box, and every arrowhead's barbs (the arrow shape, a
 drawing's line ends, a line's ends and a chart's arrow note) are
 `arrowBarbs` (`model/outline_points.dart`), each with its own length and
 spread.
+
+A drawing's model, file by file: the element and its shapes, runs, points,
+tints and labels (`model/elements/vector_element.dart`) and its skeleton
+(`bones.dart`); the arithmetic its runs are worked with
+(`vector_geometry.dart`) and the shape tool's shapes (`vector_shapes.dart`);
+what it draws, worked out once per list of shapes (`vector_drawn.dart`:
+each shape's outline, its repeats and bound sizes laid out in
+`vectorShown`, a run of combined shapes as one outline in `vectorDrawn`,
+how far a shape reaches and the box fitted to it all in `boxedToDrawing`);
+its points edited in its own units (`vector_points.dart`: `VectorPick`,
+points moved, lined up, added, cornered, taken out, copied and pasted, their
+handles and widths); its shapes a group at a time (`vector_groups.dart`:
+groups, the Layers rows and merged layers, combining, a group's box and its
+eight handles); when its shapes come in (`vector_timing.dart`:
+`naturalTimes`, `cueTimes` and the edits that set a cue); its tint and
+eraser strokes (`vector_tints.dart`); the knife (`vector_cut.dart`), brushes
+and pen samples (`vector_brush.dart`), text set in a font's outlines
+(`vector_text.dart`), and SVG in and out (`svg_import.dart`,
+`vector_svg.dart`). What starts from a point on the page is
+`ui/drawing/vector_editing.dart`: `VectorSpace`, what is under the pointer,
+a point or handle dragged, the pen, the pencil and the eraser, and a
+drawing's file taken apart into shapes (`takeApart`, which reads
+`CanvasMedia`). `render/vector_painter.dart` only paints.
 
 A path's follower is baked into its keys (`CanvasController.applyPathFollow`).
 `followTrack` writes the follower's place on every frame of the run, and on
@@ -1398,7 +1425,9 @@ its part, in a small class the controller holds one of (`_VectorState` in
 `vectors.dart`, `_PlaybackState` in `playback.dart`...); the class itself
 keeps what several parts share, its statics and its overrides. A change goes
 through `apply` or one of the helpers built on it (`replaceElement`,
-`addElement`...), which records undo and notifies.
+`addElement`...), which records undo and notifies; the Character Studio's
+Done (`closeStudio3d`) is one such change, so it is one step to undo like
+any other.
 
 A part holds one subject, and is named for it: `playback.dart` is the
 player and nothing else; the zoom is with the rest of the view
@@ -1406,7 +1435,12 @@ player and nothing else; the zoom is with the rest of the view
 (`mixer_layout.dart`), the timeline's row folds and following the playhead
 are with its lanes (`lanes.dart`), and what a button element does is
 `button_actions.dart`, whose head is the one table of what each action does
-in the editor and in a published book, and where the two differ. What needs
+in the editor and in a published book, and where the two differ. The
+selection (on the canvas and the timeline's clips, wherever they are) is
+`selection.dart`; a sprite or tile map painted on the canvas is
+`paint_sessions.dart`; the 3D Character Studio opened and closed is
+`studio3d.dart`; a picture's layers retimed (`retimeLayers`) is with the
+pictures, and `vectors.dart` is drawings alone. What needs
 nothing of the controller is a library beside the parts rather than a part,
 handed what it reads and what to tell: `view_types.dart`;
 `counter_clock.dart`, the counters' clock (a run's count, and a clock

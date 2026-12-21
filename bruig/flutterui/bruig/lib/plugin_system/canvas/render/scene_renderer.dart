@@ -67,6 +67,8 @@ import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_timing.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/loop_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';

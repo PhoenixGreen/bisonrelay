@@ -1,5 +1,8 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/models/snackbar.dart';
-import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -11,23 +14,19 @@ import 'package:bruig/plugin_system/canvas/model/elements/layer_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
-import 'package:bruig/plugin_system/canvas/ui/motion/animation_panel.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_groups.dart' show groupStarts;
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart' show shapeOf, VectorShapeKind;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/mixer/mixer_plugins.dart'
-    show DeviceKnob;
+import 'package:bruig/plugin_system/canvas/ui/mixer/mixer_plugins.dart' show DeviceKnob;
+import 'package:bruig/plugin_system/canvas/ui/motion/animation_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_cards.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/own_style.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
-import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart'
-    show shapeOf, VectorShapeKind;
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
-    show groupStarts;
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
+
+import 'support/canvas_app.dart';
 
 // canvas_own_style_test.dart is an element's own ways to arrive, leave and
 // loop in its motion chain (the owner, 2026-11-08): the sidebar's Animation

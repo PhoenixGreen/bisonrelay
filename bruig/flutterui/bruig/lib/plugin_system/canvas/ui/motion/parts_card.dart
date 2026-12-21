@@ -7,16 +7,18 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/preset_pair.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layer_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
-import 'package:bruig/plugin_system/canvas/render/vector_painter.dart'
+import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart'
     show vectorDrawn;
+import 'package:bruig/plugin_system/canvas/model/vector_groups.dart'
+    show groupStarts;
+import 'package:bruig/plugin_system/canvas/model/vector_timing.dart'
+    show withCue, withStagger;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/mixer/mixer_plugins.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_cards.dart';
 import 'package:bruig/plugin_system/canvas/ui/studio_colors.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/image_layer_settings.dart'
     show staggerLayers;
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
-    show groupStarts, withCue, withStagger;
 import 'package:flutter/material.dart';
 
 // parts_card.dart is an element's parts that each come in their own time (a

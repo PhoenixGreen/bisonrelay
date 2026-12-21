@@ -1,27 +1,26 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_groups.dart' show layerRows, withRowMoved, withRowSplit;
 import 'package:bruig/plugin_system/canvas/model/vector_svg.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart'
-    show VectorTool, layerRows, withRowMoved, withRowSplit;
+import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart' show VectorTool;
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_animations_panel.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/sprite_frame_bounds.dart'
-    show ThumbOnBackdrop;
+import 'package:bruig/plugin_system/canvas/ui/settings/sprite_frame_bounds.dart' show ThumbOnBackdrop;
 import 'package:bruig/plugin_system/canvas/ui/settings/vector_layers.dart';
-
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';

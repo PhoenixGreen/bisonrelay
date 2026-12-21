@@ -75,6 +75,10 @@ import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/quick_fill.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/tablet_input.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_tints.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
@@ -100,8 +104,7 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/text_flow.dart';
 import 'package:bruig/plugin_system/canvas/render/team_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_paths.dart';
-import 'package:bruig/plugin_system/canvas/render/vector_painter.dart'
-    show vectorLinePath, vectorShapePath;
+import 'package:bruig/plugin_system/canvas/render/vector_painter.dart' show vectorLinePath;
 import 'package:bruig/plugin_system/canvas/model/play.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart'

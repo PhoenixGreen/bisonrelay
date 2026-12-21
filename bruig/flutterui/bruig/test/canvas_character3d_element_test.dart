@@ -1,7 +1,9 @@
 import 'dart:convert';
-import 'support/canvas_app.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -9,10 +11,10 @@ import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.da
 import 'package:bruig/plugin_system/canvas/model/elements/character_cast3d.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_decal.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_design.dart';
-import 'package:bruig/plugin_system/canvas/model/play.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_performance.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_shape.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
+import 'package:bruig/plugin_system/canvas/model/play.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/character3d_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
@@ -23,8 +25,8 @@ import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/character_assets.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+
+import 'support/canvas_app.dart';
 
 // A character made in the new Character Studio, on the canvas: kept in the
 // canvas whole, placed from Assets, changed in the Studio with every copy
@@ -192,6 +194,34 @@ void main() {
     c.openStudio3d(element: "one");
     c.closeStudio3d();
     expect(identical(c.document, before), isTrue);
+  });
+
+  test(
+      'Done in the Studio is one undo step of its own: the canvas has '
+      'changes to save and nothing left to redo', () {
+    CanvasDocument twoCopies() => CanvasDocument()
+        .addElement(_element("one", _design("d1", "Jess")))
+        .addElement(_element("two", _design("d1", "Jess")));
+    final c = CanvasController(twoCopies());
+    final before = c.document;
+    expect((c.canUndo, c.dirty), (false, false));
+    c.openStudio3d(element: "one");
+    c.closeStudio3d(_design("d1", "Jessie", eyes: 0.8));
+    expect((c.canUndo, c.canRedo, c.dirty), (true, false, true));
+    c.undo();
+    expect(identical(c.document, before), isTrue,
+        reason: 'one undo takes back every copy at once');
+    expect(c.canUndo, isFalse);
+
+    // A step undone before the Studio opened cannot be redone after it.
+    final d = CanvasController(twoCopies());
+    final two = d.document.elementById("two")!;
+    d.replaceElement(two.rebase(two.base.copyWith(name: "Sam")));
+    d.undo();
+    expect(d.canRedo, isTrue);
+    d.openStudio3d(element: "one");
+    d.closeStudio3d(_design("d1", "Jessie", eyes: 0.8));
+    expect(d.canRedo, isFalse);
   });
 
   Future<void> show(WidgetTester tester, Widget child) async {

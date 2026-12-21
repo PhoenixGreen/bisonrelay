@@ -696,6 +696,22 @@ extension CanvasPictures on CanvasController {
         withLook(e, _imageLayer, look.copyWith(retouch: edit(look.retouch))),
         transient: transient);
   }
+
+  /// retimeLayers changes when a picture's layers come in by [edit], worked
+  /// in the timeline's frames, the arrival fitted round them after and the
+  /// scene lengthened where needed. See withLayerTimingBaked.
+  void retimeLayers(ImageElement e, ImageElement Function(ImageElement) edit,
+      {bool transient = false}) {
+    var next = withLayerSpanFitted(
+        edit(withLayerTimingBaked(e, _document.frameRate)),
+        _document.frameRate);
+    var document = _document;
+    if (imageArrivalSpan(next, _document.frameRate) case (var at, var span)
+        when at + span > document.frames - 1) {
+      document = document.copyWith(frames: at + span + 1);
+    }
+    apply(document.withElement(next), transient: transient);
+  }
 }
 
 /// _PictureState is what CanvasPictures keeps between calls, here beside the code that

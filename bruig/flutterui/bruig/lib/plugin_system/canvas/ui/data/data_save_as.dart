@@ -8,7 +8,7 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart'
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 
-// vector_saving.dart is the Data Studio's "Save it" as SVG or PDF: where to
+// data_save_as.dart is the Data Studio's "Save it" as SVG or PDF: where to
 // save asked, the file written by export/vector_export.dart.
 
 /// saveVector asks where to save [e] as [format], and saves it there.

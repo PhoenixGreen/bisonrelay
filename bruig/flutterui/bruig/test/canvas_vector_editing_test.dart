@@ -1,46 +1,51 @@
 import 'dart:convert';
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
-import 'dart:math' as math;
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart' hide Path;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
-import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_brush.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_timing.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_tints.dart';
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
-import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/quick_fill.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/tablet_input.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/tablet_input.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/vector_timeline.dart';
-import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' hide Path;
-import 'package:flutter/services.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter_test/flutter_test.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_arrival_fixture.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'support/canvas_panel_helpers.dart';
-import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
-import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_vector_editing_test.dart is a drawing edited point by point: where
 // its points are on the canvas, what a press takes hold of, the edits, the

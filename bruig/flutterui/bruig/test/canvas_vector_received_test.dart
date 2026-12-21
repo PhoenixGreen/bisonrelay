@@ -11,6 +11,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 
 // canvas_vector_received_test.dart is a drawing that came from someone else:

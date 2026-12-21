@@ -8,28 +8,14 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart'
     show fontWeightOf;
+import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
-import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
-import 'package:bruig/plugin_system/canvas/model/motion.dart' show MotionKind;
 
 // vector_painter.dart draws a Vector element: the file it came from, exactly,
 // until it has been taken apart for editing -- and its shapes after that.
-
-/// _paths remembers each shape's outline. Shapes are never changed in place,
-/// so an outline is worked out once, not every frame.
-final Expando<Path> _paths = Expando<Path>();
-
-Path vectorShapePath(VectorShape shape) =>
-    _paths[shape] ??= _hasPoints(shape) || shape.label == null
-        ? shape.path
-        : (Path()..addRect(shape.label!.box));
-
-/// _hasPoints is whether [shape] has an outline, not only a label.
-bool _hasPoints(VectorShape shape) =>
-    shape.paths.any((run) => run.nodes.isNotEmpty);
 
 /// _drawnShare is how much of each shape's line is drawn, while a drawing
 /// arrives by Draw on: 1 the whole line. See withVectorDrawn.
@@ -62,78 +48,6 @@ void withVectorDrawn(double share, void Function() paint) {
   } finally {
     _drawnShare = was;
   }
-}
-
-final Expando<List<VectorShape>> _shown = Expando<List<VectorShape>>();
-
-/// vectorShown is what [shapes] draw once their repeats are laid out and
-/// their bound sizes applied: each repeated shape as its copies, in turn,
-/// each bound shape stretched to its value. Editing works on [shapes]
-/// themselves; only the painters and their timing read this. Worked out
-/// once per list -- shapes are never changed in place.
-List<VectorShape> vectorShown(List<VectorShape> shapes) {
-  if (!shapes.any((s) => s.repeat != null || s.bind?.share != null)) {
-    return shapes;
-  }
-  return _shown[shapes] ??= [
-    for (var s in shapes) ..._copiesOf(_bound(s)),
-  ];
-}
-
-/// _bound is [shape] stretched by its bound value, from its left edge (or
-/// its foot), its label and points alike.
-VectorShape _bound(VectorShape shape) {
-  var k = shape.bind?.share;
-  if (k == null) return shape;
-  var box = shape.path.getBounds();
-  if (box.isEmpty && box.width == 0 && box.height == 0) return shape;
-  var vertical = shape.bind!.vertical;
-  VectorNode stretch(VectorNode n) => vertical
-      ? n.copyWith(
-          y: box.bottom - (box.bottom - n.y) * k,
-          inY: n.inY * k,
-          outY: n.outY * k)
-      : n.copyWith(
-          x: box.left + (n.x - box.left) * k, inX: n.inX * k, outX: n.outX * k);
-  return shape.copyWith(paths: [
-    for (var run in shape.paths)
-      run.copyWith(nodes: [for (var n in run.nodes) stretch(n)]),
-  ]);
-}
-
-/// _copiesOf is [shape]'s repeat laid out: the shape itself, then each copy
-/// moved on and coming in after the one before.
-List<VectorShape> _copiesOf(VectorShape shape) {
-  var r = shape.repeat;
-  if (r == null || r.count <= 1) return [shape];
-  var each = r.each ?? shape.cueLength;
-  return [
-    for (var i = 0; i < r.count; i++) _copy(shape, r, i, each),
-  ];
-}
-
-VectorShape _copy(VectorShape shape, VectorRepeat r, int i, int? each) {
-  var by = r.offsetOf(i);
-  var colour = r.colours.isEmpty ? null : r.colours[i % r.colours.length];
-  var timed = shape.cue == VectorCue.at;
-  return shape.copyWith(
-    paths: by == Offset.zero
-        ? null
-        : [
-            for (var run in shape.paths)
-              run.copyWith(
-                  nodes: [for (var n in run.nodes) n.moved(n.point + by)]),
-          ],
-    label: shape.label?.moved(by),
-    fill: colour != null && shape.fill != null ? colour : null,
-    stroke: colour != null && shape.stroke != null ? colour : null,
-    // The first keeps the shape's own cue; each copy follows the one before
-    // (or, set in time, [each] frames after it).
-    cue: i == 0 ? null : (timed ? VectorCue.at : VectorCue.after),
-    cueAt: timed ? shape.cueAt + i * (each ?? 1) : null,
-    cueLength: each,
-    clearRepeat: true,
-  );
 }
 
 final Expando<Path> _lines = Expando<Path>();
@@ -296,63 +210,6 @@ Path _lineOutline(VectorShape shape) {
       var (p1, d1, w1) = segments.last.last;
       end(nodes.last.cap ?? shape.cap, p1, d1, w1);
     }
-  }
-  return out;
-}
-
-/// VectorDrawn is one thing a drawing draws: a shape, or a run of shapes
-/// combined -- see VectorCombine -- the first one's colours on the outline
-/// they make together.
-typedef VectorDrawn = ({
-  VectorShape style,
-  Path outline,
-  bool combined,
-  List<VectorShape> members
-});
-
-final Expando<(List<VectorShape>, Path)> _combined =
-    Expando<(List<VectorShape>, Path)>();
-
-/// vectorDrawn is what [shapes] draw, in order: each shape alone, and each
-/// run of combining shapes as one outline, worked out once while none of
-/// its shapes changes.
-List<VectorDrawn> vectorDrawn(List<VectorShape> shapes) {
-  var out = <VectorDrawn>[];
-  var i = 0;
-  while (i < shapes.length) {
-    var base = shapes[i];
-    var j = i + 1;
-    while (j < shapes.length && shapes[j].combine != null) {
-      j++;
-    }
-    if (j == i + 1) {
-      out.add((
-        style: base,
-        outline: vectorShapePath(base),
-        combined: false,
-        members: [base]
-      ));
-    } else {
-      var members = shapes.sublist(i, j);
-      var kept = _combined[base];
-      Path outline;
-      if (kept != null &&
-          kept.$1.length == members.length &&
-          [for (var k = 0; k < members.length; k++) k]
-              .every((k) => identical(kept.$1[k], members[k]))) {
-        outline = kept.$2;
-      } else {
-        outline = vectorShapePath(base);
-        for (var m in members.skip(1)) {
-          outline =
-              Path.combine(m.combine!.operation, outline, vectorShapePath(m));
-        }
-        _combined[base] = (members, outline);
-      }
-      out.add(
-          (style: base, outline: outline, combined: true, members: members));
-    }
-    i = j;
   }
   return out;
 }
@@ -646,7 +503,7 @@ void _paintGroup(ui.Canvas canvas, VectorDrawn d, {bool evenHidden = false}) {
   var drawn = _drawnShare;
   Color faded(Color c, double k) => k >= 1 ? c : c.withValues(alpha: c.a * k);
   if (shape.fill case var fill?
-      when fill.a > 0 && (d.combined || _hasPoints(shape))) {
+      when fill.a > 0 && (d.combined || vectorHasPoints(shape))) {
     canvas.drawPath(
         d.outline,
         paintOf(
@@ -674,75 +531,6 @@ void _paintGroup(ui.Canvas canvas, VectorDrawn d, {bool evenHidden = false}) {
   }
 }
 
-/// naturalTimes is when each of [shapes]' groups comes in, in its own frames,
-/// before the arrival is fitted round them all: its start, counted from the
-/// first, and its length (its own, or the drawing's [span]). With the one
-/// before, it starts as that one starts; after it, as that one finishes;
-/// after a gap, that many frames later (earlier if negative). See VectorCue.
-List<(double, double)> naturalTimes(List<VectorShape> shapes, int span) {
-  var out = <(double, double)>[];
-  for (var (i, d) in vectorDrawn(shapes).indexed) {
-    var s = d.style;
-    var length = math.max(1, s.cueLength ?? span).toDouble();
-    var start = 0.0;
-    if (i > 0) {
-      var (before, took) = out[i - 1];
-      start = switch (s.cue) {
-        VectorCue.together => before,
-        VectorCue.after => before + took,
-        VectorCue.gap => math.max(before, before + took + s.cueGap),
-        VectorCue.at => s.cueAt.toDouble(),
-      };
-    }
-    out.add((start, length));
-  }
-  return out;
-}
-
-/// naturalLength is how many of their own frames [shapes] take to come in,
-/// first start to last finish.
-double naturalLength(List<VectorShape> shapes, int span) {
-  var times = naturalTimes(shapes, span);
-  if (times.isEmpty) return span.toDouble();
-  return times.map((t) => t.$1 + t.$2).reduce(math.max);
-}
-
-/// cueTimes is when each of [shapes]' groups comes in, in frames from the
-/// start of the drawing's arrival, all fitted into its [span]: stretching
-/// the arrival stretches them alike. See naturalTimes.
-List<(double, double)> cueTimes(List<VectorShape> shapes, int span) {
-  var times = naturalTimes(shapes, span);
-  // Set in time, they are real frames: not fitted to the arrival.
-  if (vectorTimed(shapes)) return times;
-  var whole = naturalLength(shapes, span);
-  var k = whole <= 0 ? 1.0 : span / whole;
-  return [for (var (start, length) in times) (start * k, length * k)];
-}
-
-/// cueStarts is the frame each group starts on -- see cueTimes.
-List<double> cueStarts(List<VectorShape> shapes, int span) =>
-    [for (var (start, _) in cueTimes(shapes, span)) start];
-
-/// vectorTimed is whether any of [shapes] is set to a time of its own
-/// (VectorCue.at): then every shape's times are real frames.
-bool vectorTimed(List<VectorShape> shapes) =>
-    shapes.any((s) => s.cue == VectorCue.at && s.combine == null);
-
-/// sequenced is whether any of [shapes] comes in other than with the one
-/// before -- whether the drawing comes in shape by shape rather than as one.
-bool sequenced(List<VectorShape> shapes) {
-  var groups = vectorDrawn(shapes);
-  return vectorTimed(shapes) ||
-      groups.skip(1).any((d) => d.style.cue != VectorCue.together) ||
-      groups.any((d) => d.style.cueLength != null);
-}
-
-/// vectorArrivalSpan is where [e]'s arrival starts on the timeline and how
-/// many frames it takes at [rate], or null where it has none. See
-/// own_motion.dart.
-(int, int)? vectorArrivalSpan(VectorElement e, int rate) =>
-    ownSpan(e, MotionKind.arrive, rate);
-
 /// paintVectorGroup draws [d], one of [e]'s groups, alone, fitted into [box]
 /// as the whole drawing is: for a drawing coming in shape by shape.
 void paintVectorGroup(
@@ -756,15 +544,10 @@ void paintVectorGroup(
   canvas.restore();
 }
 
-/// paintVectorThumbnail draws [d], one layer of a drawing, alone and filling
-/// [size] for its Layers row: drawn even if hidden, so it still shows what
-/// it is.
-void paintVectorThumbnail(ui.Canvas canvas, Size size, VectorDrawn d) =>
-    paintVectorThumbnails(canvas, size, [d]);
-
 /// paintVectorThumbnails draws [drawn] together, as they stand to each other,
-/// fitted to [size]: a merged layer of several shapes, each in its own fill
-/// and line.
+/// fitted to [size], for a row of the Layers panel: one layer, or a merged
+/// layer of several shapes, each in its own fill and line. Drawn even if
+/// hidden, so a row still shows what it is.
 void paintVectorThumbnails(
     ui.Canvas canvas, Size size, List<VectorDrawn> drawn) {
   Rect? r;

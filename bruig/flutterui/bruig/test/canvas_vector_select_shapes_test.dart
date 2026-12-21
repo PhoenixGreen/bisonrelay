@@ -1,20 +1,23 @@
 import 'dart:math' as math;
-import 'support/canvas_app.dart';
 import 'dart:ui';
+
+import 'package:flutter/material.dart' hide Color, Offset, Rect;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_items.dart';
-import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
-import 'package:flutter/material.dart' hide Color, Offset, Rect;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter_test/flutter_test.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
+
+import 'support/canvas_app.dart';
 
 // canvas_vector_select_shapes_test.dart is the select shapes tool: whole
 // shapes, and pieces of cut ones, picked and moved, sized and turned by a

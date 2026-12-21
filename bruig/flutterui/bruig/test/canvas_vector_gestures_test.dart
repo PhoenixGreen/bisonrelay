@@ -1,7 +1,7 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart' hide Color, Offset, Rect;
 import 'package:flutter/gestures.dart' show kBackMouseButton, kPrimaryButton;
+import 'package:flutter/material.dart' hide Color, Offset, Rect;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,6 +11,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_brush.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';

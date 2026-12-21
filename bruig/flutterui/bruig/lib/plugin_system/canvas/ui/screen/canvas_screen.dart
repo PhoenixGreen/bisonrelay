@@ -28,6 +28,7 @@ import 'package:bruig/plugin_system/canvas/ui/character/character_studio_3d.dart
 import 'package:bruig/plugin_system/canvas/ui/code/code_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/image_tool_hint.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_frame_bar.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_tool_hint.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_offers.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/asset_elements.dart';
