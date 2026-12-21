@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 // vector_cut.dart is the knife: a freehand line cuts a shape into pieces.
 // The shape stays one shape (one fill, animation and row); its runs are
@@ -408,7 +409,9 @@ List<Offset> _offsetLine(List<Offset> line, double by) {
   ];
 }
 
-/// partPath is [shape]'s part [part] alone.
+/// partPath is [shape]'s part [part] alone: how a test sees where each
+/// piece of a cut lies. The painter and the tools go by whole runs.
+@visibleForTesting
 Path partPath(VectorShape shape, int part) => VectorShape(
       paths: [
         for (var r in shape.paths)

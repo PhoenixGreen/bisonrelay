@@ -31,8 +31,9 @@ final Expando<List<VectorShape>> _shown = Expando<List<VectorShape>>();
 /// vectorShown is what [shapes] draw once their repeats are laid out and
 /// their bound sizes applied: each repeated shape as its copies, in turn,
 /// each bound shape stretched to its value. Editing works on [shapes]
-/// themselves; only the painters and their timing read this. Worked out
-/// once per list -- shapes are never changed in place.
+/// themselves; what is painted, when each piece comes in and how far the
+/// drawing reaches (boxedToDrawing) go by this. Worked out once per list
+/// -- shapes are never changed in place.
 List<VectorShape> vectorShown(List<VectorShape> shapes) {
   if (!shapes.any((s) => s.repeat != null || s.bind?.share != null)) {
     return shapes;
@@ -48,7 +49,9 @@ VectorShape _bound(VectorShape shape) {
   var k = shape.bind?.share;
   if (k == null) return shape;
   var box = shape.path.getBounds();
-  if (box.isEmpty && box.width == 0 && box.height == 0) return shape;
+  // No size at all (no points, or every one on the same spot): nothing to
+  // stretch from.
+  if (box.size == Size.zero) return shape;
   var vertical = shape.bind!.vertical;
   VectorNode stretch(VectorNode n) => vertical
       ? n.copyWith(
@@ -169,9 +172,9 @@ bool nearOutline(Path path, Offset at, double within) {
   return false;
 }
 
-/// drawnExtent is how far [shape] reaches as drawn: its outline, its
+/// _drawnExtent is how far [shape] reaches as drawn: its outline, its
 /// words' box, and the heads its line ends in.
-Rect? drawnExtent(VectorShape shape) {
+Rect? _drawnExtent(VectorShape shape) {
   var b = shapeExtent(shape);
   if (b != null &&
       (shape.headStart != VectorHead.none ||
@@ -201,7 +204,7 @@ VectorElement boxedToDrawing(VectorElement e) {
         shape.combine == VectorCombine.intersect) {
       continue;
     }
-    var b = drawnExtent(shape);
+    var b = _drawnExtent(shape);
     if (b == null) continue;
     reach = reach == null ? b : reach.expandToInclude(b);
   }

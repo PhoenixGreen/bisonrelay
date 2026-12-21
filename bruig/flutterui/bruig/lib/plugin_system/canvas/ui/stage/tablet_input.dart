@@ -11,8 +11,9 @@ import 'package:flutter/services.dart';
 // reads those from here.
 
 /// TabletInput is the pen's last reading: one for the app, as the runner
-/// sends its readings whatever is listening.
-class TabletInput {
+/// sends its readings whatever is listening. It tells its listeners of each
+/// reading, so what shows one (the pen meter) need not keep asking.
+class TabletInput extends ChangeNotifier {
   TabletInput._();
   static final TabletInput instance = TabletInput._();
 
@@ -47,8 +48,10 @@ class TabletInput {
 
   /// fresh is whether the last reading is recent enough to be this press,
   /// not one left behind before a mouse was used.
-  bool get fresh =>
-      DateTime.now().difference(readAt) < const Duration(milliseconds: 150);
+  bool get fresh => DateTime.now().difference(readAt) < freshFor;
+
+  /// freshFor is how long a reading stays [fresh].
+  static const freshFor = Duration(milliseconds: 150);
 
   /// start listens to the runner, once, on macOS only. Elsewhere and in
   /// tests the pencil goes by Flutter's own pointer events.
@@ -84,6 +87,7 @@ class TabletInput {
     if (message["proximity"] is bool) {
       near = message["proximity"] as bool;
       eraser = near && message["eraser"] == true;
+      notifyListeners();
       return;
     }
     double n(String key) =>
@@ -94,6 +98,7 @@ class TabletInput {
     buttons = message["buttons"] is int ? message["buttons"] as int : 0;
     near = true;
     readAt = DateTime.now();
+    notifyListeners();
   }
 
   /// reset forgets every reading.
@@ -103,5 +108,6 @@ class TabletInput {
     buttons = 0;
     eraser = near = heard = false;
     readAt = DateTime.fromMillisecondsSinceEpoch(0);
+    notifyListeners();
   }
 }

@@ -30,7 +30,7 @@ import 'support/canvas_app.dart';
 // bone taken in Pose or Rig: what each leaves when let go, when Escape
 // cancels it partway (nothing: the drawing as it was before the press, no
 // undo step), and when the system takes the pointer (what the drag did is
-// kept, no click or pick made). Where the others' release is held:
+// kept, no click, tap or pick made). Where the others' release is held:
 // canvas_vector_cut_test, canvas_vector_select_shapes_test and
 // canvas_vector_editing_test.
 
@@ -120,6 +120,25 @@ class _Stage {
       {int steps = 2, int buttons = kPrimaryButton}) async {
     var g = await pressed(from, to, steps: steps, buttons: buttons);
     await g.cancel();
+    await tester.pump();
+  }
+
+  /// tapped presses at [doc] without moving and ends the press as [how]
+  /// says: Escape pressed, the pointer taken by the system, or let go.
+  Future<void> tapped(Offset doc, String how) async {
+    var g = await tester.startGesture(at(doc));
+    await tester.pump();
+    expect(view.gestureUnderWay, isTrue, reason: "$how: under way");
+    switch (how) {
+      case "Escape":
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await g.up();
+      case "taken away":
+        await g.cancel();
+      default:
+        await g.up();
+    }
     await tester.pump();
   }
 
@@ -806,8 +825,8 @@ void main() {
     });
 
     testWidgets(
-        "a still press in Rig on a joint starts a chain from it, and in "
-        "Paint on a bone picks it, cancelled or let go",
+        "a still press let go in Rig on a joint starts a chain from it, and "
+        "in Paint on a bone picks it; cancelled, it does neither",
         semanticsEnabled: false, (tester) async {
       for (var paint in [false, true]) {
         for (var how in ["Escape", "taken away", "let go"]) {
@@ -816,26 +835,39 @@ void main() {
           var before = s.drawing;
           // The hand in Rig; the second bone's middle in Paint.
           var at = paint ? const Offset(225, 150) : const Offset(250, 150);
-          var g = await tester.startGesture(s.at(at));
-          await tester.pump();
-          expect(s.view.gestureUnderWay, isTrue);
-          switch (how) {
-            case "Escape":
-              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-              await tester.pump();
-              await g.up();
-            case "taken away":
-              await g.cancel();
-            default:
-              await g.up();
-          }
-          await tester.pump();
+          await s.tapped(at, how);
           s.untouched(before, how);
+          var made = how == "let go";
           if (paint) {
-            expect(s.c.vectorBonePicked, "b", reason: "$how: picked");
+            expect(s.c.vectorBonePicked, made ? "b" : isNull,
+                reason: "$how: ${made ? "picked" : "not picked"}");
           } else {
-            expect(s.c.vectorBonePending, isNotNull, reason: "$how: a chain");
+            expect(s.c.vectorBonePending, made ? isNotNull : isNull,
+                reason: "$how: ${made ? "a chain" : "no chain"}");
           }
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        "a still press in Paint off a bone dabs its weight when let go, and "
+        "cancelled leaves nothing",
+        semanticsEnabled: false, (tester) async {
+      for (var how in ["Escape", "taken away", "let go"]) {
+        var s = await _open(tester, VectorTool.bones, bones: _arm);
+        s.c.vectorBonePaint = true;
+        s.c.pickBone("b");
+        var before = s.drawing;
+        // Beside the big square's top left corner, well away from the bones.
+        await s.tapped(const Offset(105, 105), how);
+        if (how == "let go") {
+          s.settled(how);
+          expect(identical(s.drawing, before), isFalse, reason: "dabbed");
+          s.c.undo();
+          expect(identical(s.drawing, before), isTrue, reason: "one undo step");
+        } else {
+          s.untouched(before, how);
         }
       }
       expect(tester.takeException(), isNull);

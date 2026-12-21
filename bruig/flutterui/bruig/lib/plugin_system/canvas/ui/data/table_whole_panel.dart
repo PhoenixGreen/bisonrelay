@@ -407,7 +407,7 @@ extension _TableWholePanel on _TableDesignState {
                             icon: Icons.download_outlined,
                             tooltip: "This table as an ${f.label}: lines and "
                                 "words, not pixels",
-                            onPressed: () => saveVector(context, t, f,
+                            onPressed: () => saveElementAs(context, t, f,
                                 images: c.images,
                                 ground: c.document.background.spec.background)),
                     ]),

@@ -106,8 +106,8 @@ extension StageVectorTools on CanvasStageState {
       case VectorTool(paintsTint: true) when _pressTint(e, doc):
         return true;
       default:
-        // Otherwise as the select tool (a scale with nothing to scale, a tint
-        // off any point): a box, a shape picked, a click off.
+        // Otherwise as Select points (Line thickness with nothing to
+        // thicken, a tint off any point): a box, a shape picked, a click off.
         break;
     }
     var hit = penHit ??
@@ -587,7 +587,7 @@ extension StageVectorTools on CanvasStageState {
   /// corner size; the following drag sets how far. While the corner made is
   /// still picked, a press on it (either point, or where the corner was)
   /// goes on shaping it. Off any point it declines, and the press picks as
-  /// the select tool would.
+  /// Select points would.
   bool _pressCorner(VectorElement e, Offset doc, double reach) {
     var space = _vectorSpace(e);
     var on = anyPointAt(e, doc, reach, space: space);

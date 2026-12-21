@@ -8,7 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/cubic_segment.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/json_read.dart'
     show maxListLength;
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 
 // svg_import.dart takes an .svg apart into the shapes a Vector element edits:
 // runs of points with handles, each with a fill and a stroke. Its own small
@@ -1222,6 +1222,8 @@ double? _length(String? s) {
 }
 
 /// parseSvgColor reads a colour as SVG writes one, or null where it cannot.
+/// Public so a test can try every way of writing one without a whole file.
+@visibleForTesting
 Color? parseSvgColor(String s) {
   s = s.trim().toLowerCase();
   if (s.startsWith("#")) {

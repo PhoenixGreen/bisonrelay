@@ -160,7 +160,8 @@ extension StageDrag on CanvasStageState {
         if (_maskOn case var on?) {
           setState(() => _quickTrail = [..._quickTrail, on.toPicture(doc)]);
         }
-      default:
+      // Returned from above: a move with no mode is the hover's.
+      case _DragMode.none:
         break;
     }
   }

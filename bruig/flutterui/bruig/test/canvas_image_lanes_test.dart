@@ -10,7 +10,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart'
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/image_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/vector_timeline.dart'
+    show VectorLanes;
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
 import 'package:flutter/material.dart';

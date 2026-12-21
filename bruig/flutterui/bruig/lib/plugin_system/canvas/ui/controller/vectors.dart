@@ -61,7 +61,7 @@ extension CanvasVectors on CanvasController {
     _vectors.hand.penFrom = tool == VectorTool.pen && _vectors.hand.picks.length == 1
         ? _vectors.hand.picks.first
         : null;
-    // The corner tool taken out with a rounded corner's point picked takes
+    // Round corners taken up with a rounded corner's point picked takes
     // that corner up, to be reshaped.
     if (tool == VectorTool.corner && _vectors.hand.picks.length <= 2) {
       if (_vectors.hand.picks.firstOrNull case var p?) {
@@ -112,7 +112,7 @@ extension CanvasVectors on CanvasController {
     notifyListeners();
   }
 
-  /// vectorCornerRound is whether the corner tool rounds a corner or cuts
+  /// vectorCornerRound is whether Round corners rounds a corner or cuts
   /// it, and vectorCornerSize how far back along each side it starts, in
   /// canvas units. Both reshape the corner the tool last made while it is
   /// still picked (see vectorCornerActive).
@@ -917,7 +917,7 @@ extension CanvasVectors on CanvasController {
       _vectors.tool == VectorTool.selectShapes ||
       (_vectors.tool == VectorTool.align && vectorAlignsShapes);
 
-  /// vectorPickSeveral is whether a click with the shapes tool adds a shape
+  /// vectorPickSeveral is whether a click with Select shapes adds a shape
   /// to those picked, or takes it out, as Shift and a click do.
   bool get vectorPickSeveral => _vectors.hand.pickSeveral;
 
@@ -956,7 +956,7 @@ extension CanvasVectors on CanvasController {
     var items = {for (var g in rowGroups(row)) (shape: g, part: 0)};
     var next = <VectorItem>{};
     if (toggle) {
-      // Already picked as the one shape, without the shapes tool: that
+      // Already picked as the one shape, without Select shapes: that
       // counts as picked.
       next = {...vectorItems};
       if (next.isEmpty && _vectors.hand.shape >= 0) {
@@ -1195,10 +1195,10 @@ extension CanvasVectors on CanvasController {
   bool deleteVectorPoint() {
     var e = editingVector, picks = _vectors.hand.picks;
     if (e == null) return false;
-    // Shapes picked with the shapes tool: every point of each of them. Not
-    // just the last one picked, and let go of once gone -- left, the picks
-    // pointed at the shapes that moved up into their places, which then
-    // looked picked but were not, and Delete did nothing (the owner).
+    // Shapes picked with Select shapes: every point of each of them, not
+    // just the last one picked; and let go of once gone, as the picks would
+    // otherwise point at the shapes that move up into their places, which
+    // would look picked but take no Delete.
     if (picks.isEmpty && _vectors.hand.items.isNotEmpty) {
       picks = itemPicks(e, vectorItems);
     }
@@ -1385,11 +1385,11 @@ class _VectorHand {
 
   int shapeMade = -1;
 
-  /// pickSeveral is whether a click with the shapes tool adds to what is
+  /// pickSeveral is whether a click with Select shapes adds to what is
   /// picked, as Shift does: on a pen display there is no Shift to hold.
   bool pickSeveral = false;
 
-  /// corner is the corner the corner tool last made: the drawing before,
+  /// corner is the corner Round corners last made: the drawing before,
   /// the point, the drawing after and its two new points. Still in the
   /// making while those points alone are picked and the drawing unchanged.
   ({

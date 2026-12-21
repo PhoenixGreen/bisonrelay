@@ -58,14 +58,14 @@ class SpriteFrameEditBar extends StatelessWidget {
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               // What is open, then (drawing) the tools and what the one in
-              // hand needs: one bar, not two (the owner). Short of room, the
-              // words shorten and the tools scroll; the buttons keep their
-              // size.
+              // hand needs: one bar, not two, so the eye stays in one place
+              // over the canvas. Short of room, the words shorten and the
+              // tools scroll; the buttons keep their size.
               Icon(drawing ? Icons.edit : Icons.open_with,
                   size: 16, color: theme.colors.primary),
               const SizedBox(width: 6),
               // As much as the name needs, up to a cap: a share kept for it
-              // that it did not use was room the tools went without.
+              // and not used would be room the tools go without.
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: drawing ? 150 : 260),
                 child: Text(

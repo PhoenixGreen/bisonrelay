@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_space.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 
 // vector_items.dart is what the select shapes tool picks: a whole shape (with
@@ -73,11 +74,10 @@ Rect? itemsExtent(VectorElement e, Iterable<VectorItem> items) {
   return box;
 }
 
-/// withItemsMapped is [e] with [items] moved as [point] says, and their
+/// _withItemsMapped is [e] with [items] moved as [point] says, and their
 /// handles (directions, not places) as [vector] says.
-VectorElement withItemsMapped(VectorElement e, Iterable<VectorItem> items,
-    Offset Function(Offset) point, Offset Function(Offset) vector,
-    {double width = 1}) {
+VectorElement _withItemsMapped(VectorElement e, Iterable<VectorItem> items,
+    Offset Function(Offset) point, Offset Function(Offset) vector) {
   var shapes = [...?e.shapes];
   for (var item in items) {
     for (var (i, keep) in _itemRuns(e, item)) {
@@ -120,7 +120,7 @@ VectorElement withItemsFitted(
     VectorElement e, Iterable<VectorItem> items, Rect from, Rect to) {
   var sx = from.width == 0 ? 1.0 : to.width / from.width;
   var sy = from.height == 0 ? 1.0 : to.height / from.height;
-  return withItemsMapped(
+  return _withItemsMapped(
       e,
       items,
       (p) => Offset(
@@ -133,7 +133,7 @@ VectorElement withItemsTurned(VectorElement e, Iterable<VectorItem> items,
     Offset centre, double radians) {
   var c = math.cos(radians), s = math.sin(radians);
   Offset turn(Offset v) => Offset(v.dx * c - v.dy * s, v.dx * s + v.dy * c);
-  return withItemsMapped(e, items, (p) => centre + turn(p - centre), turn);
+  return _withItemsMapped(e, items, (p) => centre + turn(p - centre), turn);
 }
 
 /// withItemsAligned lines [items] up as [how] says: each by its box, to the
@@ -188,7 +188,7 @@ VectorElement withItemsAligned(
   for (var (item, _) in boxes) {
     var d = by[item]!;
     if (d == Offset.zero) continue;
-    next = withItemsMapped(next, [item], (p) => p + d, (v) => v);
+    next = _withItemsMapped(next, [item], (p) => p + d, (v) => v);
   }
   return next;
 }

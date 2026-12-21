@@ -22,6 +22,7 @@ import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_space.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';

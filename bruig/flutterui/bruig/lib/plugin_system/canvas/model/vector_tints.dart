@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 // vector_tints.dart is the tint brush's and the eraser's strokes laid on a
 // drawing's shapes (VectorShape.tints and erasures): which shapes a brush
@@ -51,7 +52,9 @@ VectorElement withStrokeOn(VectorElement e, Set<int> on, VectorTint stroke,
 }
 
 /// shadeOf is [colour] shadowed ([shade] below nought), deeper and cooler, or
-/// highlighted, lighter and warmer, as cel shading does.
+/// highlighted, lighter and warmer, as cel shading does. Seen by a test,
+/// which checks a stroke takes the colour its shape's shade makes.
+@visibleForTesting
 Color shadeOf(Color colour, int shade) => shade < 0
     ? Color.lerp(colour, const Color(0xFF2A2140), 0.3)!
     : Color.lerp(colour, const Color(0xFFFFF6E8), 0.38)!;

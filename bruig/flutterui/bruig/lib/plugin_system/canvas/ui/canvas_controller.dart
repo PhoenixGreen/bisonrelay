@@ -195,6 +195,7 @@ import 'package:bruig/plugin_system/canvas/ui/drawing/image_masking.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/sprite_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/tile_painting.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_space.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_items.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart' show newElement, newInstrument, synthRack, synthModule, codeFontFor;
@@ -207,6 +208,7 @@ import 'package:bruig/plugin_system/canvas/ui/sound/element_sound.dart'
     show ElementSound, elementSoundKey, ownChannelOf, soundOwnerOf;
 import 'package:bruig/plugin_system/canvas/ui/timeline/row_header.dart' show givenRowColour;
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/vector_timeline.dart' show VectorLanes;
 
 // The view's own types (CanvasTool, CanvasFit, the zoom's limits), so
 // whatever imports the controller has them.

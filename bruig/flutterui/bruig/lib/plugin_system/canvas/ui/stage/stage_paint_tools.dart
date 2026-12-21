@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_space.dart';
 import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';

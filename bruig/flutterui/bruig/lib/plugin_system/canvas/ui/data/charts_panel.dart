@@ -453,7 +453,7 @@ extension ChartsPanel on ChartsDesignState {
                             icon: Icons.download_outlined,
                             tooltip: "This chart as it stands, as an "
                                 "${f.label}: shapes and words, not pixels",
-                            onPressed: () => saveVector(context, e, f,
+                            onPressed: () => saveElementAs(context, e, f,
                                 ground: c.document.background.spec.background)),
                     ]),
                   ],

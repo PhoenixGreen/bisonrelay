@@ -7,9 +7,12 @@ part of '../canvas_controller.dart';
 
 extension CanvasPaintSessions on CanvasController {
   /// spritePaint is the Sprite element being painted frame by frame on the
-  /// canvas (see sprite_painting.dart); paintSprite starts or (null) stops.
+  /// canvas (see sprite_painting.dart).
   SpritePaintSession? get spritePaint => _spritePaint;
 
+  /// paintSprite starts painting Sprite element [id] on the canvas, or with
+  /// null stops; any session open before is let go of, and the painter
+  /// shows the session's frame in place of the element's.
   void paintSprite(String? id) {
     if (_spritePaint?.id == id) return;
     _spritePaint?.removeListener(notifyListeners);
@@ -24,9 +27,12 @@ extension CanvasPaintSessions on CanvasController {
   }
 
   /// tilePaint is the Tile map being painted on the canvas (see
-  /// tile_painting.dart); paintTiles starts or (null) stops.
+  /// tile_painting.dart).
   TilePaintSession? get tilePaint => _tilePaint;
 
+  /// paintTiles starts painting Tile map [id] on the canvas, or with null
+  /// stops; any session open before is let go of, and the painter shows
+  /// the session's map in place of the element's.
   void paintTiles(String? id) {
     if (_tilePaint?.id == id) return;
     _tilePaint?.removeListener(notifyListeners);

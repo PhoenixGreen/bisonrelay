@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 
 // vector_tool_hint.dart is the pill over the canvas while a drawing is edited,
 // like a picture's (see image_tool_hint.dart): the tool in hand, what to do
-// with it, and the way back to the points tool or out of the drawing.
+// with it, and the way back to Select points or out of the drawing.
 
 /// vectorToolIcon is each drawing tool's icon, on its tile and over the canvas.
 IconData vectorToolIcon(VectorTool tool) => switch (tool) {

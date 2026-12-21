@@ -18,6 +18,10 @@ extension CanvasSelection on CanvasController {
     if (!isOnlySelected(id)) selectOnly(id);
   }
 
+  /// selectOnly selects [id] and nothing else: the background, clips on
+  /// another canvas and a player in focus let go of, and a drawing being
+  /// edited put down unless it is [id]. A sprite frame open beside the one
+  /// drawn on becomes the one drawn on.
   void selectOnly(String id) {
     if (_selection.length == 1 &&
         _selection.first == id &&
@@ -49,6 +53,8 @@ extension CanvasSelection on CanvasController {
     notifyListeners();
   }
 
+  /// toggleSelected adds [id] to the selection, or takes it out if it is
+  /// in: Shift and a click on the canvas, a Layers row or a clip.
   void toggleSelected(String id) {
     _backgroundSelected = false;
     _selection = {..._selection};

@@ -131,12 +131,13 @@ class _VectorLayersListState extends State<VectorLayersList> {
     controller.pickVectorShape(-1);
   }
 
-  // On the backdrop chosen for frame tiles (ThumbBackdrop): a dark pencil
-  // is lost on a dark panel.
   /// _typed is the name being typed for the picked layer, until committed.
   String? _typed;
 
-  Widget _wholeThumb(double w, double h, ThemeNotifier theme) =>
+  /// _wholeThumb is the whole drawing's tile, [w] by [h], on the backdrop
+  /// chosen for frame tiles (ThumbBackdrop): a dark pencil is lost on a
+  /// dark panel.
+  Widget _wholeThumb(double w, double h) =>
       ThumbOnBackdrop(width: w, height: h, painter: _WholePainter(e));
 
   /// _change is [e] with [edit] on every shape of the layer at [start]
@@ -360,9 +361,9 @@ class _VectorLayersListState extends State<VectorLayersList> {
                         ),
                       ),
                     if (_list)
-                      _rows(context, theme, rows, picked, on)
+                      _rows(context, theme, rows, on)
                     else
-                      _strip(context, theme, rows, picked, on),
+                      _strip(context, theme, rows, on),
                     // Several layers picked -- each press here or on the
                     // canvas adds one, a pen display having no Shift -- and
                     // made one, named, each shape keeping its fill and line.
@@ -426,12 +427,13 @@ class _VectorLayersListState extends State<VectorLayersList> {
     );
   }
 
-  Widget _thumb(VectorRow r, double w, double h, ThemeNotifier theme) =>
+  /// _thumb is row [r]'s tile, [w] by [h], on the same backdrop.
+  Widget _thumb(VectorRow r, double w, double h) =>
       ThumbOnBackdrop(width: w, height: h, painter: _ThumbPainter(r.drawn));
 
   /// _strip is the layers in a line, front first.
   Widget _strip(BuildContext context, ThemeNotifier theme,
-      List<VectorRow> rows, int picked, Set<int> lit) {
+      List<VectorRow> rows, Set<int> lit) {
     var accent = theme.colors.primary;
     var all = lit.isEmpty;
     // The whole drawing first, outside the order: every shape at once.
@@ -454,7 +456,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                   width: all ? 1.5 : 1),
             ),
             child: Column(children: [
-              _wholeThumb(60, 42, theme),
+              _wholeThumb(60, 42),
               const SizedBox(height: 2),
               // Short enough for a chip; the list says it in full.
               Text("Drawing",
@@ -534,7 +536,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
                                 ),
                                 child: Column(children: [
                                   Stack(children: [
-                                    _thumb(r, 60, 42, theme),
+                                    _thumb(r, 60, 42),
                                     if (d.style.hidden || d.style.locked)
                                       Positioned(
                                         right: 2,
@@ -571,7 +573,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
 
   /// _rows is the layers down the panel, front at the top.
   Widget _rows(BuildContext context, ThemeNotifier theme,
-      List<VectorRow> rows, int picked, Set<int> lit) {
+      List<VectorRow> rows, Set<int> lit) {
     var n = rows.length;
     var muted = theme.colors.onSurfaceVariant;
     var all = lit.isEmpty;
@@ -590,7 +592,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(children: [
             const SizedBox(width: 20),
-            _wholeThumb(40, 30, theme),
+            _wholeThumb(40, 30),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -787,7 +789,7 @@ class _VectorLayersListState extends State<VectorLayersList> {
               ),
               Opacity(
                 opacity: style.hidden ? 0.5 : 1,
-                child: _thumb(r, 40, 30, theme),
+                child: _thumb(r, 40, 30),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -875,6 +877,15 @@ class _WholePainter extends CustomPainter {
       e.copyWith(fit: VectorFit.contain),
       null);
 
+  /// shouldRepaint is whether anything paintVector reads of the drawing
+  /// has changed: where it sits on the page does not, and its fit is always
+  /// contain here. A crop is never changed in place, so a new one is a
+  /// change.
   @override
-  bool shouldRepaint(_WholePainter old) => !identical(old.e.shapes, e.shapes);
+  bool shouldRepaint(_WholePainter old) =>
+      !identical(old.e.shapes, e.shapes) ||
+      old.e.tint != e.tint ||
+      !identical(old.e.crop, e.crop) ||
+      old.e.viewBox != e.viewBox ||
+      old.e.assetId != e.assetId;
 }

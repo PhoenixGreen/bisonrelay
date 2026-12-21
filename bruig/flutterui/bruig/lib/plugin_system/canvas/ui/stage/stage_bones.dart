@@ -130,9 +130,10 @@ extension StageBones on CanvasStageState {
     grab.from = p;
   }
 
-  /// _releaseBone ends [grab]: a press that never [travelled] is a tap,
-  /// which in Rig on a joint starts a chain from there, and in Paint on a
-  /// bone picks it, elsewhere one dab. Within the grab's undo step.
+  /// _releaseBone ends [grab] let go: a press that never [travelled] is a
+  /// tap, which in Rig on a joint starts a chain from there, and in Paint on
+  /// a bone picks it, elsewhere one dab. Within the grab's undo step. A
+  /// cancelled press makes no tap (_BoneGrab.cancel).
   void _releaseBone(_BoneGrab grab, {required bool travelled}) {
     var tap = grab.tap;
     if (travelled || tap == null) return;

@@ -11,8 +11,9 @@ import 'package:flutter/widgets.dart';
 // data_save_as.dart is the Data Studio's "Save it" as SVG or PDF: where to
 // save asked, the file written by export/vector_export.dart.
 
-/// saveVector asks where to save [e] as [format], and saves it there.
-Future<void> saveVector(
+/// saveElementAs asks where to save [e] as [format] (SVG or PDF), and saves
+/// it there.
+Future<void> saveElementAs(
     BuildContext context, CanvasElement e, VectorFormat format,
     {CanvasImageSource? images, Color? ground}) async {
   var snack = SnackBarModel.of(context);

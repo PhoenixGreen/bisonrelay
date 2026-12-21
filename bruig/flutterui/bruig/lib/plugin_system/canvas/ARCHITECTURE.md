@@ -547,7 +547,7 @@ stage, and only while it paints, draws it unposed; an export, a thumbnail
 or another stage draws it posed.
 
 A drawing's own tools work in its box too. `VectorSpace`
-(`ui/drawing/vector_editing.dart`) is a drawing's units fitted into its box
+(`model/vector_space.dart`) is a drawing's units fitted into its box
 and the place that lays the box on the page: the stage builds it from
 `placed` (`_vectorSpace`), and every edit that takes a point of the page
 (what a press takes hold of, a point or handle dragged, the pen, pencil,
@@ -755,10 +755,11 @@ eight handles); when its shapes come in (`vector_timing.dart`:
 `naturalTimes`, `cueTimes` and the edits that set a cue); its tint and
 eraser strokes (`vector_tints.dart`); the knife (`vector_cut.dart`), brushes
 and pen samples (`vector_brush.dart`), text set in a font's outlines
-(`vector_text.dart`), and SVG in and out (`svg_import.dart`,
-`vector_svg.dart`). What starts from a point on the page is
-`ui/drawing/vector_editing.dart`: `VectorSpace`, what is under the pointer,
-a point or handle dragged, the pen, the pencil and the eraser, and a
+(`vector_text.dart`), SVG in and out (`svg_import.dart`,
+`vector_svg.dart`), and where its units lie on the page
+(`vector_space.dart`). What starts from a point on the page is
+`ui/drawing/vector_editing.dart`: what is under the pointer, a point or
+handle dragged, the pen, the pencil and the eraser, and a
 drawing's file taken apart into shapes (`takeApart`, which reads
 `CanvasMedia`). `render/vector_painter.dart` only paints.
 
@@ -1708,8 +1709,9 @@ point with its handles pulled out, and a pencil stroke, joined on release
 to the filled shape picked in its colour), and a bone taken
 (`_BoneGrab`: turned, reaching or moved in Pose, a joint or bone moved in
 Rig, the weight brush in Paint; a press let go still is a tap, which makes
-a chain, picks a bone or dabs, and is made too when the press is
-cancelled), in `stage_vector_gestures.dart`. The brushes and the pencil
+a chain, picks a bone or dabs, and is not made when the press is
+cancelled: Escape or the system taking the pointer undoes it entirely), in
+`stage_vector_gestures.dart`. The brushes and the pencil
 keep what they painted when the system takes the pointer, as a release
 does. A chart's label, a table's column rule, the held
 marker's note, a reused element's copies moved, sized or turned, and a

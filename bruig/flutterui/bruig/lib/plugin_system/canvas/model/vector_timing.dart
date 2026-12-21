@@ -36,9 +36,9 @@ List<(double, double)> naturalTimes(List<VectorShape> shapes, int span) {
   return out;
 }
 
-/// naturalLength is how many of their own frames [shapes] take to come in,
+/// _naturalLength is how many of their own frames [shapes] take to come in,
 /// first start to last finish.
-double naturalLength(List<VectorShape> shapes, int span) {
+double _naturalLength(List<VectorShape> shapes, int span) {
   var times = naturalTimes(shapes, span);
   if (times.isEmpty) return span.toDouble();
   return times.map((t) => t.$1 + t.$2).reduce(math.max);
@@ -51,14 +51,10 @@ List<(double, double)> cueTimes(List<VectorShape> shapes, int span) {
   var times = naturalTimes(shapes, span);
   // Set in time, they are real frames: not fitted to the arrival.
   if (vectorTimed(shapes)) return times;
-  var whole = naturalLength(shapes, span);
+  var whole = _naturalLength(shapes, span);
   var k = whole <= 0 ? 1.0 : span / whole;
   return [for (var (start, length) in times) (start * k, length * k)];
 }
-
-/// cueStarts is the frame each group starts on -- see cueTimes.
-List<double> cueStarts(List<VectorShape> shapes, int span) =>
-    [for (var (start, _) in cueTimes(shapes, span)) start];
 
 /// vectorTimed is whether any of [shapes] is set to a time of its own
 /// (VectorCue.at): then every shape's times are real frames.
@@ -147,7 +143,7 @@ VectorElement withTimingBaked(VectorElement e, int rate) {
   var shapes = e.shapes;
   var span = vectorArrivalSpan(e, rate)?.$2;
   if (shapes == null || shapes.isEmpty || span == null) return e;
-  var whole = naturalLength(shapes, span);
+  var whole = _naturalLength(shapes, span);
   var k = whole <= 0 ? 1.0 : span / whole;
   var next = [...shapes];
   for (var start in groupStarts(e)) {
@@ -166,7 +162,7 @@ VectorElement withSpanFitted(VectorElement e, int rate) {
   var arrival = vectorArrivalSpan(e, rate);
   if (shapes == null || arrival == null) return e;
   var (at, span) = arrival;
-  var whole = naturalLength(shapes, span).round();
+  var whole = _naturalLength(shapes, span).round();
   if (whole == span || whole < 1) return e;
   return withOwnSpan(e, MotionKind.arrive, at, at + whole, rate)
       as VectorElement;

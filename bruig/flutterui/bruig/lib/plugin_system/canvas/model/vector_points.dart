@@ -110,21 +110,6 @@ VectorElement withEvenHandles(VectorElement e, Set<VectorPick> picks) {
   return next;
 }
 
-/// withoutHandles takes the picked points' handles off: corners again.
-VectorElement withoutHandles(VectorElement e, Set<VectorPick> picks) {
-  var next = e;
-  for (var pick in picks) {
-    var node = vectorNodeAt(next, pick);
-    if (node == null) continue;
-    next = withVectorNode(
-        next,
-        pick,
-        node.copyWith(
-            inX: 0, inY: 0, outX: 0, outY: 0, smooth: false, mirrored: false));
-  }
-  return next;
-}
-
 /// VectorAlign is how the align tool lines points up.
 enum VectorAlign {
   left("Align left"),

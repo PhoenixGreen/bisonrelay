@@ -4,8 +4,8 @@ import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_timing.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_columns.dart';
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/material.dart';
 
 // vector_timeline.dart is a drawing's shapes on the timeline: a lane each, with
@@ -14,7 +14,23 @@ import 'package:flutter/material.dart';
 // shape picked, every shape), scrolled with the channels. Dragging an end or a
 // bar retimes that shape; see VectorCue and retimeShapes.
 
-/// vectorLaneHeight is one shape's lane.
+/// VectorLanes is how much of the selected element's parts the timeline
+/// shows: none (the default), the one picked, or every one. A drawing's
+/// shapes go by it, and a picture's layers (image_timeline.dart).
+enum VectorLanes {
+  none("Drawing only"),
+  picked("Shape picked"),
+  all("Every shape");
+
+  final String label;
+  const VectorLanes(this.label);
+
+  /// next is the one after, round again: the toggle steps through them.
+  VectorLanes get next => values[(index + 1) % values.length];
+}
+
+/// vectorLaneHeight is one shape's lane. Public so a test can find a lane.
+@visibleForTesting
 const double vectorLaneHeight = 18;
 
 /// vectorLanesFor is the drawing whose shapes can have lanes on the timeline
@@ -28,7 +44,9 @@ VectorElement? vectorLanesFor(CanvasController controller) {
 }
 
 /// vectorLanesShown is which of the drawing's groups have a lane now: none,
-/// the one picked, or all of them, as the toggle says.
+/// the one picked, or all of them, as the toggle says. Public so a test can
+/// read the toggle's effect without laying the lanes out.
+@visibleForTesting
 List<int> vectorLanesShown(CanvasController controller, VectorElement e) {
   var count = vectorDrawn(e.shapes!).length;
   return switch (controller.vectorLanes) {
@@ -204,7 +222,7 @@ class _VectorShapeLanesState extends State<VectorShapeLanes> {
                     shown: shown,
                     picked: picked,
                     colors: theme.colorScheme,
-                    xFor: (f) => _x(f, width),
+                    view: widget.view,
                   ),
                 ),
               );
@@ -228,7 +246,10 @@ class _LanesPainter extends CustomPainter {
   final List<int> shown;
   final int picked;
   final ColorScheme colors;
-  final double Function(num) xFor;
+
+  /// view is the stretch of frames across the width, as the rest of the
+  /// timeline shows it.
+  final TimelineView view;
 
   /// rate is the canvas's frames a second.
   final int rate;
@@ -239,11 +260,12 @@ class _LanesPainter extends CustomPainter {
       required this.shown,
       required this.picked,
       required this.colors,
-      required this.xFor});
+      required this.view});
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
+    double xFor(num frame) => view.xOf(frame, size.width);
     var (at, span) = vectorArrivalSpan(element, rate)!;
     var times = cueTimes(element.shapes!, span);
     for (var (row, g) in shown.indexed) {
@@ -272,11 +294,14 @@ class _LanesPainter extends CustomPainter {
     }
   }
 
+  /// shouldRepaint compares what paint reads; a new width lays the lanes out
+  /// again, which paints them anyway.
   @override
   bool shouldRepaint(_LanesPainter old) =>
       !identical(old.element, element) ||
+      old.rate != rate ||
       old.picked != picked ||
-      old.shown.length != shown.length ||
+      !listEquals(old.shown, shown) ||
       old.colors != colors ||
-      old.xFor != xFor;
+      old.view != view;
 }

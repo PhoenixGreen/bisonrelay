@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_framing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/svg_import.dart';
@@ -25,10 +26,11 @@ import 'package:bruig/plugin_system/canvas/ui/settings/vector_layers.dart';
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
 
-// canvas_vector_names_merge_test.dart is the owner's 2026-12-05 asks for drawing a
-// character: a drawing's shapes named in its Layers ("Left arm"), kept in a
-// sprite's frames; several shapes picked without Shift and merged into one;
-// and a sprite's part deleted with a button that says so.
+// canvas_vector_names_merge_test.dart is what drawing a character needs of
+// a drawing's Layers: its shapes named ("Left arm"), kept in a sprite's
+// frames; several shapes picked without Shift and merged into one; a
+// sprite's part deleted with a button that says so; and the whole drawing's
+// tile kept up to date.
 
 VectorShape _square(double at, Color fill, {String name = ""}) => VectorShape(
         fill: fill,
@@ -66,8 +68,6 @@ const _failingYet = <String, String>{
   "a merged layer duplicated is a layer of its own beside it":
       "the copy keeps the original's layer name and goes straight after it, "
           "so the two read as one merged row",
-  "the whole drawing's tile is drawn again when the drawing is tinted":
-      "the tile's painter asks to be drawn again only when the shapes change",
 };
 
 void main() {
@@ -100,9 +100,10 @@ void main() {
     expect(layerRows(_v(c)).length, 3);
   });
 
-  const tinted =
-      "the whole drawing's tile is drawn again when the drawing is tinted";
-  testWidgets(tinted, skip: _failingYet.containsKey(tinted), (tester) async {
+  testWidgets(
+      "the whole drawing's tile is drawn again when the drawing is tinted or "
+      "cropped, and not when it is only moved",
+      semanticsEnabled: false, (tester) async {
     var c = _editing();
     addTearDown(c.dispose);
     CustomPainter whole() => tester
@@ -115,10 +116,24 @@ void main() {
             child: VectorLayersList(
                 controller: c, element: _v(c), onChanged: c.replaceElement))));
     await tester.pumpWidget(card());
-    var before = whole();
-    c.replaceElement(_v(c).copyWith(tint: const Color(0xFF2ED6A1)));
-    await tester.pumpWidget(card());
-    expect(whole().shouldRepaint(before), isTrue);
+    Future<bool> drawnAgainAfter(VectorElement next) async {
+      var before = whole();
+      c.replaceElement(next);
+      await tester.pumpWidget(card());
+      return whole().shouldRepaint(before);
+    }
+
+    expect(await drawnAgainAfter(_v(c).copyWith(tint: const Color(0xFF2ED6A1))),
+        isTrue,
+        reason: "tinted");
+    expect(
+        await drawnAgainAfter(
+            _v(c).copyWith(crop: const ImageCrop(left: 0.2, right: 0.8))),
+        isTrue,
+        reason: "cropped");
+    expect(await drawnAgainAfter(_v(c).withBase(x: 40, y: 30) as VectorElement),
+        isFalse,
+        reason: "moved on the page, the tile shows the same");
   });
 
   test("a shape's name is kept, and through a saved frame's SVG", () {

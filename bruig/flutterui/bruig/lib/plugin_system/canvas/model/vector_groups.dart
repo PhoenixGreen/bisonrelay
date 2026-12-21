@@ -22,21 +22,6 @@ List<int> groupStarts(VectorElement e) {
   return out;
 }
 
-/// withGroupMoved moves group [from] to [to], a shape and those combined into
-/// it together. Playlist order is drawing order.
-VectorElement withGroupMoved(VectorElement e, int from, int to) {
-  var groups = [
-    for (var d in vectorDrawn(e.shapes ?? const <VectorShape>[])) d.members
-  ];
-  if (from < 0 || from >= groups.length || to < 0 || to >= groups.length) {
-    return e;
-  }
-  if (from == to) return e;
-  var moving = groups.removeAt(from);
-  groups.insert(to, moving);
-  return e.copyWith(shapes: [for (var g in groups) ...g]);
-}
-
 /// VectorRow is one row of the Layers panel: [e]'s shapes from [start] up to
 /// [end], drawn as [drawn] -- one group (a shape and those combined into
 /// it), or several merged into a layer (VectorShape.layer), each in its own

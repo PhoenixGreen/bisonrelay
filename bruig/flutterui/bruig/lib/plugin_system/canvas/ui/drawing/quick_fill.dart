@@ -6,7 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_space.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 import 'package:flutter/painting.dart';
 

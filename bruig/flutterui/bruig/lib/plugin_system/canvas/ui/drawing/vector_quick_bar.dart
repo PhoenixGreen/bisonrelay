@@ -13,8 +13,8 @@ import 'package:flutter/material.dart';
 // a sprite's frame or any drawing -- with the tools most drawn with and what
 // the one in hand needs most: the pencil's colours and size, the eraser's
 // size, a shape's colours, Delete for what is picked. On a pen display the
-// settings panel is a reach away from the drawing (the owner), so these are where
-// the pen already is. Undo and redo are the band's. Each sets what the
+// settings panel is a reach away from the drawing, so these are where the
+// pen already is. Undo and redo are the band's. Each sets what the
 // settings panel sets; the panel keeps the rest.
 
 /// _tools are the tools on the bar, in the order they are reached for.
@@ -30,7 +30,8 @@ const _tools = [
 
 /// VectorQuickTools is the tools and quick settings for the drawing being
 /// edited, laid in a line inside the bar over the canvas (VectorToolHint,
-/// or SpriteFrameEditBar for a sprite's frame): one bar, not two (the owner).
+/// or SpriteFrameEditBar for a sprite's frame): one bar, not two, so the
+/// eye stays in one place over the canvas.
 /// Scrolls sideways where the bar is short of room. Nothing when no
 /// drawing is edited. Rebuilt by the bar, which listens to the controller.
 class VectorQuickTools extends StatelessWidget {

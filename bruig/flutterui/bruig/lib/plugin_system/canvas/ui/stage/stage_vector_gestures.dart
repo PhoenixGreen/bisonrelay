@@ -2,7 +2,7 @@ part of 'canvas_stage.dart';
 
 // The drags on a drawing being edited, each a gesture of its own: a point or
 // handle dragged (_PointDrag), the box that picks points (_PointsBox), the
-// corner tool's drag (_CornerDrag), the knife's line (_KnifeLine), the
+// Round corners' drag (_CornerDrag), the knife's line (_KnifeLine), the
 // select shapes tool's box (_ItemsBox), the drags that reshape the drawing
 // from where it was at the press (_DrawingDrag: picked points moved
 // together, a line's thickness, the shapes picked moved, sized or turned by
@@ -514,7 +514,7 @@ class _PointsBox extends StageGesture {
   void cancel(CanvasStageState stage) {}
 }
 
-/// _CornerDrag is the corner tool's corner, rounded at the press, sized by
+/// _CornerDrag is Round corners' corner, rounded at the press, sized by
 /// how far the drag goes from it. One undo step, opened by the press.
 class _CornerDrag extends StageGesture {
   _CornerDrag(this.from);
@@ -643,7 +643,7 @@ class _PointsDrag extends _DrawingDrag {
       stage._dragPoints(this, doc);
 }
 
-/// _ThicknessDrag is the thickness tool's drag, scaling the line's width at
+/// _ThicknessDrag is the Line thickness tool's drag, scaling the width at
 /// [widths]' points, and with nothing picked at the press, at every point
 /// it passes near.
 class _ThicknessDrag extends _DrawingDrag {
@@ -942,7 +942,9 @@ class _BoneGrab extends StageGesture {
           {required bool travelled, required bool clicked}) =>
       stage._releaseBone(this, travelled: travelled);
 
+  /// cancel does nothing more: a drag keeps what it did, as a release
+  /// does, and a tap is not made, so Escape or the system taking the pointer
+  /// undoes a press that never moved entirely.
   @override
-  void cancel(CanvasStageState stage) =>
-      stage._releaseBone(this, travelled: stage._travelled);
+  void cancel(CanvasStageState stage) {}
 }

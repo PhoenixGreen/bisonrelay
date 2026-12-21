@@ -151,18 +151,21 @@ Widget vectorPanel(
         PanelBit(PanelSection.content,
             summary: e.hasDrawing ? "A drawing" : "No drawing yet",
             children: [
-              vectorDrawingControls(
+              _drawingControls(
                   context, controller, e, write, begin, commit),
-              ...vectorSettings(context, controller, e, write, begin, commit),
+              ..._drawingTools(context, controller, e, write, begin, commit),
             ]),
         if (e.hasDrawing)
           PanelBit(PanelSection.layout, children: [
-            vectorCropControls(controller, e, write, begin, commit),
+            _cropControls(controller, e, write, begin, commit),
           ]),
       ]);
 }
 
-List<Widget> vectorSettings(
+/// _drawingTools is the Drawing section under Content: the tool shelf with
+/// the settings of the tool in hand, and the picked shape's colours and
+/// extras.
+List<Widget> _drawingTools(
     BuildContext context,
     CanvasController controller,
     VectorElement e,
@@ -278,13 +281,12 @@ List<Widget> vectorSettings(
         initiallyOpen: true,
         forceOpen: editing,
         children: drawing),
-    // How it and its shapes come in, loop and go: the Chain's Motion view.
   ];
 }
 
-/// vectorDrawingControls is the drawing under Position: which one, its fit,
-/// a tint before editing, and back to the file's.
-Widget vectorDrawingControls(
+/// _drawingControls is the drawing under Content: which one, its fit, a
+/// tint before editing, and back to the file's.
+Widget _drawingControls(
     BuildContext context,
     CanvasController controller,
     VectorElement e,
@@ -356,8 +358,7 @@ Widget vectorDrawingControls(
             if (id == null) return;
             var problem = await controller.placeDrawingIn(e.id, id);
             if (problem != null && context.mounted) {
-              ScaffoldMessenger.maybeOf(context)
-                  ?.showSnackBar(SnackBar(content: Text(problem)));
+              SnackBarModel.of(context).error(problem);
             }
           },
         ),
@@ -419,9 +420,9 @@ ui.Rect vectorWhole(CanvasController controller, VectorElement e) {
   return drawn == null ? ui.Rect.zero : ui.Offset.zero & drawn.size;
 }
 
-/// vectorCropControls are a picture's Crop for a drawing: the box is
+/// _cropControls are a picture's Crop for a drawing: the box is
 /// trimmed with it, so what is left stays put (VectorElement.croppedTo).
-Widget vectorCropControls(CanvasController controller, VectorElement e,
+Widget _cropControls(CanvasController controller, VectorElement e,
     SettingsWrite write, VoidCallback begin, VoidCallback commit) {
   var whole = vectorWhole(controller, e);
   void crop(ImageCrop next) => write(e.croppedTo(next, whole));
@@ -1575,28 +1576,39 @@ class _PenMeter extends StatefulWidget {
 }
 
 class _PenMeterState extends State<_PenMeter> {
-  late final Timer _tick;
+  /// _stale is set at each reading for when it stops being fresh, so the
+  /// meter turns to "lifted" when the readings stop; nothing runs between
+  /// readings.
+  Timer? _stale;
   Object? _shown;
 
   @override
   void initState() {
     super.initState();
-    // A tenth of a second follows a press, far below the pen's rate; rebuilt
-    // only on change, so an open panel does not redraw for an idle pen.
-    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      var t = TabletInput.instance;
-      var now = (t.fresh, t.heard, t.eraser, t.buttons,
-          (t.pressure * 100).round(), (t.tilt * 180 / math.pi).round());
-      if (now == _shown) return;
-      _shown = now;
-      if (mounted) setState(() {});
-    });
+    TabletInput.instance.addListener(_heard);
   }
 
   @override
   void dispose() {
-    _tick.cancel();
+    TabletInput.instance.removeListener(_heard);
+    _stale?.cancel();
     super.dispose();
+  }
+
+  /// _heard follows a reading: rebuilt only when what the meter says
+  /// changes, so a pen held still does not redraw the panel.
+  void _heard() {
+    var t = TabletInput.instance;
+    _stale?.cancel();
+    _stale = t.fresh
+        ? Timer(
+            TabletInput.freshFor + const Duration(milliseconds: 10), _heard)
+        : null;
+    var now = (t.fresh, t.heard, t.eraser, t.buttons,
+        (t.pressure * 100).round(), (t.tilt * 180 / math.pi).round());
+    if (now == _shown) return;
+    _shown = now;
+    if (mounted) setState(() {});
   }
 
   @override
@@ -1753,12 +1765,13 @@ Widget _shapeExtras(
   var repeat = shown.repeat;
   var bind = shown.bind;
   var sheets = controller.document.sheets;
-  // Words start across the top of the shape, as wide as it.
+  // Words start across the top of the shape, as wide as it and never
+  // narrower than a word or two; a shape with no points has no top, so
+  // they start where words do.
   VectorLabel fresh(VectorShape s) {
+    if (!vectorHasPoints(s)) return const VectorLabel();
     var box = s.path.getBounds();
-    return box.isEmpty && box.width == 0
-        ? const VectorLabel()
-        : VectorLabel(at: box.topLeft, width: math.max(40, box.width));
+    return VectorLabel(at: box.topLeft, width: math.max(40, box.width));
   }
 
   VectorShape bound(VectorShape s, VectorBind b) =>

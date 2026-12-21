@@ -418,6 +418,25 @@ void main() {
           reason: "across the top of the shape");
     });
 
+    testWidgets("Words on an upright line start at its top", (tester) async {
+      var c = await show(
+          tester,
+          drawingOf([
+            VectorShape(
+                paths: [lineRun(const Offset(60, 10), const Offset(60, 90))],
+                stroke: const Color(0xFF888888)),
+          ]));
+      var words = find.descendant(
+          of: find.byKey(const ValueKey("vectorLabelText")),
+          matching: find.byType(EditableText));
+      await tester.ensureVisible(words);
+      await tester.enterText(words, "Mast");
+      await tester.pumpAndSettle();
+      expect(first(c).label?.at, const Offset(60, 10),
+          reason: "a line with no width still has a top");
+      expect(first(c).label?.width, 40, reason: "as narrow as words go");
+    });
+
     testWidgets("line ends, dashes and copies change the shape",
         (tester) async {
       var c = await show(

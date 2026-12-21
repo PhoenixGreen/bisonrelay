@@ -22,6 +22,7 @@ import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_space.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_tints.dart';
@@ -336,6 +337,30 @@ void main() {
       await tester.pumpAndSettle();
       return c;
     }
+
+    testWidgets(
+        "the pen meter shows a reading as it comes, and that the pen is lifted "
+        "once readings stop",
+        semanticsEnabled: false, (tester) async {
+      var tablet = TabletInput.instance;
+      addTearDown(tablet.reset);
+      var c = await show(tester, drawing(square));
+      c.editVector("v");
+      c.vectorTool = VectorTool.pencil;
+      await tester.pumpAndSettle();
+      Finder says(String words) => find.descendant(
+          of: find.byKey(const ValueKey("vectorPenMeter")),
+          matching: find.text(words));
+      expect(says("No pen pressure yet"), findsOneWidget);
+      tablet.handle({"pressure": 0.42, "tiltX": 0.0, "tiltY": 0.0});
+      await tester.pump();
+      expect(says("Pen \u2013 pressure 42%, tilt 0\u00b0"), findsOneWidget,
+          reason: "shown in the next frame, not on a later tick");
+      // The pen's last reading left behind: lifted, once that is due.
+      tablet.readAt = DateTime.now().subtract(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(says("Pen \u2013 lifted"), findsOneWidget);
+    });
 
     testWidgets(
         "editing brings out the tools; the brush's settings sit by its colour",
@@ -2222,7 +2247,7 @@ void main() {
       var even = vectorNodeAt(withEvenHandles(uneven, {mid}), mid)!;
       expect(even.outX, closeTo(21.67, 0.01));
       expect(even.inX, closeTo(-21.67, 0.01));
-      var off = vectorNodeAt(withoutHandles(aligned, {mid}), mid)!;
+      var off = vectorNodeAt(withSmoothToggled(aligned, mid), mid)!;
       expect([off.hasIn, off.hasOut, off.handles],
           [false, false, VectorHandles.free]);
       // The pen pulls a mirrored pair.
@@ -2787,7 +2812,8 @@ void main() {
           '<path d="M10 10 L20 10 L20 20 Z" fill="blue"/>'
           '<path d="M30 30 L40 30 L40 40 Z" fill="green"/>');
       expect(sequenced(e.shapes!), isFalse, reason: "all together at first");
-      expect(cueStarts(e.shapes!, 10), [0, 0, 0]);
+      expect([for (var (start, _) in cueTimes(e.shapes!, 10)) start],
+          [0, 0, 0]);
       e = withCue(e, 1, cue: VectorCue.after);
       e = withCue(e, 2, cue: VectorCue.gap, gap: 4);
       expect(sequenced(e.shapes!), isTrue);
@@ -2800,13 +2826,13 @@ void main() {
           [VectorCue.together, VectorCue.after, VectorCue.gap]);
       expect(back.shapes![2].cueGap, 4);
       // Moved: the green one first, drawn at the back.
-      var moved = withGroupMoved(e, 2, 0);
+      var moved = withRowMoved(e, 2, 0);
       expect(moved.shapes!.first.fill, const Color(0xFF008000));
       expect(moved.shapes!.last.fill, const Color(0xFF0000FF));
       // A shape and what is combined into it move as one.
       var (joined, _) = withCombined(e, {0, 1}, VectorCombine.unite);
       expect(groupStarts(joined), [0, 2]);
-      var swapped = withGroupMoved(joined, 1, 0);
+      var swapped = withRowMoved(joined, 1, 0);
       expect([
         for (var s in swapped.shapes!) s.fill
       ], [
@@ -3042,6 +3068,51 @@ void main() {
       c.apply(c.document.copyWith(frameRate: c.document.frameRate * 2));
       await tester.pump();
       expect(lanes().shouldRepaint(before), isTrue);
+    });
+
+    testWidgets(
+        "the lanes are drawn again when what they show changes, and not when "
+        "only built again",
+        semanticsEnabled: false, (tester) async {
+      var e = arrivingOver(
+          drawing('$square'
+                  '<path d="M10 10 L20 10 L20 20 Z" fill="blue"/>')
+              .copyWith(
+                  animation: const ElementAnimation(
+                      preset: ElementAnimationPreset.fadeIn)),
+          from: 0,
+          to: 10);
+      var c = CanvasController(
+          const CanvasDocument().copyWith(frames: 100).addElement(e));
+      addTearDown(c.dispose);
+      c.selectOnly("v");
+      c.vectorLanes = VectorLanes.all;
+      setTestScreen(tester, const Size(1200, 300));
+      Future<CustomPainter> shown(TimelineView view) async {
+        await tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: VectorShapeLanes(controller: c, view: view))));
+        return tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((p) => p.painter)
+            .firstWhere((p) => "${p.runtimeType}" == "_LanesPainter")!;
+      }
+
+      const whole = TimelineView(0, 100);
+      var before = await shown(whole);
+      expect((await shown(whole)).shouldRepaint(before), isFalse,
+          reason: "built again with nothing changed");
+      expect((await shown(const TimelineView(0, 50))).shouldRepaint(before),
+          isTrue,
+          reason: "zoomed in");
+      before = await shown(whole);
+      c.pickVectorShape(1);
+      expect((await shown(whole)).shouldRepaint(before), isTrue,
+          reason: "another shape picked");
+      before = await shown(whole);
+      c.replaceElement(withCueLength(c.document.elementById("v") as VectorElement, 1, 4));
+      expect((await shown(whole)).shouldRepaint(before), isTrue,
+          reason: "a shape retimed");
     });
 
     testWidgets("a lane each: picked by a click, retimed by a drag",
