@@ -103,7 +103,7 @@ typedef StageInputs = ({
 });
 
 /// StageShown is which page is drawn, at which frame, and how it is being
-/// played or previewed.
+/// played.
 typedef StageShown = ({
   /// document is the page drawn: the controller's, or a game's own view
   /// while it plays.
@@ -119,9 +119,6 @@ typedef StageShown = ({
   /// previewAt is a frame of the whole run while a transition is watched,
   /// drawn with the export's own paintSequenceFrame.
   int? previewAt,
-
-  /// previewing is the one element being previewed, at its own frame.
-  ({String id, int frame})? previewing,
 
   /// gameChange is the scene a game is leaving while its transition plays
   /// (as seen, its frame, the transition and how far through), drawn giving

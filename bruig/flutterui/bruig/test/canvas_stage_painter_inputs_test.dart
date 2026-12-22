@@ -112,13 +112,6 @@ void main() {
             ),
             null),
         previewAt: pick("shown.previewAt", null, 5),
-        previewing: pick(
-            "shown.previewing",
-            (
-              id: pick("shown.previewing.id", "a", "b"),
-              frame: pick("shown.previewing.frame", 0, 1),
-            ),
-            null),
         gameChange: pick(
             "shown.gameChange",
             (

@@ -15,10 +15,10 @@ import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 /// a blue of their own.
 const Color stageBlue = Color(0xFF3D7EFF);
 
-/// darkUnderLight is the pair of strokes a mark over a picture is drawn
+/// _darkUnderLight is the pair of strokes a mark over a picture is drawn
 /// with, the dark one first and the light one over it, so it shows on
 /// anything: each its width and colour.
-const List<(double, Color)> darkUnderLight = [
+const List<(double, Color)> _darkUnderLight = [
   (3.0, Color(0xAA000000)),
   (1.2, Color(0xFFFFFFFF)),
 ];
@@ -63,7 +63,7 @@ void drawDashedLine(Canvas canvas, Offset from, Offset to, Paint paint,
 /// with a stroke paint of that width and colour, joined by [join] when
 /// given.
 void drawDarkUnderLight(void Function(Paint paint) draw,
-    {List<(double, Color)> strokes = darkUnderLight, StrokeJoin? join}) {
+    {List<(double, Color)> strokes = _darkUnderLight, StrokeJoin? join}) {
   for (var (width, colour) in strokes) {
     var paint = Paint()
       ..style = PaintingStyle.stroke

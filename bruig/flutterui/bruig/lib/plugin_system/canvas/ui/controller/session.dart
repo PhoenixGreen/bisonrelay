@@ -242,9 +242,8 @@ extension CanvasSession on CanvasController {
     var rate = math.max(1, _document.frameRate);
     return switch (_playheadOn) {
       OnSlots(:var seconds) => seconds,
-      Showing() || OnElement() when playing =>
-        _sessionClock + betweenFrames / rate,
-      Showing() || OnElement() => (_frame + betweenFrames) / rate,
+      Showing() when playing => _sessionClock + betweenFrames / rate,
+      Showing() => (_frame + betweenFrames) / rate,
     };
   }
 

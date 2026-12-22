@@ -50,8 +50,8 @@ extension CanvasPlayback on CanvasController {
     var place = placeInSequence(document, run);
     if (place.scene != document.at) goToScene(place.scene);
     frame = place.frame;
-    // The slots alone, or one element previewed, play over the scene: the
-    // playhead moves along it, and no frame of the run shows under them.
+    // The slots alone play over the scene: the playhead moves along it, and
+    // no frame of the run shows under them.
     if (_playheadOn case Showing shown) {
       var next = _shownByHand(shown, run, place);
       if (next.runFrame == shown.runFrame &&
@@ -85,8 +85,7 @@ extension CanvasPlayback on CanvasController {
 
   /// timelinePlaying is whether the timer runs for the timeline rather than
   /// for the slots alone: Play shows as pressed, and the timeline's media
-  /// play. So too while a join is watched or one element previewed, which
-  /// Play's button pauses.
+  /// play. So too while a join is watched, which Play's button pauses.
   bool get timelinePlaying => playing && !sessionOnly;
 
   /// canvasLive is whether the canvas is running rather than being edited:
@@ -96,11 +95,10 @@ extension CanvasPlayback on CanvasController {
   bool get canvasLive => playing || gaming;
 
   /// showingScene is whether the canvas shows the scene being edited at the
-  /// playhead: no frame of the run (a join's transition, or every scene's)
-  /// and no element previewed. Not [PlayheadOn.isPreview]: a run of every
-  /// scene is not a preview (the metronome keeps its time), but it is not
-  /// the scene being edited either (the guides go).
-  bool get showingScene => previewAt == null && previewing == null;
+  /// playhead: no frame of the run (a join's transition, or every scene's).
+  /// A run of every scene is not a preview (the metronome keeps its time),
+  /// but it is not the scene being edited either (the guides go).
+  bool get showingScene => previewAt == null;
 
   /// _runHeld is whether the canvas shows a frame of the run that nothing
   /// will put back: every scene played, or a frame of it stepped into by
@@ -382,8 +380,8 @@ extension CanvasPlayback on CanvasController {
     }
     _playback?.cancel();
     _playback = null;
-    // The slots alone, or one element previewed, end with the timer: what
-    // they played over shows again.
+    // The slots alone end with the timer: what they played over shows
+    // again.
     _playheadOn = _playheadOn.showing;
     // A run of every scene, stopped, is the scene it stopped on at the frame
     // it stopped at, which is where the playhead already is; holding the
@@ -412,9 +410,9 @@ extension CanvasPlayback on CanvasController {
   /// started, to go over a take again; stopped, back to the very start.
   void stopPlaying() {
     switch (_playheadOn) {
-      // Only the slots playing, or one element previewed: they stop, and
-      // the playhead, which they did not move, stays where it is.
-      case OnSlots() || OnElement():
+      // Only the slots playing: they stop, and the playhead, which they did
+      // not move, stays where it is.
+      case OnSlots():
         pause();
         return;
       // Watching a join: back on the scene it was watched from, as its own
@@ -455,11 +453,11 @@ extension CanvasPlayback on CanvasController {
 
   void _syncMetronome() {
     var sheet = _clicking;
-    // Not while one element or one join is previewed; every scene playing
-    // is the piece's own time, and keeps it.
+    // Not while a join is previewed; every scene playing is the piece's own
+    // time, and keeps it.
     var on = playing &&
         (_playbackState.metronome || sheet != null) &&
-        !_playheadOn.isPreview;
+        _playheadOn is! OnJoin;
     if (!on && _audio == null) return;
     // A sheet's: on its score's beat, from its part's start, at its speed.
     if (sheet case (_, var score, var ch)?) {
@@ -477,7 +475,7 @@ extension CanvasPlayback on CanvasController {
         at: switch (_playheadOn) {
           // On the slots' own clock, when only they play.
           OnSlots(:var seconds) => seconds,
-          Showing() || OnElement() => _frame / math.max(1, _document.frameRate),
+          Showing() => _frame / math.max(1, _document.frameRate),
         },
         secondsPerBeat: a.secondsPerBeat,
         beatsPerBar: a.beatsPerBar);
@@ -552,16 +550,6 @@ extension CanvasPlayback on CanvasController {
   void _step() {
     // The session's clock goes on a frame, wherever the playhead goes.
     _sessionClock += 1 / math.max(1, _document.frameRate);
-    // Previewing one element: it alone moves on, and the playhead stays.
-    if (_playheadOn case OnElement one) {
-      if (one.frame + 1 > one.end) {
-        pause();
-        return;
-      }
-      _playheadOn = one.steppedOn();
-      notifyListeners();
-      return;
-    }
     // A join watched, or every scene playing: along the whole run.
     switch (_playheadOn.showing) {
       case OnRun(:var at):

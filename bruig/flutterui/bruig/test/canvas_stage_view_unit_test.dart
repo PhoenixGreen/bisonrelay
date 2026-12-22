@@ -129,8 +129,7 @@ void main() {
         // And a document point to the stage and back.
         var doc = const Offset(960, 540);
         _point(view.toDocument(view.toStage(doc)), 960, 540);
-        expect(
-            view.toDocumentLength(view.toStageLength(37)), closeTo(37, _near));
+        expect(view.toDocumentLength(37 * view.scale), closeTo(37, _near));
       }
     }
   });
@@ -145,7 +144,6 @@ void main() {
     var left = 600 - 400 * s;
     var r = view.toStageRect(const Rect.fromLTWH(100, 50, 200, 100));
     _rect(r, left + 100 * s, 24 + 50 * s, 200 * s, 100 * s);
-    _rect(view.toDocumentRect(r), 100, 50, 200, 100);
     expect(view.toDocumentLength(s * 10), closeTo(10, _near));
   });
 

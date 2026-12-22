@@ -1458,21 +1458,18 @@ needs: `OnTimeline`, the scene's own timeline, playing or stopped (a canvas
 opens on one); `OnRun`, a frame of the run of every scene, which plays to
 the run's end as the document has it then; `OnJoin`, a frame of a join's
 transition watched, to its end, with the scene to go back to (a playhead
-put by hand off the transition ends the watching where it was put);
-`OnElement`, one element's animation previewed; and `OnSlots`, the clip
-slots alone on their own clock. The first three are `Showing`, what the
-canvas shows; the last two play only while the timer runs, always over the
-scene, as each starts by ending a join watched or a frame of the run held,
-and the scene shows on `pause`. A range a play stops at (a button's Play to
+put by hand off the transition ends the watching where it was put); and
+`OnSlots`, the clip slots alone on their own clock. The first three are
+`Showing`, what the canvas shows; the slots play only while the timer runs,
+always over the scene, as they start by ending a join watched or a frame of
+the run held, and the scene shows on `pause`. A range a play stops at (a button's Play to
 frame, a lesson, a sheet's bars) is the timer's, beside it in
 `_PlaybackState.rangeEnd`, and `pause` lets go of it. A change, an undo or
 a redo that shortens the run lets go of a frame of the run held past its
-end. The questions asked of it are named once, on the value (`isPreview`:
-an element or a join, when the metronome is quiet) or in `playback.dart`:
+end. The questions asked of it are named once, in `playback.dart`:
 `timelinePlaying` (the timer runs for anything but the slots alone: Play
 shows as pressed), `canvasLive` (playing, or a game on its own timer: what
-a slot's launch asks), `showingScene` (no frame of the run, no element
-previewed) and `_runHeld` (a frame of the run that stopping, or moving the
+a slot's launch asks), `showingScene` (no frame of the run) and `_runHeld` (a frame of the run that stopping, or moving the
 playhead by hand, lets go of). The scene is turned in one place,
 `_turnScene` (`scenes.dart`), for a turn by hand, by every scene playing
 and by a join going back; the sounds on the page follow it there, and each

@@ -55,13 +55,13 @@ List<Rect> tableColumnGrips(Offset top, Offset bottom) {
   ];
 }
 
-/// turnStepDegrees is the step a turn takes with Shift held.
-const double turnStepDegrees = 15;
+/// _turnStepDegrees is the step a turn takes with Shift held.
+const double _turnStepDegrees = 15;
 
 /// steppedTurn is [angle] put on the nearest turn step: degrees, or
 /// [radians].
 double steppedTurn(double angle, {bool radians = false}) {
-  var step = radians ? turnStepDegrees * math.pi / 180 : turnStepDegrees;
+  var step = radians ? _turnStepDegrees * math.pi / 180 : _turnStepDegrees;
   return (angle / step).round() * step;
 }
 
@@ -189,8 +189,8 @@ const cameraTabStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.w600);
 /// while another, before it in the scene's order, frames the scene.
 const cameraNotInUse = " (not in use)";
 
-/// cameraTabWords is [text] laid out as a Camera's tab has it.
-TextPainter cameraTabWords(String text) => TextPainter(
+/// _cameraTabWords is [text] laid out as a Camera's tab has it.
+TextPainter _cameraTabWords(String text) => TextPainter(
       text: TextSpan(text: text, style: cameraTabStyle),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -201,8 +201,8 @@ TextPainter cameraTabWords(String text) => TextPainter(
 /// its name for saying so, as much room for its name as one in use.
 Rect cameraTab(CameraElement cam, Rect frame, double scale,
     {bool inUse = true}) {
-  var label = cameraTabWords(cam.name);
-  var after = inUse ? 0.0 : cameraTabWords(cameraNotInUse).width;
+  var label = _cameraTabWords(cam.name);
+  var after = inUse ? 0.0 : _cameraTabWords(cameraNotInUse).width;
   var w = (math.min(label.width + 26, 220.0) + after) / scale;
   var h = 20 / scale;
   var inset = 4 / scale;

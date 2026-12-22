@@ -233,7 +233,6 @@ void main() {
     void expectAtRest(CanvasController c) {
       expect(c.playing, isFalse, reason: "the timer");
       expect(c.sessionOnly, isFalse, reason: "only the slots");
-      expect(c.previewing, isNull, reason: "an element previewed");
       expect(c.previewAt, isNull, reason: "a transition or a run");
       expect(c.gaming, isFalse, reason: "a game");
       expect(c.gamePaused, isFalse, reason: "a game held");
@@ -261,15 +260,6 @@ void main() {
         (c) {
           c.pressMotionSlot("x", 0);
           expect(c.sessionOnly, isTrue);
-        }
-      ),
-      (
-        "an element previewed",
-        CanvasDocument(frames: 48, elements: [slotted("x")]),
-        (c) {
-          c.previewElement("x");
-          c.tickForTest();
-          expect(c.previewing, isNotNull);
         }
       ),
       (

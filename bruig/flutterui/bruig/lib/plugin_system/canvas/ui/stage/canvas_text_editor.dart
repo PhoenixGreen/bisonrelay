@@ -34,7 +34,7 @@ import 'package:flutter/services.dart';
 /// _caretRoom is what a TextField keeps beside its words for the caret: its
 /// width and a pixel's gap (RenderEditable's caret margin). Added to the
 /// field's width, so it wraps where the painter does.
-const double _caretRoom = CanvasTextEditor.cursorWidth + 1;
+const double _caretRoom = CanvasTextEditor._cursorWidth + 1;
 
 /// editorDrawsWords is whether the field must show [e]'s words (or piece
 /// [item]'s) itself, on a page of [doc], because the painter sets them in a
@@ -55,7 +55,7 @@ bool editorDrawsWords(TextElement e, TextItem? item, CanvasDocument? doc) {
 /// are laid out in, in stage pixels, and the scale they are drawn at, so a
 /// canvas zoomed to 200% is typed into at 200%.
 class CanvasTextEditor extends StatefulWidget {
-  static const double cursorWidth = 1.5;
+  static const double _cursorWidth = 1.5;
 
   final TextElement element;
 
@@ -227,7 +227,7 @@ class _CanvasTextEditorState extends State<CanvasTextEditor> {
         maxLines: null,
         expands: false,
         cursorColor: caret,
-        cursorWidth: CanvasTextEditor.cursorWidth,
+        cursorWidth: CanvasTextEditor._cursorWidth,
         textAlign: spec.align.flutter,
         style: style,
         // No border, fill or padding of any kind -- the app's theme puts an

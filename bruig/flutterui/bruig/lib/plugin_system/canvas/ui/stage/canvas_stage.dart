@@ -816,7 +816,6 @@ class CanvasStageState extends State<CanvasStage>
           null => null,
         },
         previewAt: controller.previewAt,
-        previewing: controller.previewing,
         gameChange: controller.gameChange,
         // The scene's slow move while it plays (see SceneCamera); still
         // while editing, so a press lands where the page looks to be. A
@@ -1060,51 +1059,39 @@ class CanvasStageState extends State<CanvasStage>
   /// at [content] size overflows the room: [down], [across], or both.
   Widget _scrolling(BuildContext context, Widget painter, Size content,
       {required bool down, required bool across}) {
-    if (down && across) {
-      painter = Scrollbar(
-        controller: _scroller.down,
-        thumbVisibility: true,
-        notificationPredicate: (n) => n.depth == 1,
-        child: Scrollbar(
-          controller: _scroller.across,
-          thumbVisibility: true,
-          child: SingleChildScrollView(
-            controller: _scroller.across,
-            scrollDirection: Axis.horizontal,
+    Widget scroll(ScrollController c, Widget child,
+            {Axis axis = Axis.vertical}) =>
+        SingleChildScrollView(
+            controller: c,
+            scrollDirection: axis,
             physics: _scrollPhysics,
-            child: SizedBox(
-              width: content.width,
-              height: _visible.height,
-              child: SingleChildScrollView(
-                controller: _scroller.down,
-                physics: _scrollPhysics,
-                child: painter,
-              ),
-            ),
-          ),
-        ),
-      );
+            child: child);
+    Widget bar(ScrollController c, Widget child,
+            {ScrollNotificationPredicate? only}) =>
+        Scrollbar(
+            controller: c,
+            thumbVisibility: true,
+            notificationPredicate: only,
+            child: child);
+    var (vertical, horizontal) = (_scroller.down, _scroller.across);
+    if (down && across) {
+      painter = bar(
+          vertical,
+          only: (n) => n.depth == 1,
+          bar(
+              horizontal,
+              scroll(
+                  horizontal,
+                  axis: Axis.horizontal,
+                  SizedBox(
+                      width: content.width,
+                      height: _visible.height,
+                      child: scroll(vertical, painter)))));
     } else if (down) {
-      painter = Scrollbar(
-        controller: _scroller.down,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          controller: _scroller.down,
-          physics: _scrollPhysics,
-          child: painter,
-        ),
-      );
+      painter = bar(vertical, scroll(vertical, painter));
     } else if (across) {
-      painter = Scrollbar(
-        controller: _scroller.across,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          controller: _scroller.across,
-          scrollDirection: Axis.horizontal,
-          physics: _scrollPhysics,
-          child: painter,
-        ),
-      );
+      painter =
+          bar(horizontal, scroll(horizontal, painter, axis: Axis.horizontal));
     }
     // A drag on the page (finger, pen or mouse) is the canvas's; the
     // page scrolls by its bars and the wheel. Two fingers are the stage's

@@ -134,12 +134,11 @@ class StageHitTest {
   /// cell) is tested against the part's rectangle laid out in that box
   /// (on.box), which is where the painter draws it before laying the box
   /// on the page. A drag on a part measures its travel there too. Of an
-  /// element reused, the copy under the point, or [instance]. Null where the
+  /// element reused, the copy under the point. Null where the
   /// place draws the box flat, to a line or a point, so no point of the
   /// page is in it.
-  ({ElementOnPage on, Offset point})? inBox(CanvasElement e, Offset at,
-      {int? instance}) {
-    var on = placed(e, instance: instance ?? copyAt(e, at));
+  ({ElementOnPage on, Offset point})? inBox(CanvasElement e, Offset at) {
+    var on = placed(e, instance: copyAt(e, at));
     if (on.place.flattens) return null;
     return (on: on, point: on.place.unplace(at));
   }

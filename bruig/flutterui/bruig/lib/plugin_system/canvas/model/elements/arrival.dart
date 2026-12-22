@@ -72,7 +72,7 @@ abstract class Arrival<P extends ArrivalPreset, A extends Arrival<P, A>> {
   final ChartEase ease;
 
   /// length is the frames a new arrival is laid down with, or 0 for two
-  /// seconds; see CanvasController.elementAnimationSpan. Dragging it on the
+  /// seconds; see ownSpan. Dragging it on the
   /// timeline deliberately does not write back.
   final int length;
 

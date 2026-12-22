@@ -60,10 +60,10 @@ void _paintWarp(Canvas canvas, StageWarp w, Offset Function(Offset) screen) {
   }
 }
 
-/// paintShapeBox draws the box round the shape the shapes tool picked, in
+/// _paintShapeBox draws the box round the shape the shapes tool picked, in
 /// the drawing's units [box], with move and resize handles, on the drawing
 /// where [space] says it is drawn.
-void paintShapeBox(
+void _paintShapeBox(
     Canvas canvas, VectorSpace space, Rect box, double scale, Offset origin,
     {bool turnable = false}) {
   var e = space.e;
@@ -187,10 +187,10 @@ void paintLayerBoxes(Canvas canvas, StageLayers layers,
   }
 }
 
-/// paintMirrorLines draws the pencil's dashed mirror lines through the
+/// _paintMirrorLines draws the pencil's dashed mirror lines through the
 /// middle of the drawing, where [space] says it is drawn, so a stroke's
 /// mirror can be foreseen.
-void paintMirrorLines(Canvas canvas, VectorSpace space, bool across, bool down,
+void _paintMirrorLines(Canvas canvas, VectorSpace space, bool across, bool down,
     double scale, Offset origin) {
   if (!across && !down) return;
   var e = space.e;
@@ -214,12 +214,12 @@ void paintMirrorLines(Canvas canvas, VectorSpace space, bool across, bool down,
   if (down) dashed(Offset(r.left, v.center.dy), Offset(r.right, v.center.dy));
 }
 
-/// paintVectorControls draws a drawing being edited: every shape's outline
+/// _paintVectorControls draws a drawing being edited: every shape's outline
 /// faint, the picked shape's lit with its points, the points of any shape
 /// with points picked, and the handles of a single picked point.
 /// [everyShape] shows every shape's points, while a box is dragged. All of
 /// it lies where [space] says the drawing is drawn.
-void paintVectorControls(Canvas canvas, VectorSpace space, int picked,
+void _paintVectorControls(Canvas canvas, VectorSpace space, int picked,
     VectorPick? pick, Set<VectorPick> picks, double scale, Offset origin,
     {bool everyShape = false, Set<int>? combining}) {
   var e = space.e;
@@ -401,14 +401,14 @@ void paintVectorEditing(
   var space = VectorSpace(editing.element, editing.place, editing.box);
   // Bare while painting (tint, or the pencil with points hidden).
   if (editing.mirror case var m?) {
-    paintMirrorLines(canvas, space, m.across, m.down, scale, origin);
+    _paintMirrorLines(canvas, space, m.across, m.down, scale, origin);
   }
   if (editing.shapeBox case var box?) {
-    paintShapeBox(canvas, space, box, scale, origin,
+    _paintShapeBox(canvas, space, box, scale, origin,
         turnable: editing.turnable);
   }
   if (editing.bare) return;
-  paintVectorControls(canvas, space, editing.shape, editing.pick,
+  _paintVectorControls(canvas, space, editing.shape, editing.pick,
       {...editing.picks, ...editing.boxed}, scale, origin,
       everyShape: editing.boxing, combining: editing.combining);
 }

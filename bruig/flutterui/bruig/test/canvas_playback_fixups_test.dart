@@ -237,7 +237,7 @@ void main() {
     });
   });
 
-  test("Stop after an element's preview leaves the playhead where it is", () {
+  test("Stop while only the slots play leaves the playhead where it is", () {
     var c = editor(const CanvasDocument(frames: 48)
         .copyWith(elements: [box("x", slotted())]));
     c.frame = 10;
@@ -245,10 +245,11 @@ void main() {
     c.tickForTest();
     c.pause();
     c.frame = 30;
-    c.previewElement("x");
-    c.tickForTest();
+    c.pressMotionSlot("x", 0);
+    expect(c.sessionOnly, isTrue);
+    c.tickClockForTest();
     c.stopPlaying();
-    expect((c.frame, c.playing, c.previewing), (30, false, null),
+    expect((c.frame, c.playing, c.sessionOnly), (30, false, false),
         reason: "not back to where the earlier Play began");
   });
 

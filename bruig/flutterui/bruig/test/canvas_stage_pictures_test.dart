@@ -162,7 +162,6 @@ void main() {
         frame: i.frame,
         facing: i.facing,
         previewAt: previewAt ?? i.previewAt,
-        previewing: i.previewing,
         gameChange: gameChange ?? i.gameChange,
         camera: camera ?? i.camera,
         directed: i.directed,

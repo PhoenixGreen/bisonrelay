@@ -186,15 +186,6 @@ extension CanvasKeyframes on CanvasController {
         setLength: was.length);
   }
 
-  /// elementAnimationSpan is where [element]'s arrival sits on the timeline:
-  /// its start frame and length. See textAnimationSpan, which reads the same
-  /// channel.
-  (int?, int?) elementAnimationSpan(CanvasElement element) =>
-      switch (ownSpan(element, MotionKind.arrive, _document.frameRate)) {
-        (var from, var length) => (from, length),
-        null => (null, null),
-      };
-
   /// anchorShown is whether [id]'s anchor point is drawn on the stage, to be
   /// dragged unless locked. A way of looking, not part of the design: not
   /// saved, not undone.
@@ -206,66 +197,6 @@ extension CanvasKeyframes on CanvasController {
         : !_keyframes.anchorsShown.remove(id)) {
       return;
     }
-    notifyListeners();
-  }
-
-  /// previewSpanOf is the stretch of the scene a Preview of [element] plays:
-  /// its arrival, way out and loops (its own and, for a drawing, its
-  /// shapes'), twice round, with a moment after. Two seconds from the start
-  /// where it has none.
-  (int, int) previewSpanOf(CanvasElement element) {
-    var last = math.max(0, _document.frames - 1);
-    var rate = math.max(1, _document.frameRate);
-    int? start, end;
-    void take(int a, int b) {
-      start = math.min(start ?? a, a);
-      end = math.max(end ?? b, b);
-    }
-
-    var (at, span) = elementAnimationSpan(element);
-    if (at != null && span != null) take(at, at + span);
-    if (ownSpan(element, MotionKind.leave, rate) case (var from, var length)) {
-      take(from, from + length);
-    }
-    var arrived = ownEnd(element, rate);
-    var loops = [
-      CanvasController.elementLoopOf(element),
-      if (element is VectorElement)
-        for (var d in vectorDrawn(element.shapes ?? const []))
-          if (d.style.animation case var own?
-              when d.style.owns.contains(ShapeAnimationPart.looping))
-            own.loop,
-    ];
-    for (var loop in loops) {
-      if (!loop.on) continue;
-      var (from, to) = loop.span(arrived: arrived, last: last);
-      take(from, math.min(to, from + 2 * (loop.cycle + loop.gap) - loop.gap));
-    }
-    var a = start ?? 0;
-    var b = end ?? a + rate * 2;
-    b = math.min(last, b + (rate * 0.3).round());
-    if (b <= a) b = math.min(last, a + 1);
-    return (math.min(a, last), b);
-  }
-
-  /// previewing is the element being previewed and its frame while a Preview
-  /// plays: that element runs through its animation and everything else
-  /// stays as at the playhead, which does not move. See previewElement.
-  ({String id, int frame})? get previewing => switch (_playheadOn) {
-        OnElement(:var id, :var frame) => (id: id, frame: frame),
-        Showing() || OnSlots() => null,
-      };
-
-  /// previewElement plays [id]'s animation, and nothing else's, once. See
-  /// previewing. Anything else playing stops first; pausing stops it.
-  void previewElement(String id) {
-    var element = _document.elementById(id);
-    if (element == null) return;
-    pause();
-    stopPreview();
-    var (from, to) = previewSpanOf(element);
-    _playheadOn = OnElement(id: id, frame: from, end: to);
-    _startTimer();
     notifyListeners();
   }
 

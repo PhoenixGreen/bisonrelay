@@ -17,12 +17,12 @@ const double rulerThickness = 18;
 
 /// rulerStep picks the gap between numbered ticks: the smallest 1, 2, 5, 10
 /// ... multiple of [every] (the grid's spacing, so each number has a grid
-/// line under it) that leaves numbers about [wanted] pixels apart.
-double rulerStep(double scale, double every, {double wanted = 80}) {
+/// line under it) that leaves numbers about 80 pixels apart.
+double rulerStep(double scale, double every) {
   if (!every.isFinite || every <= 0) every = 100;
   if (!scale.isFinite || scale <= 0) return every;
 
-  var want = wanted / scale / every;
+  var want = 80 / scale / every;
   if (want <= 1) return every;
 
   var magnitude = math.pow(10, (math.log(want) / math.ln10).floor()).toDouble();

@@ -568,14 +568,7 @@ extension StageDrag on CanvasStageState {
     // edge stays put: upright boxes only, and Alt turns it off.
     var caught = SnapLines.none;
     if (_snapReach case var reach? when _frameOfSelection.upright) {
-      var snap = start.snapper.edges(group.shift(delta),
-          left: handle.movesLeft,
-          top: handle.movesTop,
-          right: handle.movesRight,
-          bottom: handle.movesBottom,
-          reach: reach);
-      delta += snap.nudge;
-      caught = snap.lines;
+      (delta, caught) = _edgesSnapped(start, group, delta, handle, reach);
     }
 
     // Into the element's own frame, so pulling a tilted element's right edge
@@ -585,14 +578,8 @@ extension StageDrag on CanvasStageState {
     var several = start.visual.length > 1;
     var first = document.elementById(start.visual.keys.first);
     var (keep, inside) = _resizeHolds(first, several: several);
-    var (left, top, right, bottom) = _resizedEdges(
-        group,
-        handle,
-        group.left + (handle.movesLeft ? delta.dx : 0),
-        group.top + (handle.movesTop ? delta.dy : 0),
-        group.right + (handle.movesRight ? delta.dx : 0),
-        group.bottom + (handle.movesBottom ? delta.dy : 0),
-        keep: keep);
+    var (left, top, right, bottom) =
+        _groupResized(group, handle, delta, keep: keep);
 
     var sx = group.width == 0 ? 1.0 : (right - left) / group.width;
     var sy = group.height == 0 ? 1.0 : (bottom - top) / group.height;
@@ -650,6 +637,33 @@ extension StageDrag on CanvasStageState {
     return (keep, inside);
   }
 
+  /// _edgesSnapped is [delta] with the edges of [box] that [handle] moves
+  /// landed on the lines a move lands on, within [reach], and the lines
+  /// they caught.
+  (Offset, SnapLines) _edgesSnapped(_BoxStart start, Rect box, Offset delta,
+      StageHandle handle, double reach) {
+    var snap = start.snapper.edges(box.shift(delta),
+        left: handle.movesLeft,
+        top: handle.movesTop,
+        right: handle.movesRight,
+        bottom: handle.movesBottom,
+        reach: reach);
+    return (delta + snap.nudge, snap.lines);
+  }
+
+  /// _groupResized is [group] with the edges [handle] moves dragged by
+  /// [delta], as [_resizedEdges] keeps them.
+  (double, double, double, double) _groupResized(
+          Rect group, StageHandle handle, Offset delta, {required bool keep}) =>
+      _resizedEdges(
+          group,
+          handle,
+          group.left + (handle.movesLeft ? delta.dx : 0),
+          group.top + (handle.movesTop ? delta.dy : 0),
+          group.right + (handle.movesRight ? delta.dx : 0),
+          group.bottom + (handle.movesBottom ? delta.dy : 0),
+          keep: keep);
+
   /// _resizedEdges is [box] pulled by [handle] to [left], [top], [right] and
   /// [bottom], kept in its proportions by whichever way it moved further if
   /// [keep], and no smaller than a minimum: the sides the handle does not
@@ -703,14 +717,7 @@ extension StageDrag on CanvasStageState {
     var caught = SnapLines.none;
     var (drawn, frame) = place.boxOnPage(box);
     if (_snapReach case var reach? when frame.upright) {
-      var snap = start.snapper.edges(drawn.shift(delta),
-          left: handle.movesLeft,
-          top: handle.movesTop,
-          right: handle.movesRight,
-          bottom: handle.movesBottom,
-          reach: reach);
-      delta += snap.nudge;
-      caught = snap.lines;
+      (delta, caught) = _edgesSnapped(start, drawn, delta, handle, reach);
     }
 
     var grip = Offset(
@@ -771,26 +778,13 @@ extension StageDrag on CanvasStageState {
 
     var caught = SnapLines.none;
     if (_snapReach case var reach?) {
-      var snap = start.snapper.edges(group.shift(delta),
-          left: handle.movesLeft,
-          top: handle.movesTop,
-          right: handle.movesRight,
-          bottom: handle.movesBottom,
-          reach: reach);
-      delta += snap.nudge;
-      caught = snap.lines;
+      (delta, caught) = _edgesSnapped(start, group, delta, handle, reach);
     }
 
     var first = document.elementById(several.keys.first);
     var (keep, inside) = _resizeHolds(first, several: true);
-    var (left, top, right, bottom) = _resizedEdges(
-        group,
-        handle,
-        group.left + (handle.movesLeft ? delta.dx : 0),
-        group.top + (handle.movesTop ? delta.dy : 0),
-        group.right + (handle.movesRight ? delta.dx : 0),
-        group.bottom + (handle.movesBottom ? delta.dy : 0),
-        keep: keep);
+    var (left, top, right, bottom) =
+        _groupResized(group, handle, delta, keep: keep);
     var sx = group.width == 0 ? 1.0 : (right - left) / group.width;
     var sy = group.height == 0 ? 1.0 : (bottom - top) / group.height;
     Offset stretched(Offset p) =>

@@ -1157,7 +1157,7 @@ class CanvasController extends ChangeNotifier {
 
   // What is playing: the timer, which says whether, and _playheadOn, which
   // says what (controller/playhead_on.dart: the scene's timeline, the run of
-  // every scene, a join watched, one element previewed, the slots alone).
+  // every scene, a join watched, the slots alone).
   // Beside them the switch to play every scene, the frame a play stops at
   // (_PlaybackState.rangeEnd), the session's clock while the timeline
   // plays, recording, and the clock a test stands in. Played in

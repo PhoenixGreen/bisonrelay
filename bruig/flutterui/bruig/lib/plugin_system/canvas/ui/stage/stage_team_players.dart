@@ -28,7 +28,7 @@ extension StageTeamPlayers on CanvasStageState {
   }
 
   /// _applyPlayerMove drags player [index] of the selected team, taken
-  /// [grab] from where he stands, to [doc]: stored as a fraction of the
+  /// [grab] from where they stand, to [doc]: stored as a fraction of the
   /// team's box so it stays put when the team moves or resizes.
   void _applyPlayerMove(int index, Offset grab, Offset doc) {
     var team = _selectedTeam();
@@ -37,6 +37,24 @@ extension StageTeamPlayers on CanvasStageState {
     }
     var spot = team.players[index];
     var at = doc - grab;
+    void place(PlayerSpot to) =>
+        controller.replaceElement(team.withPlayer(index, to), transient: true);
+
+    // A player animates like anything else: with the document animated and
+    // auto-keyframe on or the player already moving, the drag writes a
+    // keyframe on their track rather than their lined-up place. Seeded at
+    // the start, so a drag at frame 12 is a run from where the player was,
+    // not a move for the whole document. See ElementTrack.seededFor.
+    var animating = controller.document.isAnimated &&
+        (controller.autoKeyframe || (spot.track?.isEmpty == false));
+    void keyed(double dx, double dy) {
+      var track =
+          (spot.track ?? ElementTrack.empty).seededFor(controller.frame);
+      var pose = track.at(controller.frame);
+      place(spot.copyWith(
+          track: track.withKey(
+              pose.copyWith(frame: controller.frame, dx: dx, dy: dy))));
+    }
 
     // On a pitch the pointer is carried onto the field and the player kept
     // in its metres, so the player goes wherever the pitch goes.
@@ -44,75 +62,26 @@ extension StageTeamPlayers on CanvasStageState {
     if (ground != null) {
       var field = ground.field(at);
       if (field == null) return;
-      var animatingOnPitch = controller.document.isAnimated &&
-          (controller.autoKeyframe || (spot.track?.isEmpty == false));
-      if (animatingOnPitch) {
+      if (animating) {
         var rest = teamFieldPoint(team, spot, ground.place);
         var ref = ground.place.reference;
-        var track =
-            (spot.track ?? ElementTrack.empty).seededFor(controller.frame);
-        var pose = track.at(controller.frame);
-        controller.replaceElement(
-          team.withPlayer(
-            index,
-            spot.copyWith(
-              track: track.withKey(pose.copyWith(
-                frame: controller.frame,
-                dx: (field.dx - rest.dx) * ref,
-                dy: -(field.dy - rest.dy) * ref,
-              )),
-            ),
-          ),
-          transient: true,
-        );
+        keyed((field.dx - rest.dx) * ref, -(field.dy - rest.dy) * ref);
         return;
       }
       var (dx, dy) = spotFromField(team, field, ground.place);
-      controller.replaceElement(
-        team.withPlayer(index, spot.copyWith(dx: dx, dy: dy)),
-        transient: true,
-      );
+      place(spot.copyWith(dx: dx, dy: dy));
       return;
     }
 
-    // A player animates like anything else: with the document animated and
-    // auto-keyframe on or the player already moving, the drag writes a
-    // keyframe on their track rather than their lined-up place.
-    var animating = controller.document.isAnimated &&
-        (controller.autoKeyframe || (spot.track?.isEmpty == false));
-
     if (animating) {
       var rest = team.centreOf(spot);
-      // Seeded at the start, so a drag at frame 12 is a run from where he
-      // was, not a move for the whole document. See ElementTrack.seededFor.
-      var track =
-          (spot.track ?? ElementTrack.empty).seededFor(controller.frame);
-      var pose = track.at(controller.frame);
-      controller.replaceElement(
-        team.withPlayer(
-          index,
-          spot.copyWith(
-            track: track.withKey(pose.copyWith(
-              frame: controller.frame,
-              dx: at.dx - rest.dx,
-              dy: at.dy - rest.dy,
-            )),
-          ),
-        ),
-        transient: true,
-      );
+      keyed(at.dx - rest.dx, at.dy - rest.dy);
       return;
     }
 
     var w = team.width == 0 ? 1.0 : team.width;
     var h = team.height == 0 ? 1.0 : team.height;
-    controller.replaceElement(
-      team.withPlayer(
-        index,
-        spot.copyWith(dx: (at.dx - team.x) / w, dy: (at.dy - team.y) / h),
-      ),
-      transient: true,
-    );
+    place(spot.copyWith(dx: (at.dx - team.x) / w, dy: (at.dy - team.y) / h));
   }
 }
 
@@ -124,8 +93,8 @@ class _PlayerDrag extends StageGesture {
   /// index is which player.
   final int index;
 
-  /// grab is where the pointer took hold, from where he stands, so he does
-  /// not jump to the pointer.
+  /// grab is where the pointer took hold, from where the player stands, so
+  /// the player does not jump to the pointer.
   final Offset grab;
 
   @override

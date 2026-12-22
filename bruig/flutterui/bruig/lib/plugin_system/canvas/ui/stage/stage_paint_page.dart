@@ -44,13 +44,12 @@ String? _skippedWords(CanvasDocument document, StageTextEdit? text) {
   return item?.id ?? textBodyWords;
 }
 
-/// paintStageContents is [document] at [frame] as the editor shows it,
+/// _paintStageContents is [document] at [frame] as the editor shows it,
 /// without its backdrop unless [part] is all. [motion] is what plays from
 /// slots, the session's own unless given.
-void paintStageContents(Canvas canvas, CanvasDocument document, int frame,
+void _paintStageContents(Canvas canvas, CanvasDocument document, int frame,
     {required StageLive live,
     required StageTextEdit? text,
-    required ({String id, int frame})? previewing,
     CanvasPaintPart part = CanvasPaintPart.contents,
     (double, Offset)? camera,
     LiveMotion? motion}) {
@@ -75,11 +74,10 @@ void paintStageContents(Canvas canvas, CanvasDocument document, int frame,
       // every pointer move.
       backgrounds: live.backgrounds,
       // Guide paths show only while editing.
-      editing: true,
-      previewing: previewing);
+      editing: true);
 }
 
-/// _Contents draws a document's contents as paintStageContents does, with
+/// _Contents draws a document's contents as _paintStageContents does, with
 /// what is live and the text being typed into already given.
 typedef _Contents = void Function(CanvasDocument document, int frame,
     {CanvasPaintPart part, (double, Offset)? camera, LiveMotion? motion});
@@ -138,13 +136,8 @@ bool paintStagePage(Canvas canvas, StageTransform transform, StageShown shown,
           {CanvasPaintPart part = CanvasPaintPart.contents,
           (double, Offset)? camera,
           LiveMotion? motion}) =>
-      paintStageContents(canvas, document, frame,
-          live: live,
-          text: text,
-          previewing: shown.previewing,
-          part: part,
-          camera: camera,
-          motion: motion);
+      _paintStageContents(canvas, document, frame,
+          live: live, text: text, part: part, camera: camera, motion: motion);
   if (over != null) {
     _paintFacing(
         canvas, shown, over, overFrame, aside, transform, live, contents);

@@ -12,7 +12,6 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/arrival.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
@@ -172,42 +171,6 @@ void main() {
       var below = await wiped(AnimationDirection.below);
       expect(alpha(below, 50, 20), 0);
       expect(alpha(below, 50, 80), 255);
-    });
-  });
-
-  group("timing and preview", () {
-    test("a preview plays one element and leaves the playhead", () {
-      var c = CanvasController(const CanvasDocument()
-          .copyWith(frames: 120)
-          .addElement(drawing(
-              animation: const ElementAnimation(
-                  preset: ElementAnimationPreset.fadeIn,
-                  loop: ElementLoop(preset: LoopPreset.float, cycle: 10)),
-              from: 30,
-              to: 50)));
-      addTearDown(c.dispose);
-      c.frame = 5;
-      var (from, to) = c.previewSpanOf(c.document.elementById("v")!);
-      expect(from, 30);
-      // Two goes round the loop after arriving, and a moment.
-      expect(to, greaterThanOrEqualTo(70));
-      expect(to, lessThan(90));
-      c.previewElement("v");
-      expect(c.previewing, (id: "v", frame: 30));
-      expect(c.playing, isTrue);
-      for (var i = 0; i < 10; i++) {
-        c.tickForTest();
-      }
-      expect(c.previewing?.frame, 40);
-      expect(c.frame, 5, reason: "the playhead stays");
-      for (var i = 0; i < 200 && c.previewing != null; i++) {
-        c.tickForTest();
-      }
-      expect(c.previewing, isNull, reason: "done");
-      expect(c.playing, isFalse);
-      c.previewElement("v");
-      c.pause();
-      expect(c.previewing, isNull, reason: "pausing stops it");
     });
   });
 

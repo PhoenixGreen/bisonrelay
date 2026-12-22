@@ -1,6 +1,6 @@
 // playhead_on.dart is what the editor's playhead is on: the scene's own
 // timeline, a frame of the run of every scene, a join's transition watched,
-// one element's animation previewed, or the clip slots playing alone.
+// or the clip slots playing alone.
 // Whether it is playing is the timer's, held by the controller beside it,
 // with the frame a play is to stop at. A library beside the controller's
 // parts rather than a part: values that need nothing of the controller.
@@ -10,28 +10,19 @@
 /// timer runs or not: the timer says whether, this says what. Stopped on
 /// the scene, as a canvas opens, it is [OnTimeline].
 ///
-/// The first three ([Showing]) are what the canvas shows. [OnElement] and
-/// [OnSlots] are what only a running timer plays, always over the scene:
-/// each begins by ending a join watched or a frame of the run held, and the
-/// scene shows again when the timer stops.
+/// The first three ([Showing]) are what the canvas shows. [OnSlots] is what
+/// only a running timer plays, always over the scene: it begins by ending a
+/// join watched or a frame of the run held, and the scene shows again when
+/// the timer stops.
 sealed class PlayheadOn {
   const PlayheadOn();
 
-  /// showing is what the canvas shows: this, or the scene under an
-  /// element's preview or the slots.
+  /// showing is what the canvas shows: this, or the scene under the slots.
   Showing get showing;
 
   /// runFrame is the frame of the whole run the canvas shows, or null when
   /// it shows the scene being edited, at the playhead.
   int? get runFrame;
-
-  /// isPreview is whether what plays or shows is a preview rather than the
-  /// canvas's own time: one element's animation, or a join's transition. A
-  /// run of every scene is not one, nor are the slots alone.
-  bool get isPreview => switch (this) {
-        OnElement() || OnJoin() => true,
-        OnTimeline() || OnRun() || OnSlots() => false,
-      };
 }
 
 /// Showing is what the canvas shows at the playhead: the scene, or a frame
@@ -95,25 +86,6 @@ final class OnJoin extends Showing {
   /// playedTo is this on frame [frame] of the run, stopping at [end].
   OnJoin playedTo(int frame, int end) => OnJoin(
       at: frame, end: end, join: join, from: from, fromMaster: fromMaster);
-}
-
-/// OnElement is element [id]'s animation previewed, at its frame [frame],
-/// to [end]: it alone moves, over the scene, which stays as it was.
-final class OnElement extends PlayheadOn {
-  const OnElement({required this.id, required this.frame, required this.end});
-
-  final String id;
-  final int frame;
-  final int end;
-
-  @override
-  Showing get showing => const OnTimeline();
-
-  @override
-  int? get runFrame => null;
-
-  /// steppedOn is this a frame further on.
-  OnElement steppedOn() => OnElement(id: id, frame: frame + 1, end: end);
 }
 
 /// OnSlots is the clip slots playing alone, on their own clock, [seconds]

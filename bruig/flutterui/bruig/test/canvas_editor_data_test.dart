@@ -1107,12 +1107,14 @@ void main() {
 
       controller.applyChartAnimation(chart, ChartAnimationPreset.grow,
           length: 12);
-      var (from, span) = controller.elementAnimationSpan(chartIn(controller));
+      (int, int)? arrival() => ownSpan(chartIn(controller), MotionKind.arrive,
+          controller.document.frameRate);
+      var (from, span) = arrival()!;
       expect(span, 12);
 
       controller.applyChartAnimation(
           chartIn(controller), ChartAnimationPreset.wipe);
-      expect(controller.elementAnimationSpan(chartIn(controller)), (from, 12));
+      expect(arrival(), (from, 12));
     });
 
     test("choosing None takes the keyframes away with it", () {

@@ -237,9 +237,6 @@ void paintCanvasDocument(
   /// frames of a document whose background does not move. See ExportBackdrop.
   ui.Image? backdrop,
 
-  /// previewing is one element drawn at its own frame while it is previewed.
-  ({String id, int frame})? previewing,
-
   /// camera is the scene's framing (zoom, and the page point at the middle),
   /// or null. It moves the scene's backdrop and elements, not the master's,
   /// so a frame or watermark stays put under the shot. See SceneCamera.
@@ -374,7 +371,6 @@ void paintCanvasDocument(
           metronomeShow: metronomeShow,
           audioState: audioState,
           videoShow: videoShow,
-          previewing: previewing,
           backgrounds: backgrounds);
   // With a camera, the master and the scene through it are two runs.
   if (camera != null) {
@@ -418,7 +414,6 @@ void _paintScene(
   MetronomeShow Function(MetronomeElement)? metronomeShow,
   AudioState Function(AudioElement)? audioState,
   VideoShow Function(VideoElement)? videoShow,
-  ({String id, int frame})? previewing,
   ProceduralCache? backgrounds,
 
   /// lens is the Camera's, blurring by focus distance and moving by depth.
@@ -438,11 +433,8 @@ void _paintScene(
   };
 
   // The frame each element is drawn on.
-  int drawnAtOf(CanvasElement e) => e.id == previewing?.id
-      ? previewing!.frame
-      : onMaster.contains(e.id)
-          ? runFrame ?? frame
-          : frame;
+  int drawnAtOf(CanvasElement e) =>
+      onMaster.contains(e.id) ? runFrame ?? frame : frame;
 
   // Characters standing on a stage are drawn with it, nearest last.
   for (var element in inStageOrder(elements, frame,

@@ -511,7 +511,6 @@ void main() {
     final modes = <String, void Function(CanvasController)>{
       "playing": (c) => c.play(),
       "in a game": (c) => c.gaming = true,
-      "previewing an element": (c) => c.previewElement("s"),
       "previewing a transition": (c) {
         c.addScene();
         c.previewTransitionAfter(0);

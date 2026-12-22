@@ -12,12 +12,12 @@ import 'package:bruig/plugin_system/canvas/ui/controller/view_types.dart';
 /// Stage space is the box the canvas is drawn into ([viewport]), before it
 /// is scrolled; the stage's pointer events arrive in it.
 class StageTransform {
-  /// margin is the gap kept round the whole canvas, in stage pixels.
-  static const double margin = 24;
+  /// _margin is the gap kept round the whole canvas, in stage pixels.
+  static const double _margin = 24;
 
-  /// overspillFraction is how much world beyond the page shows when
+  /// _overspillFraction is how much world beyond the page shows when
   /// [overspill] is on, as a fraction of the page.
-  static const double overspillFraction = 0.12;
+  static const double _overspillFraction = 0.12;
 
   /// visible is the room on screen the stage was laid out into.
   final Size visible;
@@ -140,7 +140,7 @@ class StageTransform {
   @override
   int get hashCode => _made.hashCode;
 
-  /// fitScale is the scale at which the whole canvas fits, with [margin] to
+  /// fitScale is the scale at which the whole canvas fits, with [_margin] to
   /// spare. It changes with the window and sidebar, which the controller
   /// does not know.
   double get fitScale {
@@ -149,14 +149,14 @@ class StageTransform {
     // A spread is two pages across: only the width makes room.
     var across = size.width * (spread ? 2 : 1);
     var room = window ?? visible;
-    var byWidth = (room.width - margin * 2) / across;
+    var byWidth = (room.width - _margin * 2) / across;
     // Fit to width ignores the height: a 9:16 story would be a narrow strip.
     var fitted = fit == CanvasFit.width
         ? byWidth
-        : math.min(byWidth, (room.height - margin * 2) / size.height);
+        : math.min(byWidth, (room.height - _margin * 2) / size.height);
     // The page gives up room for the overspill, not the margin.
     if (overspill) {
-      fitted /= 1 + overspillFraction * 2;
+      fitted /= 1 + _overspillFraction * 2;
     }
     return fitted.isFinite && fitted > 0 ? fitted : 1;
   }
@@ -205,8 +205,8 @@ class StageTransform {
         ? page
         : Rect.fromCenter(
             center: page.center,
-            width: page.width * (1 + overspillFraction * 2),
-            height: page.height * (1 + overspillFraction * 2),
+            width: page.width * (1 + _overspillFraction * 2),
+            height: page.height * (1 + _overspillFraction * 2),
           );
     // A game's level, drawn, grabbable and scrollable while not played.
     if (level case var level?) {
@@ -230,18 +230,18 @@ class StageTransform {
   /// excess over it scrolled: what the stage lays the [viewport] out at.
   Size get contentSize {
     if (visible.width <= 0 || visible.height <= 0) return visible;
-    var spill = overspill ? 1 + overspillFraction * 2 : 1.0;
+    var spill = overspill ? 1 + _overspillFraction * 2 : 1.0;
     var page = this.page * scale;
-    var wide = page.width * spill * (spread ? 2 : 1) + margin * 2;
-    var tall = page.height * spill + margin * 2;
+    var wide = page.width * spill * (spread ? 2 : 1) + _margin * 2;
+    var tall = page.height * spill + _margin * 2;
     // A game's level: the page stays centred, so each side gets as much room
     // as the level reaches past the far side.
     if (level case var level?) {
       var doc = this.page;
       var across = math.max(-level.left, level.right - doc.width) * scale;
       var down = math.max(-level.top, level.bottom - doc.height) * scale;
-      wide = math.max(wide, page.width + across * 2 + margin * 2);
-      tall = math.max(tall, page.height + down * 2 + margin * 2);
+      wide = math.max(wide, page.width + across * 2 + _margin * 2);
+      tall = math.max(tall, page.height + down * 2 + _margin * 2);
     }
     // Zoomed, room to move it about: half a window past its edges, so it can
     // be lifted clear of the timeline and mixer. Unzoomed it stays centred.
@@ -272,17 +272,6 @@ class StageTransform {
     var tl = toStage(doc.topLeft);
     return Rect.fromLTWH(tl.dx, tl.dy, doc.width * scale, doc.height * scale);
   }
-
-  /// toDocumentRect is stage rect [stage] in document space: its corner
-  /// moved like a point, its size divided as [toDocumentLength] divides.
-  Rect toDocumentRect(Rect stage) {
-    var tl = toDocument(stage.topLeft);
-    return Rect.fromLTWH(tl.dx, tl.dy, toDocumentLength(stage.width),
-        toDocumentLength(stage.height));
-  }
-
-  /// toStageLength is [length] document units in stage pixels.
-  double toStageLength(double length) => length * scale;
 
   /// toDocumentLength is [pixels] stage pixels in document units: a reach
   /// or a slop that is so many pixels at any zoom.

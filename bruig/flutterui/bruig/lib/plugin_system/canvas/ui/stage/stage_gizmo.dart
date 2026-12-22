@@ -29,24 +29,24 @@ const Map<GizmoPart, Color> gizmoColours = {
   GizmoPart.scale: Color(0xFFE3A21A),
 };
 
-/// gizmoHot is a part's colour while the pointer is on it.
-const Color gizmoHot = Color(0xFFFFD34D);
+/// _gizmoHot is a part's colour while the pointer is on it.
+const Color _gizmoHot = Color(0xFFFFD34D);
 
 /// StageGizmo is the gizmo on one element as its stage's camera sees it, in
 /// page units.
 class StageGizmo {
   final Staged at;
-  final StageTool tool;
+  final StageTool _tool;
 
   /// length is its arrows' length in metres: a fixed stretch of screen at
   /// its distance from the camera.
   final double length;
 
-  /// body is whether it is on a 3D character, which keeps the height it was
+  /// _body is whether it is on a 3D character, which keeps the height it was
   /// made at and so has no scale handle.
-  final bool body;
+  final bool _body;
 
-  StageGizmo._(this.at, this.tool, this.length, this.body);
+  StageGizmo._(this.at, this._tool, this.length, this._body);
 
   /// onScreen is its arrows' length in screen pixels.
   static const double onScreen = 84;
@@ -70,13 +70,13 @@ class StageGizmo {
         : (spot.x, spot.lift, spot.z);
   }
 
-  /// foot is the point it stands on, in metres.
-  (double, double, double) get foot => _footOf(at);
+  /// _foot is the point it stands on, in metres.
+  (double, double, double) get _foot => _footOf(at);
 
   bool get _onWall => at.spot.stand == SpotStand.wall;
 
   /// parts are what its tool draws and lets be taken hold of.
-  List<GizmoPart> get parts => switch (tool) {
+  List<GizmoPart> get parts => switch (_tool) {
         StageTool.move => _onWall
             ? const [GizmoPart.x, GizmoPart.y]
             : const [GizmoPart.floor, GizmoPart.x, GizmoPart.z, GizmoPart.y],
@@ -84,13 +84,13 @@ class StageGizmo {
         StageTool.rotate => _onWall || at.spot.stand == SpotStand.camera
             ? const []
             : const [GizmoPart.turn],
-        StageTool.scale => body ? const [] : const [GizmoPart.scale],
+        StageTool.scale => _body ? const [] : const [GizmoPart.scale],
       };
 
   Offset _see(double x, double y, double z) => at.view.see(x, y, z).page;
 
   Offset get centre {
-    var (x, y, z) = foot;
+    var (x, y, z) = _foot;
     return _see(x, y, z);
   }
 
@@ -101,14 +101,14 @@ class StageGizmo {
       };
 
   Offset tip(GizmoPart axis) {
-    var (x, y, z) = foot;
+    var (x, y, z) = _foot;
     var (dx, dy, dz) = _way(axis);
     return _see(x + dx * length, y + dy * length, z + dz * length);
   }
 
   /// square is the floor square's corners, between the x and z arrows.
   List<Offset> get square {
-    var (x, y, z) = foot;
+    var (x, y, z) = _foot;
     var a = length * 0.14, b = length * 0.5;
     return [
       _see(x + a, y, z + a),
@@ -118,8 +118,8 @@ class StageGizmo {
     ];
   }
 
-  List<Offset> get ring {
-    var (x, y, z) = foot;
+  List<Offset> get _ring {
+    var (x, y, z) = _foot;
     var r = length * 0.7;
     return [
       for (var k = 0; k < 48; k++)
@@ -128,16 +128,16 @@ class StageGizmo {
     ];
   }
 
-  /// facingTick is the point on the ring it faces towards.
-  Offset get facingTick {
-    var (x, y, z) = foot;
+  /// _facingTick is the point on the ring it faces towards.
+  Offset get _facingTick {
+    var (x, y, z) = _foot;
     var t = at.spot.facing * math.pi / 180, r = length * 0.7;
     return _see(x + math.sin(t) * r, y, z + math.cos(t) * r);
   }
 
   /// scaleBox is the scale handle's middle, atop its stem.
   Offset get scaleBox {
-    var (x, y, z) = foot;
+    var (x, y, z) = _foot;
     return _see(x, y + length * 0.86, z);
   }
 
@@ -173,7 +173,7 @@ class StageGizmo {
       }
     }
     if (shown.contains(GizmoPart.turn)) {
-      var r = ring;
+      var r = _ring;
       for (var k = 0; k < r.length; k++) {
         if (distanceToSegment(page, r[k], r[(k + 1) % r.length]) <= reach) {
           return GizmoPart.turn;
@@ -212,7 +212,7 @@ class StageGizmo {
         return spot.copyWith(
             x: snap(spot.x + b.dx - a.dx), z: snap(spot.z + b.dy - a.dy));
       case GizmoPart.turn:
-        var (x, y, z) = foot;
+        var (x, y, z) = _foot;
         var a = at.view.toFloor(from, y: y), b = at.view.toFloor(to, y: y);
         if (a == null || b == null) return spot;
         var a0 = math.atan2(a.dx - x, a.dy - z);
@@ -247,7 +247,7 @@ class StageGizmoPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    Color colour(GizmoPart p) => p == hot ? gizmoHot : gizmoColours[p]!;
+    Color colour(GizmoPart p) => p == hot ? _gizmoHot : gizmoColours[p]!;
     var shade = Paint()
       ..color = const Color(0x66000000)
       ..style = PaintingStyle.stroke
@@ -283,10 +283,10 @@ class StageGizmoPainter extends CustomPainter {
           canvas.drawPath(head, Paint()..color = colour(part));
         case GizmoPart.turn:
           var ring = Path()
-            ..addPolygon([for (var p in gizmo.ring) _s(p)], true);
+            ..addPolygon([for (var p in gizmo._ring) _s(p)], true);
           canvas.drawPath(ring, shade);
           canvas.drawPath(ring, pen(part));
-          var tick = _s(gizmo.facingTick);
+          var tick = _s(gizmo._facingTick);
           canvas.drawCircle(tick, 5, Paint()..color = colour(part));
           canvas.drawLine(centre, tick, pen(part, 1.2));
         case GizmoPart.scale:
@@ -315,7 +315,7 @@ class StageGizmoPainter extends CustomPainter {
       old.hot != hot ||
       old.scale != scale ||
       old.origin != origin ||
-      old.gizmo.tool != gizmo.tool ||
+      old.gizmo._tool != gizmo._tool ||
       old.gizmo.at.spot != gizmo.at.spot ||
       old.gizmo.at.view.camera != gizmo.at.view.camera ||
       old.gizmo.length != gizmo.length;

@@ -98,8 +98,8 @@ class CanvasShortcut {
     required this.act,
   });
 
-  /// heardAt is whether a key handed in from [where] can mean it.
-  bool heardAt(ShortcutReach where) =>
+  /// _heardAt is whether a key handed in from [where] can mean it.
+  bool _heardAt(ShortcutReach where) =>
       reach == where || reach == ShortcutReach.page;
 }
 
@@ -162,7 +162,7 @@ CanvasShortcut? _lineFor(
   var command = keys.isMetaPressed || keys.isControlPressed;
   bool fits(bool? wanted, bool held) => wanted == null || wanted == held;
   for (var line in canvasShortcuts) {
-    if (!line.heardAt(reach) || !line.keys.contains(key)) continue;
+    if (!line._heardAt(reach) || !line.keys.contains(key)) continue;
     if (!fits(line.command, command) ||
         !fits(line.shift, keys.isShiftPressed) ||
         !fits(line.alt, keys.isAltPressed)) {
