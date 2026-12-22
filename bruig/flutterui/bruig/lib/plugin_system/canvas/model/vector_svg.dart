@@ -6,7 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 
 // vector_svg.dart writes a drawing's shapes back out as an SVG file: each
 // shape a path (its runs of points, curved where they have handles), with
-// its fill, stroke, width, ends, joins and fill rule -- what svg_import.dart
+// its fill, stroke, width, ends, joins, dashes and fill rule -- what svg_import.dart
 // reads in. A sprite's drawn frame edited in the Vector editor is saved so.
 // Gradients are written as their first colour, as they are read. A shape's
 // rub-outs (the eraser) are written as a mask over it, so a sprite drawing
@@ -56,6 +56,11 @@ String vectorSvg(Rect viewBox, List<VectorShape> shapes, {List<VectorBone> bones
       attrs.add('stroke-width="${n(s.strokeWidth)}"');
       attrs.add('stroke-linecap="${switch (s.cap) { StrokeCap.round => "round", StrokeCap.square => "square", _ => "butt" }}"');
       attrs.add('stroke-linejoin="${switch (s.join) { StrokeJoin.round => "round", StrokeJoin.bevel => "bevel", _ => "miter" }}"');
+      // A length too short to write to two places is written a hundredth
+      // long, as the panel's dots are, so it reads back a dot, not nought.
+      if (s.dash case var dash? when dash.isNotEmpty) {
+        attrs.add('stroke-dasharray="${dash.map((d) => n(d < 0.01 ? 0.01 : d)).join(" ")}"');
+      }
     }
     if (s.evenOdd) attrs.add('fill-rule="evenodd"');
     // Its name, read back by importSvg: a sprite's frames are kept as SVG.

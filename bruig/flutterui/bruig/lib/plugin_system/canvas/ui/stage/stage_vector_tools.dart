@@ -34,26 +34,8 @@ extension StageVectorTools on CanvasStageState {
     VectorHit? penHit;
     switch (controller.vectorTool) {
       case VectorTool.pen:
-        // A double-click finishes the line, as Escape does.
-        if (twice && sameSpot) {
-          controller.finishPenShape();
-          return true;
-        }
-        if (_penCloses(e, doc, reach)) return true;
-        penHit = hitVector(e, doc, reach,
-            shape: controller.vectorShape,
-            picked: controller.vectorPick,
-            picks: controller.vectorPicks,
-            space: space);
-        if (penHit == null) {
-          if (anyPointAt(e, doc, reach, space: space) case var on?) {
-            penHit = VectorHit(on, VectorPart.point);
-          }
-        }
-        if (penHit == null) {
-          _penPut(e, doc);
-          return true;
-        }
+        penHit = _pressPen(e, doc, reach, space, twice && sameSpot);
+        if (penHit == null) return true;
       case VectorTool.scale when _pressScale(e, doc, reach):
         return true;
       case VectorTool.boolean:
@@ -110,6 +92,44 @@ extension StageVectorTools on CanvasStageState {
         // thicken, a tint off any point): a box, a shape picked, a click off.
         break;
     }
+    return _pressAsSelect(e, doc, reach, space, penHit,
+        twice: twice, sameSpot: sameSpot);
+  }
+
+  /// _pressPen is the pen's press: a double-click ([again]) finishes the
+  /// line, a press on the first point closes it, and a press off every point
+  /// and handle puts a point down; each of those is taken, and gives null.
+  /// Otherwise it gives the point or handle pressed, to be taken hold of as
+  /// picking does.
+  VectorHit? _pressPen(VectorElement e, Offset doc, double reach,
+      VectorSpace space, bool again) {
+    // A double-click finishes the line, as Escape does.
+    if (again) {
+      controller.finishPenShape();
+      return null;
+    }
+    if (_penCloses(e, doc, reach)) return null;
+    var hit = hitVector(e, doc, reach,
+        shape: controller.vectorShape,
+        picked: controller.vectorPick,
+        picks: controller.vectorPicks,
+        space: space);
+    if (hit == null) {
+      if (anyPointAt(e, doc, reach, space: space) case var on?) {
+        hit = VectorHit(on, VectorPart.point);
+      }
+    }
+    if (hit == null) _penPut(e, doc);
+    return hit;
+  }
+
+  /// _pressAsSelect is a press as Select points takes it, for every tool that
+  /// leaves the press to it: a point or handle taken, the box round several
+  /// picked points, a double-click, a piece of a cut shape, or a box begun.
+  /// [penHit] is what the pen took hold of.
+  bool _pressAsSelect(VectorElement e, Offset doc, double reach,
+      VectorSpace space, VectorHit? penHit,
+      {required bool twice, required bool sameSpot}) {
     var hit = penHit ??
         hitVector(e, doc, reach,
             shape: controller.vectorShape,
@@ -152,52 +172,15 @@ extension StageVectorTools on CanvasStageState {
         return true;
       }
     }
-    // A double-click on a shape's line adds a point there; on its fill, it
-    // picks every point connected to the part clicked. Both clicks on one
-    // spot.
-    if (twice && sameSpot) {
-      var shape = controller.vectorShape >= 0
-          ? controller.vectorShape
-          : shapeAt(e, doc, reach, space: space);
-      var shapes = e.shapes ?? const <VectorShape>[];
-      if (shape >= 0 && shape < shapes.length) {
-        var onLine = math.max(
-            shapes[shape].strokeWidth / 2 / space.unitsPer, reach * 0.5);
-        var at = nearestSegment(e, shape, doc, onLine, space: space);
-        if (at != null) {
-          var (next, pick) = withPointAdded(e, shape, at.$1, at.$2, at.$3);
-          controller.replaceElement(next);
-          controller.pickVectorPoint(pick);
-          return true;
-        }
-      }
-      var under = shapeAt(e, doc, reach, space: space);
-      if (under >= 0) {
-        controller
-            .pickVectorPoints(connectedPicks(e, under, space.toDrawing(doc)));
-        return true;
-      }
+    // Both clicks of a double-click on one spot.
+    if (twice && sameSpot && _doubleClickVector(e, doc, reach, space)) {
+      return true;
     }
-    // A shape cut into pieces: a press picks a piece's points, and a drag
-    // moves it alone. See vector_cut.dart.
-    if (!twice && !_shiftHeld && controller.vectorTool == VectorTool.select) {
-      var under = shapeAt(e, doc, reach, space: space);
-      var shapes = e.shapes ?? const <VectorShape>[];
-      if (under >= 0 && partsOf(shapes[under]).length > 1) {
-        var shape = shapes[under];
-        if (partAt(shape, space.toDrawing(doc), reach * space.unitsPer)
-            case var part?) {
-          controller.pickVectorPoints({
-            for (var (p, run) in shape.paths.indexed)
-              if (run.part == part)
-                for (var n = 0; n < run.nodes.length; n++)
-                  VectorPick(under, p, n),
-          });
-          _gesture = _PointsDrag(e, doc);
-          controller.beginInteraction();
-          return true;
-        }
-      }
+    if (!twice &&
+        !_shiftHeld &&
+        controller.vectorTool == VectorTool.select &&
+        _pressCutPiece(e, doc, reach, space)) {
+      return true;
     }
     // Anywhere else starts a box to pick points; released without moving it
     // is a click, which on a shape picks the shape. A box from off the
@@ -207,6 +190,60 @@ extension StageVectorTools on CanvasStageState {
         shapeUnder: shapeAt(e, doc, reach, space: space),
         outside: !_onDrawing(e, doc)));
     return true;
+  }
+
+  /// _doubleClickVector answers a double-click on one spot, and says whether
+  /// it took it: on a shape's line it adds a point there; on its fill, it
+  /// picks every point connected to the part clicked.
+  bool _doubleClickVector(
+      VectorElement e, Offset doc, double reach, VectorSpace space) {
+    var shape = controller.vectorShape >= 0
+        ? controller.vectorShape
+        : shapeAt(e, doc, reach, space: space);
+    var shapes = e.shapes ?? const <VectorShape>[];
+    if (shape >= 0 && shape < shapes.length) {
+      var onLine =
+          math.max(shapes[shape].strokeWidth / 2 / space.unitsPer, reach * 0.5);
+      var at = nearestSegment(e, shape, doc, onLine, space: space);
+      if (at != null) {
+        var (next, pick) = withPointAdded(e, shape, at.$1, at.$2, at.$3);
+        controller.replaceElement(next);
+        controller.pickVectorPoint(pick);
+        return true;
+      }
+    }
+    var under = shapeAt(e, doc, reach, space: space);
+    if (under >= 0) {
+      controller
+          .pickVectorPoints(connectedPicks(e, under, space.toDrawing(doc)));
+      return true;
+    }
+    return false;
+  }
+
+  /// _pressCutPiece picks the points of the piece of a cut shape under the
+  /// press, and drags it alone, saying whether there was one. See
+  /// vector_cut.dart.
+  bool _pressCutPiece(
+      VectorElement e, Offset doc, double reach, VectorSpace space) {
+    var under = shapeAt(e, doc, reach, space: space);
+    var shapes = e.shapes ?? const <VectorShape>[];
+    if (under >= 0 && partsOf(shapes[under]).length > 1) {
+      var shape = shapes[under];
+      if (partAt(shape, space.toDrawing(doc), reach * space.unitsPer)
+          case var part?) {
+        controller.pickVectorPoints({
+          for (var (p, run) in shape.paths.indexed)
+            if (run.part == part)
+              for (var n = 0; n < run.nodes.length; n++)
+                VectorPick(under, p, n),
+        });
+        _gesture = _PointsDrag(e, doc);
+        controller.beginInteraction();
+        return true;
+      }
+    }
+    return false;
   }
 
   /// _penLean is the pen's lean across and down, each -1 to 1, or null for a

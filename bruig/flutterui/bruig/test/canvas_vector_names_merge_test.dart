@@ -62,25 +62,17 @@ CanvasController _editing() {
 VectorElement _v(CanvasController c) =>
     c.document.elementById("v") as VectorElement;
 
-/// _failingYet are the tests here that fail on the app as it is, each with
-/// the reason, skipped until what they ask of the app is true.
-const _failingYet = <String, String>{
-  "a merged layer duplicated is a layer of its own beside it":
-      "the copy keeps the original's layer name and goes straight after it, "
-          "so the two read as one merged row",
-};
-
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  const copied = "a merged layer duplicated is a layer of its own beside it";
-  testWidgets(copied, skip: _failingYet.containsKey(copied), (tester) async {
+  testWidgets("a merged layer duplicated is a layer of its own beside it, "
+      "named as a copy", (tester) async {
     var c = _editing();
     addTearDown(c.dispose);
     var e = _v(c);
     c.replaceElement(e.copyWith(shapes: [
       for (var (i, s) in e.shapes!.indexed)
-        i < 2 ? s.copyWith(layer: "arm") : s,
+        i < 2 ? s.copyWith(layer: "arm", name: i == 0 ? "Arm" : "") : s,
     ]));
     expect(layerRows(_v(c)).length, 2, reason: "the first two are merged");
     // As a list, where a picked layer's own buttons show.
@@ -92,12 +84,17 @@ void main() {
             child: VectorLayersList(
                 controller: c, element: _v(c), onChanged: c.replaceElement))));
     await tester.pumpWidget(card());
-    await tester.tap(find.text("Merged 1"));
+    await tester.tap(find.text("Arm"));
     await tester.pumpWidget(card());
     await tester.tap(find.byKey(const ValueKey("vectorLayerDuplicate")));
     await tester.pump();
     expect(_v(c).shapes!.length, 5);
-    expect(layerRows(_v(c)).length, 3);
+    var rows = layerRows(_v(c));
+    expect(rows.length, 3);
+    // In front of the original, merged as it is.
+    expect([for (var r in rows) r.end - r.start], [2, 2, 1]);
+    expect(_v(c).shapes![2].name, "Arm copy");
+    expect(c.vectorShape, 2, reason: "the copy is picked");
   });
 
   testWidgets(

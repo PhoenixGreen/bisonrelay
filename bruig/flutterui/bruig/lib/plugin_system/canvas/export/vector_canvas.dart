@@ -88,7 +88,7 @@ class VImage extends VOp {
 
 /// paintTp draws [tp] at [at]: as words on a VectorCanvas, else as usual.
 void paintTp(TextPainter tp, Canvas canvas, Offset at) {
-  if (canvas is VectorCanvas && canvas.addText(tp, at)) return;
+  if (canvas is VectorCanvas && canvas._addText(tp, at)) return;
   tp.paint(canvas, at);
 }
 
@@ -101,10 +101,13 @@ class _State {
 
 /// VectorCanvas records what is drawn on it as vector shapes and words.
 class VectorCanvas implements Canvas {
-  /// size is the page; [rasterScale] how finely rasters are drawn.
+  /// size is the page.
   final Size size;
-  final double rasterScale;
-  VectorCanvas(this.size, {this.rasterScale = 3});
+  VectorCanvas(this.size);
+
+  /// _rasterScale is how finely what has no vector form is drawn, in
+  /// pixels to a page unit.
+  static const _rasterScale = 3.0;
 
   final List<VOp> ops = [];
   final List<VClip> clips = [];
@@ -223,11 +226,11 @@ class VectorCanvas implements Canvas {
   }
 
   /// _raster draws what has no vector form as a picture over [local] --
-  /// its own place, clipped as it would be -- at [rasterScale].
+  /// its own place, clipped as it would be -- at _rasterScale.
   void _raster(Rect local, void Function(Canvas c) draw) {
     var page = _pageBounds(local).intersect(Offset.zero & size);
     if (!page.isFinite || page.width <= 0.5 || page.height <= 0.5) return;
-    var k = rasterScale;
+    const k = _rasterScale;
     var rec = ui.PictureRecorder();
     var c = Canvas(rec);
     c.scale(k);
@@ -246,9 +249,9 @@ class VectorCanvas implements Canvas {
 
   // ---- words
 
-  /// addText records [tp]'s lines as words at [at]; false where they can't
+  /// _addText records [tp]'s lines as words at [at]; false where they can't
   /// be (a gradient through them), to be drawn as a picture instead.
-  bool addText(TextPainter tp, Offset at) {
+  bool _addText(TextPainter tp, Offset at) {
     var root = tp.text;
     if (root == null) return true;
     var plain = tp.plainText;

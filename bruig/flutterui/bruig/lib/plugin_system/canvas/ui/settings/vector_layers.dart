@@ -179,13 +179,12 @@ class _VectorLayersListState extends State<VectorLayersList> {
     return on;
   }
 
+  /// _duplicate copies the layer starting at [start] in front of it, and
+  /// picks the copy, as a copied picture layer is.
   void _duplicate(int start) {
-    var (from, to) = _span(start);
-    var shapes = [...e.shapes!];
-    // In front of the original, and picked, as a copied picture layer is.
-    shapes.insertAll(to, shapes.sublist(from, to));
-    widget.onChanged(e.copyWith(shapes: shapes));
-    controller.pickVectorShape(to);
+    var (next, at) = withRowDuplicated(e, start);
+    widget.onChanged(next);
+    controller.pickVectorShape(at);
   }
 
   /// _name is layer [index]'s name (drawing order, back first): its words
@@ -237,156 +236,173 @@ class _VectorLayersListState extends State<VectorLayersList> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(children: [
-                      Expanded(
-                        child: layersOpenButton(theme,
-                            key: "vectorLayersOpen",
-                            open: _list, onTap: () {
-                          setState(() => _list = !_list);
-                          keepSection(_remember, _list);
-                        },
-                            said: "$n layer${n == 1 ? "" : "s"} · "
-                                "${_list ? "front at the top" : "front first"}"),
-                      ),
-                      // Behind the layers' pictures: light, dark or checks,
-                      // shared with a sprite's frame tiles.
-                      ValueListenableBuilder<ThumbBackdrop>(
-                        valueListenable: spriteThumbBackdrop,
-                        builder: (context, b, _) => CanvasIconButton(
-                          key: const ValueKey("vectorLayersBackdrop"),
-                          tight: true,
-                          icon: thumbBackdropIcon(b),
-                          tooltip: "Layer background: ${b.label}",
-                          onPressed: nextSpriteThumbBackdrop,
-                        ),
-                      ),
-                      // Solo: only the picked layer can be worked on, the
-                      // rest held as if locked.
-                      CanvasIconButton(
-                        key: const ValueKey("vectorLayersSolo"),
-                        tight: true,
-                        icon: Icons.center_focus_strong_outlined,
-                        tooltip: controller.vectorSolo
-                            ? "Solo on: only the picked layer can be edited"
-                            : "Solo: lock every layer but the picked one",
-                        active: controller.vectorSolo,
-                        onPressed: () {
-                          if (controller.vectorEditing != e.id) {
-                            controller.editVector(e.id);
-                          }
-                          controller.vectorSolo = !controller.vectorSolo;
-                        },
-                      ),
-                      // Removes the picked layers, from the strip as well as
-                      // the list: a tablet has no Delete key.
-                      CanvasIconButton(
-                        key: const ValueKey("vectorLayersDelete"),
-                        tight: true,
-                        icon: Icons.delete_outline,
-                        tooltip: on.length > 1
-                            ? "Delete the ${on.length} picked layers"
-                            : "Delete the picked layer",
-                        onPressed: _removable.isEmpty
-                            ? null
-                            : () => _removeAll(_removable),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: LayersAddButton(
-                          tapKey: "vectorLayersAdd",
-                          open: _adding,
-                          onPressed: () => setState(() => _adding = !_adding),
-                        ),
-                      ),
-                    ]),
-                    // What a layer is made with, shown as a picture's kinds
-                    // are: picking one takes up its tool.
-                    if (_adding)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                        child: CanvasTiles<_VectorAdd>(
-                          key: const ValueKey("vectorAddTiles"),
-                          tiles: [
-                            for (var a in _VectorAdd.values)
-                              CanvasTile(a, a.label, icon: a.icon),
-                          ],
-                          columns: 4,
-                          previewHeight: 26,
-                          selected: (_) => false,
-                          keyOf: (a) => "vectorLayersAdd-${a.name}",
-                          onPick: (a) {
-                            setState(() => _adding = false);
-                            if (controller.vectorEditing != e.id) {
-                              controller.editVector(e.id);
-                            }
-                            controller.vectorTool = a.tool;
-                          },
-                        ),
-                      ),
+                    _header(theme, n, on),
+                    if (_adding) _addTiles(),
                     if (_list)
                       _rows(context, theme, rows, on)
                     else
                       _strip(context, theme, rows, on),
-                    // Several layers picked -- each press here or on the
-                    // canvas adds one, a pen display having no Shift -- and
-                    // made one, named, each shape keeping its fill and line.
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                      child: Wrap(spacing: 6, runSpacing: 6, children: [
-                        CanvasTextButton(
-                          key: const ValueKey("vectorLayersPickSeveral"),
-                          grow: false,
-                          icon: Icons.library_add_check_outlined,
-                          label: "Pick several",
-                          primary: controller.vectorPickSeveral,
-                          onPressed: () {
-                            if (controller.vectorEditing != e.id) {
-                              controller.editVector(e.id);
-                            }
-                            controller.vectorPickSeveral =
-                                !controller.vectorPickSeveral;
-                          },
-                        ),
-                        Builder(
-                          builder: (context) => CanvasTextButton(
-                            key: const ValueKey("vectorLayersMerge"),
-                            grow: false,
-                            icon: Icons.call_merge,
-                            label: on.length >= 2
-                                ? "Merge ${on.length}"
-                                : "Merge",
-                            tooltip: on.length >= 2
-                                ? ""
-                                : "Pick two or more layers to merge",
-                            onPressed:
-                                on.length >= 2 ? () => _merge(context) : null,
-                          ),
-                        ),
-                      ]),
-                    ),
-                    // The picked layer's name: what it is called here, kept
-                    // with the drawing, so a character's parts are found by
-                    // name ("Left arm") rather than by number.
+                    _mergeButtons(on),
                     if (picked >= 0 &&
                         picked < (e.shapes?.length ?? 0) &&
                         on.length <= 1)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                        child: CanvasTextField(
-                          key: ValueKey("vectorLayerName-$picked"),
-                          label: "Name",
-                          value: e.shapes![picked].name,
-                          onChanged: (v) => _typed = v,
-                          onCommit: () {
-                            var name = (_typed ?? e.shapes![picked].name).trim();
-                            _typed = null;
-                            if (name != e.shapes![picked].name) widget.onChanged(e.withShape(picked, e.shapes![picked].copyWith(name: name)));
-                          },
-                        ),
-                      ),
+                      _nameField(picked),
                   ],
                 ),
               ))),
+    );
+  }
+
+  /// _header is the list's top row: open or shut, the layers' backdrop, Solo,
+  /// Delete and Add.
+  Widget _header(ThemeNotifier theme, int n, Set<int> on) {
+    return Row(children: [
+      Expanded(
+        child: layersOpenButton(theme,
+            key: "vectorLayersOpen",
+            open: _list, onTap: () {
+          setState(() => _list = !_list);
+          keepSection(_remember, _list);
+        },
+            said: "$n layer${n == 1 ? "" : "s"} · "
+                "${_list ? "front at the top" : "front first"}"),
+      ),
+      // Behind the layers' pictures: light, dark or checks,
+      // shared with a sprite's frame tiles.
+      ValueListenableBuilder<ThumbBackdrop>(
+        valueListenable: spriteThumbBackdrop,
+        builder: (context, b, _) => CanvasIconButton(
+          key: const ValueKey("vectorLayersBackdrop"),
+          tight: true,
+          icon: thumbBackdropIcon(b),
+          tooltip: "Layer background: ${b.label}",
+          onPressed: nextSpriteThumbBackdrop,
+        ),
+      ),
+      // Solo: only the picked layer can be worked on, the
+      // rest held as if locked.
+      CanvasIconButton(
+        key: const ValueKey("vectorLayersSolo"),
+        tight: true,
+        icon: Icons.center_focus_strong_outlined,
+        tooltip: controller.vectorSolo
+            ? "Solo on: only the picked layer can be edited"
+            : "Solo: lock every layer but the picked one",
+        active: controller.vectorSolo,
+        onPressed: () {
+          if (controller.vectorEditing != e.id) {
+            controller.editVector(e.id);
+          }
+          controller.vectorSolo = !controller.vectorSolo;
+        },
+      ),
+      // Removes the picked layers, from the strip as well as
+      // the list: a tablet has no Delete key.
+      CanvasIconButton(
+        key: const ValueKey("vectorLayersDelete"),
+        tight: true,
+        icon: Icons.delete_outline,
+        tooltip: on.length > 1
+            ? "Delete the ${on.length} picked layers"
+            : "Delete the picked layer",
+        onPressed: _removable.isEmpty
+            ? null
+            : () => _removeAll(_removable),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: LayersAddButton(
+          tapKey: "vectorLayersAdd",
+          open: _adding,
+          onPressed: () => setState(() => _adding = !_adding),
+        ),
+      ),
+    ]);
+  }
+
+  /// _addTiles is what a layer is made with, shown as a picture's kinds are:
+  /// picking one takes up its tool.
+  Widget _addTiles() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+      child: CanvasTiles<_VectorAdd>(
+        key: const ValueKey("vectorAddTiles"),
+        tiles: [
+          for (var a in _VectorAdd.values)
+            CanvasTile(a, a.label, icon: a.icon),
+        ],
+        columns: 4,
+        previewHeight: 26,
+        selected: (_) => false,
+        keyOf: (a) => "vectorLayersAdd-${a.name}",
+        onPick: (a) {
+          setState(() => _adding = false);
+          if (controller.vectorEditing != e.id) {
+            controller.editVector(e.id);
+          }
+          controller.vectorTool = a.tool;
+        },
+      ),
+    );
+  }
+
+  /// _mergeButtons picks several layers -- each press here or on the canvas
+  /// adds one, a pen display having no Shift -- and makes them one, named,
+  /// each shape keeping its fill and line.
+  Widget _mergeButtons(Set<int> on) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Wrap(spacing: 6, runSpacing: 6, children: [
+        CanvasTextButton(
+          key: const ValueKey("vectorLayersPickSeveral"),
+          grow: false,
+          icon: Icons.library_add_check_outlined,
+          label: "Pick several",
+          primary: controller.vectorPickSeveral,
+          onPressed: () {
+            if (controller.vectorEditing != e.id) {
+              controller.editVector(e.id);
+            }
+            controller.vectorPickSeveral =
+                !controller.vectorPickSeveral;
+          },
+        ),
+        Builder(
+          builder: (context) => CanvasTextButton(
+            key: const ValueKey("vectorLayersMerge"),
+            grow: false,
+            icon: Icons.call_merge,
+            label: on.length >= 2
+                ? "Merge ${on.length}"
+                : "Merge",
+            tooltip: on.length >= 2
+                ? ""
+                : "Pick two or more layers to merge",
+            onPressed:
+                on.length >= 2 ? () => _merge(context) : null,
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// _nameField is the picked layer's name: what it is called here, kept
+  /// with the drawing, so a character's parts are found by name ("Left
+  /// arm") rather than by number.
+  Widget _nameField(int picked) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: CanvasTextField(
+        key: ValueKey("vectorLayerName-$picked"),
+        label: "Name",
+        value: e.shapes![picked].name,
+        onChanged: (v) => _typed = v,
+        onCommit: () {
+          var name = (_typed ?? e.shapes![picked].name).trim();
+          _typed = null;
+          if (name != e.shapes![picked].name) widget.onChanged(e.withShape(picked, e.shapes![picked].copyWith(name: name)));
+        },
+      ),
     );
   }
 
@@ -615,10 +631,6 @@ class _VectorLayersListState extends State<VectorLayersList> {
     var merged = r.drawn.length > 1;
     var style = d.style;
 
-    Widget tap(String key, IconData icon, VoidCallback? onTap,
-            {String label = ""}) =>
-        layerRowTap(muted, key, icon, onTap, label: label);
-
     Widget swatch(Color? c) => Container(
           width: 10,
           height: 10,
@@ -644,60 +656,10 @@ class _VectorLayersListState extends State<VectorLayersList> {
     var swatches = {
       for (var g in r.drawn) ...[g.style.fill, g.style.stroke]
     }.whereType<Color>().take(merged ? 4 : 2).toList();
-    // The picked layer's own buttons.
-    var own = [
-      if (on && lit.length == 1) ...[
-        tap(
-            "vectorLayerUp-$start",
-            Icons.arrow_upward,
-            index == n - 1
-                ? null
-                : () {
-                    controller.pickVectorShape(-1);
-                    widget.onChanged(withRowMoved(e, index, index + 1));
-                  },
-            label: "Move up"),
-        tap(
-            "vectorLayerDown-$start",
-            Icons.arrow_downward,
-            index == 0
-                ? null
-                : () {
-                    controller.pickVectorShape(-1);
-                    widget.onChanged(withRowMoved(e, index, index - 1));
-                  },
-            label: "Move down"),
-        if (merged)
-          tap("vectorLayerSplit", Icons.call_split,
-              () => widget.onChanged(withRowSplit(e, start)),
-              label: "Split into its shapes again"),
-        tap("vectorLayerDuplicate", Icons.copy_all_outlined,
-            () => _duplicate(start),
-            label: "Duplicate"),
-        tap("vectorLayerDelete", Icons.delete_outline, () => _remove(start),
-            label: "Delete"),
-      ],
-    ];
-    // Every layer's lock and eye. Locked, it is held while the others are
-    // worked on: nothing on the canvas picks it.
-    var kept = [
-      tap(
-          "vectorLayerLock-$start",
-          style.locked
-              ? Icons.lock
-              : shapeHeld(e, start) && !style.hidden
-                  ? Icons.lock_outline
-                  : Icons.lock_open_outlined,
-          () => _change(start, (s) => s.copyWith(locked: !s.locked)),
-          label: style.locked ? "Unlock" : "Lock"),
-      tap(
-          "vectorLayerShow-$start",
-          style.hidden
-              ? Icons.visibility_off_outlined
-              : Icons.visibility_outlined,
-          () => _change(start, (s) => s.copyWith(hidden: !s.hidden)),
-          label: style.hidden ? "Show" : "Hide"),
-    ];
+    var own = on && lit.length == 1
+        ? _ownButtons(muted, start, index, n, merged: merged)
+        : const <Widget>[];
+    var kept = _keptButtons(muted, start, style);
     return Container(
       key: ValueKey("vectorLayerRow-$start"),
       margin: const EdgeInsets.only(bottom: 2),
@@ -780,6 +742,67 @@ class _VectorLayersListState extends State<VectorLayersList> {
         ),
       ),
     );
+  }
+
+  /// _ownButtons is the picked layer's own buttons: move up or down, split a
+  /// merged layer, duplicate, delete.
+  List<Widget> _ownButtons(Color muted, int start, int index, int n,
+      {required bool merged}) {
+    return [
+      layerRowTap(muted,
+          "vectorLayerUp-$start",
+          Icons.arrow_upward,
+          index == n - 1
+              ? null
+              : () {
+                  controller.pickVectorShape(-1);
+                  widget.onChanged(withRowMoved(e, index, index + 1));
+                },
+          label: "Move up"),
+      layerRowTap(muted,
+          "vectorLayerDown-$start",
+          Icons.arrow_downward,
+          index == 0
+              ? null
+              : () {
+                  controller.pickVectorShape(-1);
+                  widget.onChanged(withRowMoved(e, index, index - 1));
+                },
+          label: "Move down"),
+      if (merged)
+        layerRowTap(muted, "vectorLayerSplit", Icons.call_split,
+            () => widget.onChanged(withRowSplit(e, start)),
+            label: "Split into its shapes again"),
+      layerRowTap(muted, "vectorLayerDuplicate", Icons.copy_all_outlined,
+          () => _duplicate(start),
+          label: "Duplicate"),
+      layerRowTap(
+          muted, "vectorLayerDelete", Icons.delete_outline, () => _remove(start),
+          label: "Delete"),
+    ];
+  }
+
+  /// _keptButtons is every layer's lock and eye. Locked, it is held while the
+  /// others are worked on: nothing on the canvas picks it.
+  List<Widget> _keptButtons(Color muted, int start, VectorShape style) {
+    return [
+      layerRowTap(muted,
+          "vectorLayerLock-$start",
+          style.locked
+              ? Icons.lock
+              : shapeHeld(e, start) && !style.hidden
+                  ? Icons.lock_outline
+                  : Icons.lock_open_outlined,
+          () => _change(start, (s) => s.copyWith(locked: !s.locked)),
+          label: style.locked ? "Unlock" : "Lock"),
+      layerRowTap(muted,
+          "vectorLayerShow-$start",
+          style.hidden
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_outlined,
+          () => _change(start, (s) => s.copyWith(hidden: !s.hidden)),
+          label: style.hidden ? "Show" : "Hide"),
+    ];
   }
 
   /// _rowFixed is what a row's drag handle, thumbnail and the gap after it

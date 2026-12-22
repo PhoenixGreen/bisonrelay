@@ -109,6 +109,31 @@ void main() {
     expect(c.vectorHandAtStart, isTrue);
   });
 
+  test(
+      "shift-clicking the drawing being edited out of the selection stops "
+      "editing it as picking something else does, its box grown to what "
+      "was drawn past it", () {
+    VectorElement leftBy(void Function(CanvasController c) leave) {
+      var c = _canvas();
+      addTearDown(c.dispose);
+      c.selectOnly("v");
+      c.editVector("v");
+      // The second square dragged out past the drawing's right edge.
+      var v = c.editingVector!;
+      c.replaceElement(v.withShape(1, _square(260)));
+      leave(c);
+      expect(c.vectorEditing, isNull);
+      expect(c.vectorHandAtStart, isTrue);
+      return c.document.elementById("v") as VectorElement;
+    }
+
+    var picked = leftBy((c) => c.selectOnly("w"));
+    var shifted = leftBy((c) => c.toggleSelected("v"));
+    expect(picked.width, greaterThan(300), reason: "the box takes it in");
+    expect(shifted.bounds, picked.bounds);
+    expect(shifted.viewBox, picked.viewBox);
+  });
+
   test("a corner being made is finished when its drawing's editing ends", () {
     var c = _canvas();
     addTearDown(c.dispose);

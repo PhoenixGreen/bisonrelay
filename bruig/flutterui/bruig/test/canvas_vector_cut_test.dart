@@ -150,13 +150,17 @@ void main() {
   });
 
   testWidgets(
-      "on the stage: the knife cuts, a click picks a piece and moves it alone",
+      "on the stage: a click picks a piece of a cut shape and moves it alone",
       (tester) async {
     // A 100-unit square drawn 200 wide at (100, 100) on the canvas.
     var c = CanvasController(const CanvasDocument().addElement(VectorElement(
         const ElementBase(id: "v", x: 100, y: 100, width: 200, height: 200),
         viewBox: const Rect.fromLTWH(0, 0, 100, 100),
-        shapes: [square()])));
+        // Cut down the middle. The knife's drag on the stage is
+        // canvas_vector_gestures_test's.
+        shapes: [
+          cutShape(square(), const [Offset(50, -20), Offset(50, 120)], 1)!
+        ])));
     addTearDown(c.dispose);
     var key = GlobalKey<CanvasStageState>();
     setTestScreen(tester, const Size(1200, 900));
@@ -175,28 +179,9 @@ void main() {
         (c.document.elementById("v") as VectorElement).shapes!.single;
     c.selectOnly("v");
     c.editVector("v");
-    c.vectorTool = VectorTool.knife;
-    await tester.pumpAndSettle();
-
-    // Straight down through the middle, from above it to below.
-    var gesture = await tester.startGesture(onScreen(const Offset(200, 60)));
-    for (var y = 80.0; y <= 340; y += 20) {
-      await gesture.moveTo(onScreen(Offset(200, y)));
-      await tester.pump();
-    }
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(partsOf(shape()).length, 2, reason: "cut in two, one shape");
-    c.undo();
-    expect(partsOf(shape()).length, 1, reason: "one undo step");
-    c.redo();
-    await tester.pumpAndSettle();
-
     // A click on the left piece picks it; a drag moves it alone.
     c.vectorTool = VectorTool.select;
     await tester.pumpAndSettle();
-    // Long enough after the knife's press not to be a double-click.
-    await tester.pump(const Duration(milliseconds: 600));
     var leftPart = partAt(shape(), const Offset(25, 50), 0)!;
     var scale = view.pageRect.width / c.document.size.size.width;
     await tester.dragFrom(

@@ -277,16 +277,7 @@ extension StageVectorGestures on CanvasStageState {
   _BrushLine _startStroke(VectorElement e, Offset doc, VectorTint like,
       {bool rubOut = false}) {
     var at = _vectorSpace(e).toDrawing(doc);
-    var line = _BrushLine(
-        e,
-        VectorTint(
-            points: [at],
-            paint: like.paint,
-            width: like.width,
-            soft: like.soft,
-            line: like.line,
-            fill: like.fill,
-            erase: like.erase),
+    var line = _BrushLine(e, like.copyWith(points: [at]),
         _onPicked(shapesUnder(e, at, like.width / 2)),
         rubs: rubOut);
     controller.replaceElement(

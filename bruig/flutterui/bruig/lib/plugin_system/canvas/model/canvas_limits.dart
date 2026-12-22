@@ -131,3 +131,7 @@ const double maxDrawingCoordinate = 1e8;
 /// line into a trillion pieces; the painter stops cutting at
 /// maxDashPieces (vector_painter.dart) whatever the dash.
 const double minDashLength = 1e-4;
+
+/// maxDashLengths is the most lengths a drawing's dash is read with: the
+/// panel makes two, and a file's dash array rarely more than six.
+const maxDashLengths = 8;

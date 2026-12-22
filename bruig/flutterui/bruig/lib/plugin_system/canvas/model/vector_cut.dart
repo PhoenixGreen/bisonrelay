@@ -156,10 +156,63 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
   var bounds = area.getBounds();
   var eps = math.max(1e-4, bounds.longestSide * 1e-4);
   var nextPart = partsOf(shape).fold(0, math.max) + 1;
-  var cutAny = false;
+  int newPart() => nextPart++;
 
-  // The closed runs, each turned so its area is on the left, so the walk
-  // round a piece goes one way for all of them, holes included.
+  var (runs, runOf) = _leftTurned(shape, area, eps);
+  var hits = _knifeHits(runs, pts, eps);
+  var cut = hits.length >= 2 ? _cutFaces(runs, hits, pts, area, gap) : null;
+  var pieces = <VectorPath>[];
+  if (cut case (var faces, var touched)) {
+    var shapes = <(List<Offset>, int)>[];
+    for (var face in faces) {
+      var part = newPart();
+      shapes.add((_flat(face), part));
+      pieces.add(_run(face, closed: true, part: part));
+    }
+    // Runs the knife missed (a hole, an island) go with the piece they
+    // are inside, or keep their own part where inside none.
+    for (var r = 0; r < runs.length; r++) {
+      if (touched.contains(r)) continue;
+      var original = shape.paths[runOf[r]];
+      var probe = runs[r].first.at(0.5);
+      (List<Offset>, int)? home;
+      for (var s in shapes) {
+        if (!_polygon(s.$1).contains(probe)) continue;
+        if (home == null || _area(s.$1).abs() < _area(home.$1).abs()) {
+          home = s;
+        }
+      }
+      pieces.add(home == null ? original : original.copyWith(part: home.$2));
+    }
+  } else {
+    for (var r = 0; r < runs.length; r++) {
+      pieces.add(shape.paths[runOf[r]]);
+    }
+  }
+  var cutAny = cut != null;
+
+  // Open runs are cut at each crossing, each stretch its own part.
+  for (var run in shape.paths) {
+    if (run.closed && run.nodes.length >= 2) continue;
+    var stretches =
+        run.nodes.length < 2 ? null : _cutOpen(run, pts, gap, newPart);
+    if (stretches == null) {
+      pieces.add(run);
+      continue;
+    }
+    cutAny = true;
+    pieces.addAll(stretches);
+  }
+
+  if (!cutAny) return null;
+  return shape.copyWith(paths: pieces);
+}
+
+/// _leftTurned is [shape]'s closed runs as segments, each turned so its area
+/// is on the left, so the walk round a piece goes one way for all of them,
+/// holes included; and where each is among the shape's runs.
+(List<List<VectorSegment>>, List<int>) _leftTurned(
+    VectorShape shape, Path area, double eps) {
   var runs = <List<VectorSegment>>[];
   var runOf = <int>[];
   for (var (i, run) in shape.paths.indexed) {
@@ -174,18 +227,23 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
     runs.add(segs);
     runOf.add(i);
   }
+  return (runs, runOf);
+}
 
+/// _knifeHits is where [knife] crosses [runs]: one crossing, not two, where
+/// it passes through a node.
+List<_Hit> _knifeHits(
+    List<List<VectorSegment>> runs, List<Offset> knife, double eps) {
   var hits = <_Hit>[];
   for (var (r, segs) in runs.indexed) {
     var mine = <_Hit>[];
     for (var (j, seg) in segs.indexed) {
-      for (var k = 0; k < pts.length - 1; k++) {
-        for (var (t, u) in _crossings(seg, pts[k], pts[k + 1])) {
+      for (var k = 0; k < knife.length - 1; k++) {
+        for (var (t, u) in _crossings(seg, knife[k], knife[k + 1])) {
           mine.add(_Hit(r, j + t, k + u, seg.at(t)));
         }
       }
     }
-    // One crossing, not two, where the knife passes through a node.
     mine.sort((a, b) => a.c.compareTo(b.c));
     for (var h in mine) {
       if (hits.any((o) => o.run == r && (o.at - h.at).distance < eps * 4)) {
@@ -194,169 +252,123 @@ VectorShape? cutShape(VectorShape shape, List<Offset> knife, double gap) {
       hits.add(h);
     }
   }
+  return hits;
+}
 
-  var pieces = <VectorPath>[];
+/// _cutFaces is the pieces the knife's cuts make of the closed [runs], each
+/// a closed walk with the cut pulled [gap] / 2 back on its side, and which
+/// runs the cuts met; null where the cuts do not make whole pieces.
+(List<List<VectorSegment>>, Set<int>)? _cutFaces(List<List<VectorSegment>> runs,
+    List<_Hit> hits, List<Offset> pts, Path area, double gap) {
+  hits.sort((a, b) => a.s.compareTo(b.s));
+  // The cuts are the knife's stretches inside the shape. Each crossing
+  // ends one cut and is where the walk turns off its run onto it.
+  var partner = <_Hit, (_Hit, List<Offset>)>{};
+  for (var i = 0; i + 1 < hits.length; i++) {
+    var a = hits[i], b = hits[i + 1];
+    if ((b.s - a.s) < 1e-9) continue;
+    if (!area.contains(_knifeAt(pts, (a.s + b.s) / 2))) continue;
+    if (partner.containsKey(a) || partner.containsKey(b)) return null;
+    var line = _knifeBetween(pts, a.s, b.s);
+    partner[a] = (b, line);
+    partner[b] = (a, line.reversed.toList());
+  }
+  if (partner.isEmpty) return null;
+
+  // Each run split into stretches where cuts meet it.
   var touched = <int>{};
-
-  if (hits.length >= 2) {
-    hits.sort((a, b) => a.s.compareTo(b.s));
-    // The cuts are the knife's stretches inside the shape. Each crossing
-    // ends one cut and is where the walk turns off its run onto it.
-    var partner = <_Hit, (_Hit, List<Offset>)>{};
-    var ok = true;
-    for (var i = 0; i + 1 < hits.length; i++) {
-      var a = hits[i], b = hits[i + 1];
-      if ((b.s - a.s) < 1e-9) continue;
-      if (!area.contains(_knifeAt(pts, (a.s + b.s) / 2))) continue;
-      if (partner.containsKey(a) || partner.containsKey(b)) {
-        ok = false;
-        break;
-      }
-      var line = _knifeBetween(pts, a.s, b.s);
-      partner[a] = (b, line);
-      partner[b] = (a, line.reversed.toList());
-    }
-
-    if (ok && partner.isNotEmpty) {
-      // Each run split into stretches where cuts meet it.
-      var arcFrom = <_Hit, (_Hit, List<VectorSegment>)>{};
-      for (var r = 0; r < runs.length; r++) {
-        var on = [
-          for (var h in partner.keys)
-            if (h.run == r) h
-        ]..sort((a, b) => a.c.compareTo(b.c));
-        if (on.isEmpty) continue;
-        touched.add(r);
-        var segs = runs[r];
-        for (var i = 0; i < on.length; i++) {
-          var a = on[i], b = on[(i + 1) % on.length];
-          arcFrom[a] = (b, _arc(segs, a.c, b.c, wraps: i == on.length - 1));
-        }
-      }
-
-      // Round each piece: along a run to a cut, across, and on along the
-      // run it comes out on, until back at the start.
-      var done = <_Hit>{};
-      var faces = <List<VectorSegment>>[];
-      for (var start in arcFrom.keys) {
-        if (done.contains(start)) continue;
-        var face = <VectorSegment>[];
-        var cur = start;
-        var guard = 0;
-        while (guard++ < 4 * arcFrom.length + 4) {
-          done.add(cur);
-          var (end, arc) = arcFrom[cur]!;
-          var (across, line) = partner[end]!;
-          // The cut pulled half the gap to this side: the piece is on its
-          // left, as for every run.
-          var q = _offsetLine(line, gap / 2);
-          var lead = q.first - end.at, trail = q.last - across.at;
-          var moved = [...arc];
-          if (moved.isNotEmpty) {
-            moved[moved.length - 1] = moved.last.moved(end: lead);
-          }
-          face.addAll(moved);
-          for (var i = 0; i + 1 < q.length; i++) {
-            face.add(VectorSegment.straight(q[i], q[i + 1]));
-          }
-          cur = across;
-          if (identical(cur, start)) break;
-          // The next run starts where this cut ends.
-          var (_, nextArc) = arcFrom[cur]!;
-          if (nextArc.isNotEmpty) {
-            arcFrom[cur] = (
-              arcFrom[cur]!.$1,
-              [nextArc.first.moved(start: trail), ...nextArc.skip(1)]
-            );
-          }
-        }
-        if (!identical(cur, start)) {
-          ok = false;
-          break;
-        }
-        // Back at the first run's start.
-        if (face.isNotEmpty) {
-          var gapAt = face.last.p3 - face.first.p0;
-          face[0] = face.first.moved(start: gapAt);
-        }
-        faces.add(face);
-      }
-
-      if (ok) {
-        cutAny = true;
-        var shapes = <(List<Offset>, int)>[];
-        for (var face in faces) {
-          var part = nextPart++;
-          shapes.add((_flat(face), part));
-          pieces.add(_run(face, closed: true, part: part));
-        }
-        // Runs the knife missed (a hole, an island) go with the piece they
-        // are inside, or keep their own part where inside none.
-        for (var r = 0; r < runs.length; r++) {
-          if (touched.contains(r)) continue;
-          var original = shape.paths[runOf[r]];
-          var probe = runs[r].first.at(0.5);
-          (List<Offset>, int)? home;
-          for (var s in shapes) {
-            if (!_polygon(s.$1).contains(probe)) continue;
-            if (home == null || _area(s.$1).abs() < _area(home.$1).abs()) {
-              home = s;
-            }
-          }
-          pieces
-              .add(home == null ? original : original.copyWith(part: home.$2));
-        }
-      } else {
-        touched.clear();
-        pieces.clear();
-      }
-    }
-  }
-  if (!cutAny) {
-    for (var r = 0; r < runs.length; r++) {
-      pieces.add(shape.paths[runOf[r]]);
+  var arcFrom = <_Hit, (_Hit, List<VectorSegment>)>{};
+  for (var r = 0; r < runs.length; r++) {
+    var on = [
+      for (var h in partner.keys)
+        if (h.run == r) h
+    ]..sort((a, b) => a.c.compareTo(b.c));
+    if (on.isEmpty) continue;
+    touched.add(r);
+    var segs = runs[r];
+    for (var i = 0; i < on.length; i++) {
+      var a = on[i], b = on[(i + 1) % on.length];
+      arcFrom[a] = (b, _arc(segs, a.c, b.c, wraps: i == on.length - 1));
     }
   }
 
-  // Open runs are cut at each crossing, each stretch its own part, the gap
-  // taken out at each cut.
-  for (var run in shape.paths) {
-    if (run.closed && run.nodes.length >= 2) continue;
-    if (run.nodes.length < 2) {
-      pieces.add(run);
-      continue;
-    }
-    var segs = segmentsOf(run);
-    var at = <double>[];
-    for (var (j, seg) in segs.indexed) {
-      for (var k = 0; k < pts.length - 1; k++) {
-        for (var (t, _) in _crossings(seg, pts[k], pts[k + 1])) {
-          var c = j + t;
-          if (at.every((o) => (o - c).abs() > 1e-6)) at.add(c);
-        }
+  // Round each piece: along a run to a cut, across, and on along the
+  // run it comes out on, until back at the start.
+  var done = <_Hit>{};
+  var faces = <List<VectorSegment>>[];
+  for (var start in arcFrom.keys) {
+    if (done.contains(start)) continue;
+    var face = <VectorSegment>[];
+    var cur = start;
+    var guard = 0;
+    while (guard++ < 4 * arcFrom.length + 4) {
+      done.add(cur);
+      var (end, arc) = arcFrom[cur]!;
+      var (across, line) = partner[end]!;
+      // The cut pulled half the gap to this side: the piece is on its
+      // left, as for every run.
+      var q = _offsetLine(line, gap / 2);
+      var lead = q.first - end.at, trail = q.last - across.at;
+      var moved = [...arc];
+      if (moved.isNotEmpty) {
+        moved[moved.length - 1] = moved.last.moved(end: lead);
+      }
+      face.addAll(moved);
+      for (var i = 0; i + 1 < q.length; i++) {
+        face.add(VectorSegment.straight(q[i], q[i + 1]));
+      }
+      cur = across;
+      if (identical(cur, start)) break;
+      // The next run starts where this cut ends.
+      var (_, nextArc) = arcFrom[cur]!;
+      if (nextArc.isNotEmpty) {
+        arcFrom[cur] = (
+          arcFrom[cur]!.$1,
+          [nextArc.first.moved(start: trail), ...nextArc.skip(1)]
+        );
       }
     }
-    if (at.isEmpty) {
-      pieces.add(run);
-      continue;
+    if (!identical(cur, start)) return null;
+    // Back at the first run's start.
+    if (face.isNotEmpty) {
+      var gapAt = face.last.p3 - face.first.p0;
+      face[0] = face.first.moved(start: gapAt);
     }
-    cutAny = true;
-    at.sort();
-    var cuts = [0.0, ...at, segs.length.toDouble()];
-    for (var i = 0; i + 1 < cuts.length; i++) {
-      var from = cuts[i], to = cuts[i + 1];
-      // Half the gap off each end that was cut, measured along the run.
-      if (i > 0) from = _alongBy(segs, from, gap / 2);
-      if (i + 2 < cuts.length) to = _alongBy(segs, to, -gap / 2);
-      if (to <= from) continue;
-      var stretch = _arc(segs, from, to, wraps: false);
-      if (stretch.isEmpty) continue;
-      pieces.add(_run(stretch, closed: false, part: nextPart++));
+    faces.add(face);
+  }
+  return (faces, touched);
+}
+
+/// _cutOpen is open [run] cut at each crossing of [knife], each stretch a
+/// part of its own from [newPart], the gap taken out at each cut; null where
+/// the knife does not cross it.
+List<VectorPath>? _cutOpen(
+    VectorPath run, List<Offset> knife, double gap, int Function() newPart) {
+  var segs = segmentsOf(run);
+  var at = <double>[];
+  for (var (j, seg) in segs.indexed) {
+    for (var k = 0; k < knife.length - 1; k++) {
+      for (var (t, _) in _crossings(seg, knife[k], knife[k + 1])) {
+        var c = j + t;
+        if (at.every((o) => (o - c).abs() > 1e-6)) at.add(c);
+      }
     }
   }
-
-  if (!cutAny) return null;
-  return shape.copyWith(paths: pieces);
+  if (at.isEmpty) return null;
+  at.sort();
+  var cuts = [0.0, ...at, segs.length.toDouble()];
+  var stretches = <VectorPath>[];
+  for (var i = 0; i + 1 < cuts.length; i++) {
+    var from = cuts[i], to = cuts[i + 1];
+    // Half the gap off each end that was cut, measured along the run.
+    if (i > 0) from = _alongBy(segs, from, gap / 2);
+    if (i + 2 < cuts.length) to = _alongBy(segs, to, -gap / 2);
+    if (to <= from) continue;
+    var stretch = _arc(segs, from, to, wraps: false);
+    if (stretch.isEmpty) continue;
+    stretches.add(_run(stretch, closed: false, part: newPart()));
+  }
+  return stretches;
 }
 
 /// _alongBy is [by] further along [segs] from [c] (back when negative), as

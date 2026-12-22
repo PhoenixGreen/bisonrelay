@@ -652,10 +652,6 @@ class VectorShape {
   /// width: five times what the panel offers.
   static const _maxHeadSize = 100.0;
 
-  /// _maxDashes is the most lengths a dash is read with: the panel makes
-  /// two, and a file's dash array rarely more than six.
-  static const _maxDashes = 8;
-
   static VectorShape? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
     return VectorShape(
@@ -703,7 +699,7 @@ class VectorShape {
                         .clamp(minDashLength, maxDrawingCoordinate),
                     _ => null,
                   },
-              most: _maxDashes)
+              most: maxDashLengths)
           : null,
       headStart: VectorHead.fromName(jsonStr(json["head0"])),
       headEnd: VectorHead.fromName(jsonStr(json["head1"])),
@@ -1121,25 +1117,20 @@ class VectorTint {
     this.erase = false,
   });
 
-  VectorTint get erased => erase
-      ? this
-      : VectorTint(
-          points: points,
-          paint: paint,
+  /// copyWith is this stroke with the points, paint or erasing given.
+  VectorTint copyWith({List<Offset>? points, PaintSpec? paint, bool? erase}) =>
+      VectorTint(
+          points: points ?? this.points,
+          paint: paint ?? this.paint,
           width: width,
           soft: soft,
           line: line,
           fill: fill,
-          erase: true);
+          erase: erase ?? this.erase);
 
-  VectorTint withPoint(Offset p) => VectorTint(
-      points: [...points, p],
-      paint: paint,
-      width: width,
-      soft: soft,
-      line: line,
-      fill: fill,
-      erase: erase);
+  VectorTint get erased => erase ? this : copyWith(erase: true);
+
+  VectorTint withPoint(Offset p) => copyWith(points: [...points, p]);
 
   /// mapColours maps the tint's paint, hidden where it lands on neither line
   /// nor fill. An eraser's is left alone: it is a mask.
@@ -1147,27 +1138,13 @@ class VectorTint {
     if (erase) return this;
     var next = paint.mapColours(f.shownOnlyIf(line || fill));
     if (identical(next, paint)) return this;
-    return VectorTint(
-        points: points,
-        paint: next,
-        width: width,
-        soft: soft,
-        line: line,
-        fill: fill,
-        erase: erase);
+    return copyWith(paint: next);
   }
 
   /// mapped is this stroke with every point put through [f], for when the
   /// points under it move or scale.
   VectorTint mapped(Offset Function(Offset) f) =>
-      VectorTint(
-          points: [for (var p in points) f(p)],
-          paint: paint,
-          width: width,
-          soft: soft,
-          line: line,
-          fill: fill,
-          erase: erase);
+      copyWith(points: [for (var p in points) f(p)]);
 
   Map<String, dynamic> toJson() {
     // A number worked out as no number is saved as nought, which a file can

@@ -283,6 +283,7 @@ class _Style {
   final StrokeJoin join;
   final Color color; // currentColor
   final bool hidden;
+  final List<double>? dash; // null is solid
 
   const _Style({
     this.fill = const Color(0xFF000000),
@@ -296,6 +297,7 @@ class _Style {
     this.join = StrokeJoin.miter,
     this.color = const Color(0xFF000000),
     this.hidden = false,
+    this.dash,
   });
 }
 
@@ -377,6 +379,7 @@ class _Importer {
       "fill-rule",
       "stroke-linecap",
       "stroke-linejoin",
+      "stroke-dasharray",
       "color",
       "display",
       "visibility",
@@ -416,6 +419,9 @@ class _Importer {
       color: color,
       hidden:
           up.hidden || p["display"] == "none" || p["visibility"] == "hidden",
+      dash: p.containsKey("stroke-dasharray")
+          ? _dashes(p["stroke-dasharray"]!)
+          : up.dash,
     );
   }
 
@@ -674,6 +680,12 @@ class _Importer {
       strokeWidth: _bounded(s.strokeWidth * m.scale).clamp(0.0, maxDrawingCoordinate),
       cap: s.cap,
       join: s.join,
+      dash: s.dash == null
+          ? null
+          : [
+              for (var d in s.dash!)
+                _bounded(d * m.scale).clamp(minDashLength, maxDrawingCoordinate)
+            ],
       evenOdd: s.evenOdd,
       name: name.length <= 80 ? name : name.substring(0, 80),
       bone: bone.length <= 40 ? bone : "",
@@ -1204,6 +1216,22 @@ Rect? _declaredBox(Map<String, String> attrs) {
 }
 
 /// _length reads a length in pixels, units converted at 96 to the inch.
+/// _dashes is a stroke-dasharray as SVG draws it: an odd count repeated to
+/// make it even, at most maxDashLengths; solid (null) for none, all nought,
+/// or a length that will not read or is below nought.
+List<double>? _dashes(String v) {
+  var parts = v.trim().split(RegExp(r"[\s,]+"));
+  var out = <double>[];
+  for (var part in parts.take(maxDashLengths)) {
+    var d = _length(part);
+    if (d == null || d < 0) return null;
+    out.add(d);
+  }
+  if (out.every((d) => d == 0)) return null;
+  if (out.length.isOdd) out = [...out, ...out].take(maxDashLengths).toList();
+  return out;
+}
+
 double? _length(String? s) {
   if (s == null) return null;
   var m = RegExp(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-z%]*)")

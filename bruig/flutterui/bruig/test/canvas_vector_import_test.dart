@@ -161,7 +161,7 @@ void main() {
               .nodes,
           hasLength(4));
       var round = read('<rect x="0" y="0" width="100" height="50" rx="10"/>');
-      expect(round.shapes.single.paths.single.nodes, hasLength(8));
+      expect(round.shapes.single.paths.single.nodes, hasLength(maxDashLengths));
       var b = round.shapes.single.path.getBounds();
       expect(b.left, closeTo(0, 1e-6));
       expect(b.width, closeTo(100, 1e-6));
@@ -257,6 +257,53 @@ void main() {
       expect(parseSvgColor("rgba(0,0,255,0.5)")!.a, closeTo(0.5, 0.01));
       expect(parseSvgColor("rebeccapurple-nonsense"), isNull);
       expect(parseSvgColor("navy"), const Color(0xFF000080));
+    });
+  });
+
+  group("dashes", () {
+    test("a dashed line written out as SVG and read back keeps its dash", () {
+      var dashed = DashKind.dashed.on(
+          read('<path d="M0 0 L50 0" stroke="black" stroke-width="2"/>')
+              .shapes
+              .single);
+      var back = read(vectorSvg(const Rect.fromLTWH(0, 0, 100, 100), [dashed])
+              .replaceAll(RegExp(r"^<svg[^>]*>|</svg>\s*$"), ""))
+          .shapes
+          .single;
+      expect(dashed.dash, [6, 4]);
+      expect(back.dash, dashed.dash);
+      expect(DashKind.of(back), DashKind.dashed);
+    });
+
+    test("a dash array is read as SVG draws it, widened with the line", () {
+      List<double>? dashOf(String attrs) =>
+          read('<path d="M0 0 L50 0" stroke="black" $attrs/>')
+              .shapes
+              .single
+              .dash;
+      expect(dashOf('stroke-dasharray="4 2"'), [4, 2]);
+      expect(dashOf('style="stroke-dasharray: 4, 2"'), [4, 2]);
+      // An odd count is repeated to make it even.
+      expect(dashOf('stroke-dasharray="4 2 1"'), [4, 2, 1, 4, 2, 1]);
+      expect(dashOf('stroke-dasharray="4 2" transform="scale(2)"'), [8, 4]);
+      // A dot: a dash of nought, drawn by a round end.
+      expect(dashOf('stroke-dasharray="0 3"'), [minDashLength, 3]);
+      // Solid: none, all nought, or a length that will not read.
+      expect(dashOf('stroke-dasharray="none"'), isNull);
+      expect(dashOf('stroke-dasharray="0 0"'), isNull);
+      expect(dashOf('stroke-dasharray="4 -2"'), isNull);
+      expect(dashOf(''), isNull);
+      expect(
+          read('<g stroke-dasharray="5 1"><path d="M0 0 L50 0" '
+                  'stroke="black"/></g>')
+              .shapes
+              .single
+              .dash,
+          [5, 1],
+          reason: "inherited from a group");
+      expect(dashOf('stroke-dasharray="${List.filled(40, "1").join(" ")}"'),
+          hasLength(maxDashLengths),
+          reason: "no more lengths than a drawing holds");
     });
   });
 

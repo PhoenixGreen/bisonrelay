@@ -44,7 +44,7 @@ class VectorQuickTools extends StatelessWidget {
     if (e == null) return const SizedBox.shrink();
     var theme = ThemeNotifier.of(context);
     var tool = controller.vectorTool;
-    var settings = _settings(context, e, tool);
+    var settings = _settings(e, tool);
     return SingleChildScrollView(
       key: const ValueKey("vectorQuickBar"),
       scrollDirection: Axis.horizontal,
@@ -73,259 +73,276 @@ class VectorQuickTools extends StatelessWidget {
   }
 
   /// _settings is what the tool in hand most needs.
-  List<Widget> _settings(
-      BuildContext context, VectorElement e, VectorTool tool) {
-    var c = controller;
-    switch (tool) {
-      case VectorTool.pencil:
-        var brush = c.vectorBrush;
-        var line = brush.line || !brush.fill;
-        return [
-          if (line)
-            _Swatch(
-                key: const ValueKey("vectorQuickPencilLine"),
-                tip: "Line colour",
-                color: c.vectorPencilColour,
-                onChanged: (v) => c.vectorPencilColour = v),
-          // A line, a fill, or both, never neither, as the panel has it.
-          _Toggle(
-            key: const ValueKey("vectorQuickPencilFill"),
-            icon: Icons.format_color_fill,
-            tip: brush.fill
-                ? "Filling the strokes: tap for lines only"
-                : "Fill the strokes",
-            on: brush.fill,
-            onTap: () => c.vectorBrush = brush.copyWith(
-                fill: !brush.fill, line: brush.fill ? true : brush.line),
-          ),
-          if (brush.fill)
-            _Swatch(
-                key: const ValueKey("vectorQuickPencilFillColour"),
-                tip: "Fill colour",
-                color: c.vectorPencilFill,
-                onChanged: (v) => c.vectorPencilFill = v),
-          _Step(
-            key: const ValueKey("vectorQuickPencilSize"),
-            label: "Size",
-            value: brush.size,
-            min: 0.5,
-            max: 400,
-            step: brush.size < 4 ? 0.5 : (brush.size < 20 ? 1 : 5),
-            onChanged: (v) => c.vectorBrush = brush.copyWith(size: v),
-          ),
-          _Step(
-            key: const ValueKey("vectorQuickPencilOpacity"),
-            label: "Strength",
-            value: brush.opacity * 100,
-            min: 5,
-            max: 100,
-            step: 5,
-            suffix: "%",
-            onChanged: (v) => c.vectorBrush = brush.copyWith(opacity: v / 100),
-          ),
-        ];
-      case VectorTool.eraser:
-        return [
-          _Toggle(
-            key: const ValueKey("vectorQuickEraseWhole"),
-            icon: Icons.timeline,
-            tip: c.vectorEraseWhole
-                ? "Taking whole lines: tap to rub out"
-                : "Take whole lines",
-            on: c.vectorEraseWhole,
-            onTap: () => c.vectorEraseWhole = !c.vectorEraseWhole,
-          ),
-          _Step(
-            key: const ValueKey("vectorQuickEraseSize"),
-            label: "Size",
-            value: c.vectorEraseSize,
-            min: 1,
-            max: 400,
-            step: c.vectorEraseSize < 20 ? 1 : 5,
-            onChanged: (v) => c.vectorEraseSize = v,
-          ),
-        ];
-      case VectorTool.shapes:
-        return [
-          _Swatch(
-              key: const ValueKey("vectorQuickShapeFill"),
-              tip: "Fill colour",
-              color: c.vectorShapeFill ?? const Color(0x00000000),
-              onChanged: (v) => c.vectorShapeFill = v),
-          _Swatch(
-              key: const ValueKey("vectorQuickShapeLine"),
-              tip: "Line colour",
-              color: c.vectorShapeLine ?? const Color(0x00000000),
-              onChanged: (v) => c.vectorShapeLine = v),
-          _Step(
-            key: const ValueKey("vectorQuickShapeWidth"),
-            label: "Line",
-            value: c.vectorShapeWidth,
-            min: 0,
-            max: 100,
-            step: 1,
-            onChanged: (v) => c.vectorShapeWidth = v,
-          ),
-        ];
-      case VectorTool.pen || VectorTool.select || VectorTool.selectShapes:
-        var shapes = e.shapes ?? const <VectorShape>[];
-        var at = c.vectorPenShape >= 0 ? c.vectorPenShape : c.vectorShape;
-        var shape =
-            at >= 0 && at < shapes.length ? shapes[groupOf(e, at)] : null;
-        var picked = c.vectorPicks.isNotEmpty ||
-            c.vectorItems.isNotEmpty ||
-            (shape != null && tool != VectorTool.pen);
-        void set(VectorShape Function(VectorShape s) edit) {
-          var now = c.editingVector;
-          var i = groupOf(e, at);
-          var s = now?.shapes?.elementAtOrNull(i);
-          if (now == null || s == null) return;
-          c.replaceElement(now.withShape(i, edit(s)));
-        }
+  List<Widget> _settings(VectorElement e, VectorTool tool) => switch (tool) {
+        VectorTool.pencil => _pencilQuick(controller),
+        VectorTool.eraser => _eraserQuick(controller),
+        VectorTool.shapes => _shapeQuick(controller),
+        VectorTool.pen || VectorTool.select || VectorTool.selectShapes =>
+          _pickedQuick(controller, e, tool),
+        VectorTool.bones => _boneQuick(controller, e),
+        _ => const [],
+      };
+}
 
-        return [
-          // The shape being drawn, or the one picked: its own colours.
-          if (shape != null) ...[
-            _Swatch(
-                key: const ValueKey("vectorQuickShapeOwnLine"),
-                tip: "This shape's line",
-                color: shape.stroke ?? const Color(0x00000000),
-                onChanged: (v) => set((s) => s.copyWith(stroke: v))),
-            _Swatch(
-                key: const ValueKey("vectorQuickShapeOwnFill"),
-                tip: "This shape's fill",
-                color: shape.fill ?? const Color(0x00000000),
-                onChanged: (v) => set((s) => s.copyWith(fill: v))),
-            _Step(
-              key: const ValueKey("vectorQuickShapeOwnWidth"),
-              label: "Line",
-              value: shape.strokeWidth,
-              min: 0,
-              max: 200,
-              step: shape.strokeWidth < 4 ? 0.5 : 1,
-              onChanged: (v) => set((s) => s.copyWith(strokeWidth: v)),
-            ),
-          ],
-          // Several shapes picked at once, without Shift (merged in Layers).
-          if (tool == VectorTool.selectShapes) ...[
-            _Toggle(
-              key: const ValueKey("vectorQuickPickSeveral"),
-              icon: Icons.library_add_check_outlined,
-              tip: c.vectorPickSeveral ? "Picking several: each tap adds or takes one" : "Pick several",
-              on: c.vectorPickSeveral,
-              onTap: () => c.vectorPickSeveral = !c.vectorPickSeveral,
-            ),
-          ],
-          if (tool != VectorTool.pen)
-            _Button(
-              key: const ValueKey("vectorQuickDelete"),
-              icon: Icons.delete_outline,
-              label: "Delete",
-              onTap: picked ? () => c.deleteVectorPoint() : null,
-            ),
-        ];
-      case VectorTool.bones:
-        var picked = e.bones.where((b) => b.id == c.vectorBonePicked).firstOrNull;
-        return [
-          _Toggle(
-            key: const ValueKey("vectorQuickBoneRig"),
-            icon: Icons.construction,
-            tip: "Rig: build the skeleton",
-            on: c.vectorBoneRig,
-            onTap: () => c.vectorBoneRig = true,
-          ),
-          _Toggle(
-            key: const ValueKey("vectorQuickBonePaint"),
-            icon: Icons.brush,
-            tip: "Paint: how hard the picked bone pulls each point",
-            on: c.vectorBonePaint,
-            onTap: () => c.vectorBonePaint = true,
-          ),
-          _Toggle(
-            key: const ValueKey("vectorQuickBonePose"),
-            icon: Icons.directions_walk,
-            tip: "Pose: move it",
-            on: !c.vectorBoneRig && !c.vectorBonePaint,
-            onTap: () => c.vectorBoneRig = false,
-          ),
-          if (c.vectorBonePaint) ...[
-            _Toggle(
-              key: const ValueKey("vectorQuickBoneErase"),
-              icon: Icons.remove_circle_outline,
-              tip: c.vectorBoneBrushErase ? "Taking the pull away" : "Take the pull away",
-              on: c.vectorBoneBrushErase,
-              onTap: () => c.vectorBoneBrushErase = !c.vectorBoneBrushErase,
-            ),
-          ] else if (c.vectorBoneRig) ...[
-            _Toggle(
-              key: const ValueKey("vectorQuickBoneTie"),
-              icon: Icons.link,
-              tip: c.vectorBoneTie ? "Tying: tap shapes to tie them to the bone picked" : "Tie shapes to the bone picked",
-              on: c.vectorBoneTie,
-              onTap: () => c.vectorBoneTie = !c.vectorBoneTie,
-            ),
-            _Button(
-              key: const ValueKey("vectorQuickBoneEnd"),
-              icon: Icons.check,
-              label: "End chain",
-              onTap: c.vectorBonePending == null ? null : c.endBoneChain,
-            ),
-            _Button(
-              key: const ValueKey("vectorQuickBoneNearest"),
-              icon: Icons.hub_outlined,
-              label: "Tie to nearest",
-              onTap: e.bones.isEmpty ? null : () => c.tieShapesToNearestBones(),
-            ),
-            _Button(
-              key: const ValueKey("vectorQuickBoneDelete"),
-              icon: Icons.delete_outline,
-              label: "Delete bone",
-              onTap: picked == null ? null : () => c.deleteBone(picked.id),
-            ),
-          ] else ...[
-            // The picked limb's own bend: shown with a limb's lower bone picked.
-            if (picked != null && e.bones.any((b) => b.id == picked.parent))
-              _Toggle(
-                key: const ValueKey("vectorQuickBoneFlip"),
-                icon: Icons.flip,
-                tip: "Bend ${picked.name.isEmpty ? "this limb" : picked.name} the other way",
-                on: picked.flip,
-                onTap: () => c.vectorBoneFlip = !picked.flip,
-              ),
-            _Toggle(
-              key: const ValueKey("vectorQuickBonePin"),
-              icon: Icons.push_pin_outlined,
-              tip: picked == null ? "Pick a bone to pin its end" : "Pin its end where it is",
-              on: picked != null && e.pins.contains(picked.id),
-              onTap: () {
-                if (picked != null) c.toggleBonePin(picked.id);
-              },
-            ),
-            _Button(
-              key: const ValueKey("vectorQuickBoneReset"),
-              icon: Icons.restart_alt,
-              label: "Rest",
-              onTap: e.pose.isRest ? null : c.resetBonePose,
-            ),
-            _Button(
-              key: const ValueKey("vectorQuickBoneKeep"),
-              icon: Icons.bookmark_add_outlined,
-              label: "Keep pose",
-              onTap: e.pose.isRest ? null : () => c.keepBonePose("Pose ${e.poses.length + 1}"),
-            ),
-            if (c.spriteFrameEditing != null)
-              _Button(
-                key: const ValueKey("vectorQuickBoneFrame"),
-                icon: Icons.add_photo_alternate_outlined,
-                label: "Next frame",
-                onTap: e.pose.isRest ? null : () => c.poseToNewFrame(),
-              ),
-          ],
-        ];
-      default:
-        return const [];
-    }
+/// _pencilQuick is the pencil's colours, fill, size and strength.
+List<Widget> _pencilQuick(CanvasController c) {
+  var brush = c.vectorBrush;
+  var line = brush.line || !brush.fill;
+  return [
+    if (line)
+      _Swatch(
+          key: const ValueKey("vectorQuickPencilLine"),
+          tip: "Line colour",
+          color: c.vectorPencilColour,
+          onChanged: (v) => c.vectorPencilColour = v),
+    // A line, a fill, or both, never neither, as the panel has it.
+    _Toggle(
+      key: const ValueKey("vectorQuickPencilFill"),
+      icon: Icons.format_color_fill,
+      tip: brush.fill
+          ? "Filling the strokes: tap for lines only"
+          : "Fill the strokes",
+      on: brush.fill,
+      onTap: () => c.vectorBrush = brush.copyWith(
+          fill: !brush.fill, line: brush.fill ? true : brush.line),
+    ),
+    if (brush.fill)
+      _Swatch(
+          key: const ValueKey("vectorQuickPencilFillColour"),
+          tip: "Fill colour",
+          color: c.vectorPencilFill,
+          onChanged: (v) => c.vectorPencilFill = v),
+    _Step(
+      key: const ValueKey("vectorQuickPencilSize"),
+      label: "Size",
+      value: brush.size,
+      min: 0.5,
+      max: 400,
+      step: brush.size < 4 ? 0.5 : (brush.size < 20 ? 1 : 5),
+      onChanged: (v) => c.vectorBrush = brush.copyWith(size: v),
+    ),
+    _Step(
+      key: const ValueKey("vectorQuickPencilOpacity"),
+      label: "Strength",
+      value: brush.opacity * 100,
+      min: 5,
+      max: 100,
+      step: 5,
+      suffix: "%",
+      onChanged: (v) => c.vectorBrush = brush.copyWith(opacity: v / 100),
+    ),
+  ];
+}
+
+/// _eraserQuick is the eraser's mode and size.
+List<Widget> _eraserQuick(CanvasController c) {
+  return [
+    _Toggle(
+      key: const ValueKey("vectorQuickEraseWhole"),
+      icon: Icons.timeline,
+      tip: c.vectorEraseWhole
+          ? "Taking whole lines: tap to rub out"
+          : "Take whole lines",
+      on: c.vectorEraseWhole,
+      onTap: () => c.vectorEraseWhole = !c.vectorEraseWhole,
+    ),
+    _Step(
+      key: const ValueKey("vectorQuickEraseSize"),
+      label: "Size",
+      value: c.vectorEraseSize,
+      min: 1,
+      max: 400,
+      step: c.vectorEraseSize < 20 ? 1 : 5,
+      onChanged: (v) => c.vectorEraseSize = v,
+    ),
+  ];
+}
+
+/// _shapeQuick is the colours and line width the shape tool draws with.
+List<Widget> _shapeQuick(CanvasController c) {
+  return [
+    _Swatch(
+        key: const ValueKey("vectorQuickShapeFill"),
+        tip: "Fill colour",
+        color: c.vectorShapeFill ?? const Color(0x00000000),
+        onChanged: (v) => c.vectorShapeFill = v),
+    _Swatch(
+        key: const ValueKey("vectorQuickShapeLine"),
+        tip: "Line colour",
+        color: c.vectorShapeLine ?? const Color(0x00000000),
+        onChanged: (v) => c.vectorShapeLine = v),
+    _Step(
+      key: const ValueKey("vectorQuickShapeWidth"),
+      label: "Line",
+      value: c.vectorShapeWidth,
+      min: 0,
+      max: 100,
+      step: 1,
+      onChanged: (v) => c.vectorShapeWidth = v,
+    ),
+  ];
+}
+
+/// _pickedQuick is, for the pen and the select tools, the colours of the
+/// shape being drawn or picked, and Delete for what is picked.
+List<Widget> _pickedQuick(CanvasController c, VectorElement e, VectorTool tool) {
+  var shapes = e.shapes ?? const <VectorShape>[];
+  var at = c.vectorPenShape >= 0 ? c.vectorPenShape : c.vectorShape;
+  var shape =
+      at >= 0 && at < shapes.length ? shapes[groupOf(e, at)] : null;
+  var picked = c.vectorPicks.isNotEmpty ||
+      c.vectorItems.isNotEmpty ||
+      (shape != null && tool != VectorTool.pen);
+  void set(VectorShape Function(VectorShape s) edit) {
+    var now = c.editingVector;
+    var i = groupOf(e, at);
+    var s = now?.shapes?.elementAtOrNull(i);
+    if (now == null || s == null) return;
+    c.replaceElement(now.withShape(i, edit(s)));
   }
+
+  return [
+    // The shape being drawn, or the one picked: its own colours.
+    if (shape != null) ...[
+      _Swatch(
+          key: const ValueKey("vectorQuickShapeOwnLine"),
+          tip: "This shape's line",
+          color: shape.stroke ?? const Color(0x00000000),
+          onChanged: (v) => set((s) => s.copyWith(stroke: v))),
+      _Swatch(
+          key: const ValueKey("vectorQuickShapeOwnFill"),
+          tip: "This shape's fill",
+          color: shape.fill ?? const Color(0x00000000),
+          onChanged: (v) => set((s) => s.copyWith(fill: v))),
+      _Step(
+        key: const ValueKey("vectorQuickShapeOwnWidth"),
+        label: "Line",
+        value: shape.strokeWidth,
+        min: 0,
+        max: 200,
+        step: shape.strokeWidth < 4 ? 0.5 : 1,
+        onChanged: (v) => set((s) => s.copyWith(strokeWidth: v)),
+      ),
+    ],
+    // Several shapes picked at once, without Shift (merged in Layers).
+    if (tool == VectorTool.selectShapes) ...[
+      _Toggle(
+        key: const ValueKey("vectorQuickPickSeveral"),
+        icon: Icons.library_add_check_outlined,
+        tip: c.vectorPickSeveral ? "Picking several: each tap adds or takes one" : "Pick several",
+        on: c.vectorPickSeveral,
+        onTap: () => c.vectorPickSeveral = !c.vectorPickSeveral,
+      ),
+    ],
+    if (tool != VectorTool.pen)
+      _Button(
+        key: const ValueKey("vectorQuickDelete"),
+        icon: Icons.delete_outline,
+        label: "Delete",
+        onTap: picked ? () => c.deleteVectorPoint() : null,
+      ),
+  ];
+}
+
+/// _boneQuick is the bones' three jobs and what the one in hand does most.
+List<Widget> _boneQuick(CanvasController c, VectorElement e) {
+  var picked = e.bones.where((b) => b.id == c.vectorBonePicked).firstOrNull;
+  return [
+    _Toggle(
+      key: const ValueKey("vectorQuickBoneRig"),
+      icon: Icons.construction,
+      tip: "Rig: build the skeleton",
+      on: c.vectorBoneRig,
+      onTap: () => c.vectorBoneRig = true,
+    ),
+    _Toggle(
+      key: const ValueKey("vectorQuickBonePaint"),
+      icon: Icons.brush,
+      tip: "Paint: how hard the picked bone pulls each point",
+      on: c.vectorBonePaint,
+      onTap: () => c.vectorBonePaint = true,
+    ),
+    _Toggle(
+      key: const ValueKey("vectorQuickBonePose"),
+      icon: Icons.directions_walk,
+      tip: "Pose: move it",
+      on: !c.vectorBoneRig && !c.vectorBonePaint,
+      onTap: () => c.vectorBoneRig = false,
+    ),
+    if (c.vectorBonePaint) ...[
+      _Toggle(
+        key: const ValueKey("vectorQuickBoneErase"),
+        icon: Icons.remove_circle_outline,
+        tip: c.vectorBoneBrushErase ? "Taking the pull away" : "Take the pull away",
+        on: c.vectorBoneBrushErase,
+        onTap: () => c.vectorBoneBrushErase = !c.vectorBoneBrushErase,
+      ),
+    ] else if (c.vectorBoneRig) ...[
+      _Toggle(
+        key: const ValueKey("vectorQuickBoneTie"),
+        icon: Icons.link,
+        tip: c.vectorBoneTie ? "Tying: tap shapes to tie them to the bone picked" : "Tie shapes to the bone picked",
+        on: c.vectorBoneTie,
+        onTap: () => c.vectorBoneTie = !c.vectorBoneTie,
+      ),
+      _Button(
+        key: const ValueKey("vectorQuickBoneEnd"),
+        icon: Icons.check,
+        label: "End chain",
+        onTap: c.vectorBonePending == null ? null : c.endBoneChain,
+      ),
+      _Button(
+        key: const ValueKey("vectorQuickBoneNearest"),
+        icon: Icons.hub_outlined,
+        label: "Tie to nearest",
+        onTap: e.bones.isEmpty ? null : () => c.tieShapesToNearestBones(),
+      ),
+      _Button(
+        key: const ValueKey("vectorQuickBoneDelete"),
+        icon: Icons.delete_outline,
+        label: "Delete bone",
+        onTap: picked == null ? null : () => c.deleteBone(picked.id),
+      ),
+    ] else ...[
+      // The picked limb's own bend: shown with a limb's lower bone picked.
+      if (picked != null && e.bones.any((b) => b.id == picked.parent))
+        _Toggle(
+          key: const ValueKey("vectorQuickBoneFlip"),
+          icon: Icons.flip,
+          tip: "Bend ${picked.name.isEmpty ? "this limb" : picked.name} the other way",
+          on: picked.flip,
+          onTap: () => c.vectorBoneFlip = !picked.flip,
+        ),
+      _Toggle(
+        key: const ValueKey("vectorQuickBonePin"),
+        icon: Icons.push_pin_outlined,
+        tip: picked == null ? "Pick a bone to pin its end" : "Pin its end where it is",
+        on: picked != null && e.pins.contains(picked.id),
+        onTap: () {
+          if (picked != null) c.toggleBonePin(picked.id);
+        },
+      ),
+      _Button(
+        key: const ValueKey("vectorQuickBoneReset"),
+        icon: Icons.restart_alt,
+        label: "Rest",
+        onTap: e.pose.isRest ? null : c.resetBonePose,
+      ),
+      _Button(
+        key: const ValueKey("vectorQuickBoneKeep"),
+        icon: Icons.bookmark_add_outlined,
+        label: "Keep pose",
+        onTap: e.pose.isRest ? null : () => c.keepBonePose("Pose ${e.poses.length + 1}"),
+      ),
+      if (c.spriteFrameEditing != null)
+        _Button(
+          key: const ValueKey("vectorQuickBoneFrame"),
+          icon: Icons.add_photo_alternate_outlined,
+          label: "Next frame",
+          onTap: e.pose.isRest ? null : () => c.poseToNewFrame(),
+        ),
+    ],
+  ];
 }
 
 class _ToolButton extends StatelessWidget {

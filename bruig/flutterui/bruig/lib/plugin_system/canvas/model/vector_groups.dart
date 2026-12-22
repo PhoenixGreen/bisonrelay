@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_place.dart'
+    show freshLayer;
 import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 
@@ -97,12 +99,7 @@ VectorElement withRowMoved(VectorElement e, int from, int to) {
       if (picked.any((i) => i >= r.start && i < r.end)) r
   ];
   if (chosen.length < 2) return null;
-  var used = {for (var s in shapes) s.layer};
-  var n = 1;
-  while (used.contains("m$n")) {
-    n++;
-  }
-  var id = "m$n";
+  var id = freshLayer(shapes);
   var merged = <VectorShape>[
     for (var r in chosen)
       for (var i = r.start; i < r.end; i++) shapes[i].copyWith(layer: id),
@@ -122,6 +119,24 @@ VectorElement withRowMoved(VectorElement e, int from, int to) {
     }
   }
   return (e.copyWith(shapes: out), at);
+}
+
+/// withRowDuplicated copies the row starting at [start] in front of it.
+/// A merged row's copy is a layer of its own, named as a copy; it would
+/// otherwise join the original, side by side under the same key. Returns
+/// the drawing and where the copy starts.
+(VectorElement, int) withRowDuplicated(VectorElement e, int start) {
+  var shapes = [...?e.shapes];
+  var end = rowOf(e, start)?.end ?? start + 1;
+  var copy = shapes.sublist(start, end);
+  if (copy.first.layer.isNotEmpty) {
+    var id = freshLayer(shapes);
+    copy = [for (var s in copy) s.copyWith(layer: id)];
+    var name = copy.first.name.trim();
+    if (name.isNotEmpty) copy[0] = copy[0].copyWith(name: "$name copy");
+  }
+  shapes.insertAll(end, copy);
+  return (e.copyWith(shapes: shapes), end);
 }
 
 /// withRowSplit gives each group of the merged row starting at [start] a

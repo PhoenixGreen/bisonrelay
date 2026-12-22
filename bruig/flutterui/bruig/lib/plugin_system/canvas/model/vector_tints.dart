@@ -62,14 +62,7 @@ Color shadeOf(Color colour, int shade) => shade < 0
 /// _shadedFor is [stroke] in [s]'s own colour, shaded as [shade] says.
 VectorTint _shadedFor(VectorShape s, VectorTint stroke, int shade) {
   var base = s.fill ?? s.stroke ?? const Color(0xFF808080);
-  return VectorTint(
-      points: stroke.points,
-      paint: PaintSpec(shadeOf(base, shade)),
-      width: stroke.width,
-      soft: stroke.soft,
-      line: stroke.line,
-      fill: stroke.fill,
-      erase: false);
+  return stroke.copyWith(paint: PaintSpec(shadeOf(base, shade)), erase: false);
 }
 
 /// hasTints and hasErasures are whether any shape of [e] carries a tint, or

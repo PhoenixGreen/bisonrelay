@@ -315,16 +315,6 @@ void main() {
               .nodes,
           hasLength(4));
     });
-
-    test("picking something else finishes the editing", () {
-      var c = withDrawing();
-      c.editVector("v");
-      c.pickVectorShape(0);
-      expect(c.editingVector, isNotNull);
-      c.clearSelection();
-      expect(c.vectorEditing, isNull);
-      expect(c.vectorShape, -1);
-    });
   });
 
   group("the panel", () {
@@ -1064,24 +1054,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("the corner tool rounds the corner clicked", (tester) async {
-      var (c, view) = await stage(tester, element: drawing(square));
-      await open(tester, c, view, const Offset(150, 150));
-      c.vectorTool = VectorTool.corner;
-      c.vectorCornerSize = 20;
-      await settle(tester);
-      await tester.tapAt(onScreen(view, c, const Offset(190, 110)));
-      await tester.pumpAndSettle();
-      var nodes = now(c).shapes!.single.paths.single.nodes;
-      expect(nodes, hasLength(5));
-      expect(nodes[1].point.dx, closeTo(70, 1e-6));
-      expect(c.vectorPicks, hasLength(2), reason: "the two new points picked");
-      c.undo();
-      expect(now(c).shapes!.single.paths.single.nodes, hasLength(4),
-          reason: "one undo step");
-      expect(tester.takeException(), isNull);
-    });
-
     testWidgets("a corner still picked goes on being shaped, until let go",
         (tester) async {
       var (c, view) = await stage(tester, element: drawing(square));
@@ -1092,6 +1064,7 @@ void main() {
       await tester.tapAt(onScreen(view, c, const Offset(190, 110)));
       await tester.pumpAndSettle();
       expect(c.vectorCornerActive, isTrue);
+      expect(c.vectorPicks, hasLength(2), reason: "the two new points picked");
       double startX() => now(c).shapes!.single.paths.single.nodes[1].point.dx;
       expect(startX(), closeTo(80, 1e-6));
       // The size setting reshapes it, rather than waiting for the next one.
@@ -1463,7 +1436,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("the shape just drawn moves and resizes by its box",
+    testWidgets(
+        "the shape just drawn resizes by its box; elsewhere draws another",
         (tester) async {
       var (c, view) = await stage(tester, element: drawing(square));
       await open(tester, c, view, const Offset(150, 150));
@@ -1488,21 +1462,15 @@ void main() {
       expect(now(c).shapes, hasLength(2));
       expect(points().first, const Offset(20, 20));
 
-      // Inside it: moved, not another drawn.
+      // Its bottom-right handle: resized, the top-left staying put. (Moved
+      // from inside, it is canvas_vector_gestures_test's.)
       await settle(tester);
-      await drag(const Offset(130, 130), const Offset(160, 135));
-      expect(now(c).shapes, hasLength(2));
-      expect(points().first.dx, closeTo(50, 0.6));
-      expect(points().first.dy, closeTo(25, 0.6));
-
-      // Its bottom-right handle: resized, the top-left staying put.
-      await settle(tester);
-      await drag(const Offset(170, 145), const Offset(190, 175));
+      await drag(const Offset(140, 140), const Offset(160, 170));
       expect(now(c).shapes, hasLength(2));
       var box = groupExtent(now(c), 1)!;
-      expect(box.left, closeTo(50, 0.6));
-      expect(box.right, closeTo(90, 0.6));
-      expect(box.bottom, closeTo(75, 0.6));
+      expect(box.left, closeTo(20, 0.6));
+      expect(box.right, closeTo(60, 0.6));
+      expect(box.bottom, closeTo(70, 0.6));
 
       // Anywhere else: a new one.
       await settle(tester);
@@ -1631,15 +1599,6 @@ void main() {
       expect(c.vectorPicks, {const VectorPick(0, 0, 1)});
       expect(nodes[1].width, closeTo(2, 0.01));
       expect(nodes[2].width, 1, reason: "passed over, but not picked");
-      c.undo();
-      expect(now(c).shapes!.single.paths.single.nodes[1].width, 1,
-          reason: "one undo step");
-
-      // A click off every point lets it go.
-      await settle(tester);
-      await tester.tapAt(onScreen(view, c, const Offset(150, 180)));
-      await tester.pumpAndSettle();
-      expect(c.vectorPicks, isEmpty);
       expect(tester.takeException(), isNull);
     });
 

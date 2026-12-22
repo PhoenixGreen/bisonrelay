@@ -327,20 +327,8 @@ Future<Uint8List> vectorPdf(VectorCanvas v) async {
   }
   var imageRefs = <String, int>{};
   for (var MapEntry(key: img, value: i) in images.entries) {
-    var data = (await img.image.toByteData(format: ui.ImageByteFormat.rawRgba))!
-        .buffer
-        .asUint8List();
     var iw = img.image.width, ih = img.image.height;
-    var rgb = Uint8List(iw * ih * 3), alpha = Uint8List(iw * ih);
-    for (var p = 0; p < iw * ih; p++) {
-      var a = data[p * 4 + 3];
-      alpha[p] = a;
-      // Unpremultiplied, as PDF wants with a soft mask.
-      for (var ch = 0; ch < 3; ch++) {
-        var x = data[p * 4 + ch];
-        rgb[p * 3 + ch] = a == 0 ? 0 : math.min(255, (x * 255 / a).round());
-      }
-    }
+    var (rgb, alpha) = await _rgbAndAlpha(img.image);
     var mask = add(stream(
         "<< /Type /XObject /Subtype /Image /Width $iw /Height $ih "
         "/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode",
@@ -359,6 +347,32 @@ Future<Uint8List> vectorPdf(VectorCanvas v) async {
       "/Resources << /Font ${dict(fontRefs)} /ExtGState ${dict(stateRefs)} "
       "/XObject ${dict(imageRefs)} >> >>");
 
+  return _pdfFile(objects);
+}
+
+/// _rgbAndAlpha is [image]'s colours, unpremultiplied as PDF wants with a
+/// soft mask, and its alpha apart.
+Future<(Uint8List, Uint8List)> _rgbAndAlpha(ui.Image image) async {
+  var data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!
+      .buffer
+      .asUint8List();
+  var iw = image.width, ih = image.height;
+  var rgb = Uint8List(iw * ih * 3), alpha = Uint8List(iw * ih);
+  for (var p = 0; p < iw * ih; p++) {
+    var a = data[p * 4 + 3];
+    alpha[p] = a;
+    for (var ch = 0; ch < 3; ch++) {
+      var x = data[p * 4 + ch];
+      rgb[p * 3 + ch] = a == 0 ? 0 : math.min(255, (x * 255 / a).round());
+    }
+  }
+  return (rgb, alpha);
+}
+
+/// _pdfFile is [objects], numbered from 1 in turn, as a PDF file: its
+/// header, the objects, the table of where each starts, and the trailer.
+Uint8List _pdfFile(List<List<int>> objects) {
+  List<int> ascii(String s) => latin1.encode(s);
   var out = BytesBuilder();
   out.add(ascii("%PDF-1.4\n%âãÏÓ\n"));
   var offsets = <int>[];

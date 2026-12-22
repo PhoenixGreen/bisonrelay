@@ -59,6 +59,7 @@ extension CanvasSelection on CanvasController {
     _backgroundSelected = false;
     _selection = {..._selection};
     _selection.contains(id) ? _selection.remove(id) : _selection.add(id);
+    _leaveVectorIfUnpicked();
     notifyListeners();
   }
 

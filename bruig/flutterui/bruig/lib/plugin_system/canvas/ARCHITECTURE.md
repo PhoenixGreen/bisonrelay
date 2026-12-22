@@ -100,37 +100,9 @@ points) are in `model/canvas_limits.dart`. What a picture is made of, how
 its layers and looks are saved, and every limit on one received are in
 Pictures, below.
 
-A drawing (`VectorElement`) is bounded as a whole as well as list by list,
-since a shape, a run and a point are each drawn on every frame. Its limits
-are in `canvas_limits.dart` too: 50,000 shapes (`maxDrawingShapes`), 20,000
-runs a shape (`maxShapeRuns`), 20,000 tints and as many rub-outs a shape
-(`maxShapeTints`), a brush mark's 100,000 points a run or a tint, and
-2,000,000 points between them all (`maxDrawingPoints`, counted in
-`vector_element.dart` as each list is looked at, kept or not, a run and a
-stroke counting one each; a shape's painted weights count against it too).
-Its points, handles, steps, widths and bones lie within
-`maxDrawingCoordinate` of nought in its own units, since those come from
-its file rather than the page; a dash is no shorter than `minDashLength`.
-Bones, pins and named poses are in `bones.dart` (`maxBones`,
-`maxBoneIdLength`, `maxBoneTurn`); a shape's name and layer, and the names a
-connector joins, are kept whole or not at all, since others find the shape
-by them. The painter adds a limit of its own: a dashed line is cut into
-no more than `maxDashPieces` (`render/vector_painter.dart`) and the rest
-drawn unbroken, so a dash made here at the floor on the longest line still
-paints in a moment. `test/canvas_vector_received_test.dart` holds these.
-
-An imported `.svg` (`model/svg_import.dart`) is held to the same limits as
-it is read, so a file read in is a drawing that reads back whole: its
-structure by depth, visits, shapes and href hops, every number it makes
-within `maxDrawingCoordinate` (a number such as "1e999" reads as infinity,
-and transforms inside transforms can multiply any number past reach),
-opacities nought to one, a run to a brush mark's points, a shape to
-`maxShapeRuns` runs, and the whole to `maxDrawingPoints`, counted in the
-importer by the same rule as the reader (a path's points are made from its
-text, so the count stops the path's own reader part way). What it cuts is
-named in `SvgImport.dropped`, so the person is told. It reads no dashes.
-`svgViewBox` reads a drawing's box from its first tag alone, for what needs
-only its proportions. `test/canvas_vector_import_test.dart` holds these.
+A drawing (`VectorElement`) and an imported `.svg` have limits of their
+own, as a whole as well as list by list: see What is bounded on reading
+one, under Drawings (Vector).
 
 A fade (`GradientSpec`, in `lib/components/paint_spec.dart`, shared by every
 kind with a colour that fades) is read through `json_read.dart` too: its
@@ -539,43 +511,8 @@ worked out, so their sessions (`sprite_painting.dart`,
 `test/canvas_picture_tools_on_page_test.dart` holds a picture's tools, its
 mask view, and these, under each motion.
 
-A drawing whose skeleton is being built is drawn at rest, since bones are
-built on the rest pose: the stage names it in its painter's inputs
-(`StageLive.atRest`) and paints through `withVectorAtRest`, so only that
-stage, and only while it paints, draws it unposed; an export, a thumbnail
-or another stage draws it posed.
-
-A drawing's own tools work in its box too. `VectorSpace`
-(`model/vector_space.dart`) is a drawing's units fitted into its box
-and the place that lays the box on the page: the stage builds it from
-`placed` (`_vectorSpace`), and every edit that takes a point of the page
-(what a press takes hold of, a point or handle dragged, the pen, pencil,
-eraser, tint, corner, knife, shapes and text tools, the boxes that pick
-points or shapes, the quick fill) takes that space and, given none, works
-where the drawing rests (`VectorSpace.atRest`). So a drawing's points,
-handles and outlines (`paintVectorEditing`, laid out by `VectorSpace.applyTo`
-from the place and box in the painter's inputs) and every tool land where
-it is drawn, however the frame moves, turns, slants, sizes, squashes or
-spins it. Turned as it rests and no more, it is worked about the box's
-middle by that turn alone, so a drawing at rest gives the very same numbers
-either way. A reach asked on the page (a handle's, a brush's width, a
-paste's step, a corner's size, a new text's size) is turned into the
-drawing's units by `unitsPer`, which is shrunk by the place's `stretch`, so
-that it is that reach as drawn; the controller asks through
-`vectorSpaceOf`, at its own frame. A sprite's frame opened on the canvas to
-draw on (`editSpriteFrame`, `drawNewSpriteFrame`, and drawings made a
-part's frames by `framesFromDrawings`) is laid over the sprite where the
-painter draws it (`_spriteOnFrame`, `_overSprite`: the part's box laid on
-the page by `ElementPlace.boxOnPage`, so turned and slanted with it) and
-taken back into the sprite's box when saved (`_backOnSprite`, and
-`_restUnder` for a body made to fit what was drawn); a sprite moved and no
-more keeps the arithmetic it always had. A walk is keyed from the keys'
-place alone (`_placeAt`). `test/canvas_vector_tools_on_page_test.dart` holds
-each tool and the sprite frame to it under each motion. The bar over the
-canvas while a sprite's frames are open (`SpriteFrameEditBar`) is
-`ui/drawing/sprite_frame_bar.dart`, beside the painting of a sprite's
-pixels; it shows a drawn frame's tools with the drawing's own quick tools
-and pills (`ToolHintPill`, `vector_tool_hint.dart`).
+A drawing's own tools work in its box too: see Where its tools work,
+under Drawings (Vector).
 
 A lone element's selection box, or one picked copy's, is its own box laid on
 the page by that place (`_placedBox`, by `ElementPlace.boxOnPage`): a box
@@ -737,30 +674,6 @@ stretched to fill the box, and every arrowhead's barbs (the arrow shape, a
 drawing's line ends, a line's ends and a chart's arrow note) are
 `arrowBarbs` (`model/outline_points.dart`), each with its own length and
 spread.
-
-A drawing's model, file by file: the element and its shapes, runs, points,
-tints and labels (`model/elements/vector_element.dart`) and its skeleton
-(`bones.dart`); the arithmetic its runs are worked with
-(`vector_geometry.dart`) and the shape tool's shapes (`vector_shapes.dart`);
-what it draws, worked out once per list of shapes (`vector_drawn.dart`:
-each shape's outline, its repeats and bound sizes laid out in
-`vectorShown`, a run of combined shapes as one outline in `vectorDrawn`,
-how far a shape reaches and the box fitted to it all in `boxedToDrawing`);
-its points edited in its own units (`vector_points.dart`: `VectorPick`,
-points moved, lined up, added, cornered, taken out, copied and pasted, their
-handles and widths); its shapes a group at a time (`vector_groups.dart`:
-groups, the Layers rows and merged layers, combining, a group's box and its
-eight handles); when its shapes come in (`vector_timing.dart`:
-`naturalTimes`, `cueTimes` and the edits that set a cue); its tint and
-eraser strokes (`vector_tints.dart`); the knife (`vector_cut.dart`), brushes
-and pen samples (`vector_brush.dart`), text set in a font's outlines
-(`vector_text.dart`), SVG in and out (`svg_import.dart`,
-`vector_svg.dart`), and where its units lie on the page
-(`vector_space.dart`). What starts from a point on the page is
-`ui/drawing/vector_editing.dart`: what is under the pointer, a point or
-handle dragged, the pen, the pencil and the eraser, and a
-drawing's file taken apart into shapes (`takeApart`, which reads
-`CanvasMedia`). `render/vector_painter.dart` only paints.
 
 A path's follower is baked into its keys (`CanvasController.applyPathFollow`).
 `followTrack` writes the follower's place on every frame of the run, and on
@@ -1390,29 +1303,274 @@ shelf (`maskToolSettings` or `brushToolSettings`); neither is asked.
    `canvas_image_layers_test.dart`'s "a received layer keeps only what its
    kind draws" (not asked: that test fails until it is there).
 
-**A drawing tool** (`VectorTool`, `ui/drawing/vector_editing.dart`): one
-value, with its label, short name (its tile) and letter; it sits on the
-panel's shelf where it is written among the others. Whether it shows the
-drawing's points, is a brush (its outline follows the pointer) and paints
-tint strokes are switches on it (`showsPoints`, `isBrush`, `paintsTint`),
-as are its icon and line (`vectorToolIcon`, `vectorToolLine`) and its hint
-(`_toolHint`, `ui/settings/vector_settings.dart`): all asked. Then what a
-press with it does (`_pressVector`, `ui/stage/stage_vector_tools.dart`),
-and its drag, as a `StageGesture` case (see Gestures on the stage), its
-settings (`_toolSettings`) and its state in
-`test/support/vector_sections_sweep.dart`, which fails on any control it
-shows without a row: not asked.
+**A drawing tool**, a drawing's shape kind or a tint kind: see Recipes,
+under Drawings (Vector).
 
-What the tools keep (`_VectorState`, `ui/controller/vectors.dart`) is of
-two kinds. Its own fields are settings: the tool in hand and what the
+## Drawings (Vector)
+
+Read this first for anything about the Vector element: what a drawing is,
+where its code is, what is bounded when one is received, what is kept
+between frames, and how to add a shape kind, a tool or a tint kind.
+
+### What a drawing is
+
+A drawing is a `VectorElement` (`model/elements/vector_element.dart`). Until
+it is edited it is a reference to an `.svg` in the Vectors store
+(`assetId`), drawn as the file draws it, fitted to its box (`fit`), cropped
+(`crop`) and given one colour at most (`tint`). Opened with a tool it is
+taken apart (`takeApart`, `ui/drawing/vector_editing.dart`, which reads the
+file through `CanvasMedia`) into its own list of `VectorShape`s over a
+`viewBox`; `edited` is whether it has that list, and Revert drops it.
+
+A shape is runs (`VectorPath`, closed or open, each of `VectorNode`s: a
+point, its two handles, its own width, end and corner) painted with a fill
+and a line (colours or fades, width, ends, corners, a dash, arrowheads).
+Beside its paint it may carry:
+
+- **groups**: a shape with `combine` set joins the shape before it, by an
+  operator (`VectorCombine`); a run of them is drawn as one outline in the
+  first one's colours (`vectorDrawn`, `model/vector_drawn.dart`). A
+  **layer row** in the Layers list is one group, or several side by side
+  sharing a `layer` key, merged and each keeping its own colours
+  (`layerRows`, `model/vector_groups.dart`).
+- **tints and rub-outs** (`VectorTint`): brush strokes laid over the shape
+  and kept as strokes, shown on its line, its fill or both, or taken off it.
+- **a repeat** (`VectorRepeat`: copies in rows, each coming in after the
+  last) and **a bind** (`VectorBind`: stretched by a sheet's cell), laid out
+  in `vectorShown`.
+- **text**: live text (`VectorText`), set in a font's outlines
+  (`model/vector_text.dart`) and still retypeable until its points are
+  edited; and **words** on the shape (`VectorLabel`), set in a font and
+  scaled with the drawing.
+- **a connector** (`VectorConnect`, `model/elements/vector_connect.dart`): a
+  line that names the two shapes it joins and is routed between them as
+  they move (`routeConnectors`).
+- **a bone and weights**: tied to one of the drawing's bones, whole, or
+  pulled point by point by painted weights; the skeleton, pose, pins and
+  named poses are the element's (`model/bones.dart`), and what is shown is
+  posed (`posedShapes`, `shownDrawing`).
+- its own name, a cue (when it comes in: `model/vector_timing.dart`), its
+  own animation, and hidden or locked.
+
+### Where its code is
+
+The model, which imports no ui or render file: the element and its records
+(`vector_element.dart`), connectors (`vector_connect.dart`) and one drawing
+placed inside another (`vector_place.dart`), all in `model/elements/`; and
+in `model/`, its runs' arithmetic (`vector_geometry.dart`; see A line's
+and a path's curve), the shape tool's shapes (`vector_shapes.dart`), what it draws worked out
+once per list of shapes (`vector_drawn.dart`: each shape's outline, its
+repeats and bound sizes, a combined run's outline, how far a shape reaches
+and the box fitted to it all in `boxedToDrawing`), its points edited in its
+own units (`vector_points.dart`: picks, moved, lined up, added, cornered,
+taken out, copied and pasted, their handles and widths), its shapes a group
+at a time (`vector_groups.dart`: groups, layer rows, merges and duplicates,
+combining, a group's box and its eight handles), when its shapes come in
+(`vector_timing.dart`), tint and eraser strokes (`vector_tints.dart`), the
+knife (`vector_cut.dart`), brushes and pen samples (`vector_brush.dart`),
+text (`vector_text.dart`), SVG in and out (`svg_import.dart`,
+`vector_svg.dart`) and where its units lie on the page (`vector_space.dart`).
+
+The controller: `ui/controller/vectors.dart` is drawings alone, its state in
+`_VectorState` (below); the selection, which is also how editing ends
+(picking anything else, Shift-clicking the drawing out, a sweep), is
+`selection.dart`. A sprite or tile map painted on the canvas
+(`paint_sessions.dart`) and the 3D Character Studio (`studio3d.dart`) sit
+beside them but are not drawings.
+
+The tools: what is under the pointer, a point or handle dragged, the pencil
+stroke made a shape (`pencilShape`) and a file taken apart are
+`ui/drawing/vector_editing.dart`, with `VectorTool`. A press on a drawing
+being edited is `_pressVector` (`ui/stage/stage_vector_tools.dart`): a
+switch on the tool in hand, each tool's press its own method, and what the
+rest leave to Select points in `_pressAsSelect`. Every drag a press begins
+is a `StageGesture` case in `ui/stage/stage_vector_gestures.dart`: a point
+or handle (`_PointDrag`), the box that picks points (`_PointsBox`, which let
+go still is a click: on a shape it picks the shape, off the drawing it ends
+the editing and does what the click would have), the corner tool's drag
+(`_CornerDrag`, begun only once rounding has opened its undo step), the
+knife (`_KnifeLine`), the shapes' box (`_ItemsBox`), five cases of a sealed
+`_DrawingDrag`, each step worked from the drawing as the press found it
+(picked points moved together, a line's thickness, which a still click off
+every point lets go of, picked shapes moved, sized or turned, a shape
+drawn, the shape drawn moved or sized), three of a sealed `_BrushDrag` (a
+tint, shadow or highlight stroke, which pressed off the drawing waits for
+the brush to move and let go still ends the editing; the eraser's rub-out;
+whole lines taken out by the eraser or the pen's eraser button), two of a
+sealed `_PenDrag` (the pen's new point with its handles pulled out, and a
+pencil stroke, joined on release to the filled shape picked in its colour),
+and a bone taken (`_BoneGrab`: turned, reaching or moved in Pose, a joint
+or bone moved in Rig, the weight brush in Paint; a press let go still is a
+tap, which makes a chain, picks a bone or dabs, and is not made when the
+press is cancelled). Escape puts the drawing back as the press found it;
+the system taking the pointer keeps what a brush or the pencil painted, as
+a release does.
+
+The panel: `ui/settings/vector_settings.dart` (the drawing, its crop, the
+tool shelf with each tool's settings, one function a tool, and the picked
+shape's paint, ends, words, repeat and data) and
+`ui/settings/vector_layers.dart` (the Layers list and strip). Over the
+canvas, the pill and the quick tools (`vector_tool_hint.dart`,
+`vector_quick_bar.dart`, in `ui/drawing/`); on the timeline, a lane a shape
+(`ui/timeline/vector_timeline.dart`).
+
+The painter, `render/vector_painter.dart`, only paints: a drawing's shapes
+in order, a shape's line drawn as an area where its points' widths vary
+(`vectorLinePath`), a dash cut into at most `maxDashPieces`. The points,
+handles and boxes of the drawing being edited are drawn by the stage
+(`paintVectorEditing`, `ui/stage/stage_paint_tools.dart`). A drawing whose
+skeleton is being built is drawn at rest, since bones are built on the rest
+pose: the stage names it in its painter's inputs (`StageLive.atRest`) and
+paints through `withVectorAtRest`, so only that stage, and only while it
+paints, draws it unposed; an export, a thumbnail or another stage draws it
+posed. `export/vector_canvas.dart`, `vector_export.dart` and
+`vector_writers.dart` are another thing of the same name: a `Canvas` that
+records what is painted on it as shapes and words, so a chart or a table
+can be exported as SVG or PDF.
+
+**Where its tools work.** `VectorSpace` (`model/vector_space.dart`) is a
+drawing's units fitted into its box and the place that lays the box on the
+page: the stage builds it from `placed` (`_vectorSpace`), and every edit
+that takes a point of the page (what a press takes hold of, a point or
+handle dragged, the pen, pencil, eraser, tint, corner, knife, shapes and
+text tools, the boxes that pick points or shapes, the quick fill) takes
+that space and, given none, works where the drawing rests
+(`VectorSpace.atRest`). So a drawing's points, handles and outlines (laid
+out by `VectorSpace.applyTo` from the place and box in the painter's inputs)
+and every tool land where it is drawn, however the frame moves, turns,
+slants, sizes, squashes or spins it. Turned as it rests and no more, it is
+worked about the box's middle by that turn alone, so a drawing at rest
+gives the very same numbers either way. A reach asked on the page (a
+handle's, a brush's width, a paste's step, a corner's size, a new text's
+size) is turned into the drawing's units by `unitsPer`, which is shrunk by
+the place's `stretch`, so that it is that reach as drawn; the controller
+asks through `vectorSpaceOf`, at its own frame. A sprite's frame opened on
+the canvas to draw on (`editSpriteFrame`, `drawNewSpriteFrame`, and drawings
+made a part's frames by `framesFromDrawings`) is laid over the sprite where
+the painter draws it (`_spriteOnFrame`, `_overSprite`: the part's box laid
+on the page by `ElementPlace.boxOnPage`, so turned and slanted with it) and
+taken back into the sprite's box when saved (`_backOnSprite`, and
+`_restUnder` for a body made to fit what was drawn); a sprite moved and no
+more keeps the arithmetic it always had. A walk is keyed from the keys'
+place alone (`_placeAt`). `test/canvas_vector_tools_on_page_test.dart`
+holds each tool and the sprite frame to it under each motion. The bar over
+the canvas while a sprite's frames are open (`SpriteFrameEditBar`) is
+`ui/drawing/sprite_frame_bar.dart`, beside the painting of a sprite's
+pixels; it shows a drawn frame's tools with the drawing's own quick tools
+and pills (`ToolHintPill`, `vector_tool_hint.dart`).
+
+**What the tools keep** (`_VectorState`, `ui/controller/vectors.dart`) is
+of two kinds. Its own fields are settings: the tool in hand and what the
 person chose for each tool, kept from one drawing to the next (named in
 `canvas_forget_document_test`'s `_outlivesACanvas`). What is in hand while
 one drawing is edited (what is picked, the pen's last point, a chain of
-bones under way, a corner being made, typing) is `_VectorHand`, its
-`hand`, made anew when the drawing's editing ends (`_resetVectorEditing`),
-so a field added there is let go of without being listed. A new field goes
-on the side it belongs to; one in hand is named in `_VectorHand.sameAs`,
-which `test/canvas_vector_hand_test.dart` holds.
+bones under way, a corner being made, typing) is `_VectorHand`, its `hand`,
+made anew when the drawing's editing ends (`_resetVectorEditing`), so a
+field added there is let go of without being listed. A new field goes on
+the side it belongs to; one in hand is named in `_VectorHand.sameAs`, which
+`test/canvas_vector_hand_test.dart` holds.
+
+### What is bounded on reading one
+
+A drawing may come from someone else (a shared canvas, a paste, a preset, a
+script), and a shape, a run and a point are each drawn on every frame, so
+it is bounded as a whole as well as list by list. Its limits are in
+`model/canvas_limits.dart`: 50,000 shapes (`maxDrawingShapes`), 20,000 runs
+a shape (`maxShapeRuns`), 20,000 tints and as many rub-outs a shape
+(`maxShapeTints`), a brush mark's 100,000 points a run or a tint, and
+2,000,000 points between them all (`maxDrawingPoints`, counted in
+`vector_element.dart` as each list is looked at, kept or not, a run and a
+stroke counting one each; a shape's painted weights count against it too).
+Its points, handles, steps, widths and bones lie within
+`maxDrawingCoordinate` of nought in its own units, since those come from
+its file rather than the page; a dash has at most `maxDashLengths` lengths,
+none shorter than `minDashLength`. Bones, pins and named poses are in
+`bones.dart` (`maxBones`, `maxBoneIdLength`, `maxBoneTurn`); a shape's name
+and layer, and the names a connector joins, are kept whole or not at all,
+since others find the shape by them. The painter adds a limit of its own: a
+dashed line is cut into no more than `maxDashPieces`
+(`render/vector_painter.dart`) and the rest drawn unbroken, so a dash at the
+floor on the longest line still paints in a moment.
+`test/canvas_vector_received_test.dart` holds these.
+
+An imported `.svg` (`model/svg_import.dart`) is held to the same limits as
+it is read, so a file read in is a drawing that reads back whole: its
+structure by depth, visits, shapes and href hops, every number it makes
+within `maxDrawingCoordinate` (a number such as "1e999" reads as infinity,
+and transforms inside transforms can multiply any number past reach),
+opacities nought to one, a dash as the drawing's own reader bounds it, a
+run to a brush mark's points, a shape to `maxShapeRuns` runs, and the whole
+to `maxDrawingPoints`, counted in the importer by the same rule as the
+reader (a path's points are made from its text, so the count stops the
+path's own reader part way). What it cuts is named in `SvgImport.dropped`,
+so the person is told. A file over `svgInPlaceLength` is read on another
+isolate (`importSvgAsync`); `svgViewBox` reads a drawing's box from its
+first tag alone, for what needs only its proportions. The writer
+(`vectorSvg`) writes what the importer reads, so a drawing saved as a
+sprite's frame or exported comes back the same, its dashes included.
+`test/canvas_vector_import_test.dart` holds these.
+
+### What is kept between frames
+
+Shapes are never changed in place, so what is worked out from one is kept
+against it in an `Expando` and let go of with it: a shape's outline
+(`vectorShapePath`) and its line as an area (`vectorLinePath`); a list of
+shapes' repeats and binds laid out (`vectorShown`), combined runs
+(`vectorDrawn`) and connectors routed (`routeConnectors`); a drawing posed
+(`posedShapes`, `shownDrawing`). A drawing not yet edited is its file, read
+once and kept by the picture store (`resolveVector`; see What is kept,
+under Pictures). A font's outlines are kept by `FontFiles`, a failed load
+forgotten so it is tried again. The Layers list's whole-drawing tile
+repaints only when what it shows changes (a tint or crop does; a move does
+not).
+
+### Recipes
+
+**A shape kind** (`VectorShapeKind`, `model/vector_shapes.dart`): a value
+with its label, and its points in `_paths`, a switch the compiler asks for.
+Whether it is a line rather than an area (`lined`), is drawn from end to
+end (`fromEnds`) or kept square (`even`) default to an area in a box: say
+otherwise there if it is (not asked). Its tile and icon in the shape tool's
+row (`_shapeToolSettings`, `ui/settings/vector_settings.dart`: not asked;
+the panel sweep's `_shapeToolRows` makes a row for every value, so the
+shape tool's state fails until the tile is there), and any setting of its
+own beside the sides, depth and corners there. It is drawn as ordinary
+points, so nothing is saved of the kind and no reader changes; the panel
+keys kept for the shape tool's state change by its key.
+
+**A tool** (`VectorTool`, `ui/drawing/vector_editing.dart`): one value, with
+its label, short name (its tile) and letter; it sits on the panel's shelf
+where it is written among the others, and its letter is taken up by
+`stage_keys.dart` from the value (`canvas_stage_keys_test` holds that no two
+letters clash). Asked by the compiler: whether it shows the drawing's
+points, is a brush (its outline follows the pointer) and paints tint
+strokes (`showsPoints`, `isBrush`, `paintsTint`), its icon and line
+(`vectorToolIcon`, `vectorToolLine`, `vector_tool_hint.dart`), its hint
+(`_toolHint`) and its settings (`_toolSettings`, both in
+`vector_settings.dart`; a tool with none returns an empty list). Not asked:
+what a press with it does (a case in `_pressVector`, whose `default` leaves
+it to Select points), its drag as a `StageGesture` case in
+`stage_vector_gestures.dart` (see Gestures on the stage), whatever it keeps
+(on `_VectorState` or `_VectorHand`, above), its quick tools over the
+canvas (`_settings` in `vector_quick_bar.dart`, which gives none by
+default, and `_tools` there if it is on the bar), and its state in
+`test/support/vector_sections_sweep.dart`, which fails on any control it
+shows without a row. `canvas_vector_choices_test` holds the shelf's order
+and the brushes by name, so a brush added is named there.
+
+**A tint kind** (a brush that paints tint strokes, as shadow and highlight
+are): a `VectorTool` value as above, with `paintsTint` and `isBrush` true;
+the compiler then asks for it in the tint case of `_toolSettings` (the
+three brushes share one row, `_tintSettings`), and the press and drag come
+free: `_pressVector`'s `paintsTint` case begins a `_TintStroke`. What the
+stroke is painted in is its shade: `_shade` (`stage_vector_tools.dart`)
+gives each tool's (0 the tint's own colour, below nought a shadow, above a
+highlight) and `shadeOf` (`model/vector_tints.dart`) makes the colour from
+the shape's own, by sign alone today, so a third shade needs a value there
+and a branch in `shadeOf` (neither asked: the shade is a number). A shade
+other than nought halves the brush's softness, as cel shading is drawn.
+Nothing new is saved: a stroke keeps the colour it was painted in
+(`VectorTint.paint`), so no reader changes.
 
 ## The editor
 
@@ -1637,7 +1795,10 @@ so a click does not move what it lands on), `move`, `release` (told
 whether the press travelled, and whether it ended as a click: it never
 travelled and was let go within the click slop of where it began, so a
 press that travels and comes back is not a click) and `cancel` (the
-system took the pointer: nothing it does on finishing is done). A
+system took the pointer: nothing it does on finishing is done). These five have no defaults on purpose: every
+kind states them, even as `{}` or `false`, so a new one cannot forget to
+say whether it opens an undo step, waits to travel, or does anything on
+release or cancel. A
 case's methods are short: they call the State's methods that do the work,
 with what the gesture holds. What only a gesture shows (the box's snap
 mark, a retouching stroke) is held on the case and read from `_gesture` by
@@ -1687,29 +1848,11 @@ out with Delete partway stays out); a
 team's player in `stage_team_players.dart`; the marking stroke in
 `stage_marks.dart`; a 3D stage's camera orbited
 or panned, parallax scenery panned and the gizmo dragged in
-`stage_3d_view.dart`; a drawing's point or handle dragged (`_PointDrag`),
-the box that picks its points (`_PointsBox`, which let go still is a click:
-on a shape it picks the shape, off the drawing it ends the editing and does
-what the click would have), the corner tool's drag (`_CornerDrag`, begun
-only once rounding has opened its undo step), its knife (`_KnifeLine`), its
-shapes' box (`_ItemsBox`), five cases of one sealed `_DrawingDrag`, each
-step worked from the drawing as the press found it (picked points moved
-together, a line's thickness, which a still click off every point lets go
-of, its picked shapes moved, sized or turned, a shape drawn, the shape
-drawn moved or sized), three of
-a sealed `_BrushDrag` (a tint, shadow or highlight stroke, which pressed
-off the drawing waits for the brush to move and let go still ends the
-editing; the eraser's rub-out; and whole lines taken out by the eraser or
-the pen's eraser button) and two of a sealed `_PenDrag` (the pen's new
-point with its handles pulled out, and a pencil stroke, joined on release
-to the filled shape picked in its colour), and a bone taken
-(`_BoneGrab`: turned, reaching or moved in Pose, a joint or bone moved in
-Rig, the weight brush in Paint; a press let go still is a tap, which makes
-a chain, picks a bone or dabs, and is not made when the press is
-cancelled: Escape or the system taking the pointer undoes it entirely), in
-`stage_vector_gestures.dart`. The brushes and the pencil
-keep what they painted when the system takes the pointer, as a release
-does. A chart's label, a table's column rule, the held
+`stage_3d_view.dart`; and a drawing's tools' drags (its points, the box
+that picks them, the corner, thickness and knife tools, its shapes moved,
+sized or drawn, its brushes, pen and pencil, and a bone taken) in
+`stage_vector_gestures.dart`: see Where its code is, under Drawings
+(Vector). A chart's label, a table's column rule, the held
 marker's note, a reused element's copies moved, sized or turned, and a
 sprite or tile map painted are in `stage_gesture.dart`.
 
