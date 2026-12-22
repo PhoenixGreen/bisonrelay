@@ -393,29 +393,9 @@ void paintCanvasDocument(
     return;
   }
   // The master under the page, its page numbers over (stackedWithMaster).
-  _paintScene(
-      canvas,
-      doc,
-      master != null && !doc.editingMaster
-          ? stackedWithMaster(master.elements, doc.elements,
-              over: doc.masterOver)
-          : doc.elements,
-      frame,
-      onMaster: onMaster,
-      runFrame: runFrame,
-      images: images,
-      editing: editing,
-      hoveredButton: hoveredButton,
-      skipTextItem: skipTextItem,
-      counterValue: counterValue,
-      liveMotion: liveMotion,
-      counterPressed: counterPressed,
-      counterRunning: counterRunning,
-      metronomeShow: metronomeShow,
-      audioState: audioState,
-      videoShow: videoShow,
-      previewing: previewing,
-      backgrounds: backgrounds);
+  scene(master != null && !doc.editingMaster
+      ? stackedWithMaster(master.elements, doc.elements, over: doc.masterOver)
+      : doc.elements);
 }
 
 /// _paintScene draws the shared canvas or a scene, by the same skip rules.
@@ -620,17 +600,7 @@ List<double>? chartSeriesReveal(ChartElement e, int frame, int frameRate,
 bool leavesByItself(CanvasElement element) => switch (element) {
       TextElement e => e.animation.closes,
       ChartElement e => e.animation.closes,
-      ShapeElement e => e.animation.closes,
-      ImageElement e => e.animation.closes,
-      VectorElement e => e.animation.closes,
-      LineElement e => e.animation.closes,
-      PathElement e => e.animation.closes,
-      TableElement e => e.animation.closes,
-      CounterElement e => e.animation.closes,
-      ButtonElement e => e.animation.closes,
-      VideoElement e => e.animation.closes,
-      Character3dElement e => e.animation.closes,
-      _ => true,
+      _ => ownAnimationOf(element)?.closes ?? true,
     };
 
 /// _chartArea is where a chart in [bounds] is drawn: a little inside them,
@@ -645,11 +615,11 @@ Rect _chartArea(ChartElement e, Rect bounds) => chartBoxIsPlain(e.box)
 /// drawing inside does not tilt it again.
 bool _tilting = false;
 
-/// tiltMatrix is the perspective an element [size] across, middle at
+/// _tiltMatrix is the perspective an element [size] across, middle at
 /// [centre], is drawn through: leant back [tiltX] degrees (its top away)
 /// and turned [tiltY] (its right side away), seen from about twice its
 /// width away.
-vm.Matrix4 tiltMatrix(Offset centre, Size size, double tiltX, double tiltY) {
+vm.Matrix4 _tiltMatrix(Offset centre, Size size, double tiltX, double tiltY) {
   var depth = math.max(size.width, size.height) * 2.2;
   return vm.Matrix4.identity()
     ..translateByDouble(centre.dx, centre.dy, 0, 1)
@@ -706,39 +676,11 @@ void paintElement(
 }) {
   // A camera frames the picture and is never in it: see cameraFrame.
   if (element is CameraElement) return;
-  // A text's fields, filled by the page it is drawn on (text_fields.dart).
-  if (element is TextElement && document != null) {
-    element = textWithFields(element, document);
-  }
-  // Laid over what is under it by its Output's blend: drawn on its own,
-  // then combined. Every instance together, as the one element it is.
-  if (!blended && element.base.blend != LayerBlend.normal) {
-    canvas.saveLayer(null, Paint()..blendMode = element.base.blend.flutter);
-    paintElement(canvas, element, frame,
-        frameRate: frameRate,
-        images: images,
-        hovered: hovered,
-        editing: editing,
-        skipTextItem: skipTextItem,
-        document: document,
-        counterValue: counterValue,
-        liveMotion: liveMotion,
-        counterPressed: counterPressed,
-        counterRunning: counterRunning,
-        metronomeShow: metronomeShow,
-        audioState: audioState,
-        videoShow: videoShow,
-        poseOutside: poseOutside,
-        backgrounds: backgrounds,
-        instance: instance,
-        blended: true);
-    canvas.restore();
-    return;
-  }
-  // An element reused: each of its instances.
-  if (instance == null && document != null) {
-    if (element.base.motion.instances case var set? when set.count > 0) {
-      void one(ui.Canvas on, int which) => paintElement(on, element, frame,
+  // The element drawn again as this call draws it: by its blend, once per
+  // instance, inside its tilt, or on a stage.
+  void again(ui.Canvas on, CanvasElement e,
+          {int? instance, bool blended = false}) =>
+      paintElement(on, e, frame,
           frameRate: frameRate,
           images: images,
           hovered: hovered,
@@ -754,8 +696,25 @@ void paintElement(
           videoShow: videoShow,
           poseOutside: poseOutside,
           backgrounds: backgrounds,
-          instance: which,
-          blended: true);
+          instance: instance,
+          blended: blended);
+  // A text's fields, filled by the page it is drawn on (text_fields.dart).
+  if (element is TextElement && document != null) {
+    element = textWithFields(element, document);
+  }
+  // Laid over what is under it by its Output's blend: drawn on its own,
+  // then combined. Every instance together, as the one element it is.
+  if (!blended && element.base.blend != LayerBlend.normal) {
+    canvas.saveLayer(null, Paint()..blendMode = element.base.blend.flutter);
+    again(canvas, element, instance: instance, blended: true);
+    canvas.restore();
+    return;
+  }
+  // An element reused: each of its instances.
+  if (instance == null && document != null) {
+    if (element.base.motion.instances case var set? when set.count > 0) {
+      void one(ui.Canvas on, int which) =>
+          again(on, element, instance: which, blended: true);
       if (stampsCopies(element, liveMotion)) {
         // Alike but for where they are: drawn once, stamped at each place.
         var rec = ui.PictureRecorder();
@@ -827,25 +786,10 @@ void paintElement(
   if (!_tilting && (tiltX != 0 || tiltY != 0)) {
     var c = element.boundsWith(outer).center;
     canvas.save();
-    canvas.transform(tiltMatrix(c, bounds.size, tiltX, tiltY).storage);
+    canvas.transform(_tiltMatrix(c, bounds.size, tiltX, tiltY).storage);
     _tilting = true;
     try {
-      paintElement(canvas, element, frame,
-          frameRate: frameRate,
-          images: images,
-          hovered: hovered,
-          editing: editing,
-          skipTextItem: skipTextItem,
-          document: document,
-          counterValue: counterValue,
-          liveMotion: liveMotion,
-          counterPressed: counterPressed,
-          counterRunning: counterRunning,
-          metronomeShow: metronomeShow,
-          audioState: audioState,
-          videoShow: videoShow,
-          poseOutside: poseOutside,
-          backgrounds: backgrounds);
+      again(canvas, element);
     } finally {
       _tilting = false;
     }
@@ -898,22 +842,7 @@ void paintElement(
       } else {
         canvas.save();
         canvas.transform(at.matrix!);
-        paintElement(canvas, element.withBase(clearSpot: true), frame,
-            frameRate: frameRate,
-            images: images,
-            hovered: hovered,
-            editing: editing,
-            skipTextItem: skipTextItem,
-            document: document,
-            counterValue: counterValue,
-            liveMotion: liveMotion,
-            counterPressed: counterPressed,
-            counterRunning: counterRunning,
-            metronomeShow: metronomeShow,
-            audioState: audioState,
-            videoShow: videoShow,
-            poseOutside: poseOutside,
-            backgrounds: backgrounds);
+        again(canvas, element.withBase(clearSpot: true));
         canvas.restore();
       }
       if (layered) canvas.restore();

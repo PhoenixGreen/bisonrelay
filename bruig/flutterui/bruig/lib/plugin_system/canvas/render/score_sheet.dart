@@ -31,13 +31,13 @@ class SheetView {
   final Offset origin;
   final Rect window;
 
-  /// seconds is the playhead's place in the part's playing; place is where
+  /// _seconds is the playhead's place in the part's playing; place is where
   /// that is in the score (null outside it).
-  final double seconds;
+  final double _seconds;
   final ({int played, int bar, double at})? place;
 
   const SheetView(this.score, this.part, this.channel, this.engraved,
-      this.scale, this.origin, this.window, this.seconds, this.place);
+      this.scale, this.origin, this.window, this._seconds, this.place);
 
   /// toScore is [p] on the canvas as a place on the engraving.
   Offset toScore(Offset p) => (p - origin) / scale;
@@ -70,8 +70,8 @@ Rect? sheetBarRect(SheetElement e, Rect bounds) {
   return Rect.fromLTWH(room.left, room.top, room.width, h);
 }
 
-/// sheetBars are the first and last bars [e] shows of [s], from nought.
-(int, int) sheetBars(SheetElement e, MusicScore s) {
+/// _sheetBars are the first and last bars [e] shows of [s], from nought.
+(int, int) _sheetBars(SheetElement e, MusicScore s) {
   var last = math.max(0, s.barCount - 1);
   var a = e.fromBar > 0 ? (e.fromBar - 1).clamp(0, last) : 0;
   var b = e.toBar > 0 ? (e.toBar - 1).clamp(a, last) : last;
@@ -83,7 +83,7 @@ Rect? sheetBarRect(SheetElement e, Rect bounds) {
 (double, double) sheetSpan(SheetElement e, MusicScore s) {
   var order = s.playOrder();
   if (order.isEmpty) return (0, 0);
-  var (a, b) = sheetBars(e, s);
+  var (a, b) = _sheetBars(e, s);
   var i = math.max(0, order.indexWhere((p) => p.bar == a));
   var j = order.indexWhere((p) => p.bar == b, i);
   if (e.toBar <= 0 || j < 0) j = order.length - 1;
@@ -161,12 +161,12 @@ double sheetKnobRadius(Rect track) => sheetTrackLine(track).height * 1.6;
 /// set by the editor (null in a video).
 bool Function()? sheetPlaying;
 
-/// paintSheetBar draws [e]'s playbar in [bar]: buttons in the sheet's ink
+/// _paintSheetBar draws [e]'s playbar in [bar]: buttons in the sheet's ink
 /// on a tint of it, the track filled to [progress].
 ///
 /// A book draws the track's fill and knob as pictures of their own, moved
 /// by its clock: [knob] false leaves the knob out.
-void paintSheetBar(
+void _paintSheetBar(
     ui.Canvas canvas, Rect bar, SheetElement e, double progress, bool playing,
     {bool knob = true, bool practice = true}) {
   var ink = e.ink;
@@ -314,15 +314,15 @@ Set<int> sheetStaves(ScorePart part, PracticeHands hands) =>
 final _layouts = Expando<Map<String, EngravedScore>>();
 final _notes = Expando<Map<String, List<ScoreNote>>>();
 
-/// partNotesOf is [s]'s part [part] as played, worked out once per score.
-List<ScoreNote> partNotesOf(MusicScore s, String part) =>
+/// _partNotesOf is [s]'s part [part] as played, worked out once per score.
+List<ScoreNote> _partNotesOf(MusicScore s, String part) =>
     (_notes[s] ??= {})[part] ??= s.partNotes(part);
 
 /// sheetEventMarks turns practice marks by note index into colours by the
 /// score's event ids.
 Map<String, Color> sheetEventMarks(SheetView view, Map<int, Color> byNote) {
   var notes = view.channel.instrument?.notes ?? const [];
-  var played = partNotesOf(view.score, view.part.id);
+  var played = _partNotesOf(view.score, view.part.id);
   var out = <String, Color>{};
   for (var MapEntry(key: i, value: c) in byNote.entries) {
     if (i < 0 || i >= notes.length) continue;
@@ -342,7 +342,7 @@ EngravedScore _engraved(
     {double width = 860}) {
   var cache = _layouts[s] ??= {};
   var title = e.title.isNotEmpty ? e.title : s.title;
-  var bars = sheetBars(e, s);
+  var bars = _sheetBars(e, s);
   var key = "$part|${(staves.toList()..sort()).join(",")}|$title|"
       "${e.showTitle}${e.showSubtitle}${e.showComposer}${e.showTempo}"
       "${e.showNames}${e.showMarks}${e.showDiagrams}|$bars|$width";
@@ -475,7 +475,7 @@ void paintScoreSheet(
               : null));
   canvas.restore();
   if (sheetBarRect(e, bounds) case var strip? when bar) {
-    paintSheetBar(canvas, strip, e, progress ?? sheetProgress(e, view),
+    _paintSheetBar(canvas, strip, e, progress ?? sheetProgress(e, view),
         playing ?? sheetPlaying?.call() ?? false,
         knob: knob, practice: practice);
   }
@@ -484,15 +484,17 @@ void paintScoreSheet(
 
 /// sheetSounding are the events of [view]'s part under its playhead.
 Set<String> sheetSounding(SheetView view) => {
-      for (var n in partNotesOf(view.score, view.part.id))
-        if (n.note.start <= view.seconds + 1e-6 &&
-            n.note.end > view.seconds + 1e-6)
+      for (var n in _partNotesOf(view.score, view.part.id))
+        if (n.note.start <= view._seconds + 1e-6 &&
+            n.note.end > view._seconds + 1e-6)
           n.event
     };
 
 double sheetProgress(SheetElement e, SheetView view) {
   var (from, to) = sheetSpan(e, view.score);
-  return to <= from ? 0 : ((view.seconds - from) / (to - from)).clamp(0.0, 1.0);
+  return to <= from
+      ? 0
+      : ((view._seconds - from) / (to - from)).clamp(0.0, 1.0);
 }
 
 /// sheetOnsets are the frames where a note of [e]'s shown staves starts, in
@@ -513,7 +515,7 @@ List<int> sheetOnsets(SheetElement e, CanvasDocument doc) {
   var frames = <int>{};
   // Only those in its bars, as they play in its span.
   var (from, to) = sheetSpan(e, s);
-  for (var n in partNotesOf(s, part.id)) {
+  for (var n in _partNotesOf(s, part.id)) {
     if (!mine.contains(n.event)) continue;
     if (n.note.start < from - 1e-6 || n.note.start >= to - 1e-6) continue;
     // A strum's first string is the onset. Rounded up so at its onset the

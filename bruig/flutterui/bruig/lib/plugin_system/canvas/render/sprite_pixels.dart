@@ -29,16 +29,16 @@ class SpritePixels {
 
   SpritePixels copy() => SpritePixels(width, height, Uint8List.fromList(rgba));
 
-  bool inside(int x, int y) => x >= 0 && y >= 0 && x < width && y < height;
+  bool _inside(int x, int y) => x >= 0 && y >= 0 && x < width && y < height;
 
   ui.Color at(int x, int y) {
-    if (!inside(x, y)) return const ui.Color(0x00000000);
+    if (!_inside(x, y)) return const ui.Color(0x00000000);
     var i = (y * width + x) * 4;
     return ui.Color.fromARGB(rgba[i + 3], rgba[i], rgba[i + 1], rgba[i + 2]);
   }
 
   void _put(int x, int y, ui.Color c, ui.Rect? within) {
-    if (!inside(x, y)) return;
+    if (!_inside(x, y)) return;
     if (within != null && !within.contains(ui.Offset(x + 0.5, y + 0.5))) return;
     var i = (y * width + x) * 4;
     rgba[i] = (c.r * 255).round();
@@ -83,7 +83,7 @@ class SpritePixels {
   /// fill sets the run of one colour that [x], [y] is in -- touching side
   /// by side -- to [colour], kept [within] a frame.
   void fill(int x, int y, ui.Color colour, {ui.Rect? within}) {
-    if (!inside(x, y)) return;
+    if (!_inside(x, y)) return;
     var from = at(x, y).toARGB32();
     if (from == colour.toARGB32()) return;
     var bounds = within ?? ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
@@ -114,7 +114,7 @@ class SpritePixels {
       for (var x = 0; x < w; x++) {
         var sx = from.left.floor() + x, sy = from.top.floor() + y;
         var tx = to.left.floor() + x, ty = to.top.floor() + y;
-        if (!inside(sx, sy) || !inside(tx, ty)) continue;
+        if (!_inside(sx, sy) || !_inside(tx, ty)) continue;
         var i = (sy * width + sx) * 4, j = (ty * width + tx) * 4;
         for (var k = 0; k < 4; k++) {
           rgba[j + k] = src[i + k];

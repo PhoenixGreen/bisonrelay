@@ -12,30 +12,24 @@ import 'package:flutter/painting.dart';
 
 /// LabelPlacer hands out room for labels, first come first served.
 class LabelPlacer {
-  /// bounds is where labels may go: the chart's own box.
-  final Rect bounds;
+  /// _bounds is where labels may go: the chart's own box.
+  final Rect _bounds;
 
   final double gap;
 
   final List<Rect> _taken = [];
 
-  LabelPlacer(this.bounds,
+  LabelPlacer(this._bounds,
       {this.gap = 2, Iterable<Rect> keepClear = const []}) {
     _taken.addAll(keepClear);
   }
 
-  /// taken is the room handed out so far, and what was kept clear.
-  List<Rect> get taken => List.unmodifiable(_taken);
-
-  /// keepClear marks [r] as not for labels: a mark, a title.
-  void keepClear(Rect r) => _taken.add(r);
-
-  /// fits is whether [r] is inside the chart and clear of every label.
-  bool fits(Rect r) {
-    if (r.left < bounds.left - 0.5 ||
-        r.right > bounds.right + 0.5 ||
-        r.top < bounds.top - 0.5 ||
-        r.bottom > bounds.bottom + 0.5) {
+  /// _fits is whether [r] is inside the chart and clear of every label.
+  bool _fits(Rect r) {
+    if (r.left < _bounds.left - 0.5 ||
+        r.right > _bounds.right + 0.5 ||
+        r.top < _bounds.top - 0.5 ||
+        r.bottom > _bounds.bottom + 0.5) {
       return false;
     }
     var padded = r.inflate(gap / 2);
@@ -45,7 +39,7 @@ class LabelPlacer {
   /// place is the first of [candidates] that fits, taken; null if none does.
   Rect? place(Iterable<Rect> candidates) {
     for (var r in candidates) {
-      if (fits(r)) {
+      if (_fits(r)) {
         _taken.add(r);
         return r;
       }

@@ -19,9 +19,8 @@ const double _buttonGap = 8;
 /// and at what size, and where each piece is. The painter draws from it and
 /// the stage presses by it, so the two cannot differ.
 class CounterLaidOut {
-  /// inner is the box inside its padding; room is what of it the number
-  /// has (above a row of buttons).
-  final Rect inner;
+  /// room is what the number has of the box inside its padding (above a
+  /// row of buttons).
   final Rect room;
 
   /// fit is the type's scale, from shrinking to fit (1 where it does not).
@@ -32,12 +31,12 @@ class CounterLaidOut {
   final List<Rect> buttons;
 
   /// words are where the letters of its loosely placed words are drawn,
-  /// with [bands], the line each is laid out on.
+  /// with [_bands], the line each is laid out on.
   final Map<CounterWords, Rect> words;
-  final Map<CounterWords, Rect> bands;
+  final Map<CounterWords, Rect> _bands;
 
   const CounterLaidOut._(
-      this.inner, this.room, this.fit, this.buttons, this.words, this.bands);
+      this.room, this.fit, this.buttons, this.words, this._bands);
 
   /// pieces are what a press can take on their own, buttons placed freely
   /// first and then loose words, each where it is drawn.
@@ -81,7 +80,7 @@ CounterLaidOut? counterLaidOut(CounterElement e, Rect bounds, double value) {
       words[piece] = textRunBox(text, affix, band, 0, shown) ?? band;
     }
   }
-  return CounterLaidOut._(inner, room, fit, buttons, words, bands);
+  return CounterLaidOut._(room, fit, buttons, words, bands);
 }
 
 /// counterButtonRects is where a counter's buttons are, in document space:
@@ -166,7 +165,7 @@ void paintCounter(
       // The words are somewhere of their own; the number keeps the line.
       paintTextInBox(canvas, e.format(value), number, room, clip: true);
       var affix = _looseSpec(_scaled(e.affixSpec, laid.fit));
-      for (var MapEntry(key: piece, value: band) in laid.bands.entries) {
+      for (var MapEntry(key: piece, value: band) in laid._bands.entries) {
         paintTextInBox(canvas, piece.after ? e.after : e.before, affix, band,
             clip: true);
       }

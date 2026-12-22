@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/music_score.dart';
 import 'package:bruig/plugin_system/canvas/model/notation.dart' show keyAlter;
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
 // score_engraver.dart engraves a MusicScore (model/music_score.dart) in
@@ -73,13 +74,13 @@ class EngraveOptions {
       this.paper = const Color(0xFFFBFAF6),
       this.ink = const Color(0xFF1D1C1A)});
 
-  bool get showsTempo => heading && tempoed;
+  bool get _showsTempo => heading && tempoed;
 
-  /// left is where the systems start: room for the names, or a brace's.
-  double get left => space * (names ? 9.5 : 3);
+  /// _left is where the systems start: room for the names, or a brace's.
+  double get _left => space * (names ? 9.5 : 3);
 
-  bool showsPart(String id) => parts == null || parts!.contains(id);
-  bool showsStaff(String part, int staff) =>
+  bool _showsPart(String id) => parts == null || parts!.contains(id);
+  bool _showsStaff(String part, int staff) =>
       staves?[part] == null || staves![part]!.contains(staff);
 }
 
@@ -140,10 +141,10 @@ class ScoreHit {
 /// _Staff is one staff shown: its part, index, clef and place in a system.
 class _Staff {
   final ScorePart part;
-  final int partIndex, index;
+  final int index;
   final ScoreStaff staff;
   double top = 0;
-  _Staff(this.part, this.partIndex, this.index, this.staff);
+  _Staff(this.part, this.index, this.staff);
   bool get strum => part.strum;
 
   bool boxed(EngraveOptions o) =>
@@ -313,6 +314,7 @@ double _chordRow(bool strum) => strum ? 5.0 : 3.2;
 const _boxRows = 8.5;
 
 class EngravedSystem {
+  @visibleForTesting
   final List<int> bars;
   final double top, bottom;
   const EngravedSystem(this.bars, this.top, this.bottom);
@@ -321,7 +323,7 @@ class EngravedSystem {
 /// EngravedScore is a score laid out: its systems, its height and the
 /// places a press can mean something.
 class EngravedScore {
-  final MusicScore score;
+  final MusicScore _score;
   final EngraveOptions options;
   final List<EngravedSystem> systems;
   final double height;
@@ -335,7 +337,7 @@ class EngravedScore {
 
   final List<_Placed> _placed = [];
 
-  EngravedScore._(this.score, this.options, this.systems, this.height,
+  EngravedScore._(this._score, this.options, this.systems, this.height,
       this.hits, this._staves, this._places, this._staffTops, this._rows);
 
   /// eventAt is the event under [p], nearest first, or null.
@@ -387,13 +389,13 @@ double _gapFor(double quarters, double space) =>
 EngravedScore layoutScore(MusicScore score, EngraveOptions o) {
   var sp = o.space;
   var staves = <_Staff>[];
-  for (var (pi, p) in score.parts.indexed) {
-    if (!o.showsPart(p.id)) continue;
+  for (var p in score.parts) {
+    if (!o._showsPart(p.id)) continue;
     for (var (si, s) in p.staves.indexed) {
-      if (o.showsStaff(p.id, si)) staves.add(_Staff(p, pi, si, s));
+      if (o._showsStaff(p.id, si)) staves.add(_Staff(p, si, s));
     }
   }
-  var left = o.left;
+  var left = o._left;
   var right = o.width - sp * 1.5;
 
   // Each bar's onsets across the staves shown, and its natural width.
@@ -514,7 +516,7 @@ EngravedScore layoutScore(MusicScore score, EngraveOptions o) {
           mark = level + 2.6;
           level = mark + 0.3;
         }
-        if (si == 0 && o.showsTempo) {
+        if (si == 0 && o._showsTempo) {
           tempo = level + 2.4;
           level = tempo;
         }
@@ -753,11 +755,9 @@ TextPainter _text(String s, double size, Color colour,
         height: 1.1);
 
 void paintScore(ui.Canvas canvas, EngravedScore es,
-    {Offset origin = Offset.zero,
-    ScorePaintState state = const ScorePaintState()}) {
+    {ScorePaintState state = const ScorePaintState()}) {
   canvas.save();
-  canvas.translate(origin.dx, origin.dy);
-  var o = es.options, sp = o.space, s = es.score;
+  var o = es.options, sp = o.space, s = es._score;
   var ink = state.ink ?? o.ink, paper = state.paper ?? o.paper;
   canvas.drawRect(
       Rect.fromLTWH(0, 0, o.width, es.height), Paint()..color = paper);
@@ -809,11 +809,11 @@ void paintScore(ui.Canvas canvas, EngravedScore es,
     var tops = es._staffTops[si];
     if (sys.isEmpty || es._staves.isEmpty) continue;
     var first = si == 0;
-    var leftX = o.left;
+    var leftX = o._left;
     var systemTop = tops[es._staves.first]!;
     var systemBottom = tops[es._staves.last]! + sp * 4;
 
-    if (first && o.showsTempo) {
+    if (first && o._showsTempo) {
       var at = Offset(leftX, systemTop - sp * es._rows[si].tempo) +
           off(s.offsets, MarkKind.tempo);
       var words = s.tempoText.isEmpty ? "" : "${s.tempoText}  ";

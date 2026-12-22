@@ -57,8 +57,8 @@ class MotionPose {
       opacity == 1 &&
       values.isEmpty;
 
-  /// withValues is this setting [more] of the renderer's channels as well.
-  MotionPose withValues(Map<String, double> more) => MotionPose(
+  /// _withValues is this setting [more] of the renderer's channels as well.
+  MotionPose _withValues(Map<String, double> more) => MotionPose(
       dx: dx,
       dy: dy,
       scale: scale,
@@ -67,7 +67,7 @@ class MotionPose {
       sources: sources,
       values: {...values, ...more});
 
-  MotionPose withSources(List<MotionSource> s) => MotionPose(
+  MotionPose _withSources(List<MotionSource> s) => MotionPose(
       dx: dx,
       dy: dy,
       scale: scale,
@@ -76,8 +76,8 @@ class MotionPose {
       sources: s,
       values: values);
 
-  /// toward is this moved [weight] of the way to [p], [p]'s values on top.
-  MotionPose toward(MotionPose p, double weight) {
+  /// _toward is this moved [weight] of the way to [p], [p]'s values on top.
+  MotionPose _toward(MotionPose p, double weight) {
     double mix(double a, double b) => a + (b - a) * weight;
     return MotionPose(
       dx: mix(dx, p.dx),
@@ -90,8 +90,8 @@ class MotionPose {
     );
   }
 
-  /// plus is this with [p] added on top, counted [weight] of the way.
-  MotionPose plus(MotionPose p, [double weight = 1]) => MotionPose(
+  /// _plus is this with [p] added on top, counted [weight] of the way.
+  MotionPose _plus(MotionPose p, [double weight = 1]) => MotionPose(
         dx: dx + p.dx * weight,
         dy: dy + p.dy * weight,
         turn: turn + p.turn * weight,
@@ -269,7 +269,7 @@ MotionPose layerPose(ElementMotion motion, int layer, double t, Rect self,
         held = clipPose(c, c.loop ? s.from : s.to, self, scene,
             from: replaces || held == null ? MotionPose.rest : held);
         if (revealsIn(c)) {
-          held = held.withValues({revealFrom: s.start, revealTo: s.end});
+          held = held._withValues({revealFrom: s.start, revealTo: s.end});
         }
       }
       continue;
@@ -279,10 +279,10 @@ MotionPose layerPose(ElementMotion motion, int layer, double t, Rect self,
   if (active case (var c, var ct, var s)) {
     var base = replaces || held == null ? MotionPose.rest : held;
     var pose = clipPose(c, ct, self, scene, from: base)
-        .withSources([MotionSource(c, ct, layer)]);
+        ._withSources([MotionSource(c, ct, layer)]);
     // Its pieces timed across the clip that plays its arrival.
     return revealsIn(c)
-        ? pose.withValues({revealFrom: s.start, revealTo: s.end})
+        ? pose._withValues({revealFrom: s.start, revealTo: s.end})
         : pose;
   }
   return held ?? MotionPose.rest;
@@ -301,7 +301,7 @@ MotionPose livePose(ElementMotion motion, MotionLive live, int layer,
   var ct = liveTime(c, play, clock);
   var base = replaces || left == null ? MotionPose.rest : left;
   return clipPose(c, ct, self, scene, from: base)
-      .withSources([MotionSource(c, ct, layer)]);
+      ._withSources([MotionSource(c, ct, layer)]);
 }
 
 /// liveTime is where in [c] a slot's play of it is at [clock].
@@ -329,9 +329,9 @@ MotionPose motionPose(ElementMotion motion, double t, Rect self,
     // A layer playing a clip that replaces takes over from those under it,
     // as far as its weight goes; otherwise it adds.
     if (p.sources.any((s) => s.clip.replace)) {
-      total = total.toward(p, motion.weight(layer));
+      total = total._toward(p, motion.weight(layer));
     } else {
-      total = total.plus(p, motion.weight(layer));
+      total = total._plus(p, motion.weight(layer));
     }
   }
   return total;

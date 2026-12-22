@@ -14,8 +14,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 /// ModularParts is the pack's pieces, found by name: every choice of each,
 /// and the pieces read on demand.
 class ModularParts {
-  final Archive archive;
-  ModularParts(this.archive) {
+  final Archive _archive;
+  ModularParts(this._archive) {
     _index();
   }
 
@@ -48,7 +48,7 @@ class ModularParts {
     var brow = RegExp(r"^PNG/Face/Eyebrows/(\w+?)Brow(\d)\.png$");
     var nose = RegExp(r"^PNG/Face/Nose/Tint (\d+)/tint\d+Nose(\d)\.png$");
     var mouth = RegExp(r"^PNG/Face/Mouth/mouth_(\w+)\.png$");
-    for (var f in archive.files) {
+    for (var f in _archive.files) {
       if (!f.isFile) continue;
       var n = f.name;
       _files.add(n);
@@ -82,15 +82,15 @@ class ModularParts {
 
   bool get isModular => skins.isNotEmpty && shirts.isNotEmpty && pants.isNotEmpty;
 
-  String skinPart(int tint, String part) => "PNG/Skin/Tint $tint/tint${tint}_$part.png";
+  String _skinPart(int tint, String part) => "PNG/Skin/Tint $tint/tint${tint}_$part.png";
 
   final Map<String, ui.Image?> _read = {};
 
-  /// image is piece [file], read once.
-  Future<ui.Image?> image(String? file) async {
+  /// _image is piece [file], read once.
+  Future<ui.Image?> _image(String? file) async {
     if (file == null || !_files.contains(file)) return null;
     if (_read.containsKey(file)) return _read[file];
-    var entry = archive.files.firstWhere((f) => f.name == file);
+    var entry = _archive.files.firstWhere((f) => f.name == file);
     try {
       var codec = await ui.instantiateImageCodec(Uint8List.fromList(entry.content as List<int>));
       return _read[file] = (await codec.getNextFrame()).image;
@@ -99,24 +99,24 @@ class ModularParts {
     }
   }
 
-  static String firstOf(Iterable<String> options) => (options.toList()..sort()).first;
+  static String _firstOf(Iterable<String> options) => (options.toList()..sort()).first;
 
   /// standard is a figure of the first of everything.
   ModularLook standard() => ModularLook(
         skin: skins.first,
-        hairColour: hair.containsKey("Black") ? "Black" : firstOf(hair.keys),
+        hairColour: hair.containsKey("Black") ? "Black" : _firstOf(hair.keys),
         hair: "Man1",
-        eyes: eyes.containsKey("Black large") ? "Black large" : firstOf(eyes.keys),
-        brows: brows.containsKey("black 1") ? "black 1" : firstOf(brows.keys),
+        eyes: eyes.containsKey("Black large") ? "Black large" : _firstOf(eyes.keys),
+        brows: brows.containsKey("black 1") ? "black 1" : _firstOf(brows.keys),
         nose: 1,
-        mouth: mouths.containsKey("happy") ? "happy" : firstOf(mouths.keys),
-        shirtColour: shirts.containsKey("Blue") ? "Blue" : firstOf(shirts.keys),
+        mouth: mouths.containsKey("happy") ? "happy" : _firstOf(mouths.keys),
+        shirtColour: shirts.containsKey("Blue") ? "Blue" : _firstOf(shirts.keys),
         shirt: 1,
         sleeves: "short",
-        pantsColour: pants.containsKey("Blue 1") ? "Blue 1" : firstOf(pants.keys),
+        pantsColour: pants.containsKey("Blue 1") ? "Blue 1" : _firstOf(pants.keys),
         pants: 1,
         legs: "long",
-        shoeColour: shoes.containsKey("Brown 1") ? "Brown 1" : firstOf(shoes.keys),
+        shoeColour: shoes.containsKey("Brown 1") ? "Brown 1" : _firstOf(shoes.keys),
         shoe: 1,
       );
 }
@@ -262,8 +262,8 @@ class ModularPose {
     this.mouth,
   });
 
-  /// lerp is [a] [t] of the way to [b]; the mouth is the nearer one's.
-  static ModularPose lerp(ModularPose a, ModularPose b, double t) {
+  /// _lerp is [a] [t] of the way to [b]; the mouth is the nearer one's.
+  static ModularPose _lerp(ModularPose a, ModularPose b, double t) {
     double l(double x, double y) => x + (y - x) * t;
     return ModularPose(
       armL: l(a.armL, b.armL),
@@ -335,12 +335,10 @@ class ModularAnimation {
         () {
           var t = k * (_keys.length - 1) / (n - 1);
           var i = math.min(t.floor(), _keys.length - 2);
-          return ModularPose.lerp(_keys[i], _keys[i + 1], t - i).scaled(motion);
+          return ModularPose._lerp(_keys[i], _keys[i + 1], t - i).scaled(motion);
         }(),
     ];
   }
-
-  List<ModularPose> get frames => framesOf();
 }
 
 /// ModularTuning is how an animation is drawn and played, changed from its
@@ -572,7 +570,7 @@ void paintModular(ui.Canvas canvas, Map<String, ui.Image?> pieces, ModularParts 
     (false, pose.legR, const ui.Offset(34, 18), pose.kneeR),
   ]) {
     var shin = angle * ((knee - 0.4) / 0.6).clamp(0.0, 1.0);
-    limb(at(parts.skinPart(skin, "leg")), _hipIn, hip, angle, shin, knee, mirror);
+    limb(at(parts._skinPart(skin, "leg")), _hipIn, hip, angle, shin, knee, mirror);
     if (look.legs != "none") {
       limb(at(parts.legs[look.pantsColour]?[look.legs]), _hipIn + const ui.Offset(6, 0), hip, angle, shin, knee, mirror);
     }
@@ -582,14 +580,14 @@ void paintModular(ui.Canvas canvas, Map<String, ui.Image?> pieces, ModularParts 
         degrees: shin * 0.4, mirror: mirror);
   }
   // The body: neck, shirt, the waist of the trousers.
-  centred(at(parts.skinPart(skin, "neck")), const ui.Offset(0, -168));
+  centred(at(parts._skinPart(skin, "neck")), const ui.Offset(0, -168));
   centred(at(parts.shirts[look.shirtColour]?[look.shirt]), const ui.Offset(0, -86));
   centred(at(parts.pants[look.pantsColour]?[look.pants]), const ui.Offset(0, 8));
   canvas.save();
   canvas.translate(0, -180);
   if (pose.head != 0) canvas.rotate(pose.head * math.pi / 180);
   const head = ui.Offset(0, -78);
-  centred(at(parts.skinPart(skin, "head")), head);
+  centred(at(parts._skinPart(skin, "head")), head);
   for (var side in [-1.0, 1.0]) {
     centred(at(parts.eyes[look.eyes]), head + ui.Offset(side * 32, 8));
     centred(at(parts.brows[look.brows]), head + ui.Offset(side * 32, -20), mirror: side < 0);
@@ -609,7 +607,7 @@ void paintModular(ui.Canvas canvas, Map<String, ui.Image?> pieces, ModularParts 
     var up = angle >= 90;
     var side = mirror ? -1.0 : 1.0;
     var turn = -side * (up ? angle - 90 : angle);
-    var arm = at(parts.skinPart(skin, "arm"));
+    var arm = at(parts._skinPart(skin, "arm"));
     if (arm == null) continue;
     ui.Offset over(ui.Offset p, ui.Image img) => up ? ui.Offset(p.dx, _shoulderIn.dy * 2 - p.dy) : p;
     piece(arm, _shoulderIn, shoulder, turn, mirror: mirror, flip: up);
@@ -618,7 +616,7 @@ void paintModular(ui.Canvas canvas, Map<String, ui.Image?> pieces, ModularParts 
           mirror: mirror, flip: up);
     }
     var wrist = carried(_shoulderIn, over(_wristIn, arm), shoulder, turn, mirror);
-    centred(at(parts.skinPart(skin, "hand")), wrist, degrees: turn, mirror: mirror);
+    centred(at(parts._skinPart(skin, "hand")), wrist, degrees: turn, mirror: mirror);
   }
   canvas.restore();
 }
@@ -626,7 +624,7 @@ void paintModular(ui.Canvas canvas, Map<String, ui.Image?> pieces, ModularParts 
 /// modularPieces is every piece [look] is drawn with, read from [parts].
 Future<Map<String, ui.Image?>> modularPieces(ModularParts parts, ModularLook look, {Iterable<String> mouths = const []}) async {
   var files = <String?>[
-    for (var p in ["leg", "neck", "head", "arm", "hand"]) parts.skinPart(look.skin, p),
+    for (var p in ["leg", "neck", "head", "arm", "hand"]) parts._skinPart(look.skin, p),
     parts.legs[look.pantsColour]?[look.legs],
     parts.shoes[look.shoeColour]?[look.shoe],
     parts.shirts[look.shirtColour]?[look.shirt],
@@ -641,7 +639,7 @@ Future<Map<String, ui.Image?>> modularPieces(ModularParts parts, ModularLook loo
   ];
   return {
     for (var f in files)
-      if (f != null) f: await parts.image(f),
+      if (f != null) f: await parts._image(f),
   };
 }
 

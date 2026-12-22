@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
 // table_painter.dart draws a TableElement. Columns are sized by contents,
@@ -274,7 +275,7 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
 
       // Kept back: a bar over each line where the words would be.
       if (style?.redact ?? false) {
-        paintRedacted(canvas, e.cell(r, c), spec, textBox);
+        _paintRedacted(canvas, e.cell(r, c), spec, textBox);
         x += w;
         continue;
       }
@@ -354,15 +355,15 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   }
 }
 
-/// tableCardLayout is where a table drawn as cards (TableElement.cards) puts
+/// _tableCardLayout is where a table drawn as cards (TableElement.cards) puts
 /// its columns: [inner] is the table lowered to leave room for the raised
 /// card and its ribbon, [from] each column's place in it and [to] its
 /// card's. Gaps come out of the cards' widths, so a click finds the same
 /// cell as in the plain table. The first column (row names) has no card.
-({Rect inner, List<Rect> from, List<Rect> to}) tableCardLayout(
+({Rect inner, List<Rect> from, List<Rect> to}) _tableCardLayout(
     TableElement e, Rect rect, int cols, TableElement inner) {
   var gap = math.max(4.0, rect.width * 0.025);
-  var top = tableCardRoom(e, rect, cols);
+  var top = _tableCardRoom(e, rect, cols);
   var lift = e.picked > 0 && e.picked < cols ? top.lift : 0.0;
   var innerRect =
       Rect.fromLTRB(rect.left, rect.top + top.room, rect.right, rect.bottom);
@@ -381,9 +382,9 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   return (inner: innerRect, from: from, to: to);
 }
 
-/// tableCardRoom is the room a card table leaves over itself: the picked
+/// _tableCardRoom is the room a card table leaves over itself: the picked
 /// card's [lift] and half its ribbon. Nothing when drawn plain.
-({double room, double lift}) tableCardRoom(
+({double room, double lift}) _tableCardRoom(
     TableElement e, Rect rect, int cols) {
   if (!e.cards || cols < 2 || e.picked <= 0 || e.picked >= cols) {
     return (room: 0, lift: 0);
@@ -403,7 +404,7 @@ void _paintCards(ui.Canvas canvas, Rect rect, TableElement e, int cols,
       cornerRadius: 0,
       showOutline: false,
       grid: e.grid.drawsHorizontal ? TableGrid.horizontal : TableGrid.none);
-  var at = tableCardLayout(e, rect, cols, inner);
+  var at = _tableCardLayout(e, rect, cols, inner);
   var round = Radius.circular(math.max(e.cornerRadius, 6));
   var accent = dataStyleNamed(e.style)?.accent ?? const Color(0xFFF2B33D);
   var edge = e.gridColor.a > 0
@@ -482,10 +483,10 @@ bool paintCellPicture(
   return true;
 }
 
-/// paintRedacted draws [text] as [spec] would lay it out in [box], but as a
+/// _paintRedacted draws [text] as [spec] would lay it out in [box], but as a
 /// solid bar over each line in the text's colour, so a short answer gets a
 /// short bar and the alignment still shows.
-void paintRedacted(ui.Canvas canvas, String text, TextSpec spec, Rect box) {
+void _paintRedacted(ui.Canvas canvas, String text, TextSpec spec, Rect box) {
   if (text.trim().isEmpty || box.width <= 0) return;
   // Shared with the paragraph cache: not this function's to dispose.
   var painter = layoutText(text, spec, maxWidth: box.width, fillWidth: true);
@@ -797,6 +798,7 @@ final _fits = Expando<(Size, double)>("tableTextFit");
 
 /// tableTextFit is how much smaller [e]'s words are drawn in [rect] so
 /// each fits its cell (see _textFit): 1 where they fit as they are.
+@visibleForTesting
 double tableTextFit(TableElement e, Rect rect) => e.rows.isEmpty
     ? 1
     : _textFit(e, rect.size, _columnWidths(e, rect, e.columnCount),
@@ -910,7 +912,7 @@ extension on Rect {
 List<double> tableRowHeights(TableElement e, Rect rect) {
   // As cards, the rows lie lower by the room over them, given to the first
   // row so a click on it still finds it.
-  var room = tableCardRoom(e, rect, e.columnCount).room;
+  var room = _tableCardRoom(e, rect, e.columnCount).room;
   if (room <= 0) return _rowHeights(e, rect);
   var inner =
       Rect.fromLTRB(rect.left, rect.top + room, rect.right, rect.bottom);

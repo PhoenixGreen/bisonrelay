@@ -16,7 +16,7 @@ import 'package:flutter/painting.dart';
 // seen whole, then each cell of its Layouts in their reading order
 // (LayoutElement.reading), zoomed to fill the view with the rest of the
 // page dimmed. The in-app reader (panel_reader.dart) and the EPUB's panel
-// pages (document_export.dart) both draw through paintPanelView.
+// pages (document_export.dart) both draw through _paintPanelView.
 
 /// PanelStep is one stop: page [scene] seen whole ([cell] null), or one
 /// cell of Layout [layout], [focus] its box on the page and [outline] its
@@ -38,7 +38,7 @@ class PanelStep {
 /// a hidden one, nor a cell that is most of the page (the page whole
 /// already shows it). Each cell's outline is where it is drawn on the frame
 /// the page is read at, everything arrived (settledFrameOf, as
-/// paintPanelView draws the page), its layout turned, slanted and moved as
+/// _paintPanelView draws the page), its layout turned, slanted and moved as
 /// its motion has it there.
 List<PanelStep> panelSteps(CanvasDocument doc) {
   var size = doc.size.size;
@@ -98,13 +98,13 @@ Rect panelView(PanelStep step, Size page) {
       fit(room.center.dy - h / 2, h, page.height), w, h);
 }
 
-/// panelDim is how dark the page round the panel being read is drawn.
-const panelDim = Color(0xA8000000);
+/// _panelDim is how dark the page round the panel being read is drawn.
+const _panelDim = Color(0xA8000000);
 
-/// paintPanelView draws page [scene] of [doc] as it settles, its part
+/// _paintPanelView draws page [scene] of [doc] as it settles, its part
 /// [view] filling [size], with the page outside each of [lit] dimmed by
 /// its share (two while one panel gives way to the next).
-void paintPanelView(
+void _paintPanelView(
   ui.Canvas canvas,
   Size size,
   CanvasDocument doc,
@@ -132,7 +132,7 @@ void paintPanelView(
   for (var (outline, share) in lit) {
     if (share <= 0) continue;
     canvas.drawPath(Path.combine(PathOperation.difference, round, outline),
-        Paint()..color = panelDim.withValues(alpha: panelDim.a * share));
+        Paint()..color = _panelDim.withValues(alpha: _panelDim.a * share));
   }
   canvas.restore();
 }
@@ -144,7 +144,7 @@ typedef PanelMoment = ({int at, int from, double t});
 /// paintPanelMoment draws moment [m] of reading [steps] into [size]: on one
 /// page the view glides and the dimming passes from one panel to the next;
 /// between pages the new one fades in over the old. The in-app reader and
-/// a panel video both draw through it; [page] as in paintPanelView.
+/// a panel video both draw through it; [page] as in _paintPanelView.
 void paintPanelMoment(ui.Canvas canvas, Size size, CanvasDocument doc,
     List<PanelStep> steps, PanelMoment m,
     {CanvasImageSource? images,
@@ -158,18 +158,18 @@ void paintPanelMoment(ui.Canvas canvas, Size size, CanvasDocument doc,
       s.outline == null ? const [] : [(s.outline!, share)];
   if (was != null && was.scene == to.scene) {
     var view = Rect.lerp(panelView(was, whole), panelView(to, whole), m.t)!;
-    paintPanelView(canvas, size, doc, to.scene, view,
+    _paintPanelView(canvas, size, doc, to.scene, view,
         lit: [...lit(was, 1 - m.t), ...lit(to, m.t)],
         images: images,
         page: page);
     return;
   }
-  paintPanelView(canvas, size, doc, to.scene, panelView(to, whole),
+  _paintPanelView(canvas, size, doc, to.scene, panelView(to, whole),
       lit: lit(to, 1), images: images, page: page);
   if (was != null) {
     canvas.saveLayer(
         Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, 1 - m.t));
-    paintPanelView(canvas, size, doc, was.scene, panelView(was, whole),
+    _paintPanelView(canvas, size, doc, was.scene, panelView(was, whole),
         lit: lit(was, 1), images: images, page: page);
     canvas.restore();
   }

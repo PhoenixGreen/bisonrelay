@@ -159,3 +159,19 @@ void notePart(ChartPartKind kind, Rect rect,
   chartParts
       ?.add(ChartPart(kind, rect, series: series, index: index, path: path));
 }
+
+/// chartNoteWords is a note's [text] on [e], laid out bold at [size] in
+/// [colour] and the labels' font: the bound notes and the notes on the
+/// axes write alike.
+TextPainter chartNoteWords(
+        ChartElement e, double size, String text, Color colour) =>
+    TextPainter(
+        text: TextSpan(
+            text: text,
+            style: TextStyle(
+                fontSize: size,
+                fontWeight: FontWeight.w700,
+                color: colour,
+                fontFamily: e.labelSpec.fontFamily)),
+        textDirection: TextDirection.ltr)
+      ..layout();

@@ -44,16 +44,8 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
     return r;
   }
 
-  TextPainter words(String text, Color colour) => TextPainter(
-      text: TextSpan(
-          text: text,
-          style: TextStyle(
-              fontSize: size,
-              fontWeight: FontWeight.w700,
-              color: colour,
-              fontFamily: e.labelSpec.fontFamily)),
-      textDirection: TextDirection.ltr)
-    ..layout();
+  TextPainter words(String text, Color colour) =>
+      chartNoteWords(e, size, text, colour);
 
   var placer = LabelPlacer(area, keepClear: [
     for (var p in marks)

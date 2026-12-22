@@ -295,14 +295,13 @@ typedef Matrix4Like = ({double sx, double sy, double dx, double dy});
 /// is; anything else shows the mask itself.
 void paintMaskLayer(ui.Canvas canvas, ImageMask mask, Size picture,
     ui.Image? subject, ImagePlacement placement,
-    {BlendMode blend = BlendMode.dstIn, Rect? bounds}) {
+    {BlendMode blend = BlendMode.dstIn}) {
   var m = pictureToPlacement(placement);
   var scale = math.min(m.sx.abs(), m.sy.abs());
   // The layer bounded to the picture plus the refining's spread.
   var r = mask.refine;
   var reach = (r.feather * 1.5 + r.smooth + r.shift.abs()) * scale + 2;
-  canvas.saveLayer(
-      bounds ?? placement.dst.inflate(reach), Paint()..blendMode = blend);
+  canvas.saveLayer(placement.dst.inflate(reach), Paint()..blendMode = blend);
   canvas.translate(m.dx, m.dy);
   canvas.scale(m.sx, m.sy);
   var (:image, :over) = _maskImage(mask, picture, subject, area: placement.src);

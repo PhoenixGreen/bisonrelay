@@ -21,10 +21,10 @@ class CanvasPerf {
   static DateTime _since = DateTime.now();
   static bool _started = false;
 
-  static void count(String what, [int n = 1]) {
+  static void count(String what) {
     if (!on) return;
     _start();
-    _counts[what] = (_counts[what] ?? 0) + n;
+    _counts[what] = (_counts[what] ?? 0) + 1;
     _flush();
   }
 

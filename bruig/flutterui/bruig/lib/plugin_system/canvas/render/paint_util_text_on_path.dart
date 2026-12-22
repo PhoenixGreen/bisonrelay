@@ -5,11 +5,11 @@ part of 'paint_util.dart';
 
 /// PlacedGlyph is one letter of text on a curve, placed by placeTextOnPath.
 class PlacedGlyph {
-  final String glyph;
+  final String _glyph;
 
   /// at is the glyph's baseline centre, and angle the curve's heading there.
   final Offset at;
-  final double angle;
+  final double _angle;
   final Size size;
 
   /// index is where this glyph starts in its text, to find its parts.
@@ -19,7 +19,7 @@ class PlacedGlyph {
   /// measured is the letter drawn (layOutGlyph).
   final TextPart? part;
 
-  const PlacedGlyph(this.glyph, this.at, this.angle, this.size,
+  const PlacedGlyph(this._glyph, this.at, this._angle, this.size,
       {this.index = 0, this.part});
 }
 
@@ -110,8 +110,8 @@ Rect? textOnPathBounds(List<PlacedGlyph> glyphs, TextOnCurve on) {
 
   for (var g in glyphs) {
     var dy = on.away ? 0.0 : -g.size.height;
-    var cos = math.cos(g.angle);
-    var sin = math.sin(g.angle);
+    var cos = math.cos(g._angle);
+    var sin = math.sin(g._angle);
     for (var corner in [
       Offset(-g.size.width / 2, dy),
       Offset(g.size.width / 2, dy),
@@ -177,29 +177,22 @@ void paintTextOnPath(
     return;
   }
 
+  // One of the two passes below: the outlines and marks, or the letters.
+  void pass(TextDrawPhase phase, [TextSpec? letters]) =>
+      paintTextOnPath(canvas, text, letters ?? spec, curve, on,
+          scale: scale,
+          animation: animation,
+          reveal: reveal,
+          parts: parts,
+          timings: timings,
+          asOne: asOne,
+          phase: phase);
+
   if (spec.fill.on && phase == TextDrawPhase.all) {
     var box = textOnPathBounds(glyphs, on) ?? _boundsOf(curve);
-    paintTextOnPath(canvas, text, spec, curve, on,
-        scale: scale,
-        animation: animation,
-        reveal: reveal,
-        parts: parts,
-        timings: timings,
-        asOne: asOne,
-        phase: TextDrawPhase.behind);
+    pass(TextDrawPhase.behind);
     paintThroughText(
-        canvas,
-        box,
-        spec.fill,
-        images,
-        () => paintTextOnPath(canvas, text, spec, curve, on,
-            scale: scale,
-            animation: animation,
-            reveal: reveal,
-            parts: parts,
-            timings: timings,
-            asOne: asOne,
-            phase: TextDrawPhase.letters));
+        canvas, box, spec.fill, images, () => pass(TextDrawPhase.letters));
     return;
   }
 
@@ -209,25 +202,11 @@ void paintTextOnPath(
   // rather than set in each; outlines and marks keep their own colours.
   if (spec.fade != null && !spec.fill.on && phase == TextDrawPhase.all) {
     var box = textOnPathBounds(glyphs, on) ?? _boundsOf(curve);
-    paintTextOnPath(canvas, text, spec, curve, on,
-        scale: scale,
-        animation: animation,
-        reveal: reveal,
-        parts: parts,
-        timings: timings,
-        asOne: asOne,
-        phase: TextDrawPhase.behind);
+    pass(TextDrawPhase.behind);
     canvas.saveLayer(null, Paint());
     // Solid letters, so a see-through colour is the fade's own, not twice.
-    paintTextOnPath(canvas, text,
-        spec.copyWith(color: spec.color.withValues(alpha: 1)), curve, on,
-        scale: scale,
-        animation: animation,
-        reveal: reveal,
-        parts: parts,
-        timings: timings,
-        asOne: asOne,
-        phase: TextDrawPhase.letters);
+    pass(TextDrawPhase.letters,
+        spec.copyWith(color: spec.color.withValues(alpha: 1)));
     canvas.drawPaint(PaintSpec(spec.color, gradient: spec.fade)
         .into(Paint()..blendMode = ui.BlendMode.srcIn, box));
     canvas.restore();
@@ -263,7 +242,7 @@ void paintTextOnPath(
       var word = -1;
       var inWord = false;
       for (var i in mine) {
-        var space = isWordSpace(glyphs[i].glyph);
+        var space = isWordSpace(glyphs[i]._glyph);
         if (!space && !inWord) word++;
         inWord = !space;
         place[i] = math.max(0, word);
@@ -300,7 +279,7 @@ void paintTextOnPath(
 
     canvas.save();
     canvas.translate(g.at.dx, g.at.dy);
-    canvas.rotate(g.angle);
+    canvas.rotate(g._angle);
 
     var frame = anim == null
         ? const MotionFrame(1, 0, false)
@@ -439,20 +418,21 @@ void _paintGlyph(ui.Canvas canvas, PlacedGlyph g, TextSpec spec, double dy,
         room, Paint()..color = Color.fromRGBO(0, 0, 0, alpha.clamp(0.0, 1.0)));
   }
   if (phase.drawsOutline && spec.softPasses) {
-    layOutGlyph(g.glyph, spec, part: g.part, scale: scale, pass: WordsPass.soft)
+    layOutGlyph(g._glyph, spec,
+            part: g.part, scale: scale, pass: WordsPass.soft)
         .paint(canvas, at);
   }
   if ((g.part?.outlineWidth ?? spec.outlineWidth) > 0 && phase.drawsOutline) {
     half(
         outlineAlpha ?? 1,
-        () => layOutGlyph(g.glyph, spec,
+        () => layOutGlyph(g._glyph, spec,
                 part: g.part, scale: scale, pass: WordsPass.outline)
             .paint(canvas, at));
   }
   if (phase.drawsLetters) {
     half(
         fillAlpha ?? 1,
-        () => layOutGlyph(g.glyph, spec, part: g.part, scale: scale)
+        () => layOutGlyph(g._glyph, spec, part: g.part, scale: scale)
             .paint(canvas, at));
   }
   if (faded) canvas.restore();
@@ -511,7 +491,7 @@ void _paintCurvePartMarks(
     var box = Rect.fromCenter(
         center: local.center, width: advance, height: local.height);
     var first = g.index == range.start;
-    var last = g.index + g.glyph.length >= range.end;
+    var last = g.index + g._glyph.length >= range.end;
     _fadeInto(canvas, box, alpha, () {
       if (!behind) {
         _paintPartUnderline(

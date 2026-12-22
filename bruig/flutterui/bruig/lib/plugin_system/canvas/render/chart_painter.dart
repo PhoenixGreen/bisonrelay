@@ -138,7 +138,7 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     }
     was = area;
     area = _flowLabel(canvas, area, body, liveWords(data, e.description),
-        e.descriptionBox, descriptionSpec(e));
+        e.descriptionBox, _descriptionSpec(e));
     if (area.top > was.top) {
       notePart(ChartPartKind.description,
           Rect.fromLTRB(was.left, was.top, was.right, area.top));
@@ -212,7 +212,7 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
         liveWords(data, e.description),
         e.descriptionBox,
         defaultDescriptionPlacement(e.titleBox, e.title.isNotEmpty),
-        descriptionSpec(e));
+        _descriptionSpec(e));
     if (e.showLegend && data.series.isNotEmpty) {
       _legend(canvas, rect, e, showing);
     }
@@ -254,9 +254,9 @@ enum ChartLabelPart { title, description, legend }
 Rect _placeOf(ChartLabel box, ChartLabel fallback, Rect rect) =>
     (box.hasPlace ? box : fallback).rectIn(rect);
 
-/// descriptionSpec is the description's type: the label size, softened, so
+/// _descriptionSpec is the description's type: the label size, softened, so
 /// it reads as a note under the title, not a second title.
-TextSpec descriptionSpec(ChartElement e) => e.descriptionText.copyWith(
+TextSpec _descriptionSpec(ChartElement e) => e.descriptionText.copyWith(
       color: e.descriptionText.color.withValues(alpha: 0.75),
       verticalAlign: VerticalAlignSpec.top,
     );
@@ -466,12 +466,11 @@ _LegendLayout? _measureLegend(ChartElement e, Rect area, double reveal) {
 /// chartLegendRects is where each key entry was drawn, in the element's own
 /// coordinates, paired with its series. Measured by the function that draws, so
 /// hit areas cannot drift. Entries that are not series are left out.
-List<(int, Rect)> chartLegendRects(ChartElement e, Rect bounds,
-    {double reveal = 1}) {
+List<(int, Rect)> chartLegendRects(ChartElement e, Rect bounds) {
   if (!e.showLegend || e.data.series.isEmpty) return const [];
 
   var area = _legendArea(e, chartInner(e, bounds));
-  var layout = _measureLegend(e, area, reveal);
+  var layout = _measureLegend(e, area, 1);
   if (layout == null) return const [];
 
   var origin = _legendOrigin(e, area, layout.size);
@@ -501,8 +500,8 @@ Rect _legendArea(ChartElement e, Rect bounds) {
   var body = e.body.rectIn(bounds);
   var scratch = ui.Canvas(ui.PictureRecorder());
   var area = _flowLabel(scratch, body, body, e.title, e.titleBox, e.titleSpec);
-  return _flowLabel(
-      scratch, area, body, e.description, e.descriptionBox, descriptionSpec(e));
+  return _flowLabel(scratch, area, body, e.description, e.descriptionBox,
+      _descriptionSpec(e));
 }
 
 Offset _legendOrigin(ChartElement e, Rect area, Size size) {
@@ -528,9 +527,9 @@ Rect _legendBlock(ChartElement e, Rect area, double reveal) {
 
 /// chartLegendBlock is where the whole key is drawn, in element coordinates,
 /// for the stage on a key's first drag, so it does not jump.
-Rect chartLegendBlock(ChartElement e, Rect bounds, {double reveal = 1}) {
+Rect chartLegendBlock(ChartElement e, Rect bounds) {
   if (!e.showLegend || e.data.series.isEmpty) return Rect.zero;
-  return _legendBlock(e, _legendArea(e, chartInner(e, bounds)), reveal);
+  return _legendBlock(e, _legendArea(e, chartInner(e, bounds)), 1);
 }
 
 /// _legend draws the key and returns what is left for the chart.

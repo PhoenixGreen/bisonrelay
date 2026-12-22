@@ -328,9 +328,8 @@ void paintEmphasisEffect(ui.Canvas canvas, Rect bounds, Emphasis em, double p,
     _sweptUnder(canvas, lines.isEmpty ? [bounds] : lines, em, p);
     return;
   }
-  if (em.preset == EmphasisPreset.colourTo) {
-    body();
-    var a = (p * math.min(1.0, em.strength)).clamp(0.0, 1.0);
+  // The body again over itself in the emphasis colour, [a] opaque.
+  void tinted(double a) {
     if (a > 0.01) {
       canvas.saveLayer(
           bounds.inflate(math.max(bounds.width, bounds.height)),
@@ -340,22 +339,18 @@ void paintEmphasisEffect(ui.Canvas canvas, Rect bounds, Emphasis em, double p,
       body();
       canvas.restore();
     }
+  }
+
+  if (em.preset == EmphasisPreset.colourTo) {
+    body();
+    tinted((p * math.min(1.0, em.strength)).clamp(0.0, 1.0));
     return;
   }
   if (em.preset == EmphasisPreset.flash) {
     body();
     // At its brightest a moment in, then dying away.
     var lit = p < 0.12 ? p / 0.12 : math.pow(1 - (p - 0.12) / 0.88, 2);
-    var a = (lit * 0.85 * math.min(1.0, em.strength)).clamp(0.0, 1.0);
-    if (a > 0.01) {
-      canvas.saveLayer(
-          bounds.inflate(math.max(bounds.width, bounds.height)),
-          Paint()
-            ..colorFilter = ColorFilter.mode(
-                em.colour.color.withValues(alpha: a), BlendMode.srcIn));
-      body();
-      canvas.restore();
-    }
+    tinted((lit * 0.85 * math.min(1.0, em.strength)).clamp(0.0, 1.0));
     return;
   }
   var loop = em.asLoop;

@@ -375,11 +375,11 @@ class CodeTabBox {
 
 class CodePaneBox {
   final int index;
-  final Rect rect;
+  final Rect _rect;
   final Rect tabRow;
   final List<CodeTabBox> tabs;
   final Rect code;
-  const CodePaneBox(this.index, this.rect, this.tabRow, this.tabs, this.code);
+  const CodePaneBox(this.index, this._rect, this.tabRow, this.tabs, this.code);
 }
 
 /// CodeDividerBox is a line between panes: dragged across ([columns]) or
@@ -392,21 +392,20 @@ class CodeDividerBox {
 }
 
 class CodeBoxes {
-  final Rect box;
   final Rect? bar;
-  final Rect? fileList;
+  final Rect? _fileList;
   final List<(String, Rect)> fileRows;
-  final Rect panesArea;
+  final Rect _panesArea;
   final List<CodePaneBox> panes;
   final List<CodeDividerBox> dividers;
-  const CodeBoxes(this.box, this.bar, this.fileList, this.fileRows,
-      this.panesArea, this.panes, this.dividers);
+  const CodeBoxes(this.bar, this._fileList, this.fileRows, this._panesArea,
+      this.panes, this.dividers);
 }
 
 double _uiSize(CodeElement e) => e.fontSize * 0.86;
 double _tabHeight(CodeElement e) => e.fontSize * 2.3;
 
-double codeTextPad(CodeElement e) => e.fontSize * 0.7;
+double _codeTextPad(CodeElement e) => e.fontSize * 0.7;
 
 double _nameWidth(String name, double size) {
   // Measured, never drawn: any colour keys it.
@@ -522,7 +521,7 @@ CodeBoxes codeBoxes(CodeElement e, Rect box) {
     panes.add(CodePaneBox(i, rect, row, tabs,
         Rect.fromLTRB(rect.left, row.bottom, rect.right, rect.bottom)));
   }
-  return CodeBoxes(box, bar, fileList, rows, area, panes, divs);
+  return CodeBoxes(bar, fileList, rows, area, panes, divs);
 }
 
 /// CodeShow is what the stage adds to a Code panel: the tab each pane shows
@@ -603,7 +602,7 @@ void paintCode(Canvas canvas, Rect box, CodeElement e,
   var plan = codePlan(e);
   var open = {for (var p in e.shownPanes) ...p.tabs};
 
-  if (b.fileList case var list?) {
+  if (b._fileList case var list?) {
     canvas.drawRect(list, Paint()..color = c.side);
     canvas.drawRect(Rect.fromLTWH(list.right - 1, list.top, 1, list.height),
         Paint()..color = c.line);
@@ -640,26 +639,26 @@ void paintCode(Canvas canvas, Rect box, CodeElement e,
   for (var pane in b.panes) {
     _paintPane(canvas, e, c, pane, plan, lit, seconds, show);
   }
-  var (rects, _) = paneRects(e, b.panesArea);
+  var (rects, _) = paneRects(e, b._panesArea);
   var line = Paint()..color = c.line;
   for (var r in rects) {
-    if (r.left > b.panesArea.left + 0.5) {
+    if (r.left > b._panesArea.left + 0.5) {
       canvas.drawRect(Rect.fromLTWH(r.left, r.top, 1, r.height), line);
     }
-    if (r.top > b.panesArea.top + 0.5) {
+    if (r.top > b._panesArea.top + 0.5) {
       canvas.drawRect(Rect.fromLTWH(r.left, r.top, r.width, 1), line);
     }
   }
   canvas.restore();
 }
 
-/// codeScrollLines is how many lines pane [pane] is scrolled at [seconds]:
+/// _codeScrollLines is how many lines pane [pane] is scrolled at [seconds]:
 /// enough to keep the line being typed in view, or a lit line's start.
-int codeScrollLines(CodeElement e, CodePaneBox pane, String file, int typed,
+int _codeScrollLines(CodeElement e, CodePaneBox pane, String file, int typed,
     String text, List<CodeStep> lit) {
   var lh = codeLineHeight(e.fontSize);
   var fits =
-      math.max(1, ((pane.code.height - codeTextPad(e) * 2) / lh).floor());
+      math.max(1, ((pane.code.height - _codeTextPad(e) * 2) / lh).floor());
   if (typed < text.length) {
     var line = "\n".allMatches(text.substring(0, typed)).length;
     return math.max(0, line - fits + 2);
@@ -755,7 +754,7 @@ void _paintPane(Canvas canvas, CodeElement e, CodeColours c, CodePaneBox pane,
       seconds >= span.$1 &&
       seconds < span.$2;
   var lh = codeLineHeight(fs);
-  var pad = codeTextPad(e);
+  var pad = _codeTextPad(e);
   var charW = codeCharWidth(fs);
   var lines = "\n".allMatches(f.text.substring(0, typed)).length + 1;
   var allLines = f.text.split("\n");
@@ -771,7 +770,7 @@ void _paintPane(Canvas canvas, CodeElement e, CodeColours c, CodePaneBox pane,
   var scroll = show.scroll[pane.index] ??
       (show.full
           ? 0.0
-          : codeScrollLines(e, pane, f.id, typed, f.text, lit).toDouble());
+          : _codeScrollLines(e, pane, f.id, typed, f.text, lit).toDouble());
   var top = pane.code.top + pad - scroll * lh;
 
   // Lit lines: a band, a marker, the rest dimmed (for the first), the note.
@@ -1001,7 +1000,7 @@ CodeHit? codeHitAt(CodeElement e, Offset point, {Rect? box}) {
       }
     }
     if (p.tabRow.contains(point)) return CodePaneHit(p.index, inTabs: true);
-    if (p.rect.contains(point)) return CodePaneHit(p.index);
+    if (p._rect.contains(point)) return CodePaneHit(p.index);
   }
   return null;
 }
@@ -1011,7 +1010,7 @@ CodeHit? codeHitAt(CodeElement e, Offset point, {Rect? box}) {
 (int, int)? codeTabDrop(CodeElement e, Offset point, {Rect? box}) {
   var b = codeBoxes(e, box ?? e.bounds);
   for (var p in b.panes) {
-    if (!p.rect.contains(point)) continue;
+    if (!p._rect.contains(point)) continue;
     if (!p.tabRow.contains(point)) return (p.index, p.tabs.length);
     var i = p.tabs.indexWhere((t) => point.dx < t.rect.center.dx);
     return (p.index, i < 0 ? p.tabs.length : i);
@@ -1023,7 +1022,7 @@ CodeHit? codeHitAt(CodeElement e, Offset point, {Rect? box}) {
 /// panes either side of it shared out again, neither under an eighth.
 CodeElement codeDividerDragged(CodeElement e, CodeDividerBox d, Offset point,
         {Rect? box}) =>
-    codeDividerDraggedIn(e, d, point, codeBoxes(e, box ?? e.bounds).panesArea);
+    codeDividerDraggedIn(e, d, point, codeBoxes(e, box ?? e.bounds)._panesArea);
 
 /// codeDividerDraggedIn is the same in [area] (the Code Studio's pixels).
 CodeElement codeDividerDraggedIn(
@@ -1068,7 +1067,7 @@ double codeScrollRoom(CodeElement e, int pane, String file) {
   var f = e.file(file);
   if (pane < 0 || pane >= b.panes.length || f == null) return 0;
   var lh = codeLineHeight(e.fontSize);
-  var fits = (b.panes[pane].code.height - codeTextPad(e) * 2) / lh;
+  var fits = (b.panes[pane].code.height - _codeTextPad(e) * 2) / lh;
   return math.max(0, f.text.split("\n").length - fits + 1);
 }
 
@@ -1083,7 +1082,7 @@ double codeShownScroll(CodeElement e, int pane, double seconds, CodeShow show) {
   var file = shownFile(e, pane, seconds, plan, picked: show.picked[pane]);
   var f = file == null ? null : e.file(file);
   if (f == null) return 0;
-  return codeScrollLines(e, b.panes[pane], f.id,
+  return _codeScrollLines(e, b.panes[pane], f.id,
           typedCount(e, f.id, seconds, plan), f.text, litSteps(e, seconds))
       .toDouble();
 }

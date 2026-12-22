@@ -379,7 +379,7 @@ class MotionPlayer implements LiveMotion {
 
   /// _playedFor is how long [c] plays once launched: its length at its
   /// speed, or, reused, until the last copy is through it, each later by
-  /// its start and at its own speed (see liveForCopy).
+  /// its start and at its own speed (see _liveForCopy in motion_document.dart).
   static double _playedFor(MotionClip c, ElementMotion motion) {
     var own = c.length / math.max(0.01, c.speed);
     var set = motion.instances;

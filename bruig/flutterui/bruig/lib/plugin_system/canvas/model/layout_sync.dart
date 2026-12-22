@@ -6,10 +6,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 // itself -- a cut dragged or tilted, a gutter widened, a column resized --
 // leaves what is docked exactly as it was, never shrunk or cropped: what
 // ends up over a cell's edge is hidden by the cell, and shows again when
-// the layout is hidden (dockedCell) to be moved back in. A cell that goes
-// (a preset chosen, a cell removed) lets go of what was docked in it, where
-// it is: docked in nothing, it would be neither drawn in a cell nor offered
-// as docked, yet still be carried with the layout.
+// the layout is hidden (_dockedCell in layout_painter.dart) to be moved
+// back in. A cell that goes (a preset chosen, a cell removed) lets go of
+// what was docked in it, where it is: docked in nothing, it would be
+// neither drawn in a cell nor offered as docked, yet still be carried with
+// the layout.
 
 /// layoutsSynced is [now] with every element docked in a layout whose box
 /// moved since [was] moved the same way, and every element docked in a cell

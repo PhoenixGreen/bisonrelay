@@ -26,11 +26,11 @@ class SynthPanel {
   /// across; never narrower than [synthPanelWidth].
   final double width;
   final double height;
-  final Rect header;
+  final Rect _header;
 
-  /// reset, look and big are the header buttons: reset (not on a keyboard
+  /// _reset, look and big are the header buttons: reset (not on a keyboard
   /// or speaker), the A/D look switch, and the big-screen switch.
-  final Rect? reset;
+  final Rect? _reset;
   final Rect look;
   final Rect? big;
   final Rect? screen;
@@ -39,34 +39,34 @@ class SynthPanel {
   /// options are the choosing setting's buttons, in synthChoices order.
   final List<Rect> options;
 
-  /// knobs are each knob's cell (dial, name, value) in synthKnobs order;
+  /// _knobs are each knob's cell (dial, name, value) in synthKnobs order;
   /// dials, their dials.
-  final List<Rect> knobs;
+  final List<Rect> _knobs;
   final List<Rect> dials;
-  final Rect? hint;
+  final Rect? _hint;
 
   final Map<String, Offset> ins, outs;
 
   const SynthPanel._(
       this.width,
       this.height,
-      this.header,
-      this.reset,
+      this._header,
+      this._reset,
       this.look,
       this.big,
       this.screen,
       this.keys,
       this.options,
-      this.knobs,
+      this._knobs,
       this.dials,
-      this.hint,
+      this._hint,
       this.ins,
       this.outs);
 
   Size get size => Size(width, height);
 }
 
-const synthJackRadius = 8.0;
+const _synthJackRadius = 8.0;
 
 double _screenHeight(SynthModuleKind k) => switch (k) {
       SynthModuleKind.osc => 70,
@@ -81,7 +81,7 @@ double _screenHeight(SynthModuleKind k) => switch (k) {
       SynthModuleKind.keys || SynthModuleKind.mixer => 0,
     };
 
-String? synthHint(SynthModuleKind k) => switch (k) {
+String? _synthHint(SynthModuleKind k) => switch (k) {
       SynthModuleKind.keys => "Gate: held or not. Pitch: which key.",
       SynthModuleKind.amp => "Something in Gain shapes the level.",
       _ => null,
@@ -155,7 +155,7 @@ SynthPanel _layout(SynthModuleKind kind, double w, bool bigScreen) {
     }
     y += ch + 4;
   }
-  if (synthHint(kind) != null) {
+  if (_synthHint(kind) != null) {
     hint = Rect.fromLTWH(side + 2, y, w - 2 * side - 4, 26);
     y += 26 + 4;
   }
@@ -255,8 +255,8 @@ Color synthSignalColour(SynthSignal s) => switch (s) {
       SynthSignal.gate || SynthSignal.pitch => const Color(0xFF1F9D5F),
     };
 
-/// synthAccent is a module's colour on a digital panel.
-Color synthAccent(SynthModuleKind k) => switch (k) {
+/// _synthAccent is a module's colour on a digital panel.
+Color _synthAccent(SynthModuleKind k) => switch (k) {
       SynthModuleKind.osc => const Color(0xFF38C6C0),
       SynthModuleKind.filter => const Color(0xFFFF8A3D),
       SynthModuleKind.env => const Color(0xFFA78BFA),
@@ -333,7 +333,7 @@ class _Panel {
             ? _panelColours(e.module).$2
             : const Color(0xFFDFE3EA),
         face = _panelColours(e.module).$1,
-        accent = synthAccent(e.module);
+        accent = _synthAccent(e.module);
 
   SynthModuleKind get kind => e.module;
 
@@ -344,15 +344,15 @@ class _Panel {
     if (p.keys case var r?) _keys(r);
     _options();
     _knobs();
-    if (p.hint case var r?) {
-      _text(synthHint(kind)!, r.topLeft, 10, ink.withValues(alpha: 0.75),
+    if (p._hint case var r?) {
+      _text(_synthHint(kind)!, r.topLeft, 10, ink.withValues(alpha: 0.75),
           maxWidth: r.width);
     }
     _jacks();
     if (e.fixed) {
       // Locked: its controls dimmed.
-      var top = p.screen?.top ?? p.keys?.top ?? p.header.bottom;
-      var bottom = (p.knobs.lastOrNull ?? p.options.lastOrNull)?.bottom ?? top;
+      var top = p.screen?.top ?? p.keys?.top ?? p._header.bottom;
+      var bottom = (p._knobs.lastOrNull ?? p.options.lastOrNull)?.bottom ?? top;
       c.drawRect(
           Rect.fromLTRB(4, top - 2, p.width - 4, bottom + 2),
           Paint()
@@ -409,17 +409,17 @@ class _Panel {
       c.save();
       c.clipRRect(rr);
       c.drawRect(
-          p.header,
+          p._header,
           Paint()
             ..shader = ui.Gradient.linear(
-                p.header.topLeft,
-                p.header.topRight,
+                p._header.topLeft,
+                p._header.topRight,
                 [accent.withValues(alpha: 0.22), accent.withValues(alpha: 0)],
                 const [0, 0.7]));
       c.restore();
       c.drawLine(
-          p.header.bottomLeft,
-          p.header.bottomRight,
+          p._header.bottomLeft,
+          p._header.bottomRight,
           Paint()
             ..color = const Color(0xFF2A2F3A)
             ..strokeWidth = 1);
@@ -459,7 +459,7 @@ class _Panel {
   }
 
   void _header() {
-    var h = p.header;
+    var h = p._header;
     var x = analogue ? 20.0 : 12.0;
     var name = _text(
         analogue ? kind.label.toUpperCase() : kind.label,
@@ -484,7 +484,7 @@ class _Panel {
           weight: FontWeight.w800, middle: true);
     }
     _button(p.look, analogue ? "A" : "D", false);
-    if (p.reset case var r?) _button(r, "↺", e.changed);
+    if (p._reset case var r?) _button(r, "↺", e.changed);
     if (p.big case var r?) _button(r, e.big ? "–" : "+", e.big);
   }
 
@@ -1186,7 +1186,7 @@ class _Panel {
   void _knobs() {
     var ks = synthKnobs[kind]!;
     for (var (i, k) in ks.indexed) {
-      var dial = p.dials[i], cell = p.knobs[i];
+      var dial = p.dials[i], cell = p._knobs[i];
       var t = k.turn(e.value(k.key));
       _knob(dial.center, t);
       _text(k.label.toUpperCase(), Offset(cell.center.dx, dial.bottom + 6), 8.5,
@@ -1290,7 +1290,7 @@ class _Panel {
       _jack(o, port.signal);
       _text(
           analogue ? port.name.toUpperCase() : port.name,
-          o + const Offset(synthJackRadius + 5, 0),
+          o + const Offset(_synthJackRadius + 5, 0),
           analogue ? 8.5 : 9.5,
           analogue ? ink : const Color(0xFF9AA3B2),
           weight: FontWeight.w800,
@@ -1311,10 +1311,10 @@ class _Panel {
             dark ? const Color(0xFF1D1D1B) : const Color(0xFFECEBE6),
             weight: FontWeight.w800, mono: true, spacing: 0.5);
         var tag = Rect.fromLTRB(
-            o.dx - synthJackRadius - tp.width - 10,
-            o.dy - synthJackRadius - 3,
-            o.dx + synthJackRadius + 3,
-            o.dy + synthJackRadius + 3);
+            o.dx - _synthJackRadius - tp.width - 10,
+            o.dy - _synthJackRadius - 3,
+            o.dx + _synthJackRadius + 3,
+            o.dy + _synthJackRadius + 3);
         c.drawRRect(
             RRect.fromRectAndRadius(tag, const Radius.circular(3)),
             Paint()
@@ -1322,14 +1322,14 @@ class _Panel {
                   dark ? const Color(0xFFECEBE6) : const Color(0xFF1D1D1B));
       }
       tp.paint(c,
-          Offset(o.dx - synthJackRadius - 5 - tp.width, o.dy - tp.height / 2));
+          Offset(o.dx - _synthJackRadius - 5 - tp.width, o.dy - tp.height / 2));
       _jack(o, port.signal);
     }
   }
 
   void _jack(Offset o, SynthSignal s) {
     var col = synthSignalColour(s);
-    const r = synthJackRadius;
+    const r = _synthJackRadius;
     if (analogue) {
       c.drawCircle(o, r + 1.5, Paint()..color = col);
       c.drawCircle(
@@ -1438,8 +1438,8 @@ int? synthKeyAt(Rect r, Offset q) {
 
 // ------------------------------------------------------------ cables
 
-/// synthCablePath is a cable from [a] to [b], sagging under its weight.
-Path synthCablePath(Offset a, Offset b, double scale) {
+/// _synthCablePath is a cable from [a] to [b], sagging under its weight.
+Path _synthCablePath(Offset a, Offset b, double scale) {
   var sag = math.min(120.0, (b.dx - a.dx).abs() * 0.4 + 40) * scale;
   var reach = 60 * scale;
   return Path()
@@ -1491,19 +1491,17 @@ double synthScaleOf(SynthModuleElement e) =>
 
 /// paintSynthCables draws the cables between [elements]' modules, over
 /// them all, as cables hang over a rack.
-void paintSynthCables(ui.Canvas canvas, List<CanvasElement> elements,
-    {SynthCable? lifted}) {
+void paintSynthCables(ui.Canvas canvas, List<CanvasElement> elements) {
   for (var cable in synthCables(elements)) {
     var s = (synthScaleOf(cable.from) + synthScaleOf(cable.into)) / 2;
     paintSynthCable(
-        canvas, cable.a, cable.b, synthSignalColour(cable.signal), s,
-        faded: identical(cable, lifted));
+        canvas, cable.a, cable.b, synthSignalColour(cable.signal), s);
   }
 }
 
 void paintSynthCable(ui.Canvas canvas, Offset a, Offset b, Color col, double s,
-    {bool faded = false, bool dashed = false}) {
-  var path = synthCablePath(a, b, s);
+    {bool dashed = false}) {
+  var path = _synthCablePath(a, b, s);
   if (!dashed) {
     canvas.drawPath(
         path.shift(Offset(0, 3 * s)),
@@ -1518,7 +1516,7 @@ void paintSynthCable(ui.Canvas canvas, Offset a, Offset b, Color col, double s,
     ..style = PaintingStyle.stroke
     ..strokeWidth = 4 * s
     ..strokeCap = StrokeCap.round
-    ..color = col.withValues(alpha: faded ? 0.3 : 0.88);
+    ..color = col.withValues(alpha: 0.88);
   if (dashed) {
     for (var m in path.computeMetrics()) {
       for (var d = 0.0; d < m.length; d += 12 * s) {
@@ -1529,8 +1527,7 @@ void paintSynthCable(ui.Canvas canvas, Offset a, Offset b, Color col, double s,
     canvas.drawPath(path, line);
   }
   for (var o in [a, b]) {
-    canvas.drawCircle(
-        o, 4.5 * s, Paint()..color = col.withValues(alpha: faded ? 0.3 : 1));
+    canvas.drawCircle(o, 4.5 * s, Paint()..color = col.withValues(alpha: 1));
     canvas.drawCircle(o, 2 * s, Paint()..color = const Color(0xFF111111));
   }
 }
@@ -1571,7 +1568,7 @@ SynthPart? synthPartAt(SynthModuleElement e, Offset point) {
   var q = synthToPanel(e, point);
   if (q == null) return null;
   var p = synthPanelFor(e);
-  const reach = synthJackRadius + 5;
+  const reach = _synthJackRadius + 5;
   for (var MapEntry(:key, :value) in p.ins.entries) {
     if ((q - value).distance <= reach) {
       return SynthPart(SynthPartKind.jack, port: key);
@@ -1582,7 +1579,7 @@ SynthPart? synthPartAt(SynthModuleElement e, Offset point) {
       return SynthPart(SynthPartKind.jack, port: key, out: true);
     }
   }
-  if (p.reset case var r? when r.inflate(2).contains(q)) {
+  if (p._reset case var r? when r.inflate(2).contains(q)) {
     return const SynthPart(SynthPartKind.reset);
   }
   if (p.look.inflate(2).contains(q)) return const SynthPart(SynthPartKind.look);
@@ -1597,10 +1594,10 @@ SynthPart? synthPartAt(SynthModuleElement e, Offset point) {
   for (var (i, r) in p.options.indexed) {
     if (r.contains(q)) return SynthPart(SynthPartKind.option, index: i);
   }
-  if (synthScreenGrab(e, q) case var g?) {
+  if (_synthScreenGrab(e, q) case var g?) {
     return SynthPart(SynthPartKind.screen, port: g);
   }
-  for (var (i, r) in p.knobs.indexed) {
+  for (var (i, r) in p._knobs.indexed) {
     if (r.contains(q)) return SynthPart(SynthPartKind.knob, index: i);
   }
   return null;
@@ -1653,10 +1650,10 @@ SynthPart? synthPartAt(SynthModuleElement e, Offset point) {
 
 const _envMax = {"a": 3.0, "d": 3.0, "r": 4.0};
 
-/// synthScreenGrab is what on a digital envelope or filter screen is under
+/// _synthScreenGrab is what on a digital envelope or filter screen is under
 /// panel point [q]: an envelope corner ("a", "ds", "r") or the filter curve
 /// ("f"). Null on an analogue panel, which is only looked at.
-String? synthScreenGrab(SynthModuleElement e, Offset q) {
+String? _synthScreenGrab(SynthModuleElement e, Offset q) {
   if (e.look != SynthLook.digital) return null;
   var r = synthPanelFor(e).screen;
   if (r == null || !r.inflate(4).contains(q)) return null;

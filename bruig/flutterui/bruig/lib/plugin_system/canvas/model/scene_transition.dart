@@ -206,7 +206,8 @@ enum SceneTransitionKind {
 
   /// pageTurn turns the leaf over about its spine, the next page underneath.
   /// With facing pages the right-hand leaf turns and its back is the next
-  /// left-hand page, a sheet printed on both sides. See paintPageTurn.
+  /// left-hand page, a sheet printed on both sides. See _paintPageTurn in
+  /// scene_sequence.dart.
   pageTurn("Page turn", SceneTransitionFamily.paper);
 
   final String label;

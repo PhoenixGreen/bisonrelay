@@ -243,13 +243,13 @@ Size _sizeOf(TextItem item, double maxWidth) {
 typedef LayerPainter = void Function(
     ui.Canvas canvas, Rect box, String layer, void Function(ui.Canvas on) draw);
 
-/// pieceArrival is how long, in seconds, a piece with its own timing takes
+/// _pieceArrival is how long, in seconds, a piece with its own timing takes
 /// to come in or go.
-const double pieceArrival = 0.5;
+const double _pieceArrival = 0.5;
 
-/// pieceTimeOf is when [t] falls in [doc]'s scene, in seconds: on its
+/// _pieceTimeOf is when [t] falls in [doc]'s scene, in seconds: on its
 /// marker (a word's cue) where there is one, else at its own time.
-double pieceTimeOf(PieceTiming t, CanvasDocument? doc) {
+double _pieceTimeOf(PieceTiming t, CanvasDocument? doc) {
   if (t.on.isNotEmpty && doc != null) {
     if (motionTimesOf(doc).markers[t.on] case var at?) return at;
   }
@@ -295,13 +295,13 @@ void paintTextItems(
     // fading out from when it leaves.
     var own = seconds != null && item.arrives != null;
     if (own) {
-      mine = ((seconds - pieceTimeOf(item.arrives!, doc)) / pieceArrival)
+      mine = ((seconds - _pieceTimeOf(item.arrives!, doc)) / _pieceArrival)
           .clamp(0.0, 1.0);
       if (mine <= 0) continue;
     }
     var gone = seconds == null || item.leaves == null
         ? 0.0
-        : ((seconds - pieceTimeOf(item.leaves!, doc)) / pieceArrival)
+        : ((seconds - _pieceTimeOf(item.leaves!, doc)) / _pieceArrival)
             .clamp(0.0, 1.0);
     if (gone >= 1) continue;
     if (!own &&

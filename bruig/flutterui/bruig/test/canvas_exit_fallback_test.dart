@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
@@ -11,8 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 //
 // The editor keeps the two together -- choosing None for an exit takes its
 // keyframes away -- but a document written any other way can have a closing
-// band and no exit, and the element used to stay on screen straight through
-// it. Now it fades over the band.
+// band and no exit, and then the element fades over the band rather than
+// staying on screen straight through it.
 
 /// _square is a black square that leaves between frames 10 and 20.
 ShapeElement _square(
@@ -59,5 +60,16 @@ void main() {
     var half = await _alpha(e, 15);
     expect(half, greaterThan(20), reason: "not faded twice: $half");
     expect(await _alpha(e, 20), 0);
+  });
+
+  test("every kind with its own animation is faded the same way", () {
+    // An audio element draws its glyph like any other and has the same
+    // animation, so a closing band with no exit fades it too.
+    const base = ElementBase(id: "a");
+    expect(leavesByItself(const AudioElement(base)), isFalse);
+    expect(
+        leavesByItself(const AudioElement(base,
+            animation: ElementAnimation(exit: ElementAnimationPreset.fadeIn))),
+        isTrue);
   });
 }

@@ -18,16 +18,16 @@ enum MetronomePart { slower, faster, play, tap, beats }
 
 /// MetronomeLayout is where everything on a metronome is, in its units.
 class MetronomeLayout {
-  /// body is its case and face the dial behind the arm; the arm swings
-  /// [arm] long from [pivot]; [lamp] is where the beat flashes; [base] and
-  /// its [readout] and [buttons] are the foot with the tempo on it.
-  final Path body, face;
+  /// _body is its case and face the dial behind the arm; the arm swings
+  /// [arm] long from [pivot]; [lamp] is where the beat flashes; [_base] and
+  /// its [_readout] and [buttons] are the foot with the tempo on it.
+  final Path _body, _face;
   final Offset pivot, lamp;
   final double arm;
-  final Rect base, readout;
+  final Rect _base, _readout;
   final Map<MetronomePart, Rect> buttons;
-  const MetronomeLayout(this.body, this.face, this.pivot, this.lamp, this.arm,
-      this.base, this.readout, this.buttons);
+  const MetronomeLayout(this._body, this._face, this.pivot, this.lamp, this.arm,
+      this._base, this._readout, this.buttons);
 }
 
 final MetronomeLayout metronomeLayout = () {
@@ -113,24 +113,24 @@ void _paintBody(ui.Canvas canvas, MetronomeElement e, Color dark) {
   var wood = e.body;
   var light = Color.lerp(wood, const Color(0xFFFFFFFF), 0.18)!;
   canvas.drawPath(
-      l.body.shift(const Offset(0, 5)),
+      l._body.shift(const Offset(0, 5)),
       Paint()
         ..color = const Color(0x40000000)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
   canvas.drawPath(
-      l.body,
+      l._body,
       Paint()
         ..shader = ui.Gradient.linear(const Offset(14, 0), const Offset(186, 0),
             [dark, light, wood, dark], const [0, 0.35, 0.65, 1]));
   canvas.drawPath(
-      l.body,
+      l._body,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
         ..color = dark);
-  canvas.drawPath(l.face, Paint()..color = const Color(0xFFF1E7D2));
+  canvas.drawPath(l._face, Paint()..color = const Color(0xFFF1E7D2));
   canvas.drawPath(
-      l.face,
+      l._face,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
@@ -224,7 +224,7 @@ void _paintLamp(ui.Canvas canvas, MetronomeElement e, MetronomeShow show) {
 void _paintBase(
     ui.Canvas canvas, MetronomeElement e, MetronomeShow show, Color dark) {
   var l = metronomeLayout;
-  var baseRR = RRect.fromRectAndRadius(l.base, const Radius.circular(8));
+  var baseRR = RRect.fromRectAndRadius(l._base, const Radius.circular(8));
   canvas.drawRRect(baseRR, Paint()..color = dark);
   canvas.drawRRect(
       baseRR,
@@ -232,13 +232,14 @@ void _paintBase(
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
         ..color = const Color(0x66000000));
-  canvas.drawRRect(RRect.fromRectAndRadius(l.readout, const Radius.circular(5)),
+  canvas.drawRRect(
+      RRect.fromRectAndRadius(l._readout, const Radius.circular(5)),
       Paint()..color = const Color(0xFF14110E));
-  _text(canvas, "${e.bpm.round()}", l.readout.center - const Offset(0, 5), 17,
+  _text(canvas, "${e.bpm.round()}", l._readout.center - const Offset(0, 5), 17,
       show.going ? e.accent : const Color(0xFFF1E7D2),
       weight: FontWeight.w800, mono: true);
   _text(canvas, tempoWord(e.bpm).toUpperCase(),
-      l.readout.center + const Offset(0, 10), 7.5, const Color(0xAAF1E7D2),
+      l._readout.center + const Offset(0, 10), 7.5, const Color(0xAAF1E7D2),
       weight: FontWeight.w700);
   for (var MapEntry(key: p, value: r) in l.buttons.entries) {
     _paintButton(canvas, e, p, r, on: p == MetronomePart.play && show.going);

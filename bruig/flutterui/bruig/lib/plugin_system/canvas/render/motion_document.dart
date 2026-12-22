@@ -268,14 +268,14 @@ abstract class LiveMotion {
 }
 
 /// MotionPreview is what plays live, with one element's motion chain as it
-/// stands at one join (its first [upto] pose devices), for the Chain's
+/// stands at one join (its first [_upto] pose devices), for the Chain's
 /// "Preview from here". An export has none, and draws every chain whole.
 class MotionPreview implements LiveMotion {
   final LiveMotion? playing;
   final String element;
-  final int upto;
+  final int _upto;
   final Offset? pointerAt;
-  const MotionPreview(this.playing, this.element, this.upto, {this.pointerAt});
+  const MotionPreview(this.playing, this.element, this._upto, {this.pointerAt});
 
   @override
   double get clock => playing?.clock ?? 0;
@@ -295,11 +295,11 @@ class MotionPreview implements LiveMotion {
 LiveMotion liveShifted(LiveMotion live, double seconds) =>
     _ShiftedLive(live, seconds);
 
-/// liveForCopy is [live] as a copy of a reused element sees it, so launched
+/// _liveForCopy is [live] as a copy of a reused element sees it, so launched
 /// copies do not move as one: each clip later by [start] and at [speed],
 /// holding its first moment until then. A one-shot ends for the copy only
 /// once its own share has; its clips are read from [motion].
-LiveMotion liveForCopy(
+LiveMotion _liveForCopy(
         LiveMotion live, double start, double speed, ElementMotion motion) =>
     start == 0 && speed == 1 ? live : _CopyLive(live, start, speed, motion);
 
@@ -413,7 +413,7 @@ Keyframe poseWithMotion(CanvasElement e, int frame, CanvasDocument? doc,
         e.track?.at(frame) ?? Keyframe.rest, instance);
   }
   if (live case MotionPreview p when upto == null && p.element == e.id) {
-    upto = p.upto;
+    upto = p._upto;
   }
   var devices = e.base.motion.poseDevices;
   if (upto != null && upto < devices.length) {
@@ -680,7 +680,7 @@ Keyframe _pulledNow(CanvasElement e, int frame, CanvasDocument doc,
       // this copy plays it, later by its start, at its speed.
       var shifted = live == null
           ? null
-          : liveForCopy(live, set.startOf(instance), set.speedOf(instance),
+          : _liveForCopy(live, set.startOf(instance), set.speedOf(instance),
               e.base.motion);
       // And what this copy plays of its own (a coin's pop when it alone is
       // taken) over the element's, layer by layer, on the real clock.
@@ -1274,11 +1274,6 @@ extension MovedElement on CanvasElement {
     return boundsWith(poseWithMotion(this, frame, doc, live: live));
   }
 
-  /// drawnPoseAt is the pose paintElement draws this element in on [frame]:
-  /// see placeOnPage.
-  Keyframe drawnPoseAt(int frame, CanvasDocument? doc, {LiveMotion? live}) =>
-      placeOnPage(this, frame, doc, live).pose;
-
   /// placeAt is where paintElement lays this element's box on the page on
   /// [frame] (ElementPlace), as the element itself, not one of its copies:
   /// see placeOnPage.
@@ -1334,7 +1329,7 @@ double? poseAimAt(CameraElement cam, int frame, CanvasDocument doc) =>
       _aimedLast = (key, (zoom, c));
     }
   }
-  zoom = math.max(zoom, cameraRollCover(roll, page.size));
+  zoom = math.max(zoom, _cameraRollCover(roll, page.size));
   var (hx, hy) = cameraHalfExtents(zoom, roll, page.size);
   return (
     zoom,
@@ -1343,9 +1338,9 @@ double? poseAimAt(CameraElement cam, int frame, CanvasDocument doc) =>
   );
 }
 
-/// cameraRollCover is how close a camera rolled [degrees] has to be for its
+/// _cameraRollCover is how close a camera rolled [degrees] has to be for its
 /// turned frame to fit inside a [page]-shaped page: one, unrolled.
-double cameraRollCover(double degrees, Size page) {
+double _cameraRollCover(double degrees, Size page) {
   if (degrees % 360 == 0) return 1;
   var a = degrees * math.pi / 180;
   var c = math.cos(a).abs(), s = math.sin(a).abs();
@@ -1473,10 +1468,10 @@ bool isStageScene(CanvasDocument doc) =>
     doc.drawnBackground.isStage ||
     doc.elements.any((e) => e is BackgroundElement && e.isStage);
 
-/// sceneStageOf is the 3D stage [doc]'s scene is played on, where
+/// _sceneStageOf is the 3D stage [doc]'s scene is played on, where
 /// [isStageScene]: its background's, stretched to the page, or else the
 /// first Background element showing one. Null on the page.
-StageElement? sceneStageOf(CanvasDocument doc) {
+StageElement? _sceneStageOf(CanvasDocument doc) {
   var drawn = doc.drawnBackground;
   if (drawn.isStage) return drawn.stageOn(doc.size.rect);
   return doc.elements
@@ -1490,7 +1485,7 @@ StageElement? sceneStageOf(CanvasDocument doc) {
 /// start: where a Camera put on the scene stands until it is given a place
 /// of its own. Null on the page.
 StageCamera? stageCameraOf(CanvasDocument doc) =>
-    sceneStageOf(doc)?.ownCameraAt(0);
+    _sceneStageOf(doc)?.ownCameraAt(0);
 
 /// modelPlaysAt is which of [e]'s model's own animations its clips play on
 /// [frame], how far into each and how much each counts: see ModelScene.

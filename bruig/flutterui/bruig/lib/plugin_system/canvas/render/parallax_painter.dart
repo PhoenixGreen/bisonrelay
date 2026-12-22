@@ -75,9 +75,9 @@ double layerZoom(ParallaxLayer layer, ParallaxCamera camera) => math.max(
         (camera.zoom - 1) *
             math.max(layer.scrollX, layer.scrollY).clamp(0.0, 4.0));
 
-/// tileSize is one tile of [layer] in a page of [box]: a page across, by
+/// _tileSize is one tile of [layer] in a page of [box]: a page across, by
 /// its size; a picture as wide as its shape makes it.
-Size tileSize(ParallaxLayer layer, Rect box, ui.Image? picture) {
+Size _tileSize(ParallaxLayer layer, Rect box, ui.Image? picture) {
   var h = box.height * layer.size;
   if (picture != null && picture.height > 0) {
     return Size(h * picture.width / picture.height, h);
@@ -98,7 +98,7 @@ void _paintLayer(
       ? images?.resolve(layer.assetId, const BackgroundRemoval())
       : null;
   if (layer.kind == SceneryKind.picture && picture == null) return;
-  var tile = tileSize(layer, box, picture);
+  var tile = _tileSize(layer, box, picture);
   if (tile.width < 1 || tile.height < 1) return;
   // The look as set: the copy below is new every frame, and the scenery
   // kept for a look does not depend on its drift.
@@ -247,7 +247,7 @@ List<(Path, Paint)> _sceneryOf(ParallaxLayer layer, Size tile) {
   var key = (shape, tile.width.round(), tile.height.round());
   var hit = _drawn[key];
   if (hit != null) return hit;
-  var made = scenery(layer, tile);
+  var made = _scenery(layer, tile);
   if (_drawn.length >= 48) _drawn.remove(_drawn.keys.first);
   return _drawn[key] = made;
 }
@@ -286,9 +286,9 @@ double ridge(ParallaxLayer layer, double u) {
   return most <= 0 ? 0 : sum / most;
 }
 
-/// scenery is [layer] drawn into one tile of [tile] at the origin, as paths
+/// _scenery is [layer] drawn into one tile of [tile] at the origin, as paths
 /// with their paints, back to front.
-List<(Path, Paint)> scenery(ParallaxLayer layer, Size tile) {
+List<(Path, Paint)> _scenery(ParallaxLayer layer, Size tile) {
   var w = tile.width, h = tile.height;
   var out = <(Path, Paint)>[];
   Paint fill(Color c) => Paint()

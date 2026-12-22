@@ -190,8 +190,7 @@ void _paintWrappedWords(ui.Canvas canvas, TextElement e, String words,
     CanvasImageSource? images}) {
   var wrapped = layoutWrapped(words, spec, inner, blocked, e.wrap,
       parts: drawn,
-      outlineSpec: outlineSpecFor(spec,
-          parts: drawn, animation: animation, reveal: reveal));
+      outlineSpec: outlineSpecFor(spec, parts: drawn, animation: animation));
   var frameOf = animation.on && (reveal < 1 || animation.keeps)
       ? applyMotionSpec(
           canvas, inner, animation.spec, animation.progressAt(reveal, 0, 1),

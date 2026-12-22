@@ -192,7 +192,7 @@ void _look(
       if (d.value("amount") <= 0) return under();
       canvas.saveLayer(room, Paint());
       under();
-      paintTexture(canvas, room, wearTexture(d), blendMode: BlendMode.dstOut);
+      paintTexture(canvas, room, _wearTexture(d), blendMode: BlendMode.dstOut);
       canvas.restore();
     case MotionDeviceKind.edges:
       paintEdgeMasked(
@@ -212,7 +212,7 @@ void _look(
       var picture = recorded();
       lay(picture);
       var at = lensAt(d, bounds, time);
-      var r = lensRadius(d, bounds);
+      var r = _lensRadius(d, bounds);
       var glass = Rect.fromCircle(center: at, radius: r);
       // What is under the glass, bigger about the glass's middle.
       canvas.save();
@@ -236,8 +236,8 @@ void _look(
   }
 }
 
-/// lensRadius is a Lens's glass's radius, in its element's box [bounds].
-double lensRadius(MotionDevice d, Rect bounds) =>
+/// _lensRadius is a Lens's glass's radius, in its element's box [bounds].
+double _lensRadius(MotionDevice d, Rect bounds) =>
     math.max(4.0, d.value("size") * bounds.shortestSide / 2);
 
 /// lensAt is where a Lens's glass is centred at [time] seconds: round its
@@ -303,9 +303,9 @@ void _paintGlass(ui.Canvas canvas, Offset at, double r) {
             const [Color(0x33FFFFFF), Color(0x00FFFFFF)], const [0, 1]));
 }
 
-/// wearTexture is what a Wear device takes out of its element: a picture
+/// _wearTexture is what a Wear device takes out of its element: a picture
 /// texture as marks on nothing (texture.frag), by its Amount and Size.
-TextureSpec wearTexture(MotionDevice d) {
+TextureSpec _wearTexture(MotionDevice d) {
   var amount = d.value("amount"), size = d.value("size");
   var seed = d.value("seed").round();
   return switch (d.value("texture").round()) {

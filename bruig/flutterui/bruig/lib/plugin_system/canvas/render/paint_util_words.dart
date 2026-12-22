@@ -22,14 +22,14 @@ class LaidOutWords {
   /// parts are the runs drawn differently, counted in [text].
   final List<TextPart> parts;
 
-  /// maxWidth is the width it was given to wrap in; infinite for none.
-  final double maxWidth;
+  /// _maxWidth is the width it was given to wrap in; infinite for none.
+  final double _maxWidth;
 
   /// painter is the paragraph as Flutter laid it out, for what only it
   /// does (a vector file's words, an animator's layer).
   final TextPainter painter;
 
-  LaidOutWords._(this.text, this.parts, this.maxWidth, this.painter);
+  LaidOutWords._(this.text, this.parts, this._maxWidth, this.painter);
 
   Size get size => painter.size;
   double get width => painter.width;
@@ -84,7 +84,7 @@ class LaidOutWords {
     // The character the last line drawn ends at. Asked of the paragraph rather
     // than counted, because where a line breaks is the paragraph's business.
     var last = lines[shown - 1];
-    var end = characterAt(Offset(maxWidth + 1000, last.baseline));
+    var end = characterAt(Offset(_maxWidth + 1000, last.baseline));
     if (end <= 0) return 0;
 
     // Whitespace at the break belongs to the line that broke, or the next box
@@ -301,7 +301,7 @@ LaidOutWords _layOut(String text, TextSpec spec, List<TextPart> parts,
   var painter = TextPainter(
     text: partsKey.isEmpty
         ? TextSpan(text: shown, style: style)
-        : styledWords(shown, runsOf(shown), style, spec,
+        : _styledWords(shown, runsOf(shown), style, spec,
             pass: pass, colorOverride: colorOverride, scale: scale),
     textAlign: spec.align.flutter,
     textDirection: TextDirection.ltr,
@@ -340,9 +340,9 @@ List<PartRun> partRuns(String text, List<TextPart> parts) {
   return out;
 }
 
-/// styledWords builds the paragraph from [runs] of [text], so a few words
+/// _styledWords builds the paragraph from [runs] of [text], so a few words
 /// can differ: one span a run, styled by partStyle over [style].
-TextSpan styledWords(
+TextSpan _styledWords(
     String text, List<PartRun> runs, TextStyle style, TextSpec spec,
     {required WordsPass pass, Color? colorOverride, double scale = 1}) {
   return TextSpan(style: style, children: [

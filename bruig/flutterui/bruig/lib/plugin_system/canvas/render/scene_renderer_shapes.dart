@@ -110,28 +110,26 @@ bool placesItsBox(CanvasElement element, CanvasDocument? doc, int frame) =>
     hasOwnGeometry(element, doc, frame);
 
 /// reachOnPage is the upright box round [element] as it is drawn on
-/// [frame], round its box's corners laid on the page: for one reused and no [instance] named,
-/// round every copy's. What a marquee takes, what a move snaps to and by,
+/// [frame], round its box's corners laid on the page: for one reused, round
+/// every copy's. What a marquee takes, what a move snaps to and by,
 /// several selected and align and spread measure. Null where it does not
 /// place its box (placesItsBox), whose own answer stands.
 Rect? reachOnPage(CanvasElement element, int frame, CanvasDocument doc,
-    {LiveMotion? live, int? instance}) {
+    {LiveMotion? live}) {
   if (!placesItsBox(element, doc, frame)) return null;
   Rect one(int? i) {
     var on = placeOnPage(element, frame, doc, live, instance: i);
     return on.place.reach(on.box);
   }
 
-  if (instance == null) {
-    if (element.base.motion.instances case var set? when set.count > 0) {
-      var all = one(0);
-      for (var i = 1; i < set.count; i++) {
-        all = all.expandToInclude(one(i));
-      }
-      return all;
+  if (element.base.motion.instances case var set? when set.count > 0) {
+    var all = one(0);
+    for (var i = 1; i < set.count; i++) {
+      all = all.expandToInclude(one(i));
     }
+    return all;
   }
-  return one(instance);
+  return one(null);
 }
 
 /// StrokeOnPage is a line or a path as paintElement draws it on a frame:

@@ -145,7 +145,7 @@ void paintSequenceFrame(
   if (backgrounds != null) {
     var after = (place.changing ? place.next : place.scene) + 1;
     if (after < scenes.length) {
-      warmBackdrop(doc, after, backgrounds, images);
+      _warmBackdrop(doc, after, backgrounds, images);
     }
   }
 
@@ -210,7 +210,7 @@ void paintSequenceFrame(
     for (var (x, y) in pairs) {
       var from = a.firstWhere((e) => e.id == x);
       var to = b.firstWhere((e) => e.id == y);
-      paintMorphed(canvas, from, to, t,
+      _paintMorphed(canvas, from, to, t,
           from: () => drawScene(place.scene, place.frame, only: x),
           to: () => drawScene(place.next, place.nextFrame, only: y));
     }
@@ -227,12 +227,12 @@ void paintSequenceFrame(
   );
 }
 
-/// paintMorphed draws [from] on its way to being [to], [t] of the way: each
+/// _paintMorphed draws [from] on its way to being [to], [t] of the way: each
 /// as its scene draws it, laid in the box between theirs, turned between
 /// their turns. The one leaving is there, whole, under the one arriving
 /// until half way; the one arriving shows over it from the start, so it
 /// never thins as two half-seen copies would.
-void paintMorphed(ui.Canvas canvas, CanvasElement a, CanvasElement b, double t,
+void _paintMorphed(ui.Canvas canvas, CanvasElement a, CanvasElement b, double t,
     {required void Function() from, required void Function() to}) {
   var ra = Rect.fromLTWH(a.x, a.y, a.width, a.height);
   var rb = Rect.fromLTWH(b.x, b.y, b.width, b.height);
@@ -264,9 +264,9 @@ void paintMorphed(ui.Canvas canvas, CanvasElement a, CanvasElement b, double t,
   laid(rb, b.base.rotation, (t * 2).clamp(0.0, 1.0), to);
 }
 
-/// warmBackdrop makes scene [index]'s generated backdrop, if it has one, so
+/// _warmBackdrop makes scene [index]'s generated backdrop, if it has one, so
 /// it is ready when the scene is drawn.
-void warmBackdrop(CanvasDocument doc, int index, ProceduralCache backgrounds,
+void _warmBackdrop(CanvasDocument doc, int index, ProceduralCache backgrounds,
     CanvasImageSource? images) {
   var bg = doc.backgroundOf(index);
   if (bg.isImage) return;
@@ -372,7 +372,7 @@ void paintTransition(
     case SceneTransitionKind.pageTurn:
       // One canvas has no reverse, so the leaf's back is its own face seen
       // through the paper, as a printed page looks held up to the light.
-      paintPageTurn(canvas, page, t,
+      _paintPageTurn(canvas, page, t,
           front: from, under: to, back: () => _seenThrough(canvas, page, from));
   }
 }
@@ -391,7 +391,7 @@ void _seenThrough(ui.Canvas canvas, Rect page, void Function() draw) {
   canvas.restore();
 }
 
-/// paintPageTurn draws [leaf] turning over about its left edge, the spine.
+/// _paintPageTurn draws [leaf] turning over about its left edge, the spine.
 ///
 /// [front] is the leaf's face and [under] what lies beneath, both drawn where
 /// the leaf lies now; [back] is its reverse, drawn where it lies once turned.
@@ -400,7 +400,7 @@ void _seenThrough(ui.Canvas canvas, Rect page, void Function() draw) {
 /// the line halfway between where the corner started and where it is, and
 /// everything past it is reflected across it. The corner leads, so the fold
 /// leans, as a page turned by hand does.
-void paintPageTurn(
+void _paintPageTurn(
   ui.Canvas canvas,
   Rect leaf,
   double t, {
@@ -672,7 +672,7 @@ void paintBookFrame(
         .whereType<int>()
         .fold(place.scene, math.max);
     for (var i = last + 1; i <= last + 2 && i < scenes.length; i++) {
-      warmBackdrop(doc, i, backgrounds, images);
+      _warmBackdrop(doc, i, backgrounds, images);
     }
   }
 
@@ -700,7 +700,7 @@ void paintBookFrame(
     if (here?.left case var l?) leaf(l, true);
     var arrivingLeft = next?.left;
     var arrivingRight = next?.right;
-    paintPageTurn(
+    _paintPageTurn(
       canvas,
       slot(false),
       t,

@@ -96,6 +96,7 @@ class CanvasImageStore extends ChangeNotifier
   /// _bytes is how many bytes of pixels [_images] holds.
   int _bytes = 0;
 
+  @visibleForTesting
   int get bytes => _bytes;
 
   int _sizeOf(ui.Image image) => image.width * image.height * 4;

@@ -16,7 +16,7 @@ ElementLoop? wholeLoopOf(CanvasElement element) {
   // The words' and a chart's are in animations of their own.
   if (element is TextElement) return element.animation.loop;
   if (element is ChartElement) return element.animation.loop;
-  return _animationOf(element)?.loop;
+  return ownAnimationOf(element)?.loop;
 }
 
 /// _tableInTurn is whether a table comes in a row or column at a time:
@@ -201,8 +201,10 @@ void _applyLoopPose(ui.Canvas canvas, Rect box, LoopPose swing,
   }
 }
 
-/// _animationOf is [element]'s arrival, exit and loop, or null (see animates).
-ElementAnimation? _animationOf(CanvasElement element) => switch (element) {
+/// ownAnimationOf is [element]'s arrival, exit and loop for the kinds that
+/// have one of their own, or null (the words and charts animate their own
+/// way; see animates).
+ElementAnimation? ownAnimationOf(CanvasElement element) => switch (element) {
       ShapeElement e => e.animation,
       ImageElement e => e.animation,
       VectorElement e => e.animation,

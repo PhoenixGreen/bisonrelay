@@ -66,9 +66,9 @@ Color? inkOn(Color fill) => fill.a < 0.6
         ? const Color(0xFF1B1B1B)
         : const Color(0xFFFFFFFF);
 
-/// itemColour is item [i]'s colour: the chart's slice colours, else the
+/// _itemColour is item [i]'s colour: the chart's slice colours, else the
 /// palette; one colour an item whatever the series.
-Color itemColour(ChartElement e, int i) =>
+Color _itemColour(ChartElement e, int i) =>
     // A highlight's or a colour-by's colour first (ChartData.marks).
     e.data.markAt(i) ??
     (i < e.sliceColors.length
@@ -183,7 +183,7 @@ void _gauge(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
             ..style = PaintingStyle.stroke
             ..strokeWidth = thick
             ..strokeCap = i == 0 ? StrokeCap.round : StrokeCap.butt
-            ..color = slice.tint(itemColour(e, i)));
+            ..color = slice.tint(_itemColour(e, i)));
     }
     from += arc;
   }
@@ -259,7 +259,7 @@ void _pictogram(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
           RRect.fromRectAndRadius(
               Rect.fromLTWH(x, y - swatch / 2, swatch, swatch),
               Radius.circular(swatch * 0.2)),
-          Paint()..color = itemColour(e, i));
+          Paint()..color = _itemColour(e, i));
       _text(canvas, t, spec,
           Rect.fromLTWH(x + swatch + 6, y - key / 2, widths[k], key));
       x += widths[k] + gapW;
@@ -267,7 +267,7 @@ void _pictogram(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   }
   var k = 0;
   for (var (i, count) in shares.indexed) {
-    var colour = itemColour(e, i);
+    var colour = _itemColour(e, i);
     for (var j = 0; j < count && k < n; j++, k++) {
       var slice = sliceProgress(e, reveal, k, n);
       if (slice.gone) continue;
@@ -473,7 +473,7 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       ..close();
     var colour = money
         ? moneyOf(f.to)
-        : itemColour(
+        : _itemColour(
             e, names.indexOf(f.to) - 1 < 0 ? 0 : names.indexOf(f.to) - 1);
     canvas.drawPath(path,
         Paint()..color = slice.tint(colour.withValues(alpha: colour.a * 0.55)));
@@ -487,7 +487,7 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
                 : e.axisColor)
         : i == 0
             ? e.axisColor
-            : itemColour(e, i - 1);
+            : _itemColour(e, i - 1);
     canvas.drawRect(box[n]!, Paint()..color = colour);
   }
   if (!e.showXLabels) return;
@@ -589,7 +589,7 @@ void _treemap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     var slice = sliceProgress(e, reveal, i, rects.length);
     if (slice.gone) continue;
     var tile = _grown(r.deflate(1.5), slice.size);
-    var fill = slice.tint(itemColour(e, i));
+    var fill = slice.tint(_itemColour(e, i));
     canvas.drawRRect(RRect.fromRectAndRadius(tile, const Radius.circular(4)),
         Paint()..color = fill);
     notePart(ChartPartKind.mark, r, series: 0, index: i);
@@ -718,7 +718,7 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     var x = xOf(values[i]);
     var up = k.isEven;
     var end = y + (up ? -stem : stem) * slice.size;
-    var colour = slice.tint(itemColour(e, i));
+    var colour = slice.tint(_itemColour(e, i));
     canvas.drawLine(
         Offset(x, y),
         Offset(x, end),
@@ -767,7 +767,7 @@ void _funnel(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       ..lineTo(cx + w1 / 2, top + h)
       ..lineTo(cx - w1 / 2, top + h)
       ..close();
-    var fill = slice.tint(itemColour(e, i));
+    var fill = slice.tint(_itemColour(e, i));
     canvas.drawPath(path, Paint()..color = fill);
     notePart(ChartPartKind.mark, path.getBounds(), series: 0, index: i);
     var words = [
@@ -821,7 +821,7 @@ void _bubbles(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     var slice = sliceProgress(e, reveal, i, circles.length);
     if (slice.gone) continue;
     canvas.drawCircle(
-        c, r * slice.size, Paint()..color = slice.tint(itemColour(e, i)));
+        c, r * slice.size, Paint()..color = slice.tint(_itemColour(e, i)));
     notePart(ChartPartKind.mark, Rect.fromCircle(center: c, radius: r),
         series: 0, index: i);
     if (slice.size < 1) continue;
@@ -874,7 +874,7 @@ void _bubbles(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
         lines,
         inside.copyWith(
             fontSize: inside.fontSize * k,
-            color: inkOn(slice.tint(itemColour(e, i)))),
+            color: inkOn(slice.tint(_itemColour(e, i)))),
         Rect.fromCenter(center: c, width: r * 1.6, height: r * 1.2));
   }
 }
@@ -927,7 +927,7 @@ void _bullet(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     var bar = band * 0.42;
     var w = width * (values[i] / scaleOf(i)).clamp(0.0, 1.0) * slice.size;
     canvas.drawRect(Rect.fromLTWH(left, top + (rowH - bar) / 2, w, bar),
-        Paint()..color = slice.tint(itemColour(e, i)));
+        Paint()..color = slice.tint(_itemColour(e, i)));
     notePart(ChartPartKind.mark,
         Rect.fromLTWH(left, top + (rowH - bar) / 2, math.max(w, 2), bar),
         series: 0, index: i);
@@ -984,7 +984,7 @@ void _slope(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   for (var i = 0; i < a.length; i++) {
     var slice = sliceProgress(e, reveal, i, a.length);
     if (slice.gone) continue;
-    var colour = slice.tint(itemColour(e, i));
+    var colour = slice.tint(_itemColour(e, i));
     var p0 = Offset(x0, yOf(a[i])), p1 = Offset(x1, yOf(b[i]));
     var to = Offset.lerp(p0, p1, slice.size.clamp(0.0, 1.0))!;
     canvas.drawLine(
@@ -1074,7 +1074,7 @@ void _shareBar(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     if (!slice.gone && w > 0) {
       var piece = Rect.fromLTWH(x, top, w * slice.size, barH);
       canvas.drawRect(
-          piece.deflate(0.75), Paint()..color = slice.tint(itemColour(e, i)));
+          piece.deflate(0.75), Paint()..color = slice.tint(_itemColour(e, i)));
       notePart(ChartPartKind.mark, piece, series: 0, index: i);
       if (slice.size >= 1 && named) {
         if (callouts[i] case (var words, var mid, var right, var row)) {
@@ -1126,7 +1126,7 @@ void _lollipop(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     }
     var slice = sliceProgress(e, reveal, i, n);
     if (slice.gone) continue;
-    var colour = slice.tint(itemColour(e, i));
+    var colour = slice.tint(_itemColour(e, i));
     var end =
         left + (width - dot) * (values[i] / most).clamp(0.0, 1.0) * slice.size;
     canvas.drawLine(

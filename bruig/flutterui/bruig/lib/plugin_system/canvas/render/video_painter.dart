@@ -66,7 +66,7 @@ class VideoShow {
     );
   }
 
-  double get through =>
+  double get _through =>
       end > start ? ((position - start) / (end - start)).clamp(0.0, 1.0) : 0;
 }
 
@@ -241,7 +241,7 @@ void paintVideoControls(
   }
 
   if (parts.track case var r?) {
-    _slider(canvas, r, show.through, show.through, e.accent);
+    _slider(canvas, r, show._through, show._through, e.accent);
   }
 
   if (parts.mute case var r?) {

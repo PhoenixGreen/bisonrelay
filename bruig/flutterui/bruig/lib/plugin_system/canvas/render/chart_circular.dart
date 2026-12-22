@@ -100,7 +100,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       }
       if (inner > 0 && e.centreLabel.trim().isNotEmpty) {
         // An arch's words sit in its opening, above the floor.
-        paintCentreLabel(
+        _paintCentreLabel(
             canvas,
             half ? centre - Offset(0, inner * 0.38) : centre,
             inner,
@@ -303,10 +303,10 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   }
 }
 
-/// paintCentreLabel writes a donut's centre label in its hole of [radius]:
+/// _paintCentreLabel writes a donut's centre label in its hole of [radius]:
 /// "{total}" sums the slices that have arrived, so it counts up as they
 /// open. Sized to the hole, in the values' type.
-void paintCentreLabel(ui.Canvas canvas, Offset centre, double radius,
+void _paintCentreLabel(ui.Canvas canvas, Offset centre, double radius,
     ChartElement e, List<double> values, double total, double reveal) {
   var arrived = 0.0;
   for (var i = 0; i < values.length; i++) {

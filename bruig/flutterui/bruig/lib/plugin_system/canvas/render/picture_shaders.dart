@@ -10,19 +10,19 @@ import 'package:flutter/foundation.dart';
 // tells the stage to draw again. An export waits for them all
 // (loadExportShaders).
 
-/// ShaderAsset is one shader, read from [path] once and kept.
-class ShaderAsset {
+/// _ShaderAsset is one shader, read from [path] once and kept.
+class _ShaderAsset {
   /// path is the shader's asset, as the app's pubspec names it.
   final String path;
 
-  /// what names the shader in the message logged when it cannot be read.
-  final String what;
+  /// _what names the shader in the message logged when it cannot be read.
+  final String _what;
 
   /// alongWith is read with the shader, for a shader that is no use without
   /// it, so that [ready] says both have come.
   final Future<void> Function()? alongWith;
 
-  ShaderAsset(this.path, this.what, {this.alongWith});
+  _ShaderAsset(this.path, this._what, {this.alongWith});
 
   ui.FragmentProgram? _program;
   bool _unloadable = false;
@@ -45,7 +45,7 @@ class ShaderAsset {
       ready.value = true;
     } catch (exception) {
       _unloadable = true;
-      debugPrint("The $what shader did not load: $exception");
+      debugPrint("The $_what shader did not load: $exception");
     }
   }
 
@@ -61,17 +61,17 @@ class ShaderAsset {
 
 /// adjustShader draws an adjustment layer (adjust_painter.dart), with the
 /// film tables its colour-table kind reads.
-final adjustShader = ShaderAsset("shaders/adjust.frag", "adjustment",
+final adjustShader = _ShaderAsset("shaders/adjust.frag", "adjustment",
     alongWith: FilmTables.load);
 
 /// textureShader draws a texture layer (layer_effects.dart).
-final textureShader = ShaderAsset("shaders/texture.frag", "texture");
+final textureShader = _ShaderAsset("shaders/texture.frag", "texture");
 
 /// sharpenShader is the sharpening brush's (retouch_painter.dart).
-final sharpenShader = ShaderAsset("shaders/sharpen.frag", "sharpening");
+final sharpenShader = _ShaderAsset("shaders/sharpen.frag", "sharpening");
 
 /// healShader is the healing brush's (retouch_painter.dart, heal.frag).
-final healShader = ShaderAsset("shaders/heal.frag", "healing");
+final healShader = _ShaderAsset("shaders/heal.frag", "healing");
 
 /// pictureShaders is every shader a picture is drawn with.
 final pictureShaders = [adjustShader, textureShader, sharpenShader, healShader];

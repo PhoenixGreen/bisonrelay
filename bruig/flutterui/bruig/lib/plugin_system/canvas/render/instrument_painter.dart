@@ -15,10 +15,10 @@ typedef KeyRect = ({int key, Rect rect, bool black});
 /// KeyboardLayout is the keyboard inside an element's box: its name strip
 /// along the top, and the keys under it.
 class KeyboardLayout {
-  final Rect title;
+  final Rect _title;
   final Rect board;
   final List<KeyRect> keys;
-  const KeyboardLayout(this.title, this.board, this.keys);
+  const KeyboardLayout(this._title, this.board, this.keys);
 
   /// keyAt is the key under [p] (a black one before the white under it) and
   /// how far down the key it was pressed, nought to one; further down is
@@ -74,9 +74,9 @@ KeyboardLayout keyboardLayout(InstrumentPart part, Rect bounds,
               key: open + f,
               // The lowest string at the bottom, as the player sees it.
               rect: Rect.fromLTRB(
-                  f == 0 ? board.left : fretX(nut, board.right, f - 1),
+                  f == 0 ? board.left : _fretX(nut, board.right, f - 1),
                   board.bottom - (i + 1) * band,
-                  f == 0 ? nut : fretX(nut, board.right, f),
+                  f == 0 ? nut : _fretX(nut, board.right, f),
                   board.bottom - i * band),
               black: false,
             ),
@@ -126,9 +126,9 @@ FretPlace? neckPlaceAt(KeyboardLayout layout, InstrumentPart part, Offset p) {
   return null;
 }
 
-/// fretX is where fret [n] is between the nut at [nut] and the end of the
+/// _fretX is where fret [n] is between the nut at [nut] and the end of the
 /// neck at [end]: closer together up the neck, as a string's halving is.
-double fretX(double nut, double end, int n) {
+double _fretX(double nut, double end, int n) {
   double at(int k) => 1 - math.pow(2, -k / 12).toDouble();
   return nut + (end - nut) * at(n) / at(frets);
 }
@@ -151,22 +151,22 @@ void paintKeyboard(ui.Canvas canvas, Rect bounds, InstrumentPart part,
     text: TextSpan(
         text: part.name,
         style: TextStyle(
-            fontSize: layout.title.height * 0.62,
+            fontSize: layout._title.height * 0.62,
             fontWeight: FontWeight.w600,
             color: const Color(0xFFD9DCE2))),
     textDirection: TextDirection.ltr,
     maxLines: 1,
     ellipsis: "…",
-  )..layout(maxWidth: math.max(0, layout.title.width - layout.title.height));
+  )..layout(maxWidth: math.max(0, layout._title.width - layout._title.height));
   name.paint(
       canvas,
-      Offset(layout.title.left + layout.title.height * 0.2,
-          layout.title.center.dy - name.height / 2));
+      Offset(layout._title.left + layout._title.height * 0.2,
+          layout._title.center.dy - name.height / 2));
   if (recording) {
     canvas.drawCircle(
-        Offset(layout.title.right - layout.title.height * 0.5,
-            layout.title.center.dy),
-        layout.title.height * 0.22,
+        Offset(layout._title.right - layout._title.height * 0.5,
+            layout._title.center.dy),
+        layout._title.height * 0.22,
         Paint()..color = const Color(0xFFFF5A5A));
   }
   if (part.look == InstrumentLook.drums) {
@@ -240,10 +240,10 @@ void paintPlayingSurface(
 const Color _padFace = Color(0xFF2E3138);
 const Color _padInk = Color(0xFFD9DCE2);
 
-/// padFamily is the colour of drum [key]'s family, along its pad's top: the
+/// _padFamily is the colour of drum [key]'s family, along its pad's top: the
 /// kick red, snares and hand claps amber, toms violet, hats and cymbals
 /// teal, the rest of the percussion green.
-Color padFamily(int key) => switch (key) {
+Color _padFamily(int key) => switch (key) {
       35 || 36 => const Color(0xFFE0756A),
       37 || 38 || 39 || 40 => const Color(0xFFE0A84F),
       41 || 43 || 45 || 47 || 48 || 50 => const Color(0xFF9A92EA),
@@ -266,7 +266,7 @@ void _paintPads(ui.Canvas canvas, KeyboardLayout layout, Set<int> lit,
     var radius = Radius.circular(
         math.min(8.0, math.max(2.0, rect.shortestSide * 0.12)));
     var r = RRect.fromRectAndRadius(rect, radius);
-    var family = padFamily(k.key);
+    var family = _padFamily(k.key);
     var fill = wanted
         ? const Color(0xFF3D7EFF)
         : on
@@ -375,7 +375,7 @@ void _paintNeck(ui.Canvas canvas, KeyboardLayout layout, InstrumentPart part,
   var dot = Paint()..color = const Color(0xFFE8DCC4);
   for (var f in const [3, 5, 7, 9, 12, 15]) {
     if (f > frets) continue;
-    var x = (fretX(nut, board.right, f - 1) + fretX(nut, board.right, f)) / 2;
+    var x = (_fretX(nut, board.right, f - 1) + _fretX(nut, board.right, f)) / 2;
     var r = band * 0.16;
     if (f == 12) {
       canvas.drawCircle(Offset(x, board.top + board.height * 0.25), r, dot);
@@ -385,7 +385,7 @@ void _paintNeck(ui.Canvas canvas, KeyboardLayout layout, InstrumentPart part,
     }
   }
   for (var f = 1; f <= frets; f++) {
-    var x = fretX(nut, board.right, f);
+    var x = _fretX(nut, board.right, f);
     canvas.drawLine(Offset(x, board.top), Offset(x, board.bottom),
         Paint()
           ..color = const Color(0xFFB8B8B8)
@@ -430,8 +430,8 @@ void _paintNeck(ui.Canvas canvas, KeyboardLayout layout, InstrumentPart part,
               ..color = tone(string, fret));
         continue;
       }
-      var x = (fretX(nut, board.right, fret - 1) +
-              fretX(nut, board.right, fret)) /
+      var x = (_fretX(nut, board.right, fret - 1) +
+              _fretX(nut, board.right, fret)) /
           2;
       canvas.drawCircle(
           Offset(x, y), band * 0.32, Paint()..color = tone(string, fret));

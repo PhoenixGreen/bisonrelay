@@ -104,23 +104,24 @@ List<EndMark> _marksOn(ui.PathMetric metric, StrokeSpec stroke) {
 }
 
 /// EndMark is one end's mark where it is drawn: on [at], heading along
-/// [angle] (the stroke's direction there, from the path metric, so it sits
-/// square however bent the curve), [w] its end width (EndShape). Its
+/// [_angle] (the stroke's direction there, from the path metric, so it sits
+/// square however bent the curve), [_w] its end width (EndShape). Its
 /// outline is [corners], closed but for a bar's two ends, or a circle of
-/// [radius] about [at]. A [solid] one is filled; the rest are drawn as an
-/// edge [edgeWidth] wide, the stroke's width. All it inks is inside [ink],
+/// [radius] about [at]. A [_solid] one is filled; the rest are drawn as an
+/// edge [_edgeWidth] wide, the stroke's width. All it inks is inside [ink],
 /// and [reach] is how far that goes from [at]: what the selection box, the
 /// press and wrapped words take, so they hold the mark as it is drawn.
 class EndMark {
-  final LineEnd end;
+  final LineEnd _end;
   final Offset at;
-  final double angle;
-  final double w;
-  final double edgeWidth;
+  final double _angle;
+  final double _w;
+  final double _edgeWidth;
   final List<Offset> corners;
   final double radius;
 
-  EndMark._(this.end, this.at, this.angle, this.w, this.edgeWidth, this.corners,
+  EndMark._(
+      this._end, this.at, this._angle, this._w, this._edgeWidth, this.corners,
       {this.radius = 0});
 
   /// of is [end]'s mark on [at] heading along [angle], [w] wide and edged
@@ -179,8 +180,8 @@ class EndMark {
     }
   }
 
-  /// solid is whether it is filled, not drawn as an edge.
-  bool get solid => switch (end) {
+  /// _solid is whether it is filled, not drawn as an edge.
+  bool get _solid => switch (_end) {
         LineEnd.arrow ||
         LineEnd.openArrow ||
         LineEnd.diamond ||
@@ -217,7 +218,7 @@ class EndMark {
   }
 
   List<Offset> _inkRound() {
-    var half = solid ? 0.0 : edgeWidth / 2;
+    var half = _solid ? 0.0 : _edgeWidth / 2;
     if (corners.isEmpty) {
       // A many-sided figure whose sides touch the circle, so all of the
       // circle is inside it.
@@ -228,8 +229,8 @@ class EndMark {
           at + Offset.fromDirection(k * 2 * math.pi / sides, r),
       ];
     }
-    if (end == LineEnd.bar) {
-      var along = Offset(math.cos(angle), math.sin(angle)) * half;
+    if (_end == LineEnd.bar) {
+      var along = Offset(math.cos(_angle), math.sin(_angle)) * half;
       var a = corners.first, b = corners.last;
       return [a - along, b - along, b + along, a + along];
     }
@@ -237,13 +238,13 @@ class EndMark {
     return _mitredOut(corners, half);
   }
 
-  /// outline is [corners] as a path, closed but for a bar.
-  Path get outline {
+  /// _outline is [corners] as a path, closed but for a bar.
+  Path get _outline {
     var path = Path()..moveTo(corners.first.dx, corners.first.dy);
     for (var c in corners.skip(1)) {
       path.lineTo(c.dx, c.dy);
     }
-    return end == LineEnd.bar ? path : (path..close());
+    return _end == LineEnd.bar ? path : (path..close());
   }
 }
 
@@ -291,8 +292,8 @@ List<Offset> _mitredOut(List<Offset> corners, double half) {
 /// _paintEnd draws one end's [mark]: a solid one in [fill], a hollow one or
 /// a bar in [outline].
 void _paintEnd(ui.Canvas canvas, EndMark mark, Paint fill, Paint outline) {
-  var paint = mark.solid ? fill : outline;
-  switch (mark.end) {
+  var paint = mark._solid ? fill : outline;
+  switch (mark._end) {
     case LineEnd.none:
       return;
     case LineEnd.circle:
@@ -303,12 +304,12 @@ void _paintEnd(ui.Canvas canvas, EndMark mark, Paint fill, Paint outline) {
       // pixels as its outline's corners say.
       canvas.save();
       canvas.translate(mark.at.dx, mark.at.dy);
-      canvas.rotate(mark.angle);
+      canvas.rotate(mark._angle);
       canvas.drawRect(
           Rect.fromCenter(
               center: Offset.zero,
-              width: mark.w * EndShape.squareSide,
-              height: mark.w * EndShape.squareSide),
+              width: mark._w * EndShape.squareSide,
+              height: mark._w * EndShape.squareSide),
           paint);
       canvas.restore();
     case LineEnd.bar:
@@ -318,7 +319,7 @@ void _paintEnd(ui.Canvas canvas, EndMark mark, Paint fill, Paint outline) {
     case LineEnd.openArrow:
     case LineEnd.diamond:
     case LineEnd.hollowDiamond:
-      canvas.drawPath(mark.outline, paint);
+      canvas.drawPath(mark._outline, paint);
   }
 }
 

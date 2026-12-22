@@ -358,6 +358,7 @@ final List<(ImageAdjustment, ui.ImageFilter)> _filters = [];
 /// adjustsByFilter is whether adjustments are drawn as image filters
 /// (nothing rasterised or kept) rather than into kept pictures. Public for
 /// tests, which skip what only a rasterised adjustment does.
+@visibleForTesting
 bool get adjustsByFilter => _filtering == true;
 
 /// adjustSteadily is set while a picture is drawn moving, so adjustments are

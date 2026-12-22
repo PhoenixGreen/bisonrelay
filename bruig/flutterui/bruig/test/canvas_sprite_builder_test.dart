@@ -94,7 +94,7 @@ void main() {
     var px = (await SpritePixels.of(sheet))!;
     var cw = sheet.width ~/ cols;
     for (var (row, a) in chosen.indexed) {
-      for (var k = 0; k < a.frames.length; k++) {
+      for (var k = 0; k < a.framesOf().length; k++) {
         var any = false;
         for (var y = row * 76; y < (row + 1) * 76 && !any; y += 2) {
           for (var x = k * cw; x < (k + 1) * cw && !any; x += 2) {
@@ -114,9 +114,9 @@ void main() {
     var jump = modularAnimations.firstWhere((a) => a.name == "Jump");
     var nine = jump.framesOf(count: 9);
     expect(nine.length, 9);
-    expect((nine.first.rise, nine.last.rise), (jump.frames.first.rise, jump.frames.last.rise));
-    expect(nine[4].rise, jump.frames[2].rise, reason: "the middle key, in the middle");
-    expect(nine[1].rise, closeTo((jump.frames[0].rise + jump.frames[1].rise) / 2, 1e-9));
+    expect((nine.first.rise, nine.last.rise), (jump.framesOf().first.rise, jump.framesOf().last.rise));
+    expect(nine[4].rise, jump.framesOf()[2].rise, reason: "the middle key, in the middle");
+    expect(nine[1].rise, closeTo((jump.framesOf()[0].rise + jump.framesOf()[1].rise) / 2, 1e-9));
     // Half the motion is half the swing; bent knees half as bent.
     var half = const ModularPose(armR: 60, kneeL: 0.4, lean: 6).scaled(0.5);
     expect((half.armR, half.lean), (30, 3));
@@ -129,7 +129,7 @@ void main() {
 
   test("talking goes through its mouths; sitting is lower, its feet still on the floor", () async {
     var talk = modularAnimations.firstWhere((a) => a.name == "Talk");
-    expect({for (var f in talk.frames) f.mouth}.length, greaterThan(3));
+    expect({for (var f in talk.framesOf()) f.mouth}.length, greaterThan(3));
     var parts = ModularParts(await _pack());
     var pick = [for (var n in ["Idle", "Sit"]) modularAnimations.firstWhere((a) => a.name == n)];
     var (sheet, cols, _) = await modularSheet(parts, parts.standard(), pick, 152);

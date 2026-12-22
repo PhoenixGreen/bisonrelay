@@ -460,10 +460,10 @@ devices, loop and Design), the element with its Design's settings on it,
 and the place that pose lays its box on the page (a page number mirrored
 onto a left-hand page in the box it is drawn in), for the element or one of
 its copies. `paintElement` lays its canvas out by it, so it is the one
-statement of where an element is drawn; `drawnPoseAt` and `placeAt` are its
-pose and its place. The stage asks at every pointer move and paint, so the
-answer is kept for the element, the document, the frame and the copy (not
-while slots play, nor for an element following a sound). `curvePlaced` is
+statement of where an element is drawn; `placeAt` is its place. The stage
+asks at every pointer move and paint, so the answer is kept for the
+element, the document, the frame and the copy (not while slots play, nor
+for an element following a sound). `curvePlaced` is
 a stroke's points laid on the page by a place.
 
 Something asked about from inside a pose (a Look at's or a Spring's target,
@@ -709,7 +709,7 @@ ink is read, to its ink; any other kind by its box's corners laid so
 one docked in a layout where the layout carries it. Upright and at rest an
 element is its box, as it always was. Words wrapped beside a line or a path
 go round its stroke as drawn on the
-frame (`inkOfStroke`, `text_wrap.dart`): its curve with half its width either
+frame (`_inkOfStroke`, `text_wrap.dart`): its curve with half its width either
 side, and the outline round each end mark's ink (`EndMark.ink`), as runs of points with a reach that
 `WrapShape.spanIn` measures each band of words against, as a square brush,
 never less than the ink.
@@ -913,8 +913,8 @@ is that rule, and the scene's chain asks the same question: while a Camera
 frames the scene its card says so in place of the slow move's controls,
 which come back, as they were set, when the Camera is hidden or taken away.
 On a 3D stage the Camera is the stage's camera instead: `isStageScene` says
-whether a scene is one, and `sceneStageOf`, `stageCameraOf` beside it are
-the stage and where its camera stands, which a new Camera starts from. What
+whether a scene is one, and `stageCameraOf` beside it is where its
+stage's camera stands, which a new Camera starts from. What
 a Camera keys of its lens (focus, blur, vignette and how far it turns to its
 aim) are `KeyframeChannel`s, keyed through `ElementTrack.withValueKey`, the
 one way every panel's ◆ keys a value: a new key there pins nothing else.

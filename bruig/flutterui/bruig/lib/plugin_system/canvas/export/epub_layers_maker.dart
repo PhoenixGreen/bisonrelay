@@ -724,7 +724,7 @@ class _LayerMaker {
       case BackgroundElement _:
         return false;
       default:
-        var a = _elementAnimation(e);
+        var a = ownAnimationOf(e);
         return a != null && !a.cuts;
     }
   }
@@ -1077,18 +1077,3 @@ void _solidOrClear(Uint8List alone, Uint8List onPage) {
   }
 }
 
-/// _elementAnimation is the arrival of the kinds that have one of their own.
-ElementAnimation? _elementAnimation(CanvasElement e) => switch (e) {
-      ShapeElement e => e.animation,
-      ImageElement e => e.animation,
-      VectorElement e => e.animation,
-      LineElement e => e.animation,
-      PathElement e => e.animation,
-      TableElement e => e.animation,
-      CounterElement e => e.animation,
-      ButtonElement e => e.animation,
-      AudioElement e => e.animation,
-      VideoElement e => e.animation,
-      Character3dElement e => e.animation,
-      _ => null,
-    };

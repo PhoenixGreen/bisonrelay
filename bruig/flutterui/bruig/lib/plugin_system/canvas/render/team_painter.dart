@@ -25,17 +25,17 @@ import 'package:flutter/painting.dart';
 class TeamGround {
   final PitchPlacement place;
 
-  /// toPage and fromPage carry a point between the pitch's own rectangle
+  /// _toPage and _fromPage carry a point between the pitch's own rectangle
   /// and the page; the identity for the canvas background.
-  final Offset Function(Offset) toPage;
-  final Offset Function(Offset) fromPage;
+  final Offset Function(Offset) _toPage;
+  final Offset Function(Offset) _fromPage;
 
-  const TeamGround(this.place, this.toPage, this.fromPage);
+  const TeamGround(this.place, this._toPage, this._fromPage);
 
   Offset page(double x, double y, [double z = 0]) =>
-      toPage(place.page(x, y, z));
+      _toPage(place.page(x, y, z));
 
-  Offset? field(Offset page) => place.field(fromPage(page));
+  Offset? field(Offset page) => place.field(_fromPage(page));
 }
 
 Offset _same(Offset p) => p;
@@ -59,7 +59,7 @@ TeamGround? teamGround(CanvasDocument? doc, TeamElement team, int frame) {
       element.spec.style != ProceduralStyle.pitch) {
     return null;
   }
-  var (forward, back) = elementTransform(element, frame);
+  var (forward, back) = _elementTransform(element, frame);
   return TeamGround(
       pitchPlacement(element.bounds, element.spec), forward, back);
 }
@@ -99,10 +99,10 @@ List<PitchChoice> pitchChoices(CanvasDocument doc) => [
           ),
     ];
 
-/// elementTransform is how [e] is placed on [frame], as functions taking a
+/// _elementTransform is how [e] is placed on [frame], as functions taking a
 /// point in its own rectangle to the page and back. Reads [e]'s track:
 /// pitches are background elements, which stay on tracks.
-(Offset Function(Offset), Offset Function(Offset)) elementTransform(
+(Offset Function(Offset), Offset Function(Offset)) _elementTransform(
     CanvasElement e, int frame) {
   var pose = e.track?.at(frame) ?? Keyframe.rest;
   var b = e.bounds;
@@ -143,18 +143,15 @@ class PlayerPlace {
   /// size is their token's scale: the pitch's zoom and perspective.
   final double size;
 
-  /// depth is how far from the camera they are, for drawing nearer players
+  /// _depth is how far from the camera they are, for drawing nearer players
   /// over further ones.
-  final double depth;
+  final double _depth;
 
   /// shown is whether they are on the drawn part of the pitch.
   final bool shown;
 
-  /// field is where they are in the pitch's metres, for a linked team.
-  final Offset? field;
-
   const PlayerPlace(
-      this.ground, this.centre, this.size, this.depth, this.shown, this.field);
+      this.ground, this.centre, this.size, this._depth, this.shown);
 }
 
 /// teamFieldPoint is where [spot] rests on a pitch, in metres: in the
@@ -180,7 +177,7 @@ PlayerPlace playerPlace(
     TeamGround? g, TeamElement team, PlayerSpot spot, int frame) {
   if (g == null) {
     var c = team.centreAt(spot, frame);
-    return PlayerPlace(c, c, 1, 0, true, null);
+    return PlayerPlace(c, c, 1, 0, true);
   }
   var place = g.place;
   var rest = teamFieldPoint(team, spot, place);
@@ -197,8 +194,8 @@ PlayerPlace playerPlace(
   var ground = g.page(x, y);
   var centre =
       place.flat ? ground : g.page(x, y, team.radiusOf(spot) / place.reference);
-  return PlayerPlace(ground, centre, size, place.depthOf(x, y),
-      x >= place.visibleFrom - 1, Offset(x, y));
+  return PlayerPlace(
+      ground, centre, size, place.depthOf(x, y), x >= place.visibleFrom - 1);
 }
 
 /// paintTeam draws every player in a team, in list order, except on a
@@ -212,7 +209,7 @@ void paintTeam(ui.Canvas canvas, Rect bounds, TeamElement e, int frame,
   ];
   var order = [for (var i = 0; i < e.players.length; i++) i];
   if (g != null && !g.place.flat) {
-    order.sort((a, b) => places[b].depth.compareTo(places[a].depth));
+    order.sort((a, b) => places[b]._depth.compareTo(places[a]._depth));
   }
 
   if (e.showRuns) {
@@ -1015,19 +1012,11 @@ void _paintBall(ui.Canvas canvas, TeamElement e, PlayerSpot spot,
           Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)));
       canvas.rotate(spin);
       var black = Paint()..color = const Color(0xFF161616);
-      Path pentagon(Offset c, double size, double turn) => Path()
-        ..addPolygon([
-          for (var j = 0; j < 5; j++)
-            c +
-                Offset(math.cos(turn + j * math.pi * 2 / 5),
-                        math.sin(turn + j * math.pi * 2 / 5)) *
-                    size,
-        ], true);
-      canvas.drawPath(pentagon(Offset.zero, r * 0.36, -math.pi / 2), black);
+      canvas.drawPath(_pentagon(Offset.zero, r * 0.36, -math.pi / 2), black);
       for (var j = 0; j < 5; j++) {
         var t = -math.pi / 2 + math.pi / 5 + j * math.pi * 2 / 5;
         canvas.drawPath(
-            pentagon(Offset(math.cos(t), math.sin(t)) * r * 1.02, r * 0.36, t),
+            _pentagon(Offset(math.cos(t), math.sin(t)) * r * 1.02, r * 0.36, t),
             black);
         canvas.drawLine(
             Offset(math.cos(t - math.pi / 5), math.sin(t - math.pi / 5)) *
@@ -1080,19 +1069,11 @@ void _paintDesignedBall(ui.Canvas canvas, BallLook look, double r, double spin,
     case BallStyle.classic:
       // The 1970 ball: a black middle pentagon and the edges of the five
       // round it.
-      Path pentagon(Offset c, double size, double turn) => Path()
-        ..addPolygon([
-          for (var j = 0; j < 5; j++)
-            c +
-                Offset(math.cos(turn + j * math.pi * 2 / 5),
-                        math.sin(turn + j * math.pi * 2 / 5)) *
-                    size,
-        ], true);
-      canvas.drawPath(pentagon(Offset.zero, r * 0.36, -math.pi / 2), ink);
+      canvas.drawPath(_pentagon(Offset.zero, r * 0.36, -math.pi / 2), ink);
       for (var j = 0; j < 5; j++) {
         var t = -math.pi / 2 + math.pi / 5 + j * math.pi * 2 / 5;
         canvas.drawPath(
-            pentagon(Offset(math.cos(t), math.sin(t)) * r * 1.02, r * 0.36, t),
+            _pentagon(Offset(math.cos(t), math.sin(t)) * r * 1.02, r * 0.36, t),
             ink);
       }
     case BallStyle.modern:
@@ -1155,3 +1136,14 @@ void _paintDesignedBall(ui.Canvas canvas, BallLook look, double r, double spin,
         ]));
   canvas.drawCircle(Offset.zero, r, rim);
 }
+
+/// _pentagon is a regular pentagon [size] from its middle [c] to each
+/// corner, its first corner [turn] radians round: a football's panel.
+Path _pentagon(Offset c, double size, double turn) => Path()
+  ..addPolygon([
+    for (var j = 0; j < 5; j++)
+      c +
+          Offset(math.cos(turn + j * math.pi * 2 / 5),
+                  math.sin(turn + j * math.pi * 2 / 5)) *
+              size,
+  ], true);

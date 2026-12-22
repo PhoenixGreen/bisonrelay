@@ -47,7 +47,7 @@ class _ValueRange {
 /// for any other chart, or where a category is not a number.
 _ValueRange? _acrossRangeOf(ChartElement e) {
   if (e.type != ChartType.scatter) return null;
-  var xs = acrossValuesOf(e);
+  var xs = _acrossValuesOf(e);
   if (xs == null) return null;
   var lo = xs.reduce(math.min), hi = xs.reduce(math.max);
   if (hi <= lo) return null;
@@ -59,8 +59,8 @@ _ValueRange? _acrossRangeOf(ChartElement e) {
   ]);
 }
 
-/// acrossValuesOf is each category as a number; null if any is not, or < 2.
-List<double>? acrossValuesOf(ChartElement e) {
+/// _acrossValuesOf is each category as a number; null if any is not, or < 2.
+List<double>? _acrossValuesOf(ChartElement e) {
   var cats = e.data.categories;
   if (cats.length < 2) return null;
   var out = <double>[];
@@ -490,16 +490,8 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   var slot = (horizontal ? plot.height : plot.width) / n;
   var size = math.max(9.0, e.labelSpec.fontSize * 0.85);
 
-  TextPainter words(String text, Color colour) => TextPainter(
-      text: TextSpan(
-          text: text,
-          style: TextStyle(
-              fontSize: size,
-              fontWeight: FontWeight.w700,
-              color: colour,
-              fontFamily: e.labelSpec.fontFamily)),
-      textDirection: TextDirection.ltr)
-    ..layout();
+  TextPainter words(String text, Color colour) =>
+      chartNoteWords(e, size, text, colour);
 
   String number(double v) =>
       v == v.roundToDouble() ? "${v.round()}" : v.toStringAsFixed(1);
@@ -1325,7 +1317,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
       }
 
       if (data.isEstimated(i)) {
-        colour = colour.withValues(alpha: colour.a * estimatedFade);
+        colour = colour.withValues(alpha: colour.a * _estimatedFade);
       }
 
       var r = math.min(
@@ -1463,7 +1455,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
 
   // By its number for a scatter by numbers; else mid-slot, in line with bars.
   var across = _acrossRangeOf(e);
-  var acrossAt = across == null ? null : acrossValuesOf(e);
+  var acrossAt = across == null ? null : _acrossValuesOf(e);
   double xAt(int i) => acrossAt != null
       ? plot.left + plot.width * across!.fraction(acrossAt[i])
       // Part-way to a new place while the chart plays (ChartData.slots).
@@ -1726,7 +1718,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         canvas.drawPath(
             pattern == null ? solid : _dashed(solid, weight, pattern), stroke);
         canvas.drawPath(
-            _dashed(dashed, weight, pattern ?? estimatedDash),
+            _dashed(dashed, weight, pattern ?? _estimatedDash),
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = weight
@@ -1734,7 +1726,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
               ..strokeCap = pattern == null ? StrokeCap.butt : StrokeCap.round
               ..strokeJoin = StrokeJoin.round
               ..color = underShader(
-                  colour.withValues(alpha: colour.a * estimatedFade * 2),
+                  colour.withValues(alpha: colour.a * _estimatedFade * 2),
                   shader)
               ..shader = shader);
         if (clipped) canvas.restore();
@@ -1847,13 +1839,13 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   }
 }
 
-/// estimatedFade is the share of its alpha a mark keeps where its figure is
+/// _estimatedFade is the share of its alpha a mark keeps where its figure is
 /// estimated. See ChartData.isEstimated.
-const double estimatedFade = 0.34;
+const double _estimatedFade = 0.34;
 
-/// estimatedDash is the on-off pattern an estimated stretch of line is drawn
+/// _estimatedDash is the on-off pattern an estimated stretch of line is drawn
 /// with, in multiples of the line's own weight.
-const List<double> estimatedDash = [2.2, 1.8];
+const List<double> _estimatedDash = [2.2, 1.8];
 
 /// _nextDrawn is the first unhidden series after [s], or -1: a band's end.
 int _nextDrawn(ChartData data, int s) {
@@ -1951,7 +1943,8 @@ Path _segmentPath(List<Offset> points, int i, bool smooth) {
 }
 
 /// _dashed is [path] as dashes or dots, or itself where the weight is bad.
-Path _dashed(Path path, double weight, [List<double> pattern = estimatedDash]) {
+Path _dashed(Path path, double weight,
+    [List<double> pattern = _estimatedDash]) {
   if (weight <= 0) return path;
   var on = pattern[0] * weight, off = pattern[1] * weight;
   if (on + off <= 0) return path;

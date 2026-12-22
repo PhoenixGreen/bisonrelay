@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:bruig/plugin_system/canvas/render/canvas_perf.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
@@ -30,11 +31,11 @@ class RasterCache {
   static final RasterCache instance = RasterCache._();
 
   /// drafting is set while the canvas is drawn during a gesture: what is
-  /// rasterised is drawn no bigger than [draftSide] across, so a picture
+  /// rasterised is drawn no bigger than [_draftSide] across, so a picture
   /// resized from the settings follows the pointer, and drawn again at its
   /// full size the moment the gesture ends. See StageLive.drafting.
   static bool drafting = false;
-  static const double draftSide = 1024;
+  static const double _draftSide = 1024;
 
   final LinkedHashMap<String, _Kept> _kept = LinkedHashMap();
   int _bytes = 0;
@@ -42,11 +43,8 @@ class RasterCache {
   int get bytes => _bytes;
   int get length => _kept.length;
 
-  /// keys is what is kept, by name, for tests.
-  Iterable<String> get keys => _kept.keys;
-
-  /// get is the raster kept as [key], if it was drawn from [from].
-  ui.Image? get(String key, List<Object?> from) {
+  /// _get is the raster kept as [key], if it was drawn from [from].
+  ui.Image? _get(String key, List<Object?> from) {
     var kept = _kept.remove(key);
     if (kept == null) return null;
     if (!_same(kept.from, from)) {
@@ -73,17 +71,17 @@ class RasterCache {
   /// [w] by [h] pixels. Each size class keeps two at most: a full one and,
   /// during a gesture, a draft; keying by exact size filled the budget with
   /// sizes passed through in a resize or zoom. While drafting, a full one
-  /// still good is used rather than drawing a draft. A full one [nearEnough]
+  /// still good is used rather than drawing a draft. A full one [_nearEnough]
   /// the size is scaled rather than redrawn, so a sidebar sliding open does
   /// not redraw every adjusted layer each frame. Size classes keep the
   /// scenes-list thumbnail and the canvas raster from evicting each other.
   ui.Image? sized(String key, List<Object?> from, int w, int h) {
     key = "$key|${_sizeClass(w, h)}";
-    var full = get("$key|full", from);
-    if (drafting) return full ?? get("$key|draft", from);
+    var full = _get("$key|full", from);
+    if (drafting) return full ?? _get("$key|draft", from);
     if (full != null &&
-        nearEnough(full.width, w) &&
-        nearEnough(full.height, h)) {
+        _nearEnough(full.width, w) &&
+        _nearEnough(full.height, h)) {
       return full;
     }
     return null;
@@ -96,9 +94,9 @@ class RasterCache {
   static String _sizeClass(int w, int h) =>
       "x${(math.log(math.max(1, math.max(w, h))) / math.ln2 / 2).floor()}";
 
-  /// nearEnough is whether a raster [had] pixels across will do for [want]:
+  /// _nearEnough is whether a raster [had] pixels across will do for [want]:
   /// not so much smaller it is blurred, nor so much larger it is waste.
-  static bool nearEnough(int had, int want) =>
+  static bool _nearEnough(int had, int want) =>
       had >= want * 0.75 - 1 && had <= want * 2 + 1;
 
   /// putSized keeps [image] as what [sized] finds for [key]: the draft while
@@ -114,6 +112,7 @@ class RasterCache {
 
   /// drawn counts rasters put, for tests to tell a kept raster from a
   /// redrawn one.
+  @visibleForTesting
   int drawn = 0;
 
   /// put keeps [image] as [key], drawn from [from]; the cache owns it.
@@ -128,16 +127,6 @@ class RasterCache {
     while (_bytes > rasterBudget && _kept.length > 1) {
       var first = _kept.keys.first;
       _drop(_kept.remove(first)!);
-    }
-  }
-
-  void forget(String id) {
-    var keys = [
-      for (var k in _kept.keys)
-        if (k.startsWith("$id|")) k
-    ];
-    for (var k in keys) {
-      _drop(_kept.remove(k)!);
     }
   }
 
@@ -205,7 +194,7 @@ const int _maxRasterSide = 4096, _maxRasterPixels = 16000000;
 /// that scale (no less than a twentieth of a pixel a unit, so a tiny
 /// thumbnail keeps some detail), and no larger than [_maxRasterSide] a side
 /// and [_maxRasterPixels] in all however large the room; while drafting, no
-/// larger than [RasterCache.draftSide]. Every raster of a picture is sized
+/// larger than [RasterCache._draftSide]. Every raster of a picture is sized
 /// here, so the cap is the same everywhere one is made.
 (int, int) rasterSize(ui.Size room, double deviceScale) {
   if (room.isEmpty) return (1, 1);
@@ -213,7 +202,7 @@ const int _maxRasterSide = 4096, _maxRasterPixels = 16000000;
   var most = math.min(_maxRasterSide / longest,
       math.sqrt(_maxRasterPixels / (room.width * room.height)));
   if (RasterCache.drafting) {
-    most = math.min(most, RasterCache.draftSide / longest);
+    most = math.min(most, RasterCache._draftSide / longest);
   }
   var scale = math.min(most, math.max(0.05, deviceScale));
   var w = math.max(1, (room.width * scale).ceil());

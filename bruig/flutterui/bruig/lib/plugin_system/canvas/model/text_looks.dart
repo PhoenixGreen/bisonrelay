@@ -25,7 +25,7 @@ List<({String layer, String name})> textLayerChoices(TextElement e) => [
 
 /// _typeLooks is [spec]'s shadow, glow and outline as looks on [layer], drawn
 /// as the type drew them: the outline under the letters, then the glow, then
-/// the shadow behind both (softShadows).
+/// the shadow behind both (_softShadows in paint_util.dart).
 List<MotionDevice> _typeLooks(TextSpec spec, String layer) => [
       if (spec.outlineWidth > 0)
         MotionDevice(MotionDeviceKind.outline,

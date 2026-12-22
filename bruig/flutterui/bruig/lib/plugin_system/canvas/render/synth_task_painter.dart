@@ -13,7 +13,7 @@ import 'package:flutter/painting.dart';
 // (synthTaskLayout) and scaled to the box; the stage's presses read the
 // same layout.
 
-const synthTaskWidth = 300.0;
+const _synthTaskWidth = 300.0;
 const _pad = 14.0;
 const _paper = Color(0xFFFFF8E6);
 const _edge = Color(0xFFECD9A6);
@@ -23,12 +23,12 @@ const _unmet = Color(0xFF7A5A12);
 
 /// SynthTaskLayout is where everything on a card is, in card units.
 class SynthTaskLayout {
-  final TextPainter title, text;
+  final TextPainter _title, _text;
   final Rect hear, check;
-  final List<(TextPainter, Offset)> checks;
+  final List<(TextPainter, Offset)> _checks;
   final double height;
-  const SynthTaskLayout(
-      this.title, this.text, this.hear, this.check, this.checks, this.height);
+  const SynthTaskLayout(this._title, this._text, this.hear, this.check,
+      this._checks, this.height);
 }
 
 TextPainter _lay(String t, double size, Color c,
@@ -40,7 +40,7 @@ TextPainter _lay(String t, double size, Color c,
         family: "Inter",
         weight: weight,
         height: height,
-        maxWidth: synthTaskWidth - 2 * _pad - 16);
+        maxWidth: _synthTaskWidth - 2 * _pad - 16);
 
 /// synthTaskLayout lays [e] out, its checks as [doc]'s patch meets them
 /// (or all unmet, with no document).
@@ -67,7 +67,7 @@ SynthTaskLayout synthTaskLayout(SynthTaskElement e, CanvasDocument? doc) {
 }
 
 /// synthTaskScale is how big a card unit is in [box].
-double synthTaskScale(Rect box) => box.width / synthTaskWidth;
+double synthTaskScale(Rect box) => box.width / _synthTaskWidth;
 
 void paintSynthTask(
     ui.Canvas canvas, Rect box, SynthTaskElement e, CanvasDocument? doc) {
@@ -77,7 +77,7 @@ void paintSynthTask(
   canvas.translate(box.left, box.top);
   canvas.scale(s);
   var card = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, synthTaskWidth, box.height / s),
+      Rect.fromLTWH(0, 0, _synthTaskWidth, box.height / s),
       const Radius.circular(12));
   canvas.drawRRect(
       card.shift(const Offset(0, 6)),
@@ -93,12 +93,12 @@ void paintSynthTask(
         ..color = _edge);
   canvas.clipRRect(card);
   var y = _pad;
-  l.title.paint(canvas, Offset(_pad, y));
-  y += l.title.height + 6;
-  l.text.paint(canvas, Offset(_pad, y));
+  l._title.paint(canvas, Offset(_pad, y));
+  y += l._title.height + 6;
+  l._text.paint(canvas, Offset(_pad, y));
   _button(canvas, l.hear, "▶ Hear the target", e.target != null);
   _button(canvas, l.check, "Check my patch", e.checks.isNotEmpty);
-  for (var (i, (tp, at)) in l.checks.indexed) {
+  for (var (i, (tp, at)) in l._checks.indexed) {
     var ok = doc != null && e.checks[i].met(doc);
     var mark = Offset(_pad + 5, at.dy + 8);
     if (ok) {

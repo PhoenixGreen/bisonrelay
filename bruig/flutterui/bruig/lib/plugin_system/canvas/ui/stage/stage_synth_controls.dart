@@ -244,7 +244,7 @@ class _SynthScreenDrag extends StageGesture {
   _SynthScreenDrag(this.moduleId, this.taken);
 
   /// moduleId is the module's, and taken what of its screen was taken (see
-  /// synthScreenGrab).
+  /// _synthScreenGrab).
   final String moduleId;
   final String taken;
 

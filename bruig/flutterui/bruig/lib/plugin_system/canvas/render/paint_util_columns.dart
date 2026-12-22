@@ -103,11 +103,7 @@ void paintTextInColumns(
       noBlankStart: columns.noBlankStart);
 
   var outline = outlineFor(text, spec,
-      maxWidth: width,
-      scale: scale,
-      parts: parts,
-      animation: animation,
-      reveal: reveal);
+      maxWidth: width, scale: scale, parts: parts, animation: animation);
 
   var soft = softFor(text, spec, maxWidth: width, scale: scale, parts: parts);
 

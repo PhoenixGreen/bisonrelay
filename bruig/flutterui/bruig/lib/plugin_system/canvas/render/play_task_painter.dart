@@ -24,8 +24,8 @@ class PlayTaskShow {
   final List<bool> done;
   const PlayTaskShow([this.done = const []]);
 
-  bool doneAt(int i) => i < done.length && done[i];
-  bool get any => done.any((d) => d);
+  bool _doneAt(int i) => i < done.length && done[i];
+  bool get _any => done.any((d) => d);
 }
 
 /// playTaskShowOf is how the stage shows each card, set by the controller;
@@ -122,7 +122,7 @@ double playTaskFitHeight(PlayTaskElement e, double width) =>
 /// playTaskRowAt is the step whose number box is at [point] (in the card's
 /// units, from its top left), for a step the student ticks, or null.
 int? playTaskMarkAt(PlayTaskElement e, Offset point, PlayTaskShow show) {
-  var l = playTaskLayout(e, e.width, again: show.any);
+  var l = playTaskLayout(e, e.width, again: show._any);
   for (var (i, c) in e.checks.indexed) {
     if (c.kind != PlayCheckKind.self) continue;
     // The whole line answers: a number is a small thing to hit.
@@ -135,7 +135,7 @@ int? playTaskMarkAt(PlayTaskElement e, Offset point, PlayTaskShow show) {
 
 /// playTaskAgainAt is whether [point] is on the Start again button.
 bool playTaskAgainAt(PlayTaskElement e, Offset point, PlayTaskShow show) =>
-    show.any &&
+    show._any &&
     (playTaskLayout(e, e.width, again: true)
             .again
             ?.inflate(6)
@@ -145,9 +145,9 @@ bool playTaskAgainAt(PlayTaskElement e, Offset point, PlayTaskShow show) =>
 void paintPlayTask(ui.Canvas canvas, Rect box, PlayTaskElement e,
     {PlayTaskShow show = const PlayTaskShow(), CanvasImageSource? images}) {
   var all = e.checks.isNotEmpty &&
-      [for (var i = 0; i < e.checks.length; i++) show.doneAt(i)]
+      [for (var i = 0; i < e.checks.length; i++) show._doneAt(i)]
           .every((d) => d);
-  var l = playTaskLayout(e, box.width, again: show.any, banner: all);
+  var l = playTaskLayout(e, box.width, again: show._any, banner: all);
   paintBox(canvas, box, e.box, images);
   var inner = e.box.inner(Rect.fromLTWH(0, 0, box.width, box.height));
   canvas.save();
@@ -169,7 +169,7 @@ void paintPlayTask(ui.Canvas canvas, Rect box, PlayTaskElement e,
   var column = ts * 1.9;
   for (var (i, c) in e.checks.indexed) {
     var row = l.rows[i], mark = l.marks[i];
-    var done = show.doneAt(i);
+    var done = show._doneAt(i);
     if (done) {
       // A tick in a filled circle, where the number was.
       var r = mark.width / 2 * 0.95;

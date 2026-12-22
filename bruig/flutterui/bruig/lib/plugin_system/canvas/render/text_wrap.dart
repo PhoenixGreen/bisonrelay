@@ -16,6 +16,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_parts.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
 // text_wrap.dart sets words around the things in their way.
@@ -29,6 +30,7 @@ import 'package:flutter/painting.dart';
 /// the paragraph they were measured as.
 class WrappedLine {
   final int from;
+  @visibleForTesting
   final int to;
   final Rect box;
   final LaidOutWords words;
@@ -57,9 +59,7 @@ class WrappedText {
   /// on, and whether an overflow grip turns red.
   final int consumed;
 
-  final double height;
-
-  const WrappedText(this.lines, this.consumed, this.height);
+  const WrappedText(this.lines, this.consumed);
 }
 
 /// WrapShape is one thing the words go around: a rectangle and, where the
@@ -85,7 +85,7 @@ class WrapShape {
   final double gap;
 
   /// ink is a line's or a path's stroke as it is drawn on the page: runs of
-  /// points, each with how far its ink reaches either side (inkOfStroke).
+  /// points, each with how far its ink reaches either side (_inkOfStroke).
   final List<InkRun> ink;
 
   const WrapShape(
@@ -184,12 +184,12 @@ class WrapShape {
 /// side of it, round from the last back to the first where [closed].
 typedef InkRun = ({List<Offset> points, double reach, bool closed});
 
-/// inkOfStroke is [e]'s stroke as it is drawn on [frame] of [doc]: its
+/// _inkOfStroke is [e]'s stroke as it is drawn on [frame] of [doc]: its
 /// curve, reaching half its width either side, and what is drawn on its
 /// ends, each by the outline round its ink (EndMark.ink, a hollow one's
 /// and a bar's edge included), all as wide as the pose draws them
 /// (strokeOnPage). Empty where it draws nothing.
-List<InkRun> inkOfStroke(StrokedElement e, CanvasDocument? doc, int frame) {
+List<InkRun> _inkOfStroke(StrokedElement e, CanvasDocument? doc, int frame) {
   var drawn = strokeOnPage(e, frame, doc);
   if (drawn == null) return const [];
   var place = drawn.place;
@@ -250,7 +250,7 @@ List<WrapShape> wrapObstacles(
     // its box is a sliver for a level line, and neither turned, slanted,
     // bowed nor moved but by its keys.
     if (other is StrokedElement) {
-      var ink = inkOfStroke(other, doc, frame);
+      var ink = _inkOfStroke(other, doc, frame);
       var box = _inkBox(ink)?.inflate(e.wrap.gap);
       if (box == null || !box.overlaps(inner)) continue;
       out.add(WrapShape(box, ink: ink, gap: e.wrap.gap));
@@ -465,7 +465,7 @@ WrappedText layoutWrapped(
   TextSpec? outlineSpec,
 }) {
   if (text.isEmpty || box.width <= 0 || box.height <= 0) {
-    return const WrappedText([], 0, 0);
+    return const WrappedText([], 0);
   }
 
   // The type's own line height: an empty line's, and the least a line with
@@ -538,7 +538,7 @@ WrappedText layoutWrapped(
     y += line.height;
   }
 
-  return WrappedText(lines, at, lines.isEmpty ? 0 : y - box.top);
+  return WrappedText(lines, at);
 }
 
 /// _Placed is one run of a wrapped line: where its room starts across and

@@ -75,10 +75,10 @@ void _paintLayoutCell(
   }
 }
 
-/// dockedCell is the layout and cell [e] is docked in among [elements],
+/// _dockedCell is the layout and cell [e] is docked in among [elements],
 /// or null where it is not docked, its layout has gone or is hidden, or it
 /// breaks out.
-(LayoutElement, LayoutPlace)? dockedCell(
+(LayoutElement, LayoutPlace)? _dockedCell(
     CanvasElement e, List<CanvasElement> elements) {
   if (e.base.dockOut) return null;
   var dock = e.base.docked;
@@ -100,7 +100,7 @@ void _paintLayoutCell(
 /// ([placeOf], as layoutFrameAt gives it). Null where it is not clipped.
 Path? dockClip(CanvasElement e, List<CanvasElement> elements,
     ElementPlace Function(LayoutElement layout) placeOf) {
-  var found = dockedCell(e, elements);
+  var found = _dockedCell(e, elements);
   if (found == null) return null;
   var (layout, place) = found;
   return LayoutFrame(layout, placeOf(layout)).pathOnPage(place.path);

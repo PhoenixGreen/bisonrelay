@@ -38,9 +38,9 @@ enum TextDrawPhase {
 /// TextPiece is one thing that moves on its own, and its place in the order.
 class TextPiece {
   final Rect box;
-  final int start;
-  final int end;
-  const TextPiece(this.box, this.start, this.end);
+  final int _start;
+  final int _end;
+  const TextPiece(this.box, this._start, this._end);
 }
 
 /// piecesFor cuts a laid-out paragraph into the things that move. The
@@ -273,7 +273,7 @@ void _paintBase(
     // bigger piece stays here with the part clipped out.
     var inside = false;
     for (var layer in layers) {
-      if (piece.start >= layer.range.$1 && piece.end <= layer.range.$2) {
+      if (piece._start >= layer.range.$1 && piece._end <= layer.range.$2) {
         inside = true;
         break;
       }
@@ -430,8 +430,8 @@ Rect motionRoom(Rect box, TextAnimation animation) {
 class MotionFrame {
   final double alpha;
   final int depth;
-  final bool clipped;
-  const MotionFrame(this.alpha, this.depth, this.clipped);
+  final bool _clipped;
+  const MotionFrame(this.alpha, this.depth, this._clipped);
 }
 
 /// MotionCall is one motion as the renderer applied it, for motionProbe.
@@ -447,15 +447,12 @@ class MotionCall {
   /// with [before]; null where it did not clip.
   final Rect? clip;
 
-  final TextMotion motion;
-  final double p;
-
   /// blur is how far out of focus, in [box]'s units; nought for none.
   final double blur;
   final MotionFrame frame;
 
-  const MotionCall(this.box, this.before, this.after, this.clip, this.motion,
-      this.p, this.blur, this.frame);
+  const MotionCall(
+      this.box, this.before, this.after, this.clip, this.blur, this.frame);
 }
 
 /// motionProbe, when set, is told of every motion as it is applied. The
@@ -594,8 +591,7 @@ MotionFrame applyMotionSpec(
 
   var frame = MotionFrame(alpha, depth, clipped);
   if (probe != null) {
-    probe(MotionCall(box, before!, canvas.getTransform(), clip, preset.motion,
-        p, blur, frame));
+    probe(MotionCall(box, before!, canvas.getTransform(), clip, blur, frame));
   }
   return frame;
 }
@@ -659,13 +655,13 @@ void _paintPiece(ui.Canvas canvas, LaidOutWords words, Offset offset,
   var centre = box.center;
 
   var frame = applyMotionSpec(canvas, box, motion, p,
-      from: motion.from, seed: piece.start);
+      from: motion.from, seed: piece._start);
   var alpha = frame.alpha;
 
   // Every piece but an unrestricted whole paragraph is the layout clipped to
   // the piece.
   var clipped = (preset.scope != TextAnimationScope.block || restricted) &&
-      !frame.clipped;
+      !frame._clipped;
 
   // Words another layer draws, cut out inside the motion's frame so the gap
   // travels with the piece.

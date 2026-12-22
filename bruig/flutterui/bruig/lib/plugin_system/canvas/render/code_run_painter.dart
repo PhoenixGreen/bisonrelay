@@ -24,11 +24,11 @@ const _warn = Color(0xFFF2C14E);
 const _error = Color(0xFFFF8A8A);
 
 class CodeRunBoxes {
-  final Rect bar;
+  final Rect _bar;
   final Rect runButton;
   final Rect? preview;
-  final Rect? output;
-  const CodeRunBoxes(this.bar, this.runButton, this.preview, this.output);
+  final Rect? _output;
+  const CodeRunBoxes(this._bar, this.runButton, this.preview, this._output);
 }
 
 CodeRunBoxes codeRunBoxes(CodeRunElement e, Rect box, {CodeRunner? runner}) {
@@ -122,8 +122,8 @@ void paintCodeRun(Canvas canvas, Rect box, CodeRunElement e, CodeElement? code,
   canvas.clipRRect(RRect.fromRectAndRadius(box, Radius.circular(fs * 0.9)));
   canvas.drawRect(box, Paint()..color = _bg);
 
-  canvas.drawRect(b.bar, Paint()..color = _bar);
-  _text(canvas, "Run", Offset(b.bar.left + fs * 1.1, b.bar.center.dy),
+  canvas.drawRect(b._bar, Paint()..color = _bar);
+  _text(canvas, "Run", Offset(b._bar.left + fs * 1.1, b._bar.center.dy),
       fs * 1.05, const Color(0xFFB7BEC7));
   var label = runner.online ? "${runner.label} · online" : runner.label;
   var lp = labelPainter(label,
@@ -133,8 +133,8 @@ void paintCodeRun(Canvas canvas, Rect box, CodeRunElement e, CodeElement? code,
       maxLines: 1,
       ellipsis: "…",
       maxWidth:
-          math.max(0, b.runButton.left - b.bar.left - fs * 5.5).toDouble());
-  var pill = Rect.fromLTWH(b.bar.left + fs * 3.6, b.bar.center.dy - fs * 0.75,
+          math.max(0, b.runButton.left - b._bar.left - fs * 5.5).toDouble());
+  var pill = Rect.fromLTWH(b._bar.left + fs * 3.6, b._bar.center.dy - fs * 0.75,
       lp.width + fs * 1.2, fs * 1.5);
   canvas.drawRRect(
       RRect.fromRectAndRadius(pill, Radius.circular(fs * 0.75)),
@@ -197,7 +197,7 @@ void paintCodeRun(Canvas canvas, Rect box, CodeRunElement e, CodeElement? code,
     }
   }
 
-  if (b.output case var o?) {
+  if (b._output case var o?) {
     canvas.drawRect(
         Rect.fromLTWH(o.left, o.top, o.width, 1), Paint()..color = _line);
     _text(canvas, "OUTPUT", Offset(o.left + fs * 1.1, o.top + fs * 1.2),

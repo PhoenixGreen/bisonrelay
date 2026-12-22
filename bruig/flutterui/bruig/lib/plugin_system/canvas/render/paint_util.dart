@@ -177,7 +177,7 @@ TextPainter labelPainter(
 
 /// layoutText is [text] laid out in [spec] where it has no parts (a label,
 /// a cell, a chart's title): layOutWords with none. [outline] lays out the
-/// outline drawn behind and [soft] the shadow and glow alone (WordsPass).
+/// outline drawn behind (WordsPass).
 TextPainter layoutText(
   String text,
   TextSpec spec, {
@@ -185,20 +185,15 @@ TextPainter layoutText(
   double scale = 1,
   Color? colorOverride,
   bool outline = false,
-  bool soft = false,
   bool fillWidth = false,
-  Rect? over,
 }) =>
     layOutWords(text, spec,
             parts: const [],
             maxWidth: maxWidth,
             scale: scale,
             colorOverride: colorOverride,
-            pass: outline
-                ? WordsPass.outline
-                : (soft ? WordsPass.soft : WordsPass.letters),
-            fillWidth: fillWidth,
-            over: over)
+            pass: outline ? WordsPass.outline : WordsPass.letters,
+            fillWidth: fillWidth)
         .painter;
 
 /// textOffsetIn is where a laid-out paragraph is drawn inside [box]. Only
@@ -219,9 +214,7 @@ Offset textOffsetIn(Rect box, TextPainter painter, TextSpec spec) {
 /// for a stroke-on arrival, a stroke in the animation's draw colour; or the
 /// paragraph spec where only a part asks for one. It never invents a colour.
 TextSpec? outlineSpecFor(TextSpec spec,
-    {List<TextPart> parts = const [],
-    TextAnimation? animation,
-    double reveal = 1}) {
+    {List<TextPart> parts = const [], TextAnimation? animation}) {
   if (spec.outlineWidth > 0) return spec;
   var drawing = animation != null &&
       animation.on &&
@@ -242,10 +235,8 @@ LaidOutWords? outlineFor(String text, TextSpec spec,
     {required double maxWidth,
     double scale = 1,
     required List<TextPart> parts,
-    TextAnimation? animation,
-    double reveal = 1}) {
-  var outlineSpec =
-      outlineSpecFor(spec, parts: parts, animation: animation, reveal: reveal);
+    TextAnimation? animation}) {
+  var outlineSpec = outlineSpecFor(spec, parts: parts, animation: animation);
   if (outlineSpec == null) return null;
   return layOutWords(text, outlineSpec,
       parts: parts,
@@ -274,28 +265,9 @@ LaidOutWords? softFor(String text, TextSpec spec,
 /// paintTextInBox lays [text] out inside [box] and draws it, honouring both
 /// alignments and the outline, and returns the height it took: words with
 /// no parts (a label, a cell, a chart's title), paintWordsInBox with none.
-/// [animation] and [reveal] draw it part way through arriving
-/// (text_animator.dart).
-double paintTextInBox(
-  ui.Canvas canvas,
-  String text,
-  TextSpec spec,
-  Rect box, {
-  double scale = 1,
-  Color? colorOverride,
-  bool clip = false,
-  TextAnimation? animation,
-  double reveal = 1,
-  CanvasImageSource? images,
-}) =>
-    paintWordsInBox(canvas, text, spec, box,
-        parts: const [],
-        scale: scale,
-        colorOverride: colorOverride,
-        clip: clip,
-        animation: animation,
-        reveal: reveal,
-        images: images);
+double paintTextInBox(ui.Canvas canvas, String text, TextSpec spec, Rect box,
+        {bool clip = false}) =>
+    paintWordsInBox(canvas, text, spec, box, parts: const [], clip: clip);
 
 /// paintWordsInBox is paintTextInBox for words drawn with [parts]: the
 /// runs drawn differently (a word in another colour, a phrase in bold),
@@ -343,11 +315,7 @@ double paintWordsInBox(
   }
 
   var outline = outlineFor(text, spec,
-      maxWidth: box.width,
-      scale: scale,
-      parts: parts,
-      animation: animation,
-      reveal: reveal);
+      maxWidth: box.width, scale: scale, parts: parts, animation: animation);
 
   var soft =
       softFor(text, spec, maxWidth: box.width, scale: scale, parts: parts);
@@ -570,11 +538,11 @@ TextStyle textStyleOf(
                     ..shader = PaintSpec(spec.color, gradient: spec.fade)
                         .shaderFor(over!))
                   : null,
-      shadows: soft ? softShadows(spec, scale) : null,
+      shadows: soft ? _softShadows(spec, scale) : null,
     );
 
-/// softShadows is what falls behind the letters: the glow, then the shadow.
-List<Shadow> softShadows(TextSpec spec, double scale) => [
+/// _softShadows is what falls behind the letters: the glow, then the shadow.
+List<Shadow> _softShadows(TextSpec spec, double scale) => [
       if (spec.glowBlur > 0)
         Shadow(
           color: spec.glowColor,

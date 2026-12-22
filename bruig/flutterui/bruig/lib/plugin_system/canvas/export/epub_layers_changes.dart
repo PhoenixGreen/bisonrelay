@@ -62,20 +62,7 @@ Rect _regionFor(
 /// _travels is whether [e] arrives or leaves beyond its own box.
 bool _travels(CanvasElement e) {
   if (e is TextElement) return e.animation.on || e.animation.closes;
-  var a = switch (e) {
-    ShapeElement e => e.animation,
-    ImageElement e => e.animation,
-    VectorElement e => e.animation,
-    LineElement e => e.animation,
-    PathElement e => e.animation,
-    TableElement e => e.animation,
-    CounterElement e => e.animation,
-    ButtonElement e => e.animation,
-    AudioElement e => e.animation,
-    VideoElement e => e.animation,
-    Character3dElement e => e.animation,
-    _ => null,
-  };
+  var a = ownAnimationOf(e);
   return a != null && (a.on || a.closes);
 }
 

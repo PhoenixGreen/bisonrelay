@@ -9,15 +9,15 @@ import 'package:flutter/painting.dart';
 // a cut-out: a profile, not a path (per row band, where ink starts and
 // ends), which is all a line of text asks and one pass over the pixels.
 
-/// ImageSilhouette is the leftmost and rightmost ink on each of [rows] bands
+/// ImageSilhouette is the leftmost and rightmost ink on each of [_rows] bands
 /// of a picture, as fractions of its width.
 class ImageSilhouette {
   /// left and right are 0..1 across; an empty row has left greater than right.
   final Float32List left;
   final Float32List right;
-  final int rows;
+  final int _rows;
 
-  const ImageSilhouette(this.left, this.right, this.rows);
+  const ImageSilhouette(this.left, this.right, this._rows);
 
   /// spanIn is the ink between two heights, in the picture's drawing
   /// coordinates. [dst] is where the picture is drawn and [src] the part of
@@ -33,8 +33,8 @@ class ImageSilhouette {
     var y0 = (src.top + src.height * from) / image.height;
     var y1 = (src.top + src.height * to) / image.height;
 
-    var first = (y0 * rows).floor().clamp(0, rows - 1);
-    var last = (y1 * rows).ceil().clamp(1, rows) - 1;
+    var first = (y0 * _rows).floor().clamp(0, _rows - 1);
+    var last = (y1 * _rows).ceil().clamp(1, _rows) - 1;
 
     var leftMost = 2.0;
     var rightMost = -1.0;

@@ -25,10 +25,6 @@ class TextFlow {
 
   final bool receiving;
 
-  /// head is the element the words belong to: this one at the start of a
-  /// chain or on its own.
-  final String head;
-
   /// parts are the styled runs that apply to the words this box draws,
   /// counted from its own first word: the head's, moved, so later boxes keep
   /// the document's headings and bold.
@@ -48,7 +44,6 @@ class TextFlow {
     required this.text,
     this.overflows = false,
     this.receiving = false,
-    this.head = "",
     this.tidyStart = false,
     this.parts = const [],
   });
@@ -70,7 +65,6 @@ TextFlow flowFor(TextElement e, CanvasDocument? doc, Rect inner, TextSpec spec,
               tidy: e.columns.noBlankStart,
               parts: e.drawnPartsWith(e.documentParts)) <
           mine.length,
-      head: e.id,
       tidyStart: e.columns.noBlankStart,
       parts: e.documentParts,
       blocked: blocked,
@@ -114,7 +108,6 @@ TextFlow flowFor(TextElement e, CanvasDocument? doc, Rect inner, TextSpec spec,
     text: rest,
     overflows: took < rest.length,
     receiving: receiving,
-    head: head.id,
     tidyStart: tidy,
     blocked: blocked,
     parts: parts,

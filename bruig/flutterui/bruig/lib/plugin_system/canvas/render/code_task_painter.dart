@@ -35,10 +35,10 @@ CodeTaskShow Function(CodeTaskElement e)? codeTaskShowOf;
 
 /// CodeTaskLayout is where a card's parts are from its top left, page units.
 class CodeTaskLayout {
-  final double height;
+  final double _height;
   final Rect button;
-  final List<double> rows;
-  const CodeTaskLayout(this.height, this.button, this.rows);
+  final List<double> _rows;
+  const CodeTaskLayout(this._height, this.button, this._rows);
 }
 
 TextPainter _words(String t, double size, Color c, double width,
@@ -150,7 +150,7 @@ void paintCodeTask(
   // The checks, each ticked as it is met.
   var (code, run) = e.codeIn(doc);
   for (var (i, c) in e.checks.indexed) {
-    var top = l.rows[i];
+    var top = l._rows[i];
     var met = c.kind == CodeCheckKind.builds
         ? (show.checked ? show.built : null)
         : c.metBy(code, run);
@@ -216,8 +216,8 @@ void paintCodeTask(
 /// codeTaskFitHeight is how tall [e] has to be [width] wide to show what
 /// it says, whichever way its check goes.
 double codeTaskFitHeight(CodeTaskElement e, double width) => math.max(
-    codeTaskLayout(e, width, banner: e.passed).height,
+    codeTaskLayout(e, width, banner: e.passed)._height,
     codeTaskLayout(e, width,
             banner: "${e.notYet} (${e.checks.length} of ${e.checks.length} "
                 "to go)")
-        .height);
+        ._height);
