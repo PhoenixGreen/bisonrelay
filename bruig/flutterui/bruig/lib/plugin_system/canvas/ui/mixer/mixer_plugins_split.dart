@@ -3,9 +3,9 @@ part of 'mixer_plugins.dart';
 // A split's branches, a column each, with the picture of the sound dividing and
 // joining and the buttons on its rows. Part of mixer_plugins.dart.
 
-/// SplitBranches is a split's branches, a column each: name, return level,
+/// _SplitBranches is a split's branches, a column each: name, return level,
 /// mute, its devices and an add; in parallel, adding and removing branches.
-class SplitBranches extends StatefulWidget {
+class _SplitBranches extends StatefulWidget {
   final MixDevice device;
 
   /// moved are its branches' knobs a modulator moves, each as
@@ -18,7 +18,7 @@ class SplitBranches extends StatefulWidget {
   /// where lows give way to highs.
   final void Function(String param, double value, {bool transient}) onSet;
   final VoidCallback onCommit;
-  const SplitBranches(
+  const _SplitBranches(
       {required this.device,
       required this.ink,
       required this.accent,
@@ -43,12 +43,12 @@ class SplitBranches extends StatefulWidget {
       ];
 
   @override
-  State<SplitBranches> createState() => _SplitBranchesState();
+  State<_SplitBranches> createState() => _SplitBranchesState();
 }
 
 /// _SplitBranchesState draws the sound dividing, how, a row a branch, and
 /// the picked branch open beside them.
-class _SplitBranchesState extends State<SplitBranches> {
+class _SplitBranchesState extends State<_SplitBranches> {
   int _open = 0;
 
   @override
@@ -294,7 +294,7 @@ class _SplitBranchesState extends State<SplitBranches> {
                     grow: false,
                     options: [
                       (null, "Add a device…"),
-                      for (var k in SplitBranches._addable) (k, k.label),
+                      for (var k in _SplitBranches._addable) (k, k.label),
                     ],
                     onChanged: (k) {
                       if (k == null) return;
@@ -326,7 +326,6 @@ class _SplitBranchesState extends State<SplitBranches> {
                     muted: [for (var b in branches) b.mute],
                     picked: open,
                     crossover: device.value("crossover"),
-                    accent: accent,
                     back: studio.display),
               ),
             ),
@@ -391,7 +390,7 @@ class _SplitBranchesState extends State<SplitBranches> {
             ),
         ]);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: SplitBranches.width - 16),
+      constraints: const BoxConstraints(maxWidth: _SplitBranches.width - 16),
       child: LayoutBuilder(
         builder: (context, box) =>
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -469,14 +468,13 @@ class _SplitPicture extends CustomPainter {
   final List<bool> muted;
   final int? picked;
   final double crossover;
-  final Color accent, back;
+  final Color back;
   _SplitPicture(
       {required this.mode,
       required this.names,
       required this.muted,
       required this.picked,
       required this.crossover,
-      required this.accent,
       required this.back});
 
   static const _colours = [

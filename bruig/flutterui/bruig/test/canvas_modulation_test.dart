@@ -187,10 +187,7 @@ void main() {
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
                               CanvasMixer.effects(
-                                  controller: c,
-                                  height: 420,
-                                  onResize: (_) {},
-                                  onClose: () {}),
+                                  controller: c, height: 420, onResize: (_) {}),
                             ])))),
       ));
       for (var scale in [1.0, 1.5]) {
@@ -392,8 +389,7 @@ void main() {
         listenable: c,
         builder: (context, _) =>
             Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-              CanvasMixer.effects(
-                  controller: c, height: 420, onResize: (_) {}, onClose: () {})
+              CanvasMixer.effects(controller: c, height: 420, onResize: (_) {})
             ]))));
     await tester.pump(const Duration(milliseconds: 300));
     var knob = find.byKey(const ValueKey("device-0-freq"));

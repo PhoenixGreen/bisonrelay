@@ -120,6 +120,21 @@ class _ChannelStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     var colors = theme.colors;
+    // Its on and solo buttons, the same in the mini mixer and the mixer.
+    Widget mute() => _onToggle(theme, "$number", mix.mute,
+        () => onChanged(mix.copyWith(mute: !mix.mute)),
+        key: const ValueKey("mute"), what: "This channel");
+    Widget solo() => _Toggle(
+        key: const ValueKey("solo"),
+        label: "S",
+        on: soloed,
+        onColor: theme.studio.solo,
+        onInk: theme.studio.onSolo,
+        height: _buttonH,
+        fontSize: 8,
+        theme: theme,
+        tooltip: "Solo: hear only this, while you listen",
+        onTap: onSolo);
     var body = _StripFrame(
       motion: motion,
       motionLine: motionLine,
@@ -216,7 +231,7 @@ class _ChannelStrip extends StatelessWidget {
               theme,
               "Duck",
               mix.duck.on,
-              Text(mix.duck.on ? "${dbText(mix.duck.depthDb)} dB" : "off",
+              Text(mix.duck.on ? "${_dbText(mix.duck.depthDb)} dB" : "off",
                   style:
                       TextStyle(fontSize: 10, color: colors.onSurfaceVariant)),
               onOpenDuck,
@@ -234,20 +249,8 @@ class _ChannelStrip extends StatelessWidget {
       miniMixer: () => _miniMixerBand(theme,
           bare: bands.bare,
           buttons: [
-            _onToggle(theme, "$number", mix.mute,
-                () => onChanged(mix.copyWith(mute: !mix.mute)),
-                key: const ValueKey("mute"), what: "This channel"),
-            _Toggle(
-                key: const ValueKey("solo"),
-                label: "S",
-                on: soloed,
-                onColor: theme.studio.solo,
-                onInk: theme.studio.onSolo,
-                height: _buttonH,
-                fontSize: 8,
-                theme: theme,
-                tooltip: "Solo: hear only this, while you listen",
-                onTap: onSolo),
+            mute(),
+            solo(),
             if (midi) _ArmToggle(theme: theme, armed: armed, onTap: onArm),
           ],
           db: mix.gainDb,
@@ -266,20 +269,8 @@ class _ChannelStrip extends StatelessWidget {
             onCommit: onCommit,
             onOpenPanner: onOpenPanner,
           ),
-          on: _onToggle(theme, "$number", mix.mute,
-              () => onChanged(mix.copyWith(mute: !mix.mute)),
-              key: const ValueKey("mute"), what: "This channel"),
-          solo: _Toggle(
-              key: const ValueKey("solo"),
-              label: "S",
-              on: soloed,
-              onColor: theme.studio.solo,
-              onInk: theme.studio.onSolo,
-              height: _buttonH,
-              fontSize: 8,
-              theme: theme,
-              tooltip: "Solo: hear only this, while you listen",
-              onTap: onSolo),
+          on: mute(),
+          solo: solo(),
           arm: midi
               ? _ArmToggle(theme: theme, armed: armed, onTap: onArm)
               : null,

@@ -469,7 +469,7 @@ void main() {
           audioEngine: FakeEngine({}));
       setTestScreen(tester, const Size(1600, 900));
       c.openEffects("p");
-      await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: CanvasMixer.effects(controller: c, height: 380, onResize: (_) {}, onClose: () {}))));
+      await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: CanvasMixer.effects(controller: c, height: 380, onResize: (_) {}))));
       await tester.pump();
       expect(find.byKey(const ValueKey("device-midiIn")), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey("midiMonitor-input")));
@@ -507,7 +507,7 @@ void main() {
       setTestScreen(tester, const Size(1600, 900));
       c.openEffects("p");
       await tester.pumpWidget(
-        canvasApp(Align(alignment: Alignment.bottomCenter, child: ListenableBuilder(listenable: c, builder: (context, _) => CanvasMixer.effects(controller: c, height: 380, onResize: (_) {}, onClose: () {})))),
+        canvasApp(Align(alignment: Alignment.bottomCenter, child: ListenableBuilder(listenable: c, builder: (context, _) => CanvasMixer.effects(controller: c, height: 380, onResize: (_) {})))),
       );
       await tester.pump();
       InstrumentPart part() =>
@@ -554,7 +554,7 @@ void main() {
           audioEngine: FakeEngine({}));
       setTestScreen(tester, const Size(1800, 900));
       c.openEffects("p");
-      await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: ListenableBuilder(listenable: c, builder: (context, _) => CanvasMixer.effects(controller: c, height: 380, onResize: (_) {}, onClose: () {})))));
+      await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: ListenableBuilder(listenable: c, builder: (context, _) => CanvasMixer.effects(controller: c, height: 380, onResize: (_) {})))));
       await tester.pump();
       String says(int upto) => tester
           .widget<Tooltip>(find
@@ -604,8 +604,7 @@ void main() {
                           builder: (context, _) => CanvasMixer.effects(
                               controller: c,
                               height: 380,
-                              onResize: (_) {},
-                              onClose: () {}))))),
+                              onResize: (_) {}))))),
         ));
         await tester.pump();
         MidiEffect arp() => (c.document.elements.single as AudioElement)

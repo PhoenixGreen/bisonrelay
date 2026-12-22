@@ -13,7 +13,6 @@ class InstrumentDevice extends StatefulWidget {
   final bool folded;
   final VoidCallback onFold;
   final double height;
-  final DeviceSkin skin;
 
   const InstrumentDevice({
     required this.controller,
@@ -21,7 +20,6 @@ class InstrumentDevice extends StatefulWidget {
     required this.folded,
     required this.onFold,
     required this.height,
-    required this.skin,
     super.key,
   });
 
@@ -164,7 +162,6 @@ class _InstrumentDeviceState extends State<InstrumentDevice> {
           "voices are here; open its editor for all of them, the LFO and the "
           "velocity curve. The sound's own envelope is used until one of the "
           "envelope's knobs is turned.",
-      skin: widget.skin,
       icon: Icons.piano,
       accent: midiColour,
       glows: true,
@@ -333,7 +330,6 @@ class NoteClipsDevice extends StatefulWidget {
   final bool folded;
   final VoidCallback onFold;
   final double height;
-  final DeviceSkin skin;
 
   const NoteClipsDevice({
     required this.controller,
@@ -341,7 +337,6 @@ class NoteClipsDevice extends StatefulWidget {
     required this.folded,
     required this.onFold,
     required this.height,
-    required this.skin,
     super.key,
   });
 
@@ -357,7 +352,6 @@ class _NoteClipsDeviceState extends State<NoteClipsDevice> {
   Widget build(BuildContext context) {
     var c = widget.controller;
     var channel = widget.channel;
-    var skin = widget.skin;
     var folded = widget.folded;
     var onFold = widget.onFold;
     var height = widget.height;
@@ -389,7 +383,6 @@ class _NoteClipsDeviceState extends State<NoteClipsDevice> {
       title: "Note clips",
       help: "What the channel plays: its part on the timeline, and the note "
           "clips in its slots. Open the piano roll to draw and edit notes.",
-      skin: skin,
       icon: Icons.music_note,
       accent: midiColour,
       folded: folded,

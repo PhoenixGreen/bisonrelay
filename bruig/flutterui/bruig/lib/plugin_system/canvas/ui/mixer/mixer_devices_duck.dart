@@ -7,7 +7,7 @@ part of 'mixer_plugins.dart';
 /// DuckDevice is a channel turning the others down while it is heard (see
 /// Ducking): the dip's shape, the others' level now, and its settings.
 class DuckDevice extends StatefulWidget {
-  static const width = 600.0;
+  static const _width = 600.0;
   final CanvasController controller;
   final String channel;
   final bool folded;
@@ -77,7 +77,6 @@ class _DuckDeviceState extends State<DuckDevice>
                       widget.controller.removePart(widget.channel, stripDuck),
                 ),
             ],
-            skin: DeviceSkin.silver,
             icon: deviceGroupLook(DeviceGroup.dynamics).$1,
             accent: deviceGroupLook(DeviceGroup.dynamics).$2,
             help: "Turns the other channels down while this one plays -- a "
@@ -120,7 +119,7 @@ class _DuckDeviceState extends State<DuckDevice>
             ],
             folded: widget.folded,
             onFold: widget.onFold,
-            width: DuckDevice.width,
+            width: DuckDevice._width,
             height: widget.height,
             foldedBody: Column(children: [
               const Text("Duck",
@@ -321,7 +320,7 @@ class _NowMeter extends StatelessWidget {
 /// leaves this channel alone. The dips are worked out ahead from the voice's
 /// recordings, so they lead each line rather than chase it.
 class DuckedDevice extends StatefulWidget {
-  static const width = 460.0;
+  static const _width = 460.0;
   final CanvasController controller;
   final String channel;
   final bool folded;
@@ -378,7 +377,6 @@ class _DuckedDeviceState extends State<DuckedDevice>
                 onPressed: () => c.removePart(widget.channel, stripDucked),
               ),
             ],
-            skin: DeviceSkin.silver,
             icon: deviceGroupLook(DeviceGroup.dynamics).$1,
             accent: deviceGroupLook(DeviceGroup.dynamics).$2,
             help: "This channel is turned down while the ones that duck it "
@@ -388,7 +386,7 @@ class _DuckedDeviceState extends State<DuckedDevice>
             onPower: (v) => c.setDuckedBy(widget.channel, v),
             folded: widget.folded,
             onFold: widget.onFold,
-            width: DuckedDevice.width,
+            width: DuckedDevice._width,
             height: widget.height,
             foldedBody: Column(children: [
               const Text("Duck",

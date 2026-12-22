@@ -143,14 +143,14 @@ extension _MixerEditor on _CanvasMixerState {
       var chain = <Widget>[
         if (controller.chainMacros &&
             (lane != null || isMaster || isScene || ret != null)) ...[
-          chainZone("Macros", const Color(0xFFA7A3B8), h),
+          _chainZone("Macros", const Color(0xFFA7A3B8), h),
           if (macroAt >= 0)
             deviceAt(macroAt)
           else
             _MacrosStart(controller: controller, owner: key, height: h),
         ],
         if (isMaster || (ret != null && lane == null)) ...[
-          chainZone("Source", const Color(0xFF3FB08D), h),
+          _chainZone("Source", const Color(0xFF3FB08D), h),
           device(
               "busSource",
               (f, fold) => _metered(() => _BusSourceDevice(
@@ -163,7 +163,7 @@ extension _MixerEditor on _CanvasMixerState {
                   height: h))),
         ],
         if (isScene) ...[
-          chainZone("Source", _sceneColour, h),
+          _chainZone("Source", _sceneColour, h),
           device(
               "sceneSound",
               (f, fold) => _metered(() => _SceneSoundDevice(
@@ -178,7 +178,7 @@ extension _MixerEditor on _CanvasMixerState {
         if (lane != null &&
             !lane.video &&
             !controller.instrumentChannel(key)) ...[
-          chainZone("Source", audioColour, h),
+          _chainZone("Source", audioColour, h),
           device(
               "audioClips",
               (f, fold) => AudioClipsDevice(
@@ -186,14 +186,13 @@ extension _MixerEditor on _CanvasMixerState {
                   channel: key,
                   folded: f,
                   onFold: fold,
-                  height: h,
-                  skin: skin)),
+                  height: h)),
         ],
         // A MIDI channel's notes -- its part and its note clips -- then its
         // In and its MIDI effects, before its instrument plays: what comes
         // in, and what is done to the notes.
         if (lane != null && controller.instrumentChannel(key)) ...[
-          chainZone("Source", midiColour, h),
+          _chainZone("Source", midiColour, h),
           device(
               "noteClips",
               (f, fold) => NoteClipsDevice(
@@ -201,8 +200,7 @@ extension _MixerEditor on _CanvasMixerState {
                   channel: key,
                   folded: f,
                   onFold: fold,
-                  height: h,
-                  skin: skin)),
+                  height: h)),
           // A join between each two note devices shows the notes passing as
           // dots. First, the notes as they come, before MIDI In.
           NoteJoin(
@@ -211,7 +209,7 @@ extension _MixerEditor on _CanvasMixerState {
               upto: 0,
               height: h,
               name: "in"),
-          chainZone("Before", midiColour, h),
+          _chainZone("Before", midiColour, h),
           device(
               "midiIn",
               (f, fold) => MidiInDevice(
@@ -241,7 +239,7 @@ extension _MixerEditor on _CanvasMixerState {
               controller: controller,
               channel: key,
               height: h),
-          chainZone("Generator", midiColour, h),
+          _chainZone("Generator", midiColour, h),
           device(
               "instrumentCard",
               (f, fold) => InstrumentDevice(
@@ -249,13 +247,12 @@ extension _MixerEditor on _CanvasMixerState {
                   channel: key,
                   folded: f,
                   onFold: fold,
-                  height: h,
-                  skin: skin)),
+                  height: h)),
         ],
         // A voice channel's generator: Speech, chosen from the Add menu's
         // Generators. Its script and takes are the Speech tab's.
         if (lane != null && controller.speechOf(key) != null) ...[
-          chainZone("Generator", voiceColour, h),
+          _chainZone("Generator", voiceColour, h),
           device(
               "speechCard",
               (f, fold) => SpeechCard(
@@ -281,7 +278,7 @@ extension _MixerEditor on _CanvasMixerState {
                   onFold: fold,
                   height: h)),
         if (lane != null || isMaster || isScene || ret != null) ...[
-          chainZone(
+          _chainZone(
               lane != null && controller.instrumentChannel(key)
                   ? "After"
                   : "Effects",
@@ -376,7 +373,7 @@ extension _MixerEditor on _CanvasMixerState {
         // Where it is heard from, big enough to place it by: the room, its
         // speakers and the channel among them, stereo or surround.
         if (lane != null || ret != null)
-          chainZone("Output", const Color(0xFFCFCBDF), h),
+          _chainZone("Output", const Color(0xFFCFCBDF), h),
         if (lane != null || ret != null)
           device("panner", (f, fold) {
             // A channel's pan as it plays now: see mixNow.
@@ -435,7 +432,6 @@ extension _MixerEditor on _CanvasMixerState {
             return DeviceFrame(
               id: "meter",
               title: "Output",
-              skin: skin,
               icon: Icons.speaker,
               accent: const Color(0xFFCFCBDF),
               help: "Where ${lane.name}'s chain ends: its pan, its sends to "
@@ -490,7 +486,6 @@ extension _MixerEditor on _CanvasMixerState {
                       db: mix.gainDb,
                       meter: meter,
                       theme: theme,
-                      wide: true,
                       onChanged: set,
                       onCommit: controller.endInteraction,
                     ),
@@ -570,7 +565,7 @@ extension _MixerEditor on _CanvasMixerState {
             );
           }),
         if (isScene || (ret != null && lane == null)) ...[
-          if (isScene) chainZone("Output", const Color(0xFFCFCBDF), h),
+          if (isScene) _chainZone("Output", const Color(0xFFCFCBDF), h),
           device("busOutput", (f, fold) {
             var mix = isScene ? controller.sceneBus : ret!.mix;
             return _metered(() => _BusOutputDevice(

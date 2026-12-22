@@ -68,11 +68,7 @@ Future<CanvasController> pumpBoth(WidgetTester tester,
         home: Scaffold(
             body: Column(children: [
           Expanded(
-              child: CanvasMixer(
-                  controller: c,
-                  height: 420,
-                  onResize: (_) {},
-                  onClose: () {})),
+              child: CanvasMixer(controller: c, height: 420, onResize: (_) {})),
           CanvasTimeline(controller: c, showBar: true, height: 360),
         ]))),
   ));

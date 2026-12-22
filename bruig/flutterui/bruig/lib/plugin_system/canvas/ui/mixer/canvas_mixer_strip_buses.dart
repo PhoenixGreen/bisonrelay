@@ -52,6 +52,10 @@ class _ReturnStrip extends StatelessWidget {
     var mix = ret.mix;
     void set(ChannelMix next, {bool transient = false}) =>
         onChanged(ret.copyWith(mix: next), transient: transient);
+    // Its on button, the same in the mini mixer and the mixer.
+    Widget mute() => _onToggle(
+        theme, letter, mix.mute, () => set(mix.copyWith(mute: !mix.mute)),
+        key: const ValueKey("returnMute"), what: "This return");
     var body = _StripFrame(
       noMotion: "",
       narrow: narrow,
@@ -115,11 +119,7 @@ class _ReturnStrip extends StatelessWidget {
       ])),
       miniMixer: () => _miniMixerBand(theme,
           bare: bands.bare,
-          buttons: [
-            _onToggle(theme, letter, mix.mute,
-                () => set(mix.copyWith(mute: !mix.mute)),
-                key: const ValueKey("returnMute"), what: "This return"),
-          ],
+          buttons: [mute()],
           db: mix.gainDb,
           meter: meter,
           onDb: (db, {transient = false}) =>
@@ -136,9 +136,7 @@ class _ReturnStrip extends StatelessWidget {
             onCommit: onCommit,
             onOpenPanner: () => onOpen("panner"),
           ),
-          on: _onToggle(
-              theme, letter, mix.mute, () => set(mix.copyWith(mute: !mix.mute)),
-              key: const ValueKey("returnMute"), what: "This return"),
+          on: mute(),
         ),
         fader: _faderOf(
             theme,
@@ -215,7 +213,12 @@ class _SceneStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     var colors = theme.colors;
     var devices = withDeviceIds(mix.devices);
-    const what = "This scene";
+    // Its on button, the same in the mini mixer and the mixer.
+    Widget mute() => _onToggle(
+        theme, "On", mix.mute, () => onChanged(mix.copyWith(mute: !mix.mute)),
+        key: const ValueKey("sceneMute"),
+        what: "This scene",
+        icon: Icons.power_settings_new);
     var body = _StripFrame(
       noMotion: "",
       motion: motion,
@@ -271,13 +274,7 @@ class _SceneStrip extends StatelessWidget {
       ])),
       miniMixer: () => _miniMixerBand(theme,
           bare: bands.bare,
-          buttons: [
-            _onToggle(theme, "On", mix.mute,
-                () => onChanged(mix.copyWith(mute: !mix.mute)),
-                key: const ValueKey("sceneMute"),
-                what: what,
-                icon: Icons.power_settings_new),
-          ],
+          buttons: [mute()],
           db: mix.gainDb,
           meter: meter,
           onDb: (db, {transient = false}) =>
@@ -295,11 +292,7 @@ class _SceneStrip extends StatelessWidget {
             onCommit: onCommit,
             onOpenPanner: () => onOpen("panner"),
           ),
-          on: _onToggle(theme, "On", mix.mute,
-              () => onChanged(mix.copyWith(mute: !mix.mute)),
-              key: const ValueKey("sceneMute"),
-              what: what,
-              icon: Icons.power_settings_new),
+          on: mute(),
         ),
         fader: _faderOf(
             theme,
@@ -417,7 +410,7 @@ class _MasterStrip extends StatelessWidget {
               theme,
               "Limit",
               mix.limiter,
-              Text("${dbText(mix.ceilingDb)} dBTP", style: small()),
+              Text("${_dbText(mix.ceilingDb)} dBTP", style: small()),
               () => onChanged(mix.copyWith(limiter: !mix.limiter)),
               key: const ValueKey("limiterSlot")),
           // The loudness the mix is aimed at, measured from its own editor (see
@@ -465,7 +458,6 @@ class _MasterStrip extends StatelessWidget {
               (db, {transient = false}) =>
                   onChanged(mix.copyWith(gainDb: db), transient: transient),
               onCommit,
-              wide: true,
               narrow: narrow),
           reading: DbReading(
               db: mix.gainDb,

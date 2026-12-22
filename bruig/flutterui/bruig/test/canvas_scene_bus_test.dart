@@ -400,13 +400,11 @@ void main() {
                                   ? CanvasMixer.effects(
                                       controller: c,
                                       height: 380,
-                                      onResize: (_) {},
-                                      onClose: () {})
+                                      onResize: (_) {})
                                   : CanvasMixer(
                                       controller: c,
                                       height: 560,
-                                      onResize: (_) {},
-                                      onClose: () {}),
+                                      onResize: (_) {}),
                             ])))),
       ));
       await tester.pump(const Duration(milliseconds: 400));
@@ -611,8 +609,7 @@ void main() {
       setTestScreen(tester, const Size(1400, 900));
       await tester.pumpWidget(canvasApp(Align(
           alignment: Alignment.bottomCenter,
-          child: CanvasMixer(
-              controller: c, height: 560, onResize: (_) {}, onClose: () {}))));
+          child: CanvasMixer(controller: c, height: 560, onResize: (_) {}))));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byKey(const ValueKey("strip-scene")), findsNothing);
       await tester.pumpWidget(const SizedBox());

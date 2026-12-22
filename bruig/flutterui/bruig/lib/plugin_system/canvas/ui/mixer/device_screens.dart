@@ -16,22 +16,43 @@ import 'package:flutter/material.dart';
 // along its foot.
 
 /// ScreenMoment is what a screen is drawn at: [t] seconds of playing (for
-/// an LFO), [level] going in (0 to 1), and [change] in dB, or null when
-/// nothing plays through it.
+/// an LFO), and whether sound is [live].
 class ScreenMoment {
   final double t;
-  final double level;
-  final double? change;
   final bool live;
-
-  /// hz is the pitch heard there now, for a device that tunes, or null.
-  final double? hz;
-  const ScreenMoment(
-      {this.t = 0, this.level = 0, this.change, this.live = false, this.hz});
+  const ScreenMoment({this.t = 0, this.live = false});
 }
 
 /// hasScreen is whether [kind] draws its own picture, not levels in/out.
 bool hasScreen(DeviceKind kind) => !listensOnly(kind);
+
+/// _text writes [text] at [x], [y]: a screen's reading, small and in even
+/// figures.
+void _text(Canvas canvas, String text, double x, double y, Color colour) {
+  var tp = TextPainter(
+      text: TextSpan(
+          text: text,
+          style: TextStyle(
+              fontSize: 10,
+              color: colour,
+              fontFeatures: const [FontFeature.tabularFigures()])),
+      textDirection: TextDirection.ltr)
+    ..layout();
+  tp.paint(canvas, Offset(x, y));
+}
+
+/// _screen fills a screen with [back] and draws its eight columns of faint
+/// grid, giving the grid's paint for the rows each screen adds.
+Paint _screen(Canvas canvas, Size size, Color back) {
+  canvas.drawRect(Offset.zero & size, Paint()..color = back);
+  var grid = Paint()..color = Color.lerp(back, Colors.white, 0.06)!;
+  for (var i = 1; i < 8; i++) {
+    canvas.drawRect(
+        Rect.fromLTWH((i * size.width / 8).roundToDouble(), 0, 1, size.height),
+        grid);
+  }
+  return grid;
+}
 
 /// _noteName writes [text] centred at [at], small, bright where [lit].
 void _noteName(Canvas canvas, String text, Offset at, bool lit) {
@@ -53,17 +74,12 @@ class DeviceScreenPainter extends CustomPainter {
   final Color back;
   DeviceScreenPainter(this.device, this.moment, this.accent, this.back);
 
-  double v(String id) => device.value(id);
+  double _v(String id) => device.value(id);
 
   @override
   void paint(Canvas canvas, Size size) {
     var w = size.width, h = size.height;
-    canvas.drawRect(Offset.zero & size, Paint()..color = back);
-    var grid = Paint()..color = Color.lerp(back, Colors.white, 0.06)!;
-    for (var i = 1; i < 8; i++) {
-      canvas.drawRect(
-          Rect.fromLTWH((i * w / 8).roundToDouble(), 0, 1, h), grid);
-    }
+    var grid = _screen(canvas, size, back);
     for (var i = 1; i < 4; i++) {
       canvas.drawRect(
           Rect.fromLTWH(0, (i * h / 4).roundToDouble(), w, 1), grid);
@@ -72,7 +88,7 @@ class DeviceScreenPainter extends CustomPainter {
     String? say;
     switch (device.kind) {
       case DeviceKind.reverb:
-        var size2 = v("size"), pre = v("predelay") / 400;
+        var size2 = _v("size"), pre = _v("predelay") / 400;
         var decay = 0.15 + size2 * 0.6;
         double at(double x) =>
             h -
@@ -82,7 +98,7 @@ class DeviceScreenPainter extends CustomPainter {
         _line(canvas, w, at, accent, 1.8);
         say = "decay ${(0.4 + size2 * 3.6).toStringAsFixed(1)} s";
       case DeviceKind.delay:
-        var time = v("time"), fb = v("feedback"), pp = v("pingpong") > 0.5;
+        var time = _v("time"), fb = _v("feedback"), pp = _v("pingpong") > 0.5;
         for (var i = 0; i < 12; i++) {
           var x = 8 + i * time / 2000 * (w - 16) * 1.6;
           if (x > w - 4) break;
@@ -102,7 +118,7 @@ class DeviceScreenPainter extends CustomPainter {
         // Its window: a level scale from silence to full, what is under
         // the threshold shut (down to its floor), what is over it let
         // through. No sound is drawn here: Analyse shows the real one.
-        var th = v("threshold"), floor = v("floor");
+        var th = _v("threshold"), floor = _v("floor");
         double yOf(double db) => 6 + (-db / 80).clamp(0.0, 1.0) * (h - 24);
         var ty = yOf(th);
         canvas.drawRect(Rect.fromLTRB(0, 6, w, ty),
@@ -126,10 +142,10 @@ class DeviceScreenPainter extends CustomPainter {
         _text(canvas, "shut", w - 30, ty + 3, const Color(0xFFE0564F));
         say = "opens above ${th.round()} dB";
       case DeviceKind.autoFilter:
-        var type = v("type").round(), res = v("res"), amount = v("amount");
-        var f0 = v("freq") *
+        var type = _v("type").round(), res = _v("res"), amount = _v("amount");
+        var f0 = _v("freq") *
             math.pow(
-                2, amount * 2 * math.sin(t * v("rate") * 2 * math.pi) * live);
+                2, amount * 2 * math.sin(t * _v("rate") * 2 * math.pi) * live);
         var xc = math.log(f0.clamp(20, 20000) / 20) / math.log(1000);
         double at(double x) {
           var d = x - xc;
@@ -147,7 +163,7 @@ class DeviceScreenPainter extends CustomPainter {
         _line(canvas, w, at, accent, 2);
         say = "${_hz(f0.toDouble())}${amount > 0 ? " · moving" : ""}";
       case DeviceKind.chorus || DeviceKind.flanger || DeviceKind.phaser:
-        var rate = v("rate"), depth = v("depth");
+        var rate = _v("rate"), depth = _v("depth");
         double at(double x) =>
             h / 2 - math.sin(x * math.pi * 4) * h * 0.38 * depth;
         _fill(canvas, w, h, at, accent, alpha: 0.12);
@@ -156,14 +172,14 @@ class DeviceScreenPainter extends CustomPainter {
         _dot(canvas, Offset(u * w, at(u)), 4, const Color(0xFFE2B04A));
         say = "${rate.toStringAsFixed(2)} Hz";
       case DeviceKind.autoPan:
-        var p = math.sin(t * v("rate") * 2 * math.pi) * v("amount") * live;
+        var p = math.sin(t * _v("rate") * 2 * math.pi) * _v("amount") * live;
         var line = Paint()..color = const Color(0xFF3E3958);
         canvas.drawLine(Offset(20, h / 2), Offset(w - 20, h / 2), line);
         _text(canvas, "L", 6, h / 2 - 6, const Color(0xFF8E8A9C));
         _text(canvas, "R", w - 12, h / 2 - 6, const Color(0xFF8E8A9C));
         _dot(canvas, Offset(w / 2 + p * (w / 2 - 24), h / 2), 6, accent);
       case DeviceKind.saturator || DeviceKind.overdrive:
-        var drive = v("drive");
+        var drive = _v("drive");
         var amt = device.kind == DeviceKind.saturator ? drive / 12 : drive * 3;
         var diag = Paint()..color = const Color(0xFF3E3958);
         canvas.drawLine(Offset(0, h), Offset(w, 0), diag);
@@ -182,7 +198,7 @@ class DeviceScreenPainter extends CustomPainter {
             2.2);
         say = "in → out";
       case DeviceKind.bitCrusher:
-        var bits = v("bits"), steps = math.pow(2, math.min(6, bits)).toDouble();
+        var bits = _v("bits"), steps = math.pow(2, math.min(6, bits)).toDouble();
         _line(
             canvas,
             w,
@@ -196,10 +212,9 @@ class DeviceScreenPainter extends CustomPainter {
             1.6);
         say = "${bits.round()} bits";
       case DeviceKind.autoTune:
-        // The octave's notes, the key's scale lit; and, sung, the pitch
-        // heard and the note it is pulled onto.
-        var root = v("key").round();
-        var scale = v("scale").round();
+        // The octave's notes, the key's scale lit.
+        var root = _v("key").round();
+        var scale = _v("scale").round();
         var steps = scale == 0
             ? const [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
             : scaleSteps[(scale - 1).clamp(0, scaleSteps.length - 1)];
@@ -214,74 +229,17 @@ class DeviceScreenPainter extends CustomPainter {
                 ..color = inScale
                     ? accent.withValues(alpha: n == root ? 0.5 : 0.22)
                     : Colors.white.withValues(alpha: 0.04));
-          _noteName(
-              canvas,
-              const [
-                "C",
-                "C♯",
-                "D",
-                "E♭",
-                "E",
-                "F",
-                "F♯",
-                "G",
-                "A♭",
-                "A",
-                "B♭",
-                "B"
-              ][n],
-              Offset(n * cell + cell / 2, bottom + 3),
-              inScale);
+          _noteName(canvas, device.kind.param("key").choices[n],
+              Offset(n * cell + cell / 2, bottom + 3), inScale);
         }
-        var hz = moment.hz;
-        if (hz != null && hz > 20) {
-          var midi = 69 + 12 * math.log(hz / 440) / math.ln2;
-          var to = midi.round();
-          // Its nearest in the scale: the note it goes to.
-          for (var d = 0; d < 12; d++) {
-            if (steps.contains((midi.round() - d - root) % 12)) {
-              to = midi.round() - d;
-              break;
-            }
-            if (steps.contains((midi.round() + d - root) % 12)) {
-              to = midi.round() + d;
-              break;
-            }
-          }
-          double xOf(double m) => ((m % 12) + 0.5) * cell;
-          canvas.drawRect(
-              Rect.fromLTWH(xOf(midi) - 1, top - 4, 2, bottom - top + 8),
-              Paint()..color = const Color(0xFFC45C8A));
-          canvas.drawCircle(
-              Offset(xOf(to.toDouble()), top + (bottom - top) / 2),
-              5,
-              Paint()..color = accent);
-          var cents = ((midi - to) * 100).round();
-          say = "${const [
-            "C",
-            "C♯",
-            "D",
-            "E♭",
-            "E",
-            "F",
-            "F♯",
-            "G",
-            "A♭",
-            "A",
-            "B♭",
-            "B"
-          ][to % 12]}${to ~/ 12 - 1}"
-              " · ${cents >= 0 ? "+" : "−"}${cents.abs()}¢ heard";
-        } else {
-          say = "${device.kind.param("key").reading(v("key"))} "
-              "${device.kind.param("scale").reading(v("scale")).toLowerCase()}";
-        }
+        say = "${device.kind.param("key").reading(_v("key"))} "
+            "${device.kind.param("scale").reading(_v("scale")).toLowerCase()}";
       case DeviceKind.vocoder:
         // Its bands where they sit, from its Low to its High on a scale of
         // pitch (20 Hz to 20 kHz), each a hump as wide as it hears; the
         // carrier's moved up or down by its formant beside.
-        var n = v("bands").round(), low = v("low"), high = v("high");
-        var shift = math.pow(2, v("formant") / 12).toDouble();
+        var n = _v("bands").round(), low = _v("low"), high = _v("high");
+        var shift = math.pow(2, _v("formant") / 12).toDouble();
         double xOf(double hz) =>
             8 + (math.log(hz.clamp(20, 20000) / 20) / math.log(1000)) * (w - 16);
         var ratio = math.pow(high / low, 1 / math.max(1, n - 1)).toDouble();
@@ -309,10 +267,10 @@ class DeviceScreenPainter extends CustomPainter {
         }
         canvas.drawLine(Offset(0, base), Offset(w, base),
             Paint()..color = const Color(0xFF3E3958));
-        var carrier = device.kind.param("carrier").reading(v("carrier"));
+        var carrier = device.kind.param("carrier").reading(_v("carrier"));
         say = "$n bands · carried by ${carrier.toLowerCase()}";
       case DeviceKind.lfo:
-        var shape = v("shape").round(), rate = v("rate"), phase = v("phase");
+        var shape = _v("shape").round(), rate = _v("rate"), phase = _v("phase");
         var wave = Path();
         for (var i = 0; i <= 160; i++) {
           var x = w * i / 160;
@@ -336,7 +294,7 @@ class DeviceScreenPainter extends CustomPainter {
             ? "${rate.toStringAsFixed(2)} Hz"
             : "${rate.toStringAsFixed(1)} Hz";
       case DeviceKind.split:
-        var mode = v("mode").round();
+        var mode = _v("mode").round();
         var names = splitBranchNames(mode, device.branches.length);
         var line = Paint()
           ..style = PaintingStyle.stroke
@@ -366,7 +324,7 @@ class DeviceScreenPainter extends CustomPainter {
           canvas.drawRRect(
               RRect.fromRectAndRadius(full, const Radius.circular(3)),
               Paint()..color = accent.withValues(alpha: 0.15));
-          var up = v("m${i + 1}");
+          var up = _v("m${i + 1}");
           canvas.drawRRect(
               RRect.fromRectAndRadius(
                   Rect.fromLTRB(full.left, full.bottom - full.height * up,
@@ -377,7 +335,7 @@ class DeviceScreenPainter extends CustomPainter {
       case DeviceKind.follower:
         // A sound coming and going, and the follower rising to it and
         // falling after: its attack and release, to the scale of a second.
-        var rise = v("attack") / 1000, fall = v("release") / 1000;
+        var rise = _v("attack") / 1000, fall = _v("release") / 1000;
         var path = Path()..moveTo(0, h - 6);
         var env = 0.0;
         for (var i = 0; i <= 200; i++) {
@@ -398,9 +356,9 @@ class DeviceScreenPainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.6
               ..color = accent);
-        say = "×${v("gain").toStringAsFixed(1)}";
+        say = "×${_v("gain").toStringAsFixed(1)}";
       case DeviceKind.utility:
-        var width = v("width");
+        var width = _v("width");
         var c = Offset(w / 2, h - 6);
         var ring = Paint()
           ..style = PaintingStyle.stroke
@@ -430,23 +388,8 @@ class DeviceScreenPainter extends CustomPainter {
             DeviceKind.loudness:
         break;
     }
-    var change = moment.change;
     if (say != null) {
       _text(canvas, say, 6, h - 15, const Color(0xFF8E8A9C));
-    }
-    if (change != null) {
-      var text =
-          "${change >= 0 ? "+" : "−"}${change.abs().toStringAsFixed(1)} dB";
-      _text(
-          canvas,
-          text,
-          w - 8 - text.length * 5.6,
-          5,
-          change > 0.05
-              ? const Color(0xFFE2B04A)
-              : change < -0.05
-                  ? const Color(0xFF7FC8F8)
-                  : const Color(0xFFE8E4EE));
     }
   }
 
@@ -495,31 +438,17 @@ class DeviceScreenPainter extends CustomPainter {
   void _dot(Canvas canvas, Offset at, double r, Color colour) =>
       canvas.drawCircle(at, r, Paint()..color = colour);
 
-  void _text(Canvas canvas, String text, double x, double y, Color colour) {
-    var tp = TextPainter(
-        text: TextSpan(
-            text: text,
-            style: TextStyle(
-                fontSize: 10,
-                color: colour,
-                fontFeatures: const [FontFeature.tabularFigures()])),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    tp.paint(canvas, Offset(x, y));
-  }
-
   @override
   bool shouldRepaint(DeviceScreenPainter old) =>
       old.device != device ||
       old.moment.t != moment.t ||
-      old.moment.change != moment.change ||
       old.accent != accent ||
       old.back != back;
 }
 
-/// analysedAsWave is whether [kind]'s analysis draws the wave in and out
+/// _analysedAsWave is whether [kind]'s analysis draws the wave in and out
 /// (a drive's or crusher's change is in its shape), not recent level.
-bool analysedAsWave(DeviceKind kind) =>
+bool _analysedAsWave(DeviceKind kind) =>
     kind == DeviceKind.saturator ||
     kind == DeviceKind.overdrive ||
     kind == DeviceKind.bitCrusher;
@@ -553,12 +482,7 @@ class DeviceAnalysisPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     var w = size.width, h = size.height;
-    canvas.drawRect(Offset.zero & size, Paint()..color = back);
-    var grid = Paint()..color = Color.lerp(back, Colors.white, 0.06)!;
-    for (var i = 1; i < 8; i++) {
-      canvas.drawRect(
-          Rect.fromLTWH((i * w / 8).roundToDouble(), 0, 1, h), grid);
-    }
+    var grid = _screen(canvas, size, back);
     canvas.drawRect(Rect.fromLTWH(0, (h / 2).roundToDouble(), w, 1), grid);
     var s = scope;
     if (s == null) {
@@ -568,7 +492,7 @@ class DeviceAnalysisPainter extends CustomPainter {
     switch (device.kind) {
       case DeviceKind.vocoder:
         _bands(canvas, size, s);
-      case _ when analysedAsWave(device.kind):
+      case _ when _analysedAsWave(device.kind):
         _wave(canvas, size, s);
       default:
         _levels(canvas, size, s);
@@ -739,19 +663,6 @@ class DeviceAnalysisPainter extends CustomPainter {
                   ? _before
                   : const Color(0xFFE8E4EE));
     }
-  }
-
-  void _text(Canvas canvas, String text, double x, double y, Color colour) {
-    var tp = TextPainter(
-        text: TextSpan(
-            text: text,
-            style: TextStyle(
-                fontSize: 10,
-                color: colour,
-                fontFeatures: const [FontFeature.tabularFigures()])),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    tp.paint(canvas, Offset(x, y));
   }
 
   @override

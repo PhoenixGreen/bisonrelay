@@ -183,15 +183,15 @@ Widget _presetLabel(BuildContext context, String name, StudioColors studio) {
   );
 }
 
-/// worksOnMenu is a card's ⋯ "Works on": the whole sound, its middle
+/// _worksOnMenu is a card's ⋯ "Works on": the whole sound, its middle
 /// (what both sides share) or its sides (where they differ).
-Widget worksOnMenu(MixerLook look,
+Widget _worksOnMenu(MixerLook look,
         {required String id,
         required int value,
         required ValueChanged<int> onPick}) =>
     SubmenuButton(
       key: ValueKey(id),
-      style: chainMenuItemStyle(look),
+      style: _chainMenuItemStyle(look),
       menuStyle: chainMenuStyle(look),
       menuChildren: [
         for (var (k, label) in const [

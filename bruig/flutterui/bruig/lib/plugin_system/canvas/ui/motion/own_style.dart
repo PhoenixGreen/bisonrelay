@@ -986,7 +986,6 @@ class OwnStyleCard extends StatelessWidget {
           "one starts, the gap between its words or bars and their order, how "
           "a cutting one cuts, a text's mark and copies, and a loop's every "
           "setting.",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       width: 340 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5),

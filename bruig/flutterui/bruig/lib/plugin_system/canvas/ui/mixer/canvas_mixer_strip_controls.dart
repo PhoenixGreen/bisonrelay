@@ -194,12 +194,12 @@ class _Sends extends StatelessWidget {
       );
 }
 
-/// sendPosition and sendDb map a send onto its dial: nothing at the bottom,
+/// _sendPosition and sendDb map a send onto its dial: nothing at the bottom,
 /// then minus sixty to plus six round the rest of the travel.
-double sendPosition(double? db) =>
+double _sendPosition(double? db) =>
     db == null ? 0 : ((db + 60) / 66).clamp(0.02, 1.0);
 
-double? sendDbAt(double position) =>
+double? _sendDbAt(double position) =>
     position <= 0.02 ? null : -60 + position.clamp(0.0, 1.0) * 66;
 
 class _SendDial extends StatefulWidget {
@@ -238,17 +238,17 @@ class _SendDialState extends State<_SendDial> {
     return Tooltip(
       message: "Send to ${widget.letter}"
           "${widget.name.isEmpty ? "" : " · ${widget.name}"}: "
-          "${db == null ? "nothing" : "${dbText(db)} dB"}. Drag up for "
+          "${db == null ? "nothing" : "${_dbText(db)} dB"}. Drag up for "
           "more; double-click for none.",
       child: GestureDetector(
         supportedDevices: dragPointers,
         dragStartBehavior: DragStartBehavior.down,
         onVerticalDragStart: (d) {
           _from = d.globalPosition.dy;
-          _was = sendPosition(widget.db);
+          _was = _sendPosition(widget.db);
         },
         onVerticalDragUpdate: (d) => widget.onChanged(
-            sendDbAt(_was + (_from - d.globalPosition.dy) / 120),
+            _sendDbAt(_was + (_from - d.globalPosition.dy) / 120),
             transient: true),
         onVerticalDragEnd: (_) => widget.onCommit(),
         onDoubleTap: () => widget.onChanged(null),
@@ -257,7 +257,7 @@ class _SendDialState extends State<_SendDial> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             CustomPaint(
               size: Size.square(widget.size),
-              painter: _ArcKnob(sendPosition(db), widget.theme.studio),
+              painter: _ArcKnob(_sendPosition(db), widget.theme.studio),
             ),
             Text(widget.letter,
                 style: TextStyle(

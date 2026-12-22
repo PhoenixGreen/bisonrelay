@@ -673,13 +673,11 @@ void main() {
                                     CanvasMixer.effects(
                                         controller: c,
                                         height: 360,
-                                        onResize: (_) {},
-                                        onClose: () {}),
+                                        onResize: (_) {}),
                                     CanvasMixer(
                                         controller: c,
                                         height: 420,
-                                        onResize: (_) {},
-                                        onClose: () {})
+                                        onResize: (_) {})
                                   ]))))),
           scaffold: false));
       await tester.pump();
@@ -1075,8 +1073,7 @@ void main() {
                                 CanvasMixer.effects(
                                     controller: c,
                                     height: 360,
-                                    onResize: (_) {},
-                                    onClose: () {})
+                                    onResize: (_) {})
                               ])))))));
       await tester.pump();
       var chain = find.byKey(const ValueKey("effectsChain"));
@@ -1141,10 +1138,7 @@ void main() {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           CanvasMixer.effects(
-                              controller: c,
-                              height: h,
-                              onResize: (_) {},
-                              onClose: () {}),
+                              controller: c, height: h, onResize: (_) {}),
                         ]),
                   ),
                 ),

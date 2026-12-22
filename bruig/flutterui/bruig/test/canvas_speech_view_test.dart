@@ -76,14 +76,12 @@ Future<void> _show(WidgetTester tester, CanvasController c,
   var panel = Scaffold(
       body: ListenableBuilder(
           listenable: c,
-          builder: (context, _) =>
-              Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                CanvasMixer.effects(
-                    controller: c,
-                    height: height,
-                    onResize: (_) {},
-                    onClose: () {})
-              ])));
+          builder: (context, _) => Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    CanvasMixer.effects(
+                        controller: c, height: height, onResize: (_) {})
+                  ])));
   await tester.pumpWidget(canvasApp(
       scale == null
           ? panel

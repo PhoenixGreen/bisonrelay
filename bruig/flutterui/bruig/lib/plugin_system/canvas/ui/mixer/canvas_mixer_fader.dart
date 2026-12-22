@@ -25,7 +25,7 @@ double faderDb(double position) => position >= 0.995
         math.pow(position.clamp(0.0, 1.0), 1 / 0.6) *
             (_faderTop - _faderBottom);
 
-String dbText(double db) => db <= -89
+String _dbText(double db) => db <= -89
     ? "−∞"
     : "${db > 0 ? "+" : db < 0 ? "−" : ""}${db.abs().toStringAsFixed(1)}";
 
@@ -134,7 +134,7 @@ class _DbReadingState extends State<DbReading> {
         // make a column's fader shorter than its neighbours'.
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text("${dbText(widget.db)}${widget.unit}",
+          child: Text("${_dbText(widget.db)}${widget.unit}",
               key: widget.textKey,
               maxLines: 1,
               softWrap: false,
@@ -152,10 +152,10 @@ class _Fader extends StatelessWidget {
   final MixerLook theme;
   final _MixWrite<double> onChanged;
   final VoidCallback onCommit;
-  final bool wide;
 
-  /// small is a mixer strip's, half the effects' size. [labels] numbers its
-  /// scale (not in a narrow strip).
+  /// small is a mixer strip's: one well with the meter inside it, rather
+  /// than the effects' fader beside its meter. [labels] numbers its scale
+  /// (not in a narrow strip).
   final bool small;
   final bool labels;
 
@@ -165,7 +165,6 @@ class _Fader extends StatelessWidget {
     required this.theme,
     required this.onChanged,
     required this.onCommit,
-    this.wide = false,
     this.small = false,
     this.labels = true,
   });
@@ -177,12 +176,8 @@ class _Fader extends StatelessWidget {
           void at(double y) =>
               onChanged(faderDb(((y - 6) / (h - 12)).clamp(0.0, 1.0)),
                   transient: true);
-          // A strip's: one well, the meter inside it, the cap riding over it
-          // and on a wide strip the decibels beside it.
-          if (small) {
-            var width = labels ? _wellWideW : _wellNarrowW;
-            return Center(
-              child: GestureDetector(
+          // Dragged up and down, double-clicked back to nought.
+          Widget held(Widget child) => GestureDetector(
                 supportedDevices: dragPointers,
                 key: const ValueKey("fader"),
                 behavior: HitTestBehavior.opaque,
@@ -191,8 +186,14 @@ class _Fader extends StatelessWidget {
                 onVerticalDragEnd: (_) => onCommit(),
                 onDoubleTap: () => onChanged(0),
                 child: MouseRegion(
-                  cursor: SystemMouseCursors.resizeUpDown,
-                  child: SizedBox(
+                    cursor: SystemMouseCursors.resizeUpDown, child: child),
+              );
+          // A strip's: one well, the meter inside it, the cap riding over it
+          // and on a wide strip the decibels beside it.
+          if (small) {
+            var width = labels ? _wellWideW : _wellNarrowW;
+            return Center(
+              child: held(SizedBox(
                     width: width,
                     height: h,
                     child: Stack(children: [
@@ -223,44 +224,17 @@ class _Fader extends StatelessWidget {
                         child: CustomPaint(painter: _WellCap(db, theme.studio)),
                       ),
                     ]),
-                  ),
-                ),
-              ),
+                  )),
             );
           }
           return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            GestureDetector(
-              supportedDevices: dragPointers,
-              key: const ValueKey("fader"),
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragStart: (d) => at(d.localPosition.dy),
-              onVerticalDragUpdate: (d) => at(d.localPosition.dy),
-              onVerticalDragEnd: (_) => onCommit(),
-              onDoubleTap: () => onChanged(0),
-              child: MouseRegion(
-                cursor: SystemMouseCursors.resizeUpDown,
-                child: CustomPaint(
-                  size: Size(
-                      small
-                          ? (labels ? 26 : 14)
-                          : wide
-                              ? 44
-                              : 40,
-                      h),
-                  painter: _FaderPainter(db, theme.studio,
-                      small: small, labels: labels),
-                ),
-              ),
-            ),
-            SizedBox(width: small ? 2 : 4),
+            held(CustomPaint(
+              size: Size(44, h),
+              painter: _FaderPainter(db, theme.studio),
+            )),
+            const SizedBox(width: 4),
             CustomPaint(
-              size: Size(
-                  small
-                      ? (labels ? (wide ? 12 : 9) : 6)
-                      : wide
-                          ? 22
-                          : 14,
-                  h),
+              size: Size(22, h),
               painter: _MeterPainter(meter, theme.studio),
             ),
           ]);
@@ -354,38 +328,32 @@ class _WellCap extends CustomPainter {
 class _FaderPainter extends CustomPainter {
   final double db;
   final StudioColors colors;
-  final bool small;
-  final bool labels;
-  _FaderPainter(this.db, this.colors, {this.small = false, this.labels = true});
+  _FaderPainter(this.db, this.colors);
 
   static const _marks = [6.0, 0.0, -6.0, -12.0, -24.0, -48.0];
 
   @override
   void paint(Canvas canvas, Size size) {
-    var k = small ? 0.5 : 1.0;
-    var slotX = size.width - (small ? 7 : 13);
+    var slotX = size.width - 13;
     double yOf(double d) => 6 + faderPosition(d) * (size.height - 12);
     for (var m in _marks) {
       var y = yOf(m);
       var unity = m == 0;
       canvas.drawLine(
-          Offset(slotX - (unity ? 12 : 8) * k - (small ? 2 : 0), y),
-          Offset(slotX - 3 * k - (small ? 1.5 : 0), y),
+          Offset(slotX - (unity ? 12 : 8), y),
+          Offset(slotX - 3, y),
           Paint()
             ..strokeWidth = 1
             ..color = unity ? colors.muted : colors.edge);
-      if (!labels) continue;
       var label = paintedLabel(
           m > 0 ? "+${m.round()}" : "${m.round()}".replaceAll("-", "−"),
           TextStyle(
-              fontSize: small ? 6 : 7,
+              fontSize: 7,
               height: 1,
               color: unity ? colors.text : colors.muted));
-      if (size.height > (small ? 70 : 90)) {
+      if (size.height > 90) {
         label.paint(
-            canvas,
-            Offset(
-                slotX - (small ? 9 : 14) - label.width, y - label.height / 2));
+            canvas, Offset(slotX - 14 - label.width, y - label.height / 2));
       }
     }
     var slot = RRect.fromLTRBR(
@@ -396,11 +364,8 @@ class _FaderPainter extends CustomPainter {
         RRect.fromLTRBR(slotX - 1.5, y, slotX + 1.5, size.height - 6,
             const Radius.circular(1.5)),
         Paint()..color = colors.on.withValues(alpha: 0.55));
-    var cap = Rect.fromCenter(
-        center: Offset(slotX, y),
-        width: 22 * k + (small ? 1 : 0),
-        height: 30 * k);
-    var rrect = RRect.fromRectAndRadius(cap, Radius.circular(4 * k + 0.5));
+    var cap = Rect.fromCenter(center: Offset(slotX, y), width: 22, height: 30);
+    var rrect = RRect.fromRectAndRadius(cap, const Radius.circular(4.5));
     canvas.drawRRect(
         rrect.shift(const Offset(0, 2)),
         Paint()
@@ -428,13 +393,13 @@ class _FaderPainter extends CustomPainter {
     var grip = Paint()
       ..strokeWidth = 1
       ..color = const Color(0xFF7D838D);
-    for (var dy in small ? [-4.5, 4.5] : [-9.0, -5.0, 5.0, 9.0]) {
+    for (var dy in const [-9.0, -5.0, 5.0, 9.0]) {
       canvas.drawLine(
-          Offset(slotX - 7 * k, y + dy), Offset(slotX + 7 * k, y + dy), grip);
+          Offset(slotX - 7, y + dy), Offset(slotX + 7, y + dy), grip);
     }
     canvas.drawLine(
-        Offset(slotX - 8 * k, y),
-        Offset(slotX + 8 * k, y),
+        Offset(slotX - 8, y),
+        Offset(slotX + 8, y),
         Paint()
           ..strokeWidth = 2
           ..strokeCap = StrokeCap.round
@@ -443,8 +408,5 @@ class _FaderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FaderPainter old) =>
-      old.db != db ||
-      old.colors != colors ||
-      old.small != small ||
-      old.labels != labels;
+      old.db != db || old.colors != colors;
 }

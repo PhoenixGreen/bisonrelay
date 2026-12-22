@@ -6,7 +6,7 @@ part of 'mixer_plugins.dart';
 
 /// CompDevice is a strip's compressor; the master's glue has no [channel].
 class CompDevice extends StatefulWidget {
-  static const width = 440.0;
+  static const _width = 440.0;
   final CanvasController controller;
   final String? channel;
   final bool folded;
@@ -76,7 +76,7 @@ class _CompDeviceState extends State<CompDevice>
           var studio = look.studio;
           var hooks = widget.channel == null
               ? (frozen: false, onFreeze: null, onUnfreeze: null)
-              : freezeHooks(
+              : _freezeHooks(
                   context, widget.controller, widget.channel!, chainComp);
           return DeviceFrame(
             id: "comp",
@@ -88,7 +88,6 @@ class _CompDeviceState extends State<CompDevice>
                 "the Ratio, so loud and quiet sit closer. Attack and Release "
                 "are how fast; Make up brings it back up. Listens to another "
                 "channel to duck under it, as a kick pumps a pad.",
-            skin: DeviceSkin.studio(studio),
             icon: deviceGroupLook(DeviceGroup.dynamics).$1,
             accent: deviceGroupLook(DeviceGroup.dynamics).$2,
             on: comp.on,
@@ -106,7 +105,7 @@ class _CompDeviceState extends State<CompDevice>
                     : const Dynamics())
                 .copyWith(on: comp.on)),
             extraMenu: (look) => [
-              worksOnMenu(look,
+              _worksOnMenu(look,
                   id: "compStereo",
                   value: comp.stereo,
                   onPick: (k) => _write(comp.copyWith(stereo: k))),
@@ -143,7 +142,7 @@ class _CompDeviceState extends State<CompDevice>
             ],
             folded: widget.folded,
             onFold: widget.onFold,
-            width: CompDevice.width,
+            width: CompDevice._width,
             height: widget.height,
             actions: [
               if (widget.channel case var owner?
@@ -155,7 +154,7 @@ class _CompDeviceState extends State<CompDevice>
                   onPressed: () =>
                       widget.controller.removePart(owner, chainComp),
                 ),
-              DeviceMove(
+              _DeviceMove(
                   id: "comp",
                   canLeft: strip.canMove(chainComp).$1,
                   canRight: strip.canMove(chainComp).$2,
@@ -547,7 +546,7 @@ class _LedMeter extends CustomPainter {
 /// MeterDevice is a strip's level as it leaves (a channel's after its fader,
 /// the master's as heard), each side with its held peak and loudest yet.
 class MeterDevice extends StatefulWidget {
-  static const width = 180.0;
+  static const _width = 180.0;
   final CanvasController controller;
   final String? channel;
   final String id;
@@ -620,10 +619,9 @@ class _MeterDeviceState extends State<MeterDevice>
     return DeviceFrame(
       id: widget.id,
       title: widget.title,
-      skin: DeviceSkin.navy,
       folded: widget.folded,
       onFold: widget.onFold,
-      width: MeterDevice.width,
+      width: MeterDevice._width,
       height: widget.height,
       foldedBody: pair(11),
       body: Padding(
@@ -692,7 +690,7 @@ class _MeterScale extends CustomPainter {
 /// LimiterDevice is the master's limiter, last in its chain: its recent
 /// turn-down against its ceiling, its knobs, and its look-ahead's delay.
 class LimiterDevice extends StatefulWidget {
-  static const width = 280.0;
+  static const _width = 280.0;
   final CanvasController controller;
   final bool folded;
   final VoidCallback onFold;
@@ -747,7 +745,6 @@ class _LimiterDeviceState extends State<LimiterDevice> {
     return DeviceFrame(
       id: "limiter",
       title: "Limiter",
-      skin: skin,
       icon: icon,
       accent: accent,
       help: "Last in the chain: no peak gets past its ceiling, in playing or "
@@ -774,7 +771,7 @@ class _LimiterDeviceState extends State<LimiterDevice> {
       showingB: widget.controller.showingBOf("$mixerMasterKey|limiter"),
       folded: widget.folded,
       onFold: widget.onFold,
-      width: LimiterDevice.width,
+      width: LimiterDevice._width,
       height: widget.height,
       besideDisplay: 200,
       besideSettings: 180,

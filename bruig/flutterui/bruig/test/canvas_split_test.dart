@@ -176,8 +176,7 @@ void main() {
         listenable: c,
         builder: (context, _) =>
             Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-              CanvasMixer.effects(
-                  controller: c, height: 520, onResize: (_) {}, onClose: () {})
+              CanvasMixer.effects(controller: c, height: 520, onResize: (_) {})
             ]))));
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);

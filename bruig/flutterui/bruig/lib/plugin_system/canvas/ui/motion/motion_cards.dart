@@ -423,7 +423,6 @@ class MotionTimingCard extends StatelessWidget {
       help: "How long it is and whether it repeats; what it shows before it "
           "starts and after it ends. Placed on the timeline, its start and "
           "end can be pinned to markers, the scene, or another clip's end.",
-      skin: skin,
       icon: Icons.schedule,
       accent: _motionAccent,
       folded: folded,
@@ -633,7 +632,6 @@ class MotionLaunchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     var look = MixerLook.of(context);
     var s = look.studio;
-    var skin = DeviceSkin.studio(s);
     var c = clip, e = element;
     var mates = [
       for (var o in e.base.motion.clips)
@@ -794,7 +792,6 @@ class MotionLaunchCard extends StatelessWidget {
           "starting, a click, a key, another clip ending, a player's touch, "
           "a count. A press starts it, plays it while held, toggles it or "
           "repeats it; Then says what comes after.",
-      skin: skin,
       icon: Icons.bolt,
       accent: _motionAccent,
       folded: folded,
@@ -849,7 +846,6 @@ class MotionPlaceCard extends StatelessWidget {
       title: "Place",
       help: "From where it is, one clip works on any element, wherever it "
           "stands. To set places, its keys are spots on the page.",
-      skin: skin,
       icon: Icons.place_outlined,
       accent: _motionAccent,
       folded: folded,
@@ -1056,7 +1052,6 @@ class MotionOutputCard extends StatelessWidget {
       title: "Output",
       help: "Where its chain ends: how much of it is seen, whether it is "
           "shown, and what it is drawn over.",
-      skin: skin,
       icon: Icons.output,
       accent: const Color(0xFFCFCBDF),
       folded: folded,

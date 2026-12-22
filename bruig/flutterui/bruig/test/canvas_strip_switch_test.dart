@@ -75,11 +75,7 @@ void main() {
         builder: (context, _) => Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  CanvasMixer(
-                      controller: c,
-                      height: 520,
-                      onResize: (_) {},
-                      onClose: () {})
+                  CanvasMixer(controller: c, height: 520, onResize: (_) {})
                 ]))));
     await tester.pump(const Duration(milliseconds: 300));
     var key = c.timelineChannels.single.key;

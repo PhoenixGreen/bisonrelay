@@ -75,8 +75,8 @@ class _SoundScene extends InheritedWidget {
       old.speakers != speakers || !mapEquals(old.placed, placed);
 }
 
-/// angleText is an angle as a strip says it: C, or L or R and how far.
-String angleText(double angle) {
+/// _angleText is an angle as a strip says it: C, or L or R and how far.
+String _angleText(double angle) {
   var a = wrapAngle(angle);
   if (a.abs() < 1) return "C";
   return "${a < 0 ? "L" : "R"}${a.abs().round()}°";
@@ -162,10 +162,10 @@ class _PanControl extends StatelessWidget {
                     Text(
                         key: const ValueKey("panReading"),
                         placed != null
-                            ? angleText(placed.angle)
+                            ? _angleText(placed.angle)
                             : mix.surround == null
                                 ? "Front"
-                                : angleText(pan.angle),
+                                : _angleText(pan.angle),
                         style: value),
                     Alignment.centerLeft),
                 if (placed == null && speakers.isSurround) ...[
@@ -187,7 +187,7 @@ class _PanControl extends StatelessWidget {
                   _DragNumber(
                     key: const ValueKey("surroundLfe"),
                     label: "LFE",
-                    text: mix.lfeDb == null ? "off" : dbText(mix.lfeDb!),
+                    text: mix.lfeDb == null ? "off" : _dbText(mix.lfeDb!),
                     theme: theme,
                     tooltip: "How much also goes to the LFE, the "
                         "low-frequency speaker, below 120Hz. Drag up or "
@@ -287,9 +287,9 @@ class _PannerDevice extends StatelessWidget {
     var pan = mix.surround ?? const SurroundPan();
     var colors = theme.colors;
     var reading = placed != null
-        ? angleText(placed.angle)
+        ? _angleText(placed.angle)
         : surround
-            ? (mix.surround == null ? "Front" : angleText(pan.angle))
+            ? (mix.surround == null ? "Front" : _angleText(pan.angle))
             : (mix.balance.abs() < 0.02
                 ? "C"
                 : "${mix.balance < 0 ? "L" : "R"}"
@@ -376,7 +376,7 @@ class _PannerDevice extends StatelessWidget {
                   placed != null
                       ? (placed.gain >= 0.999
                           ? "Placed by the picture"
-                          : "Placed · ${dbText(gainToDb(placed.gain))} dB")
+                          : "Placed · ${_dbText(gainToDb(placed.gain))} dB")
                       : layout.label,
                   style: small),
             ]),
@@ -419,7 +419,7 @@ class _PannerDevice extends StatelessWidget {
           number(
               "pannerLfe",
               "LFE",
-              mix.lfeDb == null ? "off" : "${dbText(mix.lfeDb!)} dB",
+              mix.lfeDb == null ? "off" : "${_dbText(mix.lfeDb!)} dB",
               "How much also goes to the LFE, below 120Hz. Double-click for "
                   "none.",
               (dy) => onChanged(mix.withLfe((mix.lfeDb ?? -61) - dy / 2),
@@ -459,7 +459,6 @@ class _PannerDevice extends StatelessWidget {
           "surround the wheel sets its width. Centre is how much of what is "
           "in front goes to the centre speaker. Double-click for the front.",
       title: "Panner",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       // Wider than tall, as a room is.

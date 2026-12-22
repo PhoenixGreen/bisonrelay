@@ -241,7 +241,7 @@ class MotionDeviceCard extends StatelessWidget {
               ]),
           // What an LFO moves: any knob of the element's other devices.
           if (d.modulates)
-            ModTargets(
+            _ModTargets(
               key: ValueKey("mdevMods-${d.id}"),
               mods: d.mods,
               sources: d.kind == MotionDeviceKind.macro
@@ -417,7 +417,6 @@ class MotionDeviceCard extends StatelessWidget {
                 }),
               ]
           : null,
-      skin: skin,
       on: d.on,
       onPower: (v) => write(d.switched(v)),
       powerKey: ValueKey("mdevPower-${d.id}"),
@@ -437,7 +436,7 @@ class MotionDeviceCard extends StatelessWidget {
       besideDisplay: 250,
       besideSettings: 200,
       actions: [
-        DeviceMove(
+        _DeviceMove(
             id: "mdev-${d.id}",
             canLeft: at > 0,
             canRight: at < side.length - 1,
@@ -780,7 +779,7 @@ class AddMotionDeviceSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     var pose = side == MotionDeviceSide.pose;
-    return AddSlot(
+    return _AddSlot(
       id: pose ? "addMoveOpen" : "addLookOpen",
       title: pose ? "Add a move" : "Add a look",
       height: height,
@@ -947,10 +946,10 @@ const Color modulationColour = Color(0xFFFF6FB5);
 /// ownColour marks a copy's own value: a knob's arc and its dot.
 const Color ownColour = Color(0xFFE2B04A);
 
-/// ModTargets is what a modulator moves: each knob, by device and name, with
+/// _ModTargets is what a modulator moves: each knob, by device and name, with
 /// how far it moves it and a way to take it off, and a way to add another of
 /// [knobs] (device id, setting, name).
-class ModTargets extends StatelessWidget {
+class _ModTargets extends StatelessWidget {
   final List<ModTarget> mods;
   final List<(String, String, String)> knobs;
 
@@ -960,7 +959,7 @@ class ModTargets extends StatelessWidget {
   final Color ink;
   final void Function(List<ModTarget> mods, {bool transient}) onChanged;
   final VoidCallback onCommit;
-  const ModTargets(
+  const _ModTargets(
       {required this.mods,
       required this.knobs,
       required this.ink,

@@ -232,7 +232,7 @@ class _CanvasSlotsPanelState extends State<CanvasSlotsPanel> {
                     id: "slots",
                     size: 16,
                     title: "Slots",
-                    paragraphs: slotsHelp),
+                    paragraphs: _slotsHelp),
               ]),
             ),
           ),
@@ -603,28 +603,17 @@ class _CanvasSlotsPanelState extends State<CanvasSlotsPanel> {
         ),
       ),
       // Its right edge, dragged to resize: each cue column its own width.
-      Positioned(
-        right: 0,
-        top: 0,
-        bottom: 0,
-        width: 6,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.resizeColumn,
-          child: GestureDetector(
-            key: ValueKey(master ? "slotsMasterCueGrip" : "slotsCueGrip"),
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragUpdate: (d) => master
-                ? controller.slotsMasterCueWidth += d.delta.dx
-                : controller.slotsCueWidth += d.delta.dx,
-          ),
-        ),
-      ),
+      _columnGrip(
+          ValueKey(master ? "slotsMasterCueGrip" : "slotsCueGrip"),
+          (d) => master
+              ? controller.slotsMasterCueWidth += d.delta.dx
+              : controller.slotsCueWidth += d.delta.dx),
     ]);
   }
 }
 
-/// slotsHelp is the "?" text for the Slots panel and the mixer's cue column.
-const slotsHelp = [
+/// _slotsHelp is the "?" text for the Slots panel and the mixer's cue column.
+const _slotsHelp = [
   "A column for each element and sound, as the timeline "
       "has them. Each slot is the element's motion over its "
       "sound: press one to launch it on the next bar.",

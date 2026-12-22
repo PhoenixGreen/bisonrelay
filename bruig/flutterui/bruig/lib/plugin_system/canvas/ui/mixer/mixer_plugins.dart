@@ -73,7 +73,7 @@ part 'mixer_devices_add.dart';
 // mixer_plugins.dart is a strip's effects as devices in a chain, as in
 // Ableton, in the order the sound goes through them; each folds to its
 // switch, name and a meter. A device keeps its own colours whatever the
-// app's theme, as a hardware unit does, and is drawn at deviceHeight and
+// app's theme, as a hardware unit does, and is drawn at _deviceHeight and
 // scaled to the chain's room, never laid out again.
 
 /// dragPointers may drag a value (fader, dial, knob): mouse, finger, pen;
@@ -87,62 +87,26 @@ const Set<PointerDeviceKind> dragPointers = {
   PointerDeviceKind.unknown,
 };
 
-/// deviceHeight is the height every device is drawn at before scaling.
-const double deviceHeight = 320;
+/// _deviceHeight is the height every device is drawn at before scaling.
+const double _deviceHeight = 320;
 
-const double deviceFoldedWidth = 34;
+const double _deviceFoldedWidth = 34;
 
+/// DeviceSkin is a device card's text colours: [ink] for what it says,
+/// [dim] for its labels.
 class DeviceSkin {
-  final Decoration body;
-  final Color header;
   final Color ink;
   final Color dim;
-  const DeviceSkin(
-      {required this.body,
-      required this.header,
-      required this.ink,
-      required this.dim});
+  const DeviceSkin({required this.ink, required this.dim});
 
-  static const navy = DeviceSkin(
-    body: BoxDecoration(color: _eqBack),
-    header: Color(0xFF1B2838),
-    ink: _eqInk,
-    dim: _eqDim,
-  );
-
-  static const silver = DeviceSkin(
-    body: BoxDecoration(
-        gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFE4E6EA), Color(0xFFBFC3CA)])),
-    header: Color(0xFF3A3F47),
-    ink: _silverInk,
-    dim: _silverDim,
-  );
-
-  /// studio is the Chain's card, in the studio palette: a raised header, the
-  /// body a shade under it, and its text and labels.
-  static DeviceSkin studio(StudioColors s) => DeviceSkin(
-        body: BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, 0.12],
-                colors: [Color.lerp(s.raised, s.strip, 0.4)!, s.strip])),
-        header: Color.lerp(s.raised, s.strip, 0.2)!,
-        ink: s.text,
-        dim: s.muted,
-      );
+  /// studio is the Chain's card in the studio palette: its text and labels.
+  static DeviceSkin studio(StudioColors s) =>
+      DeviceSkin(ink: s.text, dim: s.muted);
 
   /// themed is the app's own colours, for the devices that are settings
   /// rather than a unit: ducking and loudness.
-  static DeviceSkin themed(ColorScheme c) => DeviceSkin(
-        body: BoxDecoration(color: c.surfaceContainerHigh),
-        header: c.surfaceContainerHighest,
-        ink: c.onSurface,
-        dim: c.onSurfaceVariant,
-      );
+  static DeviceSkin themed(ColorScheme c) =>
+      DeviceSkin(ink: c.onSurface, dim: c.onSurfaceVariant);
 }
 
 /// DeviceTier is how much a device shows at the chain's height: everything
@@ -226,9 +190,9 @@ const midiColour = Color(0xFFD08F3E);
       DeviceGroup.modulators => (Icons.swap_vert, modulationColour),
     };
 
-/// deviceMoveButtons are a device bar's arrows moving it along [owner]'s
+/// _deviceMoveButtons are a device bar's arrows moving it along [owner]'s
 /// chain, keyed deviceLeft-[index] and deviceRight-[index]; greyed at ends.
-List<Widget> deviceMoveButtons(
+List<Widget> _deviceMoveButtons(
     CanvasController c, String owner, int index, Color ink) {
   var devices = c.devicesOf(owner);
   if (index >= devices.length) return const [];
@@ -306,9 +270,9 @@ Future<void> freezeFrom(
   }
 }
 
-/// freezeHooks are a device card's freezing, at [step] of [owner]'s chain:
+/// _freezeHooks are a device card's freezing, at [step] of [owner]'s chain:
 /// whether it is frozen, a way to freeze up to it, and to unfreeze.
-({bool frozen, VoidCallback? onFreeze, VoidCallback? onUnfreeze}) freezeHooks(
+({bool frozen, VoidCallback? onFreeze, VoidCallback? onUnfreeze}) _freezeHooks(
     BuildContext context, CanvasController c, String owner, String step) {
   var steps = c.frozenSteps(owner);
   if (steps.isNotEmpty) {
@@ -326,9 +290,9 @@ Future<void> freezeFrom(
   );
 }
 
-/// duplicateDevice puts a copy of device [index] of [owner]'s chain after
+/// _duplicateDevice puts a copy of device [index] of [owner]'s chain after
 /// it, with an id of its own, as one undo step.
-void duplicateDevice(CanvasController c, String owner, int index) {
+void _duplicateDevice(CanvasController c, String owner, int index) {
   var now = withDeviceIds(c.devicesOf(owner));
   if (index >= now.length) return;
   c.beginInteraction();
@@ -337,9 +301,9 @@ void duplicateDevice(CanvasController c, String owner, int index) {
   c.endInteraction();
 }
 
-/// resetDevice sets device [index] of [owner]'s chain back to a new one's
+/// _resetDevice sets device [index] of [owner]'s chain back to a new one's
 /// settings, keeping its place, its switch and what it listens to.
-void resetDevice(CanvasController c, String owner, int index) {
+void _resetDevice(CanvasController c, String owner, int index) {
   var now = c.devicesOf(owner);
   if (index >= now.length) return;
   var d = now[index];
@@ -364,8 +328,8 @@ MenuStyle chainMenuStyle(MixerLook look) => MenuStyle(
       shadowColor: const WidgetStatePropertyAll(Color(0xAA000000)),
     );
 
-/// chainMenuItemStyle is a menu line: small text, lit in the accent on hover.
-ButtonStyle chainMenuItemStyle(MixerLook look) => ButtonStyle(
+/// _chainMenuItemStyle is a menu line: small text, lit in the accent on hover.
+ButtonStyle _chainMenuItemStyle(MixerLook look) => ButtonStyle(
       textStyle: const WidgetStatePropertyAll(
           TextStyle(fontSize: 12, fontWeight: FontWeight.w400)),
       minimumSize: const WidgetStatePropertyAll(Size(170, 26)),
@@ -400,7 +364,7 @@ Widget chainMenuItem(MixerLook look,
         VoidCallback? onPressed}) =>
     MenuItemButton(
       key: key,
-      style: chainMenuItemStyle(look),
+      style: _chainMenuItemStyle(look),
       onPressed: onPressed,
       leadingIcon: current
           ? Container(
@@ -726,25 +690,25 @@ class DevicePack extends StatelessWidget {
   final List<Widget> children;
   const DevicePack({required this.children, super.key});
 
-  static const double knobWidth = 54, gap = 8;
+  static const double _knobWidth = 54, _gap = 8;
 
-  static int columns(double room, double scale) => room >= 370 * scale ? 3 : 2;
+  static int _columns(double room, double scale) => room >= 370 * scale ? 3 : 2;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         var scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
         var room = box.maxWidth.isFinite ? box.maxWidth : 300.0;
-        var n = columns(room, scale);
-        var cell = ((room - gap * (n - 1)) / n).floorToDouble();
+        var n = _columns(room, scale);
+        var cell = ((room - _gap * (n - 1)) / n).floorToDouble();
         // In ChainPanelStyle a knob is a stepper: a cell as the rest are.
         var panel = ChainPanelStyle.on(context);
-        return Wrap(spacing: gap, runSpacing: panel ? 8 : 7, children: [
+        return Wrap(spacing: _gap, runSpacing: panel ? 8 : 7, children: [
           for (var w in children)
             SizedBox(
                 width: w is PackWide
                     ? room
                     : DeviceFrame._isKnob(w) && !panel
-                        ? knobWidth * scale
+                        ? _knobWidth * scale
                         : cell,
                 child: w),
         ]);

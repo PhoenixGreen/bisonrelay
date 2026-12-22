@@ -292,7 +292,7 @@ Widget _screen(CanvasController c, double width) => ListenableBuilder(
           SizedBox(
             width: width,
             child: CanvasMixer.effects(
-                controller: c, height: 340, onResize: (_) {}, onClose: () {}),
+                controller: c, height: 340, onResize: (_) {}),
           ),
       ]),
     );

@@ -213,10 +213,7 @@ void main() {
           child: ListenableBuilder(
               listenable: c,
               builder: (context, _) => CanvasMixer.effects(
-                  controller: c,
-                  height: 380,
-                  onResize: (_) {},
-                  onClose: () {})))));
+                  controller: c, height: 380, onResize: (_) {})))));
       await tester.pump();
       var tune = c.vocaliserOf("a")!.melody;
       var ab = find.byKey(const ValueKey("deviceAB-vocaliser"));
@@ -256,15 +253,8 @@ void main() {
           builder: (context, _) =>
               Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                 CanvasMixer.effects(
-                    controller: c,
-                    height: 380,
-                    onResize: (_) {},
-                    onClose: () {}),
-                CanvasMixer(
-                    controller: c,
-                    height: 420,
-                    onResize: (_) {},
-                    onClose: () {})
+                    controller: c, height: 380, onResize: (_) {}),
+                CanvasMixer(controller: c, height: 420, onResize: (_) {})
               ]))));
       await tester.pump();
       expect(find.byKey(const ValueKey("device-vocaliser")), findsNothing);

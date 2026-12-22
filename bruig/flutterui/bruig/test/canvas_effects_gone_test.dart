@@ -32,7 +32,7 @@ void main() {
     await tester.pumpWidget(canvasApp(Align(
         alignment: Alignment.bottomCenter,
         child: CanvasMixer.effects(
-            controller: c, height: 340, onResize: (_) {}, onClose: () {}))));
+            controller: c, height: 340, onResize: (_) {}))));
     await tester.pump(const Duration(milliseconds: 100));
     // The channel's only sound taken away while its devices are showing.
     c.apply(c.document.removeElement("a"));

@@ -93,8 +93,8 @@ void main() {
     var c = CanvasController(const CanvasDocument(frames: 240),
         audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
-    await tester.pumpWidget(canvasApp(CanvasMixer(
-        controller: c, height: 400, onResize: (_) {}, onClose: () {})));
+    await tester.pumpWidget(
+        canvasApp(CanvasMixer(controller: c, height: 400, onResize: (_) {})));
     // A moment for the peaks to fall, and it asks for no more frames.
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -168,14 +168,12 @@ void main() {
       setTestScreen(tester, const Size(1600, 900));
       await tester.pumpWidget(canvasApp(ListenableBuilder(
           listenable: c,
-          builder: (context, _) =>
-              Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                CanvasMixer.effects(
-                    controller: c,
-                    height: 360,
-                    onResize: (_) {},
-                    onClose: () {})
-              ]))));
+          builder: (context, _) => Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    CanvasMixer.effects(
+                        controller: c, height: 360, onResize: (_) {})
+                  ]))));
       return (c, engine);
     }
 

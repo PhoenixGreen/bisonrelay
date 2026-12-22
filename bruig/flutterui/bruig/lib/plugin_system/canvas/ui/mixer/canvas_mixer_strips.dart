@@ -46,9 +46,9 @@ const double _narrowSendRow = 29;
 
 double _slotsHeight(int n) => n <= 0 ? 0 : n * _slotH + (n - 1) * _slotGap;
 
-/// sendsHeight is the send dials' band for [returns] returns: rows of
+/// _sendsHeight is the send dials' band for [returns] returns: rows of
 /// three, or of two in a narrow column; nought with none.
-double sendsHeight(int returns, {bool narrow = false}) {
+double _sendsHeight(int returns, {bool narrow = false}) {
   if (returns == 0) return 0;
   var rows = (returns / (narrow ? 2 : 3)).ceil();
   return rows * (narrow ? _narrowSendRow : _sendRow) + (rows - 1) * 2;
@@ -102,7 +102,7 @@ class _Bands {
             BandState.minimised => _motionClipMini + _motionClipGap,
             BandState.hidden => 0.0,
           };
-    var mh = motion ? motionHalfHeight + _motionGap : 0.0;
+    var mh = motion ? _motionHalfHeight + _motionGap : 0.0;
     var total = bare ? 0.0 : _headH;
     for (var s in MixerSection.values) {
       var st = states[s]!;
@@ -138,7 +138,7 @@ class _Bands {
       int clipRows = _clipRowsWanted,
       bool motion = false,
       BandState motionSlots = BandState.shown}) {
-    var mh = motion ? motionHalfHeight + _motionGap : 0.0;
+    var mh = motion ? _motionHalfHeight + _motionGap : 0.0;
     var mc = !motion
         ? 0.0
         : switch (motionSlots) {
@@ -285,7 +285,7 @@ class _StripFrame extends StatelessWidget {
   final VoidCallback? onNarrow;
   final Key? narrowKey;
 
-  /// badges go after its name, where it is wide: see stripBadges.
+  /// badges go after its name, where it is wide: see _stripBadges.
   final List<Widget> badges;
 
   /// rowColour is a bar along the top of its head; none on buses or master.
@@ -405,8 +405,8 @@ class _StripFrame extends StatelessWidget {
             child: LayoutBuilder(builder: (context, box) {
               var sound = box.maxHeight;
               var both = withMotion &&
-                  box.maxHeight >= motionHalfHeight + _motionGap + _soundLeast;
-              if (both) sound -= motionHalfHeight + _motionGap;
+                  box.maxHeight >= _motionHalfHeight + _motionGap + _soundLeast;
+              if (both) sound -= _motionHalfHeight + _motionGap;
               Widget half = sound >= _soundLeast
                   ? mixer()
                   : FittedBox(
@@ -421,7 +421,7 @@ class _StripFrame extends StatelessWidget {
                   children: [
                     if (both) ...[
                       SizedBox(
-                          height: motionHalfHeight,
+                          height: _motionHalfHeight,
                           child: motion?.call() ?? _Well(noMotion, theme)),
                       const SizedBox(height: _motionGap),
                     ],
@@ -535,10 +535,10 @@ List<Widget> _chainSlots(
   ];
 }
 
-/// stripBadges are a strip's badges, as the timeline's row has them: ×N in
+/// _stripBadges are a strip's badges, as the timeline's row has them: ×N in
 /// amber where [element] is reused N times, and All for a sound on the
 /// master canvas, there in every scene.
-List<Widget> stripBadges(MixerLook theme, String key,
+List<Widget> _stripBadges(MixerLook theme, String key,
     {CanvasElement? element, bool all = false}) {
   var studio = theme.studio;
   var copies = element?.base.motion.instances?.count ?? 1;

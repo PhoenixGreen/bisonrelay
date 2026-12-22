@@ -32,7 +32,7 @@ Widget _elementStrip(CanvasController controller, MixerLook theme,
       child: Listener(
           onPointerDown: (_) => pick(),
           child: _StripFrame(
-            badges: stripBadges(theme, key, element: e),
+            badges: _stripBadges(theme, key, element: e),
             rowColour: controller.rowColour(e.id),
             narrow: narrow,
             onNarrow: () => controller.toggleNarrow(key),
@@ -402,18 +402,7 @@ class _MotionSlotState extends State<_MotionSlot> with _OnSessionPulse {
           key: ValueKey("motionDrag-${widget.element}-${widget.row}"),
           data: MotionSlotDrag(widget.element, widget.row, clip.id),
           dragAnchorStrategy: pointerDragAnchorStrategy,
-          feedback: Material(
-            color: col,
-            borderRadius: BorderRadius.circular(3),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: Text(clip.name.isEmpty ? "Clip" : clip.name,
-                  style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF0E0F12))),
-            ),
-          ),
+          feedback: _slotDragFeedback(col, clip.name),
           childWhenDragging: Opacity(opacity: 0.4, child: name),
           child: SlotKeys(
             focus: _keys,
@@ -498,9 +487,9 @@ class _MotionSlotState extends State<_MotionSlot> with _OnSessionPulse {
   }
 }
 
-/// motionHalfHeight is the motion half on every strip, so the sound halves
+/// _motionHalfHeight is the motion half on every strip, so the sound halves
 /// below start on one line.
-const motionHalfHeight = 78.0;
+const _motionHalfHeight = 78.0;
 
 /// _MotionHalf is an element strip's motion: MOTION and how much is seen; a
 /// bar per layer's share, striped when pinned; the cross-fader blending the
@@ -529,7 +518,7 @@ class _MotionHalf extends StatelessWidget {
         color: studio.muted);
     return SizedBox(
       key: ValueKey("motionHalf-$id"),
-      height: motionHalfHeight,
+      height: _motionHalfHeight,
       child: Opacity(
         opacity: m.off ? 0.4 : 1,
         child: Padding(

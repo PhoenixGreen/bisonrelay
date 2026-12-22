@@ -135,9 +135,9 @@ class _MacrosStart extends StatelessWidget {
       );
 }
 
-/// chainZone marks where a part of a chain begins: its name up the side, a
+/// _chainZone marks where a part of a chain begins: its name up the side, a
 /// line of [colour] beside it.
-Widget chainZone(String label, Color colour, double height) => Builder(
+Widget _chainZone(String label, Color colour, double height) => Builder(
       builder: (context) {
         var look = MixerLook.of(context);
         return Container(
@@ -198,7 +198,6 @@ class _MasterOutputDevice extends StatelessWidget {
           "plays one group of speakers alone, to check what goes where. "
           "Exports carry the whole mix.",
       title: "Output",
-      skin: skin,
       icon: Icons.speaker,
       folded: folded,
       onFold: onFold,
@@ -233,7 +232,7 @@ class _MasterOutputDevice extends StatelessWidget {
             DeviceKnob(
               key: const ValueKey("outputOut"),
               label: "Out",
-              text: "${dbText(master.gainDb)} dB",
+              text: "${_dbText(master.gainDb)} dB",
               value: master.gainDb.clamp(-24.0, 12.0),
               initial: 0,
               min: -24,

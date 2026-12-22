@@ -215,10 +215,7 @@ void main() {
         child: ListenableBuilder(
             listenable: c,
             builder: (context, _) => CanvasMixer.effects(
-                controller: c,
-                height: 760,
-                onResize: (_) {},
-                onClose: () {})))));
+                controller: c, height: 760, onResize: (_) {})))));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
     // A beat is 48 wide, a key 12 high, the top row key 127.

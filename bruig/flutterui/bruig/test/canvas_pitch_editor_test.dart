@@ -377,14 +377,12 @@ void main() {
       c.showPitch("v");
       await tester.pumpWidget(canvasApp(ListenableBuilder(
           listenable: c,
-          builder: (context, _) =>
-              Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                CanvasMixer.effects(
-                    controller: c,
-                    height: 420,
-                    onResize: (_) {},
-                    onClose: () {})
-              ]))));
+          builder: (context, _) => Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    CanvasMixer.effects(
+                        controller: c, height: 420, onResize: (_) {})
+                  ]))));
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey("pitchFind")));
@@ -512,14 +510,12 @@ void main() {
       c.showPitch("v");
       await tester.pumpWidget(canvasApp(ListenableBuilder(
           listenable: c,
-          builder: (context, _) =>
-              Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                CanvasMixer.effects(
-                    controller: c,
-                    height: 420,
-                    onResize: (_) {},
-                    onClose: () {})
-              ]))));
+          builder: (context, _) => Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    CanvasMixer.effects(
+                        controller: c, height: 420, onResize: (_) {})
+                  ]))));
       await tester.pump(const Duration(milliseconds: 300));
       expect(c.findPitchNotes("v"), isTrue);
       await tester.pump();

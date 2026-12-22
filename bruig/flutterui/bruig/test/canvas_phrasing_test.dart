@@ -328,8 +328,7 @@ void main() {
                                   CanvasMixer.effects(
                                       controller: c,
                                       height: 380,
-                                      onResize: (_) {},
-                                      onClose: () {})
+                                      onResize: (_) {})
                                 ])))),
             scaffold: false));
         for (var i = 0; i < 20; i++) {

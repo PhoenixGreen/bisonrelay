@@ -731,15 +731,8 @@ esac
           builder: (context, _) =>
               Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                 CanvasMixer.effects(
-                    controller: c,
-                    height: 380,
-                    onResize: (_) {},
-                    onClose: () {}),
-                CanvasMixer(
-                    controller: c,
-                    height: 420,
-                    onResize: (_) {},
-                    onClose: () {})
+                    controller: c, height: 380, onResize: (_) {}),
+                CanvasMixer(controller: c, height: 420, onResize: (_) {})
               ]))));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey("speechStartButton")));
@@ -807,14 +800,12 @@ esac
       setTestScreen(tester, const Size(1600, 900));
       await tester.pumpWidget(canvasApp(ListenableBuilder(
           listenable: c,
-          builder: (context, _) =>
-              Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                CanvasMixer.effects(
-                    controller: c,
-                    height: 380,
-                    onResize: (_) {},
-                    onClose: () {})
-              ]))));
+          builder: (context, _) => Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    CanvasMixer.effects(
+                        controller: c, height: 380, onResize: (_) {})
+                  ]))));
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }

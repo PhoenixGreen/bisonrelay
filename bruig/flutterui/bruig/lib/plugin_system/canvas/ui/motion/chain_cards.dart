@@ -262,7 +262,6 @@ class LookCard extends StatelessWidget {
         child: DeviceFrame(
           id: d.id,
           title: d.kind.label,
-          skin: DeviceSkin.studio(studio),
           on: d.on,
           onPower: (v) => write(d.switched(v)),
           powerKey: ValueKey("mdevPower-${d.id}"),
@@ -381,7 +380,6 @@ class DesignCard extends StatelessWidget {
       child: DeviceFrame(
         id: "design",
         title: "Design",
-        skin: DeviceSkin.studio(studio),
         folded: folded,
         onFold: onFold,
         width: width,

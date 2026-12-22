@@ -322,7 +322,6 @@ class MotionClipsCard extends StatelessWidget {
           "Preset makes it arrive, loop, leave or act; Layer says whether "
           "it takes over from the clips under it or adds to them; Launch is "
           "what a press does.",
-      skin: skin,
       icon: Icons.view_agenda_outlined,
       accent: accent,
       glows: true,

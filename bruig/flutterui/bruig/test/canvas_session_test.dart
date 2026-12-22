@@ -1313,7 +1313,7 @@ void main() {
               ]),
           audioEngine: engine);
       setTestScreen(tester, const Size(1400, 900));
-      await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: CanvasMixer(controller: c, height: 520, onResize: (_) {}, onClose: () {}))));
+      await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: CanvasMixer(controller: c, height: 520, onResize: (_) {}))));
       await tester.pump();
       return c;
     }

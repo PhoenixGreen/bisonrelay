@@ -230,8 +230,7 @@ void main() {
                         builder: (context, _) => CanvasMixer.effects(
                             controller: c,
                             height: height,
-                            onResize: (_) {},
-                            onClose: () {}))))),
+                            onResize: (_) {}))))),
       ));
       await tester.pump();
       await tester.pump();
@@ -997,10 +996,7 @@ void main() {
                       child: ValueListenableBuilder(
                           valueListenable: height,
                           builder: (context, h, _) => CanvasMixer.effects(
-                              controller: c,
-                              height: h,
-                              onResize: (_) {},
-                              onClose: () {}))))),
+                              controller: c, height: h, onResize: (_) {}))))),
         ));
         for (var scale in [1.0, 1.15, 1.25, 1.5]) {
           setTestTextScale(tester, scale);

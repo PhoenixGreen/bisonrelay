@@ -38,8 +38,8 @@ List<int> autoTuneSteps(MixDevice d) {
       : scaleSteps[(scale - 1).clamp(0, scaleSteps.length - 1)];
 }
 
-/// inAutoTuneScale is whether note [n] is in [d]'s key and scale.
-bool inAutoTuneScale(MixDevice d, int n) {
+/// _inAutoTuneScale is whether note [n] is in [d]'s key and scale.
+bool _inAutoTuneScale(MixDevice d, int n) {
   var steps = autoTuneSteps(d);
   return steps.isEmpty || steps.contains((n - d.value("key").round()) % 12);
 }
@@ -332,7 +332,7 @@ class _NotesPainter extends CustomPainter {
     // The scale's rows, shaded; the key's own darker.
     for (var n = lo.floor(); n <= hi.ceil(); n++) {
       var y = yOf(n + 0.5);
-      if (inAutoTuneScale(device, n)) {
+      if (_inAutoTuneScale(device, n)) {
         var root = (n - device.value("key").round()) % 12 == 0;
         canvas.drawRect(
             Rect.fromLTWH(keyW, y, w, row),

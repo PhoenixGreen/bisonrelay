@@ -112,9 +112,9 @@ double mixerLeastHeight(CanvasController controller, {bool? bare}) {
     // No returns, no sends band at all.
     var n = controller.document.returns.length;
     var sends = math.max(
-        sendsHeight(n),
+        _sendsHeight(n),
         controller.narrowStrips.isNotEmpty
-            ? sendsHeight(n, narrow: true)
+            ? _sendsHeight(n, narrow: true)
             : 0.0);
     if (s == MixerSection.sends && sends == 0) {
       showing--;
@@ -154,12 +154,6 @@ class CanvasMixer extends StatefulWidget {
   final CanvasController controller;
   final double height;
   final ValueChanged<double> onResize;
-  final VoidCallback onClose;
-
-  /// resizable is whether it has a grip along its top. Not where its top is
-  /// pinned: the effects over the mixer with the canvas put away, where the
-  /// line between the two is the mixer's grip.
-  final bool resizable;
 
   /// only is the one channel to show beside the master, by key, or null for
   /// every channel. With [embedded], the mixer is a section of a sound's
@@ -175,12 +169,10 @@ class CanvasMixer extends StatefulWidget {
     required this.controller,
     required this.height,
     required this.onResize,
-    required this.onClose,
-    this.only,
-    this.embedded = false,
-    this.resizable = true,
     super.key,
-  }) : effects = false;
+  })  : only = null,
+        embedded = false,
+        effects = false;
 
   /// CanvasMixer.effects is the effects panel: one strip's chain, over the
   /// mixer, opened from the timeline or from a strip's slot.
@@ -188,8 +180,6 @@ class CanvasMixer extends StatefulWidget {
     required this.controller,
     required this.height,
     required this.onResize,
-    required this.onClose,
-    this.resizable = true,
     super.key,
   })  : only = null,
         embedded = false,
@@ -200,17 +190,14 @@ class CanvasMixer extends StatefulWidget {
   const CanvasMixer.section({
     required this.controller,
     required String channel,
-    this.height = 330,
     super.key,
   })  : only = channel,
+        height = 330,
         embedded = true,
         effects = false,
-        resizable = false,
-        onResize = _ignore,
-        onClose = _nothing;
+        onResize = _ignore;
 
   static void _ignore(double _) {}
-  static void _nothing() {}
 
   @override
   State<CanvasMixer> createState() => _CanvasMixerState();
@@ -219,15 +206,7 @@ class CanvasMixer extends StatefulWidget {
 const _master = mixerMasterKey;
 
 /// _Opened is which of a strip's effects is open in place of the strips.
-enum _Opened {
-  eq("EQ"),
-  comp("Compressor"),
-  duck("Ducking"),
-  loudness("Loudness");
-
-  final String label;
-  const _Opened(this.label);
-}
+enum _Opened { eq, comp, duck, loudness }
 
 class _CanvasMixerState extends State<CanvasMixer>
     with SingleTickerProviderStateMixin {
@@ -585,8 +564,7 @@ class _CanvasMixerState extends State<CanvasMixer>
         old.height != widget.height ||
         old.only != widget.only ||
         old.embedded != widget.embedded ||
-        old.effects != widget.effects ||
-        old.resizable != widget.resizable) {
+        old.effects != widget.effects) {
       _built = null;
     }
   }

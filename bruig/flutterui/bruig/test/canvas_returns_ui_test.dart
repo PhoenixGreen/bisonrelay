@@ -31,7 +31,7 @@ void main() {
   Future<void> show(WidgetTester tester, CanvasController c,
       {bool effects = false}) async {
     setTestScreen(tester, const Size(1400, 900));
-    await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: ListenableBuilder(listenable: c, builder: (context, _) => Column(mainAxisSize: MainAxisSize.min, children: [if (effects) CanvasMixer.effects(controller: c, height: 340, onResize: (_) {}, onClose: () {}), CanvasMixer(controller: c, height: 420, onResize: (_) {}, onClose: () {})])))));
+    await tester.pumpWidget(canvasApp(Align(alignment: Alignment.bottomCenter, child: ListenableBuilder(listenable: c, builder: (context, _) => Column(mainAxisSize: MainAxisSize.min, children: [if (effects) CanvasMixer.effects(controller: c, height: 340, onResize: (_) {}), CanvasMixer(controller: c, height: 420, onResize: (_) {})])))));
     await tester.pump(const Duration(milliseconds: 100));
   }
 

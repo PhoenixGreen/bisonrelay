@@ -28,7 +28,6 @@ class AudioClipsDevice extends StatefulWidget {
   final bool folded;
   final VoidCallback onFold;
   final double height;
-  final DeviceSkin skin;
 
   const AudioClipsDevice({
     required this.controller,
@@ -36,7 +35,6 @@ class AudioClipsDevice extends StatefulWidget {
     required this.folded,
     required this.onFold,
     required this.height,
-    required this.skin,
     super.key,
   });
 
@@ -304,7 +302,6 @@ class _AudioClipsDeviceState extends State<AudioClipsDevice> {
       help: "What the channel plays: its sounds on the timeline and in its "
           "slots, one picked at a time -- its gain, pitch and fades, and how "
           "a slot clip keeps to the tempo. ▶ on a slot launches it.",
-      skin: widget.skin,
       icon: Icons.graphic_eq,
       accent: audioColour,
       folded: widget.folded,

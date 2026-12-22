@@ -65,7 +65,7 @@ class _CueColumn extends StatelessWidget {
                               id: "cues",
                               size: 16,
                               title: "Slots",
-                              paragraphs: slotsHelp),
+                              paragraphs: _slotsHelp),
                       ]),
                     ),
                   if (bands.clips case var h?) ...[
@@ -76,22 +76,11 @@ class _CueColumn extends StatelessWidget {
                 ]),
           ),
         ),
-        Positioned(
-          right: 0,
-          top: 0,
-          bottom: 0,
-          width: 6,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.resizeColumn,
-            child: GestureDetector(
-              key: ValueKey(master ? "masterCueColumnGrip" : "cueColumnGrip"),
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragUpdate: (d) => master
-                  ? controller.masterCueColumnWidth += d.delta.dx
-                  : controller.cueColumnWidth += d.delta.dx,
-            ),
-          ),
-        ),
+        _columnGrip(
+            ValueKey(master ? "masterCueColumnGrip" : "cueColumnGrip"),
+            (d) => master
+                ? controller.masterCueColumnWidth += d.delta.dx
+                : controller.cueColumnWidth += d.delta.dx),
       ]),
     );
   }
@@ -749,18 +738,8 @@ class _ClipSlotState extends State<_ClipSlot> with _OnSessionPulse {
       key: ValueKey("clipDrag-${widget.channel}-${widget.row}"),
       data: from,
       dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: Material(
-        color: Color(sectionColors[clip.color % sectionColors.length]),
-        borderRadius: BorderRadius.circular(3),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Text(clip.name.isEmpty ? "Clip" : clip.name,
-              style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF0E0F12))),
-        ),
-      ),
+      feedback: _slotDragFeedback(
+          Color(sectionColors[clip.color % sectionColors.length]), clip.name),
       childWhenDragging: Opacity(opacity: 0.4, child: name),
       child: SlotKeys(
         focus: _keys,
@@ -1034,3 +1013,35 @@ class _SceneSlotState extends State<_SceneSlot> {
     );
   }
 }
+
+/// _slotDragFeedback is a clip dragged from its slot, sound or motion alike:
+/// its name on its colour, under the pointer.
+Widget _slotDragFeedback(Color colour, String name) => Material(
+      color: colour,
+      borderRadius: BorderRadius.circular(3),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(name.isEmpty ? "Clip" : name,
+            style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF0E0F12))),
+      ),
+    );
+
+/// _columnGrip is a cue column's right edge, in a Stack over it, dragged to
+/// make the column wider or narrower.
+Widget _columnGrip(Key key, GestureDragUpdateCallback onDrag) => Positioned(
+      right: 0,
+      top: 0,
+      bottom: 0,
+      width: 6,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.resizeColumn,
+        child: GestureDetector(
+          key: key,
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: onDrag,
+        ),
+      ),
+    );

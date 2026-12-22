@@ -222,7 +222,6 @@ class InstancesCard extends StatelessWidget {
           "the chain, are its own: a dot shows one, Revert takes them back. "
           "Placing, each click on the canvas puts a copy there; Alt-drag a "
           "copy for another.",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       width: (set == null ? 250 : 430) * scale,
@@ -633,7 +632,6 @@ class DrawingCard extends StatelessWidget {
           "of here changes how it looks. Reused, it is drawn once and "
           "stamped at each copy while they differ only in where they are; "
           "Each its own draws every one.",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       width: 250 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5),

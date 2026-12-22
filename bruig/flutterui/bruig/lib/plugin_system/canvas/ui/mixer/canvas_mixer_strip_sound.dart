@@ -183,10 +183,10 @@ class _StripPan extends StatelessWidget {
     }
     var pan = mix.surround;
     var reading = placed != null
-        ? angleText(placed.angle)
+        ? _angleText(placed.angle)
         : pan == null
             ? "Front"
-            : angleText(pan.angle);
+            : _angleText(pan.angle);
     return Tooltip(
       message: placed != null
           ? "Placed by the picture, at $reading: see the sound's "
@@ -248,12 +248,11 @@ Widget _onToggle(MixerLook theme, String label, bool muted, VoidCallback onTap,
 
 Widget _faderOf(MixerLook theme, double db, _Meter meter,
         _MixWrite<double> onChanged, VoidCallback onCommit,
-        {bool wide = false, bool narrow = false}) =>
+        {bool narrow = false}) =>
     _Fader(
       db: db,
       meter: meter,
       theme: theme,
-      wide: wide,
       small: true,
       labels: !narrow,
       onChanged: onChanged,
@@ -304,7 +303,7 @@ Widget _miniMixerBand(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
-                    child: Text(dbText(db),
+                    child: Text(_dbText(db),
                         style: TextStyle(
                             fontSize: 9, color: theme.colors.onSurface)),
                   ),

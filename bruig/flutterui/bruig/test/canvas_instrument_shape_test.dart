@@ -268,8 +268,7 @@ void main() {
                             builder: (context, _) => CanvasMixer.effects(
                                 controller: c,
                                 height: h,
-                                onResize: (_) {},
-                                onClose: () {})))))),
+                                onResize: (_) {})))))),
       ));
       await tester.pump();
     }

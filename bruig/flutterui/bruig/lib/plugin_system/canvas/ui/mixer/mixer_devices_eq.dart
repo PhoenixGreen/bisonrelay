@@ -4,8 +4,8 @@ part of 'mixer_plugins.dart';
 // response graph, and the small curve shown when it folds. Part of
 // mixer_plugins.dart.
 
-/// eqBandColour is each band's colour, red (lowest) to magenta, as in Logic.
-Color eqBandColour(EqSlot slot) => switch (slot) {
+/// _eqBandColour is each band's colour, red (lowest) to magenta, as in Logic.
+Color _eqBandColour(EqSlot slot) => switch (slot) {
       EqSlot.lowCut => const Color(0xFFE5484D),
       EqSlot.low => const Color(0xFFF27D3A),
       EqSlot.lowMid => const Color(0xFFF2C94C),
@@ -18,7 +18,7 @@ Color eqBandColour(EqSlot slot) => switch (slot) {
 
 /// EqDevice is a strip's Channel EQ; the master's has no [channel].
 class EqDevice extends StatefulWidget {
-  static const width = 392.0;
+  static const _width = 392.0;
   final CanvasController controller;
   final String? channel;
   final bool folded;
@@ -80,7 +80,7 @@ class _EqDeviceState extends State<EqDevice>
           var picked = _picked ?? EqSlot.mid;
           var hooks = widget.channel == null
               ? (frozen: false, onFreeze: null, onUnfreeze: null)
-              : freezeHooks(
+              : _freezeHooks(
                   context, widget.controller, widget.channel!, chainEq);
           return DeviceFrame(
             id: "eq",
@@ -92,7 +92,6 @@ class _EqDeviceState extends State<EqDevice>
                 "across for where, up and down for how much; its Q knob for "
                 "how wide. A chip picks a band and shows its knobs; pressed "
                 "again, switches it off.",
-            skin: DeviceSkin.studio(studio),
             icon: Icons.equalizer,
             accent: const Color(0xFF9A92EA),
             on: eq.on,
@@ -107,7 +106,7 @@ class _EqDeviceState extends State<EqDevice>
                 .showingBOf("${widget.channel ?? mixerMasterKey}|eq"),
             onReset: () => _write(const Eq().copyWith(on: eq.on)),
             extraMenu: (look) => [
-              worksOnMenu(look,
+              _worksOnMenu(look,
                   id: "eqStereo",
                   value: eq.stereo,
                   onPick: (k) => _write(eq.copyWith(stereo: k))),
@@ -141,7 +140,7 @@ class _EqDeviceState extends State<EqDevice>
             ],
             folded: widget.folded,
             onFold: widget.onFold,
-            width: EqDevice.width,
+            width: EqDevice._width,
             height: widget.height,
             actions: [
               if (widget.channel case var owner?
@@ -152,7 +151,7 @@ class _EqDeviceState extends State<EqDevice>
                   icon: const Icon(Icons.close),
                   onPressed: () => widget.controller.removePart(owner, chainEq),
                 ),
-              DeviceMove(
+              _DeviceMove(
                   id: "eq",
                   canLeft: strip.canMove(chainEq).$1,
                   canRight: strip.canMove(chainEq).$2,
@@ -212,7 +211,7 @@ class _EqDeviceState extends State<EqDevice>
       DeviceTier.medium => 38.0,
       _ => 28.0,
     };
-    var accent = eqBandColour(slot);
+    var accent = _eqBandColour(slot);
     void set(EqBand next, {bool transient = false}) =>
         _band(slot, next, transient: transient);
     return [
@@ -335,7 +334,7 @@ class _EqDeviceState extends State<EqDevice>
                     child: Container(
                       decoration: BoxDecoration(
                         color: eq.band(slot).on
-                            ? eqBandColour(slot).withValues(alpha: 0.85)
+                            ? _eqBandColour(slot).withValues(alpha: 0.85)
                             : const Color(0xFF1F2E40),
                         borderRadius: BorderRadius.circular(4),
                         border: Border.all(
@@ -580,13 +579,13 @@ class _EqGraph extends CustomPainter {
         ..lineTo(0, zero)
         ..close();
       canvas.drawPath(
-          area, Paint()..color = eqBandColour(slot).withValues(alpha: 0.22));
+          area, Paint()..color = _eqBandColour(slot).withValues(alpha: 0.22));
       canvas.drawPath(
           own,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.2
-            ..color = eqBandColour(slot).withValues(alpha: 0.8));
+            ..color = _eqBandColour(slot).withValues(alpha: 0.8));
     }
     var all = curve((f) => shown.responseDb(f));
     var area = Path.from(all)
@@ -607,7 +606,7 @@ class _EqGraph extends CustomPainter {
     for (var slot in EqSlot.values) {
       var b = eq.band(slot);
       var at = handle(eq, slot, w, h);
-      var colour = eqBandColour(slot);
+      var colour = _eqBandColour(slot);
       canvas.drawCircle(at, slot == picked ? 8 : 6.5,
           Paint()..color = b.on ? colour : colour.withValues(alpha: 0.3));
       canvas.drawCircle(

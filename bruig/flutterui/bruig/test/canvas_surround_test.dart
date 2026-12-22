@@ -458,7 +458,7 @@ void main() {
     Widget mixer(CanvasController c) => Align(
         alignment: Alignment.bottomCenter,
         child: CanvasMixer(
-            controller: c, height: 420, onResize: (_) {}, onClose: () {}));
+            controller: c, height: 420, onResize: (_) {}));
 
     testWidgets("Speakers in Canvas settings",
         semanticsEnabled: false, (tester) async {
@@ -607,7 +607,7 @@ void main() {
       for (var d in ["eq", "comp", "duck"]) {
         c.foldDevice(d, true);
       }
-      await tester.pumpWidget(canvasApp(ListenableBuilder(listenable: c, builder: (context, _) => CanvasMixer.effects(controller: c, height: 400, onResize: (_) {}, onClose: () {}))));
+      await tester.pumpWidget(canvasApp(ListenableBuilder(listenable: c, builder: (context, _) => CanvasMixer.effects(controller: c, height: 400, onResize: (_) {}))));
       await tester.pump(const Duration(milliseconds: 100));
       return c;
     }

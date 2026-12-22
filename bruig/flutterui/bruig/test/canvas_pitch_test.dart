@@ -302,7 +302,7 @@ void main() {
     await tester.pumpWidget(canvasApp(Align(
         alignment: Alignment.bottomCenter,
         child: CanvasMixer.effects(
-            controller: c, height: 380, onResize: (_) {}, onClose: () {}))));
+            controller: c, height: 380, onResize: (_) {}))));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text("A4"), findsOneWidget);
     expect(find.textContaining("+20 cents"), findsOneWidget);

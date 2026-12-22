@@ -239,20 +239,6 @@ class _KeyboardState extends State<_Keyboard> {
                     color: on ? look.colors.onPrimary : look.studio.muted)),
           ),
         );
-    String name(int key) => "${const [
-          "C",
-          "C♯",
-          "D",
-          "E♭",
-          "E",
-          "F",
-          "F♯",
-          "G",
-          "A♭",
-          "A",
-          "B♭",
-          "B"
-        ][key % 12]}${key ~/ 12 - 1}";
     return Focus(
       focusNode: _focus,
       onKeyEvent: _key,
@@ -302,14 +288,14 @@ class _KeyboardState extends State<_Keyboard> {
                           children: [
                             pill(
                                 "instrumentOctaveDown",
-                                "◀ ${name(_octave - 12)}",
+                                "◀ ${noteName(_octave - 12)}",
                                 false,
                                 () => setState(() =>
                                     _octave = math.max(12, _octave - 12))),
                             if (roomy) const SizedBox(height: 3),
                             pill(
                                 "instrumentOctaveUp",
-                                "${name(_octave + 12)} ▶",
+                                "${noteName(_octave + 12)} ▶",
                                 false,
                                 () => setState(() =>
                                     _octave = math.min(96, _octave + 12))),

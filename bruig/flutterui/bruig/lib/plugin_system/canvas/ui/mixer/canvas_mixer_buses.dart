@@ -47,7 +47,6 @@ class _SceneSoundDevice extends StatelessWidget {
           "master. A sound placed in a ${doc.kind.one} goes through its own "
           "channel instead. The knob is this ${doc.kind.one}'s own "
           "transition.",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       width: 300,
@@ -126,7 +125,6 @@ class _BusSourceDevice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     var c = controller;
-    var skin = DeviceSkin.studio(theme.studio);
     var r = ret;
     String db(double v) {
       var sign = v > 0
@@ -158,7 +156,6 @@ class _BusSourceDevice extends StatelessWidget {
               "the scene's bus, with its level now."
           : "What comes into this return: each channel that sends to it, "
               "and by how much. A channel's send is set on its strip.",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       width: 260,
@@ -256,7 +253,6 @@ class _BusOutputDevice extends StatelessWidget {
       id: id,
       title: "Output",
       help: "Where this bus's chain ends: how loud it goes on, and where to.",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       width: 190,
@@ -388,7 +384,6 @@ class _LoudnessDeviceState extends State<_LoudnessDevice> {
           "integrated (all of it, since it began), against the target. "
           "Whole song plays the timeline through the mix into the meter, as "
           "an export would.",
-      skin: skin,
       icon: Icons.insights,
       accent: accent,
       folded: widget.folded,

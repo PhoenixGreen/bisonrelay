@@ -340,11 +340,7 @@ void main() {
       if (mixer) {
         await tester.pumpWidget(canvasApp(Align(
             alignment: Alignment.bottomCenter,
-            child: CanvasMixer(
-                controller: c,
-                height: 420,
-                onResize: (_) {},
-                onClose: () {}))));
+            child: CanvasMixer(controller: c, height: 420, onResize: (_) {}))));
         await tester.pump();
       }
       // As a hand clicks: pressed, the panel built again under it, then let

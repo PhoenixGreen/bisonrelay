@@ -127,11 +127,7 @@ void main() {
       Expanded(
           child: Align(
               alignment: Alignment.bottomCenter,
-              child: CanvasMixer(
-                  controller: c,
-                  height: 460,
-                  onResize: (_) {},
-                  onClose: () {})))
+              child: CanvasMixer(controller: c, height: 460, onResize: (_) {})))
     ])));
     await idle(tester);
     return c;

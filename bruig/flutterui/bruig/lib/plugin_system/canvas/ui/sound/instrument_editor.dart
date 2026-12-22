@@ -7,7 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/instrument.dart';
 import 'package:bruig/plugin_system/canvas/model/session.dart'
     show SessionClip, clipBarChoices;
 import 'package:bruig/plugin_system/canvas/model/devices.dart'
-    show DeviceGroup, DeviceKind, MixDevice;
+    show DeviceGroup, DeviceKind, MixDevice, noteName;
 import 'package:bruig/plugin_system/canvas/model/modulation.dart'
     show ModTarget, macroKnobs;
 import 'package:bruig/plugin_system/canvas/media/synth/part_render.dart'

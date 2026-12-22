@@ -46,9 +46,7 @@ Future<CanvasController> pumpBoth(WidgetTester tester) async {
   var c = make();
   addTearDown(c.dispose);
   await tester.pumpWidget(canvasApp(Column(children: [
-    Expanded(
-        child: CanvasMixer(
-            controller: c, height: 420, onResize: (_) {}, onClose: () {})),
+    Expanded(child: CanvasMixer(controller: c, height: 420, onResize: (_) {})),
     CanvasTimeline(controller: c, showBar: true, height: 360)
   ])));
   await tester.pump();

@@ -82,10 +82,7 @@ void main() {
         child: ListenableBuilder(
             listenable: c,
             builder: (context, _) => CanvasMixer.effects(
-                controller: c,
-                height: 380,
-                onResize: (_) {},
-                onClose: () {})))));
+                controller: c, height: 380, onResize: (_) {})))));
     await tester.pump(const Duration(milliseconds: 300));
     Future<void> open(String id) async {
       await tester.tap(find.byKey(ValueKey("$id-open")));

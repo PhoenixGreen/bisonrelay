@@ -225,10 +225,7 @@ void main() {
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
                               CanvasMixer.effects(
-                                  controller: c,
-                                  height: 360,
-                                  onResize: (_) {},
-                                  onClose: () {}),
+                                  controller: c, height: 360, onResize: (_) {}),
                             ])))),
       ));
       for (var scale in [1.0, 1.5]) {

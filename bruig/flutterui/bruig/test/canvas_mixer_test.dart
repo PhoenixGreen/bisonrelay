@@ -653,15 +653,8 @@ void main() {
               Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                 if (c.effectsOpen)
                   CanvasMixer.effects(
-                      controller: c,
-                      height: 360,
-                      onResize: (_) {},
-                      onClose: () => c.effectsOpen = false),
-                CanvasMixer(
-                    controller: c,
-                    height: 380,
-                    onResize: (_) {},
-                    onClose: () {})
+                      controller: c, height: 360, onResize: (_) {}),
+                CanvasMixer(controller: c, height: 380, onResize: (_) {})
               ]))));
       await tester.pump();
       return c;
@@ -852,15 +845,9 @@ void main() {
                   valueListenable: height,
                   builder: (context, h, _) => effects
                       ? CanvasMixer.effects(
-                          controller: c,
-                          height: h,
-                          onResize: (_) {},
-                          onClose: () {})
+                          controller: c, height: h, onResize: (_) {})
                       : CanvasMixer(
-                          controller: c,
-                          height: h,
-                          onResize: (_) {},
-                          onClose: () {})))));
+                          controller: c, height: h, onResize: (_) {})))));
       // Down to its least, as the screen gives it -- and past it, scrolled.
       await show();
       for (var h = 400.0; h >= mixerMinHeight; h -= 3) {
@@ -937,10 +924,7 @@ void main() {
           child: ValueListenableBuilder<(String, double)>(
               valueListenable: height,
               builder: (context, h, _) => CanvasMixer(
-                  controller: c,
-                  height: h.$2,
-                  onResize: (_) {},
-                  onClose: () {})))));
+                  controller: c, height: h.$2, onResize: (_) {})))));
       for (var scale in [1.0, 1.25]) {
         setTestTextScale(tester, scale);
         for (var combo in combos) {

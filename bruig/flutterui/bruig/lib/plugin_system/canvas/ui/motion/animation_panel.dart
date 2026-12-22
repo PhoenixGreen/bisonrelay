@@ -223,7 +223,6 @@ class _AnimationPanelState extends State<AnimationPanel> {
       key: ValueKey("animDevice-$id"),
       id: "anim-$id",
       title: title,
-      skin: DeviceSkin.themed(colors),
       folded: _folded.contains(id),
       onFold: () => setState(
           () => _folded.contains(id) ? _folded.remove(id) : _folded.add(id)),

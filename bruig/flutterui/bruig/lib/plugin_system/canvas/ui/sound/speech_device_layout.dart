@@ -429,11 +429,10 @@ extension _SpeechLayout on _SpeechDeviceState {
   /// _cardView is the device as a card in the chain.
   Widget _cardView(
       _SpeechView view, Widget inside, List<Widget> engines, Widget remove) {
-    var spec = view.spec, k = view.k, s = view.s, skin = view.skin;
+    var spec = view.spec, k = view.k, s = view.s;
     return DeviceFrame(
       id: "speech",
       title: "Speech",
-      skin: skin,
       folded: widget.folded,
       onFold: widget.onFold,
       width: 1140,

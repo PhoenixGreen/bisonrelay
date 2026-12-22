@@ -77,7 +77,7 @@ extension _MixerDesk on _CanvasMixerState {
                 child: Stack(children: [
                   Positioned.fill(
                     child: Column(children: [
-                      if (!widget.embedded && widget.resizable)
+                      if (!widget.embedded)
                         const SizedBox(height: _edgeRoom),
                       if (widget.embedded) const SizedBox(height: 8),
                       Expanded(
@@ -90,7 +90,7 @@ extension _MixerDesk on _CanvasMixerState {
                   // Its top edge, dragged to size it. The drag is in the
                   // desk's zoomed coordinates, put back into the screen's so
                   // the edge stays with the pointer.
-                  if (!widget.embedded && widget.resizable)
+                  if (!widget.embedded)
                     Positioned(
                       top: 0,
                       left: 0,
@@ -160,9 +160,9 @@ extension _MixerDesk on _CanvasMixerState {
     var sendsH = widget.embedded && lanes.isEmpty
         ? 0.0
         : math.max(
-            sendsHeight(returns.length),
+            _sendsHeight(returns.length),
             lanes.any((l) => narrow.contains(l.key))
-                ? sendsHeight(returns.length, narrow: true)
+                ? _sendsHeight(returns.length, narrow: true)
                 : 0.0);
     // The rows every panel shows (see canvas_rows.dart), outside a sound's
     // settings and the effects: each element's strip with its own sound
@@ -644,7 +644,7 @@ extension _MixerDesk on _CanvasMixerState {
       motionDevices: element == null
           ? const []
           : _motionDeviceSlots(controller, theme, element),
-      badges: stripBadges(theme, lane.key, element: element, all: all),
+      badges: _stripBadges(theme, lane.key, element: element, all: all),
       rowColour: controller.rowColour(element?.id ?? lane.key),
       name: lane.name,
       number: index + 1,

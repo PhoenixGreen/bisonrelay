@@ -114,13 +114,11 @@ void main() {
                                         controller: c,
                                         height: math.max(
                                             height.value, effectsMinHeight),
-                                        onResize: (_) {},
-                                        onClose: () {}),
+                                        onResize: (_) {}),
                                   CanvasMixer(
                                       controller: c,
                                       height: height.value,
-                                      onResize: (_) {},
-                                      onClose: () {}),
+                                      onResize: (_) {}),
                                 ])))),
           ));
           for (var h in heights) {
@@ -144,12 +142,10 @@ void main() {
     expect(failures, isEmpty);
   });
 
-  // Dragging the mixer or the effects to resize them is one hold of the
-  // grip, start to end. With the canvas put away the effects
-  // sit over the mixer pinned to the top, and their own grip moved the line
-  // between the two the other way from the pointer: it is gone there, and
-  // the mixer's grip -- that line -- follows the pointer the whole way,
-  // through its fold to one line, at any text size.
+  // Dragging the mixer to resize it is one hold of the grip, start to end:
+  // with the effects over it, the mixer's grip -- the line between the two
+  // -- follows the pointer the whole way, through its fold to one line, at
+  // any text size.
   for (var scale in [1.0, 1.15]) {
     testWidgets(
         "the line between the effects and the mixer follows a drag "
@@ -184,20 +180,16 @@ void main() {
                         builder: (context, box) => Column(children: [
                               CanvasMixer.effects(
                                   controller: c,
-                                  resizable: false,
                                   height: box.maxHeight - mixerHeight,
-                                  onResize: (_) {},
-                                  onClose: () {}),
+                                  onResize: (_) {}),
                               CanvasMixer(
                                   controller: c,
                                   height: mixerHeight,
-                                  onResize: (h) => setState(
-                                      () => mixerHeight = h.clamp(56.0, 600.0)),
-                                  onClose: () {}),
+                                  onResize: (h) => setState(() =>
+                                      mixerHeight = h.clamp(56.0, 600.0))),
                             ]))))),
       ));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const ValueKey("effectsGrip")), findsNothing);
       var g = await tester.startGesture(
           tester.getCenter(find.byKey(const ValueKey("mixerGrip"))));
       var seen = <double>[];
@@ -286,10 +278,7 @@ void main() {
                     child: ValueListenableBuilder(
                         valueListenable: heights,
                         builder: (context, h, _) => CanvasMixer(
-                            controller: c,
-                            height: h,
-                            onResize: (_) {},
-                            onClose: () {}))))),
+                            controller: c, height: h, onResize: (_) {}))))),
       ));
       await tester.pump();
     }
@@ -826,8 +815,7 @@ void main() {
     setTestScreen(tester, const Size(240, 700));
     await tester.pumpWidget(canvasApp(Align(
         alignment: Alignment.bottomCenter,
-        child: CanvasMixer(
-            controller: c, height: 420, onResize: (_) {}, onClose: () {}))));
+        child: CanvasMixer(controller: c, height: 420, onResize: (_) {}))));
     await sweepSizes(tester,
         sizes: [
           for (var width in [240.0, 281.0, 360.0, 520.0, 1200.0])

@@ -258,7 +258,6 @@ class _PartsCardState extends State<PartsCard> {
       help: "The ${noun}s of it, each in its own time: when the picked one "
           "comes in against the one before it, and what it does of its own. "
           "One after another or All together sets every one at once.",
-      skin: skin,
       folded: widget.folded,
       onFold: widget.onFold,
       width: 440 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5),

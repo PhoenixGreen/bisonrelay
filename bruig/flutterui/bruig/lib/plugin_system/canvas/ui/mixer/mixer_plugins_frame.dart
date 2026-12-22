@@ -10,7 +10,6 @@ class DeviceFrame extends StatelessWidget {
   /// id names the device in keys: device-[id], deviceFold-[id].
   final String id;
   final String title;
-  final DeviceSkin skin;
 
   /// on is whether it is switched on, or null for a device with no switch.
   final bool? on;
@@ -21,7 +20,7 @@ class DeviceFrame extends StatelessWidget {
 
   /// width is the device's width open, before scaling; height the room the
   /// chain gives it; drawnHeight the height it is drawn at and scaled from
-  /// (deviceHeight for a unit, whose dials keep their places; the room
+  /// (_deviceHeight for a unit, whose dials keep their places; the room
   /// itself for a form, which keeps its text's size and scrolls).
   final double width;
   final double height;
@@ -99,14 +98,13 @@ class DeviceFrame extends StatelessWidget {
   const DeviceFrame({
     required this.id,
     required this.title,
-    required this.skin,
     required this.folded,
     required this.onFold,
     required this.width,
     required this.height,
     required this.body,
     required this.foldedBody,
-    this.drawnHeight = deviceHeight,
+    this.drawnHeight = _deviceHeight,
     this.on,
     this.onPower,
     this.powerKey,
@@ -152,7 +150,7 @@ class DeviceFrame extends StatelessWidget {
     if (folded) {
       return SizedBox(
         key: ValueKey("device-$id"),
-        width: deviceFoldedWidth,
+        width: _deviceFoldedWidth,
         height: height,
         child: _card(context, header, _foldedInside(context)),
       );
@@ -299,7 +297,7 @@ class DeviceFrame extends StatelessWidget {
   /// _inMenu is whether [w] goes behind the bar's ⋯ rather than on it: the
   /// arrows that move a device along the chain, and what takes it out.
   static bool _inMenu(Widget w) {
-    if (w is DeviceMove) return true;
+    if (w is _DeviceMove) return true;
     var key = w.key;
     if (key is! ValueKey<String>) return false;
     var k = key.value;
@@ -317,7 +315,7 @@ class DeviceFrame extends StatelessWidget {
     String? hintOf(VoidCallback? onPressed, bool left) =>
         onPressed != null ? null : (left ? "first" : "last");
     for (var w in actions.where(_inMenu)) {
-      if (w is DeviceMove) {
+      if (w is _DeviceMove) {
         for (var (left, can) in [(true, w.canLeft), (false, w.canRight)]) {
           VoidCallback? go = !can ? null : () => w.onMove(left ? -1 : 1);
           moves.add(chainMenuItem(look,
@@ -394,7 +392,7 @@ class DeviceFrame extends StatelessWidget {
       if (help.isNotEmpty) ...[
         SubmenuButton(
           key: ValueKey("deviceAbout-$id"),
-          style: chainMenuItemStyle(look),
+          style: _chainMenuItemStyle(look),
           menuStyle: chainMenuStyle(look),
           menuChildren: [
             Padding(
@@ -670,7 +668,7 @@ class DeviceFrame extends StatelessWidget {
     var list = displayBeside && display != null && !folded;
     var listWidth = list ? (besideDisplay ?? 220.0) : 0.0;
     var w = folded
-        ? deviceFoldedWidth
+        ? _deviceFoldedWidth
         : math.max(math.max(236.0 * scale, width),
                 22 + columns * cell + (columns - 1) * 8) +
             (list ? listWidth + 8 : 0);
@@ -767,7 +765,7 @@ class DeviceFrame extends StatelessWidget {
     var packed = beside && besideDisplay != null;
     var textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
     var w = folded
-        ? deviceFoldedWidth
+        ? _deviceFoldedWidth
         : tier == DeviceTier.strip
             ? math.min(width, 170.0)
             : packed
@@ -829,8 +827,8 @@ class DeviceFrame extends StatelessWidget {
                     _isKnob(k)
                         ? SizedBox(width: 50, child: k)
                         : SizedBox(
-                            width: k is SplitBranches
-                                ? SplitBranches.width - 16
+                            width: k is _SplitBranches
+                                ? _SplitBranches.width - 16
                                 : 170,
                             child: k),
                   ],
@@ -984,8 +982,8 @@ class _Power extends StatelessWidget {
       );
 }
 
-/// DeviceMove is a device's arrows moving it along its chain.
-class DeviceMove extends StatelessWidget {
+/// _DeviceMove is a device's arrows moving it along its chain.
+class _DeviceMove extends StatelessWidget {
   final bool canLeft, canRight;
   final Color ink;
   final String id;
@@ -993,13 +991,12 @@ class DeviceMove extends StatelessWidget {
   /// onMove moves it a place along the chain, minus one to the left.
   final void Function(int by) onMove;
 
-  const DeviceMove(
+  const _DeviceMove(
       {required this.id,
       required this.canLeft,
       required this.canRight,
       required this.onMove,
-      required this.ink,
-      super.key});
+      required this.ink});
 
   @override
   Widget build(BuildContext context) => Row(children: [

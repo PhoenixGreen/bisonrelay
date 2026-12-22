@@ -186,10 +186,7 @@ void main() {
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
                               CanvasMixer.effects(
-                                  controller: c,
-                                  height: 380,
-                                  onResize: (_) {},
-                                  onClose: () {}),
+                                  controller: c, height: 380, onResize: (_) {}),
                             ])))),
       ));
       await tester.pump(const Duration(milliseconds: 400));

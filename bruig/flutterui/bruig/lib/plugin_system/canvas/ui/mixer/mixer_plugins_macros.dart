@@ -26,7 +26,7 @@ class MacroPanel extends StatefulWidget {
       super.key});
 
   /// width is its card's: eight knobs across.
-  static const double width = 14.0 + 58 * macroKnobs;
+  static const double _width = 14.0 + 58 * macroKnobs;
 
   @override
   State<MacroPanel> createState() => _MacroPanelState();
@@ -127,7 +127,7 @@ class _MacroPanelState extends State<MacroPanel> {
         for (var MapEntry(key: owner, value: list) in byDevice.entries)
           SubmenuButton(
             key: ValueKey("macroAddDevice-$index-$owner"),
-            style: chainMenuItemStyle(look),
+            style: _chainMenuItemStyle(look),
             menuStyle: chainMenuStyle(look),
             menuChildren: [
               for (var k in list)
@@ -170,7 +170,7 @@ class _MacroPanelState extends State<MacroPanel> {
     );
 
     return SizedBox(
-      width: MacroPanel.width - 16,
+      width: MacroPanel._width - 16,
       child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -348,7 +348,7 @@ class _MacroTools extends StatelessWidget {
           ),
         );
     return SizedBox(
-      width: MacroPanel.width - 16,
+      width: MacroPanel._width - 16,
       child: Wrap(spacing: 4, runSpacing: 4, children: [
         button("macroRandom-$index", "dice", "Random", () {
           var dice = math.Random();

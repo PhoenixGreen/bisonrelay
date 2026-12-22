@@ -126,8 +126,7 @@ void main() {
                     builder: (context, _) => CanvasMixer(
                         controller: c,
                         height: mixerLeastHeight(c),
-                        onResize: (_) {},
-                        onClose: () {})))),
+                        onResize: (_) {})))),
           );
       c.mixerSize = MixerSize.minimised;
       await show();

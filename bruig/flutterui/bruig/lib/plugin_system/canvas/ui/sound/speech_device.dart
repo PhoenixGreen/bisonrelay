@@ -683,7 +683,6 @@ class _VocaliserDeviceState extends State<VocaliserDevice> {
       help: "Sings this channel's Speech to a MIDI channel's notes: each "
           "word on its note, with a vibrato and a glide between. Sing makes "
           "it a new clip, where the tune starts.",
-      skin: DeviceSkin.studio(studio),
       icon: Icons.music_note,
       accent: voiceColour,
       // Its vibrato and glide compared A|B, or reset; the tune kept.
@@ -1031,7 +1030,6 @@ class _SpeechCardState extends State<SpeechCard> {
       help: "Speaks a script: each section spoken is a take, and the takes "
           "are clips on this channel. Write the script and shape its "
           "words in the Speech tab.",
-      skin: widget.skin,
       icon: Icons.record_voice_over,
       accent: voiceColour,
       glows: true,

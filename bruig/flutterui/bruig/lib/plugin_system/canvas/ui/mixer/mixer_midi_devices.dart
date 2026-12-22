@@ -45,7 +45,6 @@ class MidiInDevice extends StatelessWidget {
       help: "Where the channel's notes come in from: a keyboard, or all of "
           "them. Monitor is when what comes in is heard: always, while the "
           "channel is armed, or never.",
-      skin: skin,
       icon: Icons.grid_view,
       accent: midiColour,
       folded: folded,
@@ -212,7 +211,6 @@ class MidiEffectDevice extends StatelessWidget {
           (o) => write((o as MidiEffect).switched(effect.on), transient: true)),
       showingB: controller.showingBOf(abKey),
       help: "Done to the notes before the instrument plays them.",
-      skin: DeviceSkin.silver,
       icon: Icons.grid_view,
       accent: midiColour,
       on: effect.on,
@@ -302,7 +300,7 @@ class AddMidiEffectSlot extends StatelessWidget {
     devicePresets.load();
     return ListenableBuilder(
       listenable: devicePresets,
-      builder: (context, _) => AddSlot(
+      builder: (context, _) => _AddSlot(
         id: "addMidiOpen",
         title: "Add a MIDI effect",
         height: height,

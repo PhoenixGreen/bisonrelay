@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:bruig/plugin_system/canvas/model/devices.dart' show noteName;
 import 'package:bruig/plugin_system/canvas/model/instrument.dart';
 import 'package:bruig/plugin_system/canvas/model/midi_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/automation.dart';
@@ -694,21 +695,6 @@ class _PianoRollState extends State<PianoRoll> {
 
 // ---- The painters
 
-const _noteNames = [
-  "C",
-  "C♯",
-  "D",
-  "E♭",
-  "E",
-  "F",
-  "F♯",
-  "G",
-  "A♭",
-  "A",
-  "B♭",
-  "B"
-];
-
 class _KeysPainter extends CustomPainter {
   final List<int> keys;
   final double rowH;
@@ -731,7 +717,7 @@ class _KeysPainter extends CustomPainter {
       if (k % 12 == 0 || named) {
         var tp = TextPainter(
           text: TextSpan(
-              text: "${_noteNames[k % 12]}${k ~/ 12 - 1}",
+              text: noteName(k),
               style: TextStyle(
                   fontSize: 8,
                   color: black
@@ -908,7 +894,7 @@ class _GridPainter extends CustomPainter {
       if (r.width >= 26 && rowH >= 11) {
         var name = TextPainter(
             text: TextSpan(
-                text: "${_noteNames[n.key % 12]}${n.key ~/ 12 - 1}",
+                text: noteName(n.key),
                 style: TextStyle(
                     fontSize: math.min(9.5, rowH - 3),
                     fontWeight: FontWeight.w600,

@@ -345,7 +345,6 @@ class _SceneTransitionCardState extends State<SceneTransitionCard>
           "while the pointer is over it; Preview plays it on the canvas. On "
           "the master ${doc.kind.one}, the one every ${doc.kind.one} starts "
           "from.",
-      skin: skin,
       folded: widget.folded,
       onFold: widget.onFold,
       width: 420 * scale,
@@ -504,7 +503,6 @@ class SceneCameraCard extends StatelessWidget {
       help: "A slow move over the ${doc.kind.one}: still, pushing in, pulling "
           "out or drifting across, as far as Closer by says. Look through it "
           "to see it on the canvas as you step and scrub.",
-      skin: skin,
       folded: folded,
       onFold: onFold,
       width: 260 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5),
@@ -818,7 +816,6 @@ class SceneAddCamera extends StatelessWidget {
           "key how close it is and where it looks, over time. Its clips are "
           "then this chain's Source, and frame the ${c.document.kind.one} in "
           "place of the Camera card's slow move.",
-      skin: DeviceSkin.studio(look.studio),
       folded: false,
       onFold: () {},
       width: 200,
@@ -875,7 +872,6 @@ class SceneCameraNote extends StatelessWidget {
       id: "sceneCamera",
       title: "Camera",
       help: "",
-      skin: DeviceSkin.studio(look.studio),
       folded: false,
       onFold: () {},
       width: 180,
@@ -934,7 +930,6 @@ class SceneOutputCard extends StatelessWidget {
       title: "Output",
       help: "Where the ${doc.kind.one}'s chain ends: where it is shown, how "
           "long it is and what comes after it.",
-      skin: DeviceSkin.studio(look.studio),
       folded: folded,
       onFold: onFold,
       width: 200,

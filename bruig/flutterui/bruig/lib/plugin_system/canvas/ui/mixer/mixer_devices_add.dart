@@ -30,7 +30,7 @@ class AddDeviceSlot extends StatelessWidget {
     devicePresets.load();
     return ListenableBuilder(
       listenable: devicePresets,
-      builder: (context, _) => AddSlot(
+      builder: (context, _) => _AddSlot(
         id: "addDeviceOpen",
         title: "Add a device",
         height: height,
@@ -133,8 +133,8 @@ class AddDeviceSlot extends StatelessWidget {
   }
 }
 
-/// AddSlot is the chain's dashed "+", opening a search and each family.
-class AddSlot extends StatelessWidget {
+/// _AddSlot is the chain's dashed "+", opening a search and each family.
+class _AddSlot extends StatelessWidget {
   /// id keys the slot itself; each item is keyed by its own key.
   final String id;
   final String title;
@@ -144,12 +144,11 @@ class AddSlot extends StatelessWidget {
   /// picking it does.
   final List<(String, List<(String, String, VoidCallback)>)> groups;
 
-  const AddSlot(
+  const _AddSlot(
       {required this.id,
       required this.title,
       required this.height,
-      required this.groups,
-      super.key});
+      required this.groups});
 
   @override
   Widget build(BuildContext context) {

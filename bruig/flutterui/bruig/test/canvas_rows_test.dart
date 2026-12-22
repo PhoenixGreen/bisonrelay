@@ -193,8 +193,7 @@ void main() {
     setTestScreen(tester, const Size(1800, 700));
     await tester.pumpWidget(canvasApp(Align(
         alignment: Alignment.bottomCenter,
-        child: CanvasMixer(
-            controller: c, height: 520, onResize: (_) {}, onClose: () {}))));
+        child: CanvasMixer(controller: c, height: 520, onResize: (_) {}))));
     await tester.pump();
     String keyOf(String name) =>
         c.timelineChannels.firstWhere((ch) => ch.name == name).key;

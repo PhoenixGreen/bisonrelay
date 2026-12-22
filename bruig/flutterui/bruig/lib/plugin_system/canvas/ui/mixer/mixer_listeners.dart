@@ -75,21 +75,7 @@ class _ListenerDeviceState extends State<ListenerDevice>
         var midi = 69 + 12 * math.log(heard.hz / 440) / math.ln2;
         var nearest = midi.round();
         cents = (midi - nearest) * 100;
-        note = "${const [
-          "C",
-          "C♯",
-          "D",
-          "E♭",
-          "E",
-          "F",
-          "F♯",
-          "G",
-          "A♭",
-          "A",
-          "B♭",
-          "B"
-        ][nearest % 12]}"
-            "${nearest ~/ 12 - 1}";
+        note = noteName(nearest);
         reading = "${heard.hz.toStringAsFixed(1)} Hz · "
             "${cents >= 0 ? "+" : ""}${cents.round()} cents";
       }
@@ -247,7 +233,7 @@ class _ListenerDeviceState extends State<ListenerDevice>
         child: CustomPaint(
           key: const ValueKey("spectrogramView"),
           size: Size.infinite,
-          painter: _SpectrogramPainter(_history, _history.length),
+          painter: _SpectrogramPainter(_history),
         ),
       );
     } else {
@@ -273,7 +259,7 @@ class _ListenerDeviceState extends State<ListenerDevice>
 
     var (icon, accent) = deviceGroupLook(device.kind.group);
     var skin = DeviceSkin.studio(studio);
-    var hooks = freezeHooks(
+    var hooks = _freezeHooks(
         context, c, widget.owner, deviceIdAt(devices, widget.index));
     return DeviceFrame(
       id: deviceKey(deviceIdAt(devices, widget.index)),
@@ -282,11 +268,10 @@ class _ListenerDeviceState extends State<ListenerDevice>
       frozen: hooks.frozen,
       onFreeze: hooks.onFreeze,
       onUnfreeze: hooks.onUnfreeze,
-      onDuplicate: () => duplicateDevice(c, widget.owner, widget.index),
-      onReset: () => resetDevice(c, widget.owner, widget.index),
+      onDuplicate: () => _duplicateDevice(c, widget.owner, widget.index),
+      onReset: () => _resetDevice(c, widget.owner, widget.index),
       onSavePreset: () =>
           saveDevicePreset(context, device.kind.label, devices: [device]),
-      skin: skin,
       display: body,
       controls: (tier) => [
         for (var p in device.kind.params)
@@ -358,7 +343,7 @@ class _ListenerDeviceState extends State<ListenerDevice>
             icon: Icon(Icons.restart_alt, color: skin.ink),
             onPressed: () => c.resetLoudness(widget.owner),
           ),
-        ...deviceMoveButtons(c, widget.owner, widget.index, skin.ink),
+        ..._deviceMoveButtons(c, widget.owner, widget.index, skin.ink),
         IconButton(
           key: ValueKey("deviceRemove-${widget.index}"),
           tooltip: "Take the ${device.kind.label.toLowerCase()} out",
@@ -565,8 +550,7 @@ class _LoudnessBarPainter extends CustomPainter {
 /// oldest on the left, low pitches at the bottom, each as bright as loud.
 class _SpectrogramPainter extends CustomPainter {
   final List<Float32List> history;
-  final int count;
-  _SpectrogramPainter(this.history, this.count);
+  _SpectrogramPainter(this.history);
 
   static const int _rows = 64;
 
@@ -634,12 +618,12 @@ class _SpectrumPainter extends CustomPainter {
   bool shouldRepaint(_SpectrumPainter old) => true;
 }
 
-/// DeviceLevels is a device's screen: its own picture (see
+/// _DeviceLevels is a device's screen: its own picture (see
 /// device_screens.dart), moving with the sound, or where it has none how
 /// loud the sound goes in and comes out over the last few seconds. The
 /// levels are read between the devices of [channel]'s strip (see
 /// CanvasController.deviceLevels); none is shown where [channel] is null.
-class DeviceLevels extends StatefulWidget {
+class _DeviceLevels extends StatefulWidget {
   final CanvasController controller;
   final String? channel;
   final int index;
@@ -653,7 +637,7 @@ class DeviceLevels extends StatefulWidget {
 
   /// back is the display's background: the studio palette's Display.
   final Color back;
-  const DeviceLevels(
+  const _DeviceLevels(
       {required this.controller,
       required this.channel,
       required this.index,
@@ -664,10 +648,10 @@ class DeviceLevels extends StatefulWidget {
       super.key});
 
   @override
-  State<DeviceLevels> createState() => _DeviceLevelsState();
+  State<_DeviceLevels> createState() => _DeviceLevelsState();
 }
 
-class _DeviceLevelsState extends State<DeviceLevels>
+class _DeviceLevelsState extends State<_DeviceLevels>
     with SingleTickerProviderStateMixin, _Metered {
   /// _history is the last few seconds of (in, out), in decibels, oldest
   /// first: for a device with no picture of its own.
@@ -702,7 +686,7 @@ class _DeviceLevelsState extends State<DeviceLevels>
   bool get metering => _on || _moving || widget.device == null;
 
   @override
-  void didUpdateWidget(DeviceLevels old) {
+  void didUpdateWidget(_DeviceLevels old) {
     super.didUpdateWidget(old);
     meterAgain();
     if (!_on) _scope = null;
@@ -900,19 +884,16 @@ class _LevelsPainter extends CustomPainter {
       old.accent != accent;
 }
 
-/// VoiceStartCard is the way into a channel's Speech where it has none
-/// ("Speak a script") or, with [sing], to its Vocaliser: "Sing it", a sung
-/// copy of the speech made as a new clip.
+/// VoiceStartCard is the way into a channel's Speech where it has none:
+/// "Speak a script".
 class VoiceStartCard extends StatelessWidget {
   final CanvasController controller;
   final String channel;
   final double height;
-  final bool sing;
   const VoiceStartCard(
       {required this.controller,
       required this.channel,
       required this.height,
-      this.sing = false,
       super.key});
 
   @override
@@ -930,30 +911,22 @@ class VoiceStartCard extends StatelessWidget {
           border: Border.all(color: look.studio.edge)),
       child: SingleChildScrollView(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(sing ? Icons.music_note : Icons.record_voice_over,
-              size: 20, color: skin.ink),
+          Icon(Icons.record_voice_over, size: 20, color: skin.ink),
           const SizedBox(height: 8),
           Text(
-              sing
-                  ? "Sing it: the speech sung to notes, made as a new clip."
-                  : "Speak a script: each line spoken is a clip on this "
-                      "channel, beside recordings.",
+              "Speak a script: each line spoken is a clip on this "
+              "channel, beside recordings.",
               style: TextStyle(fontSize: 11.5, height: 1.4, color: skin.dim)),
           const SizedBox(height: 10),
           FilledButton.tonal(
-            key: ValueKey(sing ? "speechSingButton" : "speechStartButton"),
+            key: const ValueKey("speechStartButton"),
             onPressed: () {
               controller.beginInteraction();
-              if (sing) {
-                controller.setVocaliser(channel, const VocaliserSpec());
-              } else {
-                controller.setSpeech(channel, const SpeechSpec());
-              }
+              controller.setSpeech(channel, const SpeechSpec());
               controller.endInteraction();
-              controller.openEffects(channel,
-                  device: sing ? "vocaliser" : "speech");
+              controller.openEffects(channel, device: "speech");
             },
-            child: Text(sing ? "Sing it" : "Speak a script"),
+            child: const Text("Speak a script"),
           ),
         ]),
       ),

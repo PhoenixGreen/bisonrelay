@@ -304,7 +304,7 @@ class ParamDevice extends StatelessWidget {
               device.value("carrier").round() == carrierFromChannel)
             _sourceChannel(context, device, write),
           if (device.kind == DeviceKind.split)
-            SplitBranches(
+            _SplitBranches(
               key: ValueKey("splitBranches-$index"),
               device: device,
               moved: {
@@ -365,7 +365,7 @@ class ParamDevice extends StatelessWidget {
           // What a modulator moves: any knob of the chain's other devices.
           // A macro's are its panel's.
           if (device.kind.modulates && device.kind != DeviceKind.macro)
-            ModTargets(
+            _ModTargets(
               key: ValueKey("modTargets-$index"),
               mods: device.mods,
               sources: device.kind == DeviceKind.macro
@@ -405,7 +405,7 @@ class ParamDevice extends StatelessWidget {
             _sourceChannel(context, device, write, itself: true),
         ];
     var hooks =
-        freezeHooks(context, controller, owner, deviceIdAt(devices, index));
+        _freezeHooks(context, controller, owner, deviceIdAt(devices, index));
     return DeviceFrame(
       id: deviceKey(deviceIdAt(devices, index)),
       title: device.kind.label,
@@ -413,8 +413,8 @@ class ParamDevice extends StatelessWidget {
       frozen: hooks.frozen,
       onFreeze: hooks.onFreeze,
       onUnfreeze: hooks.onUnfreeze,
-      onDuplicate: () => duplicateDevice(controller, owner, index),
-      onReset: () => resetDevice(controller, owner, index),
+      onDuplicate: () => _duplicateDevice(controller, owner, index),
+      onReset: () => _resetDevice(controller, owner, index),
       onSavePreset: () =>
           saveDevicePreset(context, device.kind.label, devices: [device]),
       onAB: device.kind.params.isEmpty ||
@@ -443,7 +443,7 @@ class ParamDevice extends StatelessWidget {
                   owner, deviceIdAt(devices, index), name);
             },
             onDefault: () {
-              resetDevice(controller, owner, index);
+              _resetDevice(controller, owner, index);
               controller.setPresetName(owner, deviceIdAt(devices, index), null);
             },
             onSave: () =>
@@ -455,7 +455,7 @@ class ParamDevice extends StatelessWidget {
         if (device.kind.oversamples)
           SubmenuButton(
             key: ValueKey("deviceOversample-$index"),
-            style: chainMenuItemStyle(look),
+            style: _chainMenuItemStyle(look),
             menuStyle: chainMenuStyle(look),
             menuChildren: [
               for (var (k, label) in const [
@@ -478,7 +478,7 @@ class ParamDevice extends StatelessWidget {
                 "Oversample: ${device.value("oversample").round() <= 1 ? "off" : "×${device.value("oversample").round() >= 3 ? 4 : 2}"}"),
           ),
         if (device.kind.worksOnSides)
-          worksOnMenu(look,
+          _worksOnMenu(look,
               id: "deviceStereo-$index",
               value: device.value("stereo").round(),
               onPick: (k) => write(device.withValue("stereo", k.toDouble()))),
@@ -488,7 +488,7 @@ class ParamDevice extends StatelessWidget {
                 device.value("carrier").round() == carrierFromChannel))
           SubmenuButton(
             key: ValueKey("deviceListens-$index"),
-            style: chainMenuItemStyle(look),
+            style: _chainMenuItemStyle(look),
             menuStyle: chainMenuStyle(look),
             menuChildren: [
               if (device.kind != DeviceKind.vocoder)
@@ -509,16 +509,15 @@ class ParamDevice extends StatelessWidget {
           ),
       ],
       showingB: controller.showingB(owner, deviceIdAt(devices, index)),
-      skin: skin,
       on: device.on,
       onPower: (v) => write(device.switched(v)),
       powerKey: ValueKey("devicePower-$index"),
       folded: folded,
       onFold: onFold,
       width: device.kind == DeviceKind.split
-          ? SplitBranches.width
+          ? _SplitBranches.width
           : device.kind == DeviceKind.macro
-              ? MacroPanel.width
+              ? MacroPanel._width
               : autoTune
               ? _autoTuneWidth
               : math.max(240.0, 24.0 + 72 * columns),
@@ -548,7 +547,7 @@ class ParamDevice extends StatelessWidget {
             icon: const Icon(Icons.open_in_new),
             onPressed: () => controller.showPitch(owner),
           ),
-        ...deviceMoveButtons(controller, owner, index, _headerInkLight),
+        ..._deviceMoveButtons(controller, owner, index, _headerInkLight),
         IconButton(
           key: ValueKey("deviceRemove-$index"),
           tooltip: "Take the ${device.kind.label.toLowerCase()} out",
@@ -591,7 +590,7 @@ class ParamDevice extends StatelessWidget {
                   owner: owner,
                   device: device,
                   index: index)
-              : DeviceLevels(
+              : _DeviceLevels(
                   key: ValueKey("deviceLevels-$index"),
                   controller: controller,
                   deviceId: deviceIdAt(devices, index),

@@ -80,8 +80,8 @@ void main() {
     var c = make();
     addTearDown(c.dispose);
     setTestScreen(tester, const Size(1600, 900));
-    await tester.pumpWidget(host(CanvasMixer(
-        controller: c, height: height, onResize: (_) {}, onClose: () {})));
+    await tester.pumpWidget(
+        host(CanvasMixer(controller: c, height: height, onResize: (_) {})));
     await tester.pump();
     return c;
   }
@@ -188,8 +188,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey("railPicker-devices")), findsNothing);
     // Short of height: a band stepped down, its picker saying so.
-    await tester.pumpWidget(host(CanvasMixer(
-        controller: c, height: 300, onResize: (_) {}, onClose: () {})));
+    await tester.pumpWidget(
+        host(CanvasMixer(controller: c, height: 300, onResize: (_) {})));
     await tester.pump();
     var stepped = find.byWidgetPredicate((w) =>
         w.key is ValueKey<String> &&
@@ -267,7 +267,7 @@ void main() {
     await tester
         .pumpWidget(host(Column(mainAxisSize: MainAxisSize.min, children: [
       CanvasPlayBar(controller: c),
-      CanvasMixer(controller: c, height: 600, onResize: (_) {}, onClose: () {}),
+      CanvasMixer(controller: c, height: 600, onResize: (_) {}),
     ])));
     await tester.pump();
     expect(find.byKey(const ValueKey("faderAutomated")), findsOneWidget);
@@ -533,8 +533,8 @@ void main() {
       var c = linked();
       addTearDown(c.dispose);
       setTestScreen(tester, const Size(1600, 900));
-      await tester.pumpWidget(host(CanvasMixer(
-          controller: c, height: 720, onResize: (_) {}, onClose: () {})));
+      await tester.pumpWidget(
+          host(CanvasMixer(controller: c, height: 720, onResize: (_) {})));
       await tester.pump();
       expect(find.byKey(const ValueKey("motionLink-a-0")), findsNothing);
       await tester.tap(find.byKey(const ValueKey("motionName-a-0")),

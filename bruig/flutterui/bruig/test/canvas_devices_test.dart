@@ -366,7 +366,7 @@ void main() {
       c.foldedDevices.add(deviceKey("d0"));
       c.openEffects("a");
       setTestScreen(tester, const Size(1600, 900));
-      await tester.pumpWidget(canvasApp(ListenableBuilder(listenable: c, builder: (context, _) => Column(mainAxisAlignment: MainAxisAlignment.end, children: [CanvasMixer.effects(controller: c, height: 360, onResize: (_) {}, onClose: () {})]))));
+      await tester.pumpWidget(canvasApp(ListenableBuilder(listenable: c, builder: (context, _) => Column(mainAxisAlignment: MainAxisAlignment.end, children: [CanvasMixer.effects(controller: c, height: 360, onResize: (_) {})]))));
       await tester.pump(const Duration(milliseconds: 400));
       double left(String id) =>
           tester.getRect(find.byKey(ValueKey("device-${deviceKey(id)}"))).left;
@@ -424,7 +424,7 @@ void main() {
           audioEngine: FakeEngine({"t": 2}));
       c.openEffects("a");
       setTestScreen(tester, const Size(1600, 900));
-      await tester.pumpWidget(canvasApp(ListenableBuilder(listenable: c, builder: (context, _) => Column(mainAxisAlignment: MainAxisAlignment.end, children: [CanvasMixer.effects(controller: c, height: 360, onResize: (_) {}, onClose: () {}), CanvasMixer(controller: c, height: 420, onResize: (_) {}, onClose: () {})]))));
+      await tester.pumpWidget(canvasApp(ListenableBuilder(listenable: c, builder: (context, _) => Column(mainAxisAlignment: MainAxisAlignment.end, children: [CanvasMixer.effects(controller: c, height: 360, onResize: (_) {}), CanvasMixer(controller: c, height: 420, onResize: (_) {})]))));
       await tester.pump();
       // The chain's "+", then the kind.
       await openAdd(

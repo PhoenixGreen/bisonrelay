@@ -389,7 +389,6 @@ class _CanvasDockState extends State<CanvasDock> {
               controller: controller,
               height: height,
               onResize: resize,
-              onClose: () => controller.mixerOpen = false,
             ),
           ),
         DockPanel.chain => ChainPanel(

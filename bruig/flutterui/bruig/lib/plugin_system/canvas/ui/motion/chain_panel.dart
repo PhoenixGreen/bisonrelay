@@ -148,7 +148,6 @@ class _ChainPanelState extends State<ChainPanel> {
                     height: body,
                     onResize: (h) =>
                         widget.onResize(h + ChainPanel.headerHeight),
-                    onClose: () => c.effectsOpen = false,
                   ),
           ),
         ]),
