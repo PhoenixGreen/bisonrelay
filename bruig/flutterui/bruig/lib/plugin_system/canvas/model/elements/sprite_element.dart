@@ -374,9 +374,9 @@ class SpriteElement extends CanvasElement {
     return withLayer(mouth.copyWith(spoken: keys));
   }
 
-  /// mouthOn is the mouth shape the lip sync shows on [frame] and the frame
+  /// _mouthOn is the mouth shape the lip sync shows on [frame] and the frame
   /// it began, or null before the first or with no animation for it.
-  ({MouthShape shape, int from, String action})? mouthOn(int frame) {
+  ({MouthShape shape, int from, String action})? _mouthOn(int frame) {
     if (spoken.isEmpty || frame < spoken.first.frame) return null;
     MouthKey? on;
     for (var k in spoken) {
@@ -472,8 +472,8 @@ class SpriteElement extends CanvasElement {
   SpriteAction? actionNamed(String name) =>
       actions.where((a) => a.name == name).firstOrNull;
 
-  /// actionAt is the action on [frame]: the last cue's, or the one set.
-  SpriteAction? actionAt(int frame) {
+  /// _actionAt is the action on [frame]: the last cue's, or the one set.
+  SpriteAction? _actionAt(int frame) {
     var name = action;
     for (var c in cues) {
       if (c.frame <= frame) name = c.action;
@@ -537,13 +537,13 @@ class SpriteElement extends CanvasElement {
   (int, bool)? sheetFrameAt(int frame, int frameRate,
       {double Function(int frame)? dxAt, SpriteFacing? asFacing}) {
     var facing = asFacing ?? facingAt(frame, dxAt: dxAt);
-    var mouth = mouthOn(frame);
+    var mouth = _mouthOn(frame);
     var look = mouth == null ? eyesOn(frame, frameRate) : null;
     var a = mouth != null
         ? actionNamed(mouth.action)
         : look != null
             ? actionNamed(look.action)
-            : actionAt(frame);
+            : _actionAt(frame);
     if (a == null) return frameCount > 0 ? (0, false) : null;
     var (list, flip) = a.framesFor(facing, mirrorSides: mirrorSides);
     // Front-only frames drawn facing left are mirrored to face right.
@@ -632,7 +632,6 @@ class SpriteElement extends CanvasElement {
     Color? tint,
     bool noTint = false,
     Map<String, dynamic>? built,
-    bool notBuilt = false,
     Rect? drawn,
     List<String>? vectorFrames,
     List<SpriteElement>? layers,
@@ -644,7 +643,6 @@ class SpriteElement extends CanvasElement {
     bool noVoice = false,
     String? speaks,
     Rect? place,
-    bool wholeBox = false,
     Rect? placeSide,
     bool noSidePlace = false,
     double? turn,
@@ -672,7 +670,7 @@ class SpriteElement extends CanvasElement {
         directions: directions ?? this.directions,
         glow: glow ?? this.glow,
         tint: noTint ? null : (tint ?? this.tint),
-        built: notBuilt ? null : (built ?? this.built),
+        built: built ?? this.built,
         // A new sheet invalidates the measured area.
         drawn: drawn ??
             ((sheet == null || sheet == this.sheet) && (vectorFrames == null || vectorFrames == this.vectorFrames)
@@ -686,10 +684,10 @@ class SpriteElement extends CanvasElement {
         looked: looked ?? this.looked,
         voice: noVoice ? null : (voice ?? this.voice),
         speaks: speaks ?? this.speaks,
-        place: wholeBox ? null : (place ?? this.place),
-        placeSide: wholeBox || noSidePlace ? null : (placeSide ?? this.placeSide),
-        turn: wholeBox ? 0 : (turn ?? this.turn),
-        turnSide: wholeBox || noSidePlace ? 0 : (turnSide ?? this.turnSide),
+        place: place ?? this.place,
+        placeSide: noSidePlace ? null : (placeSide ?? this.placeSide),
+        turn: turn ?? this.turn,
+        turnSide: noSidePlace ? 0 : (turnSide ?? this.turnSide),
       );
 
   /// mapOwnColours maps its tint (none stays none). The builder's recipe
@@ -787,6 +785,22 @@ class SpriteElement extends CanvasElement {
   /// _mostMouths is an hour of lip sync.
   static const int _mostMouths = 50000;
 
+  /// _shapeNames reads a saved map from mouth or eye shapes to the
+  /// animations that show them, keeping the shapes [values] knows.
+  static Map<S, String> _shapeNames<S extends Enum>(Object? raw, List<S> values) => {
+        if (raw is Map)
+          for (var shape in values)
+            if (raw[shape.name] case String a when a.isNotEmpty) shape: a
+      };
+
+  /// _shapeKeys reads saved [frame, shape] keys, in frame order.
+  static List<({int frame, S shape})> _shapeKeys<S>(Object? raw, S Function(String) shapeOf) => [
+        if (raw is List)
+          for (var k in raw.take(_mostMouths))
+            if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
+              (frame: (k[0] as num).toInt(), shape: shapeOf(k[1] as String))
+      ]..sort((a, b) => a.frame.compareTo(b.frame));
+
   /// layerJson is this as a layer of another sprite: its own id, name and
   /// visibility, and what a sprite keeps; its place is its owner's.
   Map<String, dynamic> layerJson() => {
@@ -865,28 +879,10 @@ class SpriteElement extends CanvasElement {
           for (var l in raw.take(_mostLayers))
             if (SpriteElement.layerFromJson(l) case var layer?) layer
       ],
-      mouths: {
-        if (json["mouths"] case Map raw)
-          for (var shape in MouthShape.values)
-            if (raw[shape.name] case String a when a.isNotEmpty) shape: a
-      },
-      spoken: [
-        if (json["spoken"] case List raw)
-          for (var k in raw.take(_mostMouths))
-            if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
-              (frame: (k[0] as num).toInt(), shape: MouthShape.fromName(k[1] as String))
-      ]..sort((a, b) => a.frame.compareTo(b.frame)),
-      eyes: {
-        if (json["eyes"] case Map raw)
-          for (var shape in EyeShape.values)
-            if (raw[shape.name] case String a when a.isNotEmpty) shape: a
-      },
-      looked: [
-        if (json["looked"] case List raw)
-          for (var k in raw.take(_mostMouths))
-            if (k is List && k.length >= 2 && k[0] is num && k[1] is String)
-              (frame: (k[0] as num).toInt(), shape: EyeShape.fromName(k[1] as String))
-      ]..sort((a, b) => a.frame.compareTo(b.frame)),
+      mouths: _shapeNames(json["mouths"], MouthShape.values),
+      spoken: _shapeKeys(json["spoken"], MouthShape.fromName),
+      eyes: _shapeNames(json["eyes"], EyeShape.values),
+      looked: _shapeKeys(json["looked"], EyeShape.fromName),
       voice: json["voice"] is Map<String, dynamic> ? SpeechSpec.fromJson(json["voice"]) : null,
       speaks: (jsonStr(json["speaks"]) ?? "").length <= 64 ? jsonStr(json["speaks"]) ?? "" : "",
       place: _placeOf(json["place"]),
@@ -928,13 +924,13 @@ bool isFacePart(SpriteElement part) =>
 /// its front drawing is drawn narrowed (see the sprite painter).
 bool sideDrawnAt(SpriteElement part, int frame, int frameRate, SpriteFacing facing) {
   if (facing != SpriteFacing.left && facing != SpriteFacing.right) return true;
-  var mouth = part.mouthOn(frame);
+  var mouth = part._mouthOn(frame);
   var look = mouth == null ? part.eyesOn(frame, frameRate) : null;
   var a = mouth != null
       ? part.actionNamed(mouth.action)
       : look != null
           ? part.actionNamed(look.action)
-          : part.actionAt(frame);
+          : part._actionAt(frame);
   if (a == null) return true;
   bool has(SpriteFacing f) => a.frames[f]?.isNotEmpty ?? false;
   return has(SpriteFacing.left) || has(SpriteFacing.right);

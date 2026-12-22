@@ -39,8 +39,10 @@ import 'support/panel_rows.dart';
 // undo step (_rows: a new control is one row there).
 
 /// _drawn is where [line]'s two ends are drawn on the page as it rests.
-(Offset, Offset) _drawn(LineElement line) =>
-    (line.curveOnPage.first, line.curveOnPage.last);
+(Offset, Offset) _drawn(LineElement line) {
+  var points = line.curvePlaced(line.placedBy(Keyframe.rest));
+  return (points.first, points.last);
+}
 
 double _degrees(Offset d) => math.atan2(d.dy, d.dx) * 180 / math.pi;
 

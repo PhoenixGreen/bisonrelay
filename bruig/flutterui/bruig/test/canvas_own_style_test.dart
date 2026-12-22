@@ -29,7 +29,7 @@ import 'package:bruig/theming_system/theme_manager.dart';
 import 'support/canvas_app.dart';
 
 // canvas_own_style_test.dart is an element's own ways to arrive, leave and
-// loop in its motion chain (the owner, 2026-11-08): the sidebar's Animation
+// loop in its motion chain: the sidebar's Animation
 // sections, every kind of element, in the chain -- the Preset of an own
 // clip, and the "Its own style" card beside it.
 
@@ -101,7 +101,7 @@ void main() {
       c.replaceElement(first);
       await tester.pumpAndSettle();
       var at = "at ${scale}x";
-      // Its family, then which of them (the owner, 2026-11-12), by its tab.
+      // Its family, then which of them, by its tab.
       var family = tester.widget<StudioDrop<String>>(
           find.byKey(const ValueKey("ownTabPresetFamily")));
       expect(family.options.map((o) => o.$1),
@@ -281,12 +281,14 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey("partRow-1")));
     await tester.pump();
-    var top = i().stack.last;
+    var cue = i().stack.last.cue == VectorCue.after
+        ? VectorCue.gap
+        : VectorCue.after;
     tester
         .widget<StudioDrop<VectorCue>>(find.byKey(const ValueKey("partCue")))
-        .onChanged(top.cue.next);
+        .onChanged(cue);
     await tester.pump();
-    expect(i().stack.last.cue, top.cue.next);
+    expect(i().stack.last.cue, cue);
 
     var first = LoopPreset.values.firstWhere((p) => p != LoopPreset.none);
     await choose(tester, "partLoop", first.family.label, first);

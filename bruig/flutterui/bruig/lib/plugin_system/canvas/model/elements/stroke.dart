@@ -78,9 +78,9 @@ enum LineEnd {
   /// crosses the stroke, which reaches it.
   double get cover => switch (this) {
         LineEnd.none || LineEnd.bar => 0,
-        LineEnd.arrow => EndShape.arrowBase * EndShape.seam,
+        LineEnd.arrow => EndShape.arrowBase * EndShape._seam,
         LineEnd.openArrow =>
-          EndShape.openArrowBarb * EndShape.openArrowNotch * EndShape.seam,
+          EndShape.openArrowBarb * EndShape.openArrowNotch * EndShape._seam,
         LineEnd.hollowArrow => EndShape.arrowBase,
         LineEnd.diamond => EndShape._diamondSeat,
         LineEnd.hollowDiamond => EndShape.diamondLength,
@@ -113,10 +113,10 @@ abstract final class EndShape {
   /// fraction of a barb, so it keeps its proportions at any size.
   static const double openArrowBarb = 4.2, openArrowNotch = 0.58;
 
-  /// seam is how much of the way to a solid end's back edge the stroke is
+  /// _seam is how much of the way to a solid end's back edge the stroke is
   /// cut, so the two overlap by a hair and no line of the page shows
   /// between them.
-  static const double seam = 0.92;
+  static const double _seam = 0.92;
 
   /// diamondLength and diamondWidth are half a diamond's length along the
   /// stroke and half its width across, centred on the end.
@@ -365,10 +365,6 @@ abstract class StrokedElement extends CanvasElement {
   /// bowedBy is this element as [pose] shapes its curve: a line bowed as
   /// the pose keys it (KeyframeChannel.bow). A path has no bow of its own.
   StrokedElement bowedBy(Keyframe pose) => this;
-
-  /// curveOnPage is [curvePoints] where they are drawn on the page as the
-  /// element rests: through its turn and slant.
-  List<Offset> get curveOnPage => curvePlaced(placedBy(Keyframe.rest));
 
   /// curvePlaced is [curvePoints] laid on the page by [place], where the
   /// painter lays the element out on a frame: the one answer to where the

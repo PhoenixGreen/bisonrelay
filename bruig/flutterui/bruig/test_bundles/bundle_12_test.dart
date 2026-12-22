@@ -2,145 +2,144 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'reset.dart';
-import '../test/canvas_anchor_test.dart' as t0;
-import '../test/canvas_chart_grid_test.dart' as t1;
-import '../test/canvas_chart_play_test.dart' as t2;
-import '../test/canvas_chart_series_row_test.dart' as t3;
-import '../test/canvas_colour_map_test.dart' as t4;
-import '../test/canvas_dock_opening_test.dart' as t5;
-import '../test/canvas_image_filters_test.dart' as t6;
-import '../test/canvas_image_pictures_test.dart' as t7;
-import '../test/canvas_image_sweep_adjustments_test.dart' as t8;
-import '../test/canvas_image_sweep_picture_test.dart' as t9;
-import '../test/canvas_line_ends_test.dart' as t10;
-import '../test/canvas_motion_bake_test.dart' as t11;
-import '../test/canvas_motion_moves_test.dart' as t12;
-import '../test/canvas_out_and_sides_test.dart' as t13;
-import '../test/canvas_panel_sweep_chain_test.dart' as t14;
-import '../test/canvas_picture_import_test.dart' as t15;
-import '../test/canvas_rebuild_budget_test.dart' as t16;
-import '../test/canvas_second_line_test.dart' as t17;
-import '../test/canvas_slow_move_test.dart' as t18;
-import '../test/canvas_sprite_eyes_test.dart' as t19;
-import '../test/canvas_stage_controls_test.dart' as t20;
-import '../test/canvas_text_items_test.dart' as t21;
-import '../test/canvas_vector_cut_test.dart' as t22;
-import '../test/canvas_vector_tint_test.dart' as t23;
-import '../test/chat_image_size_test.dart' as t24;
-import '../test/color_picker_test.dart' as t25;
-import '../test/markdown_header_test.dart' as t26;
+import '../test/canvas_audio_document_test.dart' as t0;
+import '../test/canvas_camera_lens_test.dart' as t1;
+import '../test/canvas_chart_grid_test.dart' as t2;
+import '../test/canvas_chart_morph_test.dart' as t3;
+import '../test/canvas_control_wrap_test.dart' as t4;
+import '../test/canvas_cues_test.dart' as t5;
+import '../test/canvas_curves_view_test.dart' as t6;
+import '../test/canvas_ducking_test.dart' as t7;
+import '../test/canvas_editing_fixes_test.dart' as t8;
+import '../test/canvas_element_on_page_test.dart' as t9;
+import '../test/canvas_gif_test.dart' as t10;
+import '../test/canvas_modulation_test.dart' as t11;
+import '../test/canvas_panel_kit_test.dart' as t12;
+import '../test/canvas_parts_reading_test.dart' as t13;
+import '../test/canvas_play_bar_test.dart' as t14;
+import '../test/canvas_rings_test.dart' as t15;
+import '../test/canvas_score_epub_test.dart' as t16;
+import '../test/canvas_session_test.dart' as t17;
+import '../test/canvas_sprite_frames_together_test.dart' as t18;
+import '../test/canvas_storyboard_test.dart' as t19;
+import '../test/canvas_structure_test.dart' as t20;
+import '../test/canvas_table_design_test.dart' as t21;
+import '../test/canvas_text_wrap_test.dart' as t22;
+import '../test/canvas_vector_sweep_points_test.dart' as t23;
+import '../test/element_specs_test.dart' as t24;
+import '../test/form_help_test.dart' as t25;
+import '../test/order_thread_test.dart' as t26;
 import '../test/page_setup_test.dart' as t27;
-import '../test/pages_tab_strip_test.dart' as t28;
-import '../test/post_library_test.dart' as t29;
-import '../test/rtc_theming_test.dart' as t30;
-import '../test/writing_sidebar_test.dart' as t31;
+import '../test/share_settings_test.dart' as t28;
+import '../test/store_setup_tap_test.dart' as t29;
+import '../test/writing_benchmark_test.dart' as t30;
 
 void main() {
-  group('canvas_anchor_test.dart', () {
+  group('canvas_audio_document_test.dart', () {
     setUpAll(betweenFiles);
     t0.main();
   });
-  group('canvas_chart_grid_test.dart', () {
+  group('canvas_camera_lens_test.dart', () {
     setUpAll(betweenFiles);
     t1.main();
   });
-  group('canvas_chart_play_test.dart', () {
+  group('canvas_chart_grid_test.dart', () {
     setUpAll(betweenFiles);
     t2.main();
   });
-  group('canvas_chart_series_row_test.dart', () {
+  group('canvas_chart_morph_test.dart', () {
     setUpAll(betweenFiles);
     t3.main();
   });
-  group('canvas_colour_map_test.dart', () {
+  group('canvas_control_wrap_test.dart', () {
     setUpAll(betweenFiles);
     t4.main();
   });
-  group('canvas_dock_opening_test.dart', () {
+  group('canvas_cues_test.dart', () {
     setUpAll(betweenFiles);
     t5.main();
   });
-  group('canvas_image_filters_test.dart', () {
+  group('canvas_curves_view_test.dart', () {
     setUpAll(betweenFiles);
     t6.main();
   });
-  group('canvas_image_pictures_test.dart', () {
+  group('canvas_ducking_test.dart', () {
     setUpAll(betweenFiles);
     t7.main();
   });
-  group('canvas_image_sweep_adjustments_test.dart', () {
+  group('canvas_editing_fixes_test.dart', () {
     setUpAll(betweenFiles);
     t8.main();
   });
-  group('canvas_image_sweep_picture_test.dart', () {
+  group('canvas_element_on_page_test.dart', () {
     setUpAll(betweenFiles);
     t9.main();
   });
-  group('canvas_line_ends_test.dart', () {
+  group('canvas_gif_test.dart', () {
     setUpAll(betweenFiles);
     t10.main();
   });
-  group('canvas_motion_bake_test.dart', () {
+  group('canvas_modulation_test.dart', () {
     setUpAll(betweenFiles);
     t11.main();
   });
-  group('canvas_motion_moves_test.dart', () {
+  group('canvas_panel_kit_test.dart', () {
     setUpAll(betweenFiles);
     t12.main();
   });
-  group('canvas_out_and_sides_test.dart', () {
+  group('canvas_parts_reading_test.dart', () {
     setUpAll(betweenFiles);
     t13.main();
   });
-  group('canvas_panel_sweep_chain_test.dart', () {
+  group('canvas_play_bar_test.dart', () {
     setUpAll(betweenFiles);
     t14.main();
   });
-  group('canvas_picture_import_test.dart', () {
+  group('canvas_rings_test.dart', () {
     setUpAll(betweenFiles);
     t15.main();
   });
-  group('canvas_rebuild_budget_test.dart', () {
+  group('canvas_score_epub_test.dart', () {
     setUpAll(betweenFiles);
     t16.main();
   });
-  group('canvas_second_line_test.dart', () {
+  group('canvas_session_test.dart', () {
     setUpAll(betweenFiles);
     t17.main();
   });
-  group('canvas_slow_move_test.dart', () {
+  group('canvas_sprite_frames_together_test.dart', () {
     setUpAll(betweenFiles);
     t18.main();
   });
-  group('canvas_sprite_eyes_test.dart', () {
+  group('canvas_storyboard_test.dart', () {
     setUpAll(betweenFiles);
     t19.main();
   });
-  group('canvas_stage_controls_test.dart', () {
+  group('canvas_structure_test.dart', () {
     setUpAll(betweenFiles);
     t20.main();
   });
-  group('canvas_text_items_test.dart', () {
+  group('canvas_table_design_test.dart', () {
     setUpAll(betweenFiles);
     t21.main();
   });
-  group('canvas_vector_cut_test.dart', () {
+  group('canvas_text_wrap_test.dart', () {
     setUpAll(betweenFiles);
     t22.main();
   });
-  group('canvas_vector_tint_test.dart', () {
+  group('canvas_vector_sweep_points_test.dart', () {
     setUpAll(betweenFiles);
     t23.main();
   });
-  group('chat_image_size_test.dart', () {
+  group('element_specs_test.dart', () {
     setUpAll(betweenFiles);
     t24.main();
   });
-  group('color_picker_test.dart', () {
+  group('form_help_test.dart', () {
     setUpAll(betweenFiles);
     t25.main();
   });
-  group('markdown_header_test.dart', () {
+  group('order_thread_test.dart', () {
     setUpAll(betweenFiles);
     t26.main();
   });
@@ -148,20 +147,16 @@ void main() {
     setUpAll(betweenFiles);
     t27.main();
   });
-  group('pages_tab_strip_test.dart', () {
+  group('share_settings_test.dart', () {
     setUpAll(betweenFiles);
     t28.main();
   });
-  group('post_library_test.dart', () {
+  group('store_setup_tap_test.dart', () {
     setUpAll(betweenFiles);
     t29.main();
   });
-  group('rtc_theming_test.dart', () {
+  group('writing_benchmark_test.dart', () {
     setUpAll(betweenFiles);
     t30.main();
-  });
-  group('writing_sidebar_test.dart', () {
-    setUpAll(betweenFiles);
-    t31.main();
   });
 }

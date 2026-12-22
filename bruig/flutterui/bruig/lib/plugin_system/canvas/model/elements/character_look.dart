@@ -172,9 +172,9 @@ class CharacterLook {
         "paperColour": paperColour
       };
 
-  /// fromJson reads toJson's output, missing or bad settings from [base].
-  factory CharacterLook.fromJson(Map<String, dynamic> j,
-      [CharacterLook base = const CharacterLook()]) {
+  /// fromJson reads toJson's output, missing or bad settings as they start.
+  factory CharacterLook.fromJson(Map<String, dynamic> j) {
+    const base = CharacterLook();
     final n = {
       for (final e in base.numbers.entries)
         e.key: j[e.key] is num && (j[e.key] as num).isFinite

@@ -106,9 +106,9 @@ const Map<String, double> movePhysicsDefaults = {
   "wind": 0,
 };
 
-/// moveDots are the dots dragged on the character in the Move step: the
+/// _moveDots are the dots dragged on the character in the Move step: the
 /// hands, feet and hips move, the head turns.
-const List<String> moveDots = [
+const List<String> _moveDots = [
   "handL",
   "handR",
   "footL",
@@ -138,7 +138,7 @@ class CharacterMove {
 
   /// offsets are where the hands, feet and hips have been dragged to, from
   /// where the stance puts them: [x, y, z] in metres, in the body's own
-  /// space (up is +y, it faces +z, its left is +x), by [moveDots] name.
+  /// space (up is +y, it faces +z, its left is +x), by [_moveDots] name.
   final Map<String, List<double>> offsets;
 
   const CharacterMove({
@@ -261,7 +261,7 @@ class CharacterMove {
           (k) => movePhysics.firstWhere((p) => p.$1 == k).$3),
       offsets: {
         if (json["offsets"] case final Map o)
-          for (final k in moveDots)
+          for (final k in _moveDots)
             if (o[k] case final List v
                 when v.length == 3 && v.every((x) => x is num && x.isFinite))
               k: [for (final x in v) (x as num).toDouble().clamp(-1.0, 1.0)]

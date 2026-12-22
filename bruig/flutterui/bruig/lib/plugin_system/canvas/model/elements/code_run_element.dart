@@ -11,14 +11,7 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 // without running anything, and a received canvas never runs code until
 // Run is pressed.
 
-enum CodeRunWhen {
-  press("When Run is pressed"),
-  typed("When the typing ends"),
-  start("As the scene starts");
-
-  final String label;
-  const CodeRunWhen(this.label);
-}
+enum CodeRunWhen { press, typed, start }
 
 enum CodeRunShows {
   both("Preview and output"),
@@ -33,9 +26,9 @@ enum CodeRunShows {
 /// a word from the runner itself (fetching Python, say).
 enum CodeLogKind { log, warn, error, note }
 
-/// maxCodeLogs and maxCodeLogLength cap the output kept, in lines and line
+/// maxCodeLogs and _maxCodeLogLength cap the output kept, in lines and line
 /// length: endless printing must not fill the screen or the canvas file.
-const maxCodeLogs = 2000, maxCodeLogLength = 4000;
+const maxCodeLogs = 2000, _maxCodeLogLength = 4000;
 
 class CodeLog {
   final CodeLogKind kind;
@@ -46,10 +39,10 @@ class CodeLog {
   /// field out.
   static const _defaults = CodeLog("");
 
-  /// capped is this, its text cut to [maxCodeLogLength].
-  CodeLog get capped => text.length <= maxCodeLogLength
+  /// capped is this, its text cut to [_maxCodeLogLength].
+  CodeLog get capped => text.length <= _maxCodeLogLength
       ? this
-      : CodeLog("${text.substring(0, maxCodeLogLength)}…", kind: kind);
+      : CodeLog("${text.substring(0, _maxCodeLogLength)}…", kind: kind);
 
   Map<String, dynamic> toJson() =>
       {"text": text, if (kind != _defaults.kind) "kind": kind.name};

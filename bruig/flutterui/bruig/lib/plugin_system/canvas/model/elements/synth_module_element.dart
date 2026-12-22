@@ -73,10 +73,10 @@ class SynthModuleElement extends CanvasElement {
   double value(String name) => asModule.value(name);
   String choice(String name) => asModule.choice(name);
 
-  /// startValue and startChoice are setting [name] at the starting point.
+  /// startValue and _startChoice are setting [name] at the starting point.
   double startValue(String name) =>
       (start ?? SynthModule(id, module)).value(name);
-  String startChoice(String name) =>
+  String _startChoice(String name) =>
       (start ?? SynthModule(id, module)).choice(name);
 
   /// changed is whether its settings are not the starting point's.
@@ -85,7 +85,7 @@ class SynthModuleElement extends CanvasElement {
       if ((value(k) - startValue(k)).abs() > 1e-9) return true;
     }
     for (var k in module.choiceDefaults.keys) {
-      if (choice(k) != startChoice(k)) return true;
+      if (choice(k) != _startChoice(k)) return true;
     }
     return false;
   }

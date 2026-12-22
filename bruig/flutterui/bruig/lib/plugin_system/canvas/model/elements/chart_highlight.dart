@@ -72,8 +72,8 @@ class ChartHighlight {
     this.off = false,
   });
 
-  /// holds is whether a mark worth [v] meets the rule.
-  bool holds(double v) => switch (op) {
+  /// _holds is whether a mark worth [v] meets the rule.
+  bool _holds(double v) => switch (op) {
         ">=" => v >= value,
         "<=" => v <= value,
         ">" => v > value,
@@ -91,7 +91,6 @@ class ChartHighlight {
     double? value,
     Color? colour,
     bool? fade,
-    bool? named,
     bool? off,
   }) =>
       ChartHighlight(
@@ -104,7 +103,7 @@ class ChartHighlight {
         value: value ?? this.value,
         colour: colour ?? this.colour,
         fade: fade ?? this.fade,
-        named: named ?? this.named,
+        named: named,
         off: off ?? this.off,
       );
 
@@ -233,7 +232,7 @@ Set<int> _reached(ChartHighlight h, List<String> labels,
       var v = valuesOf(h.by);
       return {
         for (var i = 0; i < labels.length && i < v.length; i++)
-          if (!v[i].isNaN && h.holds(v[i])) i
+          if (!v[i].isNaN && h._holds(v[i])) i
       };
   }
 }
@@ -280,7 +279,6 @@ class ChartNote {
   });
 
   ChartNote copyWith({
-    ChartNoteKind? kind,
     String? text,
     double? value,
     int? from,
@@ -291,7 +289,7 @@ class ChartNote {
     bool? off,
   }) =>
       ChartNote(
-        kind: kind ?? this.kind,
+        kind: kind,
         text: text ?? this.text,
         value: value ?? this.value,
         from: from ?? this.from,
@@ -380,17 +378,15 @@ class ChartStep {
 
   ChartStep copyWith({
     String? name,
-    String? title,
     List<ChartHighlight>? highlights,
     List<ChartNote>? notes,
-    String? at,
   }) =>
       ChartStep(
         name: name ?? this.name,
-        title: title ?? this.title,
+        title: title,
         highlights: highlights ?? this.highlights,
         notes: notes ?? this.notes,
-        at: at ?? this.at,
+        at: at,
       );
 
   ChartStep mapColours(ColourMap f) {

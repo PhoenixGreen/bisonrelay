@@ -109,8 +109,8 @@ class TextColumns {
 
   bool get isSingle => count <= 1;
 
-  /// says is whether this has anything to record beyond the default.
-  bool get says => !isSingle || !noBlankStart;
+  /// _says is whether this has anything to record beyond the default.
+  bool get _says => !isSingle || !noBlankStart;
 
   double columnWidth(double total) {
     if (count <= 1) return total;
@@ -201,9 +201,9 @@ class TextOnCurve {
   /// field out.
   static const _defaults = TextOnCurve(elementId: "");
 
-  /// canRide is whether [host] is something words can be set along: a
+  /// _canRide is whether [host] is something words can be set along: a
   /// line, or a path with at least two points.
-  static bool canRide(CanvasElement? host) =>
+  static bool _canRide(CanvasElement? host) =>
       host is LineElement || (host is PathElement && host.nodes.length >= 2);
 
   TextOnCurve copyWith({
@@ -268,10 +268,10 @@ enum WordsSet {
   inBox,
 }
 
-/// maxTextPieces and maxTextParts are the most pieces and parts a text is
+/// _maxTextPieces and _maxTextParts are the most pieces and parts a text is
 /// read with: far more than anyone adds by hand, while a received text's
 /// million would each be laid out on every frame.
-const maxTextPieces = 1000, maxTextParts = 10000;
+const _maxTextPieces = 1000, _maxTextParts = 10000;
 
 /// TextElement is a paragraph in a box. The letters' look is in [textSpec]
 /// and the box in [box]; a new type control belongs in TextSpec.
@@ -380,7 +380,7 @@ class TextElement extends CanvasElement {
   /// compiler names each one that must say what the new way does.
   WordsSet wordsSetIn(CanvasDocument? doc) {
     if (curve case var on?
-        when TextOnCurve.canRide(doc?.elementById(on.elementId))) {
+        when TextOnCurve._canRide(doc?.elementById(on.elementId))) {
       return WordsSet.onLine;
     }
     if (wrap.on) return WordsSet.wrapped;
@@ -585,7 +585,7 @@ class TextElement extends CanvasElement {
         if (autoSize) "autoSize": true,
         // Written whenever it says anything: No blank first line applies to
         // a one-column box in a chain too.
-        if (columns.says) "columns": columns.toJson(),
+        if (columns._says) "columns": columns.toJson(),
         if (animation.any) "animation": animation.toJson(),
         if (slot != null) "slot": slot!.name,
         if (items.isNotEmpty) "items": [for (var i in items) i.toJson()],
@@ -619,9 +619,9 @@ class TextElement extends CanvasElement {
             ? TextSlot.fromName(jsonStr(json["slot"]))
             : null,
         items:
-            jsonObjects(json["items"], TextItem.fromJson, most: maxTextPieces),
+            jsonObjects(json["items"], TextItem.fromJson, most: _maxTextPieces),
         parts:
-            jsonObjects(json["parts"], TextPart.fromJson, most: maxTextParts),
+            jsonObjects(json["parts"], TextPart.fromJson, most: _maxTextParts),
         highlight: highlight,
         underline: underline,
         document: jsonSpec(

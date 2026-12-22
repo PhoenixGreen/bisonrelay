@@ -2842,7 +2842,6 @@ void main() {
         const Color(0xFFFF0000),
         const Color(0xFF0000FF),
       ]);
-      expect(VectorCue.gap.next, VectorCue.together);
     });
 
     test("shapes come in one after another, as their cues say", () async {
@@ -3370,7 +3369,7 @@ void main() {
     });
   });
 
-  // A drawing comes from somebody else (security review, 2026-11-17).
+  // A drawing may come from somebody else, so a hostile one must not crash.
   test("a drawing nested deeper than any is refused, not a crash", () {
     var deep = "<svg>${"<g>" * 20000}<rect width=\"1\" height=\"1\"/>"
         "${"</g>" * 20000}</svg>";

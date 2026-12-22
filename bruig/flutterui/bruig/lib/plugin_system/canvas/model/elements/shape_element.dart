@@ -61,12 +61,12 @@ enum ShapeKind {
         hexagon || star || arrow || chevron || cross => false,
       };
 
-  /// labelInsetWith is how far in from the edge of its room a label is set
+  /// _labelInsetWith is how far in from the edge of its room a label is set
   /// when no padding is asked for, as a share of the room's shorter side: a
   /// crude inset rather than the rectangle inscribed in the outline, enough
   /// to keep words in a circle or a triangle off the edge. A speech bubble's
   /// room is its body, and depends on that [body].
-  double labelInsetWith(BubbleBody body) => switch (this) {
+  double _labelInsetWith(BubbleBody body) => switch (this) {
         rectangle || square || arrow || chevron || cross => 0.06,
         circle || ellipse => 0.15,
         triangle => 0.24,
@@ -325,7 +325,7 @@ class ShapeElement extends CanvasElement {
 
   /// labelInset is how far in its label is set while no padding is asked
   /// for: its kind's answer for its own bubble's body.
-  double get labelInset => shape.labelInsetWith(bubble.body);
+  double get labelInset => shape._labelInsetWith(bubble.body);
 
   /// pad is the room kept for the label on each side, or all zeroes while
   /// the shape decides for itself.

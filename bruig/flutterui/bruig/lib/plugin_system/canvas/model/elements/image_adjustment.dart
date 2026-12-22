@@ -120,8 +120,8 @@ enum AdjustSwitch {
   /// key is what it is saved under among the adjustment's numbers.
   String get key => name;
 
-  /// initial is the number it starts as.
-  double get initial => on ? 1 : 0;
+  /// _initial is the number it starts as.
+  double get _initial => on ? 1 : 0;
 }
 
 /// _adjustSwitches are every switch's key: kept, nought or one, on any kind
@@ -434,7 +434,7 @@ class ImageAdjustment {
   double value(String key) {
     if (!values.containsKey(key)) {
       for (var s in kind.switches) {
-        if (s.key == key) return s.initial;
+        if (s.key == key) return s._initial;
       }
     }
     return ParamValues.value(kind.params, values, key,

@@ -152,8 +152,8 @@ class _Glb {
 /// _Floats is one float accessor's values, read and written in place.
 class _Floats {
   final ByteData data;
-  final int start, stride, count, width;
-  _Floats(this.data, this.start, this.stride, this.count, this.width);
+  final int start, stride, count;
+  _Floats(this.data, this.start, this.stride, this.count);
 
   double get(int item, int c) =>
       data.getFloat32(start + item * stride + c * 4, Endian.little);
@@ -181,8 +181,7 @@ _Floats _accessor(Map<String, dynamic> j, Uint8List bin, int ai) {
   final start =
       ((bv['byteOffset'] ?? 0) as int) + ((a['byteOffset'] ?? 0) as int);
   final stride = (bv['byteStride'] ?? 4 * width) as int;
-  return _Floats(
-      ByteData.sublistView(bin), start, stride, a['count'] as int, width);
+  return _Floats(ByteData.sublistView(bin), start, stride, a['count'] as int);
 }
 
 void _turnVectors(Map<String, dynamic> j, Uint8List bin, int ai) {

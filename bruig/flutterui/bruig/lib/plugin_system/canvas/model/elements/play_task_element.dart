@@ -137,9 +137,9 @@ class PlayCheckState {
   static const fresh = PlayCheckState();
 }
 
-/// playedStep is whether pressing [key], with [held] down (it among them),
+/// _playedStep is whether pressing [key], with [held] down (it among them),
 /// plays [step]: the last of its notes to go down, the rest still held.
-bool playedStep(Set<int> step, int key, Set<int> held) =>
+bool _playedStep(Set<int> step, int key, Set<int> held) =>
     step.contains(key) && step.every(held.contains);
 
 /// heardBy is [state] after [key] is pressed with [held] down, for a check
@@ -153,7 +153,7 @@ PlayCheckState heardBy(
     var counts = List<int>.generate(
         steps.length, (i) => i < state.counts.length ? state.counts[i] : 0);
     for (var (i, step) in steps.indexed) {
-      if (playedStep(step, key, held)) counts[i]++;
+      if (_playedStep(step, key, held)) counts[i]++;
     }
     return PlayCheckState(
         done: counts.every((c) => c >= check.count), counts: counts);
@@ -162,13 +162,13 @@ PlayCheckState heardBy(
   // the rest of a chord, or for the same note again; anything else starts
   // over, from the first step if this key was it.
   var at = state.at;
-  if (playedStep(steps[at], key, held)) {
+  if (_playedStep(steps[at], key, held)) {
     at++;
     return PlayCheckState(done: at >= steps.length, at: at);
   }
   if (steps[at].contains(key)) return state;
   if (at > 0 && steps[at - 1].contains(key)) return state;
-  at = playedStep(steps.first, key, held) ? 1 : 0;
+  at = _playedStep(steps.first, key, held) ? 1 : 0;
   return PlayCheckState(done: at >= steps.length, at: at);
 }
 
@@ -280,8 +280,8 @@ class PlayTaskElement extends CanvasElement {
     return copyWith(box: box, titleSpec: titleSpec, spec: spec, accent: accent);
   }
 
-  /// maxChecks is the most steps a card is read with.
-  static const maxChecks = 40;
+  /// _maxChecks is the most steps a card is read with.
+  static const _maxChecks = 40;
 
   @override
   Map<String, dynamic> props() => {
@@ -306,7 +306,7 @@ class PlayTaskElement extends CanvasElement {
         text: jsonString(json["text"], _defaults.text),
         checks: [
           for (var c in (json["checks"] is List ? json["checks"] as List : [])
-              .take(maxChecks))
+              .take(_maxChecks))
             if (PlayCheck.fromJson(c) case var check?) check
         ],
         passed: jsonLabel(json["passed"], plain.passed),

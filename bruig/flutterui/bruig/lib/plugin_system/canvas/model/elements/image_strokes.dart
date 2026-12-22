@@ -12,28 +12,25 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
 enum StrokeKind {
   /// paint lays colour on a paint layer; erase takes it off again.
-  paint("Paint"),
-  erase("Erase"),
+  paint,
+  erase,
 
   /// clone copies the picture from somewhere else onto where it goes.
-  clone("Clone"),
+  clone,
 
   /// heal fills where it goes with the colours round it.
-  heal("Spot heal"),
+  heal,
 
   /// dodge lightens, burn darkens.
-  dodge("Dodge"),
-  burn("Burn"),
+  dodge,
+  burn,
 
   /// blur softens what it goes over; sharpen crisps it.
-  blur("Blur"),
-  sharpen("Sharpen"),
+  blur,
+  sharpen,
 
   /// smudge drags colour along the way the brush goes.
-  smudge("Smudge");
-
-  final String label;
-  const StrokeKind(this.label);
+  smudge;
 
   static StrokeKind fromName(String? name) =>
       values.firstWhere((k) => k.name == name, orElse: () => StrokeKind.paint);
@@ -117,7 +114,7 @@ class BrushTip {
         tiltSize: tiltSize ?? this.tiltSize,
       );
 
-  bool get plain => this == const BrushTip();
+  bool get _plain => this == const BrushTip();
 
   @override
   bool operator ==(Object other) =>
@@ -391,7 +388,7 @@ class StrokeMark extends BrushPath {
         if (strength != 1) "s": strength,
         if (kind == StrokeKind.paint) "c": colorToJson(colour),
         if (kind == StrokeKind.clone) "src": [source.dx, source.dy],
-        if (!tip.plain) "tip": tip.toJson(),
+        if (!tip._plain) "tip": tip.toJson(),
         if (tilt.isNotEmpty)
           "tl": [
             for (var t in tilt) ...[

@@ -142,9 +142,9 @@ class VectorNode {
   /// _smoothFlag is the seventh number: 0 corner, 1 smooth, 2 mirrored.
   int get _smoothFlag => !smooth ? 0 : (mirrored ? 2 : 1);
 
-  /// maxWidth is the thickest a point is read as, times the shape's line:
+  /// _maxWidth is the thickest a point is read as, times the shape's line:
   /// five times what the thickness tools set.
-  static const maxWidth = 100.0;
+  static const _maxWidth = 100.0;
 
   static VectorNode? fromJson(Object? json) {
     if (json is! List || json.length < 2) return null;
@@ -158,7 +158,7 @@ class VectorNode {
         outY: place(5),
         smooth: flag == 1 || flag == 2,
         mirrored: flag == 2,
-        width: jsonDouble(at(7), 1).clamp(0.0, maxWidth),
+        width: jsonDouble(at(7), 1).clamp(0.0, _maxWidth),
         cap: _pick(StrokeCap.values, at(8)),
         join: _pick(StrokeJoin.values, at(9)));
   }
@@ -445,7 +445,6 @@ class VectorShape {
     double? strokeWidth,
     StrokeCap? cap,
     StrokeJoin? join,
-    bool? evenOdd,
     VectorCombine? combine,
     bool clearCombine = false,
     List<VectorTint>? tints,
@@ -458,11 +457,8 @@ class VectorShape {
     Set<ShapeAnimationPart>? owns,
     bool clearAnimation = false,
     VectorText? text,
-    bool clearText = false,
     bool? hidden,
     bool? locked,
-    String? origin,
-    bool clearOrigin = false,
     int? cueAt,
     VectorLabel? label,
     bool clearLabel = false,
@@ -493,7 +489,7 @@ class VectorShape {
         strokeWidth: strokeWidth ?? this.strokeWidth,
         cap: cap ?? this.cap,
         join: join ?? this.join,
-        evenOdd: evenOdd ?? this.evenOdd,
+        evenOdd: evenOdd,
         combine: clearCombine ? null : combine ?? this.combine,
         tints: tints ?? this.tints,
         erasures: erasures ?? this.erasures,
@@ -502,10 +498,10 @@ class VectorShape {
         cueLength: clearCueLength ? null : cueLength ?? this.cueLength,
         animation: clearAnimation ? null : animation ?? this.animation,
         owns: clearAnimation ? const {} : owns ?? this.owns,
-        text: clearText ? null : text ?? this.text,
+        text: text ?? this.text,
         hidden: hidden ?? this.hidden,
         locked: locked ?? this.locked,
-        origin: clearOrigin ? null : origin ?? this.origin,
+        origin: origin,
         cueAt: cueAt ?? this.cueAt,
         label: clearLabel ? null : label ?? this.label,
         dash: clearDash ? null : dash ?? this.dash,
@@ -534,9 +530,9 @@ class VectorShape {
     var fillFade = p.partOrNone(this.fillFade, (x) => x.mapColours(g));
     var strokeFade = p.partOrNone(
         this.strokeFade, (x) => x.mapColours(g.shownOnlyIf(strokeWidth > 0)));
-    var tints = p.list(this.tints, (t) => t.mapColours(g));
-    var label = p.partOrNone(this.label, (l) => l.mapColours(g));
-    var repeat = p.partOrNone(this.repeat, (r) => r.mapColours(g));
+    var tints = p.list(this.tints, (t) => t._mapColours(g));
+    var label = p.partOrNone(this.label, (l) => l._mapColours(g));
+    var repeat = p.partOrNone(this.repeat, (r) => r._mapColours(g));
     var animation = p.partOrNone(this.animation, (a) => a.mapColours(g));
     if (!p.changed) return this;
     return copyWith(
@@ -652,13 +648,13 @@ class VectorShape {
     return first == null ? t.origin : first.nodes.first.point + t.fromFirst;
   }
 
-  /// maxHeadSize is the biggest a line's end is read as, times the line's
+  /// _maxHeadSize is the biggest a line's end is read as, times the line's
   /// width: five times what the panel offers.
-  static const maxHeadSize = 100.0;
+  static const _maxHeadSize = 100.0;
 
-  /// maxDashes is the most lengths a dash is read with: the panel makes
+  /// _maxDashes is the most lengths a dash is read with: the panel makes
   /// two, and a file's dash array rarely more than six.
-  static const maxDashes = 8;
+  static const _maxDashes = 8;
 
   static VectorShape? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
@@ -707,11 +703,11 @@ class VectorShape {
                         .clamp(minDashLength, maxDrawingCoordinate),
                     _ => null,
                   },
-              most: maxDashes)
+              most: _maxDashes)
           : null,
       headStart: VectorHead.fromName(jsonStr(json["head0"])),
       headEnd: VectorHead.fromName(jsonStr(json["head1"])),
-      headSize: jsonDouble(json["headSize"], 4).clamp(0.0, maxHeadSize),
+      headSize: jsonDouble(json["headSize"], 4).clamp(0.0, _maxHeadSize),
       repeat: VectorRepeat.fromJson(json["repeat"]),
       bind: VectorBind.fromJson(json["bind"]),
       connect: VectorConnect.fromJson(json["connect"]),
@@ -720,7 +716,7 @@ class VectorShape {
       boneByHand: json["boneHand"] == true,
       weights: weightsFromJson(json["wt"],
           most: _pointsFor(maxDrawingPoints), looked: _spend),
-      layer: _upTo(json["layer"], maxLayerLength),
+      layer: _upTo(json["layer"], _maxLayerLength),
       owns: {
         ...jsonList(
             json["animOwn"],
@@ -730,10 +726,10 @@ class VectorShape {
     );
   }
 
-  /// maxNameLength and maxLayerLength are the longest a shape's name and its
+  /// maxNameLength and _maxLayerLength are the longest a shape's name and its
   /// layer's are read as: a connector finds a shape by its name, and a layer
   /// is one row's name in the Layers panel.
-  static const maxNameLength = 80, maxLayerLength = 40;
+  static const maxNameLength = 80, _maxLayerLength = 40;
 }
 
 /// VectorCue is when a shape comes in: with the one before, as it
@@ -751,14 +747,6 @@ enum VectorCue {
 
   final String label;
   const VectorCue(this.label);
-
-  /// next is the next of the cues that follow the one before -- together,
-  /// after, after a gap -- round again; a set time isn't one of them.
-  VectorCue get next => switch (this) {
-        together => after,
-        after => gap,
-        gap || at => together,
-      };
 }
 
 /// VectorHead is what an open line ends in.
@@ -862,27 +850,22 @@ class VectorLabel {
 
   VectorLabel copyWith(
           {String? text,
-          String? family,
           double? size,
-          int? weight,
           TextAlign? align,
           Offset? at,
           double? width,
-          double? spacing,
-          double? leading,
-          Color? color,
-          bool clearColor = false}) =>
+          Color? color}) =>
       VectorLabel(
           text: text ?? this.text,
-          family: family ?? this.family,
+          family: family,
           size: size ?? this.size,
-          weight: weight ?? this.weight,
+          weight: weight,
           align: align ?? this.align,
           at: at ?? this.at,
           width: width ?? this.width,
-          spacing: spacing ?? this.spacing,
-          leading: leading ?? this.leading,
-          color: clearColor ? null : color ?? this.color);
+          spacing: spacing,
+          leading: leading,
+          color: color ?? this.color);
 
   /// box is where the words sit: [width] across, a line's height for each
   /// line down.
@@ -891,9 +874,9 @@ class VectorLabel {
 
   VectorLabel moved(Offset by) => copyWith(at: at + by);
 
-  /// mapColours maps the words' own colour; none (the shape's fill) stays
+  /// _mapColours maps the words' own colour; none (the shape's fill) stays
   /// none.
-  VectorLabel mapColours(ColourMap f) {
+  VectorLabel _mapColours(ColourMap f) {
     var p = ColourPass(f);
     var color = p.orNone(this.color);
     return p.changed ? copyWith(color: color) : this;
@@ -986,7 +969,7 @@ class VectorRepeat {
   }
 
   /// mapColours maps the colours the copies take in turn.
-  VectorRepeat mapColours(ColourMap f) {
+  VectorRepeat _mapColours(ColourMap f) {
     var p = ColourPass(f);
     var colours = p.list(this.colours, (c) => p(c));
     if (!p.changed) return this;
@@ -1149,15 +1132,6 @@ class VectorTint {
           fill: fill,
           erase: true);
 
-  /// bounds is round its points, out by half its width.
-  Rect get bounds {
-    var r = Rect.fromPoints(points.first, points.first);
-    for (var p in points) {
-      r = r.expandToInclude(Rect.fromPoints(p, p));
-    }
-    return r.inflate(width / 2);
-  }
-
   VectorTint withPoint(Offset p) => VectorTint(
       points: [...points, p],
       paint: paint,
@@ -1169,7 +1143,7 @@ class VectorTint {
 
   /// mapColours maps the tint's paint, hidden where it lands on neither line
   /// nor fill. An eraser's is left alone: it is a mask.
-  VectorTint mapColours(ColourMap f) {
+  VectorTint _mapColours(ColourMap f) {
     if (erase) return this;
     var next = paint.mapColours(f.shownOnlyIf(line || fill));
     if (identical(next, paint)) return this;
@@ -1185,11 +1159,11 @@ class VectorTint {
 
   /// mapped is this stroke with every point put through [f], for when the
   /// points under it move or scale.
-  VectorTint mapped(Offset Function(Offset) f, {double scale = 1}) =>
+  VectorTint mapped(Offset Function(Offset) f) =>
       VectorTint(
           points: [for (var p in points) f(p)],
           paint: paint,
-          width: width * scale,
+          width: width,
           soft: soft,
           line: line,
           fill: fill,
@@ -1336,7 +1310,7 @@ class VectorElement extends CanvasElement {
   /// [box]. [view] is the whole drawing; the part [crop] leaves is fitted.
   ({double sx, double sy, double dx, double dy}) placement(
       Rect box, Rect view) {
-    view = croppedView(view);
+    view = _croppedView(view);
     if (view.width <= 0 || view.height <= 0) {
       return (sx: 1, sy: 1, dx: box.left, dy: box.top);
     }
@@ -1353,8 +1327,8 @@ class VectorElement extends CanvasElement {
     return (sx: sx, sy: sy, dx: dx, dy: dy);
   }
 
-  /// croppedView is the part of [whole] (the drawing's space) [crop] shows.
-  Rect croppedView(Rect whole) => crop.isWhole
+  /// _croppedView is the part of [whole] (the drawing's space) [crop] shows.
+  Rect _croppedView(Rect whole) => crop.isWhole
       ? whole
       : Rect.fromLTRB(
           whole.left + whole.width * crop.left,
@@ -1367,7 +1341,7 @@ class VectorElement extends CanvasElement {
   Rect? shownIn(Rect box, Rect whole) {
     if (crop.isWhole || whole.width <= 0 || whole.height <= 0) return null;
     var p = placement(box, whole);
-    var v = croppedView(whole);
+    var v = _croppedView(whole);
     return Rect.fromLTWH(v.left * p.sx + p.dx, v.top * p.sy + p.dy,
         v.width * p.sx, v.height * p.sy);
   }
@@ -1444,9 +1418,6 @@ class VectorElement extends CanvasElement {
           pose: pose ?? this.pose,
           pins: pins ?? this.pins,
           poses: poses ?? this.poses);
-
-  /// hasBones is whether it has a skeleton.
-  bool get hasBones => bones.isNotEmpty;
 
   /// posedShapes are its shapes as its pose has them: each tied to a bone
   /// moved with it, whole -- or, meeting another bone at a smooth joint or
@@ -1529,13 +1500,13 @@ class VectorElement extends CanvasElement {
         if (poses.isNotEmpty) "poses": {for (var e in poses.entries) e.key: e.value.toJson()},
       };
 
-  /// maxHandleSize is the biggest an edit point is read as being drawn,
+  /// _maxHandleSize is the biggest an edit point is read as being drawn,
   /// in the screen's pixels: past that it hides what it marks.
-  static const maxHandleSize = 100.0;
+  static const _maxHandleSize = 100.0;
 
-  /// maxPoses is the most poses kept by name a drawing is read with, and
-  /// maxPoseNameLength the longest name: each is a row in the Bones panel.
-  static const maxPoses = 100, maxPoseNameLength = 60;
+  /// _maxPoses is the most poses kept by name a drawing is read with, and
+  /// _maxPoseNameLength the longest name: each is a row in the Bones panel.
+  static const _maxPoses = 100, _maxPoseNameLength = 60;
 
   factory VectorElement.fromJson(Map<String, dynamic> json, ElementBase b) {
     var vb = json["vb"];
@@ -1549,7 +1520,7 @@ class VectorElement extends CanvasElement {
         fit: VectorFit.fromName(jsonStr(json["fit"])),
         handleColor: colorFromJson(json["handle"], _defaults.handleColor),
         handleSize: jsonDouble(json["handleSize"], _defaults.handleSize)
-            .clamp(1.0, maxHandleSize),
+            .clamp(1.0, _maxHandleSize),
         tint: _colourOrNone(json["tint"]),
         crop: jsonSpec(json["crop"], ImageCrop.fromJson, _defaults.crop),
         animation: jsonSpec(
@@ -1567,8 +1538,8 @@ class VectorElement extends CanvasElement {
         },
         poses: {
           if (json["poses"] case Map raw)
-            for (var e in raw.entries.take(maxPoses))
-              if (e.key case String name when name.length <= maxPoseNameLength)
+            for (var e in raw.entries.take(_maxPoses))
+              if (e.key case String name when name.length <= _maxPoseNameLength)
                 name: BonePose.fromJson(e.value),
         });
   }

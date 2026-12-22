@@ -11,9 +11,8 @@ import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_table_turns_redact_test.dart is batch 3's table additions from the
-// privacy video's report (the owner, 2026-11-12): a table arriving a row or a
-// column at a time, and a cell rule that blacks its words out.
+// canvas_table_turns_redact_test.dart is a table arriving a row or a column
+// at a time, and a cell rule that blacks its words out.
 
 const _box = Rect.fromLTWH(0, 0, 200, 200);
 
@@ -97,11 +96,11 @@ void main() {
       ];
       var whole = TableElement(const ElementBase(id: "t"),
           rows: rows, rules: const [TableRule(rows: "2", style: style)]);
-      expect(whole.styleFor(1, 0)?.redact, isTrue);
+      expect(whole.lookAt(1, 0).style?.redact, isTrue);
       var word = TableElement(const ElementBase(id: "t"), rows: rows, rules: [
         const TableRule(match: "Satoshi", how: TableMatch.word, style: style),
       ]);
-      expect(word.styleFor(1, 0)?.redact, isFalse);
+      expect(word.lookAt(1, 0).style?.redact, isFalse);
     });
 
     test("drawn as a solid bar the words' own width", () async {

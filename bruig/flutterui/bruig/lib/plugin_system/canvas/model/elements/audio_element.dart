@@ -29,13 +29,12 @@ enum AudioGlyph {
 
 /// AudioControl is one thing a reader can do to the sound from the element.
 enum AudioControl {
-  playPause("Play and pause", "Pressing the icon starts and stops it"),
-  mute("Mute", "A switch beside the icon that silences it"),
-  volume("Volume", "A bar beside the icon that sets how loud it is");
+  playPause("Play and pause"),
+  mute("Mute"),
+  volume("Volume");
 
   final String label;
-  final String description;
-  const AudioControl(this.label, this.description);
+  const AudioControl(this.label);
 
   static AudioControl? fromName(String? name) {
     for (var c in values) {
@@ -45,9 +44,9 @@ enum AudioControl {
   }
 }
 
-/// defaultLeftAccent is an instrument's left hand's colour as it starts:
+/// _defaultLeftAccent is an instrument's left hand's colour as it starts:
 /// a teal beside its amber right hand.
-const defaultLeftAccent = Color(0xFF2BB3C0);
+const _defaultLeftAccent = Color(0xFF2BB3C0);
 
 class AudioElement extends CanvasElement {
   final MediaClip clip;
@@ -93,7 +92,7 @@ class AudioElement extends CanvasElement {
     this.mutedPicture = "",
     this.iconColor = const Color(0xFFFFFFFF),
     this.accent = const Color(0xFF3D7EFF),
-    this.leftAccent = defaultLeftAccent,
+    this.leftAccent = _defaultLeftAccent,
     this.box =
         const BoxSpec(fill: Color(0xFF223046), borderRadius: 999, padding: 10),
     this.controls = const [AudioControl.playPause],

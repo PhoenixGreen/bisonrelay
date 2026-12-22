@@ -75,11 +75,10 @@ class ChartLabel {
     double? y,
     double? width,
     double? height,
-    bool unplace = false,
   }) =>
       ChartLabel(
         show: show ?? this.show,
-        x: unplace ? double.nan : (x ?? this.x),
+        x: x ?? this.x,
         y: y ?? this.y,
         width: width ?? this.width,
         height: height ?? this.height,
@@ -461,8 +460,8 @@ class ChartElement extends CanvasElement {
   ChartNumbers get axisFigures => axisNumbers ?? numbers;
 
   /// logs is whether it is drawn on a log axis: [logScale] on a cartesian
-  /// chart that can show one (see [positiveOnly]).
-  bool get logs => logScale && type.isCartesian && positiveOnly;
+  /// chart that can show one (see [_positiveOnly]).
+  bool get logs => logScale && type.isCartesian && _positiveOnly;
 
   /// showAxisLabels is whether there is any writing on the axes, tick values
   /// or titles, which the gutters round the plot are kept for.
@@ -486,10 +485,10 @@ class ChartElement extends CanvasElement {
   bool get showsXTitle => showXTitle && xAxisLabel.isNotEmpty;
   bool get showsYTitle => showYTitle && yAxisLabel.isNotEmpty;
 
-  /// positiveOnly is whether a log axis can show its numbers: none below
+  /// _positiveOnly is whether a log axis can show its numbers: none below
   /// zero, one above. Zeros are allowed, at the axis bottom, since a new row
   /// is all zeros and must not switch the log scale off.
-  bool get positiveOnly {
+  bool get _positiveOnly {
     var any = false;
     for (var series in data.series) {
       for (var v in series.values) {
@@ -569,7 +568,6 @@ class ChartElement extends CanvasElement {
     double? strokeWidth,
     bool? smooth,
     SheetLink? sheet,
-    bool clearSheet = false,
     List<ChartHighlight>? highlights,
     List<ChartNote>? notes,
     double? play,
@@ -642,7 +640,6 @@ class ChartElement extends CanvasElement {
           strokeWidth: strokeWidth,
           smooth: smooth,
           sheet: sheet,
-          clearSheet: clearSheet,
           highlights: highlights,
           notes: notes,
           play: play,
@@ -772,7 +769,6 @@ class ChartElement extends CanvasElement {
     double? strokeWidth,
     bool? smooth,
     SheetLink? sheet,
-    bool clearSheet = false,
     List<ChartHighlight>? highlights,
     List<ChartNote>? notes,
     double? play,
@@ -845,7 +841,7 @@ class ChartElement extends CanvasElement {
           pointColor: pointColor ?? this.pointColor,
           strokeWidth: strokeWidth ?? this.strokeWidth,
           smooth: smooth ?? this.smooth,
-          sheet: clearSheet ? null : sheet ?? this.sheet,
+          sheet: sheet ?? this.sheet,
           highlights: highlights ?? this.highlights,
           notes: notes ?? this.notes,
           play: play ?? this.play,
@@ -1136,14 +1132,13 @@ class ChartSourceMap {
       );
 }
 
-/// chartDataFromRows turns mapped rows into a chart's numbers. A non-number
+/// chartDataFromRows turns mapped rows, the first naming the columns, into a
+/// chart's numbers. A non-number
 /// counts as zero, so a wrong column gives an obviously wrong chart. [when]
 /// is each row's date, for [ChartSourceMap.interval]; else it thins.
 ChartData chartDataFromRows(
   List<List<String>> rows,
   ChartSourceMap map, {
-  bool headerRow = true,
-  String Function(int column)? nameOf,
   List<DateTime?>? when,
 
   /// keeping is the series as they stand, so how each looks survives a
@@ -1151,7 +1146,7 @@ ChartData chartDataFromRows(
   List<ChartSeries> keeping = const [],
 }) {
   if (map.valueColumns.isEmpty || rows.isEmpty) return const ChartData();
-  var body = headerRow ? rows.skip(1).toList() : rows;
+  var body = rows.skip(1).toList();
 
   // Each point is a label and the rows that make it: one row for most charts,
   // a whole period where a reading combines them.
@@ -1184,8 +1179,7 @@ ChartData chartDataFromRows(
   }
 
   String header(int column) =>
-      nameOf?.call(column) ??
-      (headerRow && column < rows.first.length ? rows.first[column] : "");
+      column < rows.first.length ? rows.first[column] : "";
 
   double valueIn(List<List<String>> made, int column) => map.interval.how.of([
         for (var row in made)

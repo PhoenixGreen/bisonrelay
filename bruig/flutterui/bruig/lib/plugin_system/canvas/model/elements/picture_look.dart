@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
@@ -168,7 +170,7 @@ class PictureLook {
       other.frame == frame &&
       other.outline == outline &&
       other.mask == mask &&
-      _sameStrokes(other.retouch, retouch) &&
+      listEquals(other.retouch, retouch) &&
       other.place == place &&
       other.turn == turn &&
       other.keepsProportions == keepsProportions;
@@ -189,15 +191,6 @@ class PictureLook {
       place,
       turn,
       keepsProportions);
-
-  static bool _sameStrokes(List<StrokeMark> a, List<StrokeMark> b) {
-    if (identical(a, b)) return true;
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
 
   /// mapColours maps its colours, outline and retouching, as each is saved.
   /// The background removal's key colour is left alone: it must match the

@@ -8,14 +8,13 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 /// OutlineStyle is where an outline sits relative to the edge it traces.
 /// Not dashes: the edge is an alpha channel's, with no path to dash along.
 enum OutlineStyle {
-  outside("Outside", "The band sits outside the subject"),
-  centred("Centred", "Half outside the edge and half in"),
-  inside("Inside", "The band eats into the subject's own edge"),
-  glow("Glow", "A soft halo rather than a line");
+  outside("Outside"),
+  centred("Centred"),
+  inside("Inside"),
+  glow("Glow");
 
   final String label;
-  final String description;
-  const OutlineStyle(this.label, this.description);
+  const OutlineStyle(this.label);
 
   static OutlineStyle fromName(String? name) => values.firstWhere(
         (s) => s.name == name,

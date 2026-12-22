@@ -20,16 +20,15 @@ export 'package:bruig/plugin_system/canvas/model/layer_blend.dart'
 
 /// VideoControl is one thing a reader can do to the video from the canvas.
 enum VideoControl {
-  clickToggle("Click to play", "Pressing the picture starts and stops it"),
-  playButton("Play button", "A large play button while it is stopped"),
-  playbar("Play bar", "Play and pause, and a bar to move through it"),
-  time("Time", "How far in it is, beside the play bar"),
-  mute("Mute", "A switch that silences it"),
-  volume("Volume", "A bar that sets how loud it is");
+  clickToggle("Click to play"),
+  playButton("Play button"),
+  playbar("Play bar"),
+  time("Time"),
+  mute("Mute"),
+  volume("Volume");
 
   final String label;
-  final String description;
-  const VideoControl(this.label, this.description);
+  const VideoControl(this.label);
 
   static VideoControl? fromName(String? name) {
     for (var c in values) {

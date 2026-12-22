@@ -65,7 +65,6 @@ void main() {
       expect(seen.length, 8);
       expect(t.turnedRight().matrix, (0, -1, 1, 0), reason: "(x, y) to (-y, x)");
       expect(t.flippedX().flippedX(), t);
-      expect(t.flippedX().plain, t);
       expect({for (var w in seen) TileRef(w).index}, {1234});
     });
 
@@ -76,8 +75,6 @@ void main() {
       }
       expect((_set.columns, _set.rows, _set.count), (2, 1, 2));
       expect(_set.tileRect(1), const Rect.fromLTWH(17, 0, 16, 16));
-      expect(_set.tileAt(const Offset(20, 5)), 1);
-      expect(_set.tileAt(const Offset(16.5, 5)), isNull, reason: "the gap between");
     });
 
     test("kept and read back; a set taken out takes its tiles", () {

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
@@ -31,11 +33,8 @@ extension type const TileRef(int word) {
   /// turned is whether it is drawn other than as it is on its sheet.
   bool get turned => word & (_flipX | _flipY | _swap) != 0;
 
-  /// plain is the tile as it is on its sheet.
-  TileRef get plain => TileRef(word & 0x0FFFFFFF);
-
   TileRef flippedX() => TileRef(word ^ _flipX);
-  TileRef flippedY() => TileRef(word ^ _flipY);
+  TileRef _flippedY() => TileRef(word ^ _flipY);
 
   /// matrix is how a tile's pixels are moved about its middle: across and
   /// down swapped first, then flipped -- [[a, b], [c, d]] as (a, b, c, d).
@@ -113,20 +112,9 @@ class TileSource {
         (margin + row * (tileH + spacing)).toDouble(), tileW.toDouble(), tileH.toDouble());
   }
 
-  /// tileAt is the tile at [p] on the sheet, or null between them or off it.
-  int? tileAt(Offset p) {
-    var col = ((p.dx - margin) / (tileW + spacing)).floor();
-    var row = ((p.dy - margin) / (tileH + spacing)).floor();
-    if (col < 0 || row < 0 || col >= columns || row >= rows) return null;
-    var i = row * columns + col;
-    return tileRect(i).contains(p) ? i : null;
-  }
-
   TileSource copyWith(
           {String? sheet,
           String? name,
-          int? sheetW,
-          int? sheetH,
           int? tileW,
           int? tileH,
           int? margin,
@@ -138,8 +126,8 @@ class TileSource {
         terrains: terrains ?? this.terrains,
         sheet: sheet ?? this.sheet,
         name: name ?? this.name,
-        sheetW: sheetW ?? this.sheetW,
-        sheetH: sheetH ?? this.sheetH,
+        sheetW: sheetW,
+        sheetH: sheetH,
         tileW: math.max(1, tileW ?? this.tileW),
         tileH: math.max(1, tileH ?? this.tileH),
         margin: math.max(0, margin ?? this.margin),
@@ -374,7 +362,7 @@ class TileStamp {
 
   TileStamp flippedY() {
     var h = height;
-    return TileStamp([for (var (c, r, t) in cells) (c, h - 1 - r, t.flippedY())]);
+    return TileStamp([for (var (c, r, t) in cells) (c, h - 1 - r, t._flippedY())]);
   }
 
   /// turnedRight is the stamp and each tile turned a quarter clockwise.
@@ -491,6 +479,9 @@ class TileLayer {
     return (c0, r0, c1, r1);
   }
 
+  /// at is the tile in one cell, or null: how a test reads what a brush or
+  /// a stamp left behind.
+  @visibleForTesting
   TileRef? at(int col, int row) {
     var w = cells[cellKey(col, row)];
     return w == null ? null : TileRef(w);
@@ -595,8 +586,8 @@ class TileLayer {
   }
 }
 
-/// maxTileLayers is the most layers a received tile map is read with.
-const maxTileLayers = 256;
+/// _maxTileLayers is the most layers a received tile map is read with.
+const _maxTileLayers = 256;
 
 class TileMapElement extends CanvasElement {
   final List<TileSource> sources;
@@ -793,7 +784,7 @@ class TileMapElement extends CanvasElement {
   factory TileMapElement.fromJson(Map<String, dynamic> json, ElementBase b) {
     var layers = [
       if (json["layers"] case List raw)
-        for (var l in raw.take(maxTileLayers)) TileLayer.fromJson(l),
+        for (var l in raw.take(_maxTileLayers)) TileLayer.fromJson(l),
     ];
     return TileMapElement(
       b,

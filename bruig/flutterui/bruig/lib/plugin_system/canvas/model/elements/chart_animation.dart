@@ -15,35 +15,34 @@ const int chartAnimationSeconds = 2;
 /// ChartAnimationPreset is how a chart arrives. A closed set of presets: what
 /// genuinely varies (overlap and easing) is a setting on [ChartAnimation].
 enum ChartAnimationPreset {
-  none("None", "The chart is simply there"),
+  none("None"),
 
   /// grow raises bars out of the axis and opens pie slices from the middle.
-  grow("Grow", "Each one grows to its full size, in turn"),
+  grow("Grow"),
 
   /// drawOn traces a line from its start to its end. For bars there is nothing
   /// to trace, so it grows them instead.
-  drawOn("Draw on", "Lines are drawn along their length"),
+  drawOn("Draw on"),
 
   /// wipe reveals the plot left to right, everything in it at once.
-  wipe("Wipe across", "The whole plot is uncovered from the left"),
+  wipe("Wipe across"),
 
   /// sweep is wipe for a circle: the chart is uncovered clockwise.
-  sweep("Sweep round", "The chart is uncovered clockwise from the top"),
+  sweep("Sweep round"),
 
-  popIn("Pop in", "Each one springs up where it stands, in turn"),
+  popIn("Pop in"),
 
   /// random is popIn shuffled, for a scatter, whose points have no order.
-  random("Random", "Each one appears on its own, in no particular order"),
+  random("Random"),
 
-  fadeIn("Fade in", "Each one fades up, in turn"),
+  fadeIn("Fade in"),
 
   /// morph grows out of the scene before's chart of the same sheet, each item
   /// from where it drew it (chart_morph.dart); with none, it fades in.
-  morph("Morph", "Each one travels from where the chart before had it");
+  morph("Morph");
 
   final String label;
-  final String description;
-  const ChartAnimationPreset(this.label, this.description);
+  const ChartAnimationPreset(this.label);
 
   static ChartAnimationPreset fromName(String? name) => values.firstWhere(
         (p) => p.name == name,
@@ -221,7 +220,6 @@ class ChartAnimation {
     bool? flipOrder,
     double? gap,
     ChartEase? ease,
-    int? length,
     ElementLoop? loop,
     bool? seriesInTurn,
   }) =>
@@ -233,7 +231,7 @@ class ChartAnimation {
         flipOrder: flipOrder ?? this.flipOrder,
         gap: gap ?? this.gap,
         ease: ease ?? this.ease,
-        length: length ?? this.length,
+        length: length,
         loop: loop ?? this.loop,
       );
 

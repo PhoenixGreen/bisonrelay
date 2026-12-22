@@ -251,9 +251,6 @@ class CharacterFace {
           blinks: blinks ?? this.blinks,
           glances: glances ?? this.glances);
 
-  /// changed is whether the mix is not the expression it was started from.
-  bool get changed => expressions[name] != mix;
-
   Map<String, dynamic> toJson() => {
         if (name != _defaults.name) "name": name,
         if (mix != _defaults.mix) "mix": mix.toJson(),
@@ -337,8 +334,6 @@ class SpokenLine {
     }
     return SpokenLine(out, t);
   }
-
-  double get seconds => total / beatsPerSecond;
 
   /// mouthAt is the mouth's shapes [seconds] in -- "MTH_A" and the rest --
   /// easing from one beat's into the next; null once it is said.

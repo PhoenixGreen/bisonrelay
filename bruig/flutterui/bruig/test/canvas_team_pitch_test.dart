@@ -39,6 +39,16 @@ List<TeamElement> _teams(CanvasDocument d) => [
         if (e is TeamElement) e
     ];
 
+/// _namedByPosition is [team] with each player named after the place the
+/// formation gives them, so a test can see whether names survive a change.
+TeamElement _namedByPosition(TeamElement team) {
+  var roles = team.formation.roles;
+  return team.copyWith(players: [
+    for (var (i, p) in team.players.indexed)
+      i < roles.length && !p.ball ? p.copyWith(name: roles[i]) : p,
+  ]);
+}
+
 void main() {
   // What the controls do, not where they are folded: every section open.
   setUpAll(() => CanvasSection.openAll = true);
@@ -140,23 +150,23 @@ void main() {
       for (var sport in TeamSport.values) {
         var forms = sport.formations.where((f) => f != TeamFormation.custom);
         expect(forms, isNotEmpty, reason: sport.label);
+        var squad = forms.first.metres.length;
         for (var f in forms) {
-          expect(f.metres, hasLength(sport.squadSize), reason: f.label);
+          expect(f.metres, hasLength(squad), reason: f.label);
           if (f.roles.isNotEmpty) {
-            expect(f.roles, hasLength(sport.squadSize), reason: f.label);
+            expect(f.roles, hasLength(squad), reason: f.label);
           }
           if (f.numbers.isNotEmpty) {
-            expect(f.numbers, hasLength(sport.squadSize), reason: f.label);
+            expect(f.numbers, hasLength(squad), reason: f.label);
           }
         }
       }
     });
 
     test("changing sport sets the squad up afresh", () {
-      var team =
+      var team = _namedByPosition(
           const TeamElement(ElementBase(id: "t", width: 400, height: 300))
-              .withFormation(TeamFormation.f442)
-              .namedByPosition();
+              .withFormation(TeamFormation.f442));
       var union = team.withSport(TeamSport.rugbyUnion);
       expect(union.players, hasLength(15));
       expect(union.players.first.name, isEmpty);
@@ -190,7 +200,7 @@ void main() {
       expect(team.players.last.ball, isTrue);
       expect(team.ball!.dx, 1, reason: "the edge of the team's own half");
       var moved = team.withPlayer(11, team.ball!.copyWith(dx: 0.7, dy: 0.2));
-      var reshaped = moved.withFormation(TeamFormation.f433).namedByPosition();
+      var reshaped = _namedByPosition(moved.withFormation(TeamFormation.f433));
       expect(reshaped.players, hasLength(12));
       expect(reshaped.ball!.dx, 0.7, reason: "a formation is the players'");
       expect(reshaped.ball!.name, "Ball");

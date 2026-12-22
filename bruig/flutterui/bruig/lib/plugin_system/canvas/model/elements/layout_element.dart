@@ -63,11 +63,11 @@ abstract final class LayoutRange {
   /// set.
   static const double maxGutter = 400;
 
-  /// readGutter is the widest one is read or kept: ten times what can be
+  /// _readGutter is the widest one is read or kept: ten times what can be
   /// set, so nothing made before the range was held is changed, while a
   /// received layout cannot push its cells off the page a million times
   /// over.
-  static const double readGutter = maxGutter * 10;
+  static const double _readGutter = maxGutter * 10;
 
   /// minCutAt and maxCutAt are where a cut can cross its box, as a share of
   /// it: never at its very edge, where a cell would be nothing.
@@ -119,22 +119,18 @@ class LayoutNode {
   /// isLeaf is whether this is a cell rather than a cut.
   bool get isLeaf => a == null || b == null;
 
-  /// withCut is this cut moved, tilted, given its own gutter or turned the
-  /// other way, held within LayoutRange; a cell is left as it is.
-  LayoutNode withCut(
-          {double? at, double? tilt, double? gutter, bool? vertical}) =>
-      isLeaf
-          ? this
-          : LayoutNode.cut(
-              vertical: vertical ?? this.vertical,
-              at: (at ?? this.at)
-                  .clamp(LayoutRange.minCutAt, LayoutRange.maxCutAt),
-              tilt: (tilt ?? this.tilt)
-                  .clamp(-LayoutRange.maxTilt, LayoutRange.maxTilt),
-              gutter:
-                  (gutter ?? this.gutter)?.clamp(0.0, LayoutRange.readGutter),
-              a: a!,
-              b: b!);
+  /// withCut is this cut moved, tilted or given its own gutter, held within
+  /// LayoutRange; a cell is left as it is.
+  LayoutNode withCut({double? at, double? tilt, double? gutter}) => isLeaf
+      ? this
+      : LayoutNode.cut(
+          vertical: vertical,
+          at: (at ?? this.at).clamp(LayoutRange.minCutAt, LayoutRange.maxCutAt),
+          tilt: (tilt ?? this.tilt)
+              .clamp(-LayoutRange.maxTilt, LayoutRange.maxTilt),
+          gutter: (gutter ?? this.gutter)?.clamp(0.0, LayoutRange._readGutter),
+          a: a!,
+          b: b!);
 
   /// cells is every cell under this node, left to right, top to bottom.
   List<String> get cells => isLeaf ? [cell] : [...a!.cells, ...b!.cells];
@@ -185,13 +181,13 @@ class LayoutNode {
           "b": b!.toJson(),
         };
 
-  /// fromJson reads a tree at most [depth] deep and with at most [most]
-  /// cells: a received file's tree of a million cuts would be walked on
-  /// every frame, and one twelve deep still holds thousands of cells, each
-  /// placed every frame. A cut past either is read as one cell.
-  static LayoutNode fromJson(Object? j,
-          {int depth = 12, int most = LayoutElement.maxCells}) =>
-      _read(j, depth, most).$1;
+  /// fromJson reads a tree at most twelve deep and with at most
+  /// LayoutElement.maxCells cells: a received file's tree of a million cuts
+  /// would be walked on every frame, and one twelve deep still holds
+  /// thousands of cells, each placed every frame. A cut past either is read
+  /// as one cell.
+  static LayoutNode fromJson(Object? j) =>
+      _read(j, 12, LayoutElement.maxCells).$1;
 
   /// _read is [j] read as fromJson says, and how many cells it holds.
   static (LayoutNode, int) _read(Object? j, int depth, int most) {
@@ -211,7 +207,7 @@ class LayoutNode {
         tilt: jsonDouble(j["tilt"], 0)
             .clamp(-LayoutRange.maxTilt, LayoutRange.maxTilt),
         gutter: j["gutter"] is num
-            ? jsonDouble(j["gutter"], 0).clamp(0.0, LayoutRange.readGutter)
+            ? jsonDouble(j["gutter"], 0).clamp(0.0, LayoutRange._readGutter)
             : null,
         a: first,
         b: second,
@@ -290,9 +286,9 @@ class LayoutCell {
         shape: shape ?? this.shape,
       );
 
-  /// mapColours maps the cell's own style; none is the layout's, and stays
+  /// _mapColours maps the cell's own style; none is the layout's, and stays
   /// none.
-  LayoutCell mapColours(ColourMap f) {
+  LayoutCell _mapColours(ColourMap f) {
     var s = style;
     if (s == null) return this;
     var next = s.mapColours(f);
@@ -435,10 +431,10 @@ class LayoutElement extends CanvasElement {
           columns: columns ?? this.columns,
           rows: rows ?? this.rows,
           cells: cells ?? this.cells,
-          gutter: (gutter ?? this.gutter).clamp(0.0, LayoutRange.readGutter),
+          gutter: (gutter ?? this.gutter).clamp(0.0, LayoutRange._readGutter),
           rowGutter:
-              (rowGutter ?? this.rowGutter).clamp(0.0, LayoutRange.readGutter),
-          margin: (margin ?? this.margin).clamp(0.0, LayoutRange.readGutter),
+              (rowGutter ?? this.rowGutter).clamp(0.0, LayoutRange._readGutter),
+          margin: (margin ?? this.margin).clamp(0.0, LayoutRange._readGutter),
           gutterColor: gutterColor ?? this.gutterColor,
           cellStyle: cellStyle ?? this.cellStyle,
           order: order ?? this.order,
@@ -451,7 +447,7 @@ class LayoutElement extends CanvasElement {
     var p = ColourPass(f);
     var gutterColor = p(this.gutterColor, shown: this.gutterColor.a > 0);
     var cellStyle = p.part(this.cellStyle, (b) => b.mapColours(f));
-    var cells = p.list(this.cells, (c) => c.mapColours(f));
+    var cells = p.list(this.cells, (c) => c._mapColours(f));
     if (!p.changed) return this;
     return copyWith(
         gutterColor: gutterColor, cellStyle: cellStyle, cells: cells);
@@ -705,11 +701,11 @@ class LayoutElement extends CanvasElement {
               ]
             : const [],
         gutter: jsonDouble(json["gutter"], _defaults.gutter)
-            .clamp(0.0, LayoutRange.readGutter),
+            .clamp(0.0, LayoutRange._readGutter),
         rowGutter: jsonDouble(json["rowGutter"], _defaults.rowGutter)
-            .clamp(0.0, LayoutRange.readGutter),
+            .clamp(0.0, LayoutRange._readGutter),
         margin: jsonDouble(json["margin"], _defaults.margin)
-            .clamp(0.0, LayoutRange.readGutter),
+            .clamp(0.0, LayoutRange._readGutter),
         gutterColor: colorFromJson(json["gutterColor"], _defaults.gutterColor),
         cellStyle:
             jsonSpec(json["cellStyle"], BoxSpec.fromJson, plain.cellStyle));

@@ -175,54 +175,53 @@ enum PictoShape {
 
 /// ChartType is which drawing the numbers get.
 enum ChartType {
-  bar("Bars", "One bar per category"),
-  groupedBar("Grouped bars", "Series side by side within each category"),
-  stackedBar("Stacked bars", "Series stacked within each category"),
-  horizontalBar("Horizontal bars", "Bars running left to right"),
-  line("Line", "A line through the values"),
-  area("Area", "A line with the space beneath it filled"),
-  scatter("Scatter", "A point per value, unconnected"),
-  candlestick("Candlesticks", "Open, high, low and close for each period"),
-  pie("Pie", "Shares of a whole"),
-  donut("Donut", "Shares of a whole, with the middle open"),
+  bar("Bars"),
+  groupedBar("Grouped bars"),
+  stackedBar("Stacked bars"),
+  horizontalBar("Horizontal bars"),
+  line("Line"),
+  area("Area"),
+  scatter("Scatter"),
+  candlestick("Candlesticks"),
+  pie("Pie"),
+  donut("Donut"),
   // A hundred squares shared out: a share as so many in a hundred.
-  waffle("Waffle", "A hundred squares, shared out by the values"),
-  radialBar("Radial bars", "Bars bent around a circle"),
-  radar("Radar", "One axis per category, radiating from the centre"),
+  waffle("Waffle"),
+  radialBar("Radial bars"),
+  radar("Radar"),
 
   // The infographic types, drawn in chart_infographic.dart; none has axes.
-  gauge("Gauge", "The first value as a share of the whole, on a dial"),
-  pictogram("Pictogram", "A row of icons, coloured by the shares"),
-  sankey("Sankey", "Amounts flowing from one thing into others"),
-  treemap("Treemap", "Rectangles sized by the values"),
-  timeline("Timeline", "Events placed along a line by their value"),
-  funnel("Funnel", "Stages narrowing by their values"),
-  bubbles("Bubbles", "Circles sized by the values, packed together"),
-  bullet("Bullet", "A bar against its target, over bands"),
-  slope("Slope", "Each category from one value to the next"),
-  shareBar("Share bar", "One bar split into the shares"),
-  lollipop("Lollipop", "A dot on a stick for each value"),
+  gauge("Gauge"),
+  pictogram("Pictogram"),
+  sankey("Sankey"),
+  treemap("Treemap"),
+  timeline("Timeline"),
+  funnel("Funnel"),
+  bubbles("Bubbles"),
+  bullet("Bullet"),
+  slope("Slope"),
+  shareBar("Share bar"),
+  lollipop("Lollipop"),
 
   // Drawn in chart_extra.dart, without axes. Each has ways
   // (ChartDesign.mode) its gallery designs pick between.
-  diverging("Diverging bars", "Up or down from zero: winners and losers"),
-  dumbbell("Dumbbell", "The gap between two values for each one"),
-  waterfall("Waterfall", "A start, each step up or down, and the end"),
-  heatmap("Heatmap", "A grid of values as shades"),
-  bigNumber("Big number", "One headline figure with its context"),
-  beeswarm("Dot spread", "Every value a dot, to show how they spread"),
-  parliament("Parliament", "Seats by party in a half circle"),
-  tileMap("Tile map", "A square per place, shaded by its value"),
-  pyramid("Pyramid", "Two sides mirrored, band by band"),
+  diverging("Diverging bars"),
+  dumbbell("Dumbbell"),
+  waterfall("Waterfall"),
+  heatmap("Heatmap"),
+  bigNumber("Big number"),
+  beeswarm("Dot spread"),
+  parliament("Parliament"),
+  tileMap("Tile map"),
+  pyramid("Pyramid"),
 
   // The kinds analysis needs, drawn in chart_analysis.dart.
-  boxPlot("Box plot", "How each column's numbers spread"),
-  bump("Bump chart", "Places over many periods"),
-  marimekko("Marimekko", "Each row's parts, sized by its total");
+  boxPlot("Box plot"),
+  bump("Bump chart"),
+  marimekko("Marimekko");
 
   final String label;
-  final String description;
-  const ChartType(this.label, this.description);
+  const ChartType(this.label);
 
   static ChartType fromName(String? name) =>
       values.firstWhere((t) => t.name == name, orElse: () => ChartType.bar);
@@ -420,9 +419,9 @@ class ChartSeries {
         backdrop: backdrop ?? this.backdrop,
       );
 
-  /// mapColours maps the series' colour and fade, its own point colour (none
+  /// _mapColours maps the series' colour and fade, its own point colour (none
   /// is the chart's, and stays none) and its backdrop.
-  ChartSeries mapColours(ColourMap f) {
+  ChartSeries _mapColours(ColourMap f) {
     var p = ColourPass(f);
     var color = p(this.color);
     var gradient = p.partOrNone(this.gradient, (g) => g.mapColours(f));
@@ -497,7 +496,7 @@ class ChartSeries {
       // A null is a cell nobody filled in; anything else not a number is 0.
       values: raw is List
           ? [
-              for (var v in raw.take(ChartData.maxChartPoints))
+              for (var v in raw.take(ChartData._maxChartPoints))
                 v == null
                     ? missingValue
                     : v is num
@@ -628,7 +627,6 @@ class ChartData {
     String? at,
     List<double>? slots,
     List<bool>? whole,
-    List<String>? groups,
     List<String>? pointNames,
     List<double>? sizes,
   }) =>
@@ -642,7 +640,7 @@ class ChartData {
         at: at ?? this.at,
         slots: slots ?? this.slots,
         whole: whole ?? this.whole,
-        groups: groups ?? this.groups,
+        groups: groups,
         pointNames: pointNames ?? this.pointNames,
         sizes: sizes ?? this.sizes,
       );
@@ -650,7 +648,7 @@ class ChartData {
   /// mapColours maps the series. [marks] and [panels] are left: worked out
   /// from the sheet, they follow its colours.
   ChartData mapColours(ColourMap f) {
-    var next = mappedList(series, (s) => s.mapColours(f));
+    var next = mappedList(series, (s) => s._mapColours(f));
     return identical(next, series) ? this : copyWith(series: next);
   }
 
@@ -772,8 +770,7 @@ class ChartData {
   /// series names if no cell after the first is a number, or if it names them
   /// by year (see _yearsHeader). [keep] is the series being replaced: their
   /// settings carry across by position, so retyped numbers keep their look.
-  static ChartData parse(String text,
-      {List<Color>? colors, List<ChartSeries>? keep}) {
+  static ChartData parse(String text, {List<ChartSeries>? keep}) {
     var rows = splitTable(text);
     if (rows.isEmpty) return const ChartData();
 
@@ -804,16 +801,11 @@ class ChartData {
       series: [
         for (var i = 0; i < names.length; i++)
           if (keep != null && i < keep.length)
-            keep[i].copyWith(
-                name: names[i],
-                values: values[i],
-                color: colors != null && i < colors.length ? colors[i] : null)
+            keep[i].copyWith(name: names[i], values: values[i])
           else
             ChartSeries(
               name: names[i],
-              color: colors != null && i < colors.length
-                  ? colors[i]
-                  : chartPalette[i % chartPalette.length],
+              color: chartPalette[i % chartPalette.length],
               values: values[i],
             ),
       ],
@@ -826,21 +818,21 @@ class ChartData {
         if (estimated.contains(true)) "est": estimated,
       };
 
-  /// maxChartPoints and maxChartSeries bound what a received chart is read
+  /// _maxChartPoints and _maxChartSeries bound what a received chart is read
   /// with: more than could be drawn each frame, and a sent list of millions
   /// would be laid out on every one.
-  static const maxChartPoints = 100000, maxChartSeries = 1000;
+  static const _maxChartPoints = 100000, _maxChartSeries = 1000;
 
   factory ChartData.fromJson(Map<String, dynamic> json) {
     var cats = json["categories"];
     var ser = json["series"];
     return ChartData(
       categories: cats is List
-          ? [for (var c in cats.take(maxChartPoints)) jsonLabel("$c", "")]
+          ? [for (var c in cats.take(_maxChartPoints)) jsonLabel("$c", "")]
           : const [],
       series: ser is List
           ? [
-              for (var i = 0; i < ser.length && i < maxChartSeries; i++)
+              for (var i = 0; i < ser.length && i < _maxChartSeries; i++)
                 if (ser[i] is Map<String, dynamic>)
                   ChartSeries.fromJson(ser[i] as Map<String, dynamic>, i),
             ]

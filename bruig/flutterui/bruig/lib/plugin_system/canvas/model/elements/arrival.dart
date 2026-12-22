@@ -33,16 +33,6 @@ enum AnimationDirection {
 
   static AnimationDirection? fromName(String? name) =>
       values.where((d) => d.name == name).firstOrNull;
-
-  /// of is the direction [dx], [dy] points in, to the nearest of the eight,
-  /// or null where it points nowhere.
-  static AnimationDirection? of(double dx, double dy) {
-    if (dx == 0 && dy == 0) return null;
-    int sign(double v, double other) =>
-        v.abs() * 2.4 < other.abs() ? 0 : v.sign.toInt();
-    var x = sign(dx, dy), y = sign(dy, dx);
-    return values.firstWhere((d) => d.dx == x && d.dy == y);
-  }
 }
 
 /// ArrivalPreset is what an Arrival asks of a preset: its motion and the
@@ -53,7 +43,6 @@ abstract interface class ArrivalPreset {
   double get dx;
   double get dy;
   double get from;
-  double get turns;
 
   /// spec is the preset's motion as designed, before a direction or a
   /// strength turns or sizes it (see Arrival.specFor).
@@ -179,19 +168,11 @@ abstract class Arrival<P extends ArrivalPreset, A extends Arrival<P, A>> {
           p.motion == TextMotion.grow ||
           p.motion == TextMotion.spin);
 
-  /// directionOf is the way [p] goes as this animation has it: its own
-  /// direction where one is set, or the preset's.
-  AnimationDirection? directionOf(P p) =>
-      direction ??
-      (p.motion == TextMotion.wipe
-          ? AnimationDirection.left
-          : AnimationDirection.of(p.dx, p.dy));
-
-  /// specFor is [p]'s motion as this animation plays it: turned to its
+  /// _specFor is [p]'s motion as this animation plays it: turned to its
   /// direction, and moved, grown and turned as far as its strength says.
   /// Everything that moves the thing reads this, not the preset's own
   /// numbers, or a chosen direction is lost.
-  MotionSpec specFor(P p) {
+  MotionSpec _specFor(P p) {
     var base = p.spec;
     var dx = base.dx, dy = base.dy;
     var way = direction;
@@ -216,7 +197,7 @@ abstract class Arrival<P extends ArrivalPreset, A extends Arrival<P, A>> {
   }
 
   /// spec is the arrival's motion as played. The way out's is [leaving]'s.
-  MotionSpec get spec => specFor(preset);
+  MotionSpec get spec => _specFor(preset);
 
   /// leaving is this animation as played on the way out, with the way out's
   /// own direction and strength.

@@ -45,13 +45,12 @@ class VectorConnect {
       this.route = ConnectRoute.straight,
       this.gap = 6});
 
-  VectorConnect copyWith(
-          {String? from, String? to, ConnectRoute? route, double? gap}) =>
+  VectorConnect copyWith({String? from, String? to, ConnectRoute? route}) =>
       VectorConnect(
           from: from ?? this.from,
           to: to ?? this.to,
           route: route ?? this.route,
-          gap: gap ?? this.gap);
+          gap: gap);
 
   Map<String, dynamic> toJson() => {
         "from": from,
@@ -108,9 +107,9 @@ List<VectorShape> renamedInConnectors(
   ];
 }
 
-/// connectBoxOf is the box a connector meets [shape] at: its points', or
+/// _connectBoxOf is the box a connector meets [shape] at: its points', or
 /// its words' where it has none.
-Rect? connectBoxOf(VectorShape shape) {
+Rect? _connectBoxOf(VectorShape shape) {
   var box = shape.path.getBounds();
   if (shape.paths.isNotEmpty && !(box.width == 0 && box.height == 0)) {
     return box;
@@ -128,7 +127,7 @@ List<VectorShape> routeConnectors(List<VectorShape> shapes) {
   if (_routed[shapes] case var known?) return known;
   Rect? boxNamed(String name) {
     for (var s in shapes) {
-      if (s.name == name && s.connect == null) return connectBoxOf(s);
+      if (s.name == name && s.connect == null) return _connectBoxOf(s);
     }
     return null;
   }
@@ -140,7 +139,7 @@ List<VectorShape> routeConnectors(List<VectorShape> shapes) {
         () {
           var a = boxNamed(c.from), b = boxNamed(c.to);
           if (a == null || b == null) return s;
-          var run = connectorRun(a, b, c.route, gap: c.gap);
+          var run = _connectorRun(a, b, c.route, gap: c.gap);
           var routed = s.copyWith(paths: [VectorPath(run)]);
           if (s.label case var l?) {
             var mid = connectorMiddle(run);
@@ -179,8 +178,8 @@ Offset _back(Offset p, Offset toward, double by) {
   return p + d / l * by;
 }
 
-/// connectorRun is the points a connector takes from box [a] to box [b].
-List<VectorNode> connectorRun(Rect a, Rect b, ConnectRoute route,
+/// _connectorRun is the points a connector takes from box [a] to box [b].
+List<VectorNode> _connectorRun(Rect a, Rect b, ConnectRoute route,
     {double gap = 6}) {
   // Which way it mostly goes: across, or up and down.
   var d = b.center - a.center;

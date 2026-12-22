@@ -34,7 +34,7 @@ class ParallaxCamera {
           y: y ?? this.y,
           zoom: (zoom ?? this.zoom).clamp(0.25, 8.0));
 
-  ParallaxCamera over(Keyframe frame) {
+  ParallaxCamera _over(Keyframe frame) {
     var v = frame.values;
     if (v.isEmpty) return this;
     return copyWith(
@@ -319,7 +319,7 @@ class ParallaxElement extends CanvasElement {
   ElementKind get kind => ElementKind.parallax;
 
   /// cameraAt is the camera on [frame], with what the track keys over it.
-  ParallaxCamera cameraAt(int frame) => camera.over(poseAt(frame));
+  ParallaxCamera cameraAt(int frame) => camera._over(poseAt(frame));
 
   /// moves is whether it is ever a different picture from one frame to the
   /// next: a keyed camera, a layer drifting, a pattern that moves.

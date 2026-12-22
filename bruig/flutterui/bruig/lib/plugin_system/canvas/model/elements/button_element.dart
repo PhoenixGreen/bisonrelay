@@ -15,29 +15,27 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 /// own code: what each does, and where the two still differ, is one table
 /// at the head of ui/controller/button_actions.dart.
 enum ButtonActionKind {
-  goToFrame("Go to frame", "Jump the playhead and hold there"),
-  playFrom("Play from frame", "Jump there and start playing"),
-  playToFrame("Play to frame", "Play forward and stop on that frame"),
-  play("Play", "Start playing from where the playhead is"),
-  pause("Pause", "Stop the playhead where it is"),
-  togglePlay("Play or pause", "Start playing, or stop where it is"),
-  restart("Restart", "Go back to the first frame and play"),
-  toggleElement("Show or hide", "Flip another element's visibility"),
-  goToScene("Go to a scene", "Show another canvas of this document"),
-  openLink("Open a link", "Ask to open a URL in the browser"),
+  goToFrame("Go to frame"),
+  playFrom("Play from frame"),
+  playToFrame("Play to frame"),
+  play("Play"),
+  pause("Pause"),
+  togglePlay("Play or pause"),
+  restart("Restart"),
+  toggleElement("Show or hide"),
+  goToScene("Go to a scene"),
+  openLink("Open a link"),
 
   // An Audio or Video element by id, one set of settings however it
   // is started. "Sound" in saved names covers video too.
-  playSound("Play a sound or video", "Start an audio or video element"),
-  pauseSound("Pause a sound or video", "Hold it where it is"),
-  toggleSound(
-      "Play or pause a sound or video", "Start it, or hold it if it is going"),
-  stopSound("Stop a sound or video", "Stop it and go back to its start"),
-  muteSound("Mute or unmute a sound or video", "Silence it, or bring it back");
+  playSound("Play a sound or video"),
+  pauseSound("Pause a sound or video"),
+  toggleSound("Play or pause a sound or video"),
+  stopSound("Stop a sound or video"),
+  muteSound("Mute or unmute a sound or video");
 
   final String label;
-  final String description;
-  const ButtonActionKind(this.label, this.description);
+  const ButtonActionKind(this.label);
 
   static ButtonActionKind fromName(String? name) => values.firstWhere(
         (k) => k.name == name,

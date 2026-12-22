@@ -122,7 +122,7 @@ class SheetElement extends CanvasElement {
     this.showDiagrams = true,
     this.handColours = true,
     this.click = false,
-    this.box = sheetBox,
+    this.box = _sheetBox,
     this.fromBar = 0,
     this.toBar = 0,
   });
@@ -131,8 +131,8 @@ class SheetElement extends CanvasElement {
   /// field out.
   static const _defaults = SheetElement(ElementBase(id: ""));
 
-  /// sheetBox is a new sheet's frame: round, borderless, music to edges.
-  static const sheetBox = BoxSpec(borderRadius: 6, padding: 0);
+  /// _sheetBox is a new sheet's frame: round, borderless, music to edges.
+  static const _sheetBox = BoxSpec(borderRadius: 6, padding: 0);
 
   @override
   ElementKind get kind => ElementKind.sheet;
@@ -286,7 +286,7 @@ class SheetElement extends CanvasElement {
               click: json["click"] == true,
               box: json["box"] is Map<String, dynamic>
                   ? BoxSpec.fromJson(json["box"] as Map<String, dynamic>)
-                  : sheetBox,
+                  : _sheetBox,
               fromBar:
                   json["fromBar"] is num ? (json["fromBar"] as num).toInt() : 0,
               toBar: json["toBar"] is num ? (json["toBar"] as num).toInt() : 0);

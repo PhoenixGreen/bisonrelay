@@ -64,9 +64,8 @@ class TableSort {
     return TableSort(levels: next, pinFirstColumn: pinFirstColumn);
   }
 
-  TableSort copyWith({List<TableSortLevel>? levels, bool? pinFirstColumn}) =>
-      TableSort(
-        levels: levels ?? this.levels,
+  TableSort copyWith({bool? pinFirstColumn}) => TableSort(
+        levels: levels,
         pinFirstColumn: pinFirstColumn ?? this.pinFirstColumn,
       );
 

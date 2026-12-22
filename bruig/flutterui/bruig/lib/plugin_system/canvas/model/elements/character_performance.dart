@@ -83,10 +83,10 @@ class MotionClip3d {
 
   double get end => start + length;
 
-  /// weightAt is how much plays at [t]: faded over its first and last 0.3 s,
+  /// _weightAt is how much plays at [t]: faded over its first and last 0.3 s,
   /// or 0.06 s for a quickMotion, which winds up by itself: a slow fade would
   /// stop a 0.45 s punch short.
-  double weightAt(double t) {
+  double _weightAt(double t) {
     if (t < start || t > end) return 0;
     // A walk or a run fades in quickly too, or the body crosses the ground
     // at full pace with its feet barely stepping.
@@ -172,13 +172,9 @@ class PoseKey {
   static const _defaults = PoseKey(t: 0);
 
   PoseKey copyWith(
-          {double? t,
-          String? stance,
-          double? lean,
-          double? tilt,
-          String? feeling}) =>
+          {String? stance, double? lean, double? tilt, String? feeling}) =>
       PoseKey(
-          t: t ?? this.t,
+          t: t,
           stance: stance ?? this.stance,
           lean: lean ?? this.lean,
           tilt: tilt ?? this.tilt,
@@ -364,7 +360,7 @@ class CharacterPerformance {
   (MotionClip3d, double)? clipAt(double t) {
     (MotionClip3d, double)? out;
     for (final c in clips) {
-      final w = c.weightAt(t);
+      final w = c._weightAt(t);
       if (w > 0) out = (c, w);
     }
     return out;
@@ -379,7 +375,7 @@ class CharacterPerformance {
     for (final c in clips) {
       if (c.dir == 0) continue;
       x += c.dir * pace(c) * (t - c.start).clamp(0.0, c.length);
-      turn += c.dir * c.weightAt(t);
+      turn += c.dir * c._weightAt(t);
     }
     return (x: x.clamp(-2.6, 2.6), turn: turn);
   }

@@ -215,9 +215,9 @@ class TableCellStyle {
         background: background, textColor: textColor, borderColor: borderColor);
   }
 
-  /// scaledBy scales the measurements only, not fontScale, which multiplies
+  /// _scaledBy scales the measurements only, not fontScale, which multiplies
   /// a size that is scaled already.
-  TableCellStyle scaledBy(double by) => copyWith(
+  TableCellStyle _scaledBy(double by) => copyWith(
         letterSpacing: letterSpacing * by,
         letterWidth: letterWidth * by,
         borderWidth: borderWidth * by,
@@ -347,9 +347,9 @@ class TableWhen {
   final double value;
   const TableWhen(this.column, this.op, this.value);
 
-  static const ops = [">=", "<=", ">", "<", "="];
+  static const _ops = [">=", "<=", ">", "<", "="];
 
-  bool holds(double n) => switch (op) {
+  bool _holds(double n) => switch (op) {
         ">=" => n >= value,
         "<=" => n <= value,
         ">" => n > value,
@@ -367,7 +367,7 @@ class TableWhen {
     var op = json["op"];
     var v = json["v"];
     return TableWhen(jsonString(json["col"], ""),
-        ops.contains(op) ? op as String : ">=", v is num ? v.toDouble() : 0);
+        _ops.contains(op) ? op as String : ">=", v is num ? v.toDouble() : 0);
   }
 
   @override
@@ -384,10 +384,10 @@ class TableWhen {
 /// TableRule is "these cells look like that": a column, rows and text to
 /// match, each meaning "any" when blank.
 class TableRule {
-  /// column is a heading or a range of column numbers (see [spanMatches]).
+  /// column is a heading or a range of column numbers (see [_spanMatches]).
   final String column;
 
-  /// rows counts from one, including the header (see [spanMatches]).
+  /// rows counts from one, including the header (see [_spanMatches]).
   final String rows;
 
   /// match is the text to look for; empty matches every cell.
@@ -434,7 +434,7 @@ class TableRule {
   bool get banded => match.isEmpty;
 
   /// matchesRow reads the range language; [index] counts from zero.
-  bool matchesRow(int index) => spanMatches(rows, index);
+  bool matchesRow(int index) => _spanMatches(rows, index);
 
   /// readsRows is whether reaching a row needs what the row says.
   bool get readsRows => keys.isNotEmpty || when != null;
@@ -445,23 +445,23 @@ class TableRule {
       int index, List<String> header, String Function(int col) cellAt) {
     if (!matchesRow(index)) return false;
     if (keys.isNotEmpty) {
-      var k = columnIndexOf(keyColumn, header);
+      var k = _columnIndexOf(keyColumn, header);
       if (k < 0) return false;
       var said = cellAt(k).trim().toLowerCase();
       if (!keys.any((x) => x.trim().toLowerCase() == said)) return false;
     }
     var w = when;
     if (w != null) {
-      var k = columnIndexOf(w.column, header);
+      var k = _columnIndexOf(w.column, header);
       if (k < 0) return false;
       var n = cellNumber(cellAt(k));
-      if (n == null || !w.holds(n)) return false;
+      if (n == null || !w._holds(n)) return false;
     }
     return true;
   }
 
-  /// columnIndexOf finds a column by heading or number from one; -1 if none.
-  static int columnIndexOf(String spec, List<String> header) {
+  /// _columnIndexOf finds a column by heading or number from one; -1 if none.
+  static int _columnIndexOf(String spec, List<String> header) {
     var s = spec.trim();
     if (s.isEmpty) return -1;
     var byName =
@@ -481,10 +481,10 @@ class TableRule {
     return _Span.parse(spec);
   }
 
-  /// spanMatches is the range language shared by rows and columns: empty is
+  /// _spanMatches is the range language shared by rows and columns: empty is
   /// any, "3" one (from one), "2:4" a block, `>1` after, `<4` before. An
   /// unreadable range matches nothing, so a typo does not paint the table.
-  static bool spanMatches(String spec, int index) =>
+  static bool _spanMatches(String spec, int index) =>
       (_spans[spec] ??= _spanOf(spec)).covers(index + 1);
 
   /// matchesColumn checks by heading first, else as a range.
@@ -495,14 +495,7 @@ class TableRule {
     var byName =
         header.indexWhere((h) => h.trim().toLowerCase() == spec.toLowerCase());
     if (byName >= 0) return byName == index;
-    return spanMatches(spec, index);
-  }
-
-  bool matches(String cell) => match.isEmpty || runsIn(cell).isNotEmpty;
-
-  (int, int)? runIn(String cell) {
-    var all = runsIn(cell);
-    return all.isEmpty ? null : all.first;
+    return _spanMatches(spec, index);
   }
 
   /// _lowered caches each rule text lowered, kept to a few hundred entries:
@@ -619,9 +612,7 @@ class TableCellLook {
 
   const TableCellLook(this.style, this.words);
 
-  static const nothing = TableCellLook(null, []);
-
-  bool get isEmpty => style == null && words.isEmpty;
+  static const _nothing = TableCellLook(null, []);
 
   /// ruleAt is the rule that claims character [index]; a later rule wins.
   TableRule? ruleAt(int index) {
@@ -631,6 +622,13 @@ class TableCellLook {
       }
     }
     return null;
+  }
+
+  /// typeAt is the type change a word-naming rule makes to character
+  /// [index], or null where none does.
+  TableCellStyle? typeAt(int index) {
+    var rule = ruleAt(index);
+    return rule != null && rule.style.changesType ? rule.style : null;
   }
 }
 
@@ -833,7 +831,7 @@ class TableElement extends CanvasElement {
   }
 
   TableCellLook lookAt(int row, int col) {
-    if (rules.isEmpty) return TableCellLook.nothing;
+    if (rules.isEmpty) return TableCellLook._nothing;
 
     var head = header;
     var text = cell(row, col);
@@ -914,16 +912,8 @@ class TableElement extends CanvasElement {
     }
 
     return style == null && words.isEmpty
-        ? TableCellLook.nothing
+        ? TableCellLook._nothing
         : TableCellLook(style, words);
-  }
-
-  TableCellStyle? styleFor(int row, int col) => lookAt(row, col).style;
-
-  /// runStyleFor is a word-naming rule's style for the character at [index].
-  TableCellStyle? runStyleFor(int row, int col, int index) {
-    var rule = lookAt(row, col).ruleAt(index);
-    return rule != null && rule.style.changesType ? rule.style : null;
   }
 
   /// shows is false only for a header in [hiddenHeaders]. Its width, rules
@@ -964,7 +954,7 @@ class TableElement extends CanvasElement {
         gridWidth: gridWidth * by,
         cornerRadius: cornerRadius * by,
         rules: [
-          for (var rule in rules) rule.copyWith(style: rule.style.scaledBy(by))
+          for (var rule in rules) rule.copyWith(style: rule.style._scaledBy(by))
         ],
       );
 
@@ -1009,7 +999,6 @@ class TableElement extends CanvasElement {
     int? picked,
     String? ribbon,
     SheetLink? sheet,
-    bool clearSheet = false,
     List<List<SheetCellLook?>>? sheetLooks,
   }) =>
       _copy(base,
@@ -1053,7 +1042,6 @@ class TableElement extends CanvasElement {
           picked: picked,
           ribbon: ribbon,
           sheet: sheet,
-          clearSheet: clearSheet,
           sheetLooks: sheetLooks);
 
   /// mapOwnColours maps the table's type, fills, fades, grid and rules: the
@@ -1133,7 +1121,6 @@ class TableElement extends CanvasElement {
     int? picked,
     String? ribbon,
     SheetLink? sheet,
-    bool clearSheet = false,
     List<List<SheetCellLook?>>? sheetLooks,
   }) =>
       TableElement(newBase,
@@ -1173,7 +1160,7 @@ class TableElement extends CanvasElement {
           cards: cards ?? this.cards,
           picked: picked ?? this.picked,
           ribbon: ribbon ?? this.ribbon,
-          sheet: clearSheet ? null : sheet ?? this.sheet,
+          sheet: sheet ?? this.sheet,
           sheetLooks: sheetLooks ?? this.sheetLooks);
 
   @override

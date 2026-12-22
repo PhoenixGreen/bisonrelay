@@ -216,9 +216,9 @@ final class PaintContent extends FramedContent {
   }
 }
 
-/// retouchLayerName is the Retouch layer's name as made, and how a file
+/// _retouchLayerName is the Retouch layer's name as made, and how a file
 /// with no mark on it knows the layer (see PaintContent.isRetouchLayer).
-const retouchLayerName = "Retouch";
+const _retouchLayerName = "Retouch";
 
 /// _black is a colour layer's colour as made.
 const PaintSpec _black = PaintSpec(Color(0xFF000000));
@@ -301,7 +301,6 @@ class ImageLayer {
     List<StrokeMark> strokes = const [],
     VectorCue cue = VectorCue.together,
     int cueGap = 0,
-    int? cueLength,
     ImageMask mask = const ImageMask(),
     Rect? basePlace,
   }) =>
@@ -327,7 +326,6 @@ class ImageLayer {
         effects: effects,
         cue: cue,
         cueGap: cueGap,
-        cueLength: cueLength,
       );
 
   static const ImageLayer base =
@@ -452,7 +450,7 @@ class ImageLayer {
   /// the whole frame goes on.
   factory ImageLayer.retouching() =>
       ImageLayer.holding(const PaintContent([], isRetouchLayer: true),
-          id: newElementId(), name: retouchLayerName);
+          id: newElementId(), name: _retouchLayerName);
 
   factory ImageLayer.solid(PaintSpec fill) =>
       ImageLayer.holding(FillContent(fill), id: newElementId());
@@ -469,7 +467,7 @@ class ImageLayer {
 
   /// copyWith is this layer with the settings given; of [look], [flipX],
   /// [flipY], [fill], [adjust], [texture], [strokes] and [basePlace], only
-  /// what its kind holds is taken, and [mask] goes where [masked] puts it.
+  /// what its kind holds is taken, and [mask] goes where [_masked] puts it.
   ImageLayer copyWith({
     String? id,
     String? name,
@@ -523,13 +521,13 @@ class ImageLayer {
       cueGap: cueGap ?? this.cueGap,
       cueLength: clearCueLength ? null : cueLength ?? this.cueLength,
     );
-    return mask == null ? next : next.masked(mask);
+    return mask == null ? next : next._masked(mask);
   }
 
-  /// masked is this layer with [mask] as the mask it holds: a picture
+  /// _masked is this layer with [mask] as the mask it holds: a picture
   /// layer's look's, a framed layer's own over the frame. The base layer's
   /// mask is the element's (see withMask), so it is left as it is.
-  ImageLayer masked(ImageMask mask) => switch (content) {
+  ImageLayer _masked(ImageMask mask) => switch (content) {
         PictureContent c => _holding(PictureContent(c.look.copyWith(mask: mask),
             flipX: c.flipX, flipY: c.flipY)),
         FramedContent c => _holding(c.withMask(mask)),
@@ -596,7 +594,7 @@ class ImageLayer {
         if (strokes.isNotEmpty) "strokes": [for (var s in strokes) s.toJson()],
         // Left out where the name already says it (_isRetouchLayerFromJson).
         if (content case PaintContent c
-            when c.isRetouchLayer != (name == retouchLayerName))
+            when c.isRetouchLayer != (name == _retouchLayerName))
           "retouch": c.isRetouchLayer,
         if (cue != VectorCue.together) "cue": cue.name,
         if (cueGap != 0) "gap": cueGap,
@@ -682,7 +680,7 @@ class ImageLayer {
   /// its name, so a missing mark is read from the name, and the mark is
   /// saved wherever the name would say otherwise.
   static bool _isRetouchLayerFromJson(Map<String, dynamic> json) => jsonBool(
-      json["retouch"], jsonLabel(json["name"], "") == retouchLayerName);
+      json["retouch"], jsonLabel(json["name"], "") == _retouchLayerName);
 
   static Rect? _basePlaceFromJson(Object? raw) => switch (raw) {
         [num l, num t, num w, num h]
@@ -738,7 +736,7 @@ ImageElement withMask(ImageElement e, String layerId, ImageMask mask) =>
       BaseContent _ => e.copyWith(mask: mask),
       PictureContent _ ||
       FramedContent _ =>
-        e.withLayer(layerId, (l) => l.masked(mask)),
+        e.withLayer(layerId, (l) => l._masked(mask)),
       null => e,
     };
 

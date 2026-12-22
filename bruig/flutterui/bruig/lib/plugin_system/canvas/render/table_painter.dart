@@ -665,7 +665,7 @@ void _paintSlots(ui.Canvas canvas, TableCellLook look, String text,
     var nudge = rule == null
         ? Offset.zero
         : Offset(rule.style.nudgeX, rule.style.nudgeY);
-    paintTextInBox(canvas, text[i], _typed(centred, _typeAt(look, i)),
+    paintTextInBox(canvas, text[i], _typed(centred, look.typeAt(i)),
         nudge == Offset.zero ? slots[i] : slots[i].shift(nudge));
   }
 }
@@ -677,7 +677,7 @@ List<(String, TextSpec)>? _runsOf(
   if (text.isEmpty || look.words.isEmpty) return null;
 
   var styles = [
-    for (var i = 0; i < text.length; i++) _typeAt(look, i),
+    for (var i = 0; i < text.length; i++) look.typeAt(i),
   ];
   if (styles.every((s) => s == null)) return null;
 
@@ -699,12 +699,6 @@ TextSpec _typed(TextSpec spec, TableCellStyle? style) {
     weight: style.weight == 0 ? spec.weight : style.weight,
     color: style.textColor.a > 0 ? style.textColor : spec.color,
   );
-}
-
-/// _typeAt is the type change that belongs to one character, or null.
-TableCellStyle? _typeAt(TableCellLook look, int index) {
-  var rule = look.ruleAt(index);
-  return rule != null && rule.style.changesType ? rule.style : null;
 }
 
 /// _wordsIn is the box the words occupy in their cell, which a chip hugs.

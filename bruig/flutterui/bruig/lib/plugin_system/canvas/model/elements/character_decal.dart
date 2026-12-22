@@ -73,7 +73,6 @@ class CharacterDecal {
   });
 
   CharacterDecal copyWith({
-    String? source,
     String? name,
     String? on,
     DecalArea? area,
@@ -87,7 +86,7 @@ class CharacterDecal {
   }) =>
       CharacterDecal(
         id: id,
-        source: source ?? this.source,
+        source: source,
         name: name ?? this.name,
         on: on ?? this.on,
         area: area ?? this.area,

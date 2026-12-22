@@ -84,11 +84,6 @@ void main() {
       var corner = a.copyWith(direction: AnimationDirection.belowRight).spec;
       expect(corner.dx, closeTo(0.9 / 1.41421356, 1e-6));
       expect(corner.dy, closeTo(0.9 / 1.41421356, 1e-6));
-      expect(a.directionOf(a.preset), AnimationDirection.left);
-      expect(
-          const ElementAnimation(preset: ElementAnimationPreset.slideUp)
-              .directionOf(ElementAnimationPreset.slideUp),
-          AnimationDirection.below);
     });
 
     test("strength moves it further, grows it more and turns it more", () {

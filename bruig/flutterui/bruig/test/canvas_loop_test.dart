@@ -63,7 +63,8 @@ void main() {
     });
 
     test("each motion moves, turns or sizes the element", () {
-      for (var preset in LoopPreset.inFamily(LoopFamily.motion)) {
+      for (var preset in LoopPreset.values.where(
+          (p) => p != LoopPreset.none && p.family == LoopFamily.motion)) {
         var loop = ElementLoop(preset: preset, cycle: 40);
         var moved = false;
         for (var f = 0; f < 40; f++) {
@@ -129,8 +130,8 @@ void main() {
     });
   });
 
-  // the owner, 2026-11-08: a moving loop is in the element's motion, not put on
-  // as it is drawn -- so what follows the element sees it.
+  // A moving loop is in the element's motion, not put on as it is drawn --
+  // so what follows the element sees it.
   group("a moving loop in the element's motion", () {
     test("its move is the pose's: its box goes with it", () {
       var e = box(loop: const ElementLoop(preset: LoopPreset.float, cycle: 40));
@@ -181,7 +182,8 @@ void main() {
         LoopFamily.line,
         LoopFamily.effect
       ]) {
-        for (var preset in LoopPreset.inFamily(family)) {
+        for (var preset in LoopPreset.values
+            .where((p) => p != LoopPreset.none && p.family == family)) {
           var looped = box(
               loop: ElementLoop(
                   preset: preset,

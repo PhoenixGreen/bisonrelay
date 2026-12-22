@@ -836,9 +836,9 @@ void main() {
 
     testWidgets("a hollow end is not filled in by the line running through it",
         semanticsEnabled: false, (tester) async {
-      // The reported fault: a ring with the stroke visible through the middle
-      // of it. The stroke is cut back to where every decoration begins now,
-      // not only the pointed ones.
+      // A ring must not show the stroke through the middle of it: the stroke
+      // is cut back to where every decoration begins, not only the pointed
+      // ones.
       const tip = Offset(200, 124);
       var hollow = await inkNear(tester, withEnd(LineEnd.hollowCircle), tip, 2);
       var solid = await inkNear(tester, withEnd(LineEnd.circle), tip, 2);
@@ -966,7 +966,7 @@ void main() {
     });
 
     test("the tail goes all the way round", () {
-      // It used to be nailed to the bottom-left corner.
+      // Not nailed to one corner: the angle carries it round.
       Rect tailBox(double angle) {
         var whole =
             bubblePath(box, spec.copyWith(tailAngle: angle), const Corners())
@@ -1783,9 +1783,9 @@ void _chartTests() {
     });
 
     test("a placed description goes under the title, not over it", () {
-      // Both used to land on the same corner, so placing the second put it
-      // exactly over the first -- and since the description is drawn last,
-      // that looked like a description sitting above a title.
+      // On the same corner the second would sit exactly over the first --
+      // and since the description is drawn last, that would look like a
+      // description sitting above a title.
       expect(defaultTitlePlacement.y, lessThan(0.05));
 
       var under = defaultDescriptionPlacement(defaultTitlePlacement, true);
@@ -2515,8 +2515,7 @@ void _tableTests() {
       expect(
           await pixels(plain), isNot(orderedEquals(await pixels(withColumn))));
 
-      // Even when the two types are identical, which is the case that used to
-      // draw nothing at all.
+      // Even when the two types are identical, it still draws.
       var same = plain.copyWith(headerSpec: plain.cellSpec);
       expect(
           await pixels(same),
@@ -2561,10 +2560,10 @@ void _tableTests() {
             style: TableCellStyle(background: Color(0xFF2E7D32))),
       ]);
 
-      expect(e.styleFor(1, 1)?.background, const Color(0xFF2E7D32));
-      expect(e.styleFor(2, 1), isNull, reason: "D is not W");
-      expect(e.styleFor(1, 0), isNull, reason: "and Team is not Form");
-      expect(e.styleFor(0, 1), isNull,
+      expect(e.lookAt(1, 1).style?.background, const Color(0xFF2E7D32));
+      expect(e.lookAt(2, 1).style, isNull, reason: "D is not W");
+      expect(e.lookAt(1, 0).style, isNull, reason: "and Team is not Form");
+      expect(e.lookAt(0, 1).style, isNull,
           reason: "nor is the heading, which says Form rather than W");
     });
 
@@ -2579,11 +2578,11 @@ void _tableTests() {
             match: "W",
             style: TableCellStyle(background: Color(0xFF2E7D32))),
       ]);
-      expect(strict.styleFor(1, 0), isNull);
+      expect(strict.lookAt(1, 0).style, isNull);
 
       var loose = strict.copyWith(
           rules: [strict.rules.single.copyWith(how: TableMatch.anywhere)]);
-      expect(loose.styleFor(1, 0), isNotNull);
+      expect(loose.lookAt(1, 0).style, isNotNull);
     });
 
     test("a column, a row or a word on its own each mean something", () {
@@ -2597,18 +2596,18 @@ void _tableTests() {
       var bigger = e.copyWith(rules: const [
         TableRule(column: "Points", style: TableCellStyle(fontScale: 1.3)),
       ]);
-      expect(bigger.styleFor(1, 1)?.fontScale, 1.3);
-      expect(bigger.styleFor(1, 0), isNull);
+      expect(bigger.lookAt(1, 1).style?.fontScale, 1.3);
+      expect(bigger.lookAt(1, 0).style, isNull);
 
       // A row on its own is a highlighted row, and is drawn as one band
-      // rather than cell by cell -- as is a column, which used to be a box
-      // round each of its cells.
+      // rather than cell by cell -- as is a column, not a box round each of
+      // its cells.
       var highlighted = e.copyWith(rules: const [
         TableRule(rows: "2", style: TableCellStyle(borderWidth: 3)),
       ]);
       expect(highlighted.rules.single.banded, isTrue);
-      expect(highlighted.styleFor(1, 0)?.borderWidth, 3);
-      expect(highlighted.styleFor(2, 0), isNull);
+      expect(highlighted.lookAt(1, 0).style?.borderWidth, 3);
+      expect(highlighted.lookAt(2, 0).style, isNull);
 
       expect(const TableRule(rows: "2", column: "Points").banded, isTrue,
           reason: "a row and a column together is the cell where they cross");
@@ -2756,9 +2755,9 @@ void _tableTests() {
       const right = TableRule(
           column: "Value", style: TableCellStyle(align: TextAlignSpec.right));
       expect(right.style.changesType, isTrue);
-      expect(e.copyWith(rules: const [right]).styleFor(1, 1)?.align,
+      expect(e.copyWith(rules: const [right]).lookAt(1, 1).style?.align,
           TextAlignSpec.right);
-      expect(e.copyWith(rules: const [right]).styleFor(1, 0), isNull);
+      expect(e.copyWith(rules: const [right]).lookAt(1, 0).style, isNull);
 
       Future<Uint8List> drawn(List<TableRule> rules) async {
         var recorder = ui.PictureRecorder();
@@ -2860,17 +2859,23 @@ void _tableTests() {
     test("a whole word is found on its own and nowhere else", () {
       const rule = TableRule(match: "W", how: TableMatch.word);
 
-      expect(rule.runIn("--- W"), (4, 5), reason: "the W and not the dashes");
-      expect(rule.runIn("W"), (0, 1));
-      expect(rule.runIn("W D W"), (0, 1), reason: "the first of them");
-      expect(rule.runIn("Won"), isNull, reason: "not a word on its own");
-      expect(rule.runIn("Draw"), isNull);
-      expect(rule.runIn("-W-"), (1, 2),
+      expect(rule.runsIn("--- W").firstOrNull, (4, 5),
+          reason: "the W and not the dashes");
+      expect(rule.runsIn("W").firstOrNull, (0, 1));
+      expect(rule.runsIn("W D W").firstOrNull, (0, 1),
+          reason: "the first of them");
+      expect(rule.runsIn("Won").firstOrNull, isNull,
+          reason: "not a word on its own");
+      expect(rule.runsIn("Draw").firstOrNull, isNull);
+      expect(rule.runsIn("-W-").firstOrNull, (1, 2),
           reason: "punctuation ends a word as surely as a space does");
 
       // The other two are unchanged by it.
-      expect(const TableRule(match: "W").runIn("--- W"), isNull);
-      expect(const TableRule(match: "W", how: TableMatch.anywhere).runIn("Won"),
+      expect(const TableRule(match: "W").runsIn("--- W").firstOrNull, isNull);
+      expect(
+          const TableRule(match: "W", how: TableMatch.anywhere)
+              .runsIn("Won")
+              .firstOrNull,
           (0, 1));
     });
 
@@ -3043,7 +3048,7 @@ void _tableTests() {
             style: TableCellStyle(background: Color(0xFF2E7D32))),
       ]);
 
-      var style = e.styleFor(1, 0)!;
+      var style = e.lookAt(1, 0).style!;
       expect(style.background, const Color(0xFF2E7D32));
       expect(style.fontScale, 1.4, reason: "kept from the first rule");
     });
@@ -3057,8 +3062,8 @@ void _tableTests() {
       ], rules: const [
         TableRule(column: "Pionts", style: TableCellStyle(fontScale: 2)),
       ]);
-      expect(e.styleFor(1, 0), isNull);
-      expect(e.styleFor(1, 1), isNull);
+      expect(e.lookAt(1, 0).style, isNull);
+      expect(e.lookAt(1, 1).style, isNull);
     });
 
     test("a column takes a range as well as a name", () {
@@ -3071,9 +3076,13 @@ void _tableTests() {
       ]);
 
       bool covers(String column, int col) =>
-          e.copyWith(rules: [
-            TableRule(column: column, style: const TableCellStyle(fontScale: 2))
-          ]).styleFor(1, col) !=
+          e
+              .copyWith(rules: [
+                TableRule(
+                    column: column, style: const TableCellStyle(fontScale: 2))
+              ])
+              .lookAt(1, col)
+              .style !=
           null;
 
       expect([0, 1, 2, 3].map((c) => covers("2:3", c)),
@@ -3724,21 +3733,21 @@ void _tableTests() {
       ]);
 
       // Not on the cell.
-      expect(sized.styleFor(1, 0)?.fontScale, 1);
-      expect(sized.styleFor(1, 0)?.weight, 0);
+      expect(sized.lookAt(1, 0).style?.fontScale, 1);
+      expect(sized.lookAt(1, 0).style?.weight, 0);
 
       // On the dash, and not on the W beside it.
-      expect(sized.runStyleFor(1, 0, 0)?.fontScale, 1.4);
-      expect(sized.runStyleFor(1, 0, 0)?.weight, 700);
-      expect(sized.runStyleFor(1, 0, 1), isNull);
+      expect(sized.lookAt(1, 0).typeAt(0)?.fontScale, 1.4);
+      expect(sized.lookAt(1, 0).typeAt(0)?.weight, 700);
+      expect(sized.lookAt(1, 0).typeAt(1), isNull);
 
       // A rule about the column still sizes the whole cell, which is what a
       // rule about a column is for.
       var column = e.copyWith(rules: const [
         TableRule(column: "Form", style: TableCellStyle(fontScale: 1.4)),
       ]);
-      expect(column.styleFor(1, 0)?.fontScale, 1.4);
-      expect(column.runStyleFor(1, 0, 0), isNull);
+      expect(column.lookAt(1, 0).style?.fontScale, 1.4);
+      expect(column.lookAt(1, 0).typeAt(0), isNull);
     });
 
     test("a cell of two sizes is drawn as one line", () async {
@@ -3798,23 +3807,23 @@ void _tableTests() {
             how: TableMatch.anywhere,
             style: TableCellStyle(letterWidth: 20, letterSpacing: 5)),
       ]);
-      expect(fromLetter.styleFor(1, 0)?.letterWidth, 0);
-      expect(fromLetter.styleFor(1, 0)?.letterSpacing, 0);
+      expect(fromLetter.lookAt(1, 0).style?.letterWidth, 0);
+      expect(fromLetter.lookAt(1, 0).style?.letterSpacing, 0);
 
       var fromColumn = e.copyWith(rules: const [
         TableRule(
             column: "Form",
             style: TableCellStyle(letterWidth: 20, letterSpacing: 5)),
       ]);
-      expect(fromColumn.styleFor(1, 0)?.letterWidth, 20);
-      expect(fromColumn.styleFor(1, 0)?.letterSpacing, 5);
+      expect(fromColumn.lookAt(1, 0).style?.letterWidth, 20);
+      expect(fromColumn.lookAt(1, 0).style?.letterSpacing, 5);
 
       // And a letter rule alongside a column rule leaves the column's alone.
       var both = e.copyWith(rules: [
         fromColumn.rules.single,
         fromLetter.rules.single,
       ]);
-      expect(both.styleFor(1, 0)?.letterWidth, 20);
+      expect(both.lookAt(1, 0).style?.letterWidth, 20);
     });
 
     test("a rule can push a cell's letters apart", () async {
@@ -3834,8 +3843,9 @@ void _tableTests() {
           TableRule(column: "Form", style: TableCellStyle(letterSpacing: 14));
       expect(spread.style.changesType, isTrue);
       expect(
-          e.copyWith(rules: const [spread]).styleFor(1, 0)?.letterSpacing, 14);
-      expect(e.copyWith(rules: const [spread]).styleFor(1, 1), isNull,
+          e.copyWith(rules: const [spread]).lookAt(1, 0).style?.letterSpacing,
+          14);
+      expect(e.copyWith(rules: const [spread]).lookAt(1, 1).style, isNull,
           reason: "and the team beside it is untouched");
 
       Future<Uint8List> drawn(List<TableRule> rules) async {

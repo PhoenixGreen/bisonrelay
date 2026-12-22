@@ -22,9 +22,9 @@ enum TextUnit {
       values.firstWhere((u) => u.name == name, orElse: () => words);
 }
 
-/// PartLineStyle is what a line drawn under a part looks like. The [drawn]
-/// styles wobble by the line's own position, not a random number, so a
-/// frame exported twice is the same.
+/// PartLineStyle is what a line drawn under a part looks like. The wavy,
+/// hand, marker and sketched styles wobble by the line's own position, not a
+/// random number, so a frame exported twice is the same.
 enum PartLineStyle {
   solid("Solid"),
   dashed("Dashed"),
@@ -37,10 +37,6 @@ enum PartLineStyle {
 
   final String label;
   const PartLineStyle(this.label);
-
-  /// drawn is whether the style is stroked along a wobbling path.
-  bool get drawn =>
-      this == hand || this == marker || this == sketch || this == wavy;
 
   static PartLineStyle fromName(String? name) =>
       values.firstWhere((s) => s.name == name, orElse: () => solid);
@@ -174,13 +170,12 @@ class PartUnderline {
     Color? color,
     GradientSpec? fade,
     bool flat = false,
-    bool clearColor = false,
     double? width,
     PartLineStyle? style,
     double? away,
   }) =>
       PartUnderline(
-        color: clearColor ? null : (color ?? this.color),
+        color: color ?? this.color,
         fade: flat ? null : (fade ?? this.fade),
         width: width ?? this.width,
         style: style ?? this.style,
@@ -282,7 +277,7 @@ class TextPartAnimation {
         markLength: markLength ?? this.markLength,
       );
 
-  TextPartAnimation mapColours(ColourMap f) {
+  TextPartAnimation _mapColours(ColourMap f) {
     var next = arrival.mapColours(f);
     return identical(next, arrival) ? this : copyWith(arrival: next);
   }
@@ -522,11 +517,9 @@ class TextPart {
     int? from,
     int? to,
     Color? color,
-    bool clearColor = false,
     int? weight,
     bool? italic,
     double? scale,
-    String? family,
     double? outlineWidth,
     bool clearOutline = false,
     Color? outlineColor,
@@ -543,11 +536,11 @@ class TextPart {
         unit: unit ?? this.unit,
         from: from ?? this.from,
         to: to ?? this.to,
-        color: clearColor ? null : (color ?? this.color),
+        color: color ?? this.color,
         weight: weight ?? this.weight,
         italic: italic ?? this.italic,
         scale: scale ?? this.scale,
-        family: family ?? this.family,
+        family: family,
         outlineWidth: clearOutline ? null : (outlineWidth ?? this.outlineWidth),
         outlineColor: clearOutline ? null : (outlineColor ?? this.outlineColor),
         highlight: clearHighlight ? null : (highlight ?? this.highlight),
@@ -576,7 +569,7 @@ class TextPart {
         p.orNone(this.outlineColor, shown: (outlineWidth ?? 1) > 0);
     var highlight = p.partOrNone(this.highlight, (h) => h.mapColours(f));
     var underline = p.partOrNone(this.underline, (u) => u.mapColours(f));
-    var animation = p.part(this.animation, (a) => a.mapColours(f));
+    var animation = p.part(this.animation, (a) => a._mapColours(f));
     if (!p.changed) return this;
     return copyWith(
       color: color,

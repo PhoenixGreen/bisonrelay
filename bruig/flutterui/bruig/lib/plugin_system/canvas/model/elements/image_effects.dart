@@ -80,7 +80,7 @@ enum EffectKind {
   bool get usesColour =>
       this == dropShadow || this == outerGlow || this == innerShadow;
 
-  Color get startColour =>
+  Color get _startColour =>
       this == outerGlow ? const Color(0xFFFFE9A8) : const Color(0xFF000000);
 }
 
@@ -97,7 +97,7 @@ class LayerEffect {
     Color? colour,
   }) : _colour = colour;
 
-  Color get colour => _colour ?? kind.startColour;
+  Color get colour => _colour ?? kind._startColour;
 
   double value(String key) => ParamValues.value(kind.params, values, key);
 
@@ -204,7 +204,7 @@ enum TextureKind {
   static TextureKind fromName(String? name) =>
       values.firstWhere((k) => k.name == name, orElse: () => TextureKind.grain);
 
-  Color get startColour => switch (this) {
+  Color get _startColour => switch (this) {
         paper => const Color(0xFFE9DFCB),
         grunge => const Color(0xFF3B3226),
         dust => const Color(0xFFFFFFFF),
@@ -214,7 +214,7 @@ enum TextureKind {
         grain => const Color(0xFF808080),
       };
 
-  Color get startSecond =>
+  Color get _startSecond =>
       this == lightLeak ? const Color(0xFFFFD25E) : const Color(0xFFFFFFFF);
 
   bool get usesColour => this != grain;
@@ -243,8 +243,8 @@ class TextureSpec {
   /// field out.
   static const _defaults = TextureSpec();
 
-  Color get colour => _colour ?? kind.startColour;
-  Color get second => _second ?? kind.startSecond;
+  Color get colour => _colour ?? kind._startColour;
+  Color get second => _second ?? kind._startSecond;
 
   double value(String key) => ParamValues.value(kind.params, values, key);
 

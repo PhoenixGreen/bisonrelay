@@ -18,20 +18,17 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 /// whether the first player is a goalkeeper, and the size in metres of the
 /// half a formation is laid out in. Names are saved in documents.
 enum TeamSport {
-  football("Football", 11, true, 52.5, 68),
-  futsal("Futsal", 5, true, 20, 20),
-  basketball("Basketball", 5, false, 14, 15),
-  tennis("Tennis doubles", 2, false, 11.885, 10.97),
-  hockey("Field hockey", 11, true, 45.7, 55),
-  iceHockey("Ice hockey", 6, true, 30.48, 25.91),
-  rugbyUnion("Rugby union", 15, false, 50, 70),
-  rugbyLeague("Rugby league", 13, false, 50, 68),
-  americanFootball("American football", 11, false, 54.864, 48.768);
+  football("Football", true, 52.5, 68),
+  futsal("Futsal", true, 20, 20),
+  basketball("Basketball", false, 14, 15),
+  tennis("Tennis doubles", false, 11.885, 10.97),
+  hockey("Field hockey", true, 45.7, 55),
+  iceHockey("Ice hockey", true, 30.48, 25.91),
+  rugbyUnion("Rugby union", false, 50, 70),
+  rugbyLeague("Rugby league", false, 50, 68),
+  americanFootball("American football", false, 54.864, 48.768);
 
   final String label;
-
-  /// squadSize includes the goalkeeper, where there is one, always first.
-  final int squadSize;
 
   /// hasKeeper is whether the first player is a goalkeeper, so coloured.
   final bool hasKeeper;
@@ -41,8 +38,7 @@ enum TeamSport {
   final double halfLength;
   final double width;
 
-  const TeamSport(
-      this.label, this.squadSize, this.hasKeeper, this.halfLength, this.width);
+  const TeamSport(this.label, this.hasKeeper, this.halfLength, this.width);
 
   static TeamSport fromName(String? name) => values
       .firstWhere((s) => s.name == name, orElse: () => TeamSport.football);
@@ -58,8 +54,8 @@ enum TeamSport {
         tennis => 0.9,
       };
 
-  /// ballSize is the ball's size against a token, larger than life.
-  double get ballSize => switch (this) {
+  /// _ballSize is the ball's size against a token, larger than life.
+  double get _ballSize => switch (this) {
         tennis => 0.4,
         hockey => 0.36,
         iceHockey => 0.42,
@@ -68,7 +64,7 @@ enum TeamSport {
         football || futsal => 0.52,
       };
 
-  static TeamSport forPitch(PitchSport pitch) => switch (pitch) {
+  static TeamSport _forPitch(PitchSport pitch) => switch (pitch) {
         PitchSport.football || PitchSport.blank => football,
         PitchSport.futsal => futsal,
         PitchSport.basketball || PitchSport.basketballNba => basketball,
@@ -92,15 +88,14 @@ enum TeamSport {
 enum FormationSpread {
   /// attacking uses the real metres, so a 4-4-2's strikers stand about
   /// fifteen metres inside the opposition half. Positions run past 1.
-  attacking("Attacking", "Forwards push into the other half"),
+  attacking("Attacking"),
 
   /// ownHalf compresses the same shape to fit between the goal line and the
   /// halfway line, keeping the spacing between the lines proportional.
-  ownHalf("Own half", "The whole team fits in its own half");
+  ownHalf("Own half");
 
   final String label;
-  final String description;
-  const FormationSpread(this.label, this.description);
+  const FormationSpread(this.label);
 
   static FormationSpread fromName(String? name) => values.firstWhere(
         (s) => s.name == name,
@@ -892,7 +887,6 @@ class PlayerSpot {
     String? photo,
     bool? captain,
     bool? highlight,
-    bool? ball,
     String? role,
     PhotoCrop? crop,
     bool clearCrop = false,
@@ -908,7 +902,7 @@ class PlayerSpot {
         photo: photo ?? this.photo,
         captain: captain ?? this.captain,
         highlight: highlight ?? this.highlight,
-        ball: ball ?? this.ball,
+        ball: ball,
         role: role ?? this.role,
         crop: clearCrop ? null : (crop ?? this.crop),
       );
@@ -981,9 +975,9 @@ class PhotoCrop {
           radius: clearRadius ? null : (radius ?? this.radius),
           turn: turn ?? this.turn);
 
-  /// grid is face [index] of [count]'s guessed place on an [aspect] photo:
+  /// _grid is face [index] of [count]'s guessed place on an [aspect] photo:
   /// a squad photo's rows, left to right, top to bottom.
-  static PhotoCrop grid(int index, int count, double aspect) {
+  static PhotoCrop _grid(int index, int count, double aspect) {
     var n = math.max(1, count);
     var cols = math.max(1, (math.sqrt(n * aspect)).round());
     var rows = (n / cols).ceil();
@@ -1086,7 +1080,7 @@ class BallLook {
         trail: trail ?? this.trail,
       );
 
-  BallLook mapColours(ColourMap f) {
+  BallLook _mapColours(ColourMap f) {
     var p = ColourPass(f);
     var color = p(this.color);
     var second = p(this.second);
@@ -1094,7 +1088,7 @@ class BallLook {
     return copyWith(color: color, second: second);
   }
 
-  bool get isDefault => this == const BallLook();
+  bool get _isDefault => this == const BallLook();
 
   Map<String, dynamic> toJson() => {
         if (style != _defaults.style) "style": style.name,
@@ -1324,7 +1318,7 @@ class TeamElement extends CanvasElement {
   /// place, always with a radius (theirs, the team's default, or a guess).
   PhotoCrop cropOf(int i, double aspect) {
     var people = players.where((p) => !p.ball).length;
-    var guess = PhotoCrop.grid(i, people, aspect);
+    var guess = PhotoCrop._grid(i, people, aspect);
     var own = players[i].crop ?? PhotoCrop(x: guess.x, y: guess.y);
     return own.copyWith(radius: own.radius ?? photoCropSize ?? guess.radius);
   }
@@ -1332,7 +1326,7 @@ class TeamElement extends CanvasElement {
   /// photoCropGuess is the size the circles are guessed at on a photo
   /// [aspect] times as wide as it is high.
   double photoCropGuess(double aspect) =>
-      PhotoCrop.grid(0, players.where((p) => !p.ball).length, aspect).size;
+      PhotoCrop._grid(0, players.where((p) => !p.ball).length, aspect).size;
 
   /// labelOf is what [spot] is called on the pitch: their position where the
   /// team shows positions and they have one, their name otherwise.
@@ -1355,7 +1349,7 @@ class TeamElement extends CanvasElement {
 
   /// radiusOf is how big [spot]'s token is: the ball smaller than a player.
   double radiusOf(PlayerSpot spot) =>
-      spot.ball ? dotRadius * sport.ballSize * ballLook.size : dotRadius;
+      spot.ball ? dotRadius * sport._ballSize * ballLook.size : dotRadius;
 
   /// dotRadius is half the smaller of [dotWidth] and [dotHeight].
   double get dotRadius => (dotWidth < dotHeight ? dotWidth : dotHeight) / 2;
@@ -1444,7 +1438,7 @@ class TeamElement extends CanvasElement {
   /// sport, tokens sized for [reference] pixels a metre, drawn flat.
   TeamElement linkedTo(String link,
       {required PitchSport pitch, required double reference, Rect? area}) {
-    var game = TeamSport.forPitch(pitch);
+    var game = TeamSport._forPitch(pitch);
     var team = sport == game ? this : withSport(game);
     var dot = game.tokenMetres * reference;
     // Its box is the pitch's, unturned: nothing draws by it, but whatever
@@ -1466,17 +1460,6 @@ class TeamElement extends CanvasElement {
       labelSpec:
           labelSpec.copyWith(fontSize: dot * 0.46, outlineWidth: dot * 0.035),
     );
-  }
-
-  /// namedByPosition is the squad named after the positions they play in
-  /// the formation, where it names them.
-  TeamElement namedByPosition() {
-    var roles = formation.roles;
-    if (roles.isEmpty) return this;
-    return copyWith(players: [
-      for (var (i, p) in players.indexed)
-        i < roles.length && !p.ball ? p.copyWith(name: roles[i]) : p,
-    ]);
   }
 
   static String _defaultNumber(TeamFormation f, int i) =>
@@ -1564,7 +1547,6 @@ class TeamElement extends CanvasElement {
     BallLook? ballLook,
     String? teamPhoto,
     double? photoCropSize,
-    bool autoCropSize = false,
   }) =>
       TeamElement(base,
           sport: sport ?? this.sport,
@@ -1597,8 +1579,7 @@ class TeamElement extends CanvasElement {
           namesByPosition: namesByPosition ?? this.namesByPosition,
           ballLook: ballLook ?? this.ballLook,
           teamPhoto: teamPhoto ?? this.teamPhoto,
-          photoCropSize:
-              autoCropSize ? null : (photoCropSize ?? this.photoCropSize));
+          photoCropSize: photoCropSize ?? this.photoCropSize);
 
   /// mapOwnColours maps the kit's colours, the ring round each token
   /// (hidden with no width), the label type and the ball. A player's own
@@ -1611,7 +1592,7 @@ class TeamElement extends CanvasElement {
     var outlineColor = p(this.outlineColor, shown: ringWidth > 0);
     var labelSpec = p.part(this.labelSpec, (s) => s.mapColours(f));
     var secondaryColor = p(this.secondaryColor);
-    var ballLook = p.part(this.ballLook, (b) => b.mapColours(f));
+    var ballLook = p.part(this.ballLook, (b) => b._mapColours(f));
     if (!p.changed) return this;
     return copyWith(
       keeperColor: keeperColor,
@@ -1653,7 +1634,7 @@ class TeamElement extends CanvasElement {
         if (nameStyle != _defaults.nameStyle) "nameStyle": nameStyle.name,
         if (showRuns) "runs": true,
         if (namesByPosition) "positions": true,
-        if (!ballLook.isDefault) "ballLook": ballLook.toJson(),
+        if (!ballLook._isDefault) "ballLook": ballLook.toJson(),
         if (teamPhoto.isNotEmpty) "teamPhoto": teamPhoto,
         if (photoCropSize != null) "cropSize": photoCropSize,
       };

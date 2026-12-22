@@ -88,7 +88,8 @@ void main() {
       expect(l.beats[2].long, greaterThan(l.beats[3].long),
           reason: 'a comma is longer than a space');
       expect(l.mouthAt(at(4, 0.3))!, isEmpty, reason: 'm shuts it');
-      expect(l.mouthAt(l.seconds + 0.1), isNull, reason: 'said');
+      expect(l.mouthAt(l.total / SpokenLine.beatsPerSecond + 0.1), isNull,
+          reason: 'said');
       expect(l.mouthAt(at(1, 0.9))!['MTH_A']!, lessThan(1),
           reason: 'easing into the next');
     });

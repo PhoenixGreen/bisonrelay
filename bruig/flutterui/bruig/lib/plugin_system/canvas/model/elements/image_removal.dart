@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
@@ -14,19 +16,16 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 /// for dark on light (a chart, a scan), [learn] for a photograph. All run on
 /// the raw pixels in Dart, offline, with no model.
 enum RemovalMode {
-  none("None", "Leave the image as it is"),
-  chromaKey("Colour key", "Remove everything close to one chosen colour"),
-  cornerFlood("Flood from edges",
-      "Remove the connected region touching the picture's edges"),
-  luminance("By brightness", "Remove everything above or below a brightness"),
+  none("None"),
+  chromaKey("Colour key"),
+  cornerFlood("Flood from edges"),
+  luminance("By brightness"),
 
   /// learn works from marked examples. See BackgroundRemoval.hints.
-  learn("Show it what to remove",
-      "Mark some background and some subject, and it works out the rest");
+  learn("Show it what to remove");
 
   final String label;
-  final String description;
-  const RemovalMode(this.label, this.description);
+  const RemovalMode(this.label);
 
   static RemovalMode fromName(String? name) => values.firstWhere(
         (m) => m.name == name,
@@ -65,16 +64,6 @@ class RemovalStroke extends BrushPath {
     this.fillInside = false,
   });
 
-  RemovalStroke copyWith({List<Offset>? points}) => RemovalStroke(
-        points: points ?? this.points,
-        radius: radius,
-        keep: keep,
-        hardness: hardness,
-        snap: snap,
-        fill: fill,
-        fillInside: fillInside,
-      );
-
   @override
   bool operator ==(Object other) =>
       other is RemovalStroke &&
@@ -84,7 +73,7 @@ class RemovalStroke extends BrushPath {
       other.snap == snap &&
       other.fill == fill &&
       other.fillInside == fillInside &&
-      _samePoints(other.points, points);
+      listEquals(other.points, points);
 
   @override
   int get hashCode => _hashes[this] ??= Object.hash(
@@ -93,15 +82,6 @@ class RemovalStroke extends BrushPath {
   /// _hashes keeps each stroke's hash, worked out once: a picture is drawn
   /// every frame, and its cut-out is looked up by every stroke's points.
   static final _hashes = Expando<int>("removalStrokeHash");
-
-  static bool _samePoints(List<Offset> a, List<Offset> b) {
-    if (identical(a, b)) return true;
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
 
   Map<String, dynamic> toJson() => {
         // Flat pairs, a stroke being hundreds of points; never rounded, as

@@ -402,7 +402,6 @@ enum TextAnimationPreset implements ArrivalPreset {
   @override
   final double from;
 
-  @override
   final double turns;
 
   /// clipped keeps a moving piece inside its own line, so it rises out of
@@ -545,9 +544,9 @@ class TextDrawSpec {
         radius: radius ?? this.radius,
       );
 
-  /// mapColours maps the mark's own colour; none takes the text's, and stays
+  /// _mapColours maps the mark's own colour; none takes the text's, and stays
   /// none.
-  TextDrawSpec mapColours(ColourMap f) {
+  TextDrawSpec _mapColours(ColourMap f) {
     var c = color;
     if (c == null) return this;
     var next = f(c, shown: true);
@@ -796,7 +795,7 @@ class TextAnimation extends Arrival<TextAnimationPreset, TextAnimation> {
 
   TextAnimation mapColours(ColourMap f) {
     var p = ColourPass(f);
-    var draw = p.part(this.draw, (d) => d.mapColours(f));
+    var draw = p.part(this.draw, (d) => d._mapColours(f));
     var loop = p.part(this.loop, (l) => l.mapColours(f));
     if (!p.changed) return this;
     return copyWith(draw: draw, loop: loop);

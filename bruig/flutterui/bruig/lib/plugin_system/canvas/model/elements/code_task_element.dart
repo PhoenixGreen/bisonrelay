@@ -99,11 +99,12 @@ class CodeCheck {
     return RegExp(b.toString());
   }
 
-  /// timesIn is how many times [code] says any of [words]' answers: a pattern
+  /// _timesIn is how many times [code] says any of [words]' answers: a pattern
   /// as written, or loosely (see [_loose]). Null while a pattern is being
   /// counted: one written with the card is counted off the UI isolate, as it
   /// may never finish (see PatternCounts).
-  static int? timesIn(String code, List<String> words, {bool pattern = false}) {
+  static int? _timesIn(String code, List<String> words,
+      {bool pattern = false}) {
     var n = 0;
     for (var w in words) {
       if (pattern) {
@@ -132,7 +133,7 @@ class CodeCheck {
           var waiting = false;
           for (var l in logs) {
             if (l.kind == CodeLogKind.error) continue;
-            var n = timesIn(l.text, a, pattern: true);
+            var n = _timesIn(l.text, a, pattern: true);
             if (n == null) {
               waiting = true;
             } else if (n > 0) {
@@ -151,10 +152,10 @@ class CodeCheck {
             if (file.isEmpty || f.name == file) f.text
         ].join("\n");
         var a = answers;
-        var times = a.isEmpty ? count : timesIn(all, a, pattern: pattern);
+        var times = a.isEmpty ? count : _timesIn(all, a, pattern: pattern);
         if (times == null) return null;
         if (kind == CodeCheckKind.changes && before.trim().isNotEmpty) {
-          var was = timesIn(all, [before.trim()], pattern: pattern);
+          var was = _timesIn(all, [before.trim()], pattern: pattern);
           if (was == null) return null;
           if (was != 0) return false;
         }

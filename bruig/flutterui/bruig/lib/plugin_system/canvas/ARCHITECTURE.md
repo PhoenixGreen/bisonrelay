@@ -464,8 +464,7 @@ statement of where an element is drawn; `drawnPoseAt` and `placeAt` are its
 pose and its place. The stage asks at every pointer move and paint, so the
 answer is kept for the element, the document, the frame and the copy (not
 while slots play, nor for an element following a sound). `curvePlaced` is
-a stroke's points laid on the page by a place, and `curveOnPage` by its
-place at rest.
+a stroke's points laid on the page by a place.
 
 Something asked about from inside a pose (a Look at's or a Spring's target,
 the camera a Look at faces, the path Follow path rides) is one round deeper

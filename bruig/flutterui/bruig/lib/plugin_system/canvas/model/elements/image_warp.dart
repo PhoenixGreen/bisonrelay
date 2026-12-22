@@ -35,15 +35,15 @@ class ImageWarp {
           for (var j = 0; j <= cols; j++) Offset(j / cols, i / rows)
       ]);
 
-  int get across => cols + 1;
-  int get down => rows + 1;
+  int get _across => cols + 1;
+  int get _down => rows + 1;
 
   /// active is whether the picture is bent at all.
   bool get active {
-    if (points.length != across * down) return false;
+    if (points.length != _across * _down) return false;
     for (var i = 0; i <= rows; i++) {
       for (var j = 0; j <= cols; j++) {
-        var p = points[i * across + j];
+        var p = points[i * _across + j];
         if ((p.dx - j / cols).abs() > 1e-6 || (p.dy - i / rows).abs() > 1e-6) {
           return true;
         }
@@ -53,18 +53,18 @@ class ImageWarp {
   }
 
   /// grid is every point, the even grid where none has been moved yet.
-  List<Offset> get grid => points.length == across * down
+  List<Offset> get grid => points.length == _across * _down
       ? points
       : ImageWarp.even(cols, rows).points;
 
-  /// at is the point [j] across and [i] down; past the edges the grid runs
+  /// _at is the point [j] across and [i] down; past the edges the grid runs
   /// on straight, so the curve passes the outermost points unbent.
-  Offset at(List<Offset> g, int i, int j) {
-    if (i < 0) return at(g, 0, j) * 2 - at(g, 1, j);
-    if (i > rows) return at(g, rows, j) * 2 - at(g, rows - 1, j);
-    if (j < 0) return at(g, i, 0) * 2 - at(g, i, 1);
-    if (j > cols) return at(g, i, cols) * 2 - at(g, i, cols - 1);
-    return g[i * across + j];
+  Offset _at(List<Offset> g, int i, int j) {
+    if (i < 0) return _at(g, 0, j) * 2 - _at(g, 1, j);
+    if (i > rows) return _at(g, rows, j) * 2 - _at(g, rows - 1, j);
+    if (j < 0) return _at(g, i, 0) * 2 - _at(g, i, 1);
+    if (j > cols) return _at(g, i, cols) * 2 - _at(g, i, cols - 1);
+    return g[i * _across + j];
   }
 
   /// sample is where the picture's point ([u], [v]) is drawn: Catmull-Rom
@@ -74,8 +74,8 @@ class ImageWarp {
     var x = u * cols, y = v * rows;
     var j = x.floor().clamp(0, cols - 1), i = y.floor().clamp(0, rows - 1);
     var tx = x - j, ty = y - i;
-    Offset row(int r) => _catmull(
-        at(g!, r, j - 1), at(g, r, j), at(g, r, j + 1), at(g, r, j + 2), tx);
+    Offset row(int r) => _catmull(_at(g!, r, j - 1), _at(g, r, j),
+        _at(g, r, j + 1), _at(g, r, j + 2), tx);
     return _catmull(row(i - 1), row(i), row(i + 1), row(i + 2), ty);
   }
 
@@ -148,13 +148,12 @@ class ImageWarp {
 }
 
 /// warpMesh is [warp] as triangles for Canvas.drawVertices: the picture's
-/// [box] bent, each grid cell cut [fine] times each way. Texture
+/// [box] bent, each grid cell cut eight times each way. Texture
 /// coordinates are into the picture as rasterised over [room], at [scale]
 /// pixels to a unit.
-Vertices warpMesh(ImageWarp warp, Rect box, Rect room, double scale,
-    {int fine = 8}) {
+Vertices warpMesh(ImageWarp warp, Rect box, Rect room, double scale) {
   var g = warp.grid;
-  var nx = warp.cols * fine, ny = warp.rows * fine;
+  var nx = warp.cols * 8, ny = warp.rows * 8;
   // The mesh covers the room the picture is drawn in, its fractions of the
   // box past nought and one where the room is larger.
   double u0 = (room.left - box.left) / box.width;

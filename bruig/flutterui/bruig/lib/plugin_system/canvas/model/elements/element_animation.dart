@@ -90,7 +90,6 @@ enum ElementAnimationPreset implements ArrivalPreset {
   final double dy;
   @override
   final double from;
-  @override
   final double turns;
   final EffectSpec? effect;
   final ChartEase? wants;
@@ -121,12 +120,6 @@ enum ElementAnimationPreset implements ArrivalPreset {
         (p) => p.name == name,
         orElse: () => ElementAnimationPreset.none,
       );
-
-  static List<ElementAnimationPreset> inFamily(ElementAnimationFamily family) =>
-      [
-        for (var preset in values)
-          if (preset != none && preset.family == family) preset,
-      ];
 }
 
 /// ElementAnimation is how a shape, a picture and most other kinds arrive

@@ -49,31 +49,31 @@ class PathNode {
   /// field out.
   static const _defaults = PathNode(x: 0, y: 0);
 
-  /// point, inHandle and outHandle are where the node and its two handles
+  /// point, _inHandle and _outHandle are where the node and its two handles
   /// are, as fractions of the box.
   Offset get point => Offset(x, y);
-  Offset get inHandle => Offset(x + inDx, y + inDy);
-  Offset get outHandle => Offset(x + outDx, y + outDy);
+  Offset get _inHandle => Offset(x + inDx, y + inDy);
+  Offset get _outHandle => Offset(x + outDx, y + outDy);
 
-  /// hasIn and hasOut are whether a handle is pulled out of the point, so
+  /// _hasIn and _hasOut are whether a handle is pulled out of the point, so
   /// is drawn and can be taken: one that is not lies on the point, and its
   /// side of the curve leaves the point straight.
-  bool get hasIn => inDx != 0 || inDy != 0;
-  bool get hasOut => outDx != 0 || outDy != 0;
+  bool get _hasIn => inDx != 0 || inDy != 0;
+  bool get _hasOut => outDx != 0 || outDy != 0;
 
   /// _gripOf is where [grip] is, as a fraction of the box.
   Offset _gripOf(PathGrip grip) => switch (grip) {
         PathGrip.point => point,
-        PathGrip.inHandle => inHandle,
-        PathGrip.outHandle => outHandle,
+        PathGrip.inHandle => _inHandle,
+        PathGrip.outHandle => _outHandle,
       };
 
   /// hasGrip is whether [grip] can be taken apart from the point: the point
   /// always, a handle when it is pulled out.
   bool hasGrip(PathGrip grip) => switch (grip) {
         PathGrip.point => true,
-        PathGrip.inHandle => hasIn,
-        PathGrip.outHandle => hasOut,
+        PathGrip.inHandle => _hasIn,
+        PathGrip.outHandle => _hasOut,
       };
 
   PathNode copyWith({
@@ -446,7 +446,7 @@ class PathElement extends StrokedElement {
     // drawn by clicking rather than dragging should be: its handle is its
     // point.
     return CubicSegment(
-        pointOf(a), _inBox(a.outHandle), _inBox(b.inHandle), pointOf(b));
+        pointOf(a), _inBox(a._outHandle), _inBox(b._inHandle), pointOf(b));
   }
 
   @override
@@ -562,7 +562,7 @@ class PathElement extends StrokedElement {
 
     // In the element's own fractional space, which is what the nodes store.
     var (before, after) =
-        CubicSegment(a.point, a.outHandle, b.inHandle, b.point).split(0.5);
+        CubicSegment(a.point, a._outHandle, b._inHandle, b.point).split(0.5);
     var mid = before.p3;
 
     var frame = index == last

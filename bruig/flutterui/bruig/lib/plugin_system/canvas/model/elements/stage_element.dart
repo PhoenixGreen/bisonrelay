@@ -70,8 +70,8 @@ class StageCamera {
         tz: (tz ?? this.tz).clamp(-50.0, 50.0),
       );
 
-  /// over is this camera with whatever [frame]'s keyframe pins.
-  StageCamera over(Keyframe frame) {
+  /// _over is this camera with whatever [frame]'s keyframe pins.
+  StageCamera _over(Keyframe frame) {
     var v = frame.values;
     if (v.isEmpty) return this;
     return copyWith(
@@ -220,7 +220,7 @@ class StageElement extends CanvasElement {
   /// cameraAt is the camera on [frame], keys over its own, or while drawn
   /// through a Camera element that Camera's: see [director].
   StageCamera cameraAt(int frame) =>
-      director?.call(this, frame) ?? camera.over(poseAt(frame));
+      director?.call(this, frame) ?? camera._over(poseAt(frame));
 
   /// director is, while a frame is drawn through a Camera element, what it
   /// makes of a stage's camera: set round the drawing, null otherwise (see
@@ -229,7 +229,7 @@ class StageElement extends CanvasElement {
   static StageCamera? Function(StageElement stage, int frame)? director;
 
   /// ownCameraAt is the stage's own camera on [frame], whoever is directing.
-  StageCamera ownCameraAt(int frame) => camera.over(poseAt(frame));
+  StageCamera ownCameraAt(int frame) => camera._over(poseAt(frame));
 
   @override
   CanvasElement rebase(ElementBase base) => StageElement(base,

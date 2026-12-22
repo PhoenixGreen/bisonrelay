@@ -40,8 +40,8 @@ class CharacterShape {
 
   double get age => get("age");
 
-  /// effective is [path] with what the years do added: see [ageShift].
-  double effective(String path) => get(path) + (ageShift(age)[path] ?? 0);
+  /// effective is [path] with what the years do added: see [_ageShift].
+  double effective(String path) => get(path) + (_ageShift(age)[path] ?? 0);
 
   CharacterShape withValue(String path, double v) {
     final next = Map<String, double>.of(values);
@@ -67,7 +67,7 @@ class CharacterShape {
   /// back to their defaults, then take the preset's values.
   CharacterShape withPreset(ShapePresets c, String name) {
     final next = Map<String, double>.of(values);
-    for (final p in c.paths) {
+    for (final p in c._paths) {
       next.remove(p);
     }
     for (final e in (c.presets[name] ?? const <String, double>{}).entries) {
@@ -86,7 +86,7 @@ class CharacterShape {
           next.remove(key);
         case ShapePresets():
           picks.remove(c.key);
-          for (final p in c.paths) {
+          for (final p in c._paths) {
             next.remove(p);
           }
         case ShapeChoice(:final key):
@@ -94,7 +94,7 @@ class CharacterShape {
         case ShapeColour(:final key):
           picks.remove(key);
         case ShapeHairStyles():
-          for (final k in hairChoiceKeys) {
+          for (final k in _hairChoiceKeys) {
             picks.remove(k);
           }
           next.remove("hairShape.length");
@@ -108,11 +108,11 @@ class CharacterShape {
   bool changed(ShapePart part) => part.controls.any((c) => switch (c) {
         ShapeSlider(:final key) => values.containsKey(key),
         ShapePresets() =>
-          choices.containsKey(c.key) || c.paths.any(values.containsKey),
+          choices.containsKey(c.key) || c._paths.any(values.containsKey),
         ShapeChoice(:final key) => choices.containsKey(key) &&
             choices[key] != (_defaultChoices[key] ?? "As made"),
         ShapeColour(:final key) => choices.containsKey(key),
-        ShapeHairStyles() => hairChoiceKeys.any((k) =>
+        ShapeHairStyles() => _hairChoiceKeys.any((k) =>
             choices.containsKey(k) &&
             choices[k] != (_defaultChoices[k] ?? "As made")),
       });
@@ -203,9 +203,9 @@ class CharacterShape {
       a.entries.every((e) => b.containsKey(e.key) && b[e.key] == e.value);
 }
 
-/// ageShift is what the years add: from a young adult (rounder face, bigger
+/// _ageShift is what the years add: from a young adult (rounder face, bigger
 /// eyes) to old age (longer nose and ears, thinner lips, stooped body).
-Map<String, double> ageShift(double age) {
+Map<String, double> _ageShift(double age) {
   final y = ((25 - age) / 7).clamp(0.0, 1.0);
   final o = ((age - 35) / 50).clamp(0.0, 1.0);
   return {
@@ -266,8 +266,8 @@ class ShapePresets extends ShapeControl {
   const ShapePresets(this.key, this.label, this.presets,
       {this.group, this.groupPaths = const []});
 
-  /// paths are the settings picking a preset puts back first.
-  Iterable<String> get paths =>
+  /// _paths are the settings picking a preset puts back first.
+  Iterable<String> get _paths =>
       group != null ? groupPaths : {for (final p in presets.values) ...p.keys};
 }
 
@@ -284,16 +284,16 @@ class ShapeColour extends ShapeControl {
   const ShapeColour(this.key, this.label, this.palette);
 }
 
-/// hairPalette, skinPalette and eyePalette are the colours, 0xRRGGBB.
-const List<int> hairPalette = [
+/// _hairPalette, _skinPalette and _eyePalette are the colours, 0xRRGGBB.
+const List<int> _hairPalette = [
   0x17120f, 0x3f2a1e, 0x6a4128, 0x9a6e45, 0xddbb7c, 0xede3c9, //
   0x9c9a98, 0x8a3b22, 0x5a2e5e, 0x1f6f75, 0xd978a0, 0x4a6fd0,
 ];
-const List<int> skinPalette = [
+const List<int> _skinPalette = [
   0xf8e1d3, 0xf3d2b9, 0xedbfa8, 0xe2b48c, 0xd69e6e, //
   0xc08f62, 0xae7448, 0x9a6240, 0x7e4a2e, 0x5e3620,
 ];
-const List<int> eyePalette = [
+const List<int> _eyePalette = [
   0x3a2416, 0x6b4226, 0xa0702a, 0x7d7a3e, 0x4e7a45, //
   0x3e6e9e, 0x7fa6c8, 0x7a8590, 0x8a3d8f, 0xc23a3a,
 ];
@@ -306,8 +306,8 @@ class ShapeHairStyles extends ShapeControl {
   const ShapeHairStyles();
 }
 
-/// hairChoiceKeys are the named settings of the hair.
-const List<String> hairChoiceKeys = [
+/// _hairChoiceKeys are the named settings of the hair.
+const List<String> _hairChoiceKeys = [
   "hair.style",
   "hair.source",
   "hair.fringe",
@@ -384,8 +384,8 @@ class ShapePart {
       this.id, this.group, this.name, this.says, this.frame, this.controls);
 }
 
-/// figureShapes are the kinds of figure: heads tall, eye size, limbs.
-const Map<String, Map<String, double>> figureShapes = {
+/// _figureShapes are the kinds of figure: heads tall, eye size, limbs.
+const Map<String, Map<String, double>> _figureShapes = {
   "As made": {},
   "Realistic": {
     "figure.head": -0.3,
@@ -437,7 +437,7 @@ const Map<String, Map<String, double>> figureShapes = {
   },
 };
 
-const Map<String, Map<String, double>> faceShapes = {
+const Map<String, Map<String, double>> _faceShapes = {
   "As made": {},
   "Oval": {"face.length": 0.2, "jaw.width": -0.15, "face.cheekbones": 0.1},
   "Round": {
@@ -481,7 +481,7 @@ const Map<String, Map<String, double>> faceShapes = {
   },
 };
 
-const Map<String, Map<String, double>> eyeShapes = {
+const Map<String, Map<String, double>> _eyeShapes = {
   "As made": {},
   "Big": {"eyes.size": 0.6, "eyes.iris": 0.3, "eyes.round": 0.3},
   "Almond": {"eyes.round": -0.5, "eyes.tilt": 0.25, "eyes.size": -0.1},
@@ -492,7 +492,7 @@ const Map<String, Map<String, double>> eyeShapes = {
   "Deep": {"eyes.depth": 0.8, "brows.height": -0.4, "eyes.size": -0.2},
 };
 
-const Map<String, Map<String, double>> noseShapes = {
+const Map<String, Map<String, double>> _noseShapes = {
   "As made": {},
   "Button": {"nose.size": -0.4, "nose.tip": 0.6, "nose.length": -0.3},
   "Straight": {"nose.bridge": 0.6, "nose.length": 0.3, "nose.size": 0.1},
@@ -506,7 +506,7 @@ const Map<String, Map<String, double>> noseShapes = {
   "Small": {"nose.size": -0.8, "nose.length": -0.4},
 };
 
-const Map<String, Map<String, double>> mouthShapes = {
+const Map<String, Map<String, double>> _mouthShapes = {
   "As made": {},
   "Full": {"mouth.lips": 0.7, "mouth.upper": 0.3, "mouth.lower": 0.5},
   "Wide": {"mouth.width": 0.7, "mouth.corners": 0.2},
@@ -516,7 +516,7 @@ const Map<String, Map<String, double>> mouthShapes = {
   "Thin": {"mouth.lips": -0.7, "mouth.width": 0.2},
 };
 
-const Map<String, Map<String, double>> chestShapes = {
+const Map<String, Map<String, double>> _chestShapes = {
   "As made": {},
   "Round": {"chest.upper": 0.45, "chest.perk": 0.2, "chest.hang": -0.2},
   "Teardrop": {"chest.upper": -0.3, "chest.hang": 0.25, "chest.perk": 0.2},
@@ -531,7 +531,7 @@ const Map<String, Map<String, double>> chestShapes = {
   },
 };
 
-const Map<String, Map<String, double>> bumShapes = {
+const Map<String, Map<String, double>> _bumShapes = {
   "As made": {},
   "Round": {"bum.round": 0.6, "bum.upper": 0.3, "bum.lower": 0.3},
   "Heart": {
@@ -563,7 +563,7 @@ const Map<String, Map<String, double>> bumShapes = {
   "Flat": {"bum.size": -0.6, "bum.round": -0.7, "bum.upper": -0.3},
 };
 
-const Map<String, Map<String, double>> muscleBuilds = {
+const Map<String, Map<String, double>> _muscleBuilds = {
   "As made": {},
   "Soft": {
     "muscle.fat": 0.5,
@@ -714,7 +714,7 @@ const List<ShapePart> characterShapeParts = [
       "Proportions",
       "The kind of figure: realistic, heroic, cartoon, chibi and more. How many heads tall it is, how big its eyes, and how long its limbs.",
       ShapeFrame.body, [
-    ShapePresets("figure.style", "Figure", figureShapes,
+    ShapePresets("figure.style", "Figure", _figureShapes,
         group: "figure", groupPaths: _figurePaths),
     ShapeSlider("figure.head", "Head"),
     ShapeSlider("figure.eyes", "Eyes"),
@@ -730,7 +730,7 @@ const List<ShapePart> characterShapeParts = [
       "Head shape",
       "The whole head and face: size, width, the length of the face, the forehead and the cheekbones.",
       ShapeFrame.head, [
-    ShapePresets("shapes.face", "Face shape", faceShapes),
+    ShapePresets("shapes.face", "Face shape", _faceShapes),
     ShapeSlider("head.size", "Size"),
     ShapeSlider("head.width", "Width"),
     ShapeSlider("face.length", "Face length"),
@@ -739,7 +739,7 @@ const List<ShapePart> characterShapeParts = [
   ]),
   ShapePart(
       "eyes", "Head", "Eyes", "Both eyes, kept a pair.", ShapeFrame.head, [
-    ShapePresets("shapes.eyes", "Eye shape", eyeShapes),
+    ShapePresets("shapes.eyes", "Eye shape", _eyeShapes),
     ShapeSlider("eyes.size", "Size"),
     ShapeSlider("eyes.spacing", "Spacing"),
     ShapeSlider("eyes.height", "Height"),
@@ -747,7 +747,7 @@ const List<ShapePart> characterShapeParts = [
     ShapeSlider("eyes.round", "Roundness"),
     ShapeSlider("eyes.iris", "Iris size"),
     ShapeSlider("eyes.depth", "Set deep"),
-    ShapeColour("colour.eyes", "Iris colour", eyePalette),
+    ShapeColour("colour.eyes", "Iris colour", _eyePalette),
   ]),
   ShapePart(
       "brows",
@@ -759,7 +759,7 @@ const List<ShapePart> characterShapeParts = [
     ShapeSlider("brows.angle", "Angle"),
     ShapeSlider("brows.thickness", "Thickness"),
     ShapeSlider("brows.length", "Length"),
-    ShapeColour("colour.brows", "Colour", hairPalette),
+    ShapeColour("colour.brows", "Colour", _hairPalette),
   ]),
   ShapePart(
       "nose",
@@ -767,7 +767,7 @@ const List<ShapePart> characterShapeParts = [
       "Nose",
       "Its size, length, height and width; the bridge, the tip and the nostrils.",
       ShapeFrame.head, [
-    ShapePresets("shapes.nose", "Nose shape", noseShapes),
+    ShapePresets("shapes.nose", "Nose shape", _noseShapes),
     ShapeSlider("nose.size", "Size"),
     ShapeSlider("nose.length", "Length"),
     ShapeSlider("nose.height", "Height"),
@@ -782,7 +782,7 @@ const List<ShapePart> characterShapeParts = [
       "Mouth",
       "Its width, size and height; each lip, and the corners.",
       ShapeFrame.head, [
-    ShapePresets("shapes.mouth", "Mouth shape", mouthShapes),
+    ShapePresets("shapes.mouth", "Mouth shape", _mouthShapes),
     ShapeSlider("mouth.width", "Width"),
     ShapeSlider("mouth.size", "Size"),
     ShapeSlider("mouth.height", "Height"),
@@ -826,7 +826,7 @@ const List<ShapePart> characterShapeParts = [
       ShapeFrame.head,
       [
         ShapeHairStyles(),
-        ShapeColour("colour.hair", "Colour", hairPalette),
+        ShapeColour("colour.hair", "Colour", _hairPalette),
         ShapeSlider("hairShape.length", "Length"),
         ShapeSlider("hairShape.volume", "Volume"),
         ShapeChoice("hair.source", "Back and sides from",
@@ -869,7 +869,7 @@ const List<ShapePart> characterShapeParts = [
       "Chest",
       "Its size and shape: how close set, how it hangs or lifts, how it points, and how full above.",
       ShapeFrame.torso, [
-    ShapePresets("chest.shape", "Shape", chestShapes,
+    ShapePresets("chest.shape", "Shape", _chestShapes,
         group: "chest", groupPaths: _chestPaths),
     ShapeSlider("body.chest", "Size"),
     ShapeSlider("chest.width", "Width"),
@@ -885,7 +885,7 @@ const List<ShapePart> characterShapeParts = [
       "Bum",
       "Its shape and size, how high and round it sits, its width, and how firm.",
       ShapeFrame.bum, [
-    ShapePresets("bum.shape", "Shape", bumShapes,
+    ShapePresets("bum.shape", "Shape", _bumShapes,
         group: "bum", groupPaths: _bumPaths),
     ShapeSlider("bum.size", "Size"),
     ShapeSlider("bum.lift", "Lift"),
@@ -901,7 +901,7 @@ const List<ShapePart> characterShapeParts = [
       "Muscles",
       "A build to start from, the shape the muscles take, and each muscle on its own.",
       ShapeFrame.body, [
-    ShapePresets("muscle.build", "Build", muscleBuilds,
+    ShapePresets("muscle.build", "Build", _muscleBuilds,
         group: "muscle", groupPaths: _musclePaths),
     ShapeChoice("muscle.shape", "Muscle shape", [
       ("long", "Long and lean"),
@@ -956,5 +956,5 @@ const List<ShapePart> characterShapeParts = [
       "Skin",
       "The skin's colour, face and body together.",
       ShapeFrame.body,
-      [ShapeColour("colour.skin", "Skin", skinPalette)]),
+      [ShapeColour("colour.skin", "Skin", _skinPalette)]),
 ];

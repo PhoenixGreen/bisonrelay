@@ -132,11 +132,6 @@ enum LoopPreset {
 
   static LoopPreset fromName(String? name) =>
       values.firstWhere((p) => p.name == name, orElse: () => none);
-
-  static List<LoopPreset> inFamily(LoopFamily family) => [
-        for (var p in values)
-          if (p != none && p.family == family) p,
-      ];
 }
 
 class ElementLoop {
@@ -200,8 +195,6 @@ class ElementLoop {
     double? angle,
     int? from,
     int? to,
-    bool clearFrom = false,
-    bool clearTo = false,
   }) =>
       ElementLoop(
         preset: preset ?? this.preset,
@@ -213,8 +206,8 @@ class ElementLoop {
         colour: colour ?? this.colour,
         band: band ?? this.band,
         angle: angle ?? this.angle,
-        from: clearFrom ? null : from ?? this.from,
-        to: clearTo ? null : to ?? this.to,
+        from: from ?? this.from,
+        to: to ?? this.to,
       );
 
   /// mapColours maps what it draws with, shown only while it is on and of a

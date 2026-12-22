@@ -31,7 +31,7 @@ enum CodeLanguage {
   final String indent;
   const CodeLanguage(this.label, this.grammar, this.indent);
 
-  static CodeLanguage of(String name) {
+  static CodeLanguage _of(String name) {
     var dot = name.lastIndexOf(".");
     var ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase();
     return switch (ext) {
@@ -64,7 +64,7 @@ enum CodeKind {
   const CodeKind(this.label, this.layout, this.files);
 
   /// of is what [files] look like, for a project saved without a kind.
-  static CodeKind of(List<CodeFile> files) {
+  static CodeKind _of(List<CodeFile> files) {
     bool has(CodeLanguage l) => files.any((f) => f.language == l);
     if (has(CodeLanguage.html)) return web;
     if (has(CodeLanguage.python)) return python;
@@ -139,7 +139,7 @@ class CodeFile {
       this.text = "",
       this.colour = const Color(0xFF5B9BFF)});
 
-  CodeLanguage get language => CodeLanguage.of(name);
+  CodeLanguage get language => CodeLanguage._of(name);
 
   CodeFile copyWith({String? name, String? text, Color? colour}) => CodeFile(
       id: id,
@@ -147,7 +147,7 @@ class CodeFile {
       text: text ?? this.text,
       colour: colour ?? this.colour);
 
-  CodeFile mapColours(ColourMap f) {
+  CodeFile _mapColours(ColourMap f) {
     var next = f(colour, shown: true);
     return next == colour ? this : copyWith(colour: next);
   }
@@ -424,7 +424,6 @@ class CodeElement extends CanvasElement {
     List<CodeStep>? steps,
     bool? dim,
     List<CodeFile>? start,
-    bool clearStart = false,
   }) =>
       CodeElement(base,
           title: title ?? this.title,
@@ -444,7 +443,7 @@ class CodeElement extends CanvasElement {
           typing: typing ?? this.typing,
           steps: steps ?? this.steps,
           dim: dim ?? this.dim,
-          start: clearStart ? null : start ?? this.start);
+          start: start ?? this.start);
 
   /// mapOwnColours maps each file's colour, and those of the files kept for
   /// Reset (hidden: they are not drawn until reset to). The theme is a named
@@ -452,9 +451,9 @@ class CodeElement extends CanvasElement {
   @override
   CodeElement mapOwnColours(ColourMap f) {
     var p = ColourPass(f);
-    var files = p.list(this.files, (x) => x.mapColours(f));
+    var files = p.list(this.files, (x) => x._mapColours(f));
     var start = p.partOrNone(this.start,
-        (l) => mappedList(l, (x) => x.mapColours(f.shownOnlyIf(false))));
+        (l) => mappedList(l, (x) => x._mapColours(f.shownOnlyIf(false))));
     if (!p.changed) return this;
     return copyWith(files: files, start: start);
   }
@@ -723,7 +722,7 @@ class CodeElement extends CanvasElement {
     return CodeElement(b,
         title: jsonString(json["title"], _defaults.title),
         project: CodeKind.values.asNameMap()[json["projectKind"]] ??
-            CodeKind.of(files),
+            CodeKind._of(files),
         files: files,
         layout: layout,
         panes: [

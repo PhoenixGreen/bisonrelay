@@ -4,7 +4,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 // the bars and the legend all use it, so they always agree.
 
 enum NumberStyle {
-  /// automatic is the default; see [automaticNumber].
+  /// automatic is the default; see [_automaticNumber].
   automatic("Automatic", "1000000, 12.5"),
 
   /// compact picks the unit per number (1.0K and 1.0T on one axis); the
@@ -25,16 +25,16 @@ enum NumberStyle {
   static NumberStyle fromName(String? name) =>
       values.firstWhere((s) => s.name == name, orElse: () => automatic);
 
-  /// by is what a number is divided by before it is written; meaningless for
+  /// _by is what a number is divided by before it is written; meaningless for
   /// [compact], which picks per number.
-  double get by => switch (this) {
+  double get _by => switch (this) {
         automatic || compact || plain => 1,
         thousands => 1e3,
         millions => 1e6,
         billions => 1e9,
       };
 
-  String get suffix => switch (this) {
+  String get _suffix => switch (this) {
         automatic || compact || plain => "",
         thousands => "K",
         millions => "M",
@@ -95,11 +95,11 @@ class ChartNumbers {
 
   String _figures(double v) {
     if (!v.isFinite) return "";
-    if (style == NumberStyle.automatic) return automaticNumber(v);
+    if (style == NumberStyle.automatic) return _automaticNumber(v);
 
     var (by, suffix) = style == NumberStyle.compact
-        ? compactUnit(v)
-        : (style.by, style.suffix);
+        ? _compactUnit(v)
+        : (style._by, style._suffix);
     var scaled = v / by;
     var places = decimals.clamp(0, 6);
     var text = scaled.toStringAsFixed(places);
@@ -140,9 +140,9 @@ class ChartNumbers {
       );
 }
 
-/// compactUnit is what to divide [v] by and what letter to put after it: the
+/// _compactUnit is what to divide [v] by and what letter to put after it: the
 /// largest unit it reaches, up to Q (quadrillion).
-(double, String) compactUnit(double v) {
+(double, String) _compactUnit(double v) {
   var size = v.abs();
   if (size >= 1e15) return (1e15, "Q");
   if (size >= 1e12) return (1e12, "T");
@@ -152,11 +152,11 @@ class ChartNumbers {
   return (1, "");
 }
 
-/// automaticNumber writes [v] automatically: whole numbers as they are,
+/// _automaticNumber writes [v] automatically: whole numbers as they are,
 /// from ten thousand shortened (12k, 1.5M, 13.8B, 2.1T), fractions to two
 /// places. Under a billion it writes what charts always have; past it, in
 /// billions and trillions, not "13800.0M".
-String automaticNumber(double v) {
+String _automaticNumber(double v) {
   if (v == v.roundToDouble() && v.abs() < 1e15) {
     var n = v.round();
     if (n.abs() >= 1e12) return "${(n / 1e12).toStringAsFixed(1)}T";

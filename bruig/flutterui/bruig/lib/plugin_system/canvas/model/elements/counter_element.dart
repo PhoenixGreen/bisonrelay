@@ -48,24 +48,22 @@ enum CounterSeparator {
 enum CounterSource {
   /// run counts from the start value towards the end at the element's rate
   /// a second: a countdown or stopwatch by the ends and rate.
-  run("Counts", "From the start value to the end at a rate you set"),
+  run("Counts"),
 
   /// clock is the time of day in seconds since midnight; choosing it sets a
   /// time separator, since plain it means nothing.
-  clock("The time", "The time of day on the reader's own clock"),
+  clock("The time"),
 
   /// page is the number of the page this is drawn on (see
   /// CanvasDocument.pageNumberAt): on the master canvas, every page wears it.
-  page("The page number",
-      "The number of the page it is drawn on, for a document of pages"),
+  page("The page number"),
 
   /// game is one of the numbers a game keeps (coins, lives), or its start
   /// value while the game is not played. See CounterElement.gameCount.
-  game("A game count", "One of the numbers the game keeps: coins, lives");
+  game("A game count");
 
   final String label;
-  final String description;
-  const CounterSource(this.label, this.description);
+  const CounterSource(this.label);
 
   static CounterSource fromName(String? name) =>
       values.firstWhere((s) => s.name == name, orElse: () => CounterSource.run);
@@ -74,13 +72,12 @@ enum CounterSource {
 /// CounterButton is one of the controls a run can offer (see
 /// CounterMode.buttonsAct).
 enum CounterButton {
-  startStop("Start / stop", "Runs the counter and holds it"),
-  reset("Reset", "Back to the start value"),
-  input("Set", "Type a value for it to count from");
+  startStop("Start / stop"),
+  reset("Reset"),
+  input("Set");
 
   final String label;
-  final String description;
-  const CounterButton(this.label, this.description);
+  const CounterButton(this.label);
 
   static CounterButton? fromName(String? name) {
     for (var b in values) {

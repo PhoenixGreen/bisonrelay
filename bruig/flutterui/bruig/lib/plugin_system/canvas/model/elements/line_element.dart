@@ -19,14 +19,13 @@ const double lineSliver = 0.01;
 const double _maxCurvature = 10;
 
 /// snapLineAngle is [moving] swung about [fixed] onto the nearest multiple of
-/// 45 degrees, when it is within [within] degrees of it or [always] is set.
-Offset snapLineAngle(Offset fixed, Offset moving,
-    {bool always = false, double within = 4}) {
+/// 45 degrees, when it is within four degrees of it or [always] is set.
+Offset snapLineAngle(Offset fixed, Offset moving, {bool always = false}) {
   var d = moving - fixed;
   if (d.distance == 0) return moving;
   var angle = math.atan2(d.dy, d.dx) * 180 / math.pi;
   var nearest = (angle / 45).round() * 45.0;
-  if (!always && (angle - nearest).abs() > within) return moving;
+  if (!always && (angle - nearest).abs() > 4) return moving;
   var r = nearest * math.pi / 180;
   // Exactly level or upright, not a cosine's worth of rounding away from it.
   var c = (nearest % 180 == 90) ? 0.0 : math.cos(r);
