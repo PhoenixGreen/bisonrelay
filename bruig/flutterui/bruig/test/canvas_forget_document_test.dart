@@ -125,7 +125,6 @@ final _outlivesACanvas = <String, String>{
   "_chainFull": "whether the Chain fills the window: a view setting",
   "foldedDevices": "devices folded by kind, the same on every strip of any "
       "canvas: a view setting",
-  "escStopsGame": "set by whoever shows the canvas: the editor or a player",
   "_playAll": "the play bar's switch to play every scene: a way of playing",
   "_effectsFocus": "which editor the effects panel last brought forward, by "
       "kind (clip, roll, pitch, instrument), not by any element",

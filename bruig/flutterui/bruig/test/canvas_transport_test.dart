@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_pages.dart';
 import 'package:bruig/plugin_system/canvas/model/transport.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/canvas_timeline.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/marker_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/transport_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -188,7 +189,7 @@ void main() {
               sections: [SongSection("a", bars: 4), SongSection("b")])));
       addTearDown(c.dispose);
       c.frame = 100;
-      c.addLocator();
+      addMarker(c, TimelineActionKind.locator);
       var locator = c.document.actions.single;
       expect((locator.kind, locator.label),
           (TimelineActionKind.locator, "Locator 1"));
@@ -343,7 +344,7 @@ void main() {
       // Stepping by the grid: the bar control was removed for the clips system.
 
       // The Marker menu is a panel: what a marker does as
-      // five buttons; a locator added from it is named as addLocator names it.
+      // five buttons; a locator added from it is named as one added by hand.
       await openMarker(tester);
       await tester.tap(find.byKey(const ValueKey("markerKind-locator")));
       await tester.pumpAndSettle();
@@ -566,7 +567,7 @@ void main() {
           if (state == "master") c.showMaster();
         }
         c.frame = c.document.frames - 1;
-        if (state.contains("locator")) c.addLocator();
+        if (state.contains("locator")) addMarker(c, TimelineActionKind.locator);
         if (state.contains("marker")) {
           c.apply(c.document.copyWith(actions: [
             TimelineAction(

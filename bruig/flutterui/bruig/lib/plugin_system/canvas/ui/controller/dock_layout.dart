@@ -231,7 +231,7 @@ extension CanvasDockLayout on CanvasController {
     if (!identical(_slotsShownOf, _document)) {
       _slotsShownOf = _document;
       _slotsShownCount = math.min(session.rows,
-          math.max(2, CanvasController.lastSlotUsed(_document) + 2));
+          math.max(2, CanvasController._lastSlotUsed(_document) + 2));
     }
     return _slotsShownCount;
   }
@@ -241,7 +241,7 @@ extension CanvasDockLayout on CanvasController {
   double get slotsColumn => _slotsColumn;
 
   set slotsColumn(double value) {
-    var next = value.clamp(CanvasController.slotsColumnMin, CanvasController.slotsColumnMax).toDouble();
+    var next = value.clamp(CanvasController.slotsColumnMin, CanvasController._slotsColumnMax).toDouble();
     if (next == _slotsColumn) return;
     _slotsColumn = next;
     _clampSlotsScroll();

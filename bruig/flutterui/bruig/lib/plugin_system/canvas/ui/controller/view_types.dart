@@ -21,12 +21,9 @@ double scrollZoomFactor(double dy) => math.exp(-dy * 0.0025).clamp(0.8, 1.25);
 /// leaving the picture as it is. Taking a background out by hand is the mask
 /// tools' work.
 enum MarkBrush {
-  off("Off"),
-  markBackground("Mark background"),
-  markSubject("Mark subject");
-
-  final String label;
-  const MarkBrush(this.label);
+  off,
+  markBackground,
+  markSubject;
 
   bool get on => this != MarkBrush.off;
 
@@ -71,11 +68,8 @@ enum StageNav { all, orbit, none }
 /// tall document fitted whole is a narrow strip down the middle of the window.
 enum CanvasFit {
   /// whole shows all of the canvas at once; nothing scrolls.
-  whole("Show the whole canvas"),
+  whole,
 
   /// width fills the area's width, scrolling if the canvas is taller.
-  width("Fit to width");
-
-  final String label;
-  const CanvasFit(this.label);
+  width,
 }

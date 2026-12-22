@@ -7,9 +7,8 @@ part of '../canvas_controller.dart';
 /// focused player, a path's points (their times only), or the picked
 /// element's own keyframes.
 class KeyframeTarget {
-  /// name is who it is, kind what ("Image", "Team", "Path").
+  /// name is who it is.
   final String name;
-  final String kind;
   final ElementTrack track;
 
   /// points is a path's points: timed, holding no values.
@@ -17,7 +16,7 @@ class KeyframeTarget {
 
   /// player is the team's player by index, where it is one.
   final int? player;
-  const KeyframeTarget(this.name, this.kind, this.track,
+  const KeyframeTarget(this.name, this.track,
       {this.points = false, this.player});
 }
 
@@ -99,7 +98,7 @@ extension CanvasKeyframes on CanvasController {
     var t = keyframeTarget;
     if (t == null || t.points || t.player != null) return null;
     var element = selected;
-    if (element == null || !CanvasController.loops(element)) return null;
+    if (element == null || !CanvasController._loops(element)) return null;
     var loop = CanvasController.elementLoopOf(element);
     if (!loop.on) return null;
     var (start, end) = loop.span(
@@ -155,7 +154,7 @@ extension CanvasKeyframes on CanvasController {
     if (!CanvasController.animates(element)) return;
     var was = CanvasController.elementAnimationOf(element);
     replaceElement(
-        CanvasController._withElementAnimation(
+        CanvasController.withElementAnimation(
             element, was.copyWith(loop: loop)),
         transient: transient);
   }
@@ -175,7 +174,7 @@ extension CanvasKeyframes on CanvasController {
     var changing = !none && preset != was.preset;
     _layOwn(
         element,
-        CanvasController._withElementAnimation(
+        CanvasController.withElementAnimation(
             element,
             was.copyWith(
                 preset: preset,
@@ -277,7 +276,7 @@ extension CanvasKeyframes on CanvasController {
     var was = CanvasController.elementAnimationOf(element);
     _layOwn(
         element,
-        CanvasController._withElementAnimation(
+        CanvasController.withElementAnimation(
             element, was.copyWith(exit: preset)),
         MotionKind.leave,
         none: preset == ElementAnimationPreset.none,
@@ -460,16 +459,16 @@ extension CanvasKeyframes on CanvasController {
     }
     if (!CanvasController.animates(out)) return out;
     var was = CanvasController.elementAnimationOf(out);
-    return CanvasController._withElementAnimation(
+    return CanvasController.withElementAnimation(
         out,
         arrive
             ? was.copyWith(preset: ElementAnimationPreset.none)
             : was.copyWith(exit: ElementAnimationPreset.none));
   }
 
-  /// withTrackOrNone is [element] with [next] as its keyframes, or none at
+  /// _withTrackOrNone is [element] with [next] as its keyframes, or none at
   /// all if [next] is empty, so no empty track is saved.
-  CanvasElement withTrackOrNone(CanvasElement element, ElementTrack next) =>
+  CanvasElement _withTrackOrNone(CanvasElement element, ElementTrack next) =>
       next.isEmpty
           ? element.withBase(clearTrack: true)
           : element.withBase(track: next);
@@ -479,33 +478,33 @@ extension CanvasKeyframes on CanvasController {
   /// keyframeTarget is what the Keyframes card edits, or null: nothing
   /// picked, or what is picked moved by a path, whose points are its timing.
   KeyframeTarget? get keyframeTarget {
-    var team = focusedTeam;
+    var team = _focusedTeam;
     var index = focusedPlayer;
     if (team != null && index != null && index < team.players.length) {
       if (pathDriving(team.id, playerIndex: index) != null) return null;
       var spot = team.players[index];
       var teamName = team.base.name.isEmpty ? team.id : team.base.name;
       return KeyframeTarget(
-          "$teamName · ${spot.name}", "Team", spot.track ?? ElementTrack.empty,
+          "$teamName · ${spot.name}", spot.track ?? ElementTrack.empty,
           player: index);
     }
     var e = selected;
     if (e == null) return null;
     var name = e.base.name.isEmpty ? e.id : e.base.name;
     if (e is PathElement) {
-      return KeyframeTarget(name, "Path",
+      return KeyframeTarget(name,
           ElementTrack([for (var n in e.nodes) Keyframe(frame: n.frame)]),
           points: true);
     }
     if (pathDriving(e.id) != null) return null;
-    return KeyframeTarget(name, e.kind.label, e.track ?? ElementTrack.empty);
+    return KeyframeTarget(name, e.track ?? ElementTrack.empty);
   }
 
   /// writeTargetTrack puts [track] back on the Keyframes card's target, or
   /// no track if it is empty. Not for a path, whose points are written by
   /// moveTargetKeyframes.
   void writeTargetTrack(ElementTrack track) {
-    var team = focusedTeam;
+    var team = _focusedTeam;
     var index = focusedPlayer;
     if (team != null && index != null && index < team.players.length) {
       var spot = team.players[index];
@@ -518,7 +517,7 @@ extension CanvasKeyframes on CanvasController {
     }
     var e = selected;
     if (e == null || e is PathElement) return;
-    replaceElement(withTrackOrNone(e, track));
+    replaceElement(_withTrackOrNone(e, track));
   }
 
   /// moveTargetKeyframes moves the keyframes at [frames] by [by], keeping
@@ -620,7 +619,7 @@ extension CanvasKeyframes on CanvasController {
   /// _markOwner is whose keys the marks picked are: the element the Keys
   /// strip edits, or the team's player.
   String? get _markOwner {
-    var team = focusedTeam;
+    var team = _focusedTeam;
     var index = focusedPlayer;
     if (team != null && index != null) return "${team.id}#$index";
     return selected?.id;
@@ -847,16 +846,16 @@ extension CanvasKeyframes on CanvasController {
   }
 }
 
-/// exitHoldSeconds is how long something is up between its arrival and a
+/// _exitHoldSeconds is how long something is up between its arrival and a
 /// new exit laid for it.
-const double exitHoldSeconds = 2;
+const double _exitHoldSeconds = 2;
 
 /// newExitSpan is where a new exit [span] frames long goes after an arrival
-/// ending at [entranceEnds]: exitHoldSeconds after it, so what arrives is
+/// ending at [entranceEnds]: _exitHoldSeconds after it, so what arrives is
 /// up long enough to read, or at the scene's end where it is too short.
 (int, int) newExitSpan(int entranceEnds, int span, CanvasDocument document) {
   var last = math.max(1, document.frames - 1);
-  var from = entranceEnds + 1 + (exitHoldSeconds * document.frameRate).round();
+  var from = entranceEnds + 1 + (_exitHoldSeconds * document.frameRate).round();
   if (from + span <= last) return (from, from + span);
   var to = last;
   from = math.max(entranceEnds + 1, to - span);

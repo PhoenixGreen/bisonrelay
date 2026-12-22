@@ -186,17 +186,15 @@ List<ImageTool> _shelf(bool Function(ImageTool) on) =>
 
 /// MaskView is how a mask being worked on is shown on the canvas.
 enum MaskView {
-  result("As it will look", "Picture"),
+  result("Picture"),
 
   /// overlay shows what is hidden in red, against what it is cut from.
-  overlay("Red over hidden", "Red overlay"),
+  overlay("Red overlay"),
 
   /// grey is the mask alone: white kept, black hidden.
-  grey("Black and white", "Black and white");
-
-  final String label;
+  grey("Black and white");
 
   /// short is its name side by side with the others.
   final String short;
-  const MaskView(this.label, this.short);
+  const MaskView(this.short);
 }

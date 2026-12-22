@@ -251,7 +251,7 @@ extension CanvasMovement on CanvasController {
               : target.players[index].copyWith(track: own)));
       return;
     }
-    replaceElement(withTrackOrNone(target, ownTrack(target.track)));
+    replaceElement(_withTrackOrNone(target, ownTrack(target.track)));
   }
 
   /// followerLabel names what a path is attached to, for the settings.
@@ -298,6 +298,6 @@ extension CanvasMovement on CanvasController {
     var next = (without.isRest || without.holdsNothing) && without.frame != 0
         ? track.withoutFrame(_frame)
         : track.withKey(without);
-    replaceElement(withTrackOrNone(element, next));
+    replaceElement(_withTrackOrNone(element, next));
   }
 }

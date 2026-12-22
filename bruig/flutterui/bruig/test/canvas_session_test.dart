@@ -495,14 +495,14 @@ void main() {
       c.clipFromSound("a", 0, c.soundsOf("a").single);
       c.clipFromSound("b", 0, c.soundsOf("b").single);
       c.clipFromSound("a", 1, c.soundsOf("a").single);
-      c.launchScene(0);
+      c.launchCue(0);
       await settle();
       expect(engine.launches, hasLength(2));
       at(c, 0.3);
       expect(c.clipState("a", 0), ClipState.playing);
       expect(c.clipState("b", 0), ClipState.playing);
-      expect(c.sceneLaunched, 0);
-      c.launchScene(1);
+      expect(c.cueLaunched(), 0);
+      c.launchCue(1);
       await settle();
       expect(c.clipState("a", 1), ClipState.queued);
       expect(c.clipState("b", 0), ClipState.stopping,
@@ -1459,7 +1459,7 @@ void main() {
       expect(c.session.rows, rows + 1);
       await tester.tap(find.byKey(const ValueKey("scene-1")));
       await tester.pump();
-      expect(c.sceneLaunched, 1);
+      expect(c.cueLaunched(), 1);
       expect(c.clipState("a", 1), ClipState.queued);
 
       await tester.tap(find.byKey(const ValueKey("scene-0")),

@@ -40,11 +40,11 @@ extension CanvasSynths on CanvasController {
 
   /// synthKeyDown and synthKeyUp press and let go [key] on keyboard module
   /// [keys]: played on every speaker it is patched through to.
-  void synthKeyDown(SynthModuleElement keys, int key, {int velocity = 100}) {
+  void synthKeyDown(SynthModuleElement keys, int key) {
     var on = _synthHearing(keys.id);
     _synthPressed[keys.id] = {...?_synthPressed[keys.id], key};
     for (var ch in on) {
-      noteOn(ch, key, velocity: velocity);
+      noteOn(ch, key);
     }
     // Watched on each speaker it reaches, for the screens.
     for (var s in synthSpeakersHearing(_document, keys.id)) {
@@ -250,9 +250,9 @@ extension CanvasSynths on CanvasController {
 
   // ----------------------------------------------------------- task cards
 
-  /// synthSpeakerFor is the speaker task card [card] is about: its own, or
+  /// _synthSpeakerFor is the speaker task card [card] is about: its own, or
   /// the first there is.
-  SynthModuleElement? synthSpeakerFor(SynthTaskElement card) {
+  SynthModuleElement? _synthSpeakerFor(SynthTaskElement card) {
     var speakers = [
       for (var e in _document.elements)
         if (e is SynthModuleElement && e.module == SynthModuleKind.out) e
@@ -284,7 +284,7 @@ extension CanvasSynths on CanvasController {
   /// its speaker hears, and a check of each thing that differs from the
   /// rack's start (see synthChecksFor). The card grows to show them.
   void setSynthTarget(SynthTaskElement card) {
-    var speaker = synthSpeakerFor(card);
+    var speaker = _synthSpeakerFor(card);
     if (speaker == null) return;
     var target = synthPatchOf(_document.elements, speaker.id);
     var next = card.copyWith(
@@ -306,7 +306,7 @@ extension CanvasSynths on CanvasController {
   /// chord of A, C and E held a few seconds.
   void hearSynthTarget(SynthTaskElement card) {
     var target = card.target;
-    var speaker = synthSpeakerFor(card);
+    var speaker = _synthSpeakerFor(card);
     var ch = speaker == null ? null : synthChannel(speaker);
     if (target == null || ch == null) return;
     var part =

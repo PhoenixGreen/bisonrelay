@@ -855,10 +855,10 @@ void main() {
 
     test("the cue row last launched", () {
       var c = editor(CanvasDocument(frames: 48, elements: [slotted("x")]));
-      c.launchScene(1);
+      c.launchCue(1);
       c.load(CanvasDocument(frames: 48, elements: [slotted("x")]));
       c.pressMotionSlot("x", 0);
-      expect(c.sceneLaunched, isNull,
+      expect(c.cueLaunched(), isNull,
           reason: "no cue of this canvas has been launched");
     });
 

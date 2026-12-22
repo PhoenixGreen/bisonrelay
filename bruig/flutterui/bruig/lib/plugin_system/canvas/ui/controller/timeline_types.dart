@@ -34,10 +34,10 @@ class TimedLane {
   /// channelKey is the channel this is on: its own, for a clip with none.
   String get channelKey => clip.channel.isNotEmpty ? clip.channel : element.id;
 
-  /// interactive is whether this sounds when pressed on the canvas rather
+  /// _interactive is whether this sounds when pressed on the canvas rather
   /// than at a time: it has a strip and effects like any sound, but nothing
   /// on its lane to move or cut. See interactiveLanes.
-  bool get interactive =>
+  bool get _interactive =>
       (element is AudioElement || element is VideoElement) && !clip.timed;
 }
 
@@ -72,7 +72,7 @@ class TimelineChannel {
   bool get video => first.element is VideoElement;
 
   /// interactive is a channel of sounds pressed on the canvas (TimedLane).
-  bool get interactive => lanes.every((l) => l.interactive);
+  bool get interactive => lanes.every((l) => l._interactive);
 
   /// sceneLabel is which canvas its clips are on (TimedLane.sceneLabel).
   String get sceneLabel => first.sceneLabel;
@@ -89,6 +89,6 @@ enum TimelineTool { select, knife }
 const double timelineHeaderMin = 28;
 const double timelineHeaderMax = 360;
 
-/// waveformPoints is how finely a sound's shape is read: enough for a lane
+/// _waveformPoints is how finely a sound's shape is read: enough for a lane
 /// several screens wide, few enough to draw every frame.
-const int waveformPoints = 2400;
+const int _waveformPoints = 2400;

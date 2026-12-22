@@ -109,7 +109,7 @@ extension CanvasStaging on CanvasController {
       // A sprite's mouth (a layer, or itself) shows the animation its mouth
       // map names for each shape; one with no map yet gets one from its
       // animations' names, when enough of them name mouths.
-      var mouthed = spriteWithMouth(now);
+      var mouthed = _spriteWithMouth(now);
       if (mouthed == null) {
         return (
           problem: "Give it a mouth first: in its Mouth section, pick the animation that shows each mouth shape.",
@@ -154,10 +154,10 @@ extension CanvasStaging on CanvasController {
     return (problem: null, mouths: 0);
   }
 
-  /// placeAt is where [e]'s box is on [frame]: its resting place moved by
+  /// _placeAt is where [e]'s box is on [frame]: its resting place moved by
   /// its keyframes. A walk is keyed from it, so it is the keys' place alone;
   /// a drawing laid over a sprite goes by [_spriteOnFrame].
-  Offset placeAt(CanvasElement e, int frame) {
+  Offset _placeAt(CanvasElement e, int frame) {
     var k = e.track?.at(frame);
     return Offset(e.x + (k?.dx ?? 0), e.y + (k?.dy ?? 0));
   }
@@ -178,6 +178,32 @@ extension CanvasStaging on CanvasController {
     }
     return (box: on.box, on: on);
   }
+
+  /// _frameDrawing is the drawing [edit] opens over its sprite, named
+  /// [name], in [dst] turned and slanted as [laid]; [squashed] where the
+  /// sprite's box is, so the box's sides keep the frame's share of it.
+  VectorElement _frameDrawing(FrameEdit edit, String name, Rect dst, BoxFrame laid,
+          {required bool squashed,
+          required Rect viewBox,
+          required List<VectorShape>? shapes,
+          List<VectorBone> bones = const []}) =>
+      VectorElement(
+          ElementBase(
+              id: edit.vector,
+              name: name,
+              frameOf: _frameEditJson(edit),
+              x: dst.left,
+              y: dst.top,
+              width: dst.width,
+              height: dst.height,
+              rotation: laid.rotation,
+              skewX: laid.skewX,
+              skewY: laid.skewY,
+              lockAspect: true),
+          viewBox: viewBox,
+          fit: squashed ? VectorFit.stretch : VectorFit.contain,
+          shapes: shapes,
+          bones: bones);
 
   /// _overSprite is [r], a rectangle of a sprite's box turned [turn] degrees
   /// about its middle, where [on] draws the sprite: the box, and the turn and
@@ -209,7 +235,7 @@ extension CanvasStaging on CanvasController {
     if (cancel || e == null) {
       _panelState.walks.remove(id);
     } else {
-      _panelState.walks[id] = (frame: _frame, at: placeAt(e, _frame));
+      _panelState.walks[id] = (frame: _frame, at: _placeAt(e, _frame));
     }
     notifyListeners();
   }
@@ -224,7 +250,7 @@ extension CanvasStaging on CanvasController {
     var e = _document.elementById(id);
     var start = _panelState.walks[id];
     if (e is! SpriteElement || start == null) return "Start the walk first, where it sets off.";
-    var end = placeAt(e, _frame);
+    var end = _placeAt(e, _frame);
     var distance = (end - start.at).distance;
     if (distance < 1) return "It hasn't moved: drag it to where the walk ends, then press Arrive.";
     var rate = math.max(1, _document.frameRate);
@@ -271,57 +297,6 @@ extension CanvasStaging on CanvasController {
     var own = speechOf(elementSoundKey(e.id))?.clip;
     if (_document.elementById(own ?? "") case AudioElement a when a.clip.playlist.isNotEmpty) return a;
     return null;
-  }
-
-  /// moveSpokenVoice moves sprite [id]'s voice [by] frames, its mouths with
-  /// it. A conversation's voice moves the whole conversation -- every
-  /// speaker's track and every character's mouths -- so none goes out of
-  /// step with the others.
-  void moveSpokenVoice(String id, int by, {bool transient = false}) {
-    var e = _document.elementById(id);
-    if (e is! SpriteElement || by == 0) return;
-    var voice = voiceOfSprite(e);
-    if (voice == null) return;
-    var d = dialogue;
-    var inTalk = [
-      for (var who in d.voices.keys)
-        if (speechOf(d.voices[who]!)?.clip == voice.id) who
-    ].isNotEmpty;
-    var clips = <AudioElement>[
-      if (!inTalk) voice,
-      if (inTalk)
-        for (var who in d.voices.keys)
-          if (_document.elementById(speechOf(d.voices[who]!)?.clip ?? "") case AudioElement a) a,
-    ];
-    if (clips.any((c) => c.clip.at + by < 0)) by = -clips.map((c) => c.clip.at).reduce(math.min);
-    if (by == 0) return;
-    var speakers = <SpriteElement>[
-      if (!inTalk) e,
-      if (inTalk)
-        for (var who in d.voices.keys)
-          if (dialogueActorOf(who) case SpriteElement s) s,
-    ];
-    var next = _document;
-    for (var c in clips) {
-      // Wherever the clip lives (this scene, the master, another scene).
-      var moved = c.copyWith(clip: c.clip.copyWith(at: c.clip.at + by));
-      next = _replacedAnywhere(next, moved) ?? next.withElement(moved);
-    }
-    for (var s in speakers) {
-      var mouth = s.mouthLayer;
-      if (mouth == null) continue;
-      var moved = s.withSpoken([for (var k in mouth.spoken) (frame: math.max(0, k.frame + by), shape: k.shape)]);
-      // Its eyes' looks with it: written with the lip sync, kept in step.
-      if (moved.eyesLayer case var eyes?) {
-        moved = moved.withLooked([for (var k in eyes.looked) (frame: math.max(0, k.frame + by), shape: k.shape)]);
-      }
-      next = next.withElement(moved);
-    }
-    if (inTalk) {
-      next = next.copyWith(
-          dialogue: d.copyWith(at: d.at + by, laid: [for (var f in d.laid) f + by]));
-    }
-    apply(next, transient: transient);
   }
 
   /// framesFromDrawings makes drawings [vectorIds] on the canvas frames of
@@ -580,8 +555,8 @@ extension CanvasStaging on CanvasController {
     var part = f.part == e.id ? e : e.layerById(f.part);
     if (part == null) return null;
     // Several open side by side: each is seen beside the others, so none
-    // either side; the part's own frame only a faint ghost (the owner: posing a
-    // frame, the sprite's full-coloured frame under it cluttered the page).
+    // either side; the part's own frame only a faint ghost (posing a
+    // frame, the sprite's full-coloured frame under it clutters the page).
     var own = f.fresh || f.frame >= part.frameCount ? null : f.frame;
     if (_panelState.frameEditsOthers.isNotEmpty) return (part: f.part, before: null, after: null, own: own);
     var (before, after) = onionFrames(part, f.frame);
@@ -644,24 +619,8 @@ extension CanvasStaging on CanvasController {
       mirrored: mirrored,
       fresh: false,
     );
-    var v = VectorElement(
-        ElementBase(
-            id: edit.vector,
-            name: "Frame ${frame + 1} of ${now.name.isEmpty ? "the sprite" : now.name}",
-            frameOf: frameEditJson(edit),
-            x: dst.left,
-            y: dst.top,
-            width: dst.width,
-            height: dst.height,
-            rotation: laid.rotation,
-            skewX: laid.skewX,
-            skewY: laid.skewY,
-            lockAspect: true),
-        viewBox: read.viewBox,
-        // Squashed, the box's sides keep the frame's share of the drawing.
-        fit: on == null ? VectorFit.contain : VectorFit.stretch,
-        shapes: read.shapes,
-        bones: read.bones);
+    var v = _frameDrawing(edit, "Frame ${frame + 1} of ${now.name.isEmpty ? "the sprite" : now.name}", dst, laid,
+        squashed: on != null, viewBox: read.viewBox, shapes: read.shapes, bones: read.bones);
     beginInteraction();
     addElement(v);
     // Faint, and held still: the drawing is laid over it where it is.
@@ -726,22 +685,8 @@ extension CanvasStaging on CanvasController {
       mirrored: false,
       fresh: true,
     );
-    var v = VectorElement(
-        ElementBase(
-            id: edit.vector,
-            name: "New frame of ${now.name.isEmpty ? "the sprite" : now.name}",
-            frameOf: frameEditJson(edit),
-            x: dst.left,
-            y: dst.top,
-            width: dst.width,
-            height: dst.height,
-            rotation: laid.rotation,
-            skewX: laid.skewX,
-            skewY: laid.skewY,
-            lockAspect: true),
-        viewBox: Rect.fromLTWH(0, 0, w, h),
-        fit: on == null ? VectorFit.contain : VectorFit.stretch,
-        shapes: const []);
+    var v = _frameDrawing(edit, "New frame of ${now.name.isEmpty ? "the sprite" : now.name}", dst, laid,
+        squashed: on != null, viewBox: Rect.fromLTWH(0, 0, w, h), shapes: const []);
     beginInteraction();
     addElement(v);
     var held = now.withBase(opacity: now.opacity * 0.6, locked: true) as SpriteElement;
@@ -763,13 +708,13 @@ extension CanvasStaging on CanvasController {
     var found = <FrameEdit>[];
     for (var e in _document.elements.whereType<VectorElement>().toList()) {
       if (e.base.frameOf.isEmpty) continue;
-      var f = frameEditFromJson(e.base.frameOf, e.id);
+      var f = _frameEditFromJson(e.base.frameOf, e.id);
       var sprite = f == null ? null : _document.elementById(f.sprite);
       var whole = sprite is SpriteElement && (f!.part == sprite.id || sprite.layerById(f.part) != null);
       // Several open together, of one sprite: all of them again.
       if (whole && (found.isEmpty || (found.first.sprite == f.sprite && found.first.part == f.part))) {
         found.add(f);
-        if (frameEditAside(e.base.frameOf)) _panelState.frameEditAside.add(e.id);
+        if (_frameEditAside(e.base.frameOf)) _panelState.frameEditAside.add(e.id);
         continue;
       }
       // Nothing to go back to: a drawing of its own.
@@ -818,14 +763,14 @@ extension CanvasStaging on CanvasController {
     if (now is! SpriteElement || drawings.isEmpty) return null;
     part = partId == now.id ? now : now.layerById(partId);
     if (part == null) return null;
-    var at = placeAt(now, _frame);
+    var at = _placeAt(now, _frame);
     var facing = now.directions ? now.facingAt(_frame) : SpriteFacing.front;
     var box = placedIn(part, Rect.fromLTWH(at.dx, at.dy, now.width, now.height), facing: facing);
     var dst = (part.place == null ? spriteFit : spriteFitCentred)(Size(part.sheetW.toDouble(), part.sheetH.toDouble()), box);
     // Laid in a grid on the page, every one of them on it: as big as they
     // are where that fits, smaller where it does not, the grid's shape the
-    // one that keeps them biggest (the owner: side by side, some ran off the page
-    // and could not be picked).
+    // one that keeps them biggest (side by side, some would run off the
+    // page and could not be picked).
     var page = _document.size.size;
     var n = drawings.length;
     var best = (cols: n, k: 0.0);
@@ -868,7 +813,7 @@ extension CanvasStaging on CanvasController {
               width: spot.width,
               height: spot.height,
               lockAspect: true,
-              frameOf: frameEditJson(edit, aside: true)),
+              frameOf: _frameEditJson(edit, aside: true)),
           viewBox: read.viewBox,
           shapes: read.shapes,
           bones: read.bones));
@@ -954,8 +899,9 @@ extension CanvasStaging on CanvasController {
   }
 
   /// _growPartsToDrawings makes room in each part edited in [edits] for
-  /// what was drawn past its frames' edges (the owner: drawn over the top of the
-  /// frame, a head was cut off once saved, though whole when opened again).
+  /// what was drawn past its frames' edges (drawn over the top of the
+  /// frame, a head would be cut off once saved, though whole when opened
+  /// again).
   /// Each frame is drawn fitted to the part's box by its own size, so every
   /// frame of the part grows by the same margins, and the box with them:
   /// nothing drawn moves or changes size. A whole sprite grown keeps its
@@ -1072,8 +1018,8 @@ extension CanvasStaging on CanvasController {
     }
     // A character's only frame: its frame, and the sprite, made to fit what
     // was drawn -- drawn past the sprite's box, it is not cut off there. A
-    // part's only frame too, the part placed where it was drawn (the owner: a
-    // Head part drawn big was kept as a sliver of a mouth-sized frame); not
+    // part's only frame too, the part placed where it was drawn (a
+    // Head part drawn big would be kept as a sliver of a mouth-sized frame); not
     // one turned, which would swing about another middle.
     var viewBox = v is VectorElement ? v.viewBox : Rect.zero;
     var shapes = v is VectorElement ? v.shapes : null;
@@ -1224,10 +1170,10 @@ extension CanvasStaging on CanvasController {
     return side ? layer.copyWith(placeSide: r, turnSide: turn) : layer.copyWith(place: r, turn: turn);
   }
 
-  /// spriteWithMouth is [e] with a mouth the lip sync can move: as it is
+  /// _spriteWithMouth is [e] with a mouth the lip sync can move: as it is
   /// when it has one, else with a mouth map guessed from the animation names
   /// of a layer (or itself) naming at least four mouth shapes; null for none.
-  SpriteElement? spriteWithMouth(SpriteElement e) {
+  SpriteElement? _spriteWithMouth(SpriteElement e) {
     if (e.mouthLayer != null) return e;
     for (var l in [...e.layers, e]) {
       var guess = l.mouthsGuessed;

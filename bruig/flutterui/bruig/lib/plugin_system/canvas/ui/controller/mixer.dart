@@ -132,6 +132,7 @@ extension CanvasMixing on CanvasController {
 
   /// learning is the (channel, target) the next turned controller knob is
   /// learnt for, or null.
+  @visibleForTesting
   (String, String)? get learning => _mixerState.learning;
 
   /// learnControl waits for a controller's knob to be turned, to turn
@@ -215,7 +216,7 @@ extension CanvasMixing on CanvasController {
         if (l.target != target) l,
       if (points.isNotEmpty) AutomationLane(target).withPoints(points),
     ];
-    setAutomation(channel, lanes, transient: transient);
+    _setAutomation(channel, lanes, transient: transient);
   }
 
   /// mixFollowsPlayhead is whether a strip shows something the playhead
@@ -393,7 +394,7 @@ extension CanvasMixing on CanvasController {
     return out;
   }
 
-  void setAutomation(TimelineChannel channel, List<AutomationLane> lanes,
+  void _setAutomation(TimelineChannel channel, List<AutomationLane> lanes,
       {bool transient = false}) {
     // A lane with its points gone holds nothing by hand.
     var targets = {

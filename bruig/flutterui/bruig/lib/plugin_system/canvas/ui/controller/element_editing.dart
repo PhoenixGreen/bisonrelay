@@ -17,8 +17,8 @@ extension CanvasElementEditing on CanvasController {
     notifyListeners();
   }
 
-  /// focusedTeam is the selected element when it is a team, else null.
-  TeamElement? get focusedTeam {
+  /// _focusedTeam is the selected element when it is a team, else null.
+  TeamElement? get _focusedTeam {
     var element = selected;
     return element is TeamElement ? element : null;
   }
@@ -47,12 +47,12 @@ extension CanvasElementEditing on CanvasController {
     return true;
   }
 
-  /// withCountLaidOut pins a new keyframed counter's count from the playhead
+  /// _withCountLaidOut pins a new keyframed counter's count from the playhead
   /// to two seconds on (or the last two seconds near the end), From at the
   /// first key and To at the last, so From and To count without pinning
   /// both by hand, and move those keys after (CounterElement.withEnds). A
   /// page number or a game's count is not counted by keys, keyed or not.
-  CounterElement withCountLaidOut(CounterElement e) {
+  CounterElement _withCountLaidOut(CounterElement e) {
     var last = _document.frames - 1;
     if (e.mode != CounterMode.keyed || e.track != null || last < 1) return e;
     var rate = math.max(1, _document.frameRate);
@@ -73,7 +73,7 @@ extension CanvasElementEditing on CanvasController {
       apply(_document.withElement(element), transient: transient);
 
   void addElement(CanvasElement element, {bool select = true}) {
-    if (element is CounterElement) element = withCountLaidOut(element);
+    if (element is CounterElement) element = _withCountLaidOut(element);
     var next = _document.addElement(element);
     // A stage is the set everything else is played in front of.
     if (element is StageElement ||
@@ -272,6 +272,7 @@ extension CanvasElementEditing on CanvasController {
     notifyListeners();
   }
 
+  @visibleForTesting
   bool get canPaste => CanvasController._clipboard.isNotEmpty;
 
   /// copySelected copies the selection and the clips picked on the timeline
@@ -392,12 +393,12 @@ extension CanvasElementEditing on CanvasController {
   }
 
   /// nudgeSelected moves everything chosen: the arrow keys.
-  void nudgeSelected(double dx, double dy, {bool transient = false}) {
+  void nudgeSelected(double dx, double dy) {
     if (_selection.isEmpty) return;
     // A picture picked in a text's Layers moves alone, as its box on the
     // canvas drags it (stage_text_pieces.dart).
     if (_nudgedPiece(dx, dy) case var moved?) {
-      replaceElement(moved, transient: transient);
+      replaceElement(moved);
       return;
     }
     // With a picture's layers open and picture layers picked, the arrows
@@ -405,8 +406,7 @@ extension CanvasElementEditing on CanvasController {
     if (editingImage case var e?) {
       var ids = [for (var l in alignableLayers) l.id];
       if (ids.isNotEmpty) {
-        replaceElement(withLayersMoved(e, ids, Offset(dx, dy)),
-            transient: transient);
+        replaceElement(withLayersMoved(e, ids, Offset(dx, dy)));
         return;
       }
     }
@@ -416,7 +416,7 @@ extension CanvasElementEditing on CanvasController {
       var by = _nudgeOf(element, Offset(dx, dy));
       next = next.withElement(_moved(element, by.dx, by.dy));
     }
-    apply(next, transient: transient);
+    apply(next);
   }
 
   /// _nudgeOf is how far [element]'s own values move for what is drawn of
@@ -457,13 +457,12 @@ extension CanvasElementEditing on CanvasController {
 
   /// alignSelected lines the chosen elements up on one edge or middle of the
   /// selection's own box, not the canvas, so it needs two.
-  void alignSelected(CanvasAlign align, {bool transient = false}) {
+  void alignSelected(CanvasAlign align) {
     // With a picture's layers open, its picked layers, against their box.
     if (editingImage case var e?) {
       var ids = [for (var l in alignableLayers) l.id];
       if (ids.length >= 2) {
-        replaceElement(withLayersAligned(e, ids, align.offset),
-            transient: transient);
+        replaceElement(withLayersAligned(e, ids, align.offset));
       }
       return;
     }
@@ -487,17 +486,17 @@ extension CanvasElementEditing on CanvasController {
       if (by == Offset.zero) continue;
       next = next.withElement(_moved(element, by.dx, by.dy));
     }
-    apply(next, transient: transient);
+    apply(next);
   }
 
   /// spreadSelected puts an even gap between the chosen elements; the end
   /// two stay, so it needs three. Gaps rather than centres, since spacing
   /// different sizes by centre leaves visibly different gaps.
-  void spreadSelected(bool across, {bool transient = false}) {
+  void spreadSelected(bool across) {
     if (editingImage case var e?) {
       var ids = [for (var l in alignableLayers) l.id];
       if (ids.length >= 3) {
-        replaceElement(withLayersSpread(e, ids, across), transient: transient);
+        replaceElement(withLayersSpread(e, ids, across));
       }
       return;
     }
@@ -532,7 +531,7 @@ extension CanvasElementEditing on CanvasController {
       }
       at += (across ? bounds.width : bounds.height) + gap;
     }
-    apply(next, transient: transient);
+    apply(next);
   }
 
   /// posesRatherThanMoves is whether dragging [element] records a keyframe

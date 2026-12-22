@@ -201,8 +201,8 @@ extension CanvasClipEditing on CanvasController {
     }
   }
 
-  /// scaleOf is the scale [channel] is in: its Scale effect's, or C major.
-  (int, List<int>) scaleOf(String channel) {
+  /// _scaleOf is the scale [channel] is in: its Scale effect's, or C major.
+  (int, List<int>) _scaleOf(String channel) {
     var scale = _instrumentOf(channel)
         ?.instrument
         ?.effects
@@ -226,7 +226,7 @@ extension CanvasClipEditing on CanvasController {
       var content = rollContent!;
       setRollContent(
           notes: applyNoteTool(tool, content.notes, rollSelected,
-              scale: scaleOf(roll.channel),
+              scale: _scaleOf(roll.channel),
               grid: grid,
               loopEnd: content.beats,
               seed: _noteToolPresses++));
@@ -235,7 +235,7 @@ extension CanvasClipEditing on CanvasController {
     if (t == null || clip == null || !clip.midi) return;
     var bpb = _document.audio.beatsPerBar;
     var notes = applyNoteTool(tool, clip.notes, rollSelected,
-        scale: scaleOf(t.channel),
+        scale: _scaleOf(t.channel),
         grid: grid,
         loopEnd: clip.loopEnd(bpb),
         seed: _noteToolPresses++);

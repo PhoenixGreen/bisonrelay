@@ -81,7 +81,7 @@ extension CanvasSession on CanvasController {
     // -- not again as the clip it launches starts (_soundsWithTheirMotion).
     _sessionState.slotPressed = (element, clip.id);
     try {
-      pressMotionClip(element, clip.id);
+      _pressMotionClip(element, clip.id);
     } finally {
       _sessionState.slotPressed = null;
     }
@@ -114,8 +114,8 @@ extension CanvasSession on CanvasController {
     }
   }
 
-  /// pressMotionClip is [clip] of [element] launched, as its slot would.
-  void pressMotionClip(String element, String clip) {
+  /// _pressMotionClip is [clip] of [element] launched, as its slot would.
+  void _pressMotionClip(String element, String clip) {
     var c = _document.elementById(element)?.base.motion.clip(clip);
     if (c == null) return;
     var at =
@@ -496,7 +496,7 @@ extension CanvasSession on CanvasController {
     if (soundOwnerOf(_document, channel) case var owner?
         when owner.base.motion.isLinked(row)) {
       if (owner.base.motion.slot(row) case var motion?) {
-        pressMotionClip(owner.id, motion.id);
+        _pressMotionClip(owner.id, motion.id);
       }
     }
     // Repeat: again on every launch step while held (see _sessionStep).
@@ -622,9 +622,6 @@ extension CanvasSession on CanvasController {
     return _withMaster;
   }
 
-  /// launchScene launches cue [row] of the canvas shown.
-  void launchScene(int row) => launchCue(row);
-
   /// launchCue launches cue [row] of the canvas shown, or [master]'s, from
   /// the next bar: each channel's clip in that row, or the channel stopped
   /// where it has none, and each element's (see below).
@@ -651,9 +648,6 @@ extension CanvasSession on CanvasController {
     _sessionState.cueLaunchedMaster = master && cuesApart;
     notifyListeners();
   }
-
-  /// sceneLaunched is the cue of the canvas shown last launched, to light.
-  int? get sceneLaunched => cueLaunched();
 
   /// cueLaunched is the cue last launched of the canvas shown, or [master]'s.
   int? cueLaunched({bool master = false}) {
@@ -1069,11 +1063,10 @@ extension CanvasSession on CanvasController {
         .max(
             1, ((until - rec.from) / math.max(0.05, _barSeconds) - 0.02).ceil())
         .toDouble();
-    var index = timelineChannels.indexWhere((c) => c.key == rec.channel);
     var clip = SessionClip(
       id: newElementId(),
       name: "Recording",
-      color: math.max(0, index) % sectionColors.length,
+      color: _clipColourOf(rec.channel),
       midi: true,
       notes: rec.notes..sort((a, b) => a.start.compareTo(b.start)),
       bars: bars,
@@ -1141,28 +1134,32 @@ extension CanvasSession on CanvasController {
     return out;
   }
 
+  /// _clipColourOf is the colour a new clip on [channel] takes: the
+  /// channel's place among the timeline's.
+  int _clipColourOf(String channel) =>
+      math.max(0, timelineChannels.indexWhere((c) => c.key == channel)) %
+      sectionColors.length;
+
   /// clipFromSound fills slot [row] of [channel] with [sound]: as long in
   /// whole bars as it nearly is, a loop made to the tempo -- and otherwise
   /// as long as it is (see barsFor), so a line spoken or a sound effect,
   /// played once, is not cut short.
   void clipFromSound(String channel, int row, MediaSource sound) {
-    var index = timelineChannels.indexWhere((c) => c.key == channel);
     setSessionClip(
         channel,
         row,
         SessionClip(
           id: newElementId(),
           name: sound.name,
-          color: math.max(0, index) % sectionColors.length,
+          color: _clipColourOf(channel),
           sound: sound,
           bars: barsFor(sound.span, math.max(0.05, _barSeconds)),
         ));
   }
 
-  /// newMidiClip fills slot [row] of a MIDI channel with an empty clip of
-  /// [bars], or with the channel's part ([fromPart]).
-  void newMidiClip(String channel, int row,
-      {double bars = 1, bool fromPart = false}) {
+  /// newMidiClip fills slot [row] of a MIDI channel with an empty clip of a
+  /// bar, or with the channel's part ([fromPart]).
+  void newMidiClip(String channel, int row, {bool fromPart = false}) {
     var e = _instrumentOf(channel);
     if (e == null) return;
     var spb = math.max(0.001, _document.audio.secondsPerBeat);
@@ -1172,18 +1169,18 @@ extension CanvasSession on CanvasController {
               n.copyWith(start: n.start / spb, length: n.length / spb),
           ]
         : <MidiNote>[];
+    var bars = 1.0;
     if (fromPart && notes.isNotEmpty) {
       var end = notes.map((n) => n.end).reduce(math.max);
       bars = math.max(1, (end / _document.audio.beatsPerBar).ceil()).toDouble();
     }
-    var index = timelineChannels.indexWhere((c) => c.key == channel);
     setSessionClip(
         channel,
         row,
         SessionClip(
           id: newElementId(),
           name: fromPart ? "${e.name} part" : "MIDI clip",
-          color: math.max(0, index) % sectionColors.length,
+          color: _clipColourOf(channel),
           midi: true,
           notes: notes,
           // Its controllers' curves with it, in beats as its notes are.

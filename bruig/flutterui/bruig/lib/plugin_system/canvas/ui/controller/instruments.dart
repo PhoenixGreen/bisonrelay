@@ -127,7 +127,7 @@ extension CanvasInstruments on CanvasController {
     // After the take's marks: a play-along step counts the note just heard.
     _playTasksHeard(e, key);
     // Step input: written at the piano roll's cursor.
-    stepNoteOn(CanvasController._channelOf(e), key, velocity);
+    _stepNoteOn(CanvasController._channelOf(e), key, velocity);
     // Into the slot being recorded, if it is this channel's; otherwise into
     // the part, with Record.
     if (_clipRecord?.channel == CanvasController._channelOf(e)) {
@@ -226,8 +226,8 @@ extension CanvasInstruments on CanvasController {
   /// midiControl is a keyboard controller moved (mod wheel, pitch bend,
   /// expression pedal): heard on every channel that hears its notes, and
   /// written into the part while Record is on.
-  void midiControl(MidiControl control, double value, {String? from}) {
-    for (var e in midiHearers(from ?? MidiInput.shared.device?.name)) {
+  void midiControl(MidiControl control, double value) {
+    for (var e in midiHearers(MidiInput.shared.device?.name)) {
       audio.control(CanvasController._channelOf(e), control, value);
       if (_recording && playing && _recordsInto(e)) {
         (_instruments.controlTake[e.id] ??= {})
@@ -407,7 +407,7 @@ extension CanvasInstruments on CanvasController {
       _instruments.held.remove(e.id);
       _instruments.pressedOn.remove(e.id);
     }
-    stepNoteOff(key);
+    _stepNoteOff(key);
     _soundOff(e, key);
     _clipNoteOff(e, key);
     if (_instruments.take[e.id]?.remove(key) case (var start, var velocity)?) {

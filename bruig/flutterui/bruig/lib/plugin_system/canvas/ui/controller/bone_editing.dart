@@ -421,13 +421,6 @@ extension CanvasBones on CanvasController {
     _withBones(e.copyWith(pose: p));
   }
 
-  /// forgetBonePose lets go of the pose kept as [name].
-  void forgetBonePose(String name) {
-    var e = editingVector;
-    if (e == null || !e.poses.containsKey(name)) return;
-    _withBones(e.copyWith(poses: {...e.poses}..remove(name)));
-  }
-
   /// bakeBonePose makes the pose the drawing's rest: its shapes and bones
   /// moved there for good.
   void bakeBonePose() {

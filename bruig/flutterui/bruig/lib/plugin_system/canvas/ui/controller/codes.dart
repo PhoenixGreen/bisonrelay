@@ -77,6 +77,7 @@ extension CanvasCodes on CanvasController {
       scroll: _codeScroll[e.id] ?? const {});
 
   /// codeFull is whether Code panel [id] shows the whole of its code.
+  @visibleForTesting
   bool codeFull(String id) => _codeFull.contains(id);
 
   /// toggleCodeFull shows the whole of [e]'s code and every lit step at

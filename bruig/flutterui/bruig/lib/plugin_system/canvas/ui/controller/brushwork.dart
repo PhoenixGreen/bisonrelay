@@ -15,10 +15,12 @@ extension CanvasBrushwork on CanvasController {
     notifyListeners();
   }
 
+  @visibleForTesting
   List<Offset>? get pendingStroke => _pendingStroke;
 
   String? get pendingPicture => _pendingPicture;
 
+  @visibleForTesting
   bool get pendingKeeps => _pendingKeeps;
 
   bool get hasPendingStroke =>

@@ -28,7 +28,7 @@ extension CanvasSpeech on CanvasController {
     // A voice in a conversation: its lines as edited here go back into
     // the conversation's script.
     if (spec != null && dialogue.voices.containsValue(channel)) {
-      pullDialogueVoice(channel, transient: transient);
+      _pullDialogueVoice(channel, transient: transient);
     }
   }
 
@@ -36,7 +36,7 @@ extension CanvasSpeech on CanvasController {
   String? speechLineState(String channel, SpeechLine line) {
     var queue = speechQueue[channel];
     if (queue == null) return null;
-    var key = CanvasController.speechLineKey(line);
+    var key = CanvasController._speechLineKey(line);
     if (_speechState.speakingNow[channel]?.contains(key) ?? false) {
       return "speaking";
     }
@@ -81,7 +81,7 @@ extension CanvasSpeech on CanvasController {
     var running = queue != null;
     queue ??= speechQueue[channel] = [];
     for (var l in wanted) {
-      var key = CanvasController.speechLineKey(l);
+      var key = CanvasController._speechLineKey(l);
       if (!queue.contains(key)) queue.add(key);
     }
     notifyListeners();
@@ -95,7 +95,7 @@ extension CanvasSpeech on CanvasController {
         var now = speechOf(channel);
         if (now == null) break;
         SpeechLine? lineOf(String k) => now.lines
-            .where((l) => CanvasController.speechLineKey(l) == k)
+            .where((l) => CanvasController._speechLineKey(l) == k)
             .firstOrNull;
         // Lines edited away while they waited are not spoken, nor those
         // with no slot to go into.
@@ -164,8 +164,8 @@ extension CanvasSpeech on CanvasController {
     // Where the line is now: it may have moved while it was spoken.
     var after = speechOf(channel);
     if (after == null) return true;
-    var at =
-        after.lines.indexWhere((l) => CanvasController.speechLineKey(l) == key);
+    var at = after.lines
+        .indexWhere((l) => CanvasController._speechLineKey(l) == key);
     if (at < 0) return true;
     var line = after.lines[at];
     var slot = _speechState.into[channel]?[key] ?? line.freeSlot;
@@ -191,7 +191,7 @@ extension CanvasSpeech on CanvasController {
       return Future.value(
           "All three slots are in use: pick one, and Replace it.");
     }
-    (_speechState.into[channel] ??= {})[CanvasController.speechLineKey(line)] =
+    (_speechState.into[channel] ??= {})[CanvasController._speechLineKey(line)] =
         into;
     return speakLines(channel, lines: [line]);
   }
@@ -203,7 +203,7 @@ extension CanvasSpeech on CanvasController {
       return Future.value(null);
     }
     var line = spec.lines[index];
-    (_speechState.into[channel] ??= {})[CanvasController.speechLineKey(line)] =
+    (_speechState.into[channel] ??= {})[CanvasController._speechLineKey(line)] =
         slot;
     return speakLines(channel, lines: [line]);
   }
@@ -211,7 +211,7 @@ extension CanvasSpeech on CanvasController {
   /// speechReplacing is the slot [line] of [channel] is queued or being
   /// spoken into, or null.
   int? speechReplacing(String channel, SpeechLine line) {
-    var key = CanvasController.speechLineKey(line);
+    var key = CanvasController._speechLineKey(line);
     if (!(speechQueue[channel]?.contains(key) ?? false)) return null;
     return _speechState.into[channel]?[key] ?? line.freeSlot;
   }
@@ -583,7 +583,7 @@ extension CanvasSpeech on CanvasController {
   Future<String?> joinSpeech(String channel) async {
     // A voice in a conversation is one take as long as the conversation,
     // laid out with the others: its lines joined end to end over that
-    // clip would put them out of step with everyone (the owner, 2026-11-29).
+    // clip would put them out of step with everyone.
     if (dialogue.voices.containsValue(channel)) return layOutDialogue();
     var spec = speechOf(channel);
     if (spec == null || !joining.add(channel)) return null;
@@ -877,14 +877,13 @@ extension CanvasSpeech on CanvasController {
         n.copyWith(start: n.start / spb, length: n.length / spb),
     ];
     var end = notes.isEmpty ? 0.0 : notes.map((n) => n.end).reduce(math.max);
-    var index = timelineChannels.indexWhere((c) => c.key == channel);
     setSessionClip(
         channel,
         row,
         SessionClip(
           id: newElementId(),
           name: name.isEmpty ? "MIDI file" : name,
-          color: math.max(0, index) % sectionColors.length,
+          color: _clipColourOf(channel),
           midi: true,
           notes: notes,
           bars: math

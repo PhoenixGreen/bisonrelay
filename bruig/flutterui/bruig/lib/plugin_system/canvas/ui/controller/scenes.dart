@@ -268,9 +268,8 @@ extension CanvasScenes on CanvasController {
   /// hearWords listens to the voice on [clip] and keeps what it says, word
   /// by word, then names the clip's cues by the words they start on, finding
   /// those cues first if it has none. Null when it worked, else what stopped
-  /// it, for the reader. [model] is where the speech model is, when the
-  /// caller has just fetched it somewhere other than its usual place.
-  Future<String?> hearWords(AudioElement clip, {String? model}) async {
+  /// it, for the reader.
+  Future<String?> hearWords(AudioElement clip) async {
     var source = clip.clip.playlist.firstOrNull;
     if (source == null) return "That sound has nothing in it to hear.";
     // Heard for the canvas the clip is on: what comes back after another
@@ -280,7 +279,7 @@ extension CanvasScenes on CanvasController {
     if (whisper == null) return speechHelp;
     var ffmpeg = await ffmpegPath();
     if (ffmpeg == null) return ffmpegHelp;
-    model ??= await speechModelPath();
+    var model = await speechModelPath();
     if (!await File(model).exists()) return speechModelMissing;
     var file = await CanvasMedia.existingPath(MediaKind.audio, source.assetId);
     if (file == null) return "The recording is missing from the library.";
@@ -369,7 +368,8 @@ extension CanvasScenes on CanvasController {
   /// sink further. What has not arrived or has gone, and what is not drawn
   /// (a sound, the backdrop), is left. Returns how many it dimmed. One step
   /// to undo.
-  int dimOthers(String id, {double to = 0.3, int over = 12}) {
+  int dimOthers(String id) {
+    const to = 0.3, over = 12;
     var me = _document.elements.where((e) => e.id == id).firstOrNull;
     if (me == null) return 0;
     var rate = _document.frameRate;
@@ -772,7 +772,7 @@ extension CanvasScenes on CanvasController {
     apply(doc, transient: transient);
     // The timeline's clips at the new tempo: where they play from and to,
     // and -- warped -- made again.
-    if (!transient && next.secondsPerBeat != tempoWas) refreshTimelineClips();
+    if (!transient && next.secondsPerBeat != tempoWas) _refreshTimelineClips();
   }
 
   /// addSection adds a section at the end of the structure, named [name].

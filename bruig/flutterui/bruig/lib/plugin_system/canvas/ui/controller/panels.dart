@@ -21,9 +21,9 @@ typedef FrameEdit = ({
 /// (CanvasController.mouthsSpeakingWith).
 typedef SpeakingWith = (String, List<MouthKey>, List<EyeKey>);
 
-/// frameEditJson is [f] as the mark on its drawing (ElementBase.frameOf):
+/// _frameEditJson is [f] as the mark on its drawing (ElementBase.frameOf):
 /// everything but the drawing's own id.
-String frameEditJson(FrameEdit f, {bool aside = false}) => jsonEncode({
+String _frameEditJson(FrameEdit f, {bool aside = false}) => jsonEncode({
       if (aside) "aside": true,
       "sprite": f.sprite,
       "part": f.part,
@@ -35,10 +35,10 @@ String frameEditJson(FrameEdit f, {bool aside = false}) => jsonEncode({
       "fresh": f.fresh,
     });
 
-/// frameEditAside is whether the mark [json] says its drawing was one of
+/// _frameEditAside is whether the mark [json] says its drawing was one of
 /// several frames open at once, laid aside from the sprite (see
 /// CanvasController.editSpriteFrames).
-bool frameEditAside(String json) {
+bool _frameEditAside(String json) {
   try {
     var m = jsonDecode(json);
     return m is Map && m["aside"] == true;
@@ -47,8 +47,8 @@ bool frameEditAside(String json) {
   }
 }
 
-/// frameEditFromJson reads the mark on drawing [vector], or null.
-FrameEdit? frameEditFromJson(String json, String vector) {
+/// _frameEditFromJson reads the mark on drawing [vector], or null.
+FrameEdit? _frameEditFromJson(String json, String vector) {
   try {
     var m = jsonDecode(json);
     if (m is! Map) return null;

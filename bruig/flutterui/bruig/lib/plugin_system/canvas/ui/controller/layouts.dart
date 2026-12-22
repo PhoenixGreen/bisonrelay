@@ -131,9 +131,8 @@ extension CanvasLayouts on CanvasController {
   /// addLayoutCell puts a new cell in [e] (LayoutElement.addCell): a Free
   /// shape in the middle, or a Grid cell in the first slot no cell covers.
   /// Picks it.
-  void addLayoutCell(LayoutElement e,
-      {LayoutCellShape shape = LayoutCellShape.rectangle}) {
-    if (e.addCell(shape: shape) case (layout: var next, cell: var id)?) {
+  void addLayoutCell(LayoutElement e) {
+    if (e.addCell() case (layout: var next, cell: var id)?) {
       replaceElement(next);
       pickLayoutCell(e.id, id);
     }

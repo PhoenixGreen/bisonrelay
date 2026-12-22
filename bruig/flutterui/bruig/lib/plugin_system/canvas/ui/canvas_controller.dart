@@ -175,7 +175,7 @@ import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/synth_module_painter.dart' show SynthShow, synthShowOf, synthPanelFor, synthPanelFit, synthPanelOf;
 import 'package:bruig/plugin_system/canvas/render/synth_task_painter.dart' show synthTaskLayout, synthTaskScale;
 import 'package:bruig/plugin_system/canvas/render/team_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart' show reachOnPage;
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart' show ownAnimationOf, reachOnPage;
 import 'package:bruig/plugin_system/canvas/render/tile_map_painter.dart' show tileMapEditingOf;
 import 'package:bruig/plugin_system/canvas/model/vector_drawn.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
@@ -661,8 +661,8 @@ class CanvasController extends ChangeNotifier {
   CanvasDocument? _slotsShownOf;
   int _slotsShownCount = 2;
 
-  /// lastSlotUsed is the last cue row anything in [doc] uses, or -1.
-  static int lastSlotUsed(CanvasDocument doc) {
+  /// _lastSlotUsed is the last cue row anything in [doc] uses, or -1.
+  static int _lastSlotUsed(CanvasDocument doc) {
     var last = -1;
     var grid = doc.session;
     for (var (i, name) in grid.scenes.indexed) {
@@ -691,14 +691,14 @@ class CanvasController extends ChangeNotifier {
   /// _slotRowsGrown adds a cue to [next] when its last is used (slotsShown).
   static CanvasDocument _slotRowsGrown(CanvasDocument next) {
     var rows = next.session.rows;
-    if (rows >= 256 || lastSlotUsed(next) < rows - 1) return next;
+    if (rows >= 256 || _lastSlotUsed(next) < rows - 1) return next;
     return next.copyWith(session: next.session.withScene());
   }
 
-  double _slotsColumn = slotsColumnDefault;
-  static const double slotsColumnDefault = 6 * (slotCellWidth + 3) + 5,
+  double _slotsColumn = _slotsColumnDefault;
+  static const double _slotsColumnDefault = 6 * (slotCellWidth + 3) + 5,
       slotsColumnMin = slotCellWidth + 3 + 5,
-      slotsColumnMax = 1600;
+      _slotsColumnMax = 1600;
 
   /// slotsScroll is how far all the slots beside the rows are scrolled: its
   /// own notifier, so a scroll redraws the slots and nothing else.
@@ -1414,10 +1414,6 @@ class CanvasController extends ChangeNotifier {
   Timer? _gameTimer;
   bool _gamePaused = false;
 
-  /// escStopsGame is whether Escape ends the game, as in the editor, or is
-  /// left to a published game's player, where Escape leaves.
-  bool escStopsGame = true;
-
   // ------------------------------------------------------------------------
   // Practising
   // ------------------------------------------------------------------------
@@ -1481,9 +1477,9 @@ class CanvasController extends ChangeNotifier {
   /// lineKey: the first is being spoken now.
   final Map<String, List<String>> speechQueue = {};
 
-  /// speechLineKey is what a line is known by while it waits: its words
+  /// _speechLineKey is what a line is known by while it waits: its words
   /// and how it is said, which a join, a split or an edit change.
-  static String speechLineKey(SpeechLine l) =>
+  static String _speechLineKey(SpeechLine l) =>
       "${l.direction.name}|${l.own}|${l.text}";
 
   static String _firstWords(String text) {
@@ -1892,54 +1888,24 @@ class CanvasController extends ChangeNotifier {
       };
 
   /// elementAnimationOf is [element]'s own arrival, or an empty one for
-  /// kinds without. A switch rather than a getter on CanvasElement, which
-  /// would promise every element animates this way.
+  /// kinds without (see ownAnimationOf).
   static ElementAnimation elementAnimationOf(CanvasElement element) =>
-      switch (element) {
-        ShapeElement e => e.animation,
-        ImageElement e => e.animation,
-        VectorElement e => e.animation,
-        LineElement e => e.animation,
-        PathElement e => e.animation,
-        TableElement e => e.animation,
-        CounterElement e => e.animation,
-        ButtonElement e => e.animation,
-        AudioElement e => e.animation,
-        VideoElement e => e.animation,
-        Character3dElement e => e.animation,
-        _ => const ElementAnimation(),
-      };
+      ownAnimationOf(element) ?? const ElementAnimation();
 
-  /// loops is whether [element] can loop: everything that animates, and the
+  /// _loops is whether [element] can loop: everything that animates, and the
   /// words and charts, whose animations are their own.
-  static bool loops(CanvasElement element) =>
+  static bool _loops(CanvasElement element) =>
       animates(element) || element is TextElement || element is ChartElement;
 
   /// animates is whether [element] arrives as a thing in a box. Not a chart,
   /// whose animation knows bars and slices (see applyChartAnimation), and not
   /// text, whose presets are scoped to words and letters.
   static bool animates(CanvasElement element) =>
-      element is ShapeElement ||
-      element is ImageElement ||
-      element is VectorElement ||
-      element is LineElement ||
-      element is PathElement ||
-      element is TableElement ||
-      // A counter arrives like any box, whatever its number does.
-      element is CounterElement ||
-      // And a button: arriving is not pressing.
-      element is ButtonElement ||
-      element is AudioElement ||
-      element is VideoElement ||
-      element is Character3dElement;
+      ownAnimationOf(element) != null;
 
   /// withElementAnimation is [element] with [animation] as its own, for
   /// the kinds that have one (see animates).
   static CanvasElement withElementAnimation(
-          CanvasElement element, ElementAnimation animation) =>
-      _withElementAnimation(element, animation);
-
-  static CanvasElement _withElementAnimation(
           CanvasElement element, ElementAnimation animation) =>
       switch (element) {
         ShapeElement e => e.copyWith(animation: animation),

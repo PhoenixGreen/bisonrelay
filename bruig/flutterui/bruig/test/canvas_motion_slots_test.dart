@@ -127,7 +127,7 @@ void main() {
   test("a cue launches its row of every element's slots", () {
     var c = make();
     addTearDown(c.dispose);
-    c.launchScene(1);
+    c.launchCue(1);
     at(c, 0.5);
     expect(dx(c, "a"), 0, reason: "nothing in its row: as it was");
     expect(dx(c, "b"), closeTo(20, 2));

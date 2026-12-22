@@ -38,11 +38,11 @@ extension CanvasCast on CanvasController {
   void removeFromCast(String id) => apply(castRemoved(_document, id));
 
   /// placeFromCast puts a linked copy of member [id] on the canvas being
-  /// edited at [center] (the page's middle by default), and picks it.
-  void placeFromCast(String id, {Offset? center}) {
+  /// edited in the page's middle, and picks it.
+  void placeFromCast(String id) {
     var m = castMember(_document, id);
     if (m == null) return;
-    var at = center ?? _document.size.rect.center;
+    var at = _document.size.rect.center;
     var copy = m.rebase(m.base.copyWith(
         id: newElementId(),
         cast: id,

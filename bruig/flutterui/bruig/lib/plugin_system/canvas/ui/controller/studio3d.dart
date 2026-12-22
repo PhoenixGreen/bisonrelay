@@ -104,11 +104,11 @@ extension CanvasStudio3d on CanvasController {
     return null;
   }
 
-  /// placeCharacter3d puts library character [design] in the scene, at
-  /// [center] or in the middle, picked: one step to undo.
-  void placeCharacter3d(CharacterDesign design, {Offset? center}) {
-    var made = newElement(ElementKind.character3d, _document, center: center)
-        as Character3dElement;
+  /// placeCharacter3d puts library character [design] in the middle of the
+  /// scene, picked: one step to undo.
+  void placeCharacter3d(CharacterDesign design) {
+    var made =
+        newElement(ElementKind.character3d, _document) as Character3dElement;
     addElement(made
         .copyWith(design: design)
         .rebase(made.base.copyWith(name: design.name)));

@@ -601,10 +601,9 @@ class LayoutElement extends CanvasElement {
   }
 
   /// addCell puts a new cell in: a Grid's in the first slot no cell covers
-  /// (a row added if none is free), otherwise a Free [shape] in the middle.
+  /// (a row added if none is free), otherwise a Free rectangle in the middle.
   /// Answers the layout and the new cell's id, or null where it is full.
-  ({LayoutElement layout, String cell})? addCell(
-      {LayoutCellShape shape = LayoutCellShape.rectangle}) {
+  ({LayoutElement layout, String cell})? addCell() {
     if (cells.length >= maxCells) return null;
     var id = newElementId();
     if (mode == LayoutMode.grid) {
@@ -646,8 +645,7 @@ class LayoutElement extends CanvasElement {
             x: 0.35,
             y: 0.35,
             width: 0.3,
-            height: 0.3,
-            shape: shape),
+            height: 0.3),
       ]),
       cell: id
     );

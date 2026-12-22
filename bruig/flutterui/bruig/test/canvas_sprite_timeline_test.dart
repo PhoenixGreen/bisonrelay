@@ -190,16 +190,12 @@ void main() {
       clip: MediaClip(timed: true, at: at, channel: channel, playlist: const [MediaSource(assetId: "a1", length: 4)]));
   SpriteElement speaking() => _sprite().copyWith(speaks: "v");
 
-  test("a sprite speaks with a voice: kept, moved with its mouths; a talk's voices move together", () async {
+  test("a sprite speaks with a voice: kept, and found; in a talk, its speaker's", () async {
     var back = elementFromJson(speaking().toJson()) as SpriteElement;
     expect(back.speaks, "v");
     var c = CanvasController(CanvasDocument(frames: 240, elements: [speaking(), voice()]));
     addTearDown(c.dispose);
     expect(c.voiceOfSprite(speaking())!.id, "v");
-    c.moveSpokenVoice("s", 10);
-    expect((c.document.elementById("v") as AudioElement).clip.at, 22);
-    expect((c.document.elementById("s") as SpriteElement).mouthLayer!.spoken.map((k) => k.frame), [30, 40]);
-    // In a conversation: both speakers' tracks and mouths, and where it is laid.
     var ninja = _sprite().rebase(const ElementBase(id: "n", name: "Ninja")) as SpriteElement;
     var d = CanvasController(CanvasDocument(
         frames: 240,
@@ -209,11 +205,7 @@ void main() {
     d.setSpeech("vs", const SpeechSpec(clip: "vs"));
     d.setSpeech("vn", const SpeechSpec(clip: "vn"));
     d.setDialogue(d.dialogue.copyWith(voices: {"STAKEY": "vs", "NINJA": "vn"}));
-    d.moveSpokenVoice("s", 6);
-    expect([for (var id in ["vs", "vn"]) (d.document.elementById(id) as AudioElement).clip.at], [18, 18]);
-    expect((d.document.elementById("n") as SpriteElement).mouthLayer!.spoken.first.frame, 26, reason: "his mouths too");
-    expect(d.dialogue.at, 18);
-    expect(d.dialogue.laid, [18, 46]);
+    expect([for (var id in ["s", "n"]) d.voiceOfSprite(d.document.elementById(id) as SpriteElement)!.id], ["vs", "vn"]);
   });
 
   test("a stretch lip-synced again: the mouths outside it left as they are", () async {

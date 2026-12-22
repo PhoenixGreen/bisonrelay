@@ -187,10 +187,10 @@ extension CanvasPianoRoll on CanvasController {
   /// rollStepGrid is how long a step's notes are, and how far it moves on.
   set rollStepGrid(double beats) => _rollStepGrid = math.max(1 / 64, beats);
 
-  /// stepNoteOn writes [key] at the step's place, if Step input is on and
+  /// _stepNoteOn writes [key] at the step's place, if Step input is on and
   /// the piano roll shows [channel]'s notes. The first key of a chord sets
   /// the place; the rest join it.
-  void stepNoteOn(String channel, int key, int velocity) {
+  void _stepNoteOn(String channel, int key, int velocity) {
     var t = pianoRoll;
     // The roll on screen: a part's, or a clip's in its clip editor.
     var shown = pianoRollShown || (clipEditorShown && t?.row != null);
@@ -205,9 +205,9 @@ extension CanvasPianoRoll on CanvasController {
         notes: [...content.notes, MidiNote(key, at, _rollStepGrid, velocity)]);
   }
 
-  /// stepNoteOff lets [key] go: the last of a chord let go moves the
+  /// _stepNoteOff lets [key] go: the last of a chord let go moves the
   /// cursor a step on.
-  void stepNoteOff(int key) {
+  void _stepNoteOff(int key) {
     if (!_stepHeld.remove(key) || _stepHeld.isNotEmpty) return;
     var at = _stepAt;
     _stepAt = null;

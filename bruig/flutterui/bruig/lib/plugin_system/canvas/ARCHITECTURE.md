@@ -570,7 +570,7 @@ the page by `ElementPlace.boxOnPage`, so turned and slanted with it) and
 taken back into the sprite's box when saved (`_backOnSprite`, and
 `_restUnder` for a body made to fit what was drawn); a sprite moved and no
 more keeps the arithmetic it always had. A walk is keyed from the keys'
-place alone (`placeAt`). `test/canvas_vector_tools_on_page_test.dart` holds
+place alone (`_placeAt`). `test/canvas_vector_tools_on_page_test.dart` holds
 each tool and the sprite frame to it under each motion. The bar over the
 canvas while a sprite's frames are open (`SpriteFrameEditBar`) is
 `ui/drawing/sprite_frame_bar.dart`, beside the painting of a sprite's
@@ -871,7 +871,7 @@ the compiler names every reader.
 
 From and To are set through `withEnds`: a keyed count's first and last
 count keys move with them while they still hold the old ends (a new
-counter's count is laid out from From to To by `withCountLaidOut`), and a
+counter's count is laid out from From to To by `_withCountLaidOut`), and a
 key changed by hand to another number stays. A clock is kept going while
 its canvas is shown (`CounterClock.keepClocks`), whatever `running` says.
 A run set to start running starts as the canvas opens, for the scene

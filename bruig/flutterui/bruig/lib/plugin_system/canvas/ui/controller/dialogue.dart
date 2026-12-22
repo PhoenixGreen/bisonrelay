@@ -34,8 +34,8 @@ extension CanvasDialogue on CanvasController {
         .firstOrNull;
   }
 
-  /// dialogueVoices are the voices offered to a new speaker, in turn.
-  static const dialogueVoices = ["aiden", "ryan", "vivian", "serena", "eric", "dylan"];
+  /// _dialogueVoices are the voices offered to a new speaker, in turn.
+  static const _dialogueVoices = ["aiden", "ryan", "vivian", "serena", "eric", "dylan"];
 
   /// addDialogueVoice gives [speaker] a voice channel of its own with a
   /// Speech device -- the expressive voices where they run, else the built
@@ -71,7 +71,7 @@ extension CanvasDialogue on CanvasController {
     // which the character then keeps.
     var ownVoice = actor is SpriteElement ? actor.voice : null;
     var used = {for (var k in dialogue.voices.values) speechOf(k)?.voice};
-    var voice = dialogueVoices.firstWhere((v) => !used.contains(v), orElse: () => dialogueVoices.first);
+    var voice = _dialogueVoices.firstWhere((v) => !used.contains(v), orElse: () => _dialogueVoices.first);
     var expressive = qwenSupported;
     var spec = ownVoice ??
         SpeechSpec(
@@ -90,7 +90,7 @@ extension CanvasDialogue on CanvasController {
   /// own onto its character's (made before voices went there): its sounds,
   /// with its strip and Speech device, which the character's channel then
   /// is. One undo step with the caller's.
-  void voicesOntoActors({bool transient = false}) {
+  void voicesOntoActors() {
     var d = dialogue;
     var voices = {...d.voices};
     for (var MapEntry(key: who, value: key) in d.voices.entries) {
@@ -106,22 +106,22 @@ extension CanvasDialogue on CanvasController {
         for (var l in from.lanes) (l.element, l.clip.copyWith(channel: into, channelName: name, mix: from.mix)),
         // What the character's channel had keeps it, under the voice's strip.
         for (var l in there?.lanes ?? const <TimedLane>[]) (l.element, l.clip.copyWith(channelName: name, mix: from.mix)),
-      ], transient: transient);
+      ]);
       voices[who] = into;
     }
     if (voices.entries.any((v) => d.voices[v.key] != v.value)) {
-      setDialogue(dialogue.copyWith(voices: voices), transient: transient);
+      setDialogue(dialogue.copyWith(voices: voices));
     }
   }
 
   /// syncDialogueVoices gives each speaker's voice its lines from the
   /// script, as paragraphs: lines unchanged keep their takes.
-  void syncDialogueVoices({bool transient = false, bool pull = false}) {
+  void syncDialogueVoices({bool pull = false}) {
     // Laying out or speaking: an edit a voice has that its script has not
     // (made before edits flowed back) is taken in first, not written over.
     if (pull) {
       for (var key in [...dialogue.voices.values]) {
-        if (speechOf(key) != null) pullDialogueVoice(key, transient: transient);
+        if (speechOf(key) != null) _pullDialogueVoice(key);
       }
     }
     var d = dialogue;
@@ -130,17 +130,17 @@ extension CanvasDialogue on CanvasController {
       if (key == null) continue;
       var spec = speechOf(key)!;
       var script = d.scriptOf(who);
-      if (spec.script != script) setSpeech(key, spec.withScript(script), transient: transient);
+      if (spec.script != script) setSpeech(key, spec.withScript(script));
     }
   }
 
-  /// pullDialogueVoice takes what [channel]'s Speech device now has for a
+  /// _pullDialogueVoice takes what [channel]'s Speech device now has for a
   /// speaker's lines -- words, direction, the reader's own direction -- back
   /// into the conversation's script, so an edit made there is kept, not
   /// written over by the script the next time the voices are given their
-  /// lines (the owner, 2026-11-29). A line as the script would give it (said as
+  /// lines. A line as the script would give it (said as
   /// "said as" respells it, with the speaker's manner) is left as written.
-  void pullDialogueVoice(String channel, {bool transient = false}) {
+  void _pullDialogueVoice(String channel, {bool transient = false}) {
     var d = dialogue;
     var who = d.voices.entries.where((e) => e.value == channel).firstOrNull?.key;
     var spec = speechOf(channel);

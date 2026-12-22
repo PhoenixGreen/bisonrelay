@@ -16,6 +16,7 @@ extension CanvasChainViews on CanvasController {
 
   /// trackCurvesShown is whether the Motion view shows the Curves of the
   /// Keyframes card's keyframes -- an element's own, or a team player's.
+  @visibleForTesting
   bool get trackCurvesShown => _trackCurves;
 
   /// trackCurvesShowing is whether those Curves fill the Motion view now:
@@ -65,7 +66,7 @@ extension CanvasChainViews on CanvasController {
       animation = animation.copyWith(
           ease: animation.preset.wants, effect: animation.preset.effect);
     }
-    replaceElement(CanvasController._withElementAnimation(e, animation),
+    replaceElement(CanvasController.withElementAnimation(e, animation),
         transient: true);
   }
 

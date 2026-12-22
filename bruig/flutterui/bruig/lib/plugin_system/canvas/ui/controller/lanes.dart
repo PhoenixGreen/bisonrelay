@@ -98,15 +98,6 @@ extension CanvasLanes on CanvasController {
     notifyListeners();
   }
 
-  /// addLocator puts a named locator under the playhead, unless a marker is
-  /// there: see markerAdded.
-  void addLocator() {
-    var doc = _document;
-    var next = markerAdded(doc.actions, _frame, TimelineActionKind.locator,
-        id: motionId("m"));
-    if (next != null) apply(doc.copyWith(actions: next));
-  }
-
   /// waveformOf is [assetId]'s peaks (0 to 1) across the file, or null until
   /// read: read off the main thread on first asking, the timeline told then.
   Float32List? waveformOf(String assetId) {
@@ -121,7 +112,7 @@ extension CanvasLanes on CanvasController {
     Float32List? peaks;
     try {
       var path = await CanvasMedia.existingPath(MediaKind.audio, assetId);
-      if (path != null) peaks = await audio.engine.peaks(path, waveformPoints);
+      if (path != null) peaks = await audio.engine.peaks(path, _waveformPoints);
     } catch (exception) {
       debugPrint("Unable to read the shape of $assetId: $exception");
     }

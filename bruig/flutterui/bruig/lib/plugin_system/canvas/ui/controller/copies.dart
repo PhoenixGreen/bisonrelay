@@ -168,9 +168,9 @@ extension CanvasCopies on CanvasController {
 
   /// revertCopies takes back all the picked copies' own values except
   /// where they are.
-  void revertCopies(String element, {Set<String>? ids}) {
+  void revertCopies(String element) {
     var set = motionOf(element).instances;
-    ids ??= pickedCopiesOf(element);
+    var ids = pickedCopiesOf(element);
     if (set == null || ids.isEmpty) return;
     setInstances(
         element,

@@ -145,9 +145,9 @@ extension CanvasTimelineClips on CanvasController {
   SessionClip _rendered(SessionClip clip) =>
       clip.copyWith(fadeIn: 0, fadeOut: 0, fade: false);
 
-  /// refreshTimelineClips lays every timeline clip out again at the song's
+  /// _refreshTimelineClips lays every timeline clip out again at the song's
   /// tempo, and makes again those whose sound was made at another.
-  void refreshTimelineClips() {
+  void _refreshTimelineClips() {
     var spb = _document.audio.secondsPerBeat;
     for (var e in [..._document.elements]) {
       if (e is! AudioElement || e.instrument != null) continue;

@@ -6,11 +6,10 @@ part of '../canvas_controller.dart';
 // same step (data_sync.dart).
 
 extension CanvasDataSheets on CanvasController {
-  void setSheet(DataSheet sheet, {bool transient = false}) => apply(
+  void setSheet(DataSheet sheet) => apply(
       _document.copyWith(sheets: [
         for (var s in _document.sheets) s.id == sheet.id ? sheet : s,
-      ]),
-      transient: transient);
+      ]));
 
   /// setSheetCells writes [rows] into sheet [id] from row [r], column [c].
   void setSheetCells(String id, int r, int c, List<List<String>> rows) {
@@ -62,14 +61,14 @@ extension CanvasDataSheets on CanvasController {
   /// addMadeSheet puts in a new sheet made from another as [made] says
   /// (sheet_reshape.dart), named for what it is, and returns its id. It
   /// follows its source from then on.
-  String addMadeSheet(SheetMade made, {String? name}) {
+  String addMadeSheet(SheetMade made) {
     var from = sheetById(made.from);
     if (from == null) return "";
     var other = made.kind == ReshapeKind.join ? sheetById(made.other) : null;
     var mine = _interaction == null;
     if (mine) beginInteraction();
     var id = addSheet(
-        name: name ?? made.says(from, other),
+        name: made.says(from, other),
         cells: reshaped(made, from, other));
     var s = sheetById(id)!;
     setSheet(s.copyWith(made: made));

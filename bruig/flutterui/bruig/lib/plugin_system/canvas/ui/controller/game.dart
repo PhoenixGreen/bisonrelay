@@ -19,6 +19,7 @@ extension CanvasGame on CanvasController {
   /// player. See canvas_game.dart.
   bool get gaming => _game != null;
 
+  @visibleForTesting
   GameRun? get game => _game;
 
   /// gameView is the canvas as the game has it now, for the stage to draw,
@@ -255,6 +256,7 @@ extension CanvasGame on CanvasController {
   }
 
   /// waitingFor is the action a stop is waiting for, by id, or null.
+  @visibleForTesting
   String? get waitingFor => _gameState.waitingFor;
 
   /// _waitForAction holds a stop until [id] is pressed on keyboard or
@@ -586,8 +588,7 @@ extension CanvasGame on CanvasController {
     var run = _game;
     if (run == null) return false;
     var id = event.logicalKey.keyId;
-    if (escStopsGame &&
-        event is KeyDownEvent &&
+    if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape) {
       gaming = false;
       return true;

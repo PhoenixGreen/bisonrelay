@@ -121,7 +121,7 @@ extension CanvasVectors on CanvasController {
   set vectorCornerRound(bool on) {
     if (_vectors.cornerRound == on) return;
     _vectors.cornerRound = on;
-    if (!reshapeCorner()) notifyListeners();
+    if (!_reshapeCorner()) notifyListeners();
   }
 
   double get vectorCornerSize => _vectors.cornerSize;
@@ -132,7 +132,7 @@ extension CanvasVectors on CanvasController {
   void sizeCorner(double v, {bool transient = false}) {
     if (_vectors.cornerSize == v) return;
     _vectors.cornerSize = v;
-    if (!reshapeCorner(transient: transient)) notifyListeners();
+    if (!_reshapeCorner(transient: transient)) notifyListeners();
   }
 
   /// vectorCornerActive is whether the corner the tool last made is still
@@ -180,9 +180,9 @@ extension CanvasVectors on CanvasController {
     return _shapeCorner(e, at, transient: transient);
   }
 
-  /// reshapeCorner makes the corner being made again, from the drawing as it
+  /// _reshapeCorner makes the corner being made again, from the drawing as it
   /// was before it, at the size and kind now set. Answers whether there was.
-  bool reshapeCorner({bool transient = false}) {
+  bool _reshapeCorner({bool transient = false}) {
     if (!vectorCornerActive) return false;
     var c = _vectors.hand.corner!;
     return _shapeCorner(c.before, c.at, transient: transient);
@@ -1071,11 +1071,11 @@ extension CanvasVectors on CanvasController {
     return shape.connect == null ? null : (picked.single, shape);
   }
 
-  /// connectVectorShapes joins the two shapes picked with a connector, an
-  /// arrow from the first to the second, laid [route]; each is named, if it
+  /// connectVectorShapes joins the two shapes picked with a connector, a
+  /// straight arrow from the first to the second; each is named, if it
   /// has no name, so the connector can keep hold of it. The connector is
   /// picked after.
-  void connectVectorShapes({ConnectRoute route = ConnectRoute.straight}) {
+  void connectVectorShapes() {
     var e = editingVector;
     if (e == null || !vectorConnectable) return;
     var ends = [
@@ -1106,7 +1106,7 @@ extension CanvasVectors on CanvasController {
       join: ui.StrokeJoin.round,
       headEnd: VectorHead.arrow,
       name: "$from to $to",
-      connect: VectorConnect(from: from, to: to, route: route),
+      connect: VectorConnect(from: from, to: to),
     ));
     replaceElement(e.copyWith(shapes: shapes));
     _vectors.hand.items = {(shape: shapes.length - 1, part: 0)};
