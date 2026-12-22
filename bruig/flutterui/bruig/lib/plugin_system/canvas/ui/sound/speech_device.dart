@@ -48,9 +48,8 @@ const _cueIcons = {
 /// SpeechKit is what the Speech device is drawn with: the studio palette's
 /// text, boxes, buttons, chips and dropdowns.
 class SpeechKit {
-  final StudioColors s;
-  final ColorScheme scheme;
-  const SpeechKit(this.s, this.scheme);
+  final StudioColors _s;
+  const SpeechKit(this._s);
 
   TextStyle text(double size,
           {FontWeight? weight, Color? colour, double? height}) =>
@@ -58,16 +57,16 @@ class SpeechKit {
           fontSize: size,
           fontWeight: weight,
           height: height,
-          color: colour ?? s.text);
+          color: colour ?? _s.text);
 
   TextStyle mono(double size, {Color? colour}) => TextStyle(
       fontFamily: "RobotoMono",
       fontSize: size,
       fontWeight: FontWeight.w500,
-      color: colour ?? s.text);
+      color: colour ?? _s.text);
 
   /// cued is [script]'s words with its cues ("[laugh]") shown as tags.
-  TextSpan cued(String script) {
+  TextSpan _cued(String script) {
     var spans = <InlineSpan>[];
     var at = 0;
     for (var m in RegExp(r"\[([a-z]+)(?:\s+[0-9.]+)?\]").allMatches(script)) {
@@ -77,44 +76,44 @@ class SpeechKit {
       spans.add(TextSpan(
           text:
               " ${m[1]}${m[0]!.contains(" ") ? " ${m[0]!.split(" ").last.replaceAll("]", "")}s" : ""} ",
-          style: text(10.5, colour: s.solo)
-              .copyWith(backgroundColor: s.solo.withValues(alpha: 0.16))));
+          style: text(10.5, colour: _s.solo)
+              .copyWith(backgroundColor: _s.solo.withValues(alpha: 0.16))));
       at = m.end;
     }
     if (at < script.length) spans.add(TextSpan(text: script.substring(at)));
     return TextSpan(children: spans);
   }
 
-  Widget label(String t) => Text(t,
+  Widget _label(String t) => Text(t,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: text(11, colour: s.muted));
+      style: text(11, colour: _s.muted));
 
-  Widget section(String t) => Text(t.toUpperCase(),
+  Widget _section(String t) => Text(t.toUpperCase(),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: text(9.5, weight: FontWeight.w700, colour: s.muted)
+      style: text(9.5, weight: FontWeight.w700, colour: _s.muted)
           .copyWith(letterSpacing: 0.6));
 
-  BoxDecoration box(Color fill, {Color? border}) => BoxDecoration(
+  BoxDecoration _box(Color fill, {Color? border}) => BoxDecoration(
       color: fill,
       borderRadius: BorderRadius.circular(5),
-      border: Border.all(color: border ?? s.edge));
+      border: Border.all(color: border ?? _s.edge));
 
-  InputDecoration field(String hint, {int lines = 4}) => InputDecoration(
+  InputDecoration _field(String hint, {int lines = 4}) => InputDecoration(
         isDense: true,
         filled: true,
-        fillColor: s.inset,
+        fillColor: _s.inset,
         hintText: hint,
         hintMaxLines: lines,
-        hintStyle: text(11, colour: s.muted.withValues(alpha: 0.7)),
+        hintStyle: text(11, colour: _s.muted.withValues(alpha: 0.7)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
         enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(5),
-            borderSide: BorderSide(color: s.edge)),
+            borderSide: BorderSide(color: _s.edge)),
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(5),
-            borderSide: BorderSide(color: s.solo)),
+            borderSide: BorderSide(color: _s.solo)),
       );
 
   Widget button(String label, VoidCallback? onTap,
@@ -124,12 +123,13 @@ class SpeechKit {
       Color? ink,
       bool small = false,
       String? tip}) {
-    var colour = onTap == null ? s.muted.withValues(alpha: 0.6) : ink ?? s.text;
+    var colour =
+        onTap == null ? _s.muted.withValues(alpha: 0.6) : ink ?? _s.text;
     Widget out = Material(
-      color: fill ?? s.raised,
+      color: fill ?? _s.raised,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(4),
-          side: fill == null ? BorderSide(color: s.edge) : BorderSide.none),
+          side: fill == null ? BorderSide(color: _s.edge) : BorderSide.none),
       child: InkWell(
         key: key,
         borderRadius: BorderRadius.circular(4),
@@ -163,18 +163,18 @@ class SpeechKit {
   }
 
   /// chip is a rounded choice, lit blue when chosen.
-  Widget chip(String label, bool on, VoidCallback? onTap,
+  Widget _chip(String label, bool on, VoidCallback? onTap,
       {Key? key, IconData? icon}) {
     var colour = on
-        ? s.text
+        ? _s.text
         : onTap == null
-            ? s.muted
-            : s.text.withValues(alpha: 0.9);
+            ? _s.muted
+            : _s.text.withValues(alpha: 0.9);
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: Material(
-        color: on ? s.solo.withValues(alpha: 0.25) : s.strip,
-        shape: StadiumBorder(side: BorderSide(color: on ? s.solo : s.edge)),
+        color: on ? _s.solo.withValues(alpha: 0.25) : _s.strip,
+        shape: StadiumBorder(side: BorderSide(color: on ? _s.solo : _s.edge)),
         child: InkWell(
           key: key,
           customBorder: const StadiumBorder(),
@@ -202,27 +202,27 @@ class SpeechKit {
   /// take is one of a line's slots, by letter: lit when its take is chosen,
   /// greyed while [empty], ringed blue while [picked] in the line panel,
   /// turning while [working] (being spoken into).
-  Widget take(String letter, bool on, VoidCallback? onTap,
+  Widget _take(String letter, bool on, VoidCallback? onTap,
           {Key? key,
           bool empty = false,
           bool picked = false,
           bool working = false}) =>
       Material(
         color: on
-            ? s.on
+            ? _s.on
             : empty
                 ? Colors.transparent
-                : s.inset,
+                : _s.inset,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(4),
             side: BorderSide(
                 color: picked
-                    ? s.solo
+                    ? _s.solo
                     : on
-                        ? s.on
+                        ? _s.on
                         : empty
-                            ? s.edge.withValues(alpha: 0.5)
-                            : s.edge,
+                            ? _s.edge.withValues(alpha: 0.5)
+                            : _s.edge,
                 width: picked ? 2 : 1)),
         child: InkWell(
           key: key,
@@ -236,22 +236,22 @@ class SpeechKit {
                   ? SizedBox.square(
                       dimension: 10,
                       child: CircularProgressIndicator(
-                          strokeWidth: 1.5, color: s.on))
+                          strokeWidth: 1.5, color: _s.on))
                   : Text(letter,
                       style: text(11,
                           weight: FontWeight.w700,
                           colour: on
-                              ? s.onOn
+                              ? _s.onOn
                               : empty
-                                  ? s.muted.withValues(alpha: 0.6)
-                                  : s.text)),
+                                  ? _s.muted.withValues(alpha: 0.6)
+                                  : _s.text)),
             ),
           ),
         ),
       );
 
   /// dropdown is a choice of [items] (value and words) in a field-like box.
-  Widget dropdown<T>(
+  Widget _dropdown<T>(
           {required Key key,
           required T value,
           required List<(T, String)> items,
@@ -260,7 +260,7 @@ class SpeechKit {
       Container(
         height: 26,
         padding: const EdgeInsets.only(left: 8, right: 4),
-        decoration: box(s.inset),
+        decoration: _box(_s.inset),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<T>(
             key: key,
@@ -269,8 +269,8 @@ class SpeechKit {
             value: value,
             style: text(11.5),
             iconSize: 18,
-            iconEnabledColor: s.muted,
-            dropdownColor: s.raised,
+            iconEnabledColor: _s.muted,
+            dropdownColor: _s.raised,
             borderRadius: BorderRadius.circular(5),
             items: [
               for (var (v, words) in items)
@@ -516,7 +516,7 @@ class _SpeechDeviceState extends State<SpeechDevice> {
     }
     var look = MixerLook.of(context);
     var skin = DeviceSkin.themed(look.colors);
-    var k = SpeechKit(look.studio, look.colors);
+    var k = SpeechKit(look.studio);
     var s = look.studio;
     var engine = spec.engine;
     var expressive = engine == SpeechEngineKind.expressive;
@@ -726,8 +726,7 @@ class _VocaliserDeviceState extends State<VocaliserDevice> {
                 vibrato: spec.vibrato,
                 glide: spec.glide,
                 accent: voiceColour,
-                back: studio.display,
-                line: studio.edge),
+                back: studio.display),
           ),
         ),
         Positioned(
@@ -819,13 +818,12 @@ class _VocaliserDeviceState extends State<VocaliserDevice> {
 class _MelodyPainter extends CustomPainter {
   final List<MidiNote> notes;
   final double vibrato, glide;
-  final Color accent, back, line;
+  final Color accent, back;
   _MelodyPainter(this.notes,
       {required this.vibrato,
       required this.glide,
       required this.accent,
-      required this.back,
-      required this.line});
+      required this.back});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -930,7 +928,7 @@ class _SpeechCardState extends State<SpeechCard> {
     var look = MixerLook.of(context);
     var studio = look.studio;
     if (spec == null) return const SizedBox();
-    var k = SpeechKit(studio, look.colors);
+    var k = SpeechKit(studio);
     var lines = spec.shownLines;
     var written = lines.where((l) => l.text.trim().isNotEmpty).length;
     var takes = lines.fold(0, (n, l) => n + l.takes.length);
@@ -984,9 +982,9 @@ class _SpeechCardState extends State<SpeechCard> {
     var voiceRow = SizedBox(
       width: 300,
       child: Row(children: [
-        SizedBox(width: 40, child: k.label("Voice")),
+        SizedBox(width: 40, child: k._label("Voice")),
         Expanded(
-          child: k.dropdown<String>(
+          child: k._dropdown<String>(
             key: const ValueKey("speechCardVoice"),
             value: "${engine.name}|$voiceId",
             items: [

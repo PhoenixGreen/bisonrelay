@@ -190,7 +190,7 @@ extension _PianoRollToolbar on _PianoRollState {
           drop(
               const ValueKey("rollGridSize"),
               _grid,
-              [for (var (l, b) in rollGrids) (l, b)],
+              [for (var (l, b) in _rollGrids) (l, b)],
               (v) => setState(() {
                     _grid = v;
                     c.rollStepGrid = v;
@@ -216,7 +216,7 @@ extension _PianoRollToolbar on _PianoRollState {
           drop(
               const ValueKey("rollChord"),
               _chord,
-              [for (var (i, (name, _)) in rollChords.indexed) (name, i)],
+              [for (var (i, (name, _)) in _rollChords.indexed) (name, i)],
               (v) => setState(() => _chord = v)),
           const SizedBox(width: 8),
           ChainIcon("ghost", size: 14, color: studio.muted),
@@ -389,7 +389,7 @@ extension _PianoRollToolbar on _PianoRollState {
   Widget _status(MixerLook look, RollContent content) {
     var studio = look.studio;
     var picked = _selected.length;
-    var grid = rollGrids.where((g) => g.$2 == _grid).firstOrNull?.$1 ??
+    var grid = _rollGrids.where((g) => g.$2 == _grid).firstOrNull?.$1 ??
         "${_PianoRollState._trim(_grid)} beat";
     var hint = c.rollStep
         ? "Step: A to K play notes at the cursor, held together a chord "

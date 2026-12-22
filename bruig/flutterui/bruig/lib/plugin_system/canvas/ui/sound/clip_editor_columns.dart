@@ -354,7 +354,7 @@ extension _ClipEditorColumns on _ClipEditorState {
   /// _envelopeChoices are what an audio clip's envelope can change: its own
   /// gain and pan, drawn into its sound, then its channel's settings, moved
   /// on the channel while it plays.
-  List<(String, String)> _envelopeChoices(SessionClip clip, PianoRollTarget t) {
+  List<(String, String)> _envelopeChoices(PianoRollTarget t) {
     var lane = c.timelineChannels.where((l) => l.key == t.channel).firstOrNull;
     var returns = c.document.returns;
     return [
@@ -368,7 +368,7 @@ extension _ClipEditorColumns on _ClipEditorState {
   /// _envelopeKey is the chosen envelope while its channel has it, else gain.
   String _envelopeKey(SessionClip clip, PianoRollTarget t) {
     var key = _envelope;
-    if (key != null && _envelopeChoices(clip, t).any((c) => c.$2 == key)) {
+    if (key != null && _envelopeChoices(t).any((c) => c.$2 == key)) {
       return key;
     }
     return ClipEnvelope.gain.name;
@@ -399,14 +399,14 @@ extension _ClipEditorColumns on _ClipEditorState {
   /// song's tempo (faster with its pitch).
   double _secondsAt(SessionClip clip, double beats) {
     var spb = math.max(0.001, c.document.audio.secondsPerBeat);
-    var speed = math.pow(2, (clip.pitch + clip.cents / 100) / 12).toDouble();
-    return clip.warp ? clip.warpMap.sourceAt(beats) : beats * spb * speed;
+    return clip.warp ? clip.warpMap.sourceAt(beats) : beats * spb * clip.speed;
   }
 
   double _beatsAt(SessionClip clip, double seconds) {
     var spb = math.max(0.001, c.document.audio.secondsPerBeat);
-    var speed = math.pow(2, (clip.pitch + clip.cents / 100) / 12).toDouble();
-    return clip.warp ? clip.warpMap.beatAt(seconds) : seconds / speed / spb;
+    return clip.warp
+        ? clip.warpMap.beatAt(seconds)
+        : seconds / clip.speed / spb;
   }
 
   List<Widget> _clipColumn(MixerLook look, SessionClip clip) {

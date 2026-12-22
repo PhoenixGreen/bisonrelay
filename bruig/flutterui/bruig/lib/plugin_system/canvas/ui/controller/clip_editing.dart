@@ -323,7 +323,7 @@ extension CanvasClipEditing on CanvasController {
     if (sound == null) return (const <double>[], "It has no sound.");
     var bpb = _document.audio.beatsPerBar;
     var spb = math.max(0.001, _document.audio.secondsPerBeat);
-    var speed = math.pow(2, (clip.pitch + clip.cents / 100) / 12).toDouble();
+    var speed = clip.speed;
     // Where in the file each beat of it is.
     double sourceOf(double beat) => clip.warp
         ? sound.start + clip.warpMap.sourceAt(beat)
@@ -435,7 +435,7 @@ extension CanvasClipEditing on CanvasController {
       // Where each slice falls in the clip, in beats from its start.
       var bpb = _document.audio.beatsPerBar;
       var spb = math.max(0.001, _document.audio.secondsPerBeat);
-      var speed = math.pow(2, (clip.pitch + clip.cents / 100) / 12).toDouble();
+      var speed = clip.speed;
       double beatOf(double seconds) => clip.warp
           ? clip.warpMap.beatAt(seconds - sound.start)
           : (seconds - sound.start) / speed / spb;
@@ -474,7 +474,7 @@ extension CanvasClipEditing on CanvasController {
     if (sound == null) return null;
     var bpb = _document.audio.beatsPerBar;
     var spb = math.max(0.001, _document.audio.secondsPerBeat);
-    var speed = math.pow(2, (clip.pitch + clip.cents / 100) / 12).toDouble();
+    var speed = clip.speed;
     var loads = _loads;
     var (cuts, why) = await _cutsOf(clip, by);
     if (!_stillOn(loads)) return null;
@@ -548,7 +548,7 @@ extension CanvasClipEditing on CanvasController {
     var (l, r) = audio;
     // Where its beats are in its sound: by its warp map, warped; at the
     // song's tempo -- faster with its pitch -- not.
-    var speed = math.pow(2, (clip.pitch + clip.cents / 100) / 12).toDouble();
+    var speed = clip.speed;
     double sourceOf(double beat) =>
         clip.warp ? clip.warpMap.sourceAt(beat) : beat * spb * speed;
     var s0 = sourceOf(from), s1 = sourceOf(to);

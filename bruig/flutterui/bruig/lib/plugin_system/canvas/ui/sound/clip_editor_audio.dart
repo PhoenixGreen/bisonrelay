@@ -21,7 +21,7 @@ extension _ClipEditorAudio on _ClipEditorState {
                 envelopeLength: clip.lengthOf(envKey),
                 spectral: _spectral,
                 envelopeName:
-                    "${_envelopeChoices(clip, t).where((ch) => ch.$2 == envKey).firstOrNull?.$1 ?? ""} envelope",
+                    "${_envelopeChoices(t).where((ch) => ch.$2 == envKey).firstOrNull?.$1 ?? ""} envelope",
                 onSay: (said) => setState(() => _said = said)),
           ),
           if (!shut) ...[
@@ -37,45 +37,6 @@ extension _ClipEditorAudio on _ClipEditorState {
       _audioStatus(look, t, clip),
     ]);
   }
-
-  /// _tb is a button of the audio clip's bar: a word, an icon or both.
-  Widget _tb(MixerLook look, String key, String label, VoidCallback? tap,
-      {bool on = false, IconData? icon, String? tip, bool menu = false}) {
-    var s = look.studio;
-    var ink = tap == null
-        ? s.muted.withValues(alpha: 0.5)
-        : on
-            ? look.colors.onPrimary
-            : s.text;
-    return Tooltip(
-      message: tip ?? label,
-      child: InkWell(
-        key: ValueKey(key),
-        borderRadius: BorderRadius.circular(5),
-        onTap: tap,
-        child: Container(
-          height: 24,
-          padding: EdgeInsets.symmetric(horizontal: label.isEmpty ? 5 : 8),
-          decoration: BoxDecoration(
-              color: on ? look.colors.primary : null,
-              borderRadius: BorderRadius.circular(5)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) Icon(icon, size: 14, color: ink),
-            if (icon != null && label.isNotEmpty) const SizedBox(width: 4),
-            if (label.isNotEmpty)
-              Text(label, style: TextStyle(fontSize: 11.5, color: ink)),
-            if (menu) Icon(Icons.arrow_drop_down, size: 16, color: ink),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _tbGap(MixerLook look) => Container(
-      width: 1,
-      height: 18,
-      margin: const EdgeInsets.symmetric(horizontal: 7),
-      color: look.studio.edge);
 
   Widget _tbLabel(MixerLook look, String text) => Padding(
         padding: const EdgeInsets.only(right: 4),
@@ -106,27 +67,18 @@ extension _ClipEditorAudio on _ClipEditorState {
                   style: style,
                   doubleClick: true,
                   onTyped: (t) {
-                    if (typedNumber(t) case (var v, _)) onTyped(v);
+                    if (_typedNumber(t) case (var v, _)) onTyped(v);
                   }),
             ),
     );
   }
-
-  Widget _tbMenu(MixerLook look, String key, String label, List<Widget> items,
-          {IconData? icon, String? tip, bool enabled = true}) =>
-      MenuAnchor(
-        menuChildren: items,
-        builder: (context, menu, _) => _tb(look, key, label,
-            enabled ? () => menu.isOpen ? menu.close() : menu.open() : null,
-            icon: icon, tip: tip, menu: true),
-      );
 
   Widget _audioToolbar(MixerLook look, PianoRollTarget t, SessionClip clip) {
     var repitch = clip.warp && clip.warpMode == WarpMode.repitch;
     var envKey = _envelopeKey(clip, t);
     var setting =
         _envelopes && ClipEnvelope.values.every((e) => e.name != envKey);
-    var choices = _envelopeChoices(clip, t);
+    var choices = _envelopeChoices(t);
     var settings = choices
         .where((ch) => ClipEnvelope.values.every((e) => e.name != ch.$2))
         .toList();
@@ -140,7 +92,7 @@ extension _ClipEditorAudio on _ClipEditorState {
             child: Row(children: [
               // Heard on its own, at once: with the transport stopped the
               // timeline stays silent (see CanvasController.sessionOnly).
-              _tb(look, "clipPreview", c.clipPreviewing ? "Stop" : "Play",
+              barButton(look, "clipPreview", c.clipPreviewing ? "Stop" : "Play",
                   c.previewClip,
                   on: c.clipPreviewing,
                   icon: c.clipPreviewing ? Icons.stop : Icons.play_arrow,
@@ -148,14 +100,14 @@ extension _ClipEditorAudio on _ClipEditorState {
                       ? "Stop it"
                       : "Play it now, round its loop -- the timeline stays "
                           "quiet"),
-              _tbGap(look),
-              _tb(look, "clipWarp", "Warp",
+              barGap(look),
+              barButton(look, "clipWarp", "Warp",
                   _busy ? null : () => _run(() => c.setWarp(!clip.warp)),
                   on: clip.warp,
                   icon: Icons.timeline,
                   tip: "Keep the song's tempo: its sound stretched to its "
                       "beats. Off, it plays at its own speed."),
-              _tbMenu(
+              barMenu(
                   look,
                   "clipWarpMode",
                   clip.warpMode.label,
@@ -177,9 +129,9 @@ extension _ClipEditorAudio on _ClipEditorState {
                       dimension: 10,
                       child: CircularProgressIndicator(strokeWidth: 1.5)),
                 ),
-              _tbGap(look),
+              barGap(look),
               _tbLabel(look, "BPM"),
-              _tb(look, "clipBpm-down", "",
+              barButton(look, "clipBpm-down", "",
                   () => c.editClip((x) => x.copyWith(bpm: x.bpm - 1)),
                   icon: Icons.remove, tip: "Slower: a beat a minute less"),
               _tbReadout(look, "clipBpm", clip.bpm.toStringAsFixed(1),
@@ -188,18 +140,18 @@ extension _ClipEditorAudio on _ClipEditorState {
                   c.editClip((x) => x.copyWith(bpm: v));
                 }
               }),
-              _tb(look, "clipBpm-up", "",
+              barButton(look, "clipBpm-up", "",
                   () => c.editClip((x) => x.copyWith(bpm: x.bpm + 1)),
                   icon: Icons.add, tip: "Faster: a beat a minute more"),
-              _tb(look, "clipBpmHalve", "÷2",
+              barButton(look, "clipBpmHalve", "÷2",
                   () => c.editClip((x) => x.copyWith(bpm: x.bpm / 2)),
                   tip: "Its tempo heard as twice what it is: half it"),
-              _tb(look, "clipBpmDouble", "×2",
+              barButton(look, "clipBpmDouble", "×2",
                   () => c.editClip((x) => x.copyWith(bpm: x.bpm * 2)),
                   tip: "Its tempo heard as half what it is: double it"),
-              _tbGap(look),
+              barGap(look),
               _tbLabel(look, "Pitch"),
-              _tb(
+              barButton(
                   look,
                   "clipPitch-down",
                   "",
@@ -216,7 +168,7 @@ extension _ClipEditorAudio on _ClipEditorState {
                       ? null
                       : (v) => c.editClip(
                           (x) => x.copyWith(pitch: v.round().clamp(-48, 48)))),
-              _tb(
+              barButton(
                   look,
                   "clipPitch-up",
                   "",
@@ -227,22 +179,22 @@ extension _ClipEditorAudio on _ClipEditorState {
                   tip: repitch
                       ? "In Re-pitch its pitch follows its speed"
                       : "Up a semitone"),
-              _tbGap(look),
-              _tb(look, "clipReverse", "Reverse",
+              barGap(look),
+              barButton(look, "clipReverse", "Reverse",
                   _busy ? null : () => _run(c.reverseClip),
                   on: clip.reversedOf != null,
                   icon: Icons.west,
                   tip: "Backwards: a reversed copy of its sound is kept in "
                       "the library, beside the original"),
-              _tb(look, "clipNormalise", "Normalise",
+              barButton(look, "clipNormalise", "Normalise",
                   _busy ? null : () => _run(c.normaliseClip),
                   tip: "Its gain set so its loudest moment reaches 0 dB"),
-              _tb(look, "clipCrop", "Crop",
+              barButton(look, "clipCrop", "Crop",
                   _busy ? null : () => _run(c.cropClip),
                   icon: Icons.crop,
                   tip: "Keep only what it plays, as a new sound, so the rest "
                       "stops taking room"),
-              _tbMenu(
+              barMenu(
                   look,
                   "clipSlice",
                   "Slice",
@@ -268,7 +220,7 @@ extension _ClipEditorAudio on _ClipEditorState {
                   icon: Icons.content_cut,
                   enabled: !_busy,
                   tip: "Cut it at its hits or on the beat"),
-              _tbMenu(
+              barMenu(
                   look,
                   "clipFadeCurve",
                   "${clip.fadeCurve.label} fades",
@@ -286,14 +238,14 @@ extension _ClipEditorAudio on _ClipEditorState {
                   ],
                   icon: Icons.show_chart,
                   tip: "The way its fades go"),
-              _tbGap(look),
+              barGap(look),
               _tbLabel(look, "Envelope"),
               toolbarGroup(look, [
-                _tb(look, "clipEnvelope-off", "Off",
+                barButton(look, "clipEnvelope-off", "Off",
                     () => setState(() => _envelopes = false),
                     on: !_envelopes),
                 for (var e in ClipEnvelope.values)
-                  _tb(
+                  barButton(
                       look,
                       "clipEnvelope-${e.name}",
                       e.label,
@@ -305,7 +257,7 @@ extension _ClipEditorAudio on _ClipEditorState {
                       tip: "Its ${e.label.toLowerCase()} changed as it "
                           "plays: drawn over its sound"),
                 if (settings.isNotEmpty)
-                  _tbMenu(
+                  barMenu(
                       look,
                       "clipEnvelopeTarget",
                       setting
@@ -344,12 +296,12 @@ extension _ClipEditorAudio on _ClipEditorState {
                           (x) => x.withLength(envKey, v == 0 ? null : v))),
                 ),
               ],
-              _tbGap(look),
+              barGap(look),
               toolbarGroup(look, [
-                _tb(look, "clipWave", "",
+                barButton(look, "clipWave", "",
                     () => setState(() => _spectral = false),
                     on: !_spectral, icon: Icons.graphic_eq, tip: "Its wave"),
-                _tb(look, "clipSpectrum", "",
+                barButton(look, "clipSpectrum", "",
                     () => setState(() => _spectral = true),
                     on: _spectral,
                     icon: Icons.bar_chart,
@@ -359,7 +311,8 @@ extension _ClipEditorAudio on _ClipEditorState {
             ]),
           ),
         ),
-        _tb(look, "clipInspectorToggle", "", () => c.toggleSettingsShut("clip"),
+        barButton(
+            look, "clipInspectorToggle", "", () => c.toggleSettingsShut("clip"),
             on: !c.settingsShut("clip"),
             icon: Icons.view_sidebar_outlined,
             tip: c.settingsShut("clip")
@@ -422,7 +375,7 @@ extension _ClipEditorAudio on _ClipEditorState {
                   fontSize: 10.5,
                   fontFeatures: const [FontFeature.tabularFigures()]),
               onTyped: (text) {
-                if (typedNumber(text) case (var v, var unit)) {
+                if (_typedNumber(text) case (var v, var unit)) {
                   var value = typed == null ? v : typed(v, unit);
                   if (value != null) {
                     c.editClip((x) => set(x, value.clamp(min, max)));

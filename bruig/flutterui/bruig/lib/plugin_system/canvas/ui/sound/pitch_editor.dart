@@ -30,8 +30,8 @@ import 'package:flutter/services.dart';
 // drawn over; each has its own retune, vibrato, drift, formant, slide and
 // gain in the inspector. The recording's timing is kept.
 
-/// PitchTool is what a press on the notes does.
-enum PitchTool {
+/// _PitchTool is what a press on the notes does.
+enum _PitchTool {
   move("Move", "V", Icons.near_me_outlined),
   split("Split", "C", Icons.content_cut),
   glue("Glue", "G", Icons.link),
@@ -40,17 +40,17 @@ enum PitchTool {
 
   final String label, shortcut;
   final IconData icon;
-  const PitchTool(this.label, this.shortcut, this.icon);
+  const _PitchTool(this.label, this.shortcut, this.icon);
 }
 
-/// PitchSnap is where a dragged note lands: the scale, a semitone, or free.
-enum PitchSnap {
+/// _PitchSnap is where a dragged note lands: the scale, a semitone, or free.
+enum _PitchSnap {
   scale("Scale"),
   chromatic("Chromatic"),
   off("Off");
 
   final String label;
-  const PitchSnap(this.label);
+  const _PitchSnap(this.label);
 }
 
 /// _Grip is a note's part a drag holds: an edge to stretch, or a fade handle.
@@ -78,8 +78,8 @@ class _PitchEditorState extends State<PitchEditor> {
   CanvasController get c => widget.controller;
   String get key => widget.channel;
 
-  PitchTool _tool = PitchTool.move;
-  PitchSnap _snap = PitchSnap.scale;
+  _PitchTool _tool = _PitchTool.move;
+  _PitchSnap _snap = _PitchSnap.scale;
   Set<int> _picked = {};
   bool _inspector = true;
 
@@ -179,14 +179,14 @@ class _PitchEditorState extends State<PitchEditor> {
   }
 
   double _snapped(double m) => switch (_snap) {
-        PitchSnap.scale => snapNote(m, _rootNow, _steps),
-        PitchSnap.chromatic => m.roundToDouble(),
-        PitchSnap.off => m,
+        _PitchSnap.scale => snapNote(m, _rootNow, _steps),
+        _PitchSnap.chromatic => m.roundToDouble(),
+        _PitchSnap.off => m,
       };
 
   /// _stepped is [m] a note up ([up]) or down: the scale's next, or a semitone.
   double _stepped(double m, bool up) {
-    if (_snap != PitchSnap.scale) return m + (up ? 1 : -1);
+    if (_snap != _PitchSnap.scale) return m + (up ? 1 : -1);
     var n = m.round();
     for (var d = 1; d <= 12; d++) {
       var k = up ? n + d : n - d;
@@ -259,18 +259,16 @@ class _PitchEditorState extends State<PitchEditor> {
     };
     return Focus(
       focusNode: _focus,
-      onKeyEvent: (_, e) => _key(e, edit),
+      onKeyEvent: (_, e) => _key(e),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _toolbar(context, look, edit),
+        _toolbar(context, look),
         Container(height: 1, color: s.edge),
         Expanded(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: _canvas(look, edit, track, source.length)),
             if (_inspector) ...[
               Container(width: 1, color: s.edge),
-              SizedBox(
-                  width: _inspectorW,
-                  child: _inspectorPanel(look, edit, track)),
+              SizedBox(width: _inspectorW, child: _inspectorPanel(look, edit)),
             ],
           ]),
         ),
@@ -280,55 +278,19 @@ class _PitchEditorState extends State<PitchEditor> {
     );
   }
 
-  // ---- The toolbar: the clip editor's bar of small buttons (see
-  // ClipEditor._tb), so it fits its room.
+  // ---- The toolbar: the clip editor's bar of small buttons, drawn tight
+  // so it fits its room.
 
   Widget _tb(MixerLook look, String key, String label, VoidCallback? tap,
-      {bool on = false, IconData? icon, String? tip, bool menu = false}) {
-    var s = look.studio;
-    var ink = tap == null
-        ? s.muted.withValues(alpha: 0.5)
-        : on
-            ? look.colors.onPrimary
-            : s.text;
-    return Tooltip(
-      message: tip ?? label,
-      child: InkWell(
-        key: ValueKey(key),
-        borderRadius: BorderRadius.circular(5),
-        onTap: tap,
-        child: Container(
-          height: 24,
-          padding: EdgeInsets.symmetric(horizontal: label.isEmpty ? 5 : 7),
-          decoration: BoxDecoration(
-              color: on ? look.colors.primary : null,
-              borderRadius: BorderRadius.circular(5)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) Icon(icon, size: 14, color: ink),
-            if (icon != null && label.isNotEmpty) const SizedBox(width: 4),
-            if (label.isNotEmpty)
-              Text(label, style: TextStyle(fontSize: 11, color: ink)),
-            if (menu) Icon(Icons.arrow_drop_down, size: 16, color: ink),
-          ]),
-        ),
-      ),
-    );
-  }
+          {bool on = false, IconData? icon, String? tip}) =>
+      barButton(look, key, label, tap,
+          on: on, icon: icon, tip: tip, tight: true);
 
-  Widget _tbGap(MixerLook look) => Container(
-      width: 1,
-      height: 18,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: look.studio.edge);
+  Widget _tbGap(MixerLook look) => barGap(look, tight: true);
 
   Widget _tbMenu(MixerLook look, String key, String label, List<Widget> items,
           {IconData? icon, String? tip}) =>
-      MenuAnchor(
-        menuChildren: items,
-        builder: (context, menu, _) => _tb(
-            look, key, label, () => menu.isOpen ? menu.close() : menu.open(),
-            icon: icon, tip: tip, menu: true),
-      );
+      barMenu(look, key, label, items, icon: icon, tip: tip, tight: true);
 
   void _toMidi(BuildContext context) {
     var why = c.notesToMidi(key, root: _rootNow, steps: _steps);
@@ -340,7 +302,7 @@ class _PitchEditorState extends State<PitchEditor> {
     } catch (_) {}
   }
 
-  Widget _toolbar(BuildContext context, MixerLook look, PitchEdit edit) {
+  Widget _toolbar(BuildContext context, MixerLook look) {
     var keyNames = DeviceKind.autoTune.param("key").choices;
     var scaleNames = DeviceKind.autoTune.param("scale").choices;
     var asSung = c.pitchHeardAsSung(key);
@@ -353,7 +315,7 @@ class _PitchEditorState extends State<PitchEditor> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             child: Row(children: [
               toolbarGroup(look, [
-                for (var t in PitchTool.values)
+                for (var t in _PitchTool.values)
                   _tb(look, "pitchTool-${t.name}", "",
                       () => setState(() => _tool = t),
                       on: _tool == t,
@@ -364,9 +326,9 @@ class _PitchEditorState extends State<PitchEditor> {
               _tbMenu(
                   look,
                   "pitchSnap",
-                  _snap == PitchSnap.off ? "Free" : _snap.label,
+                  _snap == _PitchSnap.off ? "Free" : _snap.label,
                   [
-                    for (var m in PitchSnap.values)
+                    for (var m in _PitchSnap.values)
                       editorMenuItem("pitchSnap-${m.name}", m.label,
                           () => setState(() => _snap = m),
                           on: _snap == m),
@@ -415,7 +377,7 @@ class _PitchEditorState extends State<PitchEditor> {
               _tb(look, "pitchCorrectAll", "Correct all", () {
                 _edit((e) => e.copyWith(notes: [
                       for (var n in e.notes)
-                        n.movedTo(_snap == PitchSnap.off
+                        n.movedTo(_snap == _PitchSnap.off
                             ? n.sung.roundToDouble()
                             : _snapped(n.sung))
                     ]));
@@ -612,7 +574,7 @@ class _PitchEditorState extends State<PitchEditor> {
               child: CustomPaint(
                 key: const ValueKey("pitchKeys"),
                 size: Size(_keysW, height),
-                painter: _KeysPainter(top, bottom, rowH, _inScale, _rootNow, s),
+                painter: _KeysPainter(top, bottom, rowH, _inScale, _rootNow),
               ),
             ),
           ),
@@ -758,7 +720,7 @@ class _PitchEditorState extends State<PitchEditor> {
 
   void _hovered(Offset p, List<PitchNote> notes, double Function(double) yOf,
       double perSecond, double rowH) {
-    var grip = _tool == PitchTool.move
+    var grip = _tool == _PitchTool.move
         ? _gripAt(p, notes, yOf, perSecond, rowH)
         : null;
     var over = grip?.$1 ?? _noteAt(p, notes, yOf, perSecond, rowH);
@@ -835,7 +797,7 @@ class _PitchEditorState extends State<PitchEditor> {
     var i = _noteAt(p, edit.notes, yOf, perSecond, rowH);
     var shift = HardwareKeyboard.instance.isShiftPressed;
     switch (_tool) {
-      case PitchTool.split:
+      case _PitchTool.split:
         if (i != null) {
           // At the nearest eighth of a beat, where that is inside it.
           var t = tOf(p.dx);
@@ -846,9 +808,9 @@ class _PitchEditorState extends State<PitchEditor> {
               snapped > n.start + 0.03 && snapped < n.end - 0.03 ? snapped : t;
           _edit((e) => e.split(i, at));
         }
-      case PitchTool.glue:
+      case _PitchTool.glue:
         if (i != null) _edit((e) => e.glue(i));
-      case PitchTool.move:
+      case _PitchTool.move:
         // Twice on a note: back to the nearest note.
         var now = DateTime.now();
         if (i != null &&
@@ -856,7 +818,7 @@ class _PitchEditorState extends State<PitchEditor> {
             now.difference(_lastTapAt) < const Duration(milliseconds: 350)) {
           _edit((e) => e.copyWith(
               notes: [...e.notes]..[i] = e.notes[i].movedTo(
-                  _snap == PitchSnap.off
+                  _snap == _PitchSnap.off
                       ? e.notes[i].sung.roundToDouble()
                       : _snapped(e.notes[i].sung))));
           _lastTapNote = null;
@@ -873,8 +835,8 @@ class _PitchEditorState extends State<PitchEditor> {
             _picked = {i};
           }
         });
-      case PitchTool.draw:
-      case PitchTool.line:
+      case _PitchTool.draw:
+      case _PitchTool.line:
         break;
     }
   }
@@ -889,7 +851,7 @@ class _PitchEditorState extends State<PitchEditor> {
       double rowH) {
     _dragFrom = p;
     switch (_tool) {
-      case PitchTool.move:
+      case _PitchTool.move:
         if (_gripAt(p, edit.notes, yOf, perSecond, rowH) case (var i, var g)?) {
           setState(() {
             _gripping = (i, g);
@@ -912,15 +874,15 @@ class _PitchEditorState extends State<PitchEditor> {
         });
         _targetsFrom = {for (var j in _picked) j: _shown(edit.notes[j])};
         c.beginInteraction();
-      case PitchTool.draw:
+      case _PitchTool.draw:
         setState(() => _drawing = [(tOf(p.dx), mOf(p.dy))]);
-      case PitchTool.line:
+      case _PitchTool.line:
         setState(() {
           _lineFrom = (tOf(p.dx), mOf(p.dy));
           _lineTo = _lineFrom;
         });
-      case PitchTool.split:
-      case PitchTool.glue:
+      case _PitchTool.split:
+      case _PitchTool.glue:
         _dragFrom = null;
     }
   }
@@ -930,7 +892,7 @@ class _PitchEditorState extends State<PitchEditor> {
     var from = _dragFrom;
     if (from == null) return;
     switch (_tool) {
-      case PitchTool.move:
+      case _PitchTool.move:
         if (_gripping case (var i, var g)?) {
           _dragGrip(i, g, tOf(p.dx));
           return;
@@ -960,14 +922,14 @@ class _PitchEditorState extends State<PitchEditor> {
                       n
                 ]),
             transient: true);
-      case PitchTool.draw:
+      case _PitchTool.draw:
         var t = tOf(p.dx);
         if (_drawing.isNotEmpty && t <= _drawing.last.$1) return;
         setState(() => _drawing = [..._drawing, (t, mOf(p.dy))]);
-      case PitchTool.line:
+      case _PitchTool.line:
         setState(() => _lineTo = (tOf(p.dx), mOf(p.dy)));
-      case PitchTool.split:
-      case PitchTool.glue:
+      case _PitchTool.split:
+      case _PitchTool.glue:
         break;
     }
   }
@@ -977,7 +939,7 @@ class _PitchEditorState extends State<PitchEditor> {
     if (_dragFrom == null) return;
     _dragFrom = null;
     switch (_tool) {
-      case PitchTool.move:
+      case _PitchTool.move:
         if (_gripping != null) {
           setState(() => _gripping = null);
           c.endInteraction();
@@ -1006,10 +968,10 @@ class _PitchEditorState extends State<PitchEditor> {
           _sound(null);
           c.endInteraction();
         }
-      case PitchTool.draw:
+      case _PitchTool.draw:
         _drawInto(_drawing);
         setState(() => _drawing = []);
-      case PitchTool.line:
+      case _PitchTool.line:
         var a = _lineFrom, b = _lineTo;
         setState(() => _lineFrom = _lineTo = null);
         if (a == null || b == null) return;
@@ -1021,8 +983,8 @@ class _PitchEditorState extends State<PitchEditor> {
           for (var k = 0; k <= steps; k++)
             (t0 + (t1 - t0) * k / steps, m0 + (m1 - m0) * k / steps)
         ]);
-      case PitchTool.split:
-      case PitchTool.glue:
+      case _PitchTool.split:
+      case _PitchTool.glue:
         break;
     }
   }
@@ -1088,7 +1050,7 @@ class _PitchEditorState extends State<PitchEditor> {
   /// key0 is the channel the keys are heard through.
   String get key0 => widget.channel;
 
-  KeyEventResult _key(KeyEvent e, PitchEdit edit) {
+  KeyEventResult _key(KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
@@ -1110,7 +1072,7 @@ class _PitchEditorState extends State<PitchEditor> {
       setState(() => _picked = {});
       return KeyEventResult.handled;
     }
-    for (var t in PitchTool.values) {
+    for (var t in _PitchTool.values) {
       if (k.keyLabel.toUpperCase() == t.shortcut) {
         setState(() => _tool = t);
         return KeyEventResult.handled;
@@ -1123,7 +1085,7 @@ class _PitchEditorState extends State<PitchEditor> {
 
   static const double _inspectorW = 226;
 
-  Widget _inspectorPanel(MixerLook look, PitchEdit edit, List<double?> track) {
+  Widget _inspectorPanel(MixerLook look, PitchEdit edit) {
     var s = look.studio;
     var head = TextStyle(
         fontSize: 10,
@@ -1155,7 +1117,7 @@ class _PitchEditorState extends State<PitchEditor> {
                 "shows where a note was sung.",
                 style: body.copyWith(color: s.muted)),
           ] else
-            ..._noteSettings(look, edit, picked, head, body),
+            ..._noteSettings(look, edit, picked, head),
           if (tune != null) ...[
             const SizedBox(height: 8),
             Tooltip(
@@ -1188,8 +1150,8 @@ class _PitchEditorState extends State<PitchEditor> {
     );
   }
 
-  List<Widget> _noteSettings(MixerLook look, PitchEdit edit,
-      List<PitchNote> picked, TextStyle head, TextStyle body) {
+  List<Widget> _noteSettings(
+      MixerLook look, PitchEdit edit, List<PitchNote> picked, TextStyle head) {
     var s = look.studio;
     var n = picked.first;
     var first = _picked.reduce(math.min);
@@ -1382,15 +1344,15 @@ class _PitchEditorState extends State<PitchEditor> {
 
   Widget _statusLine(StudioColors s, PitchEdit edit) {
     var tip = switch (_tool) {
-      PitchTool.move => "Drag a note up or down to change it · double-click "
+      _PitchTool.move => "Drag a note up or down to change it · double-click "
           "to go back to the nearest note · right-click clears a drawn "
           "curve · ⌘ scroll for row height",
-      PitchTool.split => "Click a note to cut it in two, at the nearest "
+      _PitchTool.split => "Click a note to cut it in two, at the nearest "
           "eighth of a beat",
-      PitchTool.glue => "Click a note to join it to the next",
-      PitchTool.draw => "Drag across notes to draw the pitch they sing · "
+      _PitchTool.glue => "Click a note to join it to the next",
+      _PitchTool.draw => "Drag across notes to draw the pitch they sing · "
           "right-click a note to clear it",
-      PitchTool.line => "Drag from where a slide starts to where it ends",
+      _PitchTool.line => "Drag from where a slide starts to where it ends",
     };
     var style = TextStyle(fontSize: 10.5, color: s.muted);
     return SizedBox(
@@ -1426,9 +1388,7 @@ class _KeysPainter extends CustomPainter {
   final double top, bottom, rowH;
   final bool Function(int) inScale;
   final int root;
-  final StudioColors s;
-  _KeysPainter(
-      this.top, this.bottom, this.rowH, this.inScale, this.root, this.s);
+  _KeysPainter(this.top, this.bottom, this.rowH, this.inScale, this.root);
 
   static const _black = {1, 3, 6, 8, 10};
 

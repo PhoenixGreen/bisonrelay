@@ -36,8 +36,8 @@ part 'piano_roll_toolbar.dart';
 // is in beats; the controller converts a part's seconds (rollContent,
 // setRollContent). A drag is one change to undo.
 
-/// rollGrids are the grids a piano roll snaps to, in beats.
-const rollGrids = <(String, double)>[
+/// _rollGrids are the grids a piano roll snaps to, in beats.
+const _rollGrids = <(String, double)>[
   ("1/4", 1),
   ("1/8", 0.5),
   ("1/8 T", 1 / 3),
@@ -48,23 +48,25 @@ const rollGrids = <(String, double)>[
 
 /// RollLane is what the lane under the notes shows: each note's velocity,
 /// one controller's curve -- or, for a clip, an envelope of one of its
-/// channel's settings, [setting] by its id (see ClipAutomation).
+/// channel's settings, [_setting] by its id (see ClipAutomation).
 class RollLane {
-  final MidiControl? control;
-  final String? setting;
-  const RollLane(this.control) : setting = null;
-  const RollLane.setting(String this.setting) : control = null;
-  String get label => control?.label ?? "Velocity";
-  static const velocity = RollLane(null);
-  static final all = [
-    velocity,
+  final MidiControl? _control;
+  final String? _setting;
+  const RollLane(this._control) : _setting = null;
+  const RollLane._ofSetting(String this._setting) : _control = null;
+  String get label => _control?.label ?? "Velocity";
+  static const _velocity = RollLane(null);
+  static final _all = [
+    _velocity,
     for (var c in MidiControl.values) RollLane(c),
   ];
   @override
   bool operator ==(Object other) =>
-      other is RollLane && other.control == control && other.setting == setting;
+      other is RollLane &&
+      other._control == _control &&
+      other._setting == _setting;
   @override
-  int get hashCode => Object.hash(control, setting);
+  int get hashCode => Object.hash(_control, _setting);
 }
 
 /// _keysW is the keys' width, and that of the lanes' panels under them.
@@ -109,9 +111,9 @@ enum _Drag { none, draw, move, resize, box, paint, erase }
 /// _Tool is what a press on the grid does; knife splits a note.
 enum _Tool { draw, select, paint, erase, knife, mute }
 
-/// rollChords are what Draw draws for each note, by the semitones above
+/// _rollChords are what Draw draws for each note, by the semitones above
 /// it: one note; a chord; or, the last, a chord from the scale's own notes.
-const List<(String, List<int>)> rollChords = [
+const List<(String, List<int>)> _rollChords = [
   ("One note", []),
   ("Major", [0, 4, 7]),
   ("Minor", [0, 3, 7]),
@@ -134,7 +136,7 @@ class _PianoRollState extends State<PianoRoll> {
   bool get _drawTool => _tool == _Tool.draw;
 
   /// _keep keeps notes drawn and moved in the scale; _chord is which of
-  /// rollChords Draw draws; _ghost is the channel whose notes are shown
+  /// _rollChords Draw draws; _ghost is the channel whose notes are shown
   /// faint behind these, by key, or null.
   bool _keep = false;
   int _chord = 0;
@@ -149,7 +151,7 @@ class _PianoRollState extends State<PianoRoll> {
 
   /// _lanes are the lanes under the notes (one or two), each velocity or a
   /// controller's curve; _lanesOpen whether they show, or only headings.
-  final List<RollLane> _lanes = [RollLane.velocity];
+  final List<RollLane> _lanes = [RollLane._velocity];
   bool _lanesOpen = false;
 
   /// _laneTall is each lane's height, as its edge was dragged -- as tall as
@@ -313,8 +315,8 @@ class _PianoRollState extends State<PianoRoll> {
   /// _stamp is what Draw puts down for [key]: it alone, or the chord on it.
   List<int> _stamp(int key) {
     key = _inKey(key);
-    if (_chord <= 0 || _chord >= rollChords.length) return [key];
-    if (_chord == rollChords.length - 1) {
+    if (_chord <= 0 || _chord >= _rollChords.length) return [key];
+    if (_chord == _rollChords.length - 1) {
       // A triad of the scale's own notes: every other one, up from it.
       var (root, steps) = _scaleOf();
       var up = [
@@ -327,7 +329,7 @@ class _PianoRollState extends State<PianoRoll> {
       ];
     }
     return [
-      for (var d in rollChords[_chord].$2)
+      for (var d in _rollChords[_chord].$2)
         if (key + d <= 127) key + d
     ];
   }
@@ -919,13 +921,13 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter old) => true;
 }
 
-/// _HeadPainter is the playhead over the grid (a line, brighter while it
-/// plays) or over the ruler (a marker), repainted as it moves
-/// (CanvasController.playheadMoved) with nothing under it rebuilt.
 /// pianoRollBuilds counts builds, for a test that play does not rebuild.
 @visibleForTesting
 int pianoRollBuilds = 0;
 
+/// _HeadPainter is the playhead over the grid (a line, brighter while it
+/// plays) or over the ruler (a marker), repainted as it moves
+/// (CanvasController.playheadMoved) with nothing under it rebuilt.
 class _HeadPainter extends CustomPainter {
   final CanvasController c;
   final double beatW;

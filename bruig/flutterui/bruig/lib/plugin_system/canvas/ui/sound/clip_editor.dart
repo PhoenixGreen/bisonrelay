@@ -41,134 +41,66 @@ const _fadeInk = Color(0xFFE2B04A);
 
 const _envelopeInk = Color(0xFFF08BD0);
 
-/// EditorFrame is the clip editor's (or a part's piano roll's) place in
-/// the effects strip, given the room rather than scaled to it.
-class EditorFrame extends StatelessWidget {
-  final String id;
-  final String title;
-  final double width;
-  final double height;
-  final bool wide;
-  final VoidCallback onWide;
-  final VoidCallback onClose;
-  final Widget child;
+/// barButton is a button of an editor's bar of small buttons (the clip
+/// editor's, the Pitch editor's): a word, an icon or both. [tight] draws it
+/// narrower, for a bar with less room.
+Widget barButton(MixerLook look, String key, String label, VoidCallback? tap,
+    {bool on = false,
+    IconData? icon,
+    String? tip,
+    bool menu = false,
+    bool tight = false}) {
+  var s = look.studio;
+  var ink = tap == null
+      ? s.muted.withValues(alpha: 0.5)
+      : on
+          ? look.colors.onPrimary
+          : s.text;
+  return Tooltip(
+    message: tip ?? label,
+    child: InkWell(
+      key: ValueKey(key),
+      borderRadius: BorderRadius.circular(5),
+      onTap: tap,
+      child: Container(
+        height: 24,
+        padding: EdgeInsets.symmetric(
+            horizontal: label.isEmpty ? 5 : (tight ? 7 : 8)),
+        decoration: BoxDecoration(
+            color: on ? look.colors.primary : null,
+            borderRadius: BorderRadius.circular(5)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) Icon(icon, size: 14, color: ink),
+          if (icon != null && label.isNotEmpty) const SizedBox(width: 4),
+          if (label.isNotEmpty)
+            Text(label,
+                style: TextStyle(fontSize: tight ? 11 : 11.5, color: ink)),
+          if (menu) Icon(Icons.arrow_drop_down, size: 16, color: ink),
+        ]),
+      ),
+    ),
+  );
+}
 
-  /// onResize is the width its dragged right edge asks for.
-  final ValueChanged<double>? onResize;
+/// barGap parts a bar's buttons into groups.
+Widget barGap(MixerLook look, {bool tight = false}) => Container(
+    width: 1,
+    height: 18,
+    margin: EdgeInsets.symmetric(horizontal: tight ? 6 : 7),
+    color: look.studio.edge);
 
-  const EditorFrame({
-    this.onResize,
-    required this.id,
-    required this.title,
-    required this.width,
-    required this.height,
-    required this.wide,
-    required this.onWide,
-    required this.onClose,
-    required this.child,
-    super.key,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    var look = MixerLook.of(context);
-    var ink = look.colors.onSurface;
-    Widget frame = Container(
-      key: ValueKey("device-$id"),
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-          color: look.studio.panel,
-          border: Border.all(color: Colors.black38),
-          borderRadius: BorderRadius.circular(6)),
-      clipBehavior: Clip.antiAlias,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(
-          height: 28,
-          color: look.colors.surfaceContainerHighest,
-          padding: const EdgeInsets.only(left: 8),
-          child: Row(children: [
-            Expanded(
-              child: Text(title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600, color: ink)),
-            ),
-            IconButton(
-              key: const ValueKey("editorWide"),
-              tooltip: wide
-                  ? "Narrower"
-                  : "Wider: every setting, and more "
-                      "room for what it plays",
-              iconSize: 14,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(wide ? Icons.close_fullscreen : Icons.open_in_full,
-                  color: ink),
-              onPressed: onWide,
-            ),
-            IconButton(
-              key: const ValueKey("editorClose"),
-              tooltip: "Close the editor",
-              iconSize: 14,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.close, color: ink),
-              onPressed: onClose,
-            ),
-          ]),
-        ),
-        Expanded(child: child),
-      ]),
+/// barMenu is a bar button that opens [items]; greyed unless [enabled].
+Widget barMenu(MixerLook look, String key, String label, List<Widget> items,
+        {IconData? icon,
+        String? tip,
+        bool enabled = true,
+        bool tight = false}) =>
+    MenuAnchor(
+      menuChildren: items,
+      builder: (context, menu, _) => barButton(look, key, label,
+          enabled ? () => menu.isOpen ? menu.close() : menu.open() : null,
+          icon: icon, tip: tip, menu: true, tight: tight),
     );
-    if (onResize case var resize?) {
-      frame = Stack(children: [
-        frame,
-        Positioned(
-          right: 0,
-          top: 0,
-          bottom: 0,
-          width: 6,
-          child: _EdgeDrag(
-              key: ValueKey("editorEdge-$id"), width: width, onResize: resize),
-        ),
-      ]);
-    }
-    return frame;
-  }
-}
-
-/// _EdgeDrag is an editor's right edge, dragged: the start width plus the
-/// pointer's travel since, not each move added to the last, which loses
-/// moves that come between two frames.
-class _EdgeDrag extends StatefulWidget {
-  final double width;
-  final ValueChanged<double> onResize;
-  const _EdgeDrag({required this.width, required this.onResize, super.key});
-
-  @override
-  State<_EdgeDrag> createState() => _EdgeDragState();
-}
-
-class _EdgeDragState extends State<_EdgeDrag> {
-  double _from = 0, _was = 0;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor: SystemMouseCursors.resizeLeftRight,
-        child: GestureDetector(
-          supportedDevices: dragPointers,
-          behavior: HitTestBehavior.opaque,
-          // From the press: the edge stays under the pointer.
-          dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (d) {
-            _from = d.globalPosition.dx;
-            _was = widget.width;
-          },
-          onHorizontalDragUpdate: (d) =>
-              widget.onResize(_was + d.globalPosition.dx - _from),
-        ),
-      );
-}
 
 class ClipEditor extends StatefulWidget {
   final CanvasController controller;
@@ -593,8 +525,7 @@ class _SampleViewState extends State<_SampleView>
                 : (fileSeconds > 0 ? fileSeconds : sound.length);
         var length = math.max(0.0, playEnd - playStart);
         var map = clip.warpMap;
-        var speed =
-            math.pow(2, (clip.pitch + clip.cents / 100) / 12).toDouble();
+        var speed = clip.speed;
         double beatOf(double seconds) =>
             clip.warp ? map.beatAt(seconds) : seconds / speed / spb;
         double secondOf(double beat) =>
@@ -1398,9 +1329,9 @@ double? beatsOfPlace(String text, int beatsPerBar) {
   return (bar - 1) * beatsPerBar + (beat - 1) + (sixteenth - 1) / 4;
 }
 
-/// typedNumber is the number at the front of [text] ("-3", "+2.5 dB",
+/// _typedNumber is the number at the front of [text] ("-3", "+2.5 dB",
 /// "−1") and its unit in lower case; null where there is no number.
-(double, String)? typedNumber(String text) {
+(double, String)? _typedNumber(String text) {
   var m = RegExp(r"^\s*([+\-−]?\d*\.?\d+)\s*([a-zA-Z%]*)")
       .firstMatch(text.trim());
   if (m == null) return null;

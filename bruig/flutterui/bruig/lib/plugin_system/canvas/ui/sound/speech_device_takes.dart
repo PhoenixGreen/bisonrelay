@@ -35,7 +35,7 @@ extension _SpeechTakes on _SpeechDeviceState {
                     children: [
                       Row(children: [
                         Expanded(
-                            child: k.label("Section ${_line + 1} · takes")),
+                            child: k._label("Section ${_line + 1} · takes")),
                         for (var t = 0; t < SpeechLine.speechSlots; t++)
                           Padding(
                             padding: const EdgeInsets.only(left: 4),

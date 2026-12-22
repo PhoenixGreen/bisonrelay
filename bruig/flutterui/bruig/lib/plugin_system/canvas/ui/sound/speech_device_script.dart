@@ -48,7 +48,7 @@ extension _SpeechScript on _SpeechDeviceState {
           expands: true,
           textAlignVertical: TextAlignVertical.top,
           style: k.text(12.5, height: 1.5),
-          decoration: k.field(
+          decoration: k._field(
               "What is to be said. Each line is a section, spoken in one go: "
               "start a new line only where it is said another way. A "
               "direction goes first, in [brackets] -- [warm], [sad] -- and "
@@ -84,7 +84,7 @@ extension _SpeechScript on _SpeechDeviceState {
     var k = view.k;
     var take = l.slot(t);
     var picked = i == _line && (_slot ?? l.chosen) == t;
-    return k.take(
+    return k._take(
         String.fromCharCode(65 + t),
         take != null && t == l.chosen,
         () => setState(() {
@@ -133,7 +133,7 @@ extension _SpeechScript on _SpeechDeviceState {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text.rich(k.cued(l.text),
+                      Text.rich(k._cued(l.text),
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: k.text(12.5, height: 1.35)),
@@ -209,15 +209,15 @@ extension _SpeechScript on _SpeechDeviceState {
             : l.direction;
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-      decoration: k.box(s.inset),
+      decoration: k._box(s.inset),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           SizedBox(
               width: 78,
-              child: k.label(l == null ? "Said" : "Section ${_line + 1}")),
+              child: k._label(l == null ? "Said" : "Section ${_line + 1}")),
           SizedBox(
             width: 150,
-            child: k.dropdown<SpeechDirection?>(
+            child: k._dropdown<SpeechDirection?>(
               key: const ValueKey("speechSaid"),
               value: said,
               items: [
@@ -243,7 +243,7 @@ extension _SpeechScript on _SpeechDeviceState {
                 focusNode: _ownFocus,
                 readOnly: !editable,
                 style: k.text(11.5),
-                decoration: k.field(
+                decoration: k._field(
                     local ? "Own words: Expressive" : "Or own words",
                     lines: 1),
                 onSubmitted: (_) => _keepOwn(),
@@ -253,7 +253,7 @@ extension _SpeechScript on _SpeechDeviceState {
         ]),
         const SizedBox(height: 5),
         Row(children: [
-          SizedBox(width: 78, child: k.label("Add here")),
+          SizedBox(width: 78, child: k._label("Add here")),
           Expanded(
             // One row, scrolled sideways where it is too long for it.
             child: SingleChildScrollView(
@@ -264,7 +264,7 @@ extension _SpeechScript on _SpeechDeviceState {
                     message: asText
                         ? "Put in ${cue.token} at the cursor"
                         : "Put in ${cue.token} at the end of the section",
-                    child: k.chip(
+                    child: k._chip(
                         cue.label,
                         false,
                         reading
@@ -303,7 +303,7 @@ extension _SpeechScript on _SpeechDeviceState {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Expanded(child: k.label(asText ? "Script" : "Sections")),
+        Expanded(child: k._label(asText ? "Script" : "Sections")),
         // Narrowed, rather than overflowing, where the column is narrow.
         Flexible(
           flex: 2,
@@ -313,13 +313,13 @@ extension _SpeechScript on _SpeechDeviceState {
           }, key: const ValueKey("speechAsText"), small: true),
         ),
         const SizedBox(width: 8),
-        Flexible(child: k.label("From")),
+        Flexible(child: k._label("From")),
         const SizedBox(width: 5),
         Flexible(
           flex: 3,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 150),
-            child: k.dropdown<String>(
+            child: k._dropdown<String>(
               key: const ValueKey("speechFromDocument"),
               value: reading ? "document" : "typed",
               items: fromItems,

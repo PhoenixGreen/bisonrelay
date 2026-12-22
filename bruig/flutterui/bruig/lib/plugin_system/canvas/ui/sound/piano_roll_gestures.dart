@@ -342,10 +342,10 @@ extension _PianoRollGestures on _PianoRollState {
         : c.timelineChannels.where((l) => l.key == t.channel).firstOrNull;
     var returns = c.document.returns;
     return [
-      for (var l in RollLane.all) (l, l.label),
+      for (var l in RollLane._all) (l, l.label),
       if (_clip != null && channel != null)
         for (var a in automationTargets(channel.mix, returns))
-          (RollLane.setting(a.id), settingLabel(a, channel.mix, returns)),
+          (RollLane._ofSetting(a.id), settingLabel(a, channel.mix, returns)),
     ];
   }
 

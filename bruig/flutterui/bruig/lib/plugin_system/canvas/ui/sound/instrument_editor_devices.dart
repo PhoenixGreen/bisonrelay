@@ -144,15 +144,15 @@ class _InstrumentDeviceState extends State<InstrumentDevice> {
           Expanded(child: choices),
         ]);
     var screen = switch (_screen) {
-      _Screen.envelope => EnvelopePainter(s,
+      _Screen.envelope => _EnvelopePainter(s,
           accent: midiColour,
           back: studio.display,
           faint: !s.envelope,
           dots: false,
           text: studio.muted),
-      _Screen.filter => FilterPainter(s,
+      _Screen.filter => _FilterPainter(s,
           accent: midiColour, back: studio.display, text: studio.muted),
-      _Screen.voices => VelocityPainter(s,
+      _Screen.voices => _VelocityPainter(s,
           accent: midiColour, back: studio.display, text: studio.muted),
     };
     return DeviceFrame(
@@ -241,14 +241,14 @@ class _InstrumentDeviceState extends State<InstrumentDevice> {
             tier,
             "instrumentCardAttack",
             "Attack",
-            seconds(s.attack),
+            _seconds(s.attack),
             s.attack,
             d.attack,
             0.001,
             10,
             (x, v) => x.copyWith(attack: v, envelope: true),
             log: true),
-        knob(tier, "instrumentCardDecay", "Decay", seconds(s.decay), s.decay,
+        knob(tier, "instrumentCardDecay", "Decay", _seconds(s.decay), s.decay,
             d.decay, 0.01, 20, (x, v) => x.copyWith(decay: v, envelope: true),
             log: true),
         knob(
@@ -265,7 +265,7 @@ class _InstrumentDeviceState extends State<InstrumentDevice> {
             tier,
             "instrumentCardRelease",
             "Release",
-            seconds(s.release),
+            _seconds(s.release),
             s.release,
             d.release,
             0.01,
@@ -276,7 +276,7 @@ class _InstrumentDeviceState extends State<InstrumentDevice> {
             tier,
             "instrumentCardCutoff",
             "Cutoff",
-            hertz(s.cutoff),
+            _hertz(s.cutoff),
             s.cutoff,
             d.cutoff,
             20,
@@ -287,7 +287,7 @@ class _InstrumentDeviceState extends State<InstrumentDevice> {
                     ? SynthFilter.lowPass
                     : x.filter),
             log: true),
-        knob(tier, "instrumentCardGlide", "Glide", seconds(s.glide), s.glide,
+        knob(tier, "instrumentCardGlide", "Glide", _seconds(s.glide), s.glide,
             d.glide, 0, 5, (x, v) => x.copyWith(glide: v)),
         row(
             "Voices",
@@ -406,8 +406,8 @@ class _NoteClipsDeviceState extends State<NoteClipsDevice> {
         onDoubleTap: () => c.openPianoRoll(channel),
         child: CustomPaint(
           size: Size.infinite,
-          painter: _MiniRollPainter(notes,
-              accent: midiColour, back: studio.display, line: studio.edge),
+          painter:
+              _MiniRollPainter(notes, accent: midiColour, back: studio.display),
           child: notes.isEmpty
               ? Center(
                   child: Text("No notes yet: open the piano roll to draw some",
@@ -570,9 +570,8 @@ class _NoteClipsDeviceState extends State<NoteClipsDevice> {
 /// _MiniRollPainter draws notes small, each a bar at its key and time.
 class _MiniRollPainter extends CustomPainter {
   final List<MidiNote> notes;
-  final Color accent, back, line;
-  _MiniRollPainter(this.notes,
-      {required this.accent, required this.back, required this.line});
+  final Color accent, back;
+  _MiniRollPainter(this.notes, {required this.accent, required this.back});
 
   @override
   void paint(Canvas canvas, Size size) {

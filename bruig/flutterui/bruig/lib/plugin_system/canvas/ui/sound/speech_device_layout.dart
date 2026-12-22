@@ -50,7 +50,7 @@ extension _SpeechLayout on _SpeechDeviceState {
           // As tall as its words, at the reader's text size.
           height: MediaQuery.textScalerOf(context).scale(12) + 10,
           padding: const EdgeInsets.all(3),
-          decoration: k.box(s.inset),
+          decoration: k._box(s.inset),
           child: LayoutBuilder(builder: (context, room) {
             // Each line as long as its take, or as its words would be.
             double long(SpeechLine l) =>

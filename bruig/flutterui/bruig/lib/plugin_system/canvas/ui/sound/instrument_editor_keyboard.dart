@@ -384,7 +384,6 @@ class _KeyboardState extends State<_Keyboard> {
                       layout,
                       down: {for (var n in _held.values) ...n},
                       labels: _labels,
-                      look: look,
                     ),
                   ),
                 );
@@ -544,9 +543,7 @@ class _KeysPainter extends CustomPainter {
   final _KeysLayout layout;
   final Set<int> down;
   final int labels;
-  final MixerLook look;
-  _KeysPainter(this.layout,
-      {required this.down, required this.labels, required this.look});
+  _KeysPainter(this.layout, {required this.down, required this.labels});
 
   @override
   void paint(Canvas canvas, Size size) {

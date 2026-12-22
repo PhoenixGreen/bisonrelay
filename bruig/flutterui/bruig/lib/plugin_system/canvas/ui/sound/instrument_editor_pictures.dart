@@ -69,16 +69,16 @@ void _line(Canvas canvas, Path path, Color accent, double floor,
         ..strokeJoin = StrokeJoin.round);
 }
 
-/// EnvelopePainter draws a volume envelope with three dots to drag, or
+/// _EnvelopePainter draws a volume envelope with three dots to drag, or
 /// faint where the sound's own is used.
-class EnvelopePainter extends CustomPainter {
+class _EnvelopePainter extends CustomPainter {
   final InstrumentShape shape;
   final Color accent, back, text;
   final bool faint;
 
   /// dots is whether its dots are drawn to drag: not on the chain's card.
   final bool dots;
-  EnvelopePainter(this.shape,
+  _EnvelopePainter(this.shape,
       {required this.accent,
       required this.back,
       required this.text,
@@ -114,16 +114,16 @@ class EnvelopePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(EnvelopePainter old) =>
+  bool shouldRepaint(_EnvelopePainter old) =>
       old.shape != shape ||
       old.faint != faint ||
       old.dots != dots ||
       old.accent != accent;
 }
 
-/// filterGain is [s]'s filter's response at [hz], in decibels, as the
+/// _filterGain is [s]'s filter's response at [hz], in decibels, as the
 /// analogue two-pole it is modelled on.
-double filterGain(InstrumentShape s, double hz) {
+double _filterGain(InstrumentShape s, double hz) {
   if (s.filter == SynthFilter.off) return 0;
   var w = hz / s.cutoff;
   var q = math.sqrt1_2 * math.pow(28, s.resonance);
@@ -137,12 +137,12 @@ double filterGain(InstrumentShape s, double hz) {
   return 20 * math.log(math.max(g, 1e-6)) / math.ln10;
 }
 
-/// FilterPainter draws the filter's curve, 20Hz to 20kHz across, -36dB to
+/// _FilterPainter draws the filter's curve, 20Hz to 20kHz across, -36dB to
 /// +24dB up, with its corner marked.
-class FilterPainter extends CustomPainter {
+class _FilterPainter extends CustomPainter {
   final InstrumentShape shape;
   final Color accent, back, text;
-  FilterPainter(this.shape,
+  _FilterPainter(this.shape,
       {required this.accent, required this.back, required this.text});
 
   @override
@@ -154,7 +154,7 @@ class FilterPainter extends CustomPainter {
     var path = Path();
     for (var x = 0.0; x <= size.width; x += 2) {
       var hz = 20 * math.pow(1000, x / size.width).toDouble();
-      var yy = y(filterGain(shape, hz));
+      var yy = y(_filterGain(shape, hz));
       x == 0 ? path.moveTo(x, yy) : path.lineTo(x, yy);
     }
     var on = shape.filter != SynthFilter.off;
@@ -164,19 +164,19 @@ class FilterPainter extends CustomPainter {
       return;
     }
     var cx = math.log(shape.cutoff / 20) / math.log(1000) * size.width;
-    canvas.drawCircle(Offset(cx, y(filterGain(shape, shape.cutoff))), 4.5,
+    canvas.drawCircle(Offset(cx, y(_filterGain(shape, shape.cutoff))), 4.5,
         Paint()..color = Colors.white);
-    _say(canvas, hertz(shape.cutoff), const Offset(8, 4), text);
+    _say(canvas, _hertz(shape.cutoff), const Offset(8, 4), text);
   }
 
   @override
-  bool shouldRepaint(FilterPainter old) => old.shape != shape;
+  bool shouldRepaint(_FilterPainter old) => old.shape != shape;
 }
 
-class LfoPainter extends CustomPainter {
+class _LfoPainter extends CustomPainter {
   final InstrumentShape shape;
   final Color accent, back, text;
-  LfoPainter(this.shape,
+  _LfoPainter(this.shape,
       {required this.accent, required this.back, required this.text});
 
   @override
@@ -205,15 +205,15 @@ class LfoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(LfoPainter old) => old.shape != shape;
+  bool shouldRepaint(_LfoPainter old) => old.shape != shape;
 }
 
-/// VelocityPainter draws the velocity curve: strike strength across,
+/// _VelocityPainter draws the velocity curve: strike strength across,
 /// loudness up.
-class VelocityPainter extends CustomPainter {
+class _VelocityPainter extends CustomPainter {
   final InstrumentShape shape;
   final Color accent, back, text;
-  VelocityPainter(this.shape,
+  _VelocityPainter(this.shape,
       {required this.accent, required this.back, required this.text});
 
   @override
@@ -232,35 +232,35 @@ class VelocityPainter extends CustomPainter {
     _say(
         canvas,
         "${shape.mode.label} · "
-        "${shape.mode == VoiceMode.poly ? "${shape.voices} voices" : "glide ${seconds(shape.glide)}"}",
+        "${shape.mode == VoiceMode.poly ? "${shape.voices} voices" : "glide ${_seconds(shape.glide)}"}",
         const Offset(8, 4),
         text);
   }
 
   @override
-  bool shouldRepaint(VelocityPainter old) => old.shape != shape;
+  bool shouldRepaint(_VelocityPainter old) => old.shape != shape;
 }
 
-/// ZoneMap is a sound's zones as the Zones card draws them: which sample
+/// _ZoneMap is a sound's zones as the Zones card draws them: which sample
 /// group plays at each key (21 to 108) and velocity band, and how many
 /// layers and key ranges that makes.
-class ZoneMap {
+class _ZoneMap {
   static const lowKey = 21, keys = 88, bands = 16;
 
   /// cells are the group at each band (from the softest) of each key: the
   /// same number, the same samples.
   final List<List<int>> cells;
   final int layers, ranges;
-  const ZoneMap(this.cells, this.layers, this.ranges);
+  const _ZoneMap(this.cells, this.layers, this.ranges);
 }
 
 /// _zoneMaps are each sound font's zone maps, by bank and program: kept
 /// with the font, so one no longer used is let go of with its maps rather
 /// than held for good by a key here.
-final _zoneMaps = Expando<Map<(int, int), ZoneMap>>("zoneMaps");
+final _zoneMaps = Expando<Map<(int, int), _ZoneMap>>("zoneMaps");
 
-/// zoneMap is [font]'s zones for the sound at [bank] and [program], cached.
-ZoneMap? zoneMap(SoundFont font, int bank, int program) {
+/// _zoneMap is [font]'s zones for the sound at [bank] and [program], cached.
+_ZoneMap? _zoneMap(SoundFont font, int bank, int program) {
   var maps = _zoneMaps[font] ??= {};
   var key = (bank, program);
   if (maps[key] case var m?) return m;
@@ -274,10 +274,10 @@ ZoneMap? zoneMap(SoundFont font, int bank, int program) {
   }
 
   var cells = [
-    for (var k = 0; k < ZoneMap.keys; k++)
+    for (var k = 0; k < _ZoneMap.keys; k++)
       [
-        for (var b = 0; b < ZoneMap.bands; b++)
-          groupOf(ZoneMap.lowKey + k, 1 + b * 8)
+        for (var b = 0; b < _ZoneMap.bands; b++)
+          groupOf(_ZoneMap.lowKey + k, 1 + b * 8)
       ],
   ];
   // Layers: the most groups any one key changes through, softest to hardest;
@@ -293,16 +293,15 @@ ZoneMap? zoneMap(SoundFont font, int bank, int program) {
     if (g >= 0 && g != last) ranges++;
     last = g;
   }
-  return maps[key] = ZoneMap(cells, layers, math.max(1, ranges));
+  return maps[key] = _ZoneMap(cells, layers, math.max(1, ranges));
 }
 
-/// _ZonesPainter draws a ZoneMap: keys along, velocity up, each sample
+/// _ZonesPainter draws a _ZoneMap: keys along, velocity up, each sample
 /// group its own shade; with none, one zone over all of it.
 class _ZonesPainter extends CustomPainter {
-  final ZoneMap? map;
-  final Color accent, back, text;
-  _ZonesPainter(this.map,
-      {required this.accent, required this.back, required this.text});
+  final _ZoneMap? map;
+  final Color accent, back;
+  _ZonesPainter(this.map, {required this.accent, required this.back});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -315,7 +314,7 @@ class _ZonesPainter extends CustomPainter {
           Paint()..color = accent.withValues(alpha: 0.25));
       return;
     }
-    var w = size.width / ZoneMap.keys, h = size.height / ZoneMap.bands;
+    var w = size.width / _ZoneMap.keys, h = size.height / _ZoneMap.bands;
     for (var (k, col) in m.cells.indexed) {
       for (var (b, g) in col.indexed) {
         if (g < 0) continue;

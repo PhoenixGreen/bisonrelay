@@ -167,7 +167,7 @@ class _PhrasingLanesState extends State<PhrasingLanes>
   Widget build(BuildContext context) {
     var look = MixerLook.of(context);
     var s = look.studio;
-    var k = SpeechKit(s, look.colors);
+    var k = SpeechKit(s);
     var at = c.phrasing;
     var take = c.phrasingTake;
     if (at == null) return const SizedBox();
@@ -215,7 +215,7 @@ class _PhrasingLanesState extends State<PhrasingLanes>
     var hearing = hearingShaped || hearingSpoken;
     double? heard;
     if (c.heardSeconds case var t? when hearing) {
-      heard = hearingShaped ? t : phrasingShapedAt(t, words, laid);
+      heard = hearingShaped ? t : _phrasingShapedAt(t, words, laid);
     }
     if (hearing != _ticker.isActive) {
       hearing ? _ticker.start() : _ticker.stop();
@@ -266,7 +266,7 @@ class _PhrasingLanesState extends State<PhrasingLanes>
       k.button(
           hearingSpoken ? "Stop" : "Hear as spoken",
           () => c.hearSlot(at.channel, at.line, at.slot,
-              spoken: true, at: phrasingSpokenAt(_playhead, words, laid)),
+              spoken: true, at: _phrasingSpokenAt(_playhead, words, laid)),
           key: const ValueKey("phrasingHearSpoken"),
           icon: hearingSpoken ? Icons.stop : Icons.play_arrow,
           small: true,
@@ -665,10 +665,11 @@ class _PhrasingLanesState extends State<PhrasingLanes>
   }
 }
 
-/// phrasingSpokenAt is the moment of the take as spoken that [t] -- in the
+/// _phrasingSpokenAt is the moment of the take as spoken that [t] -- in the
 /// take as shaped, [laid] being where its [words] are now -- was: within a
 /// word, as far through it; between two, as far through the gap.
-double phrasingSpokenAt(double t, List<TimedWord> words, List<TimedWord> laid) {
+double _phrasingSpokenAt(
+    double t, List<TimedWord> words, List<TimedWord> laid) {
   var spokenEdge = 0.0, laidEdge = 0.0;
   for (var (i, w) in words.indexed) {
     var l = laid[i];
@@ -688,11 +689,11 @@ double phrasingSpokenAt(double t, List<TimedWord> words, List<TimedWord> laid) {
   return spokenEdge + (t - laidEdge);
 }
 
-/// phrasingShapedAt is phrasingSpokenAt the other way: the moment of the
+/// _phrasingShapedAt is _phrasingSpokenAt the other way: the moment of the
 /// take as shaped that [t], in the take as spoken, is now.
-double phrasingShapedAt(
+double _phrasingShapedAt(
         double t, List<TimedWord> words, List<TimedWord> laid) =>
-    phrasingSpokenAt(t, laid, words);
+    _phrasingSpokenAt(t, laid, words);
 
 /// _Ruler is a tick a second (a half or a tenth, zoomed in), seconds numbered.
 class _Ruler extends CustomPainter {
@@ -826,7 +827,7 @@ class PhrasingWordPanel extends StatelessWidget {
     var c = controller;
     var look = MixerLook.of(context);
     var s = look.studio;
-    var k = SpeechKit(s, look.colors);
+    var k = SpeechKit(s);
     var take = c.phrasingTake;
     if (take == null || take.asSpoken.words.isEmpty) {
       return Center(

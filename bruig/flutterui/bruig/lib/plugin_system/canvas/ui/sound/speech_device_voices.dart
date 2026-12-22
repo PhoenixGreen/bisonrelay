@@ -31,8 +31,8 @@ extension _SpeechVoices on _SpeechDeviceState {
     return SingleChildScrollView(
       child: Container(
         padding: const EdgeInsets.all(8),
-        decoration: k.box(k.s.solo.withValues(alpha: 0.10),
-            border: k.s.solo.withValues(alpha: 0.45)),
+        decoration: k._box(k._s.solo.withValues(alpha: 0.10),
+            border: k._s.solo.withValues(alpha: 0.45)),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           FutureBuilder<int>(
@@ -65,7 +65,7 @@ extension _SpeechVoices on _SpeechDeviceState {
                                 "languages where espeak-ng is installed. "
                                 "${some ? "The new ones are" : "They are"} a "
                                 "one-off download of $size.",
-                        style: k.text(10.5, colour: k.s.muted)),
+                        style: k.text(10.5, colour: k._s.muted)),
                   ]),
                   style: const TextStyle(height: 1.4));
             },
@@ -77,15 +77,15 @@ extension _SpeechVoices on _SpeechDeviceState {
               child: LinearProgressIndicator(
                   key: const ValueKey("speechDownloadProgress"),
                   minHeight: 5,
-                  color: k.s.solo,
-                  backgroundColor: k.s.raised,
+                  color: k._s.solo,
+                  backgroundColor: k._s.raised,
                   value: voices.share),
             ),
             const SizedBox(height: 4),
             Row(children: [
               Expanded(
                   child: Text("${((voices.share ?? 0) * 100).round()}%",
-                      style: k.text(10.5, colour: k.s.muted))),
+                      style: k.text(10.5, colour: k._s.muted))),
               k.button("Stop", voices.stop,
                   key: const ValueKey("speechDownloadStop")),
             ]),
@@ -100,8 +100,8 @@ extension _SpeechVoices on _SpeechDeviceState {
                       },
                 key: const ValueKey("speechDownload"),
                 icon: Icons.download,
-                fill: k.s.solo,
-                ink: k.s.onSolo),
+                fill: k._s.solo,
+                ink: k._s.onSolo),
           if (voices.problem case var problem?) ...[
             const SizedBox(height: 4),
             Text(problem, style: k.text(10.5, colour: _problemInk)),
@@ -243,10 +243,10 @@ extension _SpeechVoices on _SpeechDeviceState {
         return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              k.label("Voice"),
+              k._label("Voice"),
               const SizedBox(height: 4),
               if (expressive && !needsVoices) ...[
-                k.dropdown<String>(
+                k._dropdown<String>(
                   key: const ValueKey("speechLanguage"),
                   value: qwenLanguages.contains(spec.language)
                       ? spec.language
@@ -267,7 +267,7 @@ extension _SpeechVoices on _SpeechDeviceState {
                       ("f", "Women"),
                       ("m", "Men")
                     ])
-                      k.chip(label, _filter == g,
+                      k._chip(label, _filter == g,
                           () => setState(() => _filter = g),
                           key: ValueKey("speechFilter-$g")),
                   ]),
@@ -278,7 +278,7 @@ extension _SpeechVoices on _SpeechDeviceState {
                   scrollDirection: Axis.horizontal,
                   child: Row(children: [
                     for (var a in ["", ...accents])
-                      k.chip(a.isEmpty ? "Any" : a, _accent == a,
+                      k._chip(a.isEmpty ? "Any" : a, _accent == a,
                           () => setState(() => _accent = a),
                           key: ValueKey("speechAccent-$a")),
                   ]),

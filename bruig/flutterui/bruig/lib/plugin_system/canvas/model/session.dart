@@ -340,6 +340,10 @@ class SessionClip {
 
   WarpMap get warpMap => WarpMap(bpm, markers);
 
+  /// speed is how much faster than its own its sound plays for its [pitch]
+  /// and [cents], where they change its speed.
+  double get speed => math.pow(2, (pitch + cents / 100) / 12).toDouble();
+
   /// needsRender is whether an audio clip plays a rendered sound (warped,
   /// pitched, faded or enveloped) rather than its own.
   bool get needsRender =>

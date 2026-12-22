@@ -82,11 +82,11 @@ extension _SpeechFeel on _SpeechDeviceState {
       child: SingleChildScrollView(
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          k.label("Feel"),
+          k._label("Feel"),
           const SizedBox(height: 4),
           // A dropdown, not chips, leaving the sliders room. Custom shows when
           // the sliders have moved to it; it is not picked.
-          k.dropdown<String>(
+          k._dropdown<String>(
             key: const ValueKey("speechPreset"),
             value: SpeechPreset.values.any((p) => p.name == spec.preset)
                 ? spec.preset
@@ -125,7 +125,7 @@ extension _SpeechFeel on _SpeechDeviceState {
             ),
           ],
           const SizedBox(height: 8),
-          k.section("Performance · how it is spoken"),
+          k._section("Performance · how it is spoken"),
           const SizedBox(height: 4),
           _slider(
               view,
@@ -162,7 +162,7 @@ extension _SpeechFeel on _SpeechDeviceState {
               key: const ValueKey("speechExpression"),
               can: !local),
           const SizedBox(height: 6),
-          k.section("Finish · the sound, after"),
+          k._section("Finish · the sound, after"),
           const SizedBox(height: 4),
           _slider(
             view,

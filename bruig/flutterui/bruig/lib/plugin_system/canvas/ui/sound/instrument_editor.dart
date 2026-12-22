@@ -39,17 +39,17 @@ Color get _envelopeAccent => deviceGroupLook(DeviceGroup.dynamics).$2;
 Color get _filterAccent => deviceGroupLook(DeviceGroup.filter).$2;
 Color get _voicesAccent => const Color(0xFF9A92EA);
 
-String seconds(double s) => s < 1
+String _seconds(double s) => s < 1
     ? "${(s * 1000).round()} ms"
     : "${s.toStringAsFixed(s < 10 ? 2 : 1)} s";
 
-String hertz(double hz) => hz < 1000
+String _hertz(double hz) => hz < 1000
     ? "${hz.toStringAsFixed(hz < 10 ? 2 : 0)} Hz"
     : "${(hz / 1000).toStringAsFixed(1)} kHz";
 
-/// gmFamilies are General MIDI's sixteen families of eight sounds, in
+/// _gmFamilies are General MIDI's sixteen families of eight sounds, in
 /// program order: the sound browser's headings.
-const gmFamilies = [
+const _gmFamilies = [
   "Piano",
   "Chromatic percussion",
   "Organ",
@@ -300,7 +300,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
                 _setPart((p) => p.copyWith(sound: InstrumentSound.builtin));
               }),
             ],
-            for (var (f, family) in gmFamilies.indexed)
+            for (var (f, family) in _gmFamilies.indexed)
               if ([
                 for (var i = f * 8; i < f * 8 + 8; i++)
                   if (shows(gmPrograms[i], family)) i
@@ -384,7 +384,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
       });
     }
     var map = bank && part != null && _font != null
-        ? zoneMap(_font!, part.bank, part.program)
+        ? _zoneMap(_font!, part.bank, part.program)
         : null;
     var muted = TextStyle(fontSize: 10, color: look.studio.muted);
     var strong = TextStyle(fontSize: 10.5, color: look.studio.text);
@@ -405,10 +405,8 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
         title: "Zones",
         accent: accent,
         picture: CustomPaint(
-            painter: _ZonesPainter(map,
-                accent: accent,
-                back: look.studio.display,
-                text: look.studio.muted)),
+            painter:
+                _ZonesPainter(map, accent: accent, back: look.studio.display)),
         knobs: [
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (map == null) ...[
@@ -611,7 +609,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
             c.endInteraction();
           },
           child: CustomPaint(
-            painter: EnvelopePainter(s,
+            painter: _EnvelopePainter(s,
                 accent: a,
                 back: look.studio.display,
                 faint: !s.envelope,
@@ -627,10 +625,10 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
           (v) => v ? "own" : "sound",
           (v) => _set((x) => x.copyWith(envelope: v))),
       knobs: [
-        _knob(look, "instrumentAttack", "Attack", seconds(s.attack), s.attack,
+        _knob(look, "instrumentAttack", "Attack", _seconds(s.attack), s.attack,
             d.attack, 0.001, 10, a, (x, v) => x.copyWith(attack: v),
             log: true),
-        _knob(look, "instrumentDecay", "Decay", seconds(s.decay), s.decay,
+        _knob(look, "instrumentDecay", "Decay", _seconds(s.decay), s.decay,
             d.decay, 0.01, 20, a, (x, v) => x.copyWith(decay: v),
             log: true),
         _knob(
@@ -644,7 +642,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
             1,
             a,
             (x, v) => x.copyWith(sustain: v)),
-        _knob(look, "instrumentRelease", "Release", seconds(s.release),
+        _knob(look, "instrumentRelease", "Release", _seconds(s.release),
             s.release, d.release, 0.01, 20, a, (x, v) => x.copyWith(release: v),
             log: true),
       ],
@@ -683,7 +681,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
           },
           onPanEnd: (_) => c.endInteraction(),
           child: CustomPaint(
-            painter: FilterPainter(s,
+            painter: _FilterPainter(s,
                 accent: a, back: look.studio.display, text: look.studio.muted),
           ),
         );
@@ -697,7 +695,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
           (f) => _set((x) => x.copyWith(filter: f))),
       dim: !on,
       knobs: [
-        _knob(look, "instrumentCutoff", "Cutoff", hertz(s.cutoff), s.cutoff,
+        _knob(look, "instrumentCutoff", "Cutoff", _hertz(s.cutoff), s.cutoff,
             d.cutoff, 20, 20000, a, (x, v) => x.copyWith(cutoff: v),
             log: true),
         _knob(
@@ -728,7 +726,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
             look,
             "instrumentFilterDecay",
             "Decay",
-            seconds(s.filterDecay),
+            _seconds(s.filterDecay),
             s.filterDecay,
             d.filterDecay,
             0.01,
@@ -749,7 +747,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
       title: "LFO",
       accent: a,
       picture: CustomPaint(
-        painter: LfoPainter(s,
+        painter: _LfoPainter(s,
             accent: a, back: look.studio.display, text: look.studio.muted),
       ),
       choice: _choices<LfoTarget>(
@@ -760,7 +758,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
           (t) => t.name,
           (t) => _set((x) => x.copyWith(lfoTarget: t))),
       knobs: [
-        _knob(look, "instrumentLfoRate", "Rate", hertz(s.lfoRate), s.lfoRate,
+        _knob(look, "instrumentLfoRate", "Rate", _hertz(s.lfoRate), s.lfoRate,
             d.lfoRate, 0.05, 30, a, (x, v) => x.copyWith(lfoRate: v),
             log: true),
         _knob(
@@ -787,7 +785,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
       title: "Voices",
       accent: a,
       picture: CustomPaint(
-        painter: VelocityPainter(s,
+        painter: _VelocityPainter(s,
             accent: a, back: look.studio.display, text: look.studio.muted),
       ),
       choice: _choices<VoiceMode>(
@@ -800,7 +798,7 @@ class _InstrumentEditorState extends State<InstrumentEditor> {
       knobs: [
         Opacity(
           opacity: s.mode == VoiceMode.poly ? 0.45 : 1,
-          child: _knob(look, "instrumentGlide", "Glide", seconds(s.glide),
+          child: _knob(look, "instrumentGlide", "Glide", _seconds(s.glide),
               s.glide, d.glide, 0, 5, a, (x, v) => x.copyWith(glide: v)),
         ),
         _knob(

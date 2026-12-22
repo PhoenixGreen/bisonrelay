@@ -2,161 +2,166 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'reset.dart';
-import '../test/canvas_background_media_test.dart' as t0;
-import '../test/canvas_characters_test.dart' as t1;
-import '../test/canvas_chart_fixed_range_test.dart' as t2;
-import '../test/canvas_chart_line_style_test.dart' as t3;
-import '../test/canvas_device_extras_test.dart' as t4;
-import '../test/canvas_document_export_test.dart' as t5;
-import '../test/canvas_document_test.dart' as t6;
-import '../test/canvas_editor_elements_test.dart' as t7;
-import '../test/canvas_element_blend_test.dart' as t8;
-import '../test/canvas_epub_check_test.dart' as t9;
-import '../test/canvas_fretting_test.dart' as t10;
-import '../test/canvas_mix_dsp_test.dart' as t11;
-import '../test/canvas_motion_strip_test.dart' as t12;
-import '../test/canvas_presets_sidebar_test.dart' as t13;
-import '../test/canvas_scenes_panel_test.dart' as t14;
-import '../test/canvas_stage_controls_test.dart' as t15;
-import '../test/canvas_stage_scene_test.dart' as t16;
-import '../test/canvas_surround_output_test.dart' as t17;
-import '../test/canvas_text_editing_test.dart' as t18;
-import '../test/canvas_text_icon_test.dart' as t19;
-import '../test/canvas_tile_map_test.dart' as t20;
-import '../test/canvas_vector_panel_keys_test.dart' as t21;
-import '../test/canvas_vocaliser_test.dart' as t22;
-import '../test/feed_render_scope_test.dart' as t23;
-import '../test/markdown_cards_test.dart' as t24;
-import '../test/nav_items_test.dart' as t25;
-import '../test/post_library_test.dart' as t26;
-import '../test/preview_nav_test.dart' as t27;
-import '../test/reserved_folders_test.dart' as t28;
-import '../test/store_screen_rebuild_test.dart' as t29;
-import '../test/writing_analysis_test.dart' as t30;
+import '../test/canvas_animation_controls_test.dart' as t0;
+import '../test/canvas_background_light_test.dart' as t1;
+import '../test/canvas_camera_lens_test.dart' as t2;
+import '../test/canvas_cast_test.dart' as t3;
+import '../test/canvas_colour_panel_test.dart' as t4;
+import '../test/canvas_counter_saved_form_test.dart' as t5;
+import '../test/canvas_editor_data_test.dart' as t6;
+import '../test/canvas_element_sound_test.dart' as t7;
+import '../test/canvas_expressive_speech_test.dart' as t8;
+import '../test/canvas_interactive_channels_test.dart' as t9;
+import '../test/canvas_motion_editing_test.dart' as t10;
+import '../test/canvas_path_test.dart' as t11;
+import '../test/canvas_play_bar_test.dart' as t12;
+import '../test/canvas_play_task_test.dart' as t13;
+import '../test/canvas_returns_ui_test.dart' as t14;
+import '../test/canvas_scene_sequence_test.dart' as t15;
+import '../test/canvas_sidebar_test.dart' as t16;
+import '../test/canvas_skew_test.dart' as t17;
+import '../test/canvas_stage_view_test.dart' as t18;
+import '../test/canvas_structure_test.dart' as t19;
+import '../test/canvas_team_pitch_test.dart' as t20;
+import '../test/canvas_text_icon_test.dart' as t21;
+import '../test/canvas_text_pictures_test.dart' as t22;
+import '../test/canvas_timeline_clips_test.dart' as t23;
+import '../test/canvas_vector_received_test.dart' as t24;
+import '../test/caret_keys_test.dart' as t25;
+import '../test/color_picker_gradient_test.dart' as t26;
+import '../test/color_picker_layout_test.dart' as t27;
+import '../test/element_specs_test.dart' as t28;
+import '../test/form_help_test.dart' as t29;
+import '../test/notes_settings_test.dart' as t30;
+import '../test/order_thread_test.dart' as t31;
 
 void main() {
-  group('canvas_background_media_test.dart', () {
+  group('canvas_animation_controls_test.dart', () {
     setUpAll(betweenFiles);
     t0.main();
   });
-  group('canvas_characters_test.dart', () {
+  group('canvas_background_light_test.dart', () {
     setUpAll(betweenFiles);
     t1.main();
   });
-  group('canvas_chart_fixed_range_test.dart', () {
+  group('canvas_camera_lens_test.dart', () {
     setUpAll(betweenFiles);
     t2.main();
   });
-  group('canvas_chart_line_style_test.dart', () {
+  group('canvas_cast_test.dart', () {
     setUpAll(betweenFiles);
     t3.main();
   });
-  group('canvas_device_extras_test.dart', () {
+  group('canvas_colour_panel_test.dart', () {
     setUpAll(betweenFiles);
     t4.main();
   });
-  group('canvas_document_export_test.dart', () {
+  group('canvas_counter_saved_form_test.dart', () {
     setUpAll(betweenFiles);
     t5.main();
   });
-  group('canvas_document_test.dart', () {
+  group('canvas_editor_data_test.dart', () {
     setUpAll(betweenFiles);
     t6.main();
   });
-  group('canvas_editor_elements_test.dart', () {
+  group('canvas_element_sound_test.dart', () {
     setUpAll(betweenFiles);
     t7.main();
   });
-  group('canvas_element_blend_test.dart', () {
+  group('canvas_expressive_speech_test.dart', () {
     setUpAll(betweenFiles);
     t8.main();
   });
-  group('canvas_epub_check_test.dart', () {
+  group('canvas_interactive_channels_test.dart', () {
     setUpAll(betweenFiles);
     t9.main();
   });
-  group('canvas_fretting_test.dart', () {
+  group('canvas_motion_editing_test.dart', () {
     setUpAll(betweenFiles);
     t10.main();
   });
-  group('canvas_mix_dsp_test.dart', () {
+  group('canvas_path_test.dart', () {
     setUpAll(betweenFiles);
     t11.main();
   });
-  group('canvas_motion_strip_test.dart', () {
+  group('canvas_play_bar_test.dart', () {
     setUpAll(betweenFiles);
     t12.main();
   });
-  group('canvas_presets_sidebar_test.dart', () {
+  group('canvas_play_task_test.dart', () {
     setUpAll(betweenFiles);
     t13.main();
   });
-  group('canvas_scenes_panel_test.dart', () {
+  group('canvas_returns_ui_test.dart', () {
     setUpAll(betweenFiles);
     t14.main();
   });
-  group('canvas_stage_controls_test.dart', () {
+  group('canvas_scene_sequence_test.dart', () {
     setUpAll(betweenFiles);
     t15.main();
   });
-  group('canvas_stage_scene_test.dart', () {
+  group('canvas_sidebar_test.dart', () {
     setUpAll(betweenFiles);
     t16.main();
   });
-  group('canvas_surround_output_test.dart', () {
+  group('canvas_skew_test.dart', () {
     setUpAll(betweenFiles);
     t17.main();
   });
-  group('canvas_text_editing_test.dart', () {
+  group('canvas_stage_view_test.dart', () {
     setUpAll(betweenFiles);
     t18.main();
   });
-  group('canvas_text_icon_test.dart', () {
+  group('canvas_structure_test.dart', () {
     setUpAll(betweenFiles);
     t19.main();
   });
-  group('canvas_tile_map_test.dart', () {
+  group('canvas_team_pitch_test.dart', () {
     setUpAll(betweenFiles);
     t20.main();
   });
-  group('canvas_vector_panel_keys_test.dart', () {
+  group('canvas_text_icon_test.dart', () {
     setUpAll(betweenFiles);
     t21.main();
   });
-  group('canvas_vocaliser_test.dart', () {
+  group('canvas_text_pictures_test.dart', () {
     setUpAll(betweenFiles);
     t22.main();
   });
-  group('feed_render_scope_test.dart', () {
+  group('canvas_timeline_clips_test.dart', () {
     setUpAll(betweenFiles);
     t23.main();
   });
-  group('markdown_cards_test.dart', () {
+  group('canvas_vector_received_test.dart', () {
     setUpAll(betweenFiles);
     t24.main();
   });
-  group('nav_items_test.dart', () {
+  group('caret_keys_test.dart', () {
     setUpAll(betweenFiles);
     t25.main();
   });
-  group('post_library_test.dart', () {
+  group('color_picker_gradient_test.dart', () {
     setUpAll(betweenFiles);
     t26.main();
   });
-  group('preview_nav_test.dart', () {
+  group('color_picker_layout_test.dart', () {
     setUpAll(betweenFiles);
     t27.main();
   });
-  group('reserved_folders_test.dart', () {
+  group('element_specs_test.dart', () {
     setUpAll(betweenFiles);
     t28.main();
   });
-  group('store_screen_rebuild_test.dart', () {
+  group('form_help_test.dart', () {
     setUpAll(betweenFiles);
     t29.main();
   });
-  group('writing_analysis_test.dart', () {
+  group('notes_settings_test.dart', () {
     setUpAll(betweenFiles);
     t30.main();
+  });
+  group('order_thread_test.dart', () {
+    setUpAll(betweenFiles);
+    t31.main();
   });
 }

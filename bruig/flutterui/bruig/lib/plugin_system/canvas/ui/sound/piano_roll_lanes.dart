@@ -107,7 +107,7 @@ extension _PianoRollLanes on _PianoRollState {
               icon("rollLaneAdd", Icons.add,
                   "Add a second lane: another controller, or velocity", () {
                 setState(() => _lanes
-                    .add(RollLane.all.firstWhere((l) => !_lanes.contains(l))));
+                    .add(RollLane._all.firstWhere((l) => !_lanes.contains(l))));
               }),
             if (i > 0)
               icon("rollLaneRemove", Icons.close, "Take this lane away",
@@ -143,7 +143,7 @@ extension _PianoRollLanes on _PianoRollState {
             ],
           ),
           // A setting's envelope: the clip's length, or its own.
-          if (lane.setting case var key? when clip != null)
+          if (lane._setting case var key? when clip != null)
             DropdownButton<double>(
               key: ValueKey("rollLaneLength-$i"),
               value: clip.lengthOf(key) ?? 0,
@@ -173,9 +173,9 @@ extension _PianoRollLanes on _PianoRollState {
 
   Widget _laneArea(RollContent content, MixerLook look, double width,
       RollLane lane, double laneH) {
-    var control = lane.control;
+    var control = lane._control;
     double valueAt(double y) => (1 - (y - 4) / (laneH - 8)).clamp(0.0, 1.0);
-    if (control == null && lane.setting == null) {
+    if (control == null && lane._setting == null) {
       // A bar for each note: dragged, how hard it is played -- every note
       // picked with it, if it is picked.
       void set(Offset p, {bool transient = true}) {
@@ -228,7 +228,7 @@ extension _PianoRollLanes on _PianoRollState {
         ),
       );
     }
-    if (lane.setting case var key?) {
+    if (lane._setting case var key?) {
       return _settingArea(key, look, width, laneH);
     }
     // A controller's curve: a press adds a point, a drag moves it, a
