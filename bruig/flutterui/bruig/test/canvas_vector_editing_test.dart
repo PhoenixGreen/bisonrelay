@@ -222,10 +222,11 @@ void main() {
 
     test("points taken out, and the run and shape with the last of them", () {
       var e = drawing(square);
-      var less = withoutPoint(e, const VectorPick(0, 0, 0));
+      var less = withoutPoints(e, {const VectorPick(0, 0, 0)});
       expect(less.shapes!.single.paths.single.nodes, hasLength(3));
       var line = drawing('<line x1="0" y1="0" x2="10" y2="10" stroke="red"/>');
-      expect(withoutPoint(line, const VectorPick(0, 0, 0)).shapes, isEmpty);
+      expect(
+          withoutPoints(line, {const VectorPick(0, 0, 0)}).shapes, isEmpty);
     });
 
     test("a corner made smooth, and back", () {
@@ -532,8 +533,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      // Add, a plain "+" in a rebuilt (dense) panel's layers header (the owner's
-      // round 2 notes), and its kinds as tiles.
+      // Add, a plain "+" in a dense panel's layers header, and its kinds as
+      // tiles.
       expect(find.byKey(const ValueKey("vectorLayersAdd")), findsOneWidget);
       await tapKey("vectorLayersAdd");
       expect(find.byKey(const ValueKey("vectorAddTiles")), findsOneWidget);
@@ -673,8 +674,8 @@ void main() {
       expect(shapeHeld(now(), 1), isTrue);
       expect(shapeHeld(now(), 2), isFalse);
 
-      // When each comes in is the Chain's Shapes card now (the owner, 2026-11-08):
-      // see canvas_own_style_test.
+      // When each comes in is the Chain's Shapes card's: see
+      // canvas_own_style_test.
       expect(tester.takeException(), isNull);
     });
 
@@ -2078,7 +2079,8 @@ void main() {
       });
       expect(less.shapes, hasLength(1), reason: "the line went whole");
       expect(less.shapes!.single.paths.single.nodes, hasLength(3));
-      expect(withoutPoint(e, const VectorPick(0, 0, 9)).shapes, hasLength(2),
+      expect(
+          withoutPoints(e, {const VectorPick(0, 0, 9)}).shapes, hasLength(2),
           reason: "a point not there is passed over");
     });
 

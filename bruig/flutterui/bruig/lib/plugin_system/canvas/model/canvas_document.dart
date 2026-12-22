@@ -104,8 +104,7 @@ class CanvasDocument {
 
   /// scenesBus is the Scenes strip: the scenes' own sound -- the transitions'
   /// -- summed through one strip on its way to the master, for the whole
-  /// canvas. Each scene had a strip of its own, so a fader moved on one
-  /// scene left every other transition as it was (the owner, 2026-11-24). As made,
+  /// canvas, so a fader moved on one scene moves every transition. As made,
   /// neutral.
   final ChannelMix scenesBus;
 
@@ -330,9 +329,6 @@ class CanvasDocument {
           actions: _actions)
       : scenes[at];
 
-  /// editing is the master where that is showing, and the scene otherwise.
-  CanvasScene get editing => editingMaster ? master! : scene;
-
   // --------------------------------------------------------------------------
   // The run of scenes: lengths, starts and transitions
   // --------------------------------------------------------------------------
@@ -376,11 +372,9 @@ class CanvasDocument {
 
   /// keepingStarts adjusts scene lengths so every scene also in [before]
   /// starts where it did: a changed transition is absorbed by the scene
-  /// before it. Worked front to back. A scene in [fixed] was just sized by
-  /// hand and is left alone; one that would fall below a frame gives what it
-  /// can.
-  CanvasDocument keepingStarts(CanvasDocument before,
-      {Set<String> fixed = const {}}) {
+  /// before it. Worked front to back; a scene that would fall below a frame
+  /// gives what it can.
+  CanvasDocument keepingStarts(CanvasDocument before) {
     var was = <String, int>{
       for (var (i, s) in before.allScenes.indexed) s.id: before.startOfScene(i),
     };
@@ -389,7 +383,7 @@ class CanvasDocument {
       var list = next.allScenes;
       var want = was[list[i].id];
       var prev = list[i - 1];
-      if (want == null || fixed.contains(prev.id)) continue;
+      if (want == null) continue;
       var off = want - next.startOfScene(i);
       if (off == 0) continue;
       var frames = (prev.frames + off).clamp(1, maxFrameCount).toInt();
@@ -831,7 +825,6 @@ class CanvasDocument {
     List<GameCount>? counts,
     bool? hasCanvas,
     CanvasScene? master,
-    bool clearMaster = false,
     bool? masterOn,
     bool? masterOver,
     List<CanvasElement>? cast,
@@ -840,7 +833,6 @@ class CanvasDocument {
     List<TimelineCue>? cues,
     List<SpokenWord>? words,
     DialogueSpec? dialogue,
-    bool noDialogue = false,
     List<NamedTextStyle>? textStyles,
     List<MusicScore>? scores,
     List<DataSheet>? sheets,
@@ -852,7 +844,7 @@ class CanvasDocument {
 
     // Into the master when it is edited. A length is dropped: the master's
     // is the sequence's.
-    var shared = clearMaster ? null : (master ?? this.master);
+    var shared = master ?? this.master;
     var onIt = (onMaster ?? this.onMaster) &&
         (masterOn ?? this.masterOn) &&
         shared != null;
@@ -915,7 +907,7 @@ class CanvasDocument {
       targets: targets ?? this.targets,
       cues: cues ?? this.cues,
       words: words ?? this.words,
-      dialogue: noDialogue ? null : (dialogue ?? this.dialogue),
+      dialogue: dialogue ?? this.dialogue,
       textStyles: textStyles ?? this.textStyles,
       scores: scores ?? this.scores,
       sheets: sheets ?? this.sheets,
@@ -941,7 +933,7 @@ class CanvasDocument {
     var master =
         p.partOrNone(this.master, (m) => m.mapColours(f.shownOnlyIf(masterOn)));
     var cast = p.list(this.cast, (e) => e.mapColours(hidden));
-    var textStyles = p.list(this.textStyles, (s) => s.mapColours(hidden));
+    var textStyles = p.list(this.textStyles, (s) => s._mapColours(hidden));
     var sheets = p.list(this.sheets, (s) => s.mapColours(f));
     if (!p.changed) return this;
     var next = copyWith(
@@ -971,7 +963,7 @@ class CanvasDocument {
   CanvasDocument forShape(CanvasSize next) {
     var from = shapeKey(size), to = shapeKey(next);
     if (from == to) return copyWith(size: next);
-    var original = originalShape;
+    var original = _originalShape;
 
     // Seeded per scene, from that scene's design. See seedFor.
     CanvasScene moved(CanvasScene scene) {
@@ -1024,7 +1016,7 @@ class CanvasDocument {
   /// publishing part of it, so no exporter needs a range. The master's media
   /// on the timeline counts from the whole run's start, so it is moved back
   /// by where [first] starts: the voice and music of scenes 12 to 17 are
-  /// what plays under them, not the opening's (the owner, 2026-12-11). Sound
+  /// what plays under them, not the opening's. Sound
   /// begun before the range is cut where the range starts (ExportMedia).
   CanvasDocument scenesFrom(int first, int last) {
     var list = allScenes;
@@ -1120,13 +1112,13 @@ class CanvasDocument {
       targets,
       sizeOf: (key) => sizeForShape(key, size),
     );
-    return shapeKey(size) == originalShape ? laid : ownedHere(laid);
+    return shapeKey(size) == _originalShape ? laid : ownedHere(laid);
   }
 
-  /// originalShape is the shape the canvas was first designed at: the first
+  /// _originalShape is the shape the canvas was first designed at: the first
   /// of its targets, else the one it is at. Elements are shared on it and
   /// have their own design on every other (see ElementLayout.fresh).
-  String get originalShape =>
+  String get _originalShape =>
       targets.isNotEmpty ? targets.first : shapeKey(size);
 
   /// removeElement takes an element out, and texts that name it (attached to
@@ -1374,7 +1366,7 @@ class NamedTextStyle {
   final TextSpec spec;
   const NamedTextStyle(this.name, this.spec);
 
-  NamedTextStyle mapColours(ColourMap f) {
+  NamedTextStyle _mapColours(ColourMap f) {
     var next = spec.mapColours(f);
     return identical(next, spec) ? this : NamedTextStyle(name, next);
   }

@@ -9,16 +9,12 @@ import 'dart:math' as math;
 /// started afresh; or one, a note played while another is held only moving
 /// its pitch, as a singer's legato.
 enum VoiceMode {
-  poly("Poly", "Any number of notes at once"),
-  mono("Mono", "One note at a time, each started afresh"),
-  legato(
-      "Legato",
-      "One note at a time; one played while another is held "
-          "only moves the pitch");
+  poly("Poly"),
+  mono("Mono"),
+  legato("Legato");
 
   final String label;
-  final String hint;
-  const VoiceMode(this.label, this.hint);
+  const VoiceMode(this.label);
 }
 
 /// SynthFilter is the instrument's filter: none, or what it lets through.

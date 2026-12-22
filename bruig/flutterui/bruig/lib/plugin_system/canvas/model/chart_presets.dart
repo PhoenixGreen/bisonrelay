@@ -51,19 +51,19 @@ class Picks {
   const Picks(this.sheet, this.range,
       {this.numbers = const [], this.dates = const [], this.names = const []});
 
-  /// labels is the column a chart is labelled by: a date for time, else a
+  /// _labels is the column a chart is labelled by: a date for time, else a
   /// name, else the range's first column.
-  int get labels => names.isNotEmpty
+  int get _labels => names.isNotEmpty
       ? names.first
       : dates.isNotEmpty
           ? dates.first
           : 0;
 
-  SheetLink link(int labels, List<int> series) =>
+  SheetLink _link(int labels, List<int> series) =>
       SheetLink(sheet.id, range, labels: labels, series: series);
 
-  /// flows is whether a name column holds "From > To" labels.
-  bool get flows => names.any((n) {
+  /// _flows is whether a name column holds "From > To" labels.
+  bool get _flows => names.any((n) {
         for (var r = range.r0 + 1; r <= range.r1; r++) {
           var v = sheetShown(sheet, r, range.c0 + n);
           if (RegExp(r"->|→|>").hasMatch(v)) return true;
@@ -172,7 +172,7 @@ String? _needsDates(Picks p) => p.dates.isEmpty ? "a date column" : null;
 // ---- How each kind reads the ticked columns.
 
 SheetLink? _oneNumber(Picks p) =>
-    p.numbers.isEmpty ? null : p.link(p.labels, [p.numbers.first]);
+    p.numbers.isEmpty ? null : p._link(p._labels, [p.numbers.first]);
 
 /// _whenReads is a timeline's: its events named, placed by a column of
 /// numbers -- or by the years they happened, which read as dates.
@@ -181,7 +181,7 @@ SheetLink? _whenReads(Picks p) {
   // price, a count), for the ways that size or plot by it.
   if (p.dates.isEmpty) return p.numbers.isEmpty ? null : _oneNumber(p);
   var named = p.names.isNotEmpty ? p.names.first : p.dates.first;
-  return p.link(named, [p.dates.first]);
+  return p._link(named, [p.dates.first]);
 }
 
 /// _wordsOf is the average length of name column [col]'s words, and how
@@ -255,23 +255,24 @@ String? _needsNumber(Picks p) =>
 
 SheetLink? _ranked(Picks p) => p.numbers.isEmpty
     ? null
-    : p.link(p.labels, [p.numbers.first]).copyWith(sortBy: p.numbers.first);
-SheetLink? _several(Picks p) =>
-    p.numbers.length < 2 ? null : p.link(p.labels, p.numbers.take(6).toList());
+    : p._link(p._labels, [p.numbers.first]).copyWith(sortBy: p.numbers.first);
+SheetLink? _several(Picks p) => p.numbers.length < 2
+    ? null
+    : p._link(p._labels, p.numbers.take(6).toList());
 SheetLink? _overTime(Picks p) {
   if (p.numbers.isEmpty || p.dates.isEmpty) return null;
   // A long sheet: one number, a line for each name. A wide one: a line
   // for each column of numbers, not the first column's alone.
   if (p.names.isNotEmpty) {
-    return p.link(p.dates.first, [p.numbers.first]).copyWith(
+    return p._link(p.dates.first, [p.numbers.first]).copyWith(
         colourBy: p.names.first);
   }
-  return p.link(p.dates.first, p.numbers.take(6).toList());
+  return p._link(p.dates.first, p.numbers.take(6).toList());
 }
 
 SheetLink? _pair(Picks p) => p.numbers.length < 2
     ? null
-    : p.link(p.numbers.first, [p.numbers[1]]).copyWith(
+    : p._link(p.numbers.first, [p.numbers[1]]).copyWith(
         // The points named by the names ticked, not by their numbers.
         pointNames: p.names.isNotEmpty ? p.names.first : -1);
 
@@ -631,7 +632,8 @@ final chartKinds = _withWays(<ChartKind>[
       _oneNumber,
       "a column of numbers",
       [
-        ChartPreset("Stages", "Stages with their values.", [_i, _a], _funnel),
+        ChartPreset(
+            "Stages", "Stages with their values.", [_i, _a], _sortedValues),
         ChartPreset("Dropping in", "The stages drop in one at a time.", [_v],
             _funnelTurn,
             plays: true),
@@ -685,7 +687,7 @@ final chartKinds = _withWays(<ChartKind>[
       "a column of numbers",
       [
         ChartPreset("Named shares", "One bar, the shares written inside.",
-            [_i, _a], _shareBar),
+            [_i, _a], _sortedValues),
         ChartPreset("Wiped across", "The shares wipe in left to right.", [_v],
             _shareWipe,
             plays: true),
@@ -959,12 +961,13 @@ final chartKinds = _withWays(<ChartKind>[
 /// of numbers for each one ranked.
 SheetLink? _bumpReads(Picks p) => p.dates.isEmpty || p.numbers.length < 2
     ? null
-    : p.link(p.dates.first, p.numbers.take(10).toList());
+    : p._link(p.dates.first, p.numbers.take(10).toList());
 
-SheetLink? _twoNumbers(Picks p) =>
-    p.numbers.length < 2 ? null : p.link(p.labels, p.numbers.take(2).toList());
+SheetLink? _twoNumbers(Picks p) => p.numbers.length < 2
+    ? null
+    : p._link(p._labels, p.numbers.take(2).toList());
 SheetLink? _allNumbers(Picks p) =>
-    p.numbers.isEmpty ? null : p.link(p.labels, p.numbers.take(8).toList());
+    p.numbers.isEmpty ? null : p._link(p._labels, p.numbers.take(8).toList());
 String? _needsThree(Picks p) =>
     p.numbers.length < 3 ? "three or more columns of answers" : null;
 String? _needsTwoNumbers(Picks p) =>
@@ -998,15 +1001,17 @@ ChartElement _divLikert(ChartElement e, Picks p) => _relink(
 String? _needsName(Picks p) =>
     p.names.isEmpty ? "a column of names to split by" : null;
 
-SheetLink? _candles(Picks p) =>
-    p.numbers.length < 4 ? null : p.link(p.labels, p.numbers.take(4).toList());
-SheetLink? _radarReads(Picks p) =>
-    p.numbers.length < 3 ? null : p.link(p.labels, p.numbers.take(6).toList());
-SheetLink? _flowReads(Picks p) => !p.flows || p.numbers.isEmpty
+SheetLink? _candles(Picks p) => p.numbers.length < 4
     ? null
-    : p.link(p.names.first, [p.numbers.first]);
+    : p._link(p._labels, p.numbers.take(4).toList());
+SheetLink? _radarReads(Picks p) => p.numbers.length < 3
+    ? null
+    : p._link(p._labels, p.numbers.take(6).toList());
+SheetLink? _flowReads(Picks p) => !p._flows || p.numbers.isEmpty
+    ? null
+    : p._link(p.names.first, [p.numbers.first]);
 SheetLink? _bulletReads(Picks p) =>
-    p.numbers.isEmpty ? null : p.link(p.labels, p.numbers.take(2).toList());
+    p.numbers.isEmpty ? null : p._link(p._labels, p.numbers.take(2).toList());
 
 // ---- The presets: the chart's own fields, then what they lack.
 
@@ -1311,12 +1316,14 @@ ChartElement _timelineGrow(ChartElement e, Picks p) => _plain(e)
 ChartElement _timelineDraw(ChartElement e, Picks p) => _plain(e).copyWith(
     showValues: true, animation: _arrive(ChartAnimationPreset.drawOn));
 
-ChartElement _funnel(ChartElement e, Picks p) => _relink(
+/// _sortedValues is the plain look with its values written, rows sorted by
+/// the first number picked: a funnel's stages, a share's parts.
+ChartElement _sortedValues(ChartElement e, Picks p) => _relink(
     _plain(e).copyWith(
         showValues: true, animation: _arrive(ChartAnimationPreset.none)),
     (l) => l.copyWith(sortBy: p.numbers.first));
-ChartElement _funnelTurn(ChartElement e, Picks p) =>
-    _funnel(e, p).copyWith(animation: _arrive(ChartAnimationPreset.popIn));
+ChartElement _funnelTurn(ChartElement e, Picks p) => _sortedValues(e, p)
+    .copyWith(animation: _arrive(ChartAnimationPreset.popIn));
 
 ChartElement _bubbles(ChartElement e, Picks p) => _plain(e)
     .copyWith(showValues: true, animation: _arrive(ChartAnimationPreset.popIn));
@@ -1333,12 +1340,8 @@ ChartElement _slope(ChartElement e, Picks p) => _plain(e).copyWith(
 ChartElement _slopeLit(ChartElement e, Picks p) =>
     _slope(e, p).copyWith(highlights: [_top(3)]);
 
-ChartElement _shareBar(ChartElement e, Picks p) => _relink(
-    _plain(e).copyWith(
-        showValues: true, animation: _arrive(ChartAnimationPreset.none)),
-    (l) => l.copyWith(sortBy: p.numbers.first));
 ChartElement _shareWipe(ChartElement e, Picks p) =>
-    _shareBar(e, p).copyWith(animation: _arrive(ChartAnimationPreset.wipe));
+    _sortedValues(e, p).copyWith(animation: _arrive(ChartAnimationPreset.wipe));
 
 ChartElement _lollipop(ChartElement e, Picks p) => _plain(e)
     .copyWith(showValues: true, animation: _arrive(ChartAnimationPreset.grow));
@@ -1368,7 +1371,7 @@ enum ChartModifier {
         log => type.isCartesian && !type.isBar,
       };
 
-  ChartElement apply(ChartElement e, Picks p) => switch (this) {
+  ChartElement _apply(ChartElement e, Picks p) => switch (this) {
         highlight => e.copyWith(highlights: [...e.highlights, _top(1)]),
         average => e.copyWith(notes: [
             ...e.notes,
@@ -1491,7 +1494,7 @@ KindFit kindFit(ChartKind k, Picks p) {
         return const KindFit(0.4, "Its numbers aren't years or dates.");
       }
     case ChartType.tileMap:
-      var named = p.names.isNotEmpty ? p.names.first : p.labels;
+      var named = p.names.isNotEmpty ? p.names.first : p._labels;
       var codes = [
         for (var r = g.r0 + 1; r <= g.r1; r++)
           sheetShown(p.sheet, r, g.c0 + named).trim().toUpperCase()
@@ -1553,7 +1556,7 @@ ChartElement? presetChart(
       title: like.title));
   chart = preset.apply(chart, p);
   for (var m in mods) {
-    if (m.fits(chart.type, p)) chart = m.apply(chart, p);
+    if (m.fits(chart.type, p)) chart = m._apply(chart, p);
   }
   return read(chart);
 }
@@ -1618,7 +1621,7 @@ final Map<ChartType, List<ChartPreset>> _waysOf = {
         "Bars from one edge",
         "Stages as bars on one baseline, so lengths compare; the share kept beside.",
         [_a],
-        (e, p) => _way(_funnel(e, p), "bars")),
+        (e, p) => _way(_sortedValues(e, p), "bars")),
     ChartPreset(
         "What was lost",
         "Each stage over a pale ghost of the one before.",
@@ -1776,7 +1779,7 @@ final Map<ChartType, List<ChartPreset>> _waysOf = {
         "With the halfway mark",
         "A line at the halfway mark and how many make a majority.",
         [_a, _v],
-        (e, p) => _way(_shareBar(e, p), "majority")),
+        (e, p) => _way(_sortedValues(e, p), "majority")),
   ],
   ChartType.lollipop: [
     ChartPreset(

@@ -1,4 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 // track_marks.dart is an element's own keyframes as the Keys strip and the
 // Curves show them: a row a property (Location, Scale, Rotation, Opacity)
@@ -16,9 +17,9 @@ typedef KeyMark = ({String row, int frame});
 /// keyframes themselves.
 const allRow = "all";
 
-/// channelRow is the row of the channel [name] (a counter's number, a
+/// _channelRow is the row of the channel [name] (a counter's number, a
 /// chart's reveal).
-String channelRow(String name) => "v:$name";
+String _channelRow(String name) => "v:$name";
 
 /// rowLabel is what a row is called.
 String rowLabel(String row) {
@@ -37,7 +38,7 @@ String rowOfValue(String id) => switch (id) {
       "scale" => KeyProp.scale.name,
       "rotate" => KeyProp.rotation.name,
       "opacity" => KeyProp.opacity.name,
-      _ => channelRow(id),
+      _ => _channelRow(id),
     };
 
 extension TrackMarks on ElementTrack {
@@ -53,7 +54,7 @@ extension TrackMarks on ElementTrack {
     var channels = <String>{
       for (var k in keys) ...k.values.keys,
     };
-    out.addAll(channels.map(channelRow));
+    out.addAll(channels.map(_channelRow));
     if (out.isEmpty && keys.isNotEmpty) out.add(allRow);
     return out;
   }
@@ -72,7 +73,9 @@ extension TrackMarks on ElementTrack {
           if (pinsRow(k, row)) k.frame
       ];
 
-  /// allMarks is every mark on the rows shown.
+  /// allMarks is every mark on the rows shown: a test picks them all with it,
+  /// as a drag across the rows does.
+  @visibleForTesting
   List<KeyMark> get allMarks => [
         for (var r in rows)
           for (var f in marksOn(r)) (row: r, frame: f)

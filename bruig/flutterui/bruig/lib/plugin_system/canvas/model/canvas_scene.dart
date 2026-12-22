@@ -18,8 +18,8 @@ export 'package:bruig/plugin_system/canvas/model/scene_transition.dart';
 // it. A document plays its scenes one after another (CanvasDocument.scene);
 // the page's size, guides and publishing settings are the document's.
 
-/// maxPageValues is how many values a page may carry (CanvasScene.values).
-const maxPageValues = 100;
+/// _maxPageValues is how many values a page may carry (CanvasScene.values).
+const _maxPageValues = 100;
 
 /// CanvasScene is one canvas in a document: what is on it, how long it runs,
 /// and what happens at the end of it.
@@ -140,7 +140,6 @@ class CanvasScene {
     List<TimelineAction>? actions,
     bool? holds,
     CanvasBackground? background,
-    bool clearBackground = false,
     bool? backgroundOff,
     bool? masterOff,
     Map<String, String>? values,
@@ -160,7 +159,7 @@ class CanvasScene {
         frames: (frames ?? this.frames).clamp(1, maxFrameCount),
         actions: actions ?? this.actions,
         holds: holds ?? this.holds,
-        background: clearBackground ? null : (background ?? this.background),
+        background: background ?? this.background,
         backgroundOff: backgroundOff ?? this.backgroundOff,
         masterOff: masterOff ?? this.masterOff,
         values: values ?? this.values,
@@ -218,7 +217,7 @@ class CanvasScene {
       masterOff: jsonBool(json["masterOff"], false),
       values: {
         if (json["values"] case Map raw)
-          for (var MapEntry(:key, :value) in raw.entries.take(maxPageValues))
+          for (var MapEntry(:key, :value) in raw.entries.take(_maxPageValues))
             if (key is String && value is String)
               jsonLabel(key, ""): jsonString(value, ""),
       },

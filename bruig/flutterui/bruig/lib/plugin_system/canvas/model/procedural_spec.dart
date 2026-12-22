@@ -18,35 +18,32 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 /// ProceduralStyle is which generator runs, ordered quietest to loudest as
 /// the dropdown shows. See render/procedural/.
 enum ProceduralStyle {
-  plain("Plain", "A flat fill, or a gradient between the two colours"),
-  gradientMesh("Gradient mesh", "Soft blended blooms of colour"),
-  dotGrid("Dot grid", "An even field of dots, sized by the density"),
-  lineGrid("Line grid", "Ruled lines, square or isometric"),
-  hexGrid("Hex grid", "A honeycomb of outlined cells"),
-  contours("Contours", "Nested contour lines from a smooth noise field"),
-  flowWaves("Flow waves", "Ribbons of light bent through a flow field"),
-  bokeh("Bokeh", "Soft out-of-focus discs of light"),
-  starfield("Starfield", "Scattered points of light, brightest in the middle"),
-  circuit("Circuit", "Right-angled traces with pads at the corners"),
-  rain("Symbol rain", "Columns of falling glyphs, brightest at the head"),
-  rings("Rings", "Concentric rings radiating from a point"),
-  blockchain("Blockchain",
-      "Chained blocks, a node network, a ledger, a Merkle tree or a field of blocks"),
+  plain("Plain"),
+  gradientMesh("Gradient mesh"),
+  dotGrid("Dot grid"),
+  lineGrid("Line grid"),
+  hexGrid("Hex grid"),
+  contours("Contours"),
+  flowWaves("Flow waves"),
+  bokeh("Bokeh"),
+  starfield("Starfield"),
+  circuit("Circuit"),
+  rain("Symbol rain"),
+  rings("Rings"),
+  blockchain("Blockchain"),
   // The drawn ones: pen and brush marks, suited to a pattern in lettering.
-  halftone("Halftone", "Comic-book dots, bigger where the ink is heavier"),
-  speedLines("Speed lines", "Rays bursting out from a point"),
-  crosshatch("Crosshatch", "Inked hatching, crossed at an angle"),
-  splatter("Paint splatter", "Thrown ink, with droplets and drips"),
-  flames("Flames", "Tongues of fire licking upward"),
-  pitch("Sports pitch", "A marked playing surface, drawn to scale"),
+  halftone("Halftone"),
+  speedLines("Speed lines"),
+  crosshatch("Crosshatch"),
+  splatter("Paint splatter"),
+  flames("Flames"),
+  pitch("Sports pitch"),
   // Surfaces: the ground itself rather than marks on one.
-  metal("Metal texture", "Brushed metal, with rust, damage and a sheen"),
-  surface("Surface",
-      "Paper, concrete, wood, marble, carbon fibre, fabric or leather");
+  metal("Metal texture"),
+  surface("Surface");
 
   final String label;
-  final String description;
-  const ProceduralStyle(this.label, this.description);
+  const ProceduralStyle(this.label);
 
   StyleFamily get family => switch (this) {
         plain ||
@@ -107,23 +104,20 @@ enum StyleFamily {
 /// on a diagram stay in the right places.
 enum PitchSport {
   // The names are saved in documents; labels and order may change.
-  football("Football", 105 / 68),
-  futsal("Futsal", 40 / 20),
-  basketball("Basketball (FIBA)", 28 / 15),
-  basketballNba("Basketball (NBA)", 28.65 / 15.24),
-  tennis("Tennis", 23.77 / 10.97),
-  hockey("Field hockey", 91.4 / 55),
-  iceHockey("Ice hockey (NHL)", 60.96 / 25.91),
-  rugby("Rugby union", 100 / 70),
-  rugbyLeague("Rugby league", 100 / 68),
-  americanFootball("American football", 109.728 / 48.768),
-  blank("Blank field", 105 / 68);
+  football("Football"),
+  futsal("Futsal"),
+  basketball("Basketball (FIBA)"),
+  basketballNba("Basketball (NBA)"),
+  tennis("Tennis"),
+  hockey("Field hockey"),
+  iceHockey("Ice hockey (NHL)"),
+  rugby("Rugby union"),
+  rugbyLeague("Rugby league"),
+  americanFootball("American football"),
+  blank("Blank field");
 
   final String label;
-
-  /// aspect is length divided by width, from the sport's own laws.
-  final double aspect;
-  const PitchSport(this.label, this.aspect);
+  const PitchSport(this.label);
 
   static PitchSport fromName(String? name) => values
       .firstWhere((s) => s.name == name, orElse: () => PitchSport.football);

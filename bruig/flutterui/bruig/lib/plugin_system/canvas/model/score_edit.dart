@@ -182,11 +182,11 @@ extension ScoreEdits on MusicScore {
     return withBar(at.part, at.staff, at.bar, bar);
   }
 
-  /// overwrite writes [made] into [c]'s voice at its time, as MuseScore's
+  /// _overwrite writes [made] into [c]'s voice at its time, as MuseScore's
   /// note input does: what it covers goes, a note it cuts into is cut short
   /// (or turned to rests where the new length cannot be written), and the
   /// rest becomes rests. It is cut at the bar's end.
-  MusicScore overwrite(ScoreCursor c, ScoreEvent made) {
+  MusicScore _overwrite(ScoreCursor c, ScoreEvent made) {
     var p = partById(c.part);
     if (p == null || c.staff >= p.staves.length) return this;
     var barQ = barQuarters(c.bar);
@@ -256,7 +256,7 @@ extension ScoreEdits on MusicScore {
         pitches: [...pitches]..sort((a, b) => a.key.compareTo(b.key)),
         slash: slash,
         strum: strum);
-    var next = overwrite(c, made);
+    var next = _overwrite(c, made);
     var written = next.event(id)?.quarters ?? made.quarters;
     var at = c.at + written;
     var cur = c;
@@ -308,7 +308,7 @@ extension ScoreEdits on MusicScore {
     var at = find(id);
     var e = event(id);
     if (at == null || e == null) return this;
-    return overwrite((
+    return _overwrite((
       part: at.part,
       staff: at.staff,
       bar: at.bar,
@@ -461,21 +461,18 @@ extension ScoreEdits on MusicScore {
         ]);
   }
 
-  /// removeBars takes out [count] bars from [at], never the last one.
-  MusicScore removeBars(int at, [int count = 1]) {
-    if (barCount - count < 1 || at < 0 || at + count > barCount) return this;
-    bool inside(ScoreTime t) => t.bar >= at && t.bar < at + count;
-    ScoreTime shift(ScoreTime t) =>
-        t.bar >= at + count ? (bar: t.bar - count, at: t.at) : t;
-    return copyWith(bars: [...bars]..removeRange(at, at + count), spanners: [
+  /// removeBars takes out bar [at], never the last one.
+  MusicScore removeBars(int at) {
+    if (barCount < 2 || at < 0 || at >= barCount) return this;
+    ScoreTime shift(ScoreTime t) => t.bar > at ? (bar: t.bar - 1, at: t.at) : t;
+    return copyWith(bars: [...bars]..removeAt(at), spanners: [
       for (var s in spanners)
-        if (!inside(s.from) && !inside(s.to))
+        if (s.from.bar != at && s.to.bar != at)
           Spanner(s.id, s.kind, s.part, s.staff, shift(s.from), shift(s.to))
     ], parts: [
       for (var p in parts)
         p.copyWith(staves: [
-          for (var st in p.staves)
-            st.copyWith(bars: [...st.bars]..removeRange(at, at + count))
+          for (var st in p.staves) st.copyWith(bars: [...st.bars]..removeAt(at))
         ])
     ]);
   }
@@ -509,25 +506,6 @@ extension ScoreEdits on MusicScore {
           ],
           short: inst.short),
     ]);
-  }
-
-  MusicScore removePart(String id) => copyWith(parts: [
-        for (var p in parts)
-          if (p.id != id) p
-      ], spanners: [
-        for (var s in spanners)
-          if (s.part != id) s
-      ]);
-
-  /// movePart moves part [id] [by] places down (up for negative).
-  MusicScore movePart(String id, int by) {
-    var i = parts.indexWhere((p) => p.id == id);
-    if (i < 0) return this;
-    var j = (i + by).clamp(0, parts.length - 1);
-    var list = [...parts];
-    var p = list.removeAt(i);
-    list.insert(j, p);
-    return copyWith(parts: list);
   }
 
   MusicScore setClef(String part, int staff, Clef clef) => copyWith(parts: [

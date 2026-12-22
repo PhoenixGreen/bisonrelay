@@ -71,9 +71,8 @@ FootballForm footballForms(dynamic json, {int count = 5}) {
 List<List<String>> fillFootballForm(
   List<List<String>> rows,
   DataSource source,
-  FootballForm forms, {
-  bool headerRow = true,
-}) {
+  FootballForm forms,
+) {
   if (forms.isEmpty || rows.length < 2) return rows;
 
   var target = -1;
@@ -97,7 +96,7 @@ List<List<String>> fillFootballForm(
   var out = [
     for (var row in rows) [...row]
   ];
-  for (var r = headerRow ? 1 : 0; r < out.length; r++) {
+  for (var r = 1; r < out.length; r++) {
     if (by >= out[r].length || target >= out[r].length) continue;
 
     // Only where the response sent no form: a plan that includes the field

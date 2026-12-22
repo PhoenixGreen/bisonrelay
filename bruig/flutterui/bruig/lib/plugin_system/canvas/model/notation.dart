@@ -46,7 +46,7 @@ class Written {
       this.voice = 0,
       this.tuplet = false});
 
-  Written withAccidentals(List<int?> signs) => Written(at, quarters,
+  Written _withAccidentals(List<int?> signs) => Written(at, quarters,
       keys: keys,
       notes: notes,
       tiedOn: tiedOn,
@@ -117,14 +117,11 @@ class Score {
   final List<Staff> staves;
   final List<Bar> bars;
 
-  /// noteStarts are each of the part's notes' starts, in quarters.
-  final List<double> noteStarts;
-
   int voicesIn(Bar bar, Staff staff) =>
       {for (var w in bar.staves[staff] ?? const <Written>[]) w.voice}.length;
 
-  const Score(this.beatsPerBar, this.beatUnit, this.barQuarters, this.staves,
-      this.bars, this.noteStarts,
+  const Score(
+      this.beatsPerBar, this.beatUnit, this.barQuarters, this.staves, this.bars,
       {this.fifths = 0});
 }
 
@@ -145,12 +142,12 @@ const int splitKey = 60;
 const List<double> _values = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.375, 0.25];
 
 /// writeScore writes [notes] at [tempo] quarters a minute, in bars of
-/// [beatsPerBar] over [beatUnit], times rounded to [grid] quarters.
+/// [beatsPerBar] over [beatUnit], times rounded to sixteenths, or to thirds
+/// of a beat where the beat is played in threes.
 Score writeScore(List<MidiNote> notes,
     {double tempo = 120,
     int beatsPerBar = 4,
     int beatUnit = 4,
-    double grid = 0.25,
     Set<Staff>? only,
     int? fifths}) {
   var key = fifths ?? keyFifthsOf(notes);
@@ -160,7 +157,7 @@ Score writeScore(List<MidiNote> notes,
   // compound time, whose beat is three already.
   var compound = beatUnit == 8 && beatsPerBar % 3 == 0;
   var triplets = <int>{};
-  if (!compound && grid == 0.25) {
+  if (!compound) {
     var votes = <int, int>{};
     for (var n in notes) {
       var t = raw(n.start);
@@ -181,13 +178,13 @@ Score writeScore(List<MidiNote> notes,
   }
   double q(double seconds) {
     var t = raw(seconds);
-    var step = triplets.contains(t.floor()) ? 1 / 3 : grid;
+    var step = triplets.contains(t.floor()) ? 1 / 3 : 0.25;
     return _onGrid((t / step).round() * step);
   }
 
   /// least is the shortest a note from [start] is written.
   double least(double start) =>
-      triplets.contains((start + 1e-9).floor()) ? 1 / 3 : grid;
+      triplets.contains((start + 1e-9).floor()) ? 1 / 3 : 0.25;
   var starts = [for (var n in notes) q(n.start)];
 
   // One staff when every note is on it, else both.
@@ -356,12 +353,12 @@ Score writeScore(List<MidiNote> notes,
       }
       staffMap[staff] = [
         for (var (w, _, _) in pending)
-          w.isRest ? w : w.withAccidentals(signed[w] ?? const []),
+          w.isRest ? w : w._withAccidentals(signed[w] ?? const []),
       ];
     }
     bars.add(Bar(b + 1, from, staffMap));
   }
-  return Score(beatsPerBar, beatUnit, barQ, staves, bars, starts, fifths: key);
+  return Score(beatsPerBar, beatUnit, barQ, staves, bars, fifths: key);
 }
 
 /// _spell is [length] quarters from [at] as written values, each flagged if

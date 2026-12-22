@@ -61,8 +61,8 @@ class ColourPass {
   Color? orNone(Color? c, {bool shown = true}) =>
       c == null ? null : call(c, shown: shown);
 
-  /// argb maps a colour kept as a 0xAARRGGBB number.
-  int argb(int v, {bool shown = true}) {
+  /// _argb maps a colour kept as a 0xAARRGGBB number.
+  int _argb(int v, {bool shown = true}) {
     var c = Color(v & 0xFFFFFFFF);
     var next = f(c, shown: shown);
     if (next == c) return v;
@@ -70,9 +70,9 @@ class ColourPass {
     return next.toARGB32();
   }
 
-  /// argbOrNone is [argb] for a number that may be none.
+  /// argbOrNone is [_argb] for a number that may be none.
   int? argbOrNone(int? v, {bool shown = true}) =>
-      v == null ? null : argb(v, shown: shown);
+      v == null ? null : _argb(v, shown: shown);
 
   /// rgb maps a colour kept as 0xRRGGBB, with no alpha: it is handed over
   /// opaque, and the answer's alpha is dropped on the way back, so a map
@@ -90,10 +90,10 @@ class ColourPass {
   /// argbNumber maps a colour kept as a 0xAARRGGBB number held in a double,
   /// as a Design device keys its colours. A number that is not finite is not
   /// a colour and is left as it is.
-  double argbNumber(double v, {bool shown = true}) {
+  double argbNumber(double v) {
     if (!v.isFinite) return v;
     var c = Color(v.toInt() & 0xFFFFFFFF);
-    var next = f(c, shown: shown);
+    var next = f(c, shown: true);
     if (next == c) return v;
     changed = true;
     return next.toARGB32().toDouble();
@@ -103,10 +103,10 @@ class ColourPass {
   /// no "#", as a character's shape choices keep theirs. The answer is
   /// written the same way, lower case, its alpha dropped as for [rgb]; a
   /// string that is not six hex digits is not a colour and is left alone.
-  String hex(String s, {bool shown = true}) {
+  String hex(String s) {
     if (!RegExp(r"^[0-9a-fA-F]{6}$").hasMatch(s)) return s;
     var v = int.parse(s, radix: 16);
-    var out = rgb(v, shown: shown);
+    var out = rgb(v);
     if (out == v) return s;
     return out.toRadixString(16).padLeft(6, "0");
   }
@@ -171,7 +171,7 @@ Map<K, V> mappedValues<K, V>(Map<K, V> items, V Function(K key, V v) map) {
 /// GradientStopColours maps a gradient stop's colour. Defined here rather
 /// than on the class, which the app's theming shares.
 extension GradientStopColours on GradientStop {
-  GradientStop mapColours(ColourMap f) {
+  GradientStop _mapColours(ColourMap f) {
     var next = f(color, shown: true);
     return next == color ? this : copyWith(color: next);
   }
@@ -184,7 +184,7 @@ extension GradientSpecColours on GradientSpec {
   GradientSpec mapColours(ColourMap f) {
     var p = ColourPass(f);
     var to = p(this.to);
-    var more = p.list(this.more, (s) => s.mapColours(f));
+    var more = p.list(this.more, (s) => s._mapColours(f));
     if (!p.changed) return this;
     return copyWith(to: to, more: more);
   }

@@ -49,9 +49,9 @@ class MidiParam {
   }
 }
 
-/// scaleNames and scaleSteps are the Scale effect's scales, each as
+/// _scaleNames and scaleSteps are the Scale effect's scales, each as
 /// semitones from the root.
-const scaleNames = [
+const _scaleNames = [
   "Major",
   "Minor",
   "Harmonic minor",
@@ -71,15 +71,15 @@ const scaleSteps = [
   [0, 3, 5, 7, 10],
   [0, 3, 5, 6, 7, 10],
 ];
-const noteNames = [
+const _noteNames = [
   "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", //
 ];
 
 /// arpRateNames and arpRates are the arpeggiator's step lengths, as a share
 /// of a whole note.
 const arpRateNames = ["1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"];
-const arpRates = [1 / 4, 1 / 8, 1 / 12, 1 / 16, 1 / 24, 1 / 32];
-const arpStyleNames = [
+const _arpRates = [1 / 4, 1 / 8, 1 / 12, 1 / 16, 1 / 24, 1 / 32];
+const _arpStyleNames = [
   "Up",
   "Down",
   "Up and down",
@@ -91,7 +91,7 @@ const arpStyleNames = [
 enum MidiEffectKind {
   arpeggiator("Arpeggiator", "Arp", [
     MidiParam.choice("rate", "Rate", arpRateNames, 3),
-    MidiParam.choice("style", "Style", arpStyleNames, 0),
+    MidiParam.choice("style", "Style", _arpStyleNames, 0),
     MidiParam("octaves", "Octaves", 1, 4, 1),
     MidiParam("gate", "Gate", 0.1, 1, 0.6, unit: "%"),
   ]),
@@ -101,8 +101,8 @@ enum MidiEffectKind {
     MidiParam("shift3", "Note 4", -24, 24, 0, unit: "st"),
   ]),
   scale("Scale", "Scale", [
-    MidiParam.choice("root", "Root", noteNames, 0),
-    MidiParam.choice("scale", "Scale", scaleNames, 0),
+    MidiParam.choice("root", "Root", _noteNames, 0),
+    MidiParam.choice("scale", "Scale", _scaleNames, 0),
   ]),
   velocity("Velocity", "Vel", [
     MidiParam("low", "Lowest", 1, 127, 1),
@@ -117,7 +117,7 @@ enum MidiEffectKind {
   final List<MidiParam> params;
   const MidiEffectKind(this.label, this.short, this.params);
 
-  MidiParam param(String id) => params.firstWhere((p) => p.id == id);
+  MidiParam _param(String id) => params.firstWhere((p) => p.id == id);
 
   static MidiEffectKind? fromName(Object? name) =>
       values.where((k) => k.name == name).firstOrNull;
@@ -132,11 +132,11 @@ class MidiEffect {
 
   const MidiEffect(this.kind, {this.on = true, this.values = const {}});
 
-  double value(String id) => values[id] ?? kind.param(id).initial;
+  double value(String id) => values[id] ?? kind._param(id).initial;
   int choice(String id) => value(id).round();
 
   MidiEffect withValue(String id, double v) {
-    var p = kind.param(id);
+    var p = kind._param(id);
     var x = v.clamp(p.min, p.max).toDouble();
     if (p.isChoice || p.unit != "%") x = x.roundToDouble();
     return MidiEffect(kind, on: on, values: {...values, id: x});
@@ -230,7 +230,7 @@ MidiEffect? arpeggiatorOf(List<MidiEffect> effects) => effects
 /// arpStepSeconds is how long one of [arp]'s steps lasts at
 /// [secondsPerBeat] a quarter note.
 double arpStepSeconds(MidiEffect arp, double secondsPerBeat) =>
-    arpRates[arp.choice("rate").clamp(0, arpRates.length - 1)] *
+    _arpRates[arp.choice("rate").clamp(0, _arpRates.length - 1)] *
     4 *
     secondsPerBeat;
 
@@ -241,9 +241,9 @@ class Arpeggio {
   int _step = 0;
   Arpeggio(this.arp, {math.Random? random}) : random = random ?? math.Random();
 
-  /// sequence is [held] (in pressing order) as the style plays them, through
+  /// _sequence is [held] (in pressing order) as the style plays them, through
   /// the octaves.
-  List<int> sequence(List<int> held) {
+  List<int> _sequence(List<int> held) {
     if (held.isEmpty) return const [];
     var octaves = arp.value("octaves").round().clamp(1, 4);
     var sorted = [...held]..sort();
@@ -267,13 +267,13 @@ class Arpeggio {
 
   /// next is the key to play on this step from [held], or null for none.
   int? next(List<int> held) {
-    var seq = sequence(held);
+    var seq = _sequence(held);
     if (seq.isEmpty) return null;
     if (arp.choice("style") == 5) return seq[random.nextInt(seq.length)];
     return seq[_step++ % seq.length];
   }
 
-  void reset() => _step = 0;
+  void _reset() => _step = 0;
 }
 
 /// applyMidiEffects is [notes] (in seconds) through the chain, before
@@ -310,7 +310,7 @@ List<MidiNote> applyMidiEffects(
     // those held joins the pattern where it has got to, as live and as in
     // Ableton.
     if (keys.isEmpty) {
-      player.reset();
+      player._reset();
       continue;
     }
     var key = player.next(keys);

@@ -76,8 +76,8 @@ void main() {
   group("the last settings", () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    // the owner, 2026-11-19: a book for a store says what that store would say,
-    // and how to check it as Apple does.
+    // A book for a store says what that store would say, and how to check
+    // it as Apple does.
     testWidgets("an EPUB for a store says what it would refuse",
         (tester) async {
       useEpubcheckForTest(null);
@@ -418,7 +418,7 @@ void main() {
       for (var preset in canvasSizePresets) {
         var wanted = known[(preset.label, preset.ratio)];
         if (wanted == null) continue;
-        expect([preset.width, preset.height], [wanted.$1, wanted.$2],
+        expect([preset.width, _heightOf(preset)], [wanted.$1, wanted.$2],
             reason: preset.label);
       }
     });
@@ -428,7 +428,7 @@ void main() {
           (p) => p.ratio == CanvasRatio.a4 && p.label == "A4 at 150dpi");
       // 210mm by 297mm at 150 dots to the inch.
       expect(a4.width, closeTo(210 / 25.4 * 150, 12));
-      expect(a4.height, closeTo(297 / 25.4 * 150, 16));
+      expect(_heightOf(a4), closeTo(297 / 25.4 * 150, 16));
     });
 
     test("and turning the paper turns the size", () {
@@ -436,9 +436,9 @@ void main() {
           (p) => p.ratio == CanvasRatio.a4 && p.label == "A4 at 150dpi");
       var landscape = canvasSizePresets.firstWhere(
           (p) => p.ratio == CanvasRatio.a4Wide && p.label == "A4 at 150dpi");
-      expect(landscape.width, portrait.height,
+      expect(landscape.width, _heightOf(portrait),
           reason: "the long edge is the width now");
-      expect(landscape.height, closeTo(portrait.width, 2));
+      expect(_heightOf(landscape), closeTo(portrait.width, 2));
     });
 
     test("every preset fits inside what a canvas may be", () {
@@ -660,7 +660,7 @@ void main() {
           reason: "one scene is shorter than four of them");
     });
   });
-  // the owner, 2026-11-19: a canvas shared in Files is shared on terms set first
+  // A canvas shared in Files is shared on terms set first
   // -- who can fetch it, its cost, its description -- not free to everyone.
   group("sharing in Files", () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -694,3 +694,7 @@ void main() {
     });
   });
 }
+
+/// _heightOf is the height a canvas set to [preset] has.
+int _heightOf(CanvasSizePreset preset) =>
+    CanvasSize(ratio: preset.ratio, width: preset.width).height;

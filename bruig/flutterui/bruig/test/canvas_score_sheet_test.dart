@@ -481,7 +481,9 @@ void main() {
       c.sheetPressed(
           e, sheetBox, Offset(track.left + track.width / 2, track.center.dy));
       var s = c.scoreById(e.score)!;
-      var total = s.secondsAt(s.playOrder(), s.lengthQuarters());
+      var order = s.playOrder();
+      var total =
+          s.secondsAt(order, order.last.start + s.barQuarters(order.last.bar));
       expect(c.frame, closeTo(frameOf(c, total / 2), 1));
     });
 

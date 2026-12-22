@@ -8,22 +8,12 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart'
 
 /// CanvasKind is which sort of document this is; scenes by default.
 enum CanvasKind {
-  scenes(
-      "Scenes",
-      "Canvases played one after another: a video, an animation, "
-          "a presentation, a set of images"),
-  pages(
-      "Pages",
-      "Leaves of a document: covers, page numbers, facing pages "
-          "and a page turn between them"),
-  audio(
-      "Audio",
-      "A piece of sound: a song, a podcast, a soundtrack, made on the "
-          "timeline and the mixer");
+  scenes("Scenes"),
+  pages("Pages"),
+  audio("Audio");
 
   final String label;
-  final String description;
-  const CanvasKind(this.label, this.description);
+  const CanvasKind(this.label);
 
   bool get isPages => this == pages;
 

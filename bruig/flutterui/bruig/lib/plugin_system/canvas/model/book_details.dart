@@ -3,20 +3,20 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart'
 
 // book_details.dart is what a store and a reader are told about a book: who
 // wrote it, what it is, and the ISBN of each edition. Kept with the canvas
-// (PagesSpec.book) and written into every EPUB's package. the owner, 2026-11-19,
-// step 2 of the ebook plan: Apple takes an ISBN only with a book's first
-// upload, so it is set here before any submission.
+// (PagesSpec.book) and written into every EPUB's package. Apple takes an
+// ISBN only with a book's first upload, so it is set here before any
+// submission.
 
 /// BookEdition is one form a book is sold in, each with its own ISBN where
 /// it carries one: the plain and interactive EPUBs are different editions,
 /// as is the print one.
 enum BookEdition {
-  ebook("Ebook", "The plain EPUB: pictures, spreads and panels"),
-  interactive("Interactive ebook", "The EPUB with sound, buttons and motion"),
-  print("Print", "A printed paperback or hardcover");
+  ebook("Ebook"),
+  interactive("Interactive ebook"),
+  print("Print");
 
-  final String label, description;
-  const BookEdition(this.label, this.description);
+  final String label;
+  const BookEdition(this.label);
 }
 
 class BookDetails {
@@ -180,14 +180,14 @@ class BookDetails {
   }
 }
 
-/// isbnDigits is [isbn] without its hyphens and spaces, upper-cased.
-String isbnDigits(String isbn) =>
+/// _isbnDigits is [isbn] without its hyphens and spaces, upper-cased.
+String _isbnDigits(String isbn) =>
     isbn.replaceAll(RegExp(r"[\s-]"), "").toUpperCase();
 
 /// isbnProblem says what is wrong with [isbn], or null for a valid ISBN-10
 /// or ISBN-13 (or none at all).
 String? isbnProblem(String isbn) {
-  var d = isbnDigits(isbn);
+  var d = _isbnDigits(isbn);
   if (d.isEmpty) return null;
   if (d.length == 13) {
     if (!RegExp(r"^\d{13}$").hasMatch(d)) return "Thirteen digits, please";
@@ -220,7 +220,7 @@ String? isbnProblem(String isbn) {
 /// isbn13 is [isbn] as an ISBN-13, an ISBN-10 converted; null where it is
 /// not a valid ISBN.
 String? isbn13(String isbn) {
-  var d = isbnDigits(isbn);
+  var d = _isbnDigits(isbn);
   if (d.isEmpty || isbnProblem(d) != null) return null;
   if (d.length == 13) return d;
   var body = "978${d.substring(0, 9)}";

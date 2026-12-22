@@ -43,10 +43,10 @@ class TablePart {
   String toString() => "TablePart($kind, $row, $col, $style)";
 }
 
-/// styleShows is whether a style changes anything you would see: a fill, a
+/// _styleShows is whether a style changes anything you would see: a fill, a
 /// border, its words' colour, size, weight, spacing or place, or hiding
 /// them. Corners, insets and nudges change nothing on their own.
-bool styleShows(TableCellStyle s) =>
+bool _styleShows(TableCellStyle s) =>
     s.paintsBox ||
     s.changesType ||
     s.letterWidth != 0 ||
@@ -82,7 +82,7 @@ String? styleIdle(TableElement t, TableRule rule) {
         ? "“${rule.match}” is nowhere it looks"
         : "It reaches no cells";
   }
-  if (!styleShows(rule.style)) return "It changes nothing you can see";
+  if (!_styleShows(rule.style)) return "It changes nothing you can see";
   return null;
 }
 
@@ -163,8 +163,8 @@ String styleReach(TableElement t, TableRule rule) {
   if (t.headerRow && rule.rows.trim() == ">1") rowWords = "every row";
   if (rule.keys.isNotEmpty) {
     rowWords = rule.rows.trim().isEmpty || rule.rows.trim() == ">1"
-        ? "${keysWords(rule.keys)}, wherever ${rule.keys.length == 1 ? "it is" : "they are"}"
-        : "${keysWords(rule.keys)} in $rowWords";
+        ? "${_keysWords(rule.keys)}, wherever ${rule.keys.length == 1 ? "it is" : "they are"}"
+        : "${_keysWords(rule.keys)} in $rowWords";
   }
   var parts = [colWords, rowWords];
   var w = rule.when;
@@ -179,9 +179,9 @@ String styleReach(TableElement t, TableRule rule) {
   return parts.join(" · ");
 }
 
-/// keysWords says the rows a style follows: "Arsenal", "Arsenal and
+/// _keysWords says the rows a style follows: "Arsenal", "Arsenal and
 /// Chelsea", "Arsenal, Chelsea and 2 more".
-String keysWords(List<String> keys) {
+String _keysWords(List<String> keys) {
   if (keys.isEmpty) return "";
   if (keys.length == 1) return keys.first;
   if (keys.length == 2) return "${keys[0]} and ${keys[1]}";
@@ -202,8 +202,8 @@ String whenWords(TableWhen w) {
   }}";
 }
 
-/// colourWord names a colour roughly, as you would say it.
-String colourWord(Color c) {
+/// _colourWord names a colour roughly, as you would say it.
+String _colourWord(Color c) {
   var hsl = HSLColor.fromColor(c.withValues(alpha: 1));
   var l = hsl.lightness, s = hsl.saturation, h = hsl.hue;
   if (s < 0.12 || l < 0.08 || l > 0.95) {
@@ -243,7 +243,7 @@ String styleLook(TableCellStyle s) {
   if (s.redact) out.add("words hidden");
   if (s.background.a > 0) {
     out.add(
-        "${colourWord(s.background)} ${s.hug || s.inset > 0 ? "box" : "fill"}");
+        "${_colourWord(s.background)} ${s.hug || s.inset > 0 ? "box" : "fill"}");
   }
   if (s.borderColor.a > 0 && s.borderWidth > 0) {
     var sides = s.sides;
@@ -254,9 +254,9 @@ String styleLook(TableCellStyle s) {
             if (sides[2]) "line under",
             if (sides[1] || sides[3]) "side lines",
           ].join(", ");
-    out.add("${colourWord(s.borderColor)} $where");
+    out.add("${_colourWord(s.borderColor)} $where");
   }
-  if (s.textColor.a > 0) out.add("${colourWord(s.textColor)} words");
+  if (s.textColor.a > 0) out.add("${_colourWord(s.textColor)} words");
   if (s.weight >= 600) out.add("bold");
   if (s.weight > 0 && s.weight <= 300) out.add("light");
   if (s.fontScale > 1.01) out.add("larger");
@@ -279,7 +279,7 @@ String styleName(TableElement t, int index) {
   var w = rule.when;
   if (rule.keys.isNotEmpty) {
     var col = rule.column.trim();
-    return "${keysWords(rule.keys)}${col.isEmpty ? "'s row" : "'s ${_short(t, col)}"} · $look";
+    return "${_keysWords(rule.keys)}${col.isEmpty ? "'s row" : "'s ${_short(t, col)}"} · $look";
   }
   if (w != null) {
     var col = rule.column.trim();
@@ -405,7 +405,7 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
     }
     if (k >= 0 && sorted.every(body)) {
       var keys = [for (var r in sorted) keyAt(r)];
-      out.add(ReachOption("${keysWords(keys)}, wherever they are",
+      out.add(ReachOption("${_keysWords(keys)}, wherever they are",
           TableRule(keys: keys, keyColumn: columnKey(t, k))));
     }
     return out;

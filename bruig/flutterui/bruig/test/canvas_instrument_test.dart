@@ -118,9 +118,6 @@ void main() {
       // The low E string's third fret is a G.
       var g = neck.keys.firstWhere((k) => k.key == 43 && k.rect.bottom > 190);
       expect(neck.keyAt(g.rect.center)!.$1, 43);
-      expect(fretFor(43, guitarStrings), (0, 3));
-      expect(fretFor(64, guitarStrings), (5, 0), reason: "the open top string");
-      expect(fretFor(20, guitarStrings), isNull, reason: "under the neck");
     });
 
     test("played on another, its General MIDI sound comes with it", () {

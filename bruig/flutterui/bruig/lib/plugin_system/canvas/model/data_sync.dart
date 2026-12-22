@@ -72,7 +72,7 @@ CanvasElement viewFromSheet(CanvasElement e, DataSheet sheet) {
       ];
       if (looks.every((row) => row.every((l) => l == null))) looks = const [];
     }
-    if (sameGrid(e.rows, block) && _sameLooks(e.sheetLooks, looks)) return e;
+    if (_sameGrid(e.rows, block) && _sameLooks(e.sheetLooks, looks)) return e;
     return e.copyWith(rows: block, sheetLooks: looks);
   }
   if (e is ChartElement) {
@@ -218,8 +218,8 @@ bool _sameLooks(List<List<SheetCellLook?>> a, List<List<SheetCellLook?>> b) {
   return true;
 }
 
-/// sameGrid is whether [a] and [b] read the same, a missing cell empty.
-bool sameGrid(List<List<String>> a, List<List<String>> b) {
+/// _sameGrid is whether [a] and [b] read the same, a missing cell empty.
+bool _sameGrid(List<List<String>> a, List<List<String>> b) {
   var rows = math.max(a.length, b.length);
   for (var r = 0; r < rows; r++) {
     var x = r < a.length ? a[r] : const <String>[];
@@ -253,10 +253,10 @@ bool sameData(ChartData a, ChartData b) {
   return true;
 }
 
-/// sheetWithView is [sheet] with what view [e] shows written into it (only
+/// _sheetWithView is [sheet] with what view [e] shows written into it (only
 /// cells that read differently, so a formula or typed "1,240" that reads the
 /// same is kept), and the range it views, grown or shrunk to what it holds.
-(DataSheet, SheetLink) sheetWithView(DataSheet sheet, CanvasElement e) {
+(DataSheet, SheetLink) _sheetWithView(DataSheet sheet, CanvasElement e) {
   var link = linkOf(e)!;
   var range = link.range;
   if (!link.plain) return (_mappedBack(sheet, e, link), link);
@@ -667,7 +667,7 @@ CanvasDocument _dataSynced(CanvasDocument was, CanvasDocument next) {
     var sheet = sheets[link.sheet]!;
     if (changed.contains(link.sheet)) continue;
     if (identical(viewFromSheet(e, sheet), e)) continue;
-    var (written, now) = sheetWithView(sheet, e);
+    var (written, now) = _sheetWithView(sheet, e);
     sheets[link.sheet] = written;
     changed.add(link.sheet);
     if (now != link) relinked[e.id] = now;
@@ -1330,8 +1330,8 @@ const Map<String, Color> resultColours = {
   "l": Color(0xFFE8645A),
 };
 
-/// scaleColour is where [v] sits between [lo] and [hi], from red to green.
-Color scaleColour(double v, double lo, double hi) {
+/// _scaleColour is where [v] sits between [lo] and [hi], from red to green.
+Color _scaleColour(double v, double lo, double hi) {
   var t = hi == lo ? 1.0 : ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
   return Color.lerp(const Color(0xFFE8645A), const Color(0xFF2FE08A), t)!;
 }
@@ -1546,7 +1546,7 @@ Color scaleColour(double v, double lo, double hi) {
       ];
       var lo = real.isEmpty ? 0.0 : real.reduce(math.min);
       var hi = real.isEmpty ? 0.0 : real.reduce(math.max);
-      marks = [for (var x in v) x.isNaN ? null : scaleColour(x, lo, hi)];
+      marks = [for (var x in v) x.isNaN ? null : _scaleColour(x, lo, hi)];
     }
   }
 

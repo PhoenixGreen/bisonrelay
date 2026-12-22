@@ -27,8 +27,8 @@ List<ReadSheet> readSheets(String name, List<int> bytes) {
   var lower = name.toLowerCase();
   var base =
       name.split(RegExp(r"[/\\]")).last.replaceAll(RegExp(r"\.[^.]+$"), "");
-  if (lower.endsWith(".xlsx")) return readXlsx(bytes);
-  if (lower.endsWith(".ods")) return readOds(bytes);
+  if (lower.endsWith(".xlsx")) return _readXlsx(bytes);
+  if (lower.endsWith(".ods")) return _readOds(bytes);
   var text = utf8.decode(bytes, allowMalformed: true);
   return [ReadSheet(base.isEmpty ? "Imported" : base, readCsv(text))];
 }
@@ -109,8 +109,8 @@ XmlDocument? _xmlIn(Archive zip, String path) {
   return XmlDocument.parse(utf8.decode(f.content, allowMalformed: true));
 }
 
-/// readXlsx reads an Excel workbook: every sheet, its values and formulas.
-List<ReadSheet> readXlsx(List<int> bytes) {
+/// _readXlsx reads an Excel workbook: every sheet, its values and formulas.
+List<ReadSheet> _readXlsx(List<int> bytes) {
   Archive zip;
   try {
     zip = ZipDecoder().decodeBytes(bytes);
@@ -194,9 +194,9 @@ String _shared(List<String> shared, String v) {
 
 // ---------- ODS ----------
 
-/// readOds reads an OpenDocument spreadsheet (Calc's own): every sheet,
+/// _readOds reads an OpenDocument spreadsheet (Calc's own): every sheet,
 /// its values and formulas.
-List<ReadSheet> readOds(List<int> bytes) {
+List<ReadSheet> _readOds(List<int> bytes) {
   Archive zip;
   try {
     zip = ZipDecoder().decodeBytes(bytes);

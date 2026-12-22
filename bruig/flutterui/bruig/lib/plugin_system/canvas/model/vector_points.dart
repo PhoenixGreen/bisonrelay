@@ -374,11 +374,6 @@ Offset _unit(Offset v) => v.distance == 0 ? Offset.zero : v / v.distance;
   );
 }
 
-/// withoutPoint is [e] with the point at [pick] taken out. A run left with
-/// fewer than two points goes, and a shape left with no runs goes with it.
-VectorElement withoutPoint(VectorElement e, VectorPick pick) =>
-    withoutPoints(e, {pick});
-
 /// withSmoothToggled makes the point at [pick] a corner, or smooth: a corner
 /// loses its handles, and a point made smooth is given a pair along the line
 /// between its neighbours, a third of the way to each.

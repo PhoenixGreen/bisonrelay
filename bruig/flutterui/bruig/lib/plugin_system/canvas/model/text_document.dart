@@ -62,8 +62,8 @@ class MarkdownLook {
     this.family,
   });
 
-  /// partFor is this look as a TextPart over words [from]..[to].
-  TextPart partFor(MarkdownKind kind, int from, int to) => TextPart(
+  /// _partFor is this look as a TextPart over words [from]..[to].
+  TextPart _partFor(MarkdownKind kind, int from, int to) => TextPart(
         from: from,
         to: to,
         scale: (scale ?? kind.scale) == 1 ? null : (scale ?? kind.scale),
@@ -79,11 +79,8 @@ class MarkdownLook {
   MarkdownLook copyWith({
     bool? on,
     double? scale,
-    bool clearScale = false,
     Color? color,
-    bool clearColor = false,
     int? weight,
-    bool clearWeight = false,
     bool? italic,
     bool? underline,
     String? family,
@@ -91,17 +88,17 @@ class MarkdownLook {
   }) =>
       MarkdownLook(
         on: on ?? this.on,
-        scale: clearScale ? null : (scale ?? this.scale),
-        color: clearColor ? null : (color ?? this.color),
-        weight: clearWeight ? null : (weight ?? this.weight),
+        scale: scale ?? this.scale,
+        color: color ?? this.color,
+        weight: weight ?? this.weight,
         italic: italic ?? this.italic,
         underline: underline ?? this.underline,
         family: clearFamily ? null : (family ?? this.family),
       );
 
-  /// mapColours maps the look's own colour (none is the kind's, and stays
+  /// _mapColours maps the look's own colour (none is the kind's, and stays
   /// none), hidden while the look is off.
-  MarkdownLook mapColours(ColourMap f) {
+  MarkdownLook _mapColours(ColourMap f) {
     var c = color;
     if (c == null) return this;
     var next = f(c, shown: on);
@@ -150,8 +147,8 @@ class MarkdownAllow {
   MarkdownAllow withLook(MarkdownKind kind, MarkdownLook look) =>
       MarkdownAllow(looks: {...looks, kind: look});
 
-  MarkdownAllow mapColours(ColourMap f) {
-    var next = mappedValues(looks, (_, l) => l.mapColours(f));
+  MarkdownAllow _mapColours(ColourMap f) {
+    var next = mappedValues(looks, (_, l) => l._mapColours(f));
     return identical(next, looks) ? this : MarkdownAllow(looks: next);
   }
 
@@ -228,7 +225,7 @@ class TextDocumentRef {
   /// mapColours maps the Markdown looks, hidden unless the document is set
   /// and its formatting honoured (they are saved all the same).
   TextDocumentRef mapColours(ColourMap f) {
-    var next = allow.mapColours(f.shownOnlyIf(on && markdown));
+    var next = allow._mapColours(f.shownOnlyIf(on && markdown));
     return identical(next, allow) ? this : copyWith(allow: next);
   }
 
@@ -334,7 +331,7 @@ final _link = RegExp(r"\[([^\]]*)\]\(([^)]*)\)");
               shown,
               (from, to) => allow
                   .lookFor(MarkdownKind.link)
-                  .partFor(MarkdownKind.link, from, to));
+                  ._partFor(MarkdownKind.link, from, to));
         } else {
           write(shown);
         }
@@ -362,7 +359,7 @@ final _link = RegExp(r"\[([^\]]*)\]\(([^)]*)\)");
               bold.inner,
               (from, to) => allow
                   .lookFor(MarkdownKind.bold)
-                  .partFor(MarkdownKind.bold, from, to));
+                  ._partFor(MarkdownKind.bold, from, to));
         } else {
           write(bold.inner);
         }
@@ -378,7 +375,7 @@ final _link = RegExp(r"\[([^\]]*)\]\(([^)]*)\)");
               under.inner,
               (from, to) => allow
                   .lookFor(MarkdownKind.underline)
-                  .partFor(MarkdownKind.underline, from, to));
+                  ._partFor(MarkdownKind.underline, from, to));
         } else {
           write(under.inner);
         }
@@ -394,7 +391,7 @@ final _link = RegExp(r"\[([^\]]*)\]\(([^)]*)\)");
               italic.inner,
               (from, to) => allow
                   .lookFor(MarkdownKind.italic)
-                  .partFor(MarkdownKind.italic, from, to));
+                  ._partFor(MarkdownKind.italic, from, to));
         } else {
           write(italic.inner);
         }
@@ -409,7 +406,7 @@ final _link = RegExp(r"\[([^\]]*)\]\(([^)]*)\)");
 
     if (heading > 0 && markdown && wants && words >= headingFrom) {
       parts.add(
-          allow.lookFor(headingKind).partFor(headingKind, headingFrom, words));
+          allow.lookFor(headingKind)._partFor(headingKind, headingFrom, words));
     }
   }
 

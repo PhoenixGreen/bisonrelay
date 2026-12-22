@@ -122,10 +122,6 @@ class MotionPlace extends MotionValue {
           ? MotionProp.y
           : MotionProp.x;
 
-  MotionPlace copyWith({MotionPlaceKind? kind, String? target, double? by}) =>
-      MotionPlace(kind ?? this.kind,
-          target: target ?? this.target, by: by ?? this.by);
-
   @override
   Object toJson() => {
         "place": kind.name,
@@ -242,12 +238,9 @@ enum MotionKind {
 /// ClipHold is what a clip does outside its time: nothing, or hold its first
 /// or last frame.
 enum ClipHold {
-  rest("As it is"),
-  first("Holds its first frame"),
-  last("Holds its last frame");
-
-  final String label;
-  const ClipHold(this.label);
+  rest,
+  first,
+  last;
 
   static ClipHold fromName(Object? name, ClipHold fallback) =>
       values.firstWhere((h) => h.name == name, orElse: () => fallback);
@@ -464,7 +457,6 @@ class MotionClip {
     String? thenClip,
     List<ClipTrigger>? triggers,
     Map<String, dynamic>? inside,
-    String? sound,
   }) =>
       MotionClip(
         id: id ?? this.id,
@@ -487,7 +479,7 @@ class MotionClip {
         thenClip: thenClip ?? this.thenClip,
         triggers: triggers ?? this.triggers,
         inside: inside ?? this.inside,
-        sound: sound ?? this.sound,
+        sound: sound,
       );
 
   /// retimed is this clip [length] seconds long, its keys scaled with it.
@@ -665,7 +657,7 @@ class ClipPlacement {
         id: id ?? this.id,
         clip: clip,
         layer: layer ?? this.layer,
-        start: math0(start ?? this.start),
+        start: _math0(start ?? this.start),
         length: length != null ? length() : this.length,
         from: from ?? this.from,
         to: to != null ? to() : this.to,
@@ -694,7 +686,7 @@ class ClipPlacement {
       id: json["id"] as String,
       clip: json["clip"] as String,
       layer: jsonInt(json["layer"], _defaults.layer).clamp(0, soundLayer),
-      start: math0(jsonDouble(json["start"], _defaults.start)),
+      start: _math0(jsonDouble(json["start"], _defaults.start)),
       length: json["length"] is num
           ? (json["length"] as num).toDouble().clamp(0.02, 3600.0)
           : null,
@@ -710,7 +702,7 @@ class ClipPlacement {
 /// markerKey is how a pin names a marker: its id, or `m<frame>` without one.
 String markerKey(TimelineAction a) => a.id.isNotEmpty ? a.id : "m${a.frame}";
 
-double math0(double v) => v < 0 ? 0 : v;
+double _math0(double v) => v < 0 ? 0 : v;
 
 /// InsideChannel is a renderer channel only some elements have: own arrival
 /// and way out, a counter's count, a line's bow, text sliding along a line,
@@ -759,8 +751,8 @@ Map<String, double> insideAt(MotionClip c, double t) {
   return out;
 }
 
-/// maxClipSlots caps the slots read back (one per cue row).
-const int maxClipSlots = 256;
+/// _maxClipSlots caps the slots read back (one per cue row).
+const int _maxClipSlots = 256;
 
 /// ElementMotion is all of an element's motion (ElementBase.motion): clips,
 /// slots, placements and layer weights.
@@ -931,9 +923,6 @@ class ElementMotion {
     return copyWith(pins: next, weights: crossFade(used, next, fade));
   }
 
-  /// hasSound is whether any clip is a sound, giving it a sound lane.
-  bool get hasSound => clips.any((c) => c.isSound);
-
   ElementMotion copyWith({
     List<MotionClip>? clips,
     List<String>? slots,
@@ -944,7 +933,6 @@ class ElementMotion {
     double? fade,
     double? amount,
     bool? off,
-    String? output,
     List<MotionDevice>? devices,
     InstanceSet? instances,
     bool clearInstances = false,
@@ -961,7 +949,7 @@ class ElementMotion {
         fade: fade ?? this.fade,
         amount: amount ?? this.amount,
         off: off ?? this.off,
-        output: output ?? this.output,
+        output: output,
         devices: devices == null ? this.devices : withMotionDeviceIds(devices),
         instances: clearInstances ? null : instances ?? this.instances,
         kept: kept ?? this.kept,
@@ -1117,7 +1105,7 @@ class ElementMotion {
       clips: clips,
       slots: [
         if (json["slots"] case List raw)
-          for (var s in raw.take(maxClipSlots))
+          for (var s in raw.take(_maxClipSlots))
             s is String && ids.contains(s) ? s : "",
       ],
       placed: [

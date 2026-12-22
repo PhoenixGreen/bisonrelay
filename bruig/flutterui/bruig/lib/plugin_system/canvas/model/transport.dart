@@ -14,26 +14,24 @@ enum PositionFormat {
 
   final String label;
   const PositionFormat(this.label);
-
-  static PositionFormat fromName(String? name) =>
-      values.firstWhere((f) => f.name == name, orElse: () => bars);
 }
 
-/// sixteenthsPerBeat is how many sixteenth notes a beat of [audio] holds:
+/// _sixteenthsPerBeat is how many sixteenth notes a beat of [audio] holds:
 /// four in 4/4, two in 6/8 -- never fewer than one.
-int sixteenthsPerBeat(AudioSettings audio) => math.max(1, 16 ~/ audio.beatUnit);
+int _sixteenthsPerBeat(AudioSettings audio) =>
+    math.max(1, 16 ~/ audio.beatUnit);
 
 /// barsText is [frame] as bar, beat and sixteenth, each counted from one, as
 /// "5. 2. 3".
 String barsText(AudioSettings audio, int frame, int rate) {
   var seconds = frame / math.max(1, rate);
-  var sixteenth = audio.secondsPerBeat / sixteenthsPerBeat(audio);
+  var sixteenth = audio.secondsPerBeat / _sixteenthsPerBeat(audio);
   // A hair over, so a frame that is a beat to within rounding reads as it.
   var count = (seconds / sixteenth + 1e-6).floor();
-  var perBar = sixteenthsPerBeat(audio) * audio.beatsPerBar;
+  var perBar = _sixteenthsPerBeat(audio) * audio.beatsPerBar;
   var bar = count ~/ perBar;
-  var beat = (count % perBar) ~/ sixteenthsPerBeat(audio);
-  var six = count % sixteenthsPerBeat(audio);
+  var beat = (count % perBar) ~/ _sixteenthsPerBeat(audio);
+  var six = count % _sixteenthsPerBeat(audio);
   return "${bar + 1}. ${beat + 1}. ${six + 1}";
 }
 
@@ -41,12 +39,12 @@ String barsText(AudioSettings audio, int frame, int rate) {
 /// counted from nought ("4. 0. 0" is four bars long).
 String lengthText(AudioSettings audio, int frames, int rate) {
   var seconds = frames / math.max(1, rate);
-  var sixteenth = audio.secondsPerBeat / sixteenthsPerBeat(audio);
+  var sixteenth = audio.secondsPerBeat / _sixteenthsPerBeat(audio);
   var count = (seconds / sixteenth + 1e-6).round();
-  var perBar = sixteenthsPerBeat(audio) * audio.beatsPerBar;
+  var perBar = _sixteenthsPerBeat(audio) * audio.beatsPerBar;
   return "${count ~/ perBar}. "
-      "${(count % perBar) ~/ sixteenthsPerBeat(audio)}. "
-      "${count % sixteenthsPerBeat(audio)}";
+      "${(count % perBar) ~/ _sixteenthsPerBeat(audio)}. "
+      "${count % _sixteenthsPerBeat(audio)}";
 }
 
 /// timeText is [frame] as minutes and seconds, to the thousandth where the
@@ -102,12 +100,12 @@ int? parsePosition(String typed, AudioSettings audio, int rate,
   var bar = pieces[0]! - 1;
   var beat = (pieces.length > 1 ? pieces[1]! : 1) - 1;
   var six = (pieces.length > 2 ? pieces[2]! : 1) - 1;
-  if (beat >= audio.beatsPerBar || six >= sixteenthsPerBeat(audio)) {
+  if (beat >= audio.beatsPerBar || six >= _sixteenthsPerBeat(audio)) {
     return null;
   }
   var seconds = bar * audio.secondsPerBar +
       beat * audio.secondsPerBeat +
-      six * audio.secondsPerBeat / sixteenthsPerBeat(audio);
+      six * audio.secondsPerBeat / _sixteenthsPerBeat(audio);
   return (seconds * rate).round();
 }
 
@@ -153,7 +151,7 @@ int? parseLength(String typed, AudioSettings audio, int rate,
       (pieces.length > 1 ? pieces[1]! : 0) * audio.secondsPerBeat +
       (pieces.length > 2 ? pieces[2]! : 0) *
           audio.secondsPerBeat /
-          sixteenthsPerBeat(audio);
+          _sixteenthsPerBeat(audio);
   var frames = (seconds * rate).round();
   return frames < 1 ? null : frames;
 }

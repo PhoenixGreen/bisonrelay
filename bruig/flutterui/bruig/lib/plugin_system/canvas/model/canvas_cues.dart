@@ -110,32 +110,38 @@ String newCueId() =>
     "_${_cueCounter++}";
 
 /// speechStarts is where somebody starts speaking after a pause, in seconds
-/// into a recording whose shape is [peaks] (evenly spaced loudness, nought
-/// to one, across [seconds]). A pause is at least [gap] seconds quieter than
-/// [floor] of the loudest; the first sound in the file counts too.
-List<double> speechStarts(Float32List peaks, double seconds,
-    {double gap = 0.35, double floor = 0.08}) {
+/// into a recording shaped [peaks] over [seconds]: where each of its
+/// speechSpans begins.
+List<double> speechStarts(Float32List peaks, double seconds) =>
+    [for (var (from, _) in speechSpans(peaks, seconds)) from];
+
+/// speechSpans is each stretch of sound in a recording whose shape is
+/// [peaks] (evenly spaced loudness, nought to one, across [seconds]), as
+/// (from, to) in seconds. A pause is at least 0.35 seconds quieter than 8%
+/// of the loudest; anything shorter, a breath, is bridged.
+List<(double, double)> speechSpans(Float32List peaks, double seconds) {
+  const gap = 0.35;
   if (peaks.isEmpty || seconds <= 0) return const [];
-  var loudest = 0.0;
-  for (var p in peaks) {
-    if (p > loudest) loudest = p;
-  }
+  var loudest = peaks.fold(0.0, (m, p) => p > m ? p : m);
   if (loudest <= 0) return const [];
-  var quiet = loudest * floor;
+  var quiet = loudest * 0.08;
   var step = seconds / peaks.length;
-  var starts = <double>[];
-  var silent = 0;
-  var first = true;
+  var spans = <(double, double)>[];
+  double? from;
+  double to = 0;
   for (var i = 0; i < peaks.length; i++) {
-    if (peaks[i] <= quiet) {
-      silent++;
+    if (peaks[i] <= quiet) continue;
+    var t = i * step;
+    if (from != null && t - to < gap) {
+      to = t + step;
       continue;
     }
-    if (first || silent * step >= gap) starts.add(i * step);
-    first = false;
-    silent = 0;
+    if (from != null) spans.add((from, to));
+    from = t;
+    to = t + step;
   }
-  return starts;
+  if (from != null) spans.add((from, to));
+  return spans;
 }
 
 /// wordCueMoves is where each word's cue among [cues] goes when a voice

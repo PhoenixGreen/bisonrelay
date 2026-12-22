@@ -13,7 +13,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 // between its two values, each bar between its two places. Highlights rank
 // the blended numbers and live words read them.
 
-double easeBetween(double t) {
+double _easeBetween(double t) {
   var x = t.clamp(0.0, 1.0);
   return x < .5 ? 2 * x * x : 1 - math.pow(-2 * x + 2, 2) / 2;
 }
@@ -81,9 +81,9 @@ ChartStep stepOf(ChartElement e, int k) => k == e.stepAt
         at: e.sheet?.at ?? "")
     : e.steps[k];
 
-/// chartWithStep is [e] showing step [k]: its title, highlights, notes and
+/// _chartWithStep is [e] showing step [k]: its title, highlights, notes and
 /// date. Its data is not read again: see [chartPlaying].
-ChartElement chartWithStep(ChartElement e, int k) {
+ChartElement _chartWithStep(ChartElement e, int k) {
   var st = stepOf(e, k);
   return e.copyWith(
       title: st.title,
@@ -109,10 +109,10 @@ ChartElement chartPlaying(ChartElement e, DataSheet sheet, double seconds) {
     var pos = (math.max(0.0, seconds) / e.play).clamp(0.0, n - 1.0);
     var k = pos.floor().clamp(0, n - 1);
     // Held for most of its time, then eased into the next.
-    var f = k >= n - 1 ? 0.0 : easeBetween(((pos - k) - 0.6) / 0.4);
-    var here = chartWithStep(e, k);
+    var f = k >= n - 1 ? 0.0 : _easeBetween(((pos - k) - 0.6) / 0.4);
+    var here = _chartWithStep(e, k);
     if (f <= 0) return here.copyWith(data: read(here));
-    var next = chartWithStep(e, k + 1);
+    var next = _chartWithStep(e, k + 1);
     var blended = chartBlend(read(here), read(next), f);
     return (f < 0.5 ? here : next).copyWith(data: blended);
   }
@@ -121,7 +121,7 @@ ChartElement chartPlaying(ChartElement e, DataSheet sheet, double seconds) {
   if (dates.length < 2) return e;
   var pos = (math.max(0.0, seconds) / e.play).clamp(0.0, dates.length - 1.0);
   var k = pos.floor().clamp(0, dates.length - 1);
-  var f = easeBetween(pos - k);
+  var f = _easeBetween(pos - k);
   var a = e.copyWith(sheet: link.copyWith(at: dates[k]));
   if (k >= dates.length - 1 || f <= 0) return a.copyWith(data: read(a));
   var b = e.copyWith(sheet: link.copyWith(at: dates[k + 1]));
@@ -172,10 +172,10 @@ ChartElement chartAtStep(ChartElement e, DataSheet sheet, int k, double since) {
   k = k.clamp(0, e.steps.length - 1);
   ChartData read(ChartElement c) => chartDataOf(sheet, c.sheet!, c.data,
       type: c.type, highlights: chartLights(c.highlights, sheet));
-  var here = chartWithStep(e, k);
-  var f = easeBetween(since / stepGlide);
+  var here = _chartWithStep(e, k);
+  var f = _easeBetween(since / stepGlide);
   if (k == 0 || f >= 1) return here.copyWith(data: read(here));
-  var was = chartWithStep(e, k - 1);
+  var was = _chartWithStep(e, k - 1);
   var data = chartBlend(read(was), read(here), f);
   return (f < 0.5 ? was : here).copyWith(data: data);
 }
@@ -267,5 +267,5 @@ ChartData glided(String id, ChartData now) {
       chartGlideBeat.value++;
     });
   }
-  return chartBlend(g.$1, now, easeBetween(t));
+  return chartBlend(g.$1, now, _easeBetween(t));
 }

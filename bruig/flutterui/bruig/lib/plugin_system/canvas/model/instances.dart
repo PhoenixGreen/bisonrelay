@@ -87,11 +87,11 @@ class ElementInstance {
   static const _defaults = ElementInstance("");
 
   ElementInstance copyWith(
-          {double? dx, double? dy, double? start, Map<String, double>? own}) =>
+          {double? dx, double? dy, Map<String, double>? own}) =>
       ElementInstance(id,
           dx: dx ?? this.dx,
           dy: dy ?? this.dy,
-          start: start ?? this.start,
+          start: start,
           own: own ?? this.own);
 
   /// withOwn sets [key] to its own [value]; null takes it back.
@@ -130,7 +130,7 @@ class ElementInstance {
 /// collected coin is gone by this.
 String instanceKey(String element, String instance) => "$element#$instance";
 
-const int maxInstances = 500;
+const int _maxInstances = 500;
 
 enum InstanceLayout {
   line("In a line"),
@@ -238,7 +238,7 @@ class InstanceSet {
 
   /// withNewCopy adds a copy at [dx], [dy] from the element.
   InstanceSet withNewCopy(double dx, double dy) {
-    if (items.length >= maxInstances) return this;
+    if (items.length >= _maxInstances) return this;
     var taken = {for (var x in items) x.id};
     var n = 0;
     while (taken.contains("i$n")) {
@@ -274,7 +274,7 @@ class InstanceSet {
   /// withCount is [n] instances: those kept, and new ones carrying on the
   /// last two's step -- or [gap] to the right, from one.
   InstanceSet withCount(int n, {double gap = 60}) {
-    n = n.clamp(1, maxInstances);
+    n = n.clamp(1, _maxInstances);
     if (n <= items.length) return copyWith(items: items.sublist(0, n));
     var out = [...items];
     var taken = {for (var x in items) x.id};
@@ -358,7 +358,7 @@ class InstanceSet {
     var items = <ElementInstance>[];
     var ids = <String>{};
     if (json["items"] case List raw) {
-      for (var x in raw.take(maxInstances)) {
+      for (var x in raw.take(_maxInstances)) {
         if (ElementInstance.fromJson(x) case var i? when ids.add(i.id)) {
           items.add(i);
         }

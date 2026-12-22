@@ -45,12 +45,6 @@ List<(String, String)> pageWords(String steps) => [
           }(),
     ];
 
-/// knownPageWords are the words a check understands.
-const knownPageWords = {
-  "sprite", "named", "frames", "facing", "animations", "animation", "walk", "blink", "mouth", "placed",
-  "parts", "poses", "voice", "lipsync", "moves", "cast", "kept", "eyes", "side",
-};
-
 /// pageCheckMet is whether [steps] are met on a page of [elements].
 bool pageCheckMet(String steps, Iterable<CanvasElement> elements, PageFacts facts) {
   var words = pageWords(steps);

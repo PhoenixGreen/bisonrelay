@@ -9,8 +9,8 @@ import 'package:flutter/foundation.dart';
 // notes, as played, into its channel's part, so the timeline, the mix and
 // the Sheet music element all hear and show what is written.
 
-/// scoreLink is how a channel's part names the score part it is made from.
-String scoreLink(String score, String part) => "$score/$part";
+/// _scoreLink is how a channel's part names the score part it is made from.
+String _scoreLink(String score, String part) => "$score/$part";
 
 /// scoreSynced is [doc] with [score] in it (replacing the one with its id,
 /// or added) and each part's channel made from it, notes as played from
@@ -31,7 +31,7 @@ CanvasDocument scoreSynced(CanvasDocument doc, MusicScore score) {
     if (e is! AudioElement || e.instrument == null) continue;
     var part = e.instrument!;
     var notes = [for (var n in score.partNotes(p.id, order: order)) n.note];
-    var link = scoreLink(score.id, p.id);
+    var link = _scoreLink(score.id, p.id);
     if (part.score == link && listEquals(part.notes, notes)) continue;
     next = next.withElement(
         e.copyWith(instrument: part.copyWith(notes: notes, score: link)));

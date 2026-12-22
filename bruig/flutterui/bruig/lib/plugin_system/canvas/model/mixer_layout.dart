@@ -18,17 +18,13 @@ enum BandState { shown, minimised, hidden }
 /// MixerSection is one of the mixer's bands, in the rail's order: the
 /// sends, last, are drawn between the devices and the mixer, as Ableton's.
 enum MixerSection {
-  clips("C", "Clips"),
-  devices("D", "Devices"),
-  mixer("M", "Mixer"),
+  clips,
+  devices,
+  mixer,
 
   /// sends are the send dials, a band of their own -- shown or hidden,
   /// never minimised: there is nothing smaller to show of a dial.
-  sends("S", "Sends");
-
-  final String letter;
-  final String label;
-  const MixerSection(this.letter, this.label);
+  sends,
 }
 
 /// MixerLayout is how the mixer and the Slots panel are laid out. Every

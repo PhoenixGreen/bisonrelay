@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 
@@ -82,8 +83,8 @@ class VectorBone {
 
   bool get limited => minTurn != null || maxTurn != null;
 
-  /// clampTurn is [turn] held to its limits.
-  double clampTurn(double turn) {
+  /// _clampTurn is [turn] held to its limits.
+  double _clampTurn(double turn) {
     var t = turn;
     if (minTurn case var lo?) t = math.max(t, lo);
     if (maxTurn case var hi?) t = math.min(t, hi);
@@ -195,7 +196,7 @@ class BonePose {
 
   BonePose withTurn(String id, double turn) =>
       BonePose(turns: {...turns, id: turn}, moves: moves);
-  BonePose withMove(String id, Offset by) =>
+  BonePose _withMove(String id, Offset by) =>
       BonePose(turns: turns, moves: {...moves, id: by});
 
   Map<String, dynamic> toJson() => {
@@ -265,7 +266,7 @@ class BoneTurn {
   final Offset shift;
   const BoneTurn(this.pivot, this.angle, this.shift);
 
-  static const none = BoneTurn(Offset.zero, 0, Offset.zero);
+  static const _none = BoneTurn(Offset.zero, 0, Offset.zero);
 
   Offset apply(Offset p) {
     if (angle == 0) return p + shift;
@@ -274,9 +275,9 @@ class BoneTurn {
     return pivot + Offset(d.dx * c - d.dy * s, d.dx * s + d.dy * c) + shift;
   }
 
-  /// then is this followed by [next]: [next] applied to what this gives.
+  /// _then is this followed by [next]: [next] applied to what this gives.
   /// Kept as one turn about a pivot and a shift.
-  BoneTurn then(BoneTurn next) {
+  BoneTurn _then(BoneTurn next) {
     // a(p) = R1(p - c1) + c1 + s1; b(q) = R2(q - c2) + c2 + s2.
     // b(a(p)) = R2R1(p - c1) + R2(c1 + s1 - c2) + c2 + s2: one turn about
     // c1 by the sum, and a shift.
@@ -307,8 +308,8 @@ Map<String, BoneTurn> boneTurns(List<VectorBone> bones, BonePose pose) {
       base = of(parent, {...seen, b.id});
     }
     var own = BoneTurn(
-        b.start, b.clampTurn(pose.turnOf(b.id)) * math.pi / 180, Offset.zero);
-    var t = own.then(base);
+        b.start, b._clampTurn(pose.turnOf(b.id)) * math.pi / 180, Offset.zero);
+    var t = own._then(base);
     out[b.id] = t;
     return t;
   }
@@ -321,30 +322,13 @@ Map<String, BoneTurn> boneTurns(List<VectorBone> bones, BonePose pose) {
 
 /// posedJoint and posedTip are where bone [b] starts and ends, posed.
 Offset posedJoint(VectorBone b, Map<String, BoneTurn> turns) =>
-    (turns[b.id] ?? BoneTurn.none).apply(b.start);
+    (turns[b.id] ?? BoneTurn._none).apply(b.start);
 Offset posedTip(VectorBone b, Map<String, BoneTurn> turns) =>
-    (turns[b.id] ?? BoneTurn.none).apply(b.end);
+    (turns[b.id] ?? BoneTurn._none).apply(b.end);
 
-/// posedAngle is which way bone [b] points, posed, in degrees.
-double posedAngle(VectorBone b, Map<String, BoneTurn> turns) =>
+/// _posedAngle is which way bone [b] points, posed, in degrees.
+double _posedAngle(VectorBone b, Map<String, BoneTurn> turns) =>
     b.angle + (turns[b.id]?.angle ?? 0) * 180 / math.pi;
-
-/// childrenOf are the bones hanging from [id].
-Iterable<VectorBone> childrenOf(List<VectorBone> bones, String id) =>
-    bones.where((b) => b.parent == id);
-
-/// descendantsOf are every bone below [id].
-Set<String> descendantsOf(List<VectorBone> bones, String id) {
-  var out = <String>{};
-  var todo = [id];
-  while (todo.isNotEmpty) {
-    var at = todo.removeLast();
-    for (var c in childrenOf(bones, at)) {
-      if (out.add(c.id)) todo.add(c.id);
-    }
-  }
-  return out;
-}
 
 /// rootOf is the root of [id]'s chain.
 VectorBone? rootOf(List<VectorBone> bones, String id) {
@@ -370,9 +354,9 @@ BonePose turnToward(
   var joint = posedJoint(b, turns);
   var want =
       math.atan2(target.dy - joint.dy, target.dx - joint.dx) * 180 / math.pi;
-  var now = posedAngle(b, turns);
+  var now = _posedAngle(b, turns);
   var turn = pose.turnOf(id) + _wrap(want - now);
-  return pose.withTurn(id, b.clampTurn(turn));
+  return pose.withTurn(id, b._clampTurn(turn));
 }
 
 /// reachToward is [pose] with bone [id] and its parent bent (two-bone
@@ -407,12 +391,12 @@ BonePose reachToward(
   // lower's against where the upper now has it.
   var parentTurn = (turns[upper.parent]?.angle ?? 0) * 180 / math.pi;
   var upperTurn = upper
-      .clampTurn(_wrap(upperWorld * 180 / math.pi - upper.angle - parentTurn));
+      ._clampTurn(_wrap(upperWorld * 180 / math.pi - upper.angle - parentTurn));
   var withUpper = pose.withTurn(upper.id, upperTurn);
   var t2 = boneTurns(bones, withUpper);
   var upperNow = (t2[upper.id]?.angle ?? 0) * 180 / math.pi;
   var lowerTurn = lower
-      .clampTurn(_wrap(lowerWorld * 180 / math.pi - lower.angle - upperNow));
+      ._clampTurn(_wrap(lowerWorld * 180 / math.pi - lower.angle - upperNow));
   return withUpper.withTurn(lower.id, lowerTurn);
 }
 
@@ -426,7 +410,7 @@ BonePose moveRoot(List<VectorBone> bones, BonePose pose, String id, Offset by,
       if (bones.where((b) => b.id == p).firstOrNull case var b?)
         p: posedTip(b, before),
   };
-  var moved = pose.withMove(id, (pose.moves[id] ?? Offset.zero) + by);
+  var moved = pose._withMove(id, (pose.moves[id] ?? Offset.zero) + by);
   for (var e in held.entries) {
     moved = reachToward(bones, moved, e.key, e.value);
   }
@@ -440,7 +424,7 @@ List<VectorBone> bakedBones(List<VectorBone> bones, BonePose pose) {
     for (var b in bones)
       () {
         var j = posedJoint(b, turns);
-        return b.copyWith(x: j.dx, y: j.dy, angle: _wrap(posedAngle(b, turns)));
+        return b.copyWith(x: j.dx, y: j.dy, angle: _wrap(_posedAngle(b, turns)));
       }(),
   ];
 }
@@ -452,7 +436,7 @@ List<VectorBone> bakedBones(List<VectorBone> bones, BonePose pose) {
   (VectorBone, double)? best;
   for (var b in bones) {
     var a = posedJoint(b, turns), c = posedTip(b, turns);
-    var d = _toSegment(p, a, c);
+    var d = distanceToSegment(p, a, c);
     if (best == null || d < best.$2) best = (b, d);
   }
   return best;
@@ -506,7 +490,7 @@ VectorBone? boneNearestPoints(List<VectorBone> bones, List<Offset> points) {
     var a = b.start, c = b.end;
     var sum = 0.0;
     for (var p in points) {
-      sum += _toSegment(p, a, c);
+      sum += distanceToSegment(p, a, c);
     }
     if (sum < least) {
       least = sum;
@@ -514,14 +498,6 @@ VectorBone? boneNearestPoints(List<VectorBone> bones, List<Offset> points) {
     }
   }
   return best;
-}
-
-double _toSegment(Offset p, Offset a, Offset b) {
-  var ab = b - a;
-  var len2 = ab.dx * ab.dx + ab.dy * ab.dy;
-  if (len2 == 0) return (p - a).distance;
-  var t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len2).clamp(0.0, 1.0);
-  return (p - (a + ab * t)).distance;
 }
 
 double _wrap(double degrees) {

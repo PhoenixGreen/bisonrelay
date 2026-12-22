@@ -170,14 +170,8 @@ class SynthModule {
   String choice(String name) =>
       choices[name] ?? kind.choiceDefaults[name] ?? "";
 
-  SynthModule copyWith(
-          {Map<String, double>? values,
-          Map<String, String>? choices,
-          Map<String, SynthPlug>? inputs}) =>
-      SynthModule(id, kind,
-          values: values ?? this.values,
-          choices: choices ?? this.choices,
-          inputs: inputs ?? this.inputs);
+  SynthModule copyWith({Map<String, double>? values}) => SynthModule(id, kind,
+      values: values ?? this.values, choices: choices, inputs: inputs);
 
   Map<String, dynamic> toJson() => {
         "id": id,

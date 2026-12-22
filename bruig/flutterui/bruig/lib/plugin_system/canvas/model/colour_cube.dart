@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 // colour_cube.dart is a colour table (a "3D LUT"): for every colour, the
 // colour it becomes, given at n points a side and read between them. It is
@@ -18,9 +19,9 @@ import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 /// resampled down when read in.
 const int maxCubeSize = 25;
 
-/// maxCubeRead is the most points a side a table read in may have, in a
+/// _maxCubeRead is the most points a side a table read in may have, in a
 /// file or a picture; it is resampled to [maxCubeSize] as it is read.
-const int maxCubeRead = 256;
+const int _maxCubeRead = 256;
 
 /// maxCubeFileBytes is the largest table file read: a 65-point .cube is
 /// about 8 MB of text.
@@ -37,7 +38,9 @@ class ColourCube {
   ColourCube(this.n, this.rgb)
       : assert(n >= 2 && n <= maxCubeSize && rgb.length == n * n * n * 3);
 
-  /// identity is the table that changes nothing.
+  /// identity is the table that changes nothing: tests build pictures with
+  /// a look table from it.
+  @visibleForTesting
   factory ColourCube.identity([int n = 17]) => ColourCube.sampled(
       n, (r, g, b) => (r, g, b));
 
@@ -169,7 +172,7 @@ class CubeFile {
   }
   double norm(int i, double v) =>
       max[i] == min[i] ? v : (v - min[i]) / (max[i] - min[i]);
-  if (size3 >= 2 && size3 <= maxCubeRead) {
+  if (size3 >= 2 && size3 <= _maxCubeRead) {
     if (values.length != size3 * size3 * size3 * 3) {
       return (null, "That table is not whole.");
     }
@@ -230,7 +233,7 @@ String? haldSizeProblem(int width, int height) {
   if (width != height || level < 2 || level * level * level != width) {
     return "That picture is not a HaldCLUT.";
   }
-  if (level * level > maxCubeRead) {
+  if (level * level > _maxCubeRead) {
     return "That is too large to be a colour table.";
   }
   return null;

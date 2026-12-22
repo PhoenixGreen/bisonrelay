@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
@@ -11,33 +12,6 @@ import 'package:bruig/plugin_system/canvas/model/mix.dart';
 // audio_tools.dart is the arithmetic behind the timeline's sound tools,
 // such as ducking music under a voice. Pure, so it tests without a sound
 // card and the tools write ordinary clips and envelopes.
-
-/// speechSpans is each stretch of sound in a recording shaped [peaks] over
-/// [seconds], pauses shorter than [gap] bridged, as (from, to) in seconds.
-List<(double, double)> speechSpans(Float32List peaks, double seconds,
-    {double gap = 0.35, double floor = 0.08}) {
-  if (peaks.isEmpty || seconds <= 0) return const [];
-  var loudest = peaks.fold(0.0, (m, p) => p > m ? p : m);
-  if (loudest <= 0) return const [];
-  var quiet = loudest * floor;
-  var step = seconds / peaks.length;
-  var spans = <(double, double)>[];
-  double? from;
-  double to = 0;
-  for (var i = 0; i < peaks.length; i++) {
-    if (peaks[i] <= quiet) continue;
-    var t = i * step;
-    if (from != null && t - to < gap) {
-      to = t + step;
-      continue;
-    }
-    if (from != null) spans.add((from, to));
-    from = t;
-    to = t + step;
-  }
-  if (from != null) spans.add((from, to));
-  return spans;
-}
 
 /// duckEnvelope sinks a clip to [gain] for every span (seconds from its
 /// start), over [attack] before and [release] after. Dips that would meet
@@ -93,9 +67,9 @@ List<GainPoint> duckEnvelope(List<(double, double)> spans,
   ];
 }
 
-/// multiplyEnvelopes is [a] then [b]: their product at every point of
+/// _multiplyEnvelopes is [a] then [b]: their product at every point of
 /// either, joined by straight lines.
-List<GainPoint> multiplyEnvelopes(List<GainPoint> a, List<GainPoint> b) {
+List<GainPoint> _multiplyEnvelopes(List<GainPoint> a, List<GainPoint> b) {
   if (a.isEmpty) return b;
   if (b.isEmpty) return a;
   var times = <double>{for (var p in a) p.time, for (var p in b) p.time}
@@ -224,7 +198,7 @@ Map<String, List<GainPoint>> duckEnvelopes(
     var env = <GainPoint>[];
     for (var e in ducking.entries) {
       if (e.key == channel || e.value.except.contains(channel)) continue;
-      env = multiplyEnvelopes(env, dips[e.key]!);
+      env = _multiplyEnvelopes(env, dips[e.key]!);
     }
     if (env.isNotEmpty) out[channel] = env;
   }

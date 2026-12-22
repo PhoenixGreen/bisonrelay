@@ -144,13 +144,11 @@ class Eq {
         EqSlot.highCut => copyWith(highCut: b),
       };
 
-  /// shaping is whether [slot] is on and is a cut or has non-zero gain.
-  bool shaping(EqSlot slot) {
+  /// _shaping is whether [slot] is on and is a cut or has non-zero gain.
+  bool _shaping(EqSlot slot) {
     var b = band(slot);
     return b.on && (slot.isCut || b.gainDb != 0);
   }
-
-  bool get flat => !on || (gainDb == 0 && !EqSlot.values.any(shaping));
 
   Eq copyWith({
     bool? on,
@@ -203,23 +201,22 @@ class Eq {
     );
   }
 
-  /// bandDb is what [slot] alone does to [freq], in dB.
-  double bandDb(EqSlot slot, double freq, {double sampleRate = 48000}) {
+  /// bandDb is what [slot] alone does to [freq], in dB, as drawn: at
+  /// 48kHz.
+  double bandDb(EqSlot slot, double freq) {
     var b = band(slot);
     if (!b.on) return 0;
-    return [
-      for (var q in _sections(slot, b, sampleRate))
-        _biquadDb(q, freq, sampleRate)
-    ].fold(0.0, (a, v) => a + v);
+    return [for (var q in _sections(slot, b, 48000)) _biquadDb(q, freq, 48000)]
+        .fold(0.0, (a, v) => a + v);
   }
 
   /// responseDb is how much this EQ lifts or cuts [freq], in dB: the curve
   /// drawn and the one every player follows.
-  double responseDb(double freq, {double sampleRate = 48000}) {
+  double responseDb(double freq) {
     if (!on) return 0;
     var db = gainDb;
     for (var slot in EqSlot.values) {
-      if (shaping(slot)) db += bandDb(slot, freq, sampleRate: sampleRate);
+      if (_shaping(slot)) db += bandDb(slot, freq);
     }
     return db;
   }
@@ -230,7 +227,7 @@ class Eq {
 List<List<double>> eqBiquads(Eq eq, double sampleRate) => [
       if (eq.on)
         for (var slot in EqSlot.values)
-          if (eq.shaping(slot))
+          if (eq._shaping(slot))
             for (var (b0, b1, b2, a0, a1, a2)
                 in _sections(slot, eq.band(slot), sampleRate))
               [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0],
@@ -513,7 +510,7 @@ class ChannelMix {
   final List<String> order;
 
   /// chain is the order the strip runs in: see chainOrder.
-  List<String> get chain => chainOrder(devices, order, compFirst);
+  List<String> get chain => _chainOrder(devices, order, compFirst);
 
   /// sidechains are the channels this strip listens to beside its own
   /// sound: a vocoder's carrier, a gate's or the compressor's key. Such a
@@ -888,7 +885,7 @@ class MasterMix {
 
   /// order: see ChannelMix.order. The limiter is always last, not in it.
   final List<String> order;
-  List<String> get chain => chainOrder(devices, order, compFirst);
+  List<String> get chain => _chainOrder(devices, order, compFirst);
 
   /// devices are the master's own devices, in order, before EQ and glue.
   final List<MixDevice> devices;
@@ -1076,11 +1073,11 @@ double _biquadDb(_Biquad q, double f, double fs) {
 /// chainEq and chainComp are a strip's EQ and compressor in ChannelMix.order.
 const String chainEq = "eq", chainComp = "comp";
 
-/// chainOrder is the order a strip runs in: what of [order] is still there,
+/// _chainOrder is the order a strip runs in: what of [order] is still there,
 /// in order; then the EQ and compressor if [order] lacks them (compressor
 /// first if [compFirst]). A device new to [order] goes before an EQ and
 /// compressor placed last, else at the end.
-List<String> chainOrder(
+List<String> _chainOrder(
     List<MixDevice> devices, List<String> order, bool compFirst) {
   var ids = [for (var i = 0; i < devices.length; i++) deviceIdAt(devices, i)];
   var out = <String>[];

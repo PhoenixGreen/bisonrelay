@@ -66,7 +66,7 @@ enum SpeechDirection {
   final String say;
   const SpeechDirection(this.label, this.say);
 
-  String get token => "[$name]";
+  String get _token => "[$name]";
 
   /// kokoro is the nearest Kokoro cue, written before the line, or "".
   String get kokoro => switch (this) {
@@ -157,7 +157,7 @@ class SpeechLine {
         if (own.isNotEmpty)
           "[say: ${own.replaceAll("]", "")}]"
         else if (direction != SpeechDirection.plain)
-          direction.token,
+          direction._token,
         text,
       ].join(" ");
 
@@ -278,11 +278,10 @@ List<SpeechLine> scriptLines(String script, [List<SpeechLine> was = const []]) {
   ];
 }
 
-/// The recorded sounds once offered as cues (breaths, laughs, sighs, coughs)
-/// were taken out on 2026-11-29: laid between the words they sounded laid
-/// on, and the breaths a vivid voice was given came between every sentence
-/// (the owner: "they don't really work"). A script still holding one drops it, as
-/// any unknown token is.
+/// There are no recorded sounds among the cues (breaths, laughs, sighs,
+/// coughs): laid between words they sound laid on, and a breath between
+/// every sentence sounds wrong. A script holding one drops it, as any
+/// unknown token is.
 enum SpeechCue {
   pause("Pause"),
   whisper("Whisper"),

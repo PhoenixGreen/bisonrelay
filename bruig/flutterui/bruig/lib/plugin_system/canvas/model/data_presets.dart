@@ -130,15 +130,15 @@ class DataPreset {
     return rowIds[key] ?? key;
   }
 
-  /// columnsIn is the mapping for one choice. See [columnsFor].
-  List<SourceColumn> columnsIn(String choice) =>
+  /// _columnsIn is the mapping for one choice. See [columnsFor].
+  List<SourceColumn> _columnsIn(String choice) =>
       columnsFor?.call(choice) ?? columns;
 
   DataSource applyTo(DataSource source, String choice) => source.copyWith(
         kind: DataKind.url,
         where: address(choice),
         rowsPath: rowsPath,
-        columns: columnsIn(choice),
+        columns: _columnsIn(choice),
         matchColumn: matchColumn,
         shape: shape,
         preset: id,
@@ -166,9 +166,9 @@ const List<SourceColumn> footballDataColumns = [
   SourceColumn(header: "Custom form", path: "form", spread: 6, divider: "|"),
 ];
 
-/// footballDataFields is every field a standings record carries, from the
+/// _footballDataFields is every field a standings record carries, from the
 /// published response, for the Field dropdown before any refresh.
-const List<String> footballDataFields = [
+const List<String> _footballDataFields = [
   "position",
   "team.id",
   "team.name",
@@ -219,7 +219,7 @@ final DataPreset footballData = DataPreset(
   // The team's name.
   matchColumn: 2,
   hiddenHeaders: const [0, 1],
-  fields: footballDataFields,
+  fields: _footballDataFields,
   derived: const ["form"],
   derive: footballFormFromResults,
   columns: footballDataColumns,
@@ -431,13 +431,13 @@ const List<(String, String)> _geckoCoins = [
 @visibleForTesting
 List<(String, String)> get geckoCoinsForTest => _geckoCoins;
 
-/// geckoCoinNames is the names alone, for a row's cell (rowNames).
-final List<String> geckoCoinNames = [for (var (_, name) in _geckoCoins) name];
+/// _geckoCoinNames is the names alone, for a row's cell (rowNames).
+final List<String> _geckoCoinNames = [for (var (_, name) in _geckoCoins) name];
 
-/// geckoCoinIds is what each of those names is filed under, keyed by
+/// _geckoCoinIds is what each of those names is filed under, keyed by
 /// asRowKey of the name, for the handful whose id is not that key (XRP is
 /// ripple). Built from the one list so the two cannot drift apart.
-final Map<String, String> geckoCoinIds = {
+final Map<String, String> _geckoCoinIds = {
   for (var (id, name) in _geckoCoins) asRowKey(name): id,
 };
 
@@ -472,8 +472,8 @@ final DataPreset coinGeckoMarkets = DataPreset(
   id: "coingecko.markets",
   label: "Coin comparison (CoinGecko)",
   choiceFromRows: true,
-  rowNames: geckoCoinNames,
-  rowIds: geckoCoinIds,
+  rowNames: _geckoCoinNames,
+  rowIds: _geckoCoinIds,
   // Every coin CoinGecko knows, with its id. No key needed.
   namesAddress: "https://api.coingecko.com/api/v3/coins/list",
   shortLabel: "CoinGecko",

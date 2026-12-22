@@ -21,9 +21,8 @@ import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_motion_phases_test.dart is a device's keys in its element's
-// arrival, leaving and loop, or independently (the owner, 2026-11-12: "A, L,
-// Loop, I"), and the Design device that animates the element's own
-// settings.
+// arrival, leaving and loop, or independently, and the Design device that
+// animates the element's own settings.
 
 const glow = MotionDevice(MotionDeviceKind.glow, id: "m0");
 
@@ -45,10 +44,12 @@ const spans = PhaseSpans(arrive: (0, 1), leave: (3, 4), loop: (1, 3), cycle: 1);
 void main() {
   group("phase spans", () {
     test("which clip is playing, and how far through", () {
-      expect(spans.phaseAt(0.5), MotionPhase.arrive);
-      expect(spans.phaseAt(2), MotionPhase.loop);
-      expect(spans.phaseAt(3.5), MotionPhase.leave);
-      expect(spans.phaseAt(4.5), MotionPhase.free);
+      const every = MotionDevice(MotionDeviceKind.glow,
+          id: "m0", plays: {...MotionPhase.values});
+      expect(every.keyPhase(0.5, spans), MotionPhase.arrive);
+      expect(every.keyPhase(2, spans), MotionPhase.loop);
+      expect(every.keyPhase(3.5, spans), MotionPhase.leave);
+      expect(every.keyPhase(4.5, spans), MotionPhase.free);
       expect(spans.shareIn(MotionPhase.arrive, 0.25), closeTo(0.25, 1e-9));
       expect(spans.shareIn(MotionPhase.loop, 2.5), closeTo(0.5, 1e-9),
           reason: "a share of one go round, every go round");
@@ -235,7 +236,7 @@ void main() {
     });
   });
 
-  // the owner, 2026-11-12: "+ Setting" offers each element's whole list.
+  // "+ Setting" offers each element's whole list.
   group("every element's own settings", () {
     const base = ElementBase(id: "e", width: 200, height: 100);
     for (var e in <CanvasElement>[

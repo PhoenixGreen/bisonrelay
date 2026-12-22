@@ -23,8 +23,8 @@ class CanvasGuide {
 
   const CanvasGuide({required this.axis, required this.at});
 
-  CanvasGuide copyWith({GuideAxis? axis, double? at}) =>
-      CanvasGuide(axis: axis ?? this.axis, at: at ?? this.at);
+  CanvasGuide copyWith({double? at}) =>
+      CanvasGuide(axis: axis, at: at ?? this.at);
 
   Map<String, dynamic> toJson() => {"axis": axis.name, "at": at};
 

@@ -38,20 +38,16 @@ int? ownEnd(CanvasElement e, int rate) =>
     };
 
 /// withOwnSpan is [e] with its own [kind] playing from frame [from] to
-/// [to]: its clip retimed, or one made, called [name] on the timeline.
+/// [to]: its clip retimed, or one made, called after its kind on the
+/// timeline.
 CanvasElement withOwnSpan(
-    CanvasElement e, MotionKind kind, int from, int to, int rate,
-    {String name = ""}) {
+    CanvasElement e, MotionKind kind, int from, int to, int rate) {
   var r = math.max(1, rate);
   var start = math.max(0, from) / r;
   var length = math.max(1, to - from) / r;
   var m = e.base.motion;
   var had = ownClipOf(e, kind);
-  var label = name.isNotEmpty
-      ? name
-      : kind == MotionKind.leave
-          ? "Leaves"
-          : "Arrives";
+  var label = kind == MotionKind.leave ? "Leaves" : "Arrives";
   MotionClip clip;
   ClipPlacement placement;
   if (had case (var c, var p)) {

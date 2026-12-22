@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 
 // bone_skin.dart is tier 2 of the bone tool: bending. A shape tied to a bone
@@ -25,9 +26,9 @@ class BoneSkin {
             if (b.parent.isNotEmpty) b.parent: [for (var c in bones) if (c.parent == b.parent) c],
         };
 
-  /// neighbours are the bones [id] meets at a smooth joint: its parent
+  /// _neighbours are the bones [id] meets at a smooth joint: its parent
   /// where it is smooth, and each child that is.
-  List<VectorBone> neighbours(String id) {
+  List<VectorBone> _neighbours(String id) {
     var b = byId[id];
     if (b == null) return const [];
     var parent = b.smooth ? byId[b.parent] : null;
@@ -39,7 +40,7 @@ class BoneSkin {
   }
 
   /// bends is whether shape [s] is pulled point by point rather than whole.
-  bool bends(VectorShape s) => s.weights.isNotEmpty || (s.bone.isNotEmpty && neighbours(s.bone).isNotEmpty);
+  bool bends(VectorShape s) => s.weights.isNotEmpty || (s.bone.isNotEmpty && _neighbours(s.bone).isNotEmpty);
 
   /// weightsAt is how hard each bone pulls point [index] of shape [s], at
   /// [p] at rest: what is left over (painted short of 1, with nothing else
@@ -48,7 +49,7 @@ class BoneSkin {
     var out = <String, double>{};
     var tied = byId[s.bone];
     if (tied != null) {
-      var near = neighbours(tied.id);
+      var near = _neighbours(tied.id);
       if (near.isEmpty) {
         out[tied.id] = 1;
       } else {
@@ -56,8 +57,8 @@ class BoneSkin {
         // near: half and half on the line between, nearly all its own a
         // little way along.
         var eps = math.max(tied.length * 0.02, 1e-6);
-        double pull(VectorBone b) => 1 / math.pow(_toLine(p, b.start, b.end) + eps, 4);
-        var other = near.reduce((a, b) => _toLine(p, a.start, a.end) <= _toLine(p, b.start, b.end) ? a : b);
+        double pull(VectorBone b) => 1 / math.pow(distanceToSegment(p, b.start, b.end) + eps, 4);
+        var other = near.reduce((a, b) => distanceToSegment(p, a.start, a.end) <= distanceToSegment(p, b.start, b.end) ? a : b);
         var mine = pull(tied), theirs = pull(other);
         out[tied.id] = mine / (mine + theirs);
         out[other.id] = theirs / (mine + theirs);
@@ -114,12 +115,4 @@ class BoneSkin {
         ]),
     ]);
   }
-}
-
-double _toLine(Offset p, Offset a, Offset b) {
-  var ab = b - a;
-  var len2 = ab.dx * ab.dx + ab.dy * ab.dy;
-  if (len2 == 0) return (p - a).distance;
-  var t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len2).clamp(0.0, 1.0);
-  return (p - (a + ab * t)).distance;
 }

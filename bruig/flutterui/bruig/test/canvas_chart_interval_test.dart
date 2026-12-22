@@ -400,7 +400,12 @@ void main() {
       var groups = groupAtIntervals(
           when, const ChartInterval(unit: IntervalUnit.year, month: 6, day: 1));
       expect(groups.length, 2);
-      expect([for (var g in groups) g.at.year], [2020, 2023]);
+      expect([
+        for (var g in groups) g.rows
+      ], [
+        [0],
+        [1]
+      ]);
     });
 
     test("combining nothing is nothing rather than an error", () {

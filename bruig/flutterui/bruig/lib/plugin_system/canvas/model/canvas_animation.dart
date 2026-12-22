@@ -701,8 +701,8 @@ class TimelineAction {
   final Offset noteAt;
   final double noteSize;
 
-  /// defaultNoteAt is the foot of the canvas, in the middle.
-  static const Offset defaultNoteAt = Offset(0.5, 0.92);
+  /// _defaultNoteAt is the foot of the canvas, in the middle.
+  static const Offset _defaultNoteAt = Offset(0.5, 0.92);
 
   const TimelineAction({
     this.id = "",
@@ -714,17 +714,15 @@ class TimelineAction {
     this.label = "",
     this.showLabel = true,
     this.waitsFor = "",
-    this.noteAt = defaultNoteAt,
+    this.noteAt = _defaultNoteAt,
     this.noteSize = 1,
   });
 
   TimelineAction copyWith({
-    String? id,
     int? frame,
     TimelineActionKind? kind,
     int? target,
     int? repeats,
-    int? holdFrames,
     String? label,
     bool? showLabel,
     String? waitsFor,
@@ -732,12 +730,12 @@ class TimelineAction {
     double? noteSize,
   }) =>
       TimelineAction(
-        id: id ?? this.id,
+        id: id,
         frame: frame ?? this.frame,
         kind: kind ?? this.kind,
         target: target ?? this.target,
         repeats: repeats ?? this.repeats,
-        holdFrames: holdFrames ?? this.holdFrames,
+        holdFrames: holdFrames,
         label: label ?? this.label,
         showLabel: showLabel ?? this.showLabel,
         waitsFor: waitsFor ?? this.waitsFor,
@@ -755,7 +753,7 @@ class TimelineAction {
         if (label.isNotEmpty) "label": label,
         if (!showLabel) "hideLabel": true,
         if (waitsFor.isNotEmpty) "waitsFor": waitsFor,
-        if (noteAt != defaultNoteAt) "noteAt": [noteAt.dx, noteAt.dy],
+        if (noteAt != _defaultNoteAt) "noteAt": [noteAt.dx, noteAt.dy],
         if (noteSize != 1) "noteSize": noteSize,
       };
 
@@ -772,7 +770,7 @@ class TimelineAction {
         noteAt: switch (json["noteAt"]) {
           [num x, num y] =>
             Offset(x.toDouble().clamp(0.0, 1.0), y.toDouble().clamp(0.0, 1.0)),
-          _ => defaultNoteAt,
+          _ => _defaultNoteAt,
         },
         noteSize: (jsonNum(json["noteSize"])?.toDouble() ?? 1).clamp(0.3, 6.0),
       );
@@ -840,10 +838,6 @@ class KeyframeChannel {
 
   /// bow is how far a line element is curved, as LineElement.curvature holds.
   static const String bow = "bow";
-
-  /// pose is not a channel anybody pins: it labels a bar over an ordinary
-  /// stretch where the element itself moves, grows, turns or fades.
-  static const String pose = "pose";
 
   /// count is the number a counter is showing: the value itself, not a
   /// fraction, so a count can pass its end and come back.

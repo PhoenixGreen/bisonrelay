@@ -31,11 +31,11 @@ class TableShape {
 
   static final _num = RegExp(r"^[−\-+£$€]?\d[\d,]*(\.\d+)?%?$");
 
-  List<int> get numbers => [
+  List<int> get _numbers => [
         for (var c = 1; c < t.columnCount; c++)
           if (_most(c, (v) => _num.hasMatch(v))) c
       ];
-  int? get lastNumber => numbers.isEmpty ? null : numbers.last;
+  int? get lastNumber => _numbers.isEmpty ? null : _numbers.last;
   List<int> get yesNo => [
         for (var c = 1; c < t.columnCount; c++)
           if (_most(
@@ -65,7 +65,7 @@ class TableShape {
             c
       ];
   List<int> get smallSteps => [
-        for (var c in numbers)
+        for (var c in _numbers)
           if (_most(c, (v) => RegExp(r"^[0-4]$").hasMatch(v))) c
       ];
 
@@ -129,7 +129,7 @@ TableRule _rule(String name, TableRule r) =>
 /// _right is each column of numbers set on the right, its heading with it,
 /// so a plain table's figures line up by their units.
 List<TableRule> _right(TableElement t, TableShape s) => [
-      for (var c in {...s.numbers, ...s.changes})
+      for (var c in {...s._numbers, ...s.changes})
         _rule(
             "${columnKey(t, c)} on the right",
             TableRule(
@@ -214,7 +214,7 @@ String? _needsYesNo(TableShape s) =>
 String? _needsSteps(TableShape s) =>
     s.smallSteps.isEmpty ? "a column of numbers 0 to 4" : null;
 String? _needsNumbers(TableShape s) =>
-    s.numbers.isEmpty ? "a column of numbers" : null;
+    s._numbers.isEmpty ? "a column of numbers" : null;
 
 const _tint = Color(0x33F2B33D);
 
@@ -317,14 +317,14 @@ final tableKinds = <TableKind>[
         [_a],
         (t, s) => _with(
             _fresh(t).copyWith(grid: TableGrid.all, gridWidth: 2), const [],
-            kinds: {for (var c in s.numbers) c: "heat"}),
+            kinds: {for (var c in s._numbers) c: "heat"}),
         needs: _needsNumbers),
     TablePreset(
         "Shaded, no lines",
         "The shades alone, no lines between.",
         [_i, _a],
         (t, s) => _with(_fresh(t).copyWith(grid: TableGrid.none), const [],
-            kinds: {for (var c in s.numbers) c: "heat"}),
+            kinds: {for (var c in s._numbers) c: "heat"}),
         needs: _needsNumbers),
     TablePreset(
         "Last column shaded",

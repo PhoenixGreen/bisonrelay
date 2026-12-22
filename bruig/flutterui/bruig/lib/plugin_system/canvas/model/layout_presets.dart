@@ -11,21 +11,20 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 
 /// LayoutPreset is one starting layout.
 enum LayoutPreset {
-  threeTiers("Three tiers", LayoutMode.panels),
-  sixPanels("Six panels", LayoutMode.panels),
-  splash("Splash and a strip", LayoutMode.panels),
-  slants("Action slants", LayoutMode.panels),
-  fourPanels("Four panels", LayoutMode.panels),
-  cards("Two by two cards", LayoutMode.grid),
-  hero("One big, three small", LayoutMode.grid),
-  bento("Bento", LayoutMode.grid),
-  columns("Three columns", LayoutMode.grid),
-  circles("Three circles", LayoutMode.free),
-  scattered("Scattered frames", LayoutMode.free);
+  threeTiers("Three tiers"),
+  sixPanels("Six panels"),
+  splash("Splash and a strip"),
+  slants("Action slants"),
+  fourPanels("Four panels"),
+  cards("Two by two cards"),
+  hero("One big, three small"),
+  bento("Bento"),
+  columns("Three columns"),
+  circles("Three circles"),
+  scattered("Scattered frames");
 
   final String label;
-  final LayoutMode mode;
-  const LayoutPreset(this.label, this.mode);
+  const LayoutPreset(this.label);
 }
 
 /// _cardStyle is a card's rounded fill; a comic page's panels are drawn in

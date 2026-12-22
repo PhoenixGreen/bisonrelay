@@ -127,8 +127,8 @@ void main() {
       // it, which is exactly where a newly added field gets dropped.
       var faded = const BoxSpec(fill: Color(0xFF3D7EFF))
           .copyWith(fillFade: fade, borderFade: fade);
-      expect(faded.withEvenRadius(6).fillFade, fade);
-      expect(faded.withEvenPad(4).borderFade, fade);
+      expect(faded.withCorners(faded.corners.withEven(6)).fillFade, fade);
+      expect(faded.withRoom(faded.pad.withEven(4)).borderFade, fade);
     });
 
     test("a line", () {

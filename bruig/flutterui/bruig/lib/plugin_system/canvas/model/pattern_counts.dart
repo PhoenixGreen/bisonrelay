@@ -32,7 +32,9 @@ abstract final class PatternCounts {
     return null;
   }
 
-  /// settled is when every count asked for has come in: for tests.
+  /// settled is when every count asked for has come in: a test waits on it
+  /// before reading what a stage drew from the counts.
+  @visibleForTesting
   static Future<void> settled() async {
     while (_asking.isNotEmpty) {
       await Future.wait(_asking.values.toList());

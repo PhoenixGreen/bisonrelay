@@ -64,14 +64,11 @@ class ElementPreset {
         if (madeOn case var made?) "madeOn": sizeToJson(made),
       };
 
-  factory ElementPreset.fromJson(Map<String, dynamic> json,
-          {bool builtIn = false}) =>
-      ElementPreset(
+  factory ElementPreset.fromJson(Map<String, dynamic> json) => ElementPreset(
         id: jsonString(json["id"], ""),
         name: jsonString(json["name"], "Preset"),
         kind: ElementKind.fromName(json["kind"]) ?? ElementKind.shape,
         element: jsonMap(json["element"]) ?? const {},
-        builtIn: builtIn,
         madeOn: sizeFromJson(json["madeOn"]),
       );
 }

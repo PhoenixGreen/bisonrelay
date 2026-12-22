@@ -159,13 +159,6 @@ extension StageLayouts on CanvasStageState {
   (Rect, BoxFrame) _freeCellBox(LayoutElement e, LayoutCell c) =>
       _layoutFrame(e).freeCellBox(c);
 
-  static double _toSegment(Offset p, Offset a, Offset b) {
-    var ab = b - a;
-    var t = ((p - a).dx * ab.dx + (p - a).dy * ab.dy) /
-        math.max(1e-9, ab.distanceSquared);
-    return (p - (a + ab * t.clamp(0.0, 1.0))).distance;
-  }
-
   /// _pressLayout starts on the selected Layout, if the press is on a line
   /// to drag or a picked Free cell's handles or inside. Answers whether it
   /// was taken.
@@ -223,7 +216,7 @@ extension StageLayouts on CanvasStageState {
     if (_cutKnobAt(frame, doc) case var knob?) return knob;
     // Each line as it is drawn on the page.
     double away(Offset from, Offset to) =>
-        _toSegment(doc, frame.toPage(from), frame.toPage(to));
+        distanceToSegment(doc, frame.toPage(from), frame.toPage(to));
     for (var line in frame.geometry.cuts) {
       if (away(line.from, line.to) <= reach) return _CutMove(e, doc, line);
     }

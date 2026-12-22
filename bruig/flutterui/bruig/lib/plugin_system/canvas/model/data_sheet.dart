@@ -34,7 +34,7 @@ class CellRange {
   int get rows => r1 - r0 + 1;
   int get cols => c1 - c0 + 1;
 
-  bool contains(int r, int c) => r >= r0 && r <= r1 && c >= c0 && c <= c1;
+  bool _contains(int r, int c) => r >= r0 && r <= r1 && c >= c0 && c <= c1;
   bool overlaps(CellRange o) =>
       !(o.r1 < r0 || o.r0 > r1 || o.c1 < c0 || o.c0 > c1);
 
@@ -80,10 +80,10 @@ String columnName(int c) {
 /// cellName is the cell at row [r], column [c]: "B4".
 String cellName(int r, int c) => "${columnName(c)}${r + 1}";
 
-/// maxSheetRows and maxSheetColumns are the most a sheet can be, as in
+/// _maxSheetRows and _maxSheetColumns are the most a sheet can be, as in
 /// spreadsheets (1,048,576 rows, columns to XFD). A cell named past them is
 /// no cell, so a received canvas's "A1:ZZZ99999999" is not worked through.
-const maxSheetRows = 1048576, maxSheetColumns = 16384;
+const _maxSheetRows = 1048576, _maxSheetColumns = 16384;
 
 /// cellAt reads "B4" (or "$B$4") as its row and column; null otherwise.
 (int, int)? cellAt(String text) {
@@ -94,7 +94,7 @@ const maxSheetRows = 1048576, maxSheetColumns = 16384;
     c = c * 26 + (ch - 64);
   }
   var r = int.parse(m.group(2)!);
-  if (r < 1 || r > maxSheetRows || c > maxSheetColumns) return null;
+  if (r < 1 || r > _maxSheetRows || c > _maxSheetColumns) return null;
   return (r - 1, c - 1);
 }
 
@@ -205,8 +205,7 @@ class SheetLink {
       split >= 0;
 
   SheetLink copyWith(
-          {String? sheet,
-          CellRange? range,
+          {CellRange? range,
           int? labels,
           List<int>? series,
           int? sortBy,
@@ -226,7 +225,7 @@ class SheetLink {
           bool? others,
           int? bins,
           int? pointNames}) =>
-      SheetLink(sheet ?? this.sheet, range ?? this.range,
+      SheetLink(sheet, range ?? this.range,
           labels: labels ?? this.labels,
           series: series ?? this.series,
           sortBy: sortBy ?? this.sortBy,
@@ -402,8 +401,8 @@ class DataSheet {
       this.source = const DataSource(),
       this.spotlight = "",
       this.spotlightColour = const Color(0xFFF2B33D),
-      this.gridRows = defaultGridRows,
-      this.gridColumns = defaultGridColumns,
+      this.gridRows = _defaultGridRows,
+      this.gridColumns = _defaultGridColumns,
       this.made,
       this.folder = ""});
 
@@ -411,7 +410,7 @@ class DataSheet {
   /// field out.
   static const _defaults = DataSheet(id: "");
 
-  static const int defaultGridRows = 40, defaultGridColumns = 26;
+  static const int _defaultGridRows = 40, _defaultGridColumns = 26;
 
   /// shownRows and shownColumns are how many the grid has: its own size, or
   /// as many as are typed in, whichever is more.
@@ -549,10 +548,10 @@ class DataSheet {
     var out = <List<String>>[];
     if (j is! List) return out;
     var left = maxCells;
-    for (var r in j.take(maxSheetRows)) {
+    for (var r in j.take(_maxSheetRows)) {
       if (r is! List) continue;
       var row = [
-        for (var c in r.take(math.min(maxSheetColumns, left))) "${c ?? ""}"
+        for (var c in r.take(math.min(_maxSheetColumns, left))) "${c ?? ""}"
       ];
       left -= row.length;
       out.add(row);
@@ -586,11 +585,11 @@ class DataSheet {
             ? Color(j["spotlightColour"] as int)
             : const Color(0xFFF2B33D),
         gridRows: j["gridRows"] is int
-            ? (j["gridRows"] as int).clamp(1, maxSheetRows)
-            : defaultGridRows,
+            ? (j["gridRows"] as int).clamp(1, _maxSheetRows)
+            : _defaultGridRows,
         gridColumns: j["gridColumns"] is int
-            ? (j["gridColumns"] as int).clamp(1, maxSheetColumns)
-            : defaultGridColumns,
+            ? (j["gridColumns"] as int).clamp(1, _maxSheetColumns)
+            : _defaultGridColumns,
         made: SheetMade.fromJson(j["made"]),
         folder: jsonString(j["folder"], ""),
         source: j["source"] is Map<String, dynamic>
@@ -605,18 +604,7 @@ class DataSheet {
 }
 
 /// CellFormatKind is how a cell writes its number.
-enum CellFormatKind {
-  general("General"),
-  number("Number 1,234.5"),
-  money("Money 1,234.50"),
-  percent("Percent 12.5%"),
-  short("Short 1.2k"),
-  date("Date 15/11/2026"),
-  text("Text, as typed");
-
-  final String label;
-  const CellFormatKind(this.label);
-}
+enum CellFormatKind { general, number, money, percent, short, date, text }
 
 /// CellFormat is a cell's (or a column's) number format: how its number is
 /// written, to how many decimals, money with which sign, a date how.
@@ -638,19 +626,11 @@ class CellFormat {
         _ => 0,
       };
 
-  CellFormat copyWith(
-          {CellFormatKind? kind,
-          int? decimals,
-          bool clearDecimals = false,
-          String? symbol,
-          String? date}) =>
-      CellFormat(kind ?? this.kind,
-          decimals: clearDecimals ? null : decimals ?? this.decimals,
-          symbol: symbol ?? this.symbol,
-          date: date ?? this.date);
+  CellFormat copyWith({int? decimals}) => CellFormat(kind,
+      decimals: decimals ?? this.decimals, symbol: symbol, date: date);
 
   String write(Object? v) {
-    if (v is! double) return sheetText(v);
+    if (v is! double) return _sheetText(v);
     var zeros = places > 0 ? ".${"0" * places}" : "";
     return switch (kind) {
       CellFormatKind.general =>
@@ -709,8 +689,8 @@ class CellFormat {
   int get hashCode => Object.hash(kind, decimals, symbol, date);
 }
 
-/// sheetText is a value as General writes it.
-String sheetText(Object? v) => switch (v) {
+/// _sheetText is a value as General writes it.
+String _sheetText(Object? v) => switch (v) {
       null => "",
       double d => generalNumber(d),
       bool b => b ? "TRUE" : "FALSE",
@@ -796,23 +776,13 @@ String sheetShown(DataSheet sheet, int r, int c) {
     return raw.startsWith("'") ? raw.substring(1) : raw;
   }
   var v = sheetValue(sheet, r, c);
-  return format == null ? sheetText(v) : format.write(v);
+  return format == null ? _sheetText(v) : format.write(v);
 }
 
 // ---------- Colour rules ----------
 
 /// SheetRuleKind is what a colour rule does.
-enum SheetRuleKind {
-  bars("Data bars"),
-  scale("Colour scale"),
-  above("Above"),
-  below("Below"),
-  top("Top"),
-  equal("Equal to");
-
-  final String label;
-  const SheetRuleKind(this.label);
-}
+enum SheetRuleKind { bars, scale, above, below, top, equal }
 
 /// SheetRule is a colour rule over [range]: data bars in [colour]; a scale
 /// from [low] to [high]; or [colour] behind the cells above or below
@@ -913,7 +883,7 @@ SheetCellLook? sheetLook(DataSheet sheet, int r, int c) {
   double? bar;
   var barColour = const Color(0xFF2ED6A1);
   for (var rule in sheet.rules) {
-    if (!rule.range.contains(r, c)) continue;
+    if (!rule.range._contains(r, c)) continue;
     if (rule.kind == SheetRuleKind.equal) {
       if (criterionMatches(v, rule.value.isEmpty ? "" : "=${rule.value}")) {
         fill = rule.colour;

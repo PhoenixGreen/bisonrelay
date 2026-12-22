@@ -90,7 +90,8 @@ void main() {
     });
 
     test("every motion moves part way and ends where it began", () {
-      for (var p in EmphasisPreset.inFamily(EmphasisFamily.motion)) {
+      for (var p in EmphasisPreset.values
+          .where((p) => p.family == EmphasisFamily.motion)) {
         var em = Emphasis(preset: p);
         var mid = [0.2, 0.3, 0.45, 0.6].map((t) => em.poseAt(t)!);
         expect(
@@ -104,7 +105,8 @@ void main() {
         expect(end.sx, closeTo(1, 1e-6), reason: "$p");
         expect(end.turn % 360, closeTo(0, 1e-6), reason: "$p");
       }
-      for (var p in EmphasisPreset.inFamily(EmphasisFamily.light)) {
+      for (var p in EmphasisPreset.values
+          .where((p) => p.family == EmphasisFamily.light)) {
         expect(Emphasis(preset: p).poseAt(0.5), isNull, reason: "$p draws");
       }
     });

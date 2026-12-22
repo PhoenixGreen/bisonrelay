@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart' show EdgeInsets;
 
 import 'package:bruig/components/paint_spec.dart';
@@ -27,10 +28,6 @@ class Corners {
 
   const Corners({this.all = 0, this.tl, this.tr, this.br, this.bl});
 
-  /// _defaults is one as made: what a saved one means by leaving a
-  /// field out.
-  static const _defaults = Corners();
-
   double get topLeft => tl ?? all;
   double get topRight => tr ?? all;
   double get bottomRight => br ?? all;
@@ -39,8 +36,9 @@ class Corners {
   bool get isRounded =>
       topLeft > 0 || topRight > 0 || bottomRight > 0 || bottomLeft > 0;
 
-  /// even is the number all four share, or null where they differ: what the
-  /// "all corners" field shows.
+  /// even is the number all four share, or null where they differ: tests
+  /// check a box's corners all at once with it.
+  @visibleForTesting
   double? get even => topLeft == topRight &&
           topRight == bottomRight &&
           bottomRight == bottomLeft
@@ -58,10 +56,8 @@ class Corners {
         bl: bl == null ? null : bl! * by,
       );
 
-  Corners copyWith(
-          {double? all, double? tl, double? tr, double? br, double? bl}) =>
-      Corners(
-        all: all ?? this.all,
+  Corners copyWith({double? tl, double? tr, double? br, double? bl}) => Corners(
+        all: all,
         tl: tl ?? this.tl,
         tr: tr ?? this.tr,
         br: br ?? this.br,
@@ -78,10 +74,10 @@ class Corners {
         bottomLeft: Radius.circular(math.max(0, bottomLeft - by)),
       );
 
-  /// inside is [inner], already padded, with corners concentric with these.
+  /// _inside is [inner], already padded, with corners concentric with these.
   /// Each corner is pulled in by the wider side meeting it, which keeps the
   /// curve in its room when the padding is uneven.
-  RRect inside(Rect inner, Room room) => RRect.fromRectAndCorners(
+  RRect _inside(Rect inner, Room room) => RRect.fromRectAndCorners(
         inner,
         topLeft: Radius.circular(
             math.max(0, topLeft - math.max(room.left, room.top))),
@@ -91,22 +87,6 @@ class Corners {
             math.max(0, bottomRight - math.max(room.right, room.bottom))),
         bottomLeft: Radius.circular(
             math.max(0, bottomLeft - math.max(room.left, room.bottom))),
-      );
-
-  Map<String, dynamic> toJson() => {
-        if (all != _defaults.all) "r": all,
-        if (tl != null) "tl": tl,
-        if (tr != null) "tr": tr,
-        if (br != null) "br": br,
-        if (bl != null) "bl": bl,
-      };
-
-  factory Corners.fromJson(Map<String, dynamic> json) => Corners(
-        all: jsonLength(json["r"], _defaults.all),
-        tl: json["tl"] == null ? null : jsonLength(json["tl"], 0),
-        tr: json["tr"] == null ? null : jsonLength(json["tr"], 0),
-        br: json["br"] == null ? null : jsonLength(json["br"], 0),
-        bl: json["bl"] == null ? null : jsonLength(json["bl"], 0),
       );
 
   @override
@@ -133,10 +113,6 @@ class Room {
 
   const Room({this.all = 0, this.l, this.t, this.r, this.b});
 
-  /// _defaults is one as made: what a saved one means by leaving a
-  /// field out.
-  static const _defaults = Room();
-
   double get left => l ?? all;
   double get top => t ?? all;
   double get right => r ?? all;
@@ -162,29 +138,12 @@ class Room {
         b: b == null ? null : b! * by,
       );
 
-  Room copyWith({double? all, double? l, double? t, double? r, double? b}) =>
-      Room(
-        all: all ?? this.all,
+  Room copyWith({double? l, double? t, double? r, double? b}) => Room(
+        all: all,
         l: l ?? this.l,
         t: t ?? this.t,
         r: r ?? this.r,
         b: b ?? this.b,
-      );
-
-  Map<String, dynamic> toJson() => {
-        "all": all,
-        if (l != null) "l": l,
-        if (t != null) "t": t,
-        if (r != null) "r": r,
-        if (b != null) "b": b,
-      };
-
-  factory Room.fromJson(Map<String, dynamic> json) => Room(
-        all: jsonLength(json["all"], _defaults.all, signed: true),
-        l: json["l"] == null ? null : jsonLength(json["l"], 0, signed: true),
-        t: json["t"] == null ? null : jsonLength(json["t"], 0, signed: true),
-        r: json["r"] == null ? null : jsonLength(json["r"], 0, signed: true),
-        b: json["b"] == null ? null : jsonLength(json["b"], 0, signed: true),
       );
 
   @override
@@ -299,27 +258,14 @@ class BoxSpec {
   double get padRight => pad.right;
   double get padBottom => pad.bottom;
 
-  double get topLeft => corners.topLeft;
-  double get topRight => corners.topRight;
-  double get bottomRight => corners.bottomRight;
-  double get bottomLeft => corners.bottomLeft;
-
-  EdgeInsets get insets => pad.insets;
-
   Rect inner(Rect rect) => pad.inner(rect);
-
-  /// evenPad and evenRadius are the shared value, or null where they differ:
-  /// what the "all sides" field shows.
-  double? get evenPad => pad.even;
-
-  double? get evenRadius => corners.even;
 
   bool get isRounded => corners.isRounded;
 
   RRect rounded(Rect rect, {double by = 0}) => corners.rrect(rect, by: by);
 
   /// insetRounded is [within], already padded, with concentric corners.
-  RRect insetRounded(Rect within) => corners.inside(within, pad);
+  RRect insetRounded(Rect within) => corners._inside(within, pad);
 
   /// assetIds is the picture this box is painted with. Every element with a
   /// box must fold it into its own assetIds, or the sweep deletes it.
@@ -403,13 +349,6 @@ class BoxSpec {
       padR: padR,
       padB: padB,
       borderInset: borderInset);
-
-  /// withEvenPad sets all four sides, dropping overrides.
-  BoxSpec withEvenPad(double padding) => withRoom(pad.withEven(padding));
-
-  /// withEvenRadius does the same for corners.
-  BoxSpec withEvenRadius(double radius) =>
-      withCorners(corners.withEven(radius));
 
   BoxSpec copyWith({
     Color? fill,

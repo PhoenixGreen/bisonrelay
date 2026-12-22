@@ -9,8 +9,8 @@ const _months = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// yearOf is [d] as a year and how far through it.
-double yearOf(DateTime d) {
+/// _yearOf is [d] as a year and how far through it.
+double _yearOf(DateTime d) {
   var start = DateTime.utc(d.year);
   var days = DateTime.utc(d.year + 1).difference(start).inDays;
   return d.year +
@@ -32,7 +32,7 @@ double? isoDateYear(String text) {
   if (m == null) return null;
   var month = int.parse(m.group(2)!), day = int.parse(m.group(3) ?? "1");
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return yearOf(DateTime.utc(int.parse(m.group(1)!), month, day));
+  return _yearOf(DateTime.utc(int.parse(m.group(1)!), month, day));
 }
 
 /// writeDate is [y] as a date: "Jun 2026" on a month's first day, else
@@ -56,10 +56,10 @@ String monthLabel(double y) {
 List<double> monthStarts(double lo, double hi, int every) {
   var d = dateOfYear(lo);
   var at = DateTime.utc(d.year, d.month);
-  if (yearOf(at) < lo - 1e-9) at = DateTime.utc(at.year, at.month + 1);
+  if (_yearOf(at) < lo - 1e-9) at = DateTime.utc(at.year, at.month + 1);
   var out = <double>[];
-  while (yearOf(at) <= hi + 1e-9 && out.length < 400) {
-    if ((at.month - 1) % every == 0) out.add(yearOf(at));
+  while (_yearOf(at) <= hi + 1e-9 && out.length < 400) {
+    if ((at.month - 1) % every == 0) out.add(_yearOf(at));
     at = DateTime.utc(at.year, at.month + 1);
   }
   return out;

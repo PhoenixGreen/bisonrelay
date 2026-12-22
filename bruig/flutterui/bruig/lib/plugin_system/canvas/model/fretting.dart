@@ -25,11 +25,6 @@ class GuitarShape {
           if (f != null && i < strings.length) strings[i] + f,
       ];
 
-  List<FretPlace> get places => [
-        for (var (i, f) in frets.indexed)
-          if (f != null) (i, f),
-      ];
-
   /// fingers are the finger on each string, low to high (1 the first, null
   /// open or unplayed), as a chord chart numbers them: the lowest fret barred
   /// by the first finger where it spans the strings played, else a finger

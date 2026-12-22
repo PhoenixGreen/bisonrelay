@@ -20,9 +20,9 @@ enum IntervalUnit {
   static IntervalUnit fromName(String? name) =>
       values.firstWhere((u) => u.name == name, orElse: () => none);
 
-  /// days is roughly how long one is, used only to decide whether a row is
+  /// _days is roughly how long one is, used only to decide whether a row is
   /// near enough to a mark to stand for it.
-  double get days => switch (this) {
+  double get _days => switch (this) {
         none => 0,
         day => 1,
         week => 7,
@@ -76,12 +76,11 @@ enum IntervalPick {
   }
 }
 
-/// IntervalGroup is one reading's worth of rows: the date it is filed under,
-/// and everything that falls in the period beginning there.
+/// IntervalGroup is one reading's worth of rows: everything that falls in
+/// the period beginning at one of the interval's marks.
 class IntervalGroup {
-  final DateTime at;
   final List<int> rows;
-  const IntervalGroup(this.at, this.rows);
+  const IntervalGroup(this.rows);
 }
 
 /// ChartInterval is how often readings are taken, and the anchor date they
@@ -182,9 +181,9 @@ class ChartInterval {
     }
   }
 
-  /// next is the mark after [at], which is where one period ends and the
+  /// _next is the mark after [at], which is where one period ends and the
   /// following one begins.
-  DateTime next(DateTime at) => _step(at, every < 1 ? 1 : every);
+  DateTime _next(DateTime at) => _step(at, every < 1 ? 1 : every);
 
   /// _step moves a mark on by [by] units, keeping the anchor's day. Months and
   /// years step through the calendar numbers, not by adding days, so the
@@ -255,7 +254,7 @@ List<IntervalGroup> groupAtIntervals(
 
   var out = <IntervalGroup>[];
   for (var mark in interval.marks(first, last)) {
-    var ends = interval.next(mark);
+    var ends = interval._next(mark);
     var rows = <int>[];
     for (var i = 0; i < when.length; i++) {
       var at = when[i];
@@ -263,7 +262,7 @@ List<IntervalGroup> groupAtIntervals(
       if (at.isBefore(mark) || !at.isBefore(ends)) continue;
       rows.add(i);
     }
-    if (rows.isNotEmpty) out.add(IntervalGroup(mark, rows));
+    if (rows.isNotEmpty) out.add(IntervalGroup(rows));
   }
   return out;
 }
@@ -285,7 +284,7 @@ List<int> pickAtIntervals(List<DateTime?> when, ChartInterval interval) {
   }
 
   var reach = Duration(
-      milliseconds: (interval.unit.days *
+      milliseconds: (interval.unit._days *
               (interval.every < 1 ? 1 : interval.every) *
               Duration.millisecondsPerDay ~/
               2)

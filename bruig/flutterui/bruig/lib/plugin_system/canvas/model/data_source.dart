@@ -405,7 +405,7 @@ List<List<String>> _rowsFromColumns(dynamic json, DataSource source) {
 /// built from several.
 String _cell(dynamic record, SourceColumn column) => column.template.isEmpty
     ? _scaled(valueAtPath(record, column.path), column)
-    : fillTemplate(column.template, record);
+    : _fillTemplate(column.template, record);
 
 /// _scaled is one value as a cell, with the column's conversions applied: a
 /// number brought into the units the chart is drawn in, or a timestamp
@@ -444,9 +444,9 @@ DateTime? asDate(dynamic value) {
   return null;
 }
 
-/// fillTemplate replaces every {path} in [template] with what the record has
+/// _fillTemplate replaces every {path} in [template] with what the record has
 /// there, or empty where it leads nowhere. See [SourceColumn.template].
-String fillTemplate(String template, dynamic record) =>
+String _fillTemplate(String template, dynamic record) =>
     template.replaceAllMapped(RegExp(r"\{([^{}]*)\}"),
         (m) => _text(valueAtPath(record, m.group(1)!.trim())));
 
@@ -508,17 +508,6 @@ class TableLink {
   static const _defaults = TableLink();
 
   bool get on => tableId.isNotEmpty && valueColumns.isNotEmpty;
-
-  TableLink copyWith({
-    String? tableId,
-    int? categoryColumn,
-    List<int>? valueColumns,
-  }) =>
-      TableLink(
-        tableId: tableId ?? this.tableId,
-        categoryColumn: categoryColumn ?? this.categoryColumn,
-        valueColumns: valueColumns ?? this.valueColumns,
-      );
 
   Map<String, dynamic> toJson() => {
         "id": tableId,

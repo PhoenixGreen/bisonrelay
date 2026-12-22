@@ -29,9 +29,9 @@ enum MotionDeviceSide {
   design,
 }
 
-/// linkValues are what a Link reads of another element and moves of its
+/// _linkValues are what a Link reads of another element and moves of its
 /// own (MotionDeviceKind.link), in its "Reads its" and "Moves my".
-const linkValues = ["Across", "Up and down", "Size", "Turn", "Fade"];
+const _linkValues = ["Across", "Up and down", "Size", "Turn", "Fade"];
 
 enum MotionDeviceKind {
   /// instances is where a reused element splits into its instances (rule 3):
@@ -89,8 +89,8 @@ enum MotionDeviceKind {
   /// link moves it by how another element moves: one of that one's values
   /// driving one of its own, scaled, and late if asked.
   link("Link", MotionDeviceSide.pose, [
-    DeviceParam("from", "Reads its", 0, 4, 0, "", linkValues),
-    DeviceParam("to", "Moves my", 0, 4, 0, "", linkValues),
+    DeviceParam("from", "Reads its", 0, 4, 0, "", _linkValues),
+    DeviceParam("to", "Moves my", 0, 4, 0, "", _linkValues),
     DeviceParam("amount", "Amount", -10, 10, 1, "×"),
     DeviceParam("delay", "Late by", 0, 5, 0, "s"),
   ]),
@@ -350,7 +350,7 @@ class MotionDevice {
   /// liveIn is the phase whose keys of [id] play at [t]: the clip playing
   /// then, where its keys play and it has some; else Independent; or null.
   MotionPhase? liveIn(String id, double t, PhaseSpans spans) {
-    for (var ph in spans.phasesAt(t)) {
+    for (var ph in spans._phasesAt(t)) {
       if (playing(ph) && keyedIn(id, ph)) return ph;
     }
     if (playing(MotionPhase.free) && keyedIn(id, MotionPhase.free)) {
@@ -388,29 +388,31 @@ class MotionDevice {
   /// keyPhase is the phase a key made at [t] goes in: the clip playing then
   /// where its keys play in it, else Independent.
   MotionPhase keyPhase(double t, PhaseSpans spans) =>
-      spans.phasesAt(t).firstWhere(playing, orElse: () => MotionPhase.free);
+      spans._phasesAt(t).firstWhere(playing, orElse: () => MotionPhase.free);
 
-  double _when(MotionPhase ph, double t, PhaseSpans spans) =>
-      ph == MotionPhase.free ? t : spans.shareIn(ph, t);
+  /// _keyPlace is the phase a key at [t] goes in, where in that phase it
+  /// falls, and how near another key must be to be the same one: a frame or
+  /// so on the timeline, a hundredth of a clip.
+  (MotionPhase, double, double) _keyPlace(double t, PhaseSpans spans) {
+    var ph = keyPhase(t, spans);
+    return ph == MotionPhase.free
+        ? (ph, t, 0.02)
+        : (ph, spans.shareIn(ph, t), 0.01);
+  }
 
   /// keyAt is whether [id] has a key within a frame or so of [t], in the phase
   /// a key made there would go in.
-  bool keyAt(String id, double t,
-      {double near = 0.02, PhaseSpans spans = PhaseSpans.none}) {
-    var ph = keyPhase(t, spans);
-    var at = _when(ph, t, spans);
-    var within = ph == MotionPhase.free ? near : 0.01;
+  bool keyAt(String id, double t, {PhaseSpans spans = PhaseSpans.none}) {
+    var (ph, at, within) = _keyPlace(t, spans);
     return keysIn(ph)[id]?.any((k) => (k.t - at).abs() <= within) ?? false;
   }
 
   /// withKey keys [id] to [v] at [t] in [keyPhase]'s phase, replacing a key
   /// there.
   MotionDevice withKey(String id, double t, double v,
-      {double near = 0.02, PhaseSpans spans = PhaseSpans.none}) {
+      {PhaseSpans spans = PhaseSpans.none}) {
     var p = kind.param(id);
-    var ph = keyPhase(t, spans);
-    var at = _when(ph, t, spans);
-    var within = ph == MotionPhase.free ? near : 0.01;
+    var (ph, at, within) = _keyPlace(t, spans);
     var was = keysIn(ph)[id] ?? const <DeviceKey>[];
     var kept = was.where((k) => (k.t - at).abs() <= within).firstOrNull;
     var list = [
@@ -425,10 +427,8 @@ class MotionDevice {
   /// withoutKeyAt drops [id]'s key at [t]. With its last key gone the setting
   /// keeps the value it had there, where it was keyed independently.
   MotionDevice withoutKeyAt(String id, double t,
-      {double near = 0.02, PhaseSpans spans = PhaseSpans.none}) {
-    var ph = keyPhase(t, spans);
-    var at = _when(ph, t, spans);
-    var within = ph == MotionPhase.free ? near : 0.01;
+      {PhaseSpans spans = PhaseSpans.none}) {
+    var (ph, at, within) = _keyPlace(t, spans);
     var list = [
       for (var k in keysIn(ph)[id] ?? const <DeviceKey>[])
         if ((k.t - at).abs() > within) k,
@@ -641,15 +641,13 @@ class PhaseSpans {
         MotionPhase.free => null,
       };
 
-  /// phasesAt are the clips playing at [t]. An arrival's or leaving's last
+  /// _phasesAt are the clips playing at [t]. An arrival's or leaving's last
   /// moment is in it, so its end can be keyed, though the loop starts there.
-  List<MotionPhase> phasesAt(double t) => [
+  List<MotionPhase> _phasesAt(double t) => [
         for (var ph in const [MotionPhase.arrive, MotionPhase.leave])
           if (spanOf(ph) case (var a, var b) when t >= a && t <= b) ph,
         if (loop case (var a, var b) when t >= a && t < b) MotionPhase.loop,
       ];
-
-  MotionPhase phaseAt(double t) => phasesAt(t).firstOrNull ?? MotionPhase.free;
 
   double shareIn(MotionPhase ph, double t) {
     var span = spanOf(ph);
@@ -691,7 +689,7 @@ enum KeyEase {
   final String label;
   const KeyEase(this.label);
 
-  double apply(double f) => switch (this) {
+  double _apply(double f) => switch (this) {
         KeyEase.straight => f,
         KeyEase.easeInOut =>
           f < 0.5 ? 2 * f * f : 1 - math.pow(-2 * f + 2, 2) / 2,
@@ -729,7 +727,7 @@ double _along(List<DeviceKey> ks, double t) {
     var a = ks[i - 1], b = ks[i];
     if (t <= b.t) {
       var f = b.t == a.t ? 1.0 : (t - a.t) / (b.t - a.t);
-      return a.v + (b.v - a.v) * a.ease.apply(f);
+      return a.v + (b.v - a.v) * a.ease._apply(f);
     }
   }
   return ks.last.v;
@@ -743,7 +741,7 @@ double _alongColour(List<DeviceKey> ks, double t) {
   for (var i = 1; i < ks.length; i++) {
     var a = ks[i - 1], b = ks[i];
     if (t <= b.t) {
-      var f = a.ease.apply(b.t == a.t ? 1.0 : (t - a.t) / (b.t - a.t));
+      var f = a.ease._apply(b.t == a.t ? 1.0 : (t - a.t) / (b.t - a.t));
       var out = 0;
       for (var shift in const [24, 16, 8, 0]) {
         var x = ch(a.v, shift), y = ch(b.v, shift);

@@ -432,14 +432,14 @@ class ElementBase {
         motion: motion ?? this.motion,
       );
 
-  /// mapColours maps what of the base is design: its motion's colours, and
+  /// _mapColours maps what of the base is design: its motion's colours, and
   /// the copies of the whole design it keeps for other page shapes ([shared]
   /// and each layout's own), each read as an element of its kind, mapped and
   /// written back in the same form. Only a copy whose colours changed is
   /// written again. The copies are for other shapes of page, so none of
   /// their colours shows on this one. [rowColour] is the editor's, and is
   /// left alone.
-  ElementBase mapColours(ColourMap f) {
+  ElementBase _mapColours(ColourMap f) {
     var p = ColourPass(f);
     var motion = p.part(this.motion, (m) => m.mapColours(f));
     var elsewhere = f.shownOnlyIf(false);
@@ -594,8 +594,8 @@ class ElementLayout {
   /// fresh is a layout made for a shape the element has not been shown on:
   /// seeded by scale, or given to an element added on another shape. The
   /// first time it is shown on a shape other than the canvas's first, it
-  /// takes a design of its own there (see movedTo): the owner, 2026-12-11, sizes
-  /// changed on the 1:1 had changed the 16:9 too.
+  /// takes a design of its own there (see movedTo), so sizes changed on the
+  /// 1:1 leave the 16:9 alone.
   final bool fresh;
 
   const ElementLayout({
@@ -658,13 +658,9 @@ class ElementLayout {
       );
 
   ElementLayout copyWith({
-    double? typeScale,
     String? text,
     bool? ownText,
     Map<String, dynamic>? own,
-    Map<String, dynamic>? framing,
-    Map<String, dynamic>? crop,
-    bool clearOwn = false,
     bool? fresh,
   }) =>
       ElementLayout(
@@ -673,12 +669,12 @@ class ElementLayout {
         width: width,
         height: height,
         visible: visible,
-        typeScale: typeScale ?? this.typeScale,
+        typeScale: typeScale,
         text: text ?? this.text,
         ownText: ownText ?? this.ownText,
-        own: clearOwn ? null : (own ?? this.own),
-        framing: framing ?? this.framing,
-        crop: crop ?? this.crop,
+        own: own ?? this.own,
+        framing: framing,
+        crop: crop,
         fresh: fresh ?? this.fresh,
       );
 
@@ -765,7 +761,7 @@ abstract class CanvasElement {
   /// The very same element where none changed.
   CanvasElement mapColours(ColourMap f) {
     var own = mapOwnColours(f);
-    var base = own.base.mapColours(f);
+    var base = own.base._mapColours(f);
     return identical(base, own.base) ? own : own.rebase(base);
   }
 
@@ -776,11 +772,6 @@ abstract class CanvasElement {
   double get width => base.width;
   double get height => base.height;
   double get rotation => base.rotation;
-
-  /// frameAt is how the box is laid on the page about its middle on [frame]:
-  /// turned, then slanted.
-  BoxFrame frameAt(int frame) =>
-      BoxFrame(rotationAt(frame), base.skewX, base.skewY);
 
   /// boxFrame is how the box is laid on the page about its middle as it
   /// rests: its own turn and slant, which paintElement lays the canvas out
@@ -979,7 +970,6 @@ abstract class CanvasElement {
     bool? visible,
     bool? locked,
     int? rowColour,
-    bool clearRowColour = false,
     bool? lockAspect,
     double? anchorX,
     double? anchorY,
@@ -994,10 +984,8 @@ abstract class CanvasElement {
     Map<String, dynamic>? shared,
     bool clearShared = false,
     String? cue,
-    String? cast,
     String? dock,
     bool? dockOut,
-    PlaySpec? play,
     StageSpot? spot,
     bool clearSpot = false,
     ElementMotion? motion,
@@ -1016,7 +1004,6 @@ abstract class CanvasElement {
         visible: visible,
         locked: locked,
         rowColour: rowColour,
-        clearRowColour: clearRowColour,
         lockAspect: lockAspect,
         anchorX: anchorX,
         anchorY: anchorY,
@@ -1031,10 +1018,8 @@ abstract class CanvasElement {
         shared: shared,
         clearShared: clearShared,
         cue: cue,
-        cast: cast,
         dock: dock,
         dockOut: dockOut,
-        play: play,
         spot: spot,
         clearSpot: clearSpot,
         motion: motion,
@@ -1278,9 +1263,9 @@ class ElementPlace {
           ? this
           : ElementPlace._carried(this, other._carry);
 
-  /// carried is whether something this is docked in carries it on this
+  /// _carried is whether something this is docked in carries it on this
   /// frame.
-  bool get carried => _carry != null;
+  bool get _carried => _carry != null;
 
   /// uncarry is page point [p] as it would lie before the carry ([carriedBy])
   /// took it: where the element's own steps put it. uncarryWay is a way
@@ -1325,12 +1310,12 @@ class ElementPlace {
   /// turnsAndSlantsOnly is whether the element's own turn and slant are all
   /// that lay its box out: the element as it rests.
   bool get turnsAndSlantsOnly =>
-      shift == Offset.zero && !_squashed && !_posed && !_looped && !carried;
+      shift == Offset.zero && !_squashed && !_posed && !_looped && !_carried;
 
   /// movesOnly is whether nothing but the pose's move lays the box out: an
   /// upright element moved and no more, whose box is its resting one moved.
   bool get movesOnly =>
-      !_squashed && !_posed && !_looped && !carried && frame.upright;
+      !_squashed && !_posed && !_looped && !_carried && frame.upright;
 
   /// flattens is whether the box is drawn flat, to a line or a point, so a
   /// point on the page cannot be taken back into it.

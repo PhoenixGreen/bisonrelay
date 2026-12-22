@@ -529,10 +529,8 @@ class ControlAction {
   const ControlAction(this.id, this.name,
       {this.keys = const [], this.pad = const []});
 
-  ControlAction copyWith(
-          {String? name, List<int>? keys, List<PadInput>? pad}) =>
-      ControlAction(id, name ?? this.name,
-          keys: keys ?? this.keys, pad: pad ?? this.pad);
+  ControlAction copyWith({List<int>? keys, List<PadInput>? pad}) =>
+      ControlAction(id, name, keys: keys ?? this.keys, pad: pad ?? this.pad);
 
   Map<String, dynamic> toJson() => {
         "id": id,

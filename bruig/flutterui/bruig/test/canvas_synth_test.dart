@@ -143,7 +143,6 @@ double _rms(Float32List x, int from, int to) {
 }
 
 void main() {
-  // the owner's systems review, 2026-11-08.
   group("a part rendered as it is played live", () {
     double rms(Float32List x, double from, double to) {
       var a = (from * 48000).round(), b = (to * 48000).round();
@@ -173,7 +172,7 @@ void main() {
       var points = <ControlPoint>[(0.2, 0.1), (0.5, 0.9), (0.5, 0.3), (2, 0.6)];
       var cursor = ControlCursor(points, 0);
       for (var t = 0.0; t < 3; t += 0.01) {
-        expect(cursor.at(t), closeTo(controlAt(points, t, 0), 1e-12),
+        expect(cursor.at(t), closeTo(ControlCursor(points, 0).at(t), 1e-12),
             reason: "at $t");
       }
       expect(ControlCursor(const [], 0.4).at(1), 0.4);
@@ -312,8 +311,8 @@ void main() {
     });
   });
 
-  // the owner: every built-in sound was a piano. With no bank, the program's
-  // family picks the voice: each its own sound, ringing and let go.
+  // With no bank, the program's family picks the voice: each its own
+  // sound, ringing and let go, not every one a piano.
   group("the built-in sounds", () {
     (Float32List, bool) play(int program, {int bank = 0}) {
       var s = Sampler(program: program, bank: bank)..noteOn(60, 100);

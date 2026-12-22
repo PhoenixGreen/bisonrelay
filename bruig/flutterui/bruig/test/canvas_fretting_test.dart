@@ -18,11 +18,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_fretting_test.dart is a guitar's and a bass's notes on the neck
-// (the owner, 2026-11-14: "when playing a single note further down the neck it
-// triggers a note somewhere else ... the "G" chord is playing notes that
-// aren't on the fret board"): chord symbols as the shapes a guitarist
-// holds, the common one first; notes sounding together one to a string;
+// canvas_fretting_test.dart is a guitar's and a bass's notes on the neck,
+// each where it is played and on the fret board: chord symbols as the
+// shapes a guitarist holds, the common one first; notes sounding together one to a string;
 // a run kept where the hand is; a press lit where it was pressed.
 
 String fretsOf(GuitarShape s) =>
@@ -118,7 +116,10 @@ void main() {
   test("notes together go one to a string: the G chord as it is held", () {
     var keys = guitarChord("G")!.keysOn(guitarStrings);
     var places = neckPlaces(keys, guitarStrings);
-    expect(places, guitarChord("G")!.places);
+    expect(places, [
+      for (var (i, f) in guitarChord("G")!.frets.indexed)
+        if (f != null) (i, f),
+    ]);
     // Never two notes on one string, even for notes that cannot all be
     // held: those the neck has no room for are left out.
     var crowded = neckPlaces([43, 47, 50, 55, 59, 62], guitarStrings);
@@ -229,8 +230,8 @@ void main() {
     expect(back.showDiagrams, isFalse);
   });
 
-  // the owner, 2026-11-15: "open string markings should be open circles not
-  // filled circles, and strings that shouldn't be played should be "X"".
+  // An open string is marked with a ring, not a dot, and a string not
+  // played with an X, as a chord chart marks them.
   test("by the nut: an open string a ring, a string not played crossed",
       () async {
     var part = const InstrumentPart(look: InstrumentLook.guitar);
@@ -241,7 +242,8 @@ void main() {
     paintKeyboard(ui.Canvas(rec), box, part,
         lit: c.keysOn(guitarStrings).toSet(),
         places: {
-          for (var (s, f) in c.places) guitarStrings[s] + f: (s, f),
+          for (var (s, f) in c.frets.indexed)
+            if (f != null) guitarStrings[s] + f: (s, f),
         },
         accent: const Color(0xFFFF0000));
     var img = await rec.endRecording().toImage(900, 240);

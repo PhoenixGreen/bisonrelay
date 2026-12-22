@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
@@ -157,7 +158,7 @@ class StageGizmo {
     var nearest = reach;
     for (var axis in const [GizmoPart.x, GizmoPart.y, GizmoPart.z]) {
       if (!shown.contains(axis)) continue;
-      var d = _toSegment(page, centre, tip(axis));
+      var d = distanceToSegment(page, centre, tip(axis));
       if (d <= nearest) {
         nearest = d;
         best = axis;
@@ -166,27 +167,20 @@ class StageGizmo {
     if (best != null) return best;
     // Near the square's edges: seen edge-on it is a sliver.
     for (var k = 0; k < sq.length; k++) {
-      if (_toSegment(page, sq[k], sq[(k + 1) % sq.length]) <= reach * 0.6) {
+      if (distanceToSegment(page, sq[k], sq[(k + 1) % sq.length]) <=
+          reach * 0.6) {
         return GizmoPart.floor;
       }
     }
     if (shown.contains(GizmoPart.turn)) {
       var r = ring;
       for (var k = 0; k < r.length; k++) {
-        if (_toSegment(page, r[k], r[(k + 1) % r.length]) <= reach) {
+        if (distanceToSegment(page, r[k], r[(k + 1) % r.length]) <= reach) {
           return GizmoPart.turn;
         }
       }
     }
     return null;
-  }
-
-  static double _toSegment(Offset p, Offset a, Offset b) {
-    var ab = b - a;
-    var len = ab.distanceSquared;
-    if (len == 0) return (p - a).distance;
-    var t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len).clamp(0.0, 1.0);
-    return (p - (a + ab * t)).distance;
   }
 
   /// dragged is the spot dragging [part] from [from] to [to] (page points)

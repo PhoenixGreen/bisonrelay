@@ -304,7 +304,7 @@ List<MouthKey> mouthsFromWords(List<SpokenWord> words,
       out.add((frame: w.end, shape: MouthShape.rest));
     }
   }
-  return tidyMouths(out, feel);
+  return _tidyMouths(out, feel);
 }
 
 /// mouthsFromLoudness is the mouths for a recording whose [peaks] (0 to 1,
@@ -367,7 +367,7 @@ List<MouthKey> mouthsFromLoudness(Float32List peaks, double seconds,
   if (last != MouthShape.rest) {
     out.add((frame: startFrame + frames, shape: MouthShape.rest));
   }
-  return tidyMouths(out, feel);
+  return _tidyMouths(out, feel);
 }
 
 /// mouthsFromWordsHeard is [words]' mouths kept to the voice saying them,
@@ -410,14 +410,14 @@ List<MouthKey> mouthsFromWordsHeard(
   if (last != MouthShape.rest) {
     out.add((frame: frames + 1, shape: MouthShape.rest));
   }
-  return tidyMouths(out, feel);
+  return _tidyMouths(out, feel);
 }
 
-/// tidyMouths is [keys] sorted, led by `feel.lead` frames, each held at
+/// _tidyMouths is [keys] sorted, led by `feel.lead` frames, each held at
 /// least `feel.shortest` frames: a mouth too short is dropped, unless it
 /// closes the lips (the one before gives way) or is the rest (it waits its
 /// turn). Repeats are merged.
-List<MouthKey> tidyMouths(List<MouthKey> keys, LipSyncFeel feel) {
+List<MouthKey> _tidyMouths(List<MouthKey> keys, LipSyncFeel feel) {
   var sorted = [
     for (var k in keys)
       (frame: math.max(0, k.frame - feel.lead), shape: k.shape),

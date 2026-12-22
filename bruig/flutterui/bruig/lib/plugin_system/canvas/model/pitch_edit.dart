@@ -384,8 +384,8 @@ class PitchEdit {
 /// seconds, null where nothing is voiced: each run of voicing cut where its
 /// pitch steps more than [step] semitones from where the note was going,
 /// and kept where it is at least [least] seconds long.
-List<PitchNote> findNotes(List<double?> track,
-    {double frame = 0.02, double step = 0.8, double least = 0.06}) {
+List<PitchNote> findNotes(List<double?> track) {
+  const frame = 0.02, step = 0.8, least = 0.06;
   var out = <PitchNote>[];
   var run = <double>[];
   var from = 0;

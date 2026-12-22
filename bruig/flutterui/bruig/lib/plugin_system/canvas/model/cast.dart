@@ -9,9 +9,9 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 // timeline places, and whether it is the player there. Shared: its design,
 // game settings, motion clips and chain, sounds and name.
 
-/// castOwnKeys are the JSON keys a linked copy keeps as its scene's own, by
-/// kind; [castOwnBase] every kind's.
-const Set<String> castOwnBase = {
+/// _castOwnKeys are the JSON keys a linked copy keeps as its scene's own, by
+/// kind; [_castOwnBase] every kind's.
+const Set<String> _castOwnBase = {
   "id",
   "x",
   "y",
@@ -38,7 +38,7 @@ const Set<String> castOwnBase = {
   "cast",
 };
 
-const Map<ElementKind, Set<String>> castOwnKeys = {
+const Map<ElementKind, Set<String>> _castOwnKeys = {
   // A sprite's performance is its own in each scene: what it plays and when,
   // the way it faces and its lip sync; its sheet, animations, mouth map and
   // voice are every copy's. Its layers' are merged one by one: see
@@ -61,7 +61,7 @@ CanvasElement castLinked(CanvasElement shared, CanvasElement own) {
   if (shared.kind != own.kind) return own;
   var from = shared.toJson(), mine = own.toJson();
   var out = <String, dynamic>{...from};
-  for (var key in {...castOwnBase, ...?castOwnKeys[own.kind]}) {
+  for (var key in {..._castOwnBase, ...?_castOwnKeys[own.kind]}) {
     if (mine.containsKey(key)) {
       out[key] = mine[key];
     } else {
@@ -154,12 +154,12 @@ CanvasDocument castSynced(CanvasDocument was, CanvasDocument next) {
     changed[m.id] = castLinked(e, m);
   }
   if (changed.isEmpty) return next;
-  return castRelinked(next, changed);
+  return _castRelinked(next, changed);
 }
 
-/// castRelinked is [doc] with members [changed] put in its Cast, by id, and
+/// _castRelinked is [doc] with members [changed] put in its Cast, by id, and
 /// every copy of them remade, wherever it is.
-CanvasDocument castRelinked(
+CanvasDocument _castRelinked(
     CanvasDocument doc, Map<String, CanvasElement> changed) {
   List<CanvasElement> relinked(List<CanvasElement> list) => [
         for (var e in list)

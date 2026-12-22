@@ -45,10 +45,12 @@ void main() {
   group("controllers", () {
     test("a curve goes in straight lines between its points", () {
       const points = [(1.0, 0.0), (3.0, 1.0)];
-      expect(controlAt(points, 0, 0.5), 0, reason: "before: the first");
-      expect(controlAt(points, 2, 0.5), closeTo(0.5, 1e-9));
-      expect(controlAt(points, 9, 0.5), 1, reason: "after: the last");
-      expect(controlAt(const [], 2, 0.7), 0.7, reason: "none: at rest");
+      double at(List<ControlPoint> p, double t, double rest) =>
+          ControlCursor(p, rest).at(t);
+      expect(at(points, 0, 0.5), 0, reason: "before: the first");
+      expect(at(points, 2, 0.5), closeTo(0.5, 1e-9));
+      expect(at(points, 9, 0.5), 1, reason: "after: the last");
+      expect(at(const [], 2, 0.7), 0.7, reason: "none: at rest");
     });
 
     test("a part's curves are saved, and change what is played", () {

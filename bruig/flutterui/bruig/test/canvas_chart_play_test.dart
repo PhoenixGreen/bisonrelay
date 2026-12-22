@@ -56,7 +56,6 @@ void main() {
       expect(liveWords(data, "{count} clubs on {date}"), "3 clubs on 23 Aug");
       expect(liveWords(data, "No braces"), "No braces");
       expect(liveWords(data, "{who knows}"), "{?who knows}");
-      expect(unknownWords(data, "{date} {nope}"), ["nope"]);
     });
 
     test("words to offer", () {

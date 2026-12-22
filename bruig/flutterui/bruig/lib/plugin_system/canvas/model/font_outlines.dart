@@ -28,7 +28,7 @@ class GlyphContour {
   final List<GlyphSegment> segments;
   const GlyphContour(this.start, this.segments);
 
-  GlyphContour transformed(Offset Function(Offset) f) =>
+  GlyphContour _transformed(Offset Function(Offset) f) =>
       GlyphContour(f(start), [
         for (var s in segments)
           s.line
@@ -314,7 +314,7 @@ class FontFace {
         q += 8;
       }
       for (var part in _readOutline(glyph, depth + 1)) {
-        out.add(part.transformed(
+        out.add(part._transformed(
             (o) => Offset(a * o.dx + c * o.dy + dx, b * o.dx + d * o.dy + dy)));
       }
       if (flags & 0x20 == 0) break;

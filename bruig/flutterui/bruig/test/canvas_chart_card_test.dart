@@ -13,8 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 // canvas_chart_card_test.dart is a chart drawn on a card of its own
 // (ChartElement.box): The History of Decred's data pages set each chart on
 // a rounded panel with its caption above it, three elements where one will
-// do (the owner, 2026-11-18: "charts have titles that are text elements when they
-// could be part of the chart").
+// do.
 
 const _card = Color(0xFF0E2160);
 
@@ -88,7 +87,7 @@ void main() {
     expect(back.borderInset, 10);
     expect(back, box);
     expect(box.scaledBy(2).borderInset, 20);
-    expect(box.withEvenPad(4).borderInset, 10,
+    expect(box.withRoom(box.pad.withEven(4)).borderInset, 10,
         reason: "replacing the padding keeps it");
     expect(const BoxSpec().toJson().containsKey("bi"), isFalse);
   });

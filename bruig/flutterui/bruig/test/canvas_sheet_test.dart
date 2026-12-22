@@ -226,7 +226,6 @@ void main() {
       ]);
       expect([for (var w in treble(score, 0).take(3)) w.tuplet],
           [true, true, true]);
-      expect(score.noteStarts[1] * 3, closeTo(1, 1e-9));
     });
 
     test("a note held through a beat in threes is plain", () {

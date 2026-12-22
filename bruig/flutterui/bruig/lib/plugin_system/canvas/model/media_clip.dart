@@ -17,13 +17,12 @@ export 'package:bruig/plugin_system/canvas/model/surround.dart'
 
 /// MediaLoop is what happens when the end is reached.
 enum MediaLoop {
-  none("Play once", "Stop at the end of the list"),
-  one("Repeat each", "Play the current file again, and again"),
-  all("Repeat the list", "Back to the first file after the last");
+  none("Play once"),
+  one("Repeat each"),
+  all("Repeat the list");
 
   final String label;
-  final String description;
-  const MediaLoop(this.label, this.description);
+  const MediaLoop(this.label);
 
   static MediaLoop fromName(String? name) =>
       values.firstWhere((l) => l.name == name, orElse: () => none);
@@ -103,9 +102,7 @@ class MediaSource {
     String? name,
     double? start,
     double? end,
-    double? length,
     String? posterId,
-    String? soundId,
     PitchEdit? pitch,
     bool clearPitch = false,
     SessionClip? clip,
@@ -116,9 +113,9 @@ class MediaSource {
         name: name ?? this.name,
         start: start ?? this.start,
         end: end ?? this.end,
-        length: length ?? this.length,
+        length: length,
         posterId: posterId ?? this.posterId,
-        soundId: soundId ?? this.soundId,
+        soundId: soundId,
         width: width,
         height: height,
         fps: fps,

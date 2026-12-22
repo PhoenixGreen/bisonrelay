@@ -79,9 +79,9 @@ const _scales = [
   "Blues",
 ];
 
-/// vocoderCarriers are what a vocoder's voice is laid onto: hiss, a buzz on
+/// _vocoderCarriers are what a vocoder's voice is laid onto: hiss, a buzz on
 /// one note, a buzz following the voice's pitch, or another channel.
-const vocoderCarriers = ["Noise", "Buzz", "Follow pitch", "Channel"];
+const _vocoderCarriers = ["Noise", "Buzz", "Follow pitch", "Channel"];
 
 /// deviceExtras are settings beyond a device's knobs, set from its ⋯ menu:
 /// Oversample (a drive's) and Works on (whole, middle or sides).
@@ -260,7 +260,7 @@ enum DeviceKind {
     DeviceParam("vibrato", "Vibrato", 0, 1.5, 1, "x"),
   ]),
   vocoder("Vocoder", DeviceGroup.pitch, [
-    DeviceParam("carrier", "Carrier", 0, 3, 1, "", vocoderCarriers),
+    DeviceParam("carrier", "Carrier", 0, 3, 1, "", _vocoderCarriers),
     DeviceParam("note", "Note", 24, 84, 48, "note"),
     DeviceParam("bands", "Bands", 8, 40, 20, "#"),
     DeviceParam("low", "Low", 50, 1000, 100, "Hz"),

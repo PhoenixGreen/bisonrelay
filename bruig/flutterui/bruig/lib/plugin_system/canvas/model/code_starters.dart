@@ -13,7 +13,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/code_element.dart';
 class CodeStarter {
   final String key;
   final String title;
-  final String about;
   final String project;
   final CodeKind kind;
   final List<(String, String)> files;
@@ -30,7 +29,6 @@ class CodeStarter {
   const CodeStarter(
       {required this.key,
       required this.title,
-      required this.about,
       required this.project,
       required this.kind,
       required this.files,
@@ -182,7 +180,6 @@ const codeStarters = [
       key: "web",
       kind: CodeKind.web,
       title: "Web page",
-      about: "HTML, CSS and JavaScript",
       project: "coins-page",
       files: [("index.html", _html), ("style.css", _css), ("app.js", _js)],
       layout: CodeLayout.oneOverTwo,
@@ -201,7 +198,6 @@ const codeStarters = [
       key: "python",
       kind: CodeKind.python,
       title: "Python",
-      about: "Two files, one import",
       project: "word-count",
       files: [("words.py", _words), ("main.py", _main)],
       layout: CodeLayout.twoSide,
@@ -219,7 +215,6 @@ const codeStarters = [
       key: "go",
       kind: CodeKind.go,
       title: "Go",
-      about: "One package, two files",
       project: "fibonacci",
       files: [("main.go", _goMain), ("fib.go", _goFib)],
       layout: CodeLayout.twoSide,
@@ -235,7 +230,6 @@ const codeStarters = [
       key: "dart",
       kind: CodeKind.dart,
       title: "Dart",
-      about: "A class and a list",
       project: "basket",
       files: [("main.dart", _dart)],
       layout: CodeLayout.one,
@@ -251,7 +245,6 @@ const codeStarters = [
       key: "flutter",
       kind: CodeKind.flutter,
       title: "Flutter app",
-      about: "Widgets, drawn in the preview",
       project: "counter_app",
       files: [("main.dart", _flutter)],
       layout: CodeLayout.one,
@@ -267,7 +260,6 @@ const codeStarters = [
       key: "blank",
       kind: CodeKind.web,
       title: "Blank",
-      about: "One empty web page",
       project: "project",
       files: [("index.html", "")],
       layout: CodeLayout.one,

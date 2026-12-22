@@ -18,8 +18,8 @@ enum StripPart {
       values.where((p) => p.name == name).firstOrNull;
 }
 
-/// LimiterSet is a limiter's ceiling, look-ahead and release.
-typedef LimiterSet = ({double ceilingDb, double aheadMs, double releaseMs});
+/// _LimiterSet is a limiter's ceiling, look-ahead and release.
+typedef _LimiterSet = ({double ceilingDb, double aheadMs, double releaseMs});
 
 /// eqPresets are an EQ's starting points, switched on.
 const eqPresets = <(String, Eq)>[
@@ -79,7 +79,7 @@ const compPresets = <(String, Dynamics)>[
 ];
 
 /// limiterPresets are the master limiter's.
-const limiterPresets = <(String, LimiterSet)>[
+const limiterPresets = <(String, _LimiterSet)>[
   ("Safe", (ceilingDb: -1, aheadMs: 5, releaseMs: 50)),
   ("Loud", (ceilingDb: -0.3, aheadMs: 3, releaseMs: 30)),
   ("Broadcast", (ceilingDb: -2, aheadMs: 5, releaseMs: 100)),

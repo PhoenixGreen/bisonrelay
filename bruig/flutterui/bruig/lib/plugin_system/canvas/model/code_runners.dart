@@ -53,7 +53,7 @@ CodeFile? entryFile(CodeRunElement run, CodeElement? code) {
       first((f) => runnable(f.language));
 }
 
-bool isFlutter(String text) => text.contains("package:flutter/");
+bool _isFlutter(String text) => text.contains("package:flutter/");
 
 CodeRunner runnerOf(CodeRunElement run, CodeElement? code) {
   var f = entryFile(run, code);
@@ -63,16 +63,16 @@ CodeRunner runnerOf(CodeRunElement run, CodeElement? code) {
     CodeLanguage.python => CodeRunner.python,
     CodeLanguage.go => CodeRunner.go,
     // A Flutter project's Dart is an app even before it imports Flutter.
-    CodeLanguage.dart => isFlutter(f.text) || code!.project == CodeKind.flutter
+    CodeLanguage.dart => _isFlutter(f.text) || code!.project == CodeKind.flutter
         ? (run.dartpad ? CodeRunner.dartpad : CodeRunner.flutter)
         : CodeRunner.dart,
     CodeLanguage.text => CodeRunner.none,
   };
 }
 
-/// consoleCapture is put first in a page so its prints and errors come back
+/// _consoleCapture is put first in a page so its prints and errors come back
 /// to the app as messages to the "codeConsole" handler.
-const consoleCapture = r'''<script>(function(){
+const _consoleCapture = r'''<script>(function(){
 function send(k,a){try{var m=Array.prototype.map.call(a,function(x){if(typeof x==="string")return x;try{return JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
 window.flutter_inappwebview&&window.flutter_inappwebview.callHandler("codeConsole",k,m)}catch(e){}}
 ["log","info","warn","error"].forEach(function(k){var o=console[k];console[k]=function(){send(k,arguments);o.apply(console,arguments)}});
@@ -102,7 +102,7 @@ String sealed(String page, {String origin = ""}) {
 /// script it links that is a project file put in, and [head] first. A
 /// script run by itself is wrapped in an empty page.
 String webPage(CodeElement code, CodeFile entry,
-    {String head = consoleCapture}) {
+    {String head = _consoleCapture}) {
   if (entry.language == CodeLanguage.js) {
     return "<!doctype html><html><head>$head</head><body>"
         "<script>\n${_safe(entry.text)}\n</script></body></html>";

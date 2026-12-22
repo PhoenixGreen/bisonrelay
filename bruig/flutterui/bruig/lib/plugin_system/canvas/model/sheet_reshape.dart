@@ -13,13 +13,10 @@ import 'package:flutter/foundation.dart';
 // its source changes, before the views follow their sheets (sheetsMade).
 
 enum ReshapeKind {
-  long("Long: a row a value"),
-  wide("Wide: a column a word"),
-  group("Grouped: totals by a column"),
-  join("Joined with another sheet");
-
-  final String label;
-  const ReshapeKind(this.label);
+  long,
+  wide,
+  group,
+  join;
 
   static ReshapeKind fromName(String? n) =>
       values.firstWhere((k) => k.name == n, orElse: () => long);

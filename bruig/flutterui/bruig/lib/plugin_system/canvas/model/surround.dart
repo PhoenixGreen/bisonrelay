@@ -78,8 +78,6 @@ class SurroundPan {
   /// field out.
   static const _defaults = SurroundPan();
 
-  bool get isDefault => angle == 0 && width == 60 && centre == 1;
-
   SurroundPan copyWith({double? angle, double? width, double? centre}) =>
       SurroundPan(
           angle: wrapAngle(angle ?? this.angle),

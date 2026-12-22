@@ -27,7 +27,7 @@ SynthPatch synthPatchOf(List<CanvasElement> elements, String speaker) {
   return SynthPatch(all.heard, speaker);
 }
 
-bool samePatch(SynthPatch a, SynthPatch b) =>
+bool _samePatch(SynthPatch a, SynthPatch b) =>
     jsonEncode(a.toJson()) == jsonEncode(b.toJson());
 
 /// SynthDesigned is an element as the Chain's Design has it on a frame
@@ -80,7 +80,7 @@ CanvasDocument synthSynced(CanvasDocument doc,
     }
     if (part.sound == InstrumentSound.patch &&
         part.patch != null &&
-        samePatch(part.patch!, patch)) {
+        _samePatch(part.patch!, patch)) {
       continue;
     }
     next = next.withElement(ch.copyWith(
@@ -168,8 +168,8 @@ CanvasDocument synthCopied(CanvasDocument doc, Map<String, String> ids) {
   return next;
 }
 
-/// synthKeyedKnobs are [e]'s knobs keyed in its Design devices.
-Set<String> synthKeyedKnobs(SynthModuleElement e) {
+/// _synthKeyedKnobs are [e]'s knobs keyed in its Design devices.
+Set<String> _synthKeyedKnobs(SynthModuleElement e) {
   var ids = <String>{};
   for (var d in e.base.motion.designs) {
     for (var MapEntry(:key, :value) in d.keys.entries) {
@@ -197,7 +197,7 @@ final Expando<((int, int, int), Map<String, List<double>>)> _lanes =
 /// [from] (its speaker's channel's start) to the document's end.
 Map<String, List<double>> _lanesOf(SynthModuleElement e, CanvasDocument doc,
     int from, SynthDesigned designedAt) {
-  var knobs = synthKeyedKnobs(e);
+  var knobs = _synthKeyedKnobs(e);
   if (knobs.isEmpty) return const {};
   var key = (doc.frames, doc.frameRate, from);
   if (_lanes[e] case (var k, var kept) when k == key) return kept;

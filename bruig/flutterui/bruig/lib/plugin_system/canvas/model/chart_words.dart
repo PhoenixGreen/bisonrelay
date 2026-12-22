@@ -13,18 +13,12 @@ String liveWords(ChartData data, String text) {
   if (!text.contains("{")) return text;
   return text.replaceAllMapped(RegExp(r"\{([^}]*)\}"), (m) {
     var word = m[1]!.trim();
-    return wordFor(data, word) ?? "{?$word}";
+    return _wordFor(data, word) ?? "{?$word}";
   });
 }
 
-/// unknownWords is the {words} in [text] that [data] cannot work out.
-List<String> unknownWords(ChartData data, String text) => [
-      for (var m in RegExp(r"\{([^}]*)\}").allMatches(text))
-        if (wordFor(data, m[1]!.trim()) == null) m[1]!.trim()
-    ];
-
-/// wordFor is what one word says of [data], or null.
-String? wordFor(ChartData data, String word) {
+/// _wordFor is what one word says of [data], or null.
+String? _wordFor(ChartData data, String word) {
   var low = word.toLowerCase();
   // The marks it shows: not a gap between groups.
   var shown = [

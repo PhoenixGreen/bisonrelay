@@ -155,7 +155,8 @@ void main() {
         const BarInfo(),
       ]);
       expect([for (var b in s.playOrder()) b.start], [0, 4, 7]);
-      expect(s.lengthQuarters(), 10);
+      var last = s.playOrder().last;
+      expect(last.start + s.barQuarters(last.bar), 10, reason: "its length");
     });
   });
 

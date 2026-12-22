@@ -65,12 +65,12 @@ class AutomationTarget {
         AutomationKind.device => "device:$device:${deviceKind!.name}:$param",
       };
 
-  DeviceParam? get setting => deviceKind?.param(param);
+  DeviceParam? get _setting => deviceKind?.param(param);
 
   /// steps is whether it moves in whole steps -- a choice, a count -- and
   /// so jumps from one point's value to the next rather than gliding.
   bool get steps {
-    var p = setting;
+    var p = _setting;
     return p != null &&
         (p.isChoice || const {"#", "bits", "x", "note"}.contains(p.unit));
   }
@@ -87,14 +87,14 @@ class AutomationTarget {
   double own(ChannelMix mix) => switch (kind) {
         AutomationKind.volume => mix.gainDb,
         AutomationKind.pan => mix.balance,
-        AutomationKind.send => mix.sendDb(send) ?? silent,
+        AutomationKind.send => mix.sendDb(send) ?? _silent,
         AutomationKind.device => on(mix)
             ? mix.devices[deviceIndexOf(mix.devices, device)].value(param)
-            : setting!.initial,
+            : _setting!.initial,
       };
 
-  /// silent is the bottom of a volume or a send: nothing.
-  static const double silent = -90;
+  /// _silent is the bottom of a volume or a send: nothing.
+  static const double _silent = -90;
 
   /// height is [v] up a lane, nought at the bottom to one at the top: a
   /// volume as the fader has it, a send as its dial, a frequency or a time
@@ -102,13 +102,13 @@ class AutomationTarget {
   double height(double v) {
     switch (kind) {
       case AutomationKind.volume:
-        return 1 - faderTravel(v);
+        return 1 - _faderTravel(v);
       case AutomationKind.pan:
         return ((v + 1) / 2).clamp(0.0, 1.0);
       case AutomationKind.send:
         return v <= -60 ? 0 : ((v + 60) / 66).clamp(0.02, 1.0);
       case AutomationKind.device:
-        var p = setting!;
+        var p = _setting!;
         if (_log(p)) {
           var lo = math.log(math.max(p.min, 0.01)), hi = math.log(p.max);
           return ((math.log(math.max(v, 0.01)) - lo) / (hi - lo))
@@ -127,9 +127,9 @@ class AutomationTarget {
       case AutomationKind.pan:
         return h * 2 - 1;
       case AutomationKind.send:
-        return h <= 0.02 ? silent : -60 + h * 66;
+        return h <= 0.02 ? _silent : -60 + h * 66;
       case AutomationKind.device:
-        var p = setting!;
+        var p = _setting!;
         double v;
         if (_log(p)) {
           var lo = math.log(math.max(p.min, 0.01)), hi = math.log(p.max);
@@ -152,7 +152,7 @@ class AutomationTarget {
         AutomationKind.pan => v.abs() < 0.01
             ? "C"
             : "${v < 0 ? "L" : "R"} ${(v.abs() * 100).round()}",
-        AutomationKind.device => setting!.reading(v),
+        AutomationKind.device => _setting!.reading(v),
       };
 
   /// label is what a lane moving it is called: "Volume", "Send A · Reverb",
@@ -169,7 +169,7 @@ class AutomationTarget {
         var r = returns[i];
         return "Send ${returnLetter(i)}${r.name.isEmpty ? "" : " · ${r.name}"}";
       case AutomationKind.device:
-        var name = "${deviceKind!.label} › ${setting!.label}";
+        var name = "${deviceKind!.label} › ${_setting!.label}";
         // Two of one kind: told apart by their place.
         var same = mix.devices.where((d) => d.kind == deviceKind).length;
         return same > 1
@@ -179,16 +179,16 @@ class AutomationTarget {
   }
 }
 
-/// faderTravel is where [db] sits along the fader, nought at the top to one
+/// _faderTravel is where [db] sits along the fader, nought at the top to one
 /// at the bottom, most of the travel between minus thirty and the top. The
 /// mixer's fader is drawn on it: see faderPosition.
-double faderTravel(double db) =>
+double _faderTravel(double db) =>
     db <= -60 ? 1 : math.pow((6 - db) / 66, 0.6).toDouble().clamp(0.0, 1.0);
 
 /// faderLevel is the level at [travel] along the fader -- faderTravel
 /// turned back; silence at the very bottom.
 double faderLevel(double travel) => travel >= 0.995
-    ? AutomationTarget.silent
+    ? AutomationTarget._silent
     : 6 - math.pow(travel.clamp(0.0, 1.0), 1 / 0.6) * 66;
 
 /// AutomationLane is one setting's automation: what it moves, and its
@@ -226,12 +226,11 @@ class AutomationLane {
       AutomationLane(target, [...points]..sort((a, b) => a.$1.compareTo(b.$1)));
 
   /// written is the lane with a point of [value] at [seconds]: one already
-  /// within [near] seconds of it replaced, as a fader held while recording
-  /// writes over what was there.
-  AutomationLane written(double seconds, double value, {double near = 0.05}) =>
-      withPoints([
+  /// within a twentieth of a second of it replaced, as a fader held while
+  /// recording writes over what was there.
+  AutomationLane written(double seconds, double value) => withPoints([
         for (var p in points)
-          if ((p.$1 - seconds).abs() > near) p,
+          if ((p.$1 - seconds).abs() > 0.05) p,
         (math.max(0.0, seconds), value),
       ]);
 
@@ -275,15 +274,25 @@ class AutomationLane {
 ChannelMix automatedAt(ChannelMix mix, double seconds,
     {Set<String> except = const {}}) {
   if (mix.automation.isEmpty) return mix;
+  return _withValues(mix, [
+    for (var lane in mix.automation)
+      if (!except.contains(lane.target))
+        if ((lane.what, lane.valueAt(seconds)) case (var what?, var v?))
+          (what, v)
+  ]);
+}
+
+/// _withValues is [mix] with each setting [values] name put at its value:
+/// those of a setting [mix] has not got (a send to a return gone, a device
+/// taken out) are passed over.
+ChannelMix _withValues(
+    ChannelMix mix, List<(AutomationTarget, double)> values) {
   var gain = mix.gainDb, balance = mix.balance;
   var sends = {...mix.sends};
   var devices = [...mix.devices];
   var changed = false;
-  for (var lane in mix.automation) {
-    if (except.contains(lane.target)) continue;
-    var what = lane.what;
-    var v = lane.valueAt(seconds);
-    if (what == null || v == null || !what.on(mix)) continue;
+  for (var (what, v) in values) {
+    if (!what.on(mix)) continue;
     changed = true;
     switch (what.kind) {
       case AutomationKind.volume:
@@ -332,7 +341,7 @@ class ClipAutomation {
   final double? length;
   const ClipAutomation(this.target, {this.points = const [], this.length});
 
-  AutomationTarget? get what => AutomationTarget.parse(target);
+  AutomationTarget? get _what => AutomationTarget.parse(target);
 
   ClipAutomation copyWith(
           {List<(double, double)>? points,
@@ -342,9 +351,9 @@ class ClipAutomation {
           points: points ?? this.points,
           length: linked ? null : length ?? this.length);
 
-  /// heightAt is its height [beat] into its own length -- or into the clip,
+  /// _heightAt is its height [beat] into its own length -- or into the clip,
   /// linked -- straight between points, held past either end.
-  double? heightAt(double beat) {
+  double? _heightAt(double beat) {
     var p = points;
     if (p.isEmpty) return null;
     if (beat <= p.first.$1) return p.first.$2;
@@ -353,7 +362,7 @@ class ClipAutomation {
       if (beat <= p[i].$1) {
         var (b0, v0) = p[i - 1];
         var (b1, v1) = p[i];
-        if (what?.steps ?? false) return v0;
+        if (_what?.steps ?? false) return v0;
         return b1 <= b0 ? v1 : v0 + (v1 - v0) * (beat - b0) / (b1 - b0);
       }
     }
@@ -406,39 +415,14 @@ ChannelMix clipAutomatedAt(
     ChannelMix mix, List<ClipAutomation> lanes, double beat, double elapsed,
     {Set<String> except = const {}}) {
   if (lanes.isEmpty) return mix;
-  var gain = mix.gainDb, balance = mix.balance;
-  var sends = {...mix.sends};
-  var devices = [...mix.devices];
-  var changed = false;
-  for (var lane in lanes) {
-    if (except.contains(lane.target)) continue;
-    var what = lane.what;
-    if (what == null || !what.on(mix)) continue;
-    var at = switch (lane.length) {
-      var l? when l > 0 => elapsed % l,
-      _ => beat,
-    };
-    var h = lane.heightAt(at);
-    if (h == null) continue;
-    var v = what.valueAt(h);
-    changed = true;
-    switch (what.kind) {
-      case AutomationKind.volume:
-        gain = v.clamp(-90.0, 12.0);
-      case AutomationKind.pan:
-        balance = v.clamp(-1.0, 1.0);
-      case AutomationKind.send:
-        if (v <= -60) {
-          sends.remove(what.send);
-        } else {
-          sends[what.send] = v.clamp(-60.0, 6.0);
-        }
-      case AutomationKind.device:
-        var i = deviceIndexOf(devices, what.device);
-        devices[i] = devices[i].withValue(what.param, v);
-    }
-  }
-  if (!changed) return mix;
-  return mix.copyWith(
-      gainDb: gain, balance: balance, sends: sends, devices: devices);
+  double at(ClipAutomation lane) => switch (lane.length) {
+        var l? when l > 0 => elapsed % l,
+        _ => beat,
+      };
+  return _withValues(mix, [
+    for (var lane in lanes)
+      if (!except.contains(lane.target))
+        if ((lane._what, lane._heightAt(at(lane))) case (var what?, var h?))
+          (what, what.valueAt(h))
+  ]);
 }

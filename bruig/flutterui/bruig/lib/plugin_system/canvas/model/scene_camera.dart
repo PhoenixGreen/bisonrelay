@@ -82,24 +82,17 @@ class SceneCamera {
   }
 
   SceneCamera copyWith({
-    double? fromZoom,
-    double? fromX,
-    double? fromY,
-    double? toZoom,
-    double? toX,
-    double? toY,
-    SceneTransitionEase? ease,
     bool? orbit,
     double? shake,
   }) =>
       SceneCamera(
-        fromZoom: fromZoom ?? this.fromZoom,
-        fromX: fromX ?? this.fromX,
-        fromY: fromY ?? this.fromY,
-        toZoom: toZoom ?? this.toZoom,
-        toX: toX ?? this.toX,
-        toY: toY ?? this.toY,
-        ease: ease ?? this.ease,
+        fromZoom: fromZoom,
+        fromX: fromX,
+        fromY: fromY,
+        toZoom: toZoom,
+        toX: toX,
+        toY: toY,
+        ease: ease,
         orbit: orbit ?? this.orbit,
         shake: (shake ?? this.shake).clamp(0.0, 1.0),
       );

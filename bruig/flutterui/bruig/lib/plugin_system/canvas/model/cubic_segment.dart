@@ -108,8 +108,8 @@ class CubicSegment {
     if (t <= 0) return at(0);
     if (t >= 1) return at(1);
     var walked = PointsAlong(points());
-    if (walked.total <= 0) return p3;
-    var (i, within) = walked.find(t * walked.total);
+    if (walked._total <= 0) return p3;
+    var (i, within) = walked._find(t * walked._total);
     return at((i - 1 + within) / samplesPerPiece);
   }
 }
@@ -122,7 +122,7 @@ class PointsAlong {
   final List<Offset> points;
 
   /// lengths is how far along the run each point is: the first nought, the
-  /// last [total].
+  /// last [_total].
   final List<double> lengths;
 
   PointsAlong(this.points) : lengths = _lengthsOf(points);
@@ -137,13 +137,13 @@ class PointsAlong {
     return lengths;
   }
 
-  double get total => lengths.last;
+  double get _total => lengths.last;
 
-  /// find is where [distance] along the run falls: the point it is short
+  /// _find is where [distance] along the run falls: the point it is short
   /// of, by index, and how far it is from the one before, nought to one.
   /// Past the end, it is on the last stretch. Asked of a run of fewer than
   /// two points, it answers (0, 0).
-  (int, double) find(double distance) {
+  (int, double) _find(double distance) {
     for (var i = 1; i < points.length; i++) {
       if (lengths[i] >= distance || i == points.length - 1) {
         var span = lengths[i] - lengths[i - 1];
@@ -160,7 +160,7 @@ class PointsAlong {
     if (points.length < 2) {
       return (points.isEmpty ? Offset.zero : points.first, 0);
     }
-    var (i, f) = find(u.clamp(0.0, 1.0) * total);
+    var (i, f) = _find(u.clamp(0.0, 1.0) * _total);
     var a = points[i - 1], b = points[i];
     return (
       Offset.lerp(a, b, f.clamp(0.0, 1.0))!,

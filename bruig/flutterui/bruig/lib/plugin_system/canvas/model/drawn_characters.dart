@@ -17,7 +17,6 @@ class DrawnStyle {
   final String creator;
   final String source;
   final String licence;
-  final String licenceUrl;
   final String viewBox;
   final String shapeRendering;
   final String body;
@@ -36,7 +35,6 @@ class DrawnStyle {
     required this.creator,
     required this.source,
     required this.licence,
-    required this.licenceUrl,
     required this.viewBox,
     required this.shapeRendering,
     required this.body,
@@ -64,7 +62,6 @@ class DrawnStyle {
       creator: s(json["creator"]),
       source: s(json["source"]),
       licence: s(licence["name"]),
-      licenceUrl: s(licence["url"]),
       viewBox: s(json["viewBox"]),
       shapeRendering: s(json["shapeRendering"]),
       body: s(json["body"]),
@@ -115,9 +112,9 @@ class DrawnStyle {
     return listed is List ? [for (var c in listed) "$c"] : const [];
   }
 
-  /// chance is how often [group] shows, 0 to 1: always unless the style
+  /// _chance is how often [group] shows, 0 to 1: always unless the style
   /// says otherwise.
-  double chance(String group) {
+  double _chance(String group) {
     var p = defaults["${group}Probability"];
     return p is num ? (p / 100).clamp(0.0, 1.0).toDouble() : 1;
   }
@@ -142,23 +139,6 @@ class DrawnCharacter {
 
   DrawnCharacter withColour(String name, String hex) =>
       DrawnCharacter(style, parts: parts, colours: {...colours, name: hex});
-
-  Map<String, dynamic> toJson() =>
-      {"style": style, "parts": parts, "colours": colours};
-
-  static DrawnCharacter fromJson(Map<String, dynamic> json) => DrawnCharacter(
-        "${json["style"] ?? ""}",
-        parts: {
-          if (json["parts"] case Map p)
-            for (var e in p.entries)
-              "${e.key}": e.value is String ? e.value as String : null
-        },
-        colours: {
-          if (json["colours"] case Map c)
-            for (var e in c.entries)
-              if (e.value is String) "${e.key}": e.value as String
-        },
-      );
 }
 
 /// randomCharacter is a character of [style] as the style itself would
@@ -168,7 +148,7 @@ DrawnCharacter randomCharacter(DrawnStyle style, math.Random random) {
   var parts = <String, String?>{};
   for (var g in style.groups) {
     var choices = style.choices(g);
-    parts[g] = choices.isEmpty || random.nextDouble() >= style.chance(g)
+    parts[g] = choices.isEmpty || random.nextDouble() >= style._chance(g)
         ? null
         : choices[random.nextInt(choices.length)];
   }

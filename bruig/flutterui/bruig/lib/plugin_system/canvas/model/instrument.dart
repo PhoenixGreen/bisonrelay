@@ -236,18 +236,6 @@ const bassStrings = [28, 33, 38, 43];
 /// frets is how many frets a neck is drawn with.
 const frets = 15;
 
-/// fretFor is the string and fret nearest the nut that plays [key] on
-/// [strings], or null if the neck has not got it.
-(int, int)? fretFor(int key, List<int> strings) {
-  (int, int)? best;
-  for (var (i, open) in strings.indexed) {
-    var fret = key - open;
-    if (fret < 0 || fret > frets) continue;
-    if (best == null || fret < best.$2) best = (i, fret);
-  }
-  return best;
-}
-
 class InstrumentPart {
   final InstrumentSound sound;
 
@@ -306,8 +294,8 @@ class InstrumentPart {
 
   bool get fromScore => score.isNotEmpty;
 
-  /// grooved is whether [quantise] or [swing] changes what it plays.
-  bool get grooved => quantise > 0 || swing > 0;
+  /// _grooved is whether [quantise] or [swing] changes what it plays.
+  bool get _grooved => quantise > 0 || swing > 0;
 
   const InstrumentPart({
     this.look = InstrumentLook.keyboard,
@@ -384,7 +372,7 @@ class InstrumentPart {
       if (controls.isNotEmpty) controlsToJson(controls),
       // Nothing by default, so a part saved without a shape keeps its file.
       if (!shape.plain) shape.toJson(),
-      if (grooved) "groove $quantise $swing",
+      if (_grooved) "groove $quantise $swing",
     ]);
     return sha256.convert(utf8.encode(text)).toString().substring(0, 16);
   }
@@ -393,7 +381,7 @@ class InstrumentPart {
   /// follow the tempo, so its part sounds different at another. Without one
   /// the tempo changes nothing.
   String signatureAt(double secondsPerBeat) =>
-      arpeggiatorOf(effects) == null && !grooved
+      arpeggiatorOf(effects) == null && !_grooved
           ? signature
           : "$signature@${secondsPerBeat.toStringAsFixed(4)}";
 
@@ -438,7 +426,6 @@ class InstrumentPart {
     double? swing,
     String? score,
     SynthPatch? patch,
-    bool noPatch = false,
   }) {
     var k = (keys ?? this.keys).clamp(12, 88);
     return InstrumentPart(
@@ -459,7 +446,7 @@ class InstrumentPart {
       quantise: (quantise ?? this.quantise).clamp(0.0, 1.0),
       swing: (swing ?? this.swing).clamp(0.0, 1.0),
       score: score ?? this.score,
-      patch: noPatch ? null : patch ?? this.patch,
+      patch: patch ?? this.patch,
     );
   }
 
@@ -728,24 +715,11 @@ enum MidiControl {
 /// beats in a clip) and value, nought to one. Straight lines between.
 typedef ControlPoint = (double, double);
 
-/// controlAt is [points]' value at [t]: held flat before the first and
-/// after the last, or [rest] with no points.
-double controlAt(List<ControlPoint> points, double t, double rest) {
-  if (points.isEmpty) return rest;
-  if (t <= points.first.$1) return points.first.$2;
-  for (var i = 1; i < points.length; i++) {
-    var (t1, v1) = points[i];
-    if (t < t1) {
-      var (t0, v0) = points[i - 1];
-      return t1 <= t0 ? v1 : v0 + (v1 - v0) * (t - t0) / (t1 - t0);
-    }
-  }
-  return points.last.$2;
-}
-
-/// ControlCursor reads [points] as controlAt does, for times that only go
-/// forward (a part rendered from its start), from where it last was rather
-/// than the curve's start, so a long take is not rescanned every block.
+/// ControlCursor reads [points] at times that only go forward (a part
+/// rendered from its start): held flat before the first point and after the
+/// last, straight lines between, or [rest] with no points. It reads on from
+/// where it last was rather than the curve's start, so a long take is not
+/// rescanned every block.
 class ControlCursor {
   final List<ControlPoint> points;
   final double rest;

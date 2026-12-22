@@ -16,16 +16,16 @@ class SheetError {
   final String code;
   const SheetError(this.code);
 
-  static const div0 = SheetError("#DIV/0!");
-  static const value = SheetError("#VALUE!");
+  static const _div0 = SheetError("#DIV/0!");
+  static const _value = SheetError("#VALUE!");
   static const ref = SheetError("#REF!");
-  static const name = SheetError("#NAME?");
-  static const na = SheetError("#N/A");
-  static const num = SheetError("#NUM!");
+  static const _name = SheetError("#NAME?");
+  static const _na = SheetError("#N/A");
+  static const _num = SheetError("#NUM!");
   static const cycle = SheetError("#CYCLE!");
   static const syntax = SheetError("#ERR!");
 
-  static const all = [div0, value, ref, name, na, num, cycle, syntax];
+  static const _all = [_div0, _value, ref, _name, _na, _num, cycle, syntax];
 
   @override
   bool operator ==(Object other) => other is SheetError && other.code == code;
@@ -136,7 +136,7 @@ Parser<FNode> _build() {
   var error = (char('#') & (word() | anyOf('/!?')).plus())
       .flatten()
       .trim()
-      .map<FNode>((s) => FValue(SheetError.all.firstWhere(
+      .map<FNode>((s) => FValue(SheetError._all.firstWhere(
           (e) => e.code == s.toUpperCase(),
           orElse: () => SheetError.syntax)));
 
@@ -172,7 +172,7 @@ final Map<String, FNode?> _parsed = {};
 FNode? parseFormula(String src) {
   // A formula longer than any sheet's (deeply nested brackets) is refused
   // before the parser recurses through it.
-  if (src.length > maxFormulaLength) return null;
+  if (src.length > _maxFormulaLength) return null;
   if (_parsed.length > 4000) _parsed.clear();
   return _parsed.putIfAbsent(src, () {
     try {
@@ -184,11 +184,11 @@ FNode? parseFormula(String src) {
   });
 }
 
-/// maxFormulaLength is the longest formula worked out, as spreadsheets have.
-const maxFormulaLength = 8192;
+/// _maxFormulaLength is the longest formula worked out, as spreadsheets have.
+const _maxFormulaLength = 8192;
 
-/// maxRangeCells is the most cells one range in a formula reads.
-const maxRangeCells = 1000000;
+/// _maxRangeCells is the most cells one range in a formula reads.
+const _maxRangeCells = 1000000;
 
 // ---------- Working out ----------
 
@@ -206,7 +206,7 @@ Object? evaluateFormula(FNode node, FormulaCells cell) {
   } catch (_) {
     // Anything else (a number too big to round, a date past the calendar, a
     // stack too deep) is the formula's error, not the sheet's or canvas's.
-    return SheetError.num;
+    return SheetError._num;
   }
 }
 
@@ -223,7 +223,7 @@ double serialOf(DateTime d) => DateTime.utc(d.year, d.month, d.day)
     .inDays
     .toDouble();
 
-DateTime dateOf(double serial) =>
+DateTime _dateOf(double serial) =>
     DateTime.utc(1899, 12, 30).add(Duration(days: serial.floor()));
 
 class _Eval {
@@ -234,7 +234,7 @@ class _Eval {
         FValue(:var value) => value is SheetError ? _fail(value) : value,
         FRef(:var r, :var c) => _cellValue(r, c),
         FRange(:var r0, :var c0, :var r1, :var c1)
-            when (r1 - r0 + 1) * (c1 - c0 + 1) > maxRangeCells =>
+            when (r1 - r0 + 1) * (c1 - c0 + 1) > _maxRangeCells =>
           _fail(SheetError.ref),
         FRange(:var r0, :var c0, :var r1, :var c1) =>
           _Grid(r1 - r0 + 1, c1 - c0 + 1, [
@@ -257,7 +257,7 @@ class _Eval {
   Object? _scalar(Object? v) {
     if (v is _Grid) {
       if (v.cells.length == 1) return _scalar(v.cells.first);
-      _fail(SheetError.value);
+      _fail(SheetError._value);
     }
     if (v is SheetError) _fail(v);
     return v;
@@ -270,8 +270,8 @@ class _Eval {
       double d => d,
       int i => i.toDouble(),
       bool b => b ? 1 : 0,
-      String s => _numberIn(s) ?? _fail(SheetError.value),
-      _ => _fail(SheetError.value),
+      String s => _numberIn(s) ?? _fail(SheetError._value),
+      _ => _fail(SheetError._value),
     };
   }
 
@@ -293,7 +293,7 @@ class _Eval {
       double d => d != 0,
       String s when s.toUpperCase() == "TRUE" => true,
       String s when s.toUpperCase() == "FALSE" => false,
-      _ => _fail(SheetError.value),
+      _ => _fail(SheetError._value),
     };
   }
 
@@ -307,11 +307,11 @@ class _Eval {
         return _num(a) * _num(b);
       case '/':
         var d = _num(b);
-        if (d == 0) _fail(SheetError.div0);
+        if (d == 0) _fail(SheetError._div0);
         return _num(a) / d;
       case '^':
         var r = math.pow(_num(a), _num(b)).toDouble();
-        if (r.isNaN || r.isInfinite) _fail(SheetError.num);
+        if (r.isNaN || r.isInfinite) _fail(SheetError._num);
         return r;
       case '&':
         return _text(a) + _text(b);
@@ -364,7 +364,7 @@ class _Eval {
       };
 
   void _arity(List<FNode> a, int min, [int? max]) {
-    if (a.length < min || a.length > (max ?? min)) _fail(SheetError.value);
+    if (a.length < min || a.length > (max ?? min)) _fail(SheetError._value);
   }
 
   Object? _call(String name, List<FNode> a) {
@@ -376,7 +376,7 @@ class _Eval {
         return _numbers(a).fold<double>(1.0, (s, v) => s * v);
       case "AVERAGE":
         var n = _numbers(a);
-        if (n.isEmpty) _fail(SheetError.div0);
+        if (n.isEmpty) _fail(SheetError._div0);
         return n.fold<double>(0.0, (s, v) => s + v) / n.length;
       case "MIN":
         var n = _numbers(a);
@@ -386,7 +386,7 @@ class _Eval {
         return n.isEmpty ? 0.0 : n.reduce(math.max);
       case "MEDIAN":
         var n = _numbers(a)..sort();
-        if (n.isEmpty) _fail(SheetError.num);
+        if (n.isEmpty) _fail(SheetError._num);
         var m = n.length ~/ 2;
         return n.length.isOdd ? n[m] : (n[m - 1] + n[m]) / 2;
       case "COUNT":
@@ -411,13 +411,13 @@ class _Eval {
           }
         }
         if (name == "SUMIF") return n.fold<double>(0.0, (s, v) => s + v);
-        if (n.isEmpty) _fail(SheetError.div0);
+        if (n.isEmpty) _fail(SheetError._div0);
         return n.fold<double>(0.0, (s, v) => s + v) / n.length;
       case "SUMIFS" || "COUNTIFS" || "AVERAGEIFS":
         var sums = name != "COUNTIFS";
         var take = sums ? _grid(a[0]) : null;
         var pairs = sums ? a.sublist(1) : a;
-        if (pairs.isEmpty || pairs.length.isOdd) _fail(SheetError.value);
+        if (pairs.isEmpty || pairs.length.isOdd) _fail(SheetError._value);
         var tests = [
           for (var i = 0; i < pairs.length; i += 2)
             (_grid(pairs[i]), _criterion(eval(pairs[i + 1]))),
@@ -437,7 +437,7 @@ class _Eval {
         }
         if (name == "COUNTIFS") return count.toDouble();
         if (name == "SUMIFS") return n.fold<double>(0.0, (s, v) => s + v);
-        if (n.isEmpty) _fail(SheetError.div0);
+        if (n.isEmpty) _fail(SheetError._div0);
         return n.fold<double>(0.0, (s, v) => s + v) / n.length;
 
       // Logic.
@@ -447,11 +447,11 @@ class _Eval {
             ? (a.length > 1 ? _scalar(eval(a[1])) : true)
             : (a.length > 2 ? _scalar(eval(a[2])) : false);
       case "IFS":
-        if (a.isEmpty || a.length.isOdd) _fail(SheetError.value);
+        if (a.isEmpty || a.length.isOdd) _fail(SheetError._value);
         for (var i = 0; i < a.length; i += 2) {
           if (_bool(eval(a[i]))) return _scalar(eval(a[i + 1]));
         }
-        _fail(SheetError.na);
+        _fail(SheetError._na);
       case "IFERROR":
         _arity(a, 2);
         try {
@@ -464,7 +464,7 @@ class _Eval {
         try {
           return _scalar(eval(a[0]));
         } on _Thrown catch (t) {
-          if (t.error != SheetError.na) rethrow;
+          if (t.error != SheetError._na) rethrow;
           return _scalar(eval(a[1]));
         }
       case "AND":
@@ -501,7 +501,7 @@ class _Eval {
         _arity(a, 1, 2);
         var x = _num(eval(a[0]));
         var d = a.length > 1 ? _num(eval(a[1])).truncate() : 0;
-        return roundTo(x, d,
+        return _roundTo(x, d,
             how: name == "ROUND" ? 0 : (name == "ROUNDUP" ? 1 : -1));
       case "INT":
         _arity(a, 1);
@@ -512,7 +512,7 @@ class _Eval {
       case "SQRT":
         _arity(a, 1);
         var x = _num(eval(a[0]));
-        if (x < 0) _fail(SheetError.num);
+        if (x < 0) _fail(SheetError._num);
         return math.sqrt(x);
       case "POWER":
         _arity(a, 2);
@@ -520,7 +520,7 @@ class _Eval {
       case "MOD":
         _arity(a, 2);
         var x = _num(eval(a[0])), y = _num(eval(a[1]));
-        if (y == 0) _fail(SheetError.div0);
+        if (y == 0) _fail(SheetError._div0);
         return x - y * (x / y).floorToDouble();
       case "PI":
         return math.pi;
@@ -536,7 +536,7 @@ class _Eval {
         var row = approx
             ? _approxRow([for (var r = 0; r < t.rows; r++) t.at(r, 0)], key)
             : _exactRow([for (var r = 0; r < t.rows; r++) t.at(r, 0)], key);
-        if (row < 0) _fail(SheetError.na);
+        if (row < 0) _fail(SheetError._na);
         return _scalar(t.at(row, col - 1));
       case "XLOOKUP":
         _arity(a, 3, 4);
@@ -545,7 +545,7 @@ class _Eval {
         var i = _exactRow(keys, key);
         if (i < 0 || i >= back.length) {
           if (a.length == 4) return _scalar(eval(a[3]));
-          _fail(SheetError.na);
+          _fail(SheetError._na);
         }
         return _scalar(back[i]);
       case "MATCH":
@@ -554,7 +554,7 @@ class _Eval {
         var list = _grid(a[1]).cells;
         var type = a.length > 2 ? _num(eval(a[2])).truncate() : 1;
         var i = type == 0 ? _exactRow(list, key) : _approxRow(list, key);
-        if (i < 0) _fail(SheetError.na);
+        if (i < 0) _fail(SheetError._na);
         return (i + 1).toDouble();
       case "INDEX":
         _arity(a, 2, 3);
@@ -569,13 +569,13 @@ class _Eval {
         var x = _num(eval(a[0]));
         var list = _grid(a[1]).cells.whereType<double>().toList();
         var up = a.length > 2 && _num(eval(a[2])) != 0;
-        if (!list.contains(x)) _fail(SheetError.na);
+        if (!list.contains(x)) _fail(SheetError._na);
         return (list.where((v) => up ? v < x : v > x).length + 1).toDouble();
       case "PERCENTILE":
         _arity(a, 2);
         var list = _grid(a[0]).cells.whereType<double>().toList()..sort();
         var k = _num(eval(a[1]));
-        if (list.isEmpty || k < 0 || k > 1) _fail(SheetError.num);
+        if (list.isEmpty || k < 0 || k > 1) _fail(SheetError._num);
         var at = k * (list.length - 1);
         var lo = at.floor(), hi = at.ceil();
         return list[lo] + (list[hi] - list[lo]) * (at - lo);
@@ -590,14 +590,14 @@ class _Eval {
         _arity(a, 1, 2);
         var s = _text(eval(a[0]));
         var n = a.length > 1 ? _num(eval(a[1])).truncate() : 1;
-        if (n < 0) _fail(SheetError.value);
+        if (n < 0) _fail(SheetError._value);
         n = math.min(n, s.length);
         return name == "LEFT" ? s.substring(0, n) : s.substring(s.length - n);
       case "MID":
         _arity(a, 3);
         var s = _text(eval(a[0]));
         var from = _num(eval(a[1])).truncate(), n = _num(eval(a[2])).truncate();
-        if (from < 1 || n < 0) _fail(SheetError.value);
+        if (from < 1 || n < 0) _fail(SheetError._value);
         if (from > s.length) return "";
         return s.substring(from - 1, math.min(s.length, from - 1 + n));
       case "LEN":
@@ -625,16 +625,16 @@ class _Eval {
             _num(eval(a[1])).truncate(), _num(eval(a[2])).truncate()));
       case "YEAR" || "MONTH" || "DAY":
         _arity(a, 1);
-        var d = dateOf(_num(eval(a[0])));
+        var d = _dateOf(_num(eval(a[0])));
         return (name == "YEAR" ? d.year : (name == "MONTH" ? d.month : d.day))
             .toDouble();
       case "EOMONTH":
         _arity(a, 2);
-        var d = dateOf(_num(eval(a[0])));
+        var d = _dateOf(_num(eval(a[0])));
         var m = _num(eval(a[1])).truncate();
         return serialOf(DateTime.utc(d.year, d.month + m + 1, 0));
     }
-    _fail(SheetError.name);
+    _fail(SheetError._name);
   }
 
   Object? _cellOrValue(FNode n) {
@@ -733,10 +733,10 @@ int compareValues(Object? a, Object? b) {
   };
 }
 
-/// roundTo is [x] to [places] decimals: halves away from zero ([how] 0,
+/// _roundTo is [x] to [places] decimals: halves away from zero ([how] 0,
 /// ROUND), always away (1) or toward it (-1). A hair is added first, so
 /// 2.675 rounds to 2.68 as spreadsheets do, not 2.67 as binary would.
-double roundTo(double x, int places, {int how = 0}) {
+double _roundTo(double x, int places, {int how = 0}) {
   var f = math.pow(10, places).toDouble();
   var y = (x.abs() * f) * (1 + 1e-13);
   var r = how == 0
@@ -748,7 +748,7 @@ double roundTo(double x, int places, {int how = 0}) {
 /// generalNumber is [v] in a spreadsheet's General format: whole numbers
 /// whole, others to ten significant figures without trailing noughts.
 String generalNumber(double v) {
-  if (v.isNaN) return SheetError.num.code;
+  if (v.isNaN) return SheetError._num.code;
   if (v == v.roundToDouble() && v.abs() < 1e15) return v.toInt().toString();
   var s = v.toStringAsPrecision(10);
   if (s.contains("e")) {
@@ -798,7 +798,7 @@ String textFormat(Object? v, String code) {
   var lower = code.toLowerCase();
   if (RegExp(r"[dy]|m{3,}").hasMatch(lower) ||
       (lower.contains("m") && RegExp(r"[dy]").hasMatch(lower))) {
-    return _dateFormat(dateOf(v), code);
+    return _dateFormat(_dateOf(v), code);
   }
   var percent = code.contains("%");
   var x = percent ? v * 100 : v;
@@ -808,7 +808,7 @@ String textFormat(Object? v, String code) {
   var places = (m.group(3) ?? "").length;
   var after = (m.group(4) ?? "") + (percent ? "%" : "");
   var grouped = whole.contains(",");
-  var r = roundTo(x, places);
+  var r = _roundTo(x, places);
   var neg = r < 0;
   var fixed = r.abs().toStringAsFixed(places);
   var parts = fixed.split(".");

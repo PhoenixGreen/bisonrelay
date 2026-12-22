@@ -92,18 +92,19 @@ void main() {
       const even = BoxSpec(padding: 12);
       expect(even.padLeft, 12);
       expect(even.padBottom, 12);
-      expect(even.evenPad, 12);
+      expect(even.pad.even, 12);
 
       var uneven = even.copyWith(padL: 40);
       expect(uneven.padLeft, 40);
       expect(uneven.padTop, 12, reason: "the others still follow the one");
-      expect(uneven.evenPad, isNull, reason: "so the all-sides field is blank");
+      expect(uneven.pad.even, isNull,
+          reason: "so the all-sides field is blank");
     });
 
     test("and setting all four again forgets what they had", () {
       const uneven = BoxSpec(padding: 4, padL: 40, padB: 26);
-      expect(uneven.withEvenPad(6).padLeft, 6);
-      expect(uneven.withEvenPad(6).padBottom, 6);
+      expect(uneven.withRoom(uneven.pad.withEven(6)).padLeft, 6);
+      expect(uneven.withRoom(uneven.pad.withEven(6)).padBottom, 6);
     });
 
     testWidgets("puts the picture where the sides say", (tester) async {
@@ -162,7 +163,8 @@ void main() {
 
     test("and grows every side that is asked for", () {
       var was = picture(const BoxSpec(padding: 0));
-      var now = grownForPadding(was, was.box.withEvenPad(16));
+      var now =
+          grownForPadding(was, was.box.withRoom(was.box.pad.withEven(16)));
       expect(now.bounds, was.bounds.inflate(16));
       expect(now.box.inner(now.bounds), was.bounds);
     });
@@ -172,8 +174,10 @@ void main() {
       // change in the numbers, so dragging a field -- which writes on every
       // pixel of the drag -- does not add the room up again and again.
       var was = picture(const BoxSpec(padding: 0));
-      var once = grownForPadding(was, was.box.withEvenPad(20));
-      var twice = grownForPadding(once, once.box.withEvenPad(20));
+      var once =
+          grownForPadding(was, was.box.withRoom(was.box.pad.withEven(20)));
+      var twice =
+          grownForPadding(once, once.box.withRoom(once.box.pad.withEven(20)));
       expect(twice.bounds, once.bounds);
     });
   });
@@ -181,13 +185,13 @@ void main() {
   group("the corners", () {
     test("are the one number until a corner is given its own", () {
       const even = BoxSpec(borderRadius: 8);
-      expect(even.topLeft, 8);
-      expect(even.evenRadius, 8);
+      expect(even.corners.topLeft, 8);
+      expect(even.corners.even, 8);
 
       var cut = even.copyWith(radBR: 40);
-      expect(cut.bottomRight, 40);
-      expect(cut.topLeft, 8);
-      expect(cut.evenRadius, isNull);
+      expect(cut.corners.bottomRight, 40);
+      expect(cut.corners.topLeft, 8);
+      expect(cut.corners.even, isNull);
       expect(cut.isRounded, isTrue);
     });
 
@@ -323,14 +327,14 @@ void main() {
       expect(BoxSpec.fromJson(box.toJson()), box);
     });
 
-    test("and one saved before they existed reads as an even box", () {
-      // Every document written until now has a single number for each. Read
-      // back, the four follow it -- so nothing that was saved moves.
+    test("and one saved with a single number reads as an even box", () {
+      // A box saved with one number for each side and corner reads back with
+      // the four following it, so nothing that was saved moves.
       var old = BoxSpec.fromJson(const {"pad": 14.0, "br": 9.0});
       expect(old.padLeft, 14);
       expect(old.padBottom, 14);
-      expect(old.bottomRight, 9);
-      expect(old.evenPad, 14);
+      expect(old.corners.bottomRight, 9);
+      expect(old.pad.even, 14);
       expect(old.toJson().containsKey("padL"), isFalse,
           reason: "and it is written back out the way it came in");
     });

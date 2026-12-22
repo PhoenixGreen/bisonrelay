@@ -5,25 +5,25 @@ import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 
 /// paramsOf is [style]'s own settings, in the order they are shown.
 List<StyleParam> paramsOf(ProceduralStyle style) => switch (style) {
-      ProceduralStyle.blockchain => blockchainParams,
-      ProceduralStyle.dotGrid => dotGridParams,
-      ProceduralStyle.lineGrid => lineGridParams,
-      ProceduralStyle.hexGrid => hexGridParams,
-      ProceduralStyle.circuit => circuitParams,
-      ProceduralStyle.rain => rainParams,
-      ProceduralStyle.gradientMesh => meshParams,
-      ProceduralStyle.flowWaves => waveParams,
-      ProceduralStyle.bokeh => bokehParams,
-      ProceduralStyle.starfield => starParams,
-      ProceduralStyle.contours => contourParams,
-      ProceduralStyle.flames => flameParams,
-      ProceduralStyle.halftone => halftoneParams,
-      ProceduralStyle.speedLines => speedParams,
-      ProceduralStyle.crosshatch => hatchParams,
-      ProceduralStyle.splatter => splatParams,
-      ProceduralStyle.surface => surfaceParams,
-      ProceduralStyle.pitch => pitchParams,
-      ProceduralStyle.metal => metalParams,
+      ProceduralStyle.blockchain => _blockchainParams,
+      ProceduralStyle.dotGrid => _dotGridParams,
+      ProceduralStyle.lineGrid => _lineGridParams,
+      ProceduralStyle.hexGrid => _hexGridParams,
+      ProceduralStyle.circuit => _circuitParams,
+      ProceduralStyle.rain => _rainParams,
+      ProceduralStyle.gradientMesh => _meshParams,
+      ProceduralStyle.flowWaves => _waveParams,
+      ProceduralStyle.bokeh => _bokehParams,
+      ProceduralStyle.starfield => _starParams,
+      ProceduralStyle.contours => _contourParams,
+      ProceduralStyle.flames => _flameParams,
+      ProceduralStyle.halftone => _halftoneParams,
+      ProceduralStyle.speedLines => _speedParams,
+      ProceduralStyle.crosshatch => _hatchParams,
+      ProceduralStyle.splatter => _splatParams,
+      ProceduralStyle.surface => _surfaceParams,
+      ProceduralStyle.pitch => _pitchParams,
+      ProceduralStyle.metal => _metalParams,
       _ => const [],
     };
 
@@ -45,7 +45,7 @@ const _blocks = {
   "mode": [BlockchainMode.chain, BlockchainMode.merkle]
 };
 
-const List<StyleParam> blockchainParams = [
+const List<StyleParam> _blockchainParams = [
   StyleParam.choice("mode", "Draw",
       ["Chain", "Network", "Ledger", "Merkle tree", "Block field", "Globe"]),
   StyleParam.choice("layout", "Layout", ["Rows", "Depth", "Perspective"],
@@ -144,7 +144,7 @@ const _led = {
   "dotKind": [1]
 };
 
-const List<StyleParam> dotGridParams = [
+const List<StyleParam> _dotGridParams = [
   StyleParam.choice("dotKind", "Kind", ["Dots", "LED wall"]),
   StyleParam.choice(
       "dotShape", "Shape", ["Circle", "Square", "Diamond", "Cross"],
@@ -169,7 +169,7 @@ const _floor = {
   "gridLayout": [GridLayout.perspective]
 };
 
-const List<StyleParam> lineGridParams = [
+const List<StyleParam> _lineGridParams = [
   StyleParam.choice(
       "gridLayout", "Layout", ["Square", "Isometric", "Perspective"]),
   StyleParam("major", "Bold every", min: 0, max: 12, initial: 4, decimals: 0),
@@ -179,14 +179,14 @@ const List<StyleParam> lineGridParams = [
   StyleParam.toggle("sun", "Sun", onlyWhen: _floor),
 ];
 
-const List<StyleParam> hexGridParams = [
+const List<StyleParam> _hexGridParams = [
   StyleParam.choice("hexStyle", "Cells", ["Outline", "Tiles", "Raised"]),
   StyleParam("gap", "Gap", max: 0.6, initial: 0),
   StyleParam("weight", "Weight", min: 0.2, max: 4, initial: 1, decimals: 1),
   StyleParam.choice("shading", "Light", ["Scattered", "Drifts", "Ripple"]),
 ];
 
-const List<StyleParam> circuitParams = [
+const List<StyleParam> _circuitParams = [
   StyleParam.choice("corners", "Corners", ["Square", "Angled"]),
   StyleParam("weight", "Weight", min: 0.2, max: 4, initial: 1, decimals: 1),
   StyleParam.choice("pads", "Pads", ["Dots", "Rings", "None"]),
@@ -198,7 +198,7 @@ const _rainOnly = {
   "mode": [0]
 };
 
-const List<StyleParam> rainParams = [
+const List<StyleParam> _rainParams = [
   StyleParam.choice("mode", "Kind", ["Rain", "Field"]),
   StyleParam.choice("glyphFont", "Font", ["System", "Mono", "Serif"]),
   StyleParam("trail", "Trail",
@@ -230,7 +230,7 @@ const _meshOnly = {
   "meshKind": [1]
 };
 
-const List<StyleParam> meshParams = [
+const List<StyleParam> _meshParams = [
   StyleParam.choice("meshKind", "Kind", ["Blooms", "Mesh", "Aurora"]),
   StyleParam("points", "Points",
       min: 2, max: 9, initial: 5, decimals: 0, onlyWhen: _meshOnly),
@@ -242,7 +242,7 @@ const _waves = {
   "waveKind": [1, 2]
 };
 
-const List<StyleParam> waveParams = [
+const List<StyleParam> _waveParams = [
   StyleParam.choice("waveKind", "Kind", ["Strands", "Silk", "Lines"]),
   StyleParam("waves", "Waves",
       min: 1, max: 40, initial: 6, decimals: 0, onlyWhen: _waves),
@@ -252,14 +252,14 @@ const List<StyleParam> waveParams = [
   StyleParam("thickness", "Thickness", initial: 0.4, onlyWhen: _waves),
 ];
 
-const List<StyleParam> bokehParams = [
+const List<StyleParam> _bokehParams = [
   StyleParam.choice(
       "aperture", "Aperture", ["Round", "Six blades", "Eight blades"]),
   StyleParam("rim", "Rim", initial: 0.5),
   StyleParam.toggle("depth", "Near and far"),
 ];
 
-const List<StyleParam> starParams = [
+const List<StyleParam> _starParams = [
   StyleParam("nebula", "Nebula", initial: 0),
   StyleParam("spikes", "Spikes", max: 0.3, initial: 0.04),
   StyleParam("shooting", "Shooting", initial: 0),
@@ -268,13 +268,13 @@ const List<StyleParam> starParams = [
 
 // ---------- Organic ----------
 
-const List<StyleParam> contourParams = [
+const List<StyleParam> _contourParams = [
   StyleParam.choice("contourKind", "Kind", ["Lines", "Terrain"]),
   StyleParam("weight", "Weight", min: 0.2, max: 4, initial: 1, decimals: 1),
   StyleParam("major", "Bold every", min: 0, max: 10, initial: 0, decimals: 0),
 ];
 
-const List<StyleParam> flameParams = [
+const List<StyleParam> _flameParams = [
   StyleParam.choice("flameKind", "Kind", ["Tongues", "Soft fire"]),
   StyleParam("height", "Height", min: 0.3, max: 1.6, initial: 1, decimals: 2),
   StyleParam("embers", "Embers", initial: 0),
@@ -282,7 +282,7 @@ const List<StyleParam> flameParams = [
 
 // ---------- Graphic & comic ----------
 
-const List<StyleParam> halftoneParams = [
+const List<StyleParam> _halftoneParams = [
   StyleParam.choice(
       "dotShape", "Dots", ["Circle", "Square", "Diamond", "Lines"]),
   StyleParam.choice("ink", "Ink", ["Drifts", "Across", "From middle"]),
@@ -292,7 +292,7 @@ const _aimSet = {
   "aim": [2]
 };
 
-const List<StyleParam> speedParams = [
+const List<StyleParam> _speedParams = [
   StyleParam.choice("burstKind", "Kind", ["Burst", "Parallel"]),
   StyleParam.choice("aim", "Centre", [
     "Shuffled",
@@ -305,19 +305,19 @@ const List<StyleParam> speedParams = [
   StyleParam("aimY", "Y", min: -0.5, max: 1.5, initial: 0.5, onlyWhen: _aimSet),
 ];
 
-const List<StyleParam> hatchParams = [
+const List<StyleParam> _hatchParams = [
   StyleParam.choice("tone", "Tone", ["Even", "Shaded"]),
   StyleParam("wobble", "Wobble", initial: 0),
 ];
 
-const List<StyleParam> splatParams = [
+const List<StyleParam> _splatParams = [
   StyleParam.choice("splatKind", "Kind",
       ["Blobs", "Drips", "Spray", "Splash", "Watercolour"]),
 ];
 
 // ---------- Surfaces ----------
 
-const List<StyleParam> surfaceParams = [
+const List<StyleParam> _surfaceParams = [
   StyleParam.choice("surfaceKind", "Kind", [
     "Paper",
     "Concrete",
@@ -367,7 +367,7 @@ abstract final class PitchSurface {
   static const ice = 7;
 }
 
-const List<StyleParam> pitchParams = [
+const List<StyleParam> _pitchParams = [
   StyleParam.choice("area", "Show", ["Whole", "Half"]),
   StyleParam.choice("runs", "Runs", ["Across", "Up the page"]),
   StyleParam.choice("surround", "Surround", ["Plain", "Stadium", "Track"]),
@@ -530,7 +530,7 @@ const _track = {
   "surround": [2]
 };
 
-const List<StyleParam> metalParams = [
+const List<StyleParam> _metalParams = [
   StyleParam.choice("finish", "Finish", [
     "Brushed",
     "Fine brushed",
@@ -548,6 +548,6 @@ Map<String, double> pitchCameraParams(Map<String, double> params) {
   if (params.containsKey("tiltV")) return params;
   var view = (params["view"] ?? 0).round().clamp(0, 3);
   if (view == 0) return params;
-  var preset = pitchParams.firstWhere((p) => p.id == "view").sets[view]!;
+  var preset = _pitchParams.firstWhere((p) => p.id == "view").sets[view]!;
   return {...params, ...preset};
 }

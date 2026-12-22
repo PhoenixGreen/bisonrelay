@@ -143,7 +143,7 @@ class Tuplet {
   const Tuplet(this.actual, this.normal);
   static const triplet = Tuplet(3, 2);
 
-  double get ratio => normal / actual;
+  double get _ratio => normal / actual;
   List<int> toJson() => [actual, normal];
   static Tuplet? fromJson(Object? j) => j is List &&
           j.length == 2 &&
@@ -272,17 +272,14 @@ class ScoreEvent {
   double get quarters {
     if (grace) return 0;
     var q = value * (2 - math.pow(0.5, dots));
-    return _grid(q * (tuplet?.ratio ?? 1));
+    return _grid(q * (tuplet?._ratio ?? 1));
   }
 
   ScoreEvent copyWith({
-    String? id,
     double? value,
     int? dots,
-    Tuplet? tuplet,
     bool noTuplet = false,
     List<Pitch>? pitches,
-    bool? slash,
     Strum? strum,
     bool noStrum = false,
     bool? tie,
@@ -293,19 +290,17 @@ class ScoreEvent {
     bool noDyn = false,
     Set<Articulation>? articulations,
     List<String>? lyrics,
-    bool? grace,
     int? velocity,
-    bool noVelocity = false,
     int? shape,
     bool noShape = false,
     Map<String, double>? sizes,
     Map<String, Offset>? offsets,
   }) =>
-      ScoreEvent(id ?? this.id, value ?? this.value,
+      ScoreEvent(id, value ?? this.value,
           dots: (dots ?? this.dots).clamp(0, 2),
-          tuplet: noTuplet ? null : tuplet ?? this.tuplet,
+          tuplet: noTuplet ? null : tuplet,
           pitches: pitches ?? this.pitches,
-          slash: slash ?? this.slash,
+          slash: slash,
           strum: noStrum ? null : strum ?? this.strum,
           tie: tie ?? this.tie,
           voice: (voice ?? this.voice).clamp(0, 3),
@@ -313,10 +308,8 @@ class ScoreEvent {
           dyn: noDyn ? null : dyn ?? this.dyn,
           articulations: articulations ?? this.articulations,
           lyrics: lyrics ?? this.lyrics,
-          grace: grace ?? this.grace,
-          velocity: noVelocity
-              ? null
-              : (velocity ?? this.velocity)?.clamp(1, 127).toInt(),
+          grace: grace,
+          velocity: (velocity ?? this.velocity)?.clamp(1, 127).toInt(),
           shape: noShape ? null : shape ?? this.shape,
           sizes: sizes ?? this.sizes,
           offsets: offsets ?? this.offsets);
@@ -491,14 +484,9 @@ class ScorePart {
   bool get strum => kind.strum;
 
   ScorePart copyWith(
-          {String? name,
-          String? short,
-          String? instrument,
-          List<ScoreStaff>? staves,
-          String? channel}) =>
-      ScorePart(id, name ?? this.name, instrument ?? this.instrument,
-          staves ?? this.staves,
-          short: short ?? this.short, channel: channel ?? this.channel);
+          {String? name, List<ScoreStaff>? staves, String? channel}) =>
+      ScorePart(id, name ?? this.name, instrument, staves ?? this.staves,
+          short: short, channel: channel ?? this.channel);
 
   Map<String, dynamic> toJson() => {
         "id": id,
@@ -534,9 +522,9 @@ enum Jump {
   final String label;
   const Jump(this.label);
 
-  bool get toStart => this == dc || this == dcAlFine || this == dcAlCoda;
-  bool get alFine => this == dcAlFine || this == dsAlFine;
-  bool get alCoda => this == dcAlCoda || this == dsAlCoda;
+  bool get _toStart => this == dc || this == dcAlFine || this == dcAlCoda;
+  bool get _alFine => this == dcAlFine || this == dsAlFine;
+  bool get _alCoda => this == dcAlCoda || this == dsAlCoda;
 
   static Jump fromName(String? name) =>
       values.firstWhere((j) => j.name == name, orElse: () => none);
@@ -609,12 +597,7 @@ class BarInfo {
     bool? toCoda,
     bool? fine,
     (int, int)? time,
-    bool noTime = false,
     int? key,
-    bool noKey = false,
-    double? tempo,
-    bool noTempo = false,
-    String? tempoText,
     BarBreak? breakAfter,
     Map<String, Offset>? offsets,
     double? width,
@@ -629,10 +612,10 @@ class BarInfo {
           coda: coda ?? this.coda,
           toCoda: toCoda ?? this.toCoda,
           fine: fine ?? this.fine,
-          time: noTime ? null : time ?? this.time,
-          key: noKey ? null : (key ?? this.key)?.clamp(-7, 7),
-          tempo: noTempo ? null : (tempo ?? this.tempo)?.clamp(20.0, 400.0),
-          tempoText: tempoText ?? this.tempoText,
+          time: time ?? this.time,
+          key: (key ?? this.key)?.clamp(-7, 7),
+          tempo: tempo?.clamp(20.0, 400.0),
+          tempoText: tempoText,
           breakAfter: breakAfter ?? this.breakAfter,
           offsets: offsets ?? this.offsets,
           width: (width ?? this.width).clamp(0.4, 4.0));
@@ -790,17 +773,12 @@ class MusicScore {
       List<String> instruments = const ["piano"],
       int bars = 8,
       int beats = 4,
-      int beatUnit = 4,
-      int fifths = 0,
       double tempo = 100}) {
-    var barQ = beats * 4 / beatUnit;
     var n = 0;
     return MusicScore(id,
         title: title,
         tempo: tempo,
         beats: beats,
-        beatUnit: beatUnit,
-        fifths: fifths,
         bars: List.filled(bars, const BarInfo()),
         parts: [
           for (var (i, inst) in instruments.indexed)
@@ -812,7 +790,7 @@ class MusicScore {
                   for (var clef in scoreInstrument(inst).clefs)
                     ScoreStaff(clef, [
                       for (var b = 0; b < bars; b++)
-                        [ScoreEvent("e${++n}", barQ)],
+                        [ScoreEvent("e${++n}", beats.toDouble())],
                     ]),
                 ],
                 short: scoreInstrument(inst).short),
@@ -884,8 +862,8 @@ class MusicScore {
       if (plays) {
         out.add((bar: i, pass: jumped != null ? 1 : pass, start: at));
         at += barQuarters(i);
-        if (jumped != null && b.fine && jumped.alFine) break;
-        if (jumped != null && b.toCoda && jumped.alCoda) {
+        if (jumped != null && b.fine && jumped._alFine) break;
+        if (jumped != null && b.toCoda && jumped._alCoda) {
           var coda = bars.indexWhere((x) => x.coda, i + 1);
           if (coda < 0) break;
           i = coda;
@@ -903,7 +881,9 @@ class MusicScore {
         }
         if (b.jump != Jump.none && jumped == null) {
           jumped = b.jump;
-          i = b.jump.toStart ? 0 : math.max(0, bars.indexWhere((x) => x.segno));
+          i = b.jump._toStart
+              ? 0
+              : math.max(0, bars.indexWhere((x) => x.segno));
           continue;
         }
       } else if (b.repeatEnd > 0) {
@@ -956,11 +936,6 @@ class MusicScore {
       s += len;
     }
     return null;
-  }
-
-  double lengthQuarters([List<PlayedBar>? order]) {
-    var o = order ?? playOrder();
-    return o.isEmpty ? 0 : o.last.start + barQuarters(o.last.bar);
   }
 
   /// partNotes is [part] as played, in seconds: every staff through

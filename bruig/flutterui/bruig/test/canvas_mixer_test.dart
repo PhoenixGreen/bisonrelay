@@ -94,8 +94,10 @@ void main() {
         EqKind.highShelf,
         EqKind.highCut,
       ]);
-      expect(const Eq(on: true).flat, isTrue,
-          reason: "the cuts start off, the rest at nought");
+      for (var f in const [30.0, 300.0, 3000.0, 15000.0]) {
+        expect(const Eq(on: true).responseDb(f), closeTo(0, 1e-9),
+            reason: "the cuts start off, the rest at nought");
+      }
     });
 
     test("a cut is three decibels down at its corner, and as steep as asked",
@@ -114,7 +116,6 @@ void main() {
 
     test("the output gain lifts everything", () {
       expect(const Eq(on: true, gainDb: 4).responseDb(50), closeTo(4, 1e-9));
-      expect(const Eq(on: true, gainDb: 4).flat, isFalse);
     });
 
     test("a file from before eight bands reads as it was", () {

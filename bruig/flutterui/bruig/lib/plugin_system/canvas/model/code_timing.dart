@@ -12,11 +12,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/code_run_element.dart'
 
 final LinkedHashMap<String, Float64List> _times = LinkedHashMap();
 
-/// letterTimes is when each of [text]'s letters is typed, in seconds from
+/// _letterTimes is when each of [text]'s letters is typed, in seconds from
 /// its file's start ([text].length + 1 of them: the last is when it is
 /// done). Indents come quickly, as an editor fills them; each line's end
 /// waits [CodeTyping.pause].
-Float64List letterTimes(String text, CodeTyping typing) {
+Float64List _letterTimes(String text, CodeTyping typing) {
   var key = "${typing.speed}|${typing.pause}|$text";
   var hit = _times.remove(key);
   if (hit != null) return _times[key] = hit;
@@ -64,7 +64,7 @@ CodePlan codePlan(CodeElement e) {
     for (var id in pane.tabs) {
       var f = e.file(id);
       if (f == null || !seen.add(id)) continue;
-      var len = letterTimes(f.text, e.typing).last;
+      var len = _letterTimes(f.text, e.typing).last;
       files[id] = (at, at + len);
       end = math.max(end, at + len);
       at += len + 0.5;
@@ -80,7 +80,7 @@ int typedCount(CodeElement e, String id, double t, CodePlan plan) {
   var span = plan.files[id];
   if (span == null || t >= span.$2) return f.text.length;
   if (t <= span.$1) return 0;
-  var a = letterTimes(f.text, e.typing);
+  var a = _letterTimes(f.text, e.typing);
   var local = t - span.$1;
   var lo = 0, hi = f.text.length;
   while (lo < hi) {

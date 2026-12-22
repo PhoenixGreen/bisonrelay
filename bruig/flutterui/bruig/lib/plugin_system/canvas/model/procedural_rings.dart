@@ -46,18 +46,18 @@ class RingDrift {
 
   const RingDrift({this.least = 0, this.most = 0});
 
-  /// resting is whether the range is just [rest], the no-scatter value:
+  /// _resting is whether the range is just [rest], the no-scatter value:
   /// nought where the number is added, one where it multiplies.
-  bool resting(double rest) => least == rest && most == rest;
+  bool _resting(double rest) => least == rest && most == rest;
 
-  bool get none => resting(0);
+  bool get _none => _resting(0);
 
   /// at is the number for one icon, given its own roll of nought to one.
   double at(double roll) => least + (most - least) * roll.clamp(0.0, 1.0);
 
-  /// within is this range clamped, for numbers read back that must stay
+  /// _within is this range clamped, for numbers read back that must stay
   /// meaningful (a fade share of nought draws nothing).
-  RingDrift within(double lowest, double highest) => RingDrift(
+  RingDrift _within(double lowest, double highest) => RingDrift(
         least: least.clamp(lowest, highest),
         most: most.clamp(lowest, highest),
       );
@@ -258,13 +258,13 @@ class RingIcon {
         if (tinted) "tinted": true,
         if (tinted) "tint": colorToJson(tint),
         if (turn != _defaults.turn) "turn": turn,
-        if (!driftWhen.none) "driftWhen": driftWhen.toJson(),
-        if (!driftWhere.none) "driftWhere": driftWhere.toJson(),
-        if (!driftSize.none) "driftSize": driftSize.toJson(),
-        if (!driftTurn.none) "driftTurn": driftTurn.toJson(),
+        if (!driftWhen._none) "driftWhen": driftWhen.toJson(),
+        if (!driftWhere._none) "driftWhere": driftWhere.toJson(),
+        if (!driftSize._none) "driftSize": driftSize.toJson(),
+        if (!driftTurn._none) "driftTurn": driftTurn.toJson(),
         // A key of its own: older files kept an offset under the old key,
         // and those numbers read as a share would hide the icon.
-        if (!driftFade.resting(1)) "fadeShare": driftFade.toJson(),
+        if (!driftFade._resting(1)) "fadeShare": driftFade.toJson(),
         if (also.isNotEmpty) "also": [for (var pick in also) pick.toJson()],
         if (weight != _defaults.weight) "weight": weight,
         if (opacity != null) "opacity": opacity,
@@ -288,7 +288,7 @@ class RingIcon {
         driftWhere: RingDrift.fromJson(json["driftWhere"]),
         driftSize: RingDrift.fromJson(json["driftSize"]),
         driftTurn: RingDrift.fromJson(json["driftTurn"]),
-        driftFade: RingDrift.fromJson(json["fadeShare"], rest: 1).within(0, 1),
+        driftFade: RingDrift.fromJson(json["fadeShare"], rest: 1)._within(0, 1),
         also: [
           for (var pick in (json["also"] as List?) ?? [])
             if (pick is Map<String, dynamic>) RingPick.fromJson(pick),

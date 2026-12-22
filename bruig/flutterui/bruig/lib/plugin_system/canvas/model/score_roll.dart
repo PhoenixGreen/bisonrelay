@@ -14,8 +14,8 @@ import 'package:bruig/plugin_system/canvas/model/score_edit.dart';
 /// start, each bar once), its staff and its event.
 typedef WrittenNote = ({MidiNote note, int staff, String event});
 
-/// barStarts are each bar's start in quarters, and the end after the last.
-List<double> barStarts(MusicScore s) {
+/// _barStarts are each bar's start in quarters, and the end after the last.
+List<double> _barStarts(MusicScore s) {
   var out = <double>[0];
   for (var b = 0; b < s.barCount; b++) {
     out.add(out.last + s.barQuarters(b));
@@ -37,7 +37,7 @@ int _velocityOf(ScoreEvent e, Dynamic dyn) {
 List<WrittenNote> writtenNotes(MusicScore s, String part) {
   var p = s.partById(part);
   if (p == null || p.strum) return const [];
-  var starts = barStarts(s);
+  var starts = _barStarts(s);
   var transpose = p.kind.transpose;
   var out = <WrittenNote>[];
   for (var (si, st) in p.staves.indexed) {
@@ -140,11 +140,11 @@ MusicScore withRollNotes(MusicScore s, String part, List<MidiNote> notes) {
   ];
   // Bars enough for every note.
   var end = drawn.isEmpty ? 0.0 : drawn.map((n) => n.end).reduce(math.max);
-  var starts = barStarts(s);
+  var starts = _barStarts(s);
   if (end > starts.last + 1e-6) {
     var q0 = s.barQuarters(s.barCount - 1);
     s = s.insertBars(s.barCount, ((end - starts.last) / q0).ceil());
-    starts = barStarts(s);
+    starts = _barStarts(s);
     p = s.partById(part)!;
   }
   // Each note's staff: as it was, else by where it sits.

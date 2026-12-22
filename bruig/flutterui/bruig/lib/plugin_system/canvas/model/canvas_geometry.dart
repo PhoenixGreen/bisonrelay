@@ -62,8 +62,6 @@ class CanvasSizePreset {
   final String label;
 
   const CanvasSizePreset(this.ratio, this.width, this.label);
-
-  int get height => (width / ratio.value).round();
 }
 
 /// canvasSizePresets are the sizes worth having a name for, by shape: the
@@ -132,7 +130,7 @@ int defaultFrameRateFor(CanvasRatio ratio) =>
 const int minCanvasWidth = 64;
 const int maxCanvasWidth = 4096;
 
-const int defaultCanvasWidth = 1280;
+const int _defaultCanvasWidth = 1280;
 
 /// CanvasSize is a ratio and a width, and the height that follows from them
 /// (derived, never stored, so it cannot drift from the ratio).
@@ -158,20 +156,20 @@ class CanvasSize {
 
   const CanvasSize({
     this.ratio = CanvasRatio.wide,
-    this.width = defaultCanvasWidth,
+    this.width = _defaultCanvasWidth,
     int? exportWidth,
     this.scalesDesign = true,
     this.customRatio = 16 / 9,
   }) : exportWidth = exportWidth ?? width;
 
-  double get aspect => ratio == CanvasRatio.custom ? customRatio : ratio.value;
+  double get _aspect => ratio == CanvasRatio.custom ? customRatio : ratio.value;
 
   /// height is the design height, rounded rather than truncated: truncating
   /// leaves a half-pixel of background along the bottom of an export.
-  int get height => (width / aspect).round().clamp(1, 1 << 20);
+  int get height => (width / _aspect).round().clamp(1, 1 << 20);
 
   /// exportHeight is the same arithmetic on the published width.
-  int get exportHeight => (exportWidth / aspect).round().clamp(1, 1 << 20);
+  int get exportHeight => (exportWidth / _aspect).round().clamp(1, 1 << 20);
 
   /// size is the design space, which everything in the editor works in.
   Size get size => Size(width.toDouble(), height.toDouble());
@@ -219,7 +217,7 @@ class CanvasSize {
   factory CanvasSize.fromJson(Map<String, dynamic> json) {
     var width =
         jsonNum(json["width"])?.round().clamp(minCanvasWidth, maxCanvasWidth) ??
-            defaultCanvasWidth;
+            _defaultCanvasWidth;
     return CanvasSize(
       ratio: CanvasRatio.fromName(jsonStr(json["ratio"])),
       width: width,
@@ -249,4 +247,14 @@ class CanvasSize {
   @override
   int get hashCode =>
       Object.hash(ratio, width, exportWidth, scalesDesign, customRatio);
+}
+
+/// distanceToSegment is how far [p] is from the nearest point of the line
+/// from [a] to [b].
+double distanceToSegment(Offset p, Offset a, Offset b) {
+  var ab = b - a;
+  var len2 = ab.distanceSquared;
+  if (len2 == 0) return (p - a).distance;
+  var t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len2).clamp(0.0, 1.0);
+  return (p - (a + ab * t)).distance;
 }

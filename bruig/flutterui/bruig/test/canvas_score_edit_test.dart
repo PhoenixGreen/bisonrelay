@@ -205,17 +205,11 @@ void main() {
     expect(blank(bars: 1).removeBars(0).barCount, 1);
   });
 
-  test("parts added, moved and taken out", () {
+  test("parts added", () {
     var s = odeToJoy().addPart("flute").addPart("violin");
     expect(s.parts.map((p) => p.name),
         ["Piano", "Violin", "Guitar", "Flute", "Violin 2"]);
     expect(s.parts.last.staves.single.bars.length, 5);
-    s = s.movePart(s.parts.last.id, -10);
-    expect(s.parts.first.name, "Violin 2");
-    s = s.removePart("vln");
-    expect(
-        s.parts.map((p) => p.name), ["Violin 2", "Piano", "Guitar", "Flute"]);
-    expect(s.spanners.any((x) => x.part == "vln"), isFalse);
   });
 
   test("a mark moved on an event, a bar and the score", () {

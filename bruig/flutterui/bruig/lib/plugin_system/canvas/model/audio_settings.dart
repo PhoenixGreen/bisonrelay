@@ -104,14 +104,6 @@ class AudioOptions {
 
   @override
   int get hashCode => Object.hash(format, kbps, sampleRate, bitDepth);
-
-  /// summary is these settings in a few words.
-  String summary({AudioFormat? as}) {
-    var f = as ?? format;
-    var rate =
-        "${((f.fixedRate ?? sampleRate) / 1000).toStringAsFixed(1)} kHz";
-    return f.lossless ? "$bitDepth-bit · $rate" : "$kbps kbps · $rate";
-  }
 }
 
 /// AudioPreset is a destination's own settings: what the place a piece of

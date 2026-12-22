@@ -141,11 +141,6 @@ enum EmphasisPreset {
 
   static EmphasisPreset fromName(Object? name) =>
       values.firstWhere((p) => p.name == name, orElse: () => pulse);
-
-  static List<EmphasisPreset> inFamily(EmphasisFamily family) => [
-        for (var p in values)
-          if (p.family == family) p
-      ];
 }
 
 /// Emphasis is one emphasis clip's settings.

@@ -26,7 +26,7 @@ class DialogueLine {
   final int row;
   const DialogueLine(this.who, this.text, this.gap, {this.row = -1});
 
-  DialogueLine withGap(double g) => DialogueLine(who, text, g, row: row);
+  DialogueLine _withGap(double g) => DialogueLine(who, text, g, row: row);
 
   @override
   bool operator ==(Object other) =>
@@ -54,7 +54,7 @@ List<DialogueLine> parseDialogue(String script, {double gap = 0.3}) {
     if (pause.firstMatch(line) case var m?) {
       if (out.isEmpty) continue;
       var seconds = m.group(1) == null ? gap + 0.6 : double.parse(m.group(1)!);
-      out[out.length - 1] = out.last.withGap(seconds.clamp(0.0, 30.0));
+      out[out.length - 1] = out.last._withGap(seconds.clamp(0.0, 30.0));
       continue;
     }
     if (named.firstMatch(line) case var m? when !line.startsWith("[")) {
@@ -81,7 +81,7 @@ List<String> speakersOf(List<DialogueLine> lines) {
 /// sayable is [text] as a voice should read it: each word in [say] swapped
 /// for how it is said, punctuation kept. A respelling's hyphens are dropped
 /// ("Stay-key" is said "Staykey"), as a voice reads a hyphen as a break in
-/// the middle of the word (the owner, 2026-11-29); other words are left alone, so
+/// the middle of the word; other words are left alone, so
 /// "on-chain" stays as written.
 String sayable(String text, Map<String, String> say) {
   if (say.isEmpty) return text;

@@ -15,7 +15,7 @@ class DataStyle {
 
   /// ground is the panel behind a chart, or a table's cells.
   final Color ground;
-  final Color ink, dim, grid, axis, accent, muted;
+  final Color ink, dim, grid, axis, accent;
   final List<Color> palette;
   final Color rise, fall;
   final String headFont, bodyFont;
@@ -31,7 +31,6 @@ class DataStyle {
       required this.grid,
       required this.axis,
       required this.accent,
-      required this.muted,
       required this.palette,
       required this.rise,
       required this.fall,
@@ -42,7 +41,7 @@ class DataStyle {
       required this.headFill,
       required this.headInk});
 
-  bool get dark => ground.computeLuminance() < 0.25;
+  bool get _dark => ground.computeLuminance() < 0.25;
 }
 
 const dataStyles = [
@@ -54,7 +53,6 @@ const dataStyles = [
       grid: Color(0xFFDDD5C9),
       axis: Color(0xFF1B1B1B),
       accent: Color(0xFFC8102E),
-      muted: Color(0xFFCDC4B8),
       palette: [
         Color(0xFF0F5499), Color(0xFFC8102E), Color(0xFFE8A33D), //
         Color(0xFF5F8D3B), Color(0xFF7C5CA8), Color(0xFF2C9CA6),
@@ -75,7 +73,6 @@ const dataStyles = [
       grid: Color(0x17FFFFFF),
       axis: Color(0xFF3A4466),
       accent: Color(0xFFFFD21F),
-      muted: Color(0xFF2B3456),
       palette: [
         Color(0xFF2FD3FF), Color(0xFFFFD21F), Color(0xFFFF4F8B), //
         Color(0xFF7CFF6B), Color(0xFFA78BFA), Color(0xFFFF9F43),
@@ -96,7 +93,6 @@ const dataStyles = [
       grid: Color(0x1416243A),
       axis: Color(0xFF16243A),
       accent: Color(0xFFFF5A36),
-      muted: Color(0xFFCFD8E3),
       palette: [
         Color(0xFF2667FF), Color(0xFFFF5A36), Color(0xFF18C29C), //
         Color(0xFFFFBE0B), Color(0xFF8F5CFF), Color(0xFFFF8FAB),
@@ -117,7 +113,6 @@ const dataStyles = [
       grid: Color(0xFFECECEC),
       axis: Color(0xFF999999),
       accent: Color(0xFFD1495B),
-      muted: Color(0xFFC9C9C9),
       palette: [
         Color(0xFF444444), Color(0xFFD1495B), Color(0xFF8A8A8A), //
         Color(0xFFB8B8B8), Color(0xFF2E6F95), Color(0xFF6A6A6A),
@@ -138,7 +133,6 @@ const dataStyles = [
       grid: Color(0x12FFFFFF),
       axis: Color(0xFF5B4FA8),
       accent: Color(0xFFFFB703),
-      muted: Color(0xFF3D3478),
       palette: [
         Color(0xFFFFB703), Color(0xFFFB5607), Color(0xFF3DDBD9), //
         Color(0xFFFF006E), Color(0xFF8AC926), Color(0xFF9B5DE5),
@@ -158,7 +152,6 @@ const dataStyles = [
       grid: Color(0xFFE1E6EB),
       axis: Color(0xFF1F2933),
       accent: Color(0xFF2F6FDE),
-      muted: Color(0xFFC3CCD5),
       palette: [
         Color(0xFF334155), Color(0xFF2F6FDE), Color(0xFF94A3B8), //
         Color(0xFF16A34A), Color(0xFFDC2626), Color(0xFFCBD5E1),
@@ -234,8 +227,8 @@ TableElement tableInStyle(TableElement t, DataStyle s) => t.copyWith(
       headerSpec: t.headerSpec
           .copyWith(color: s.headInk, fontFamily: s.headFont, weight: 700),
       cellSpec: t.cellSpec.copyWith(color: s.ink, fontFamily: s.bodyFont),
-      gridColor: s.dark ? s.axis : s.grid,
-      zebraFill: s.dark
+      gridColor: s._dark ? s.axis : s.grid,
+      zebraFill: s._dark
           ? s.ink.withValues(alpha: 0.05)
           : s.axis.withValues(alpha: 0.05),
       cornerRadius: s.round,

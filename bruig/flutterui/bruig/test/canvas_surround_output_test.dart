@@ -75,7 +75,8 @@ void main() {
       const pan = SurroundPan(angle: 20, width: 40, centre: 0.25);
       expect(SurroundPan.fromJson(pan.toJson()), pan);
       expect(const SurroundPan().toJson().containsKey("centre"), isFalse);
-      expect(const SurroundPan(centre: 0.5).isDefault, isFalse);
+      expect(const SurroundPan(centre: 0.5).toJson().containsKey("centre"),
+          isTrue);
       expect(const SurroundPan().copyWith(centre: 3).centre, 1);
     });
 

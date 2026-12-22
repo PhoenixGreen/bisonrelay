@@ -239,9 +239,6 @@ enum SceneTransitionKind {
   bool get takesCentre => settings.contains(_centre);
   bool get takesSoftness => settings.contains(_softness);
 
-  /// paints is whether this is a drawn kind that puts paint on the page.
-  bool get paints => this == splatter || this == brush;
-
   /// inFamily is the kinds of one family, in the order they are listed.
   static List<SceneTransitionKind> inFamily(SceneTransitionFamily family) => [
         for (var kind in values)
@@ -252,7 +249,7 @@ enum SceneTransitionKind {
   /// kinds do not throw their paint in the same places.
   int get seed => index * 7919;
 
-  bool get isCut => this == cut;
+  bool get _isCut => this == cut;
 
   static SceneTransitionKind fromName(String? name) =>
       values.firstWhere((k) => k.name == name, orElse: () => cut);
@@ -447,10 +444,9 @@ class SceneTransition {
     );
   }
 
-  bool get on => !kind.isCut && frames > 0;
+  bool get on => !kind._isCut && frames > 0;
 
   SceneTransition copyWith({
-    SceneTransitionKind? kind,
     int? frames,
     int? overlap,
     Color? color,
@@ -473,7 +469,7 @@ class SceneTransition {
   }) =>
       SceneTransition(
         label: label ?? this.label,
-        kind: kind ?? this.kind,
+        kind: kind,
         frames: frames ?? this.frames,
         overlap: overlap ?? this.overlap,
         color: color ?? this.color,
