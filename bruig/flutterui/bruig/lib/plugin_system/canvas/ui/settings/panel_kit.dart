@@ -10,7 +10,6 @@ import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show GestureBinding, PointerRemovedEvent;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 part 'panel_kit_tiles.dart';
 part 'panel_kit_hold.dart';
@@ -266,7 +265,7 @@ class _CanvasSectionsState extends State<CanvasSections> {
   /// a pointer is held in a gesture elsewhere (see PanelHold).
   Widget _kept(String key, _HeldBody held, Widget child) => Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (e) => PanelHoldScope.of(context)?.claim(e.pointer, key),
+        onPointerDown: (e) => PanelHoldScope._of(context)?._claim(e.pointer, key),
         child: held.of(context, key, () => child),
       );
 
@@ -494,12 +493,12 @@ class CanvasSection extends StatefulWidget {
   @visibleForTesting
   static bool openAll = false;
 
-  /// forced is [forceOpen], or a forced section inside: a tool in a
+  /// _forced is [forceOpen], or a forced section inside: a tool in a
   /// picture's Retouch opens its Look, or picks its tab in the menu.
-  bool get forced => forceOpen || children.any(_forces);
+  bool get _forced => forceOpen || children.any(_forces);
 
   static bool _forces(Widget w) => switch (w) {
-        CanvasSection s => s.forced,
+        CanvasSection s => s._forced,
         Column c => c.children.any(_forces),
         _ => false,
       };
@@ -561,7 +560,7 @@ class _CanvasSectionState extends State<CanvasSection> {
   /// _readOpen opens the section if it is forced, or else asks the disk how
   /// it was left where that is not yet known.
   void _readOpen() {
-    if (widget.forced) {
+    if (widget._forced) {
       _open = true;
     } else if (!CanvasSection.openAll &&
         rememberedSection(widget.remember) == null) {
@@ -584,7 +583,7 @@ class _CanvasSectionState extends State<CanvasSection> {
           (rememberedSection(widget.remember) ?? widget.initiallyOpen);
       _readOpen();
     }
-    var forced = widget.forced && !old.forced;
+    var forced = widget._forced && !old._forced;
     if (forced && !_open) {
       _open = true;
       keepSection(widget.remember, true);
@@ -864,7 +863,7 @@ class _CanvasSectionState extends State<CanvasSection> {
         // it is held: see PanelHold.
         behavior: HitTestBehavior.translucent,
         onPointerDown: (e) =>
-            PanelHoldScope.of(context)?.claim(e.pointer, widget.remember),
+            PanelHoldScope._of(context)?._claim(e.pointer, widget.remember),
         child: _section(context),
       );
 

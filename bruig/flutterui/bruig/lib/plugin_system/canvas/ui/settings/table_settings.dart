@@ -80,11 +80,11 @@ Widget tablePanel(
       ]),
       // Its cells are why its settings are opened: not folded away.
       contentOpen: true,
-      bits: tableBits(context, controller, e, write, begin, commit));
+      bits: _tableBits(context, controller, e, write, begin, commit));
 }
 
-/// tableBits are what of [e] goes in which of its panel's sections.
-List<PanelBit> tableBits(
+/// _tableBits are what of [e] goes in which of its panel's sections.
+List<PanelBit> _tableBits(
         BuildContext context,
         CanvasController controller,
         TableElement e,

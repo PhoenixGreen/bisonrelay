@@ -11,7 +11,7 @@ part of 'panel_kit.dart';
 // element as it was, and must not be pressed with it.
 
 /// PanelHold is one settings panel's hold, provided over it by
-/// [PanelHoldScope]. Sections ask [keeps].
+/// [PanelHoldScope]. Sections ask [_keeps].
 class PanelHold {
   /// gesturing is whether an edit gesture is under way: beginInteraction
   /// to endInteraction. Sections are kept only inside one.
@@ -30,20 +30,20 @@ class PanelHold {
 
   void dispose() => _Pointers.unwatch(this);
 
-  /// keeps is whether section [key] keeps what it last built: a gesture is
+  /// _keeps is whether section [key] keeps what it last built: a gesture is
   /// under way with a pointer held, and the pointer went down elsewhere --
   /// in another of this panel's sections, or outside the panel, where a
   /// section that [followsStage] (the element's place and size) stays live.
-  bool keeps(String key, {bool followsStage = false}) {
+  bool _keeps(String key, {bool followsStage = false}) {
     if (!_Pointers.held || !gesturing()) return false;
     var live = _Pointers.claimed(this);
     return live == null ? !followsStage : !live.contains(key);
   }
 
-  /// claim marks [pointer] as gone down in section [key] of this panel, and
+  /// _claim marks [pointer] as gone down in section [key] of this panel, and
   /// in every section round it: a section inside another is built again
   /// only if the one holding it is.
-  void claim(int pointer, String key) {
+  void _claim(int pointer, String key) {
     var c = _Pointers._claim;
     if (c != null && c.$1 == pointer && identical(c.$2, this)) {
       c.$3.add(key);
@@ -59,7 +59,7 @@ class PanelHoldScope extends InheritedWidget {
   final PanelHold hold;
   const PanelHoldScope({required this.hold, required super.child, super.key});
 
-  static PanelHold? of(BuildContext context) =>
+  static PanelHold? _of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<PanelHoldScope>()?.hold;
 
   @override
@@ -74,12 +74,12 @@ class _HeldBody {
 
   Widget of(BuildContext context, String key, Widget Function() build,
       {bool followsStage = false}) {
-    var hold = PanelHoldScope.of(context);
+    var hold = PanelHoldScope._of(context);
     var built = _built;
     if (hold != null &&
         built != null &&
         _epoch == hold.epoch &&
-        hold.keeps(key, followsStage: followsStage)) {
+        hold._keeps(key, followsStage: followsStage)) {
       return built;
     }
     _epoch = hold?.epoch ?? -1;

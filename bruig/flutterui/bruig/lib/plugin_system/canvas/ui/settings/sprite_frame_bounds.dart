@@ -147,7 +147,7 @@ enum ThumbBackdrop {
   final Color colour;
   const ThumbBackdrop(this.label, this.colour);
 
-  ThumbBackdrop get next => values[(index + 1) % values.length];
+  ThumbBackdrop get _next => values[(index + 1) % values.length];
 }
 
 /// spriteThumbBackdrop is the backdrop every frame tile shows, kept between
@@ -162,12 +162,12 @@ final ValueNotifier<ThumbBackdrop> spriteThumbBackdrop = () {
 
 /// nextSpriteThumbBackdrop moves every frame tile on to the next backdrop.
 void nextSpriteThumbBackdrop() {
-  spriteThumbBackdrop.value = spriteThumbBackdrop.value.next;
+  spriteThumbBackdrop.value = spriteThumbBackdrop.value._next;
   StorageManager.saveData("canvasSpriteThumbBackdrop", spriteThumbBackdrop.value.name);
 }
 
-/// paintThumbBackdrop fills [box] with the backdrop chosen.
-void paintThumbBackdrop(ui.Canvas canvas, Rect box) {
+/// _paintThumbBackdrop fills [box] with the backdrop chosen.
+void _paintThumbBackdrop(ui.Canvas canvas, Rect box) {
   var b = spriteThumbBackdrop.value;
   canvas.drawRect(box, ui.Paint()..color = b.colour);
   if (b != ThumbBackdrop.checks) return;
@@ -187,7 +187,7 @@ class ThumbBackdropPainter extends CustomPainter {
   ThumbBackdropPainter(this.backdrop);
 
   @override
-  void paint(ui.Canvas canvas, Size size) => paintThumbBackdrop(canvas, Offset.zero & size);
+  void paint(ui.Canvas canvas, Size size) => _paintThumbBackdrop(canvas, Offset.zero & size);
 
   @override
   bool shouldRepaint(ThumbBackdropPainter old) => old.backdrop != backdrop;

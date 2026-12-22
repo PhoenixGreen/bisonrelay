@@ -22,9 +22,9 @@ import 'package:flutter/material.dart';
 // adjustment_settings.dart is an adjustment layer's settings: what it does,
 // and the numbers, colours and curves it uses (see image_adjustment.dart).
 
-/// adjustStep is an arrow's step for [p]: a twentieth of a percentage's
+/// _adjustStep is an arrow's step for [p]: a twentieth of a percentage's
 /// range, a fiftieth of any other, rounded at the field's precision.
-double adjustStep(AdjustParam p) {
+double _adjustStep(AdjustParam p) {
   var span = (p.max - p.min) * (p.percent ? 100 : 1);
   var raw = span / (p.percent ? 20 : 50);
   var digit = 1 / math.pow(10, p.decimals);
@@ -38,7 +38,7 @@ String _switchKey(AdjustSwitch s) =>
 
 /// paramStepper is a stepper for an adjustment's, an effect's or a
 /// texture's number [p], at [value]: a percentage shown out of a hundred,
-/// and stepped as [adjustStep] says. Its key is [prefix] and the number's.
+/// and stepped as [_adjustStep] says. Its key is [prefix] and the number's.
 CanvasStepper paramStepper(AdjustParam p, double value,
         ValueChanged<double> set, VoidCallback commit,
         {String prefix = "adjust", String? label}) =>
@@ -48,7 +48,7 @@ CanvasStepper paramStepper(AdjustParam p, double value,
       min: p.percent ? p.min * 100 : p.min,
       max: p.percent ? p.max * 100 : p.max,
       decimals: p.decimals,
-      step: adjustStep(p),
+      step: _adjustStep(p),
       suffix: p.percent ? "%" : "",
       defaultValue: p.percent ? p.initial * 100 : p.initial,
       value: p.percent ? value * 100 : value,
@@ -86,7 +86,6 @@ List<Widget> adjustmentSettings(
         key: ValueKey("adjustGroups-${adjust.kind.name}"),
         adjust: adjust,
         live: live,
-        now: now,
         commit: commit,
       ),
     if (adjust.kind == AdjustKind.colourTable)
@@ -330,7 +329,6 @@ class _CurveEditorState extends State<_CurveEditor> {
               size: size,
               painter: _CurvePainter(
                 adjust: widget.adjust,
-                channel: _channel,
                 shown: _shown,
                 held: _held,
                 grid: muted.withValues(alpha: 0.35),
@@ -353,7 +351,6 @@ class _CurveEditorState extends State<_CurveEditor> {
 
 class _CurvePainter extends CustomPainter {
   final ImageAdjustment adjust;
-  final CurveChannel channel;
   final List<Offset> shown;
   final int held;
   final Color grid, colour;
@@ -361,7 +358,6 @@ class _CurvePainter extends CustomPainter {
 
   _CurvePainter({
     required this.adjust,
-    required this.channel,
     required this.shown,
     required this.held,
     required this.grid,
@@ -732,12 +728,10 @@ void forgetGroupsShownForTest() => _shownGroup.clear();
 class _GroupedSettings extends StatefulWidget {
   final ImageAdjustment adjust;
   final ValueChanged<ImageAdjustment> live;
-  final ValueChanged<ImageAdjustment> now;
   final VoidCallback commit;
   const _GroupedSettings(
       {required this.adjust,
       required this.live,
-      required this.now,
       required this.commit,
       super.key});
 

@@ -66,7 +66,7 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
   var pressedOnly = spec.as == PlayAs.none && spec.pressedBy.isNotEmpty;
   return [
     CanvasControlGroup(label: "In the game, it is", rule: false, children: [
-      PlayKindCards(
+      _PlayKindCards(
         value: spec.as,
         pressed: pressedOnly,
         onPick: (p) => p.touched && spec.touched.does == GameDoes.nothing
@@ -110,7 +110,7 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
           title: "How it moves",
           summary: spec.as == PlayAs.platformer ? "" : shortNumber(spec.speed),
           action: spec.as == PlayAs.platformer
-              ? WordChoice<PlayFeel>(
+              ? _WordChoice<PlayFeel>(
                   key: const ValueKey("playFeel"),
                   value: PlayFeel.of(spec),
                   options: [
@@ -127,7 +127,7 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
               : null,
           children: [
             if (spec.as == PlayAs.platformer)
-              JumpArc(
+              _JumpArc(
                   key: const ValueKey("playArc"),
                   speed: spec.speed,
                   jump: spec.jump,
@@ -211,7 +211,7 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
         key: const ValueKey("gameSection-player"),
         title: "Played by",
         summary: _controlsLine(doc, spec.player),
-        action: WordChoice<int>(
+        action: _WordChoice<int>(
           key: const ValueKey("playPlayer"),
           value: spec.player,
           options: [for (var p = 1; p <= 4; p++) (p, "Player $p")],
@@ -225,7 +225,7 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
           title: "Touched, it will",
           summary: _touchSummary(controller, spec),
           children: [
-            TouchSentence(
+            _TouchSentence(
                 controller: controller,
                 spec: spec,
                 onChanged: (next) => set(next)),
@@ -240,7 +240,7 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
               ? "Not hit"
               : "Beaten by ${spec.hits} hit${spec.hits == 1 ? "" : "s"}",
           children: [
-            HitSentence(
+            _HitSentence(
                 controller: controller,
                 spec: spec,
                 onChanged: (next) => set(next)),
@@ -251,7 +251,7 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
           title: "Touched where",
           summary: spec.touchWhole ? "Its whole box" : "Where it is drawn",
           children: [
-            TouchAreaChoice(
+            _TouchAreaChoice(
                 sprite: e,
                 whole: spec.touchWhole,
                 onChanged: (v) => set(spec.copyWith(touchWhole: v))),
@@ -304,9 +304,9 @@ List<Widget> gameElementSettings(CanvasController controller, CanvasElement e,
   ];
 }
 
-/// gameSoundOptions are what a game can play: mixer slots, a Stop per
+/// _gameSoundOptions are what a game can play: mixer slots, a Stop per
 /// channel, and canvas sounds (keyed as gameSoundOf keeps them).
-List<(String, String)> gameSoundOptions(CanvasController controller,
+List<(String, String)> _gameSoundOptions(CanvasController controller,
     {String none = "no sound"}) {
   var doc = controller.document;
   var session = controller.session;
@@ -439,13 +439,13 @@ class GameSection extends StatelessWidget {
   }
 }
 
-/// JumpArc is a platformer's jump drawn to scale (up at its jump, across at
+/// _JumpArc is a platformer's jump drawn to scale (up at its jump, across at
 /// its speed, down at its gravity) and said in tiles.
-class JumpArc extends StatelessWidget {
+class _JumpArc extends StatelessWidget {
   final double speed;
   final double jump;
   final double gravity;
-  const JumpArc(
+  const _JumpArc(
       {required this.speed,
       required this.jump,
       required this.gravity,
@@ -533,17 +533,14 @@ class _ArcPainter extends CustomPainter {
       old.jump != jump || old.across != across || old.ground != ground;
 }
 
-/// TouchAreaChoice is what of a sprite a game touches: where it is drawn or
+/// _TouchAreaChoice is what of a sprite a game touches: where it is drawn or
 /// its whole box, both drawn small with the canvas's line.
-class TouchAreaChoice extends StatelessWidget {
+class _TouchAreaChoice extends StatelessWidget {
   final SpriteElement sprite;
   final bool whole;
   final ValueChanged<bool> onChanged;
-  const TouchAreaChoice(
-      {required this.sprite,
-      required this.whole,
-      required this.onChanged,
-      super.key});
+  const _TouchAreaChoice(
+      {required this.sprite, required this.whole, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -675,9 +672,9 @@ String _touchSummary(CanvasController controller, PlaySpec spec) {
   return [does, if (then.isNotEmpty) then].join(" · ");
 }
 
-/// PlayKindCards are the ways of being played: set first, and all shown so
+/// _PlayKindCards are the ways of being played: set first, and all shown so
 /// the game's range is seen.
-class PlayKindCards extends StatelessWidget {
+class _PlayKindCards extends StatelessWidget {
   final PlayAs value;
   final ValueChanged<PlayAs> onPick;
 
@@ -685,12 +682,11 @@ class PlayKindCards extends StatelessWidget {
   /// by an action, picked with [onPressed].
   final bool pressed;
   final VoidCallback? onPressed;
-  const PlayKindCards(
+  const _PlayKindCards(
       {required this.value,
       required this.onPick,
       this.pressed = false,
-      this.onPressed,
-      super.key});
+      this.onPressed});
 
   @override
   Widget build(BuildContext context) {
@@ -752,24 +748,21 @@ class PlayKindCards extends StatelessWidget {
   }
 }
 
-/// TouchSentence is touching's effect as a sentence of controls: "Add 1 to
+/// _TouchSentence is touching's effect as a sentence of controls: "Add 1 to
 /// Coins, play coin.ogg and vanish".
-class TouchSentence extends StatelessWidget {
+class _TouchSentence extends StatelessWidget {
   final CanvasController controller;
   final PlaySpec spec;
   final ValueChanged<PlaySpec> onChanged;
-  const TouchSentence(
-      {required this.controller,
-      required this.spec,
-      required this.onChanged,
-      super.key});
+  const _TouchSentence(
+      {required this.controller, required this.spec, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     var doc = controller.document;
     var effect = spec.touched;
     void setEffect(GameEffect next) => onChanged(spec.copyWith(touched: next));
-    var sounds = gameSoundOptions(controller);
+    var sounds = _gameSoundOptions(controller);
     return SizedBox(
       width: double.infinity,
       child: Wrap(
@@ -777,9 +770,9 @@ class TouchSentence extends StatelessWidget {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ...effectWords(doc, effect, setEffect, "playTouched"),
+            ..._effectWords(doc, effect, setEffect, "playTouched"),
             const _Plain(", play"),
-            WordChoice<String>(
+            _WordChoice<String>(
               key: const ValueKey("playSound"),
               value: sounds.any((o) => o.$1 == spec.sound) ? spec.sound : "",
               options: sounds,
@@ -787,14 +780,14 @@ class TouchSentence extends StatelessWidget {
             ),
             const _Plain("and"),
             if (spec.as == PlayAs.pickup)
-              WordChoice<bool>(
+              _WordChoice<bool>(
                 key: const ValueKey("playStays"),
                 value: spec.stays,
                 options: const [(false, "vanish"), (true, "stay")],
                 onChanged: (v) => onChanged(spec.copyWith(stays: v)),
               )
             else
-              WordChoice<bool>(
+              _WordChoice<bool>(
                 key: const ValueKey("playSendsBack"),
                 value: spec.sendsBack,
                 options: const [
@@ -833,13 +826,13 @@ class _Plain extends StatelessWidget {
           color: ThemeNotifier.of(context).colors.onSurfaceVariant));
 }
 
-/// WordChoice is a dropdown word in a sentence: chosen from [options],
+/// _WordChoice is a dropdown word in a sentence: chosen from [options],
 /// drawn as a chip in the line.
-class WordChoice<T> extends StatelessWidget {
+class _WordChoice<T> extends StatelessWidget {
   final T value;
   final List<(T, String)> options;
   final ValueChanged<T> onChanged;
-  const WordChoice(
+  const _WordChoice(
       {required this.value,
       required this.options,
       required this.onChanged,
@@ -890,22 +883,22 @@ class WordChoice<T> extends StatelessWidget {
   }
 }
 
-/// NumberWord is a number in a sentence, typed in place: one or more.
-class NumberWord extends StatefulWidget {
+/// _NumberWord is a number in a sentence, typed in place: one or more.
+class _NumberWord extends StatefulWidget {
   final int value;
   final ValueChanged<int> onChanged;
-  const NumberWord({required this.value, required this.onChanged, super.key});
+  const _NumberWord({required this.value, required this.onChanged, super.key});
 
   @override
-  State<NumberWord> createState() => _NumberWordState();
+  State<_NumberWord> createState() => _NumberWordState();
 }
 
-class _NumberWordState extends State<NumberWord> {
+class _NumberWordState extends State<_NumberWord> {
   late final TextEditingController _text =
       TextEditingController(text: "${widget.value}");
 
   @override
-  void didUpdateWidget(NumberWord old) {
+  void didUpdateWidget(_NumberWord old) {
     super.didUpdateWidget(old);
     if ("${widget.value}" != _text.text &&
         int.tryParse(_text.text) != widget.value) {
@@ -980,7 +973,7 @@ void _touchable(CanvasController controller, CanvasElement e, PlayAs as,
 /// much, or to which scene. [key] prefixes each control's key.
 List<Widget> gameEffectControls(CanvasController controller, GameEffect effect,
     void Function(GameEffect next) set, VoidCallback commit,
-    {required String key, required String label, bool counts = true}) {
+    {required String key, required String label}) {
   var doc = controller.document;
   var scenes = doc.allScenes;
   return [
@@ -989,10 +982,7 @@ List<Widget> gameEffectControls(CanvasController controller, GameEffect effect,
       label: label,
       value: effect.does,
       width: 170,
-      options: [
-        for (var d in GameDoes.values)
-          if (counts || !d.counts) (d, d.label),
-      ],
+      options: [for (var d in GameDoes.values) (d, d.label)],
       onChanged: (d) => set(effect.copyWith(
           does: d,
           count: d.counts && effect.count.isEmpty && doc.counts.isNotEmpty
@@ -1057,7 +1047,7 @@ List<Widget> gameEffectControls(CanvasController controller, GameEffect effect,
 /// channel stopped, a canvas sound).
 Widget _soundDropdown(CanvasController controller, String key, String value,
     ValueChanged<String> onChanged) {
-  var options = gameSoundOptions(controller, none: "Nothing");
+  var options = _gameSoundOptions(controller, none: "Nothing");
   return CanvasDropdown<String>(
     key: ValueKey(key),
     label: "Plays",
@@ -1135,13 +1125,13 @@ List<Widget> _pressControls(
   ];
 }
 
-/// effectWords are a game effect as sentence words ("Add 1 to Coins", "Go
+/// _effectWords are a game effect as sentence words ("Add 1 to Coins", "Go
 /// to Caves"), keyed by [prefix].
-List<Widget> effectWords(CanvasDocument doc, GameEffect effect,
+List<Widget> _effectWords(CanvasDocument doc, GameEffect effect,
     ValueChanged<GameEffect> setEffect, String prefix) {
   var scenes = doc.allScenes;
   return [
-    WordChoice<GameDoes>(
+    _WordChoice<GameDoes>(
       key: ValueKey("$prefix-does"),
       value: effect.does,
       options: [
@@ -1154,12 +1144,12 @@ List<Widget> effectWords(CanvasDocument doc, GameEffect effect,
               : null)),
     ),
     if (effect.does.counts) ...[
-      NumberWord(
+      _NumberWord(
           key: ValueKey("$prefix-amount"),
           value: effect.amount,
           onChanged: (n) => setEffect(effect.copyWith(amount: n))),
       _Plain(effect.does == GameDoes.add ? "to" : "from"),
-      WordChoice<String>(
+      _WordChoice<String>(
         key: ValueKey("$prefix-count"),
         value: doc.counts.any((c) => c.id == effect.count) ? effect.count : "",
         options: [
@@ -1170,7 +1160,7 @@ List<Widget> effectWords(CanvasDocument doc, GameEffect effect,
       ),
     ],
     if (effect.does.shows)
-      WordChoice<String>(
+      _WordChoice<String>(
         key: ValueKey("$prefix-element"),
         value: gameShowables(doc).any((e) => e.$1 == effect.element)
             ? effect.element
@@ -1182,7 +1172,7 @@ List<Widget> effectWords(CanvasDocument doc, GameEffect effect,
         onChanged: (id) => setEffect(effect.copyWith(element: id)),
       ),
     if (effect.does == GameDoes.scene)
-      WordChoice<String>(
+      _WordChoice<String>(
         key: ValueKey("$prefix-scene"),
         value: scenes.any((s) => s.id == effect.scene) ? effect.scene : "",
         options: [
@@ -1194,22 +1184,19 @@ List<Widget> effectWords(CanvasDocument doc, GameEffect effect,
   ];
 }
 
-/// HitSentence is what punching or kicking it does, as a sentence: "Beaten
+/// _HitSentence is what punching or kicking it does, as a sentence: "Beaten
 /// by two hits: Add 1 to Foes, each hit plays Thud."
-class HitSentence extends StatelessWidget {
+class _HitSentence extends StatelessWidget {
   final CanvasController controller;
   final PlaySpec spec;
   final ValueChanged<PlaySpec> onChanged;
-  const HitSentence(
-      {required this.controller,
-      required this.spec,
-      required this.onChanged,
-      super.key});
+  const _HitSentence(
+      {required this.controller, required this.spec, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     var doc = controller.document;
-    var sounds = gameSoundOptions(controller);
+    var sounds = _gameSoundOptions(controller);
     const counts = [1, 2, 3, 5, 10];
     return SizedBox(
       width: double.infinity,
@@ -1218,7 +1205,7 @@ class HitSentence extends StatelessWidget {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            WordChoice<int>(
+            _WordChoice<int>(
               key: const ValueKey("playHits"),
               value: spec.hits,
               options: [
@@ -1232,19 +1219,19 @@ class HitSentence extends StatelessWidget {
             ),
             if (spec.hittable) ...[
               const _Plain(". Each hit:"),
-              ...effectWords(
+              ..._effectWords(
                   doc,
                   spec.struck,
                   (next) => onChanged(spec.copyWith(struck: next)),
                   "playStruck"),
               const _Plain(". Beaten:"),
-              ...effectWords(
+              ..._effectWords(
                   doc,
                   spec.defeated,
                   (next) => onChanged(spec.copyWith(defeated: next)),
                   "playDefeated"),
               const _Plain(", and each hit plays"),
-              WordChoice<String>(
+              _WordChoice<String>(
                 key: const ValueKey("playHitSound"),
                 value: sounds.any((o) => o.$1 == spec.hitSound)
                     ? spec.hitSound

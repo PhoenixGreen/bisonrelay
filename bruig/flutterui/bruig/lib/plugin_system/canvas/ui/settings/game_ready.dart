@@ -108,7 +108,7 @@ List<GameCheck> gameChecks(CanvasController c) {
                   "Player ${e.base.play.player} ${moves(e)}",
               ].join("; "),
         fix: "Add a player",
-        make: addPlayer),
+        make: _addPlayer),
     if (platformer)
       GameCheck("ground", "Something to stand on",
           done: ground.isNotEmpty,
@@ -116,7 +116,7 @@ List<GameCheck> gameChecks(CanvasController c) {
               ? "Only the canvas's bottom edge holds a player up"
               : "${_nameOf(ground.first)} is solid",
           fix: "Add ground",
-          make: addGround),
+          make: _addGround),
     GameCheck("goal", "A way to win",
         done: winners.isNotEmpty || counted.isNotEmpty,
         says: winners.isNotEmpty
@@ -127,7 +127,7 @@ List<GameCheck> gameChecks(CanvasController c) {
                     "${_endWords(counted.first.then.does)}"
                 : "Nothing ends a level yet",
         fix: "Add a flag",
-        make: addFlag),
+        make: _addFlag),
     GameCheck("danger", "A way to lose",
         done: hazards.isNotEmpty || losing.isNotEmpty,
         says: losing.isNotEmpty
@@ -138,7 +138,7 @@ List<GameCheck> gameChecks(CanvasController c) {
                     "${hazards.first.base.play.sendsBack ? "send the player back" : "hurt"}"
                 : "Nothing can go wrong yet",
         fix: "Add lives",
-        make: addLives),
+        make: _addLives),
     GameCheck("loops", "Smooth round the loop",
         done: jumps.isEmpty,
         says: jumps.isEmpty
@@ -159,7 +159,7 @@ List<GameCheck> gameChecks(CanvasController c) {
                   "${unshown.length == 1 ? "is" : "are"} kept, but nothing "
                   "shows ${unshown.length == 1 ? "it" : "them"}",
           fix: "Show on a HUD",
-          make: (c) => showCounts(c, [
+          make: (c) => _showCounts(c, [
                 for (var k in unshown)
                   if (countName.containsKey(k.id)) k
               ])),
@@ -313,8 +313,8 @@ ShapeElement _shape(String name, Rect r, Color fill, PlaySpec play,
             cornerRadius: corner)
         .withKind(kind);
 
-/// addPlayer adds a player at the left, standing on the ground.
-void addPlayer(CanvasController c) {
+/// _addPlayer adds a player at the left, standing on the ground.
+void _addPlayer(CanvasController c) {
   var doc = c.document;
   var floor = _floor(doc);
   _add(c, [
@@ -330,8 +330,8 @@ PlaySpec get _playerSpec => PlaySpec(
     jump: PlayFeel.normal.jump,
     gravity: PlayFeel.normal.gravity);
 
-/// addGround adds a solid strip along the canvas's bottom.
-void addGround(CanvasController c) {
+/// _addGround adds a solid strip along the canvas's bottom.
+void _addGround(CanvasController c) {
   var page = _page(c.document);
   _add(c, [
     _shape(
@@ -344,9 +344,9 @@ void addGround(CanvasController c) {
   ]);
 }
 
-/// addFlag adds a flag at the right: touched, the next scene, or on the
+/// _addFlag adds a flag at the right: touched, the next scene, or on the
 /// last, the game over.
-void addFlag(CanvasController c) {
+void _addFlag(CanvasController c) {
   var doc = c.document;
   var page = _page(doc);
   var last = doc.at >= doc.allScenes.length - 1;
@@ -361,9 +361,9 @@ void addFlag(CanvasController c) {
   ]);
 }
 
-/// addLives adds three Lives, restarting the game when gone, where the
+/// _addLives adds three Lives, restarting the game when gone, where the
 /// game has none, and spikes that take one.
-void addLives(CanvasController c) {
+void _addLives(CanvasController c) {
   var doc = c.document;
   var page = _page(doc);
   var lives = doc.counts.where((k) => k.name == "Lives").firstOrNull;
@@ -387,9 +387,9 @@ void addLives(CanvasController c) {
   ]);
 }
 
-/// showCounts puts a Counter for each of [counts] along the top: on the
+/// _showCounts puts a Counter for each of [counts] along the top: on the
 /// master where the game has one, else on this scene.
-void showCounts(CanvasController c, List<GameCount> counts) {
+void _showCounts(CanvasController c, List<GameCount> counts) {
   var doc = c.document;
   var start = doc.counts.length - counts.length;
   var made = [
@@ -489,7 +489,7 @@ Future<String> startGame(CanvasController c, GameStarter kind,
           e.gameCount == k.id))
         k,
   ];
-  if (hud.isNotEmpty) showCounts(c, hud);
+  if (hud.isNotEmpty) _showCounts(c, hud);
   return art == null
       ? "Made with plain shapes: Kenney's pictures could not be fetched. "
           "Allow fetching in Settings to have them."
@@ -498,9 +498,8 @@ Future<String> startGame(CanvasController c, GameStarter kind,
 
 /// _KenneyArt is Kenney's platformer pack, opened, for the starters.
 class _KenneyArt {
-  final List<SpriteGroup> groups;
   final Archive archive;
-  _KenneyArt(this.groups, this.archive);
+  _KenneyArt(this.archive);
 
   static Future<_KenneyArt?> open(bool allowFetching) async {
     try {
@@ -509,8 +508,8 @@ class _KenneyArt {
       var file = await kenneyFetch(pack,
           allowFetching: allowFetching, proxied: await networkIsProxied());
       if (file == null) return null;
-      var (groups, archive) = await kenneyGroups(file);
-      return _KenneyArt(groups, archive);
+      var (_, archive) = await kenneyGroups(file);
+      return _KenneyArt(archive);
     } catch (_) {
       return null;
     }

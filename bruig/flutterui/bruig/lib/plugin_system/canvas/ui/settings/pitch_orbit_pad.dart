@@ -23,7 +23,6 @@ class PitchOrbitPad extends StatefulWidget {
   final VoidCallback onBegin;
   final ValueChanged<PitchOrbit> onChanged;
   final VoidCallback onCommit;
-  final double width, height;
 
   const PitchOrbitPad({
     super.key,
@@ -31,12 +30,10 @@ class PitchOrbitPad extends StatefulWidget {
     required this.onBegin,
     required this.onChanged,
     required this.onCommit,
-    this.width = 220,
-    this.height = 120,
   });
 
-  /// flat is straight down, as double-click puts it.
-  static PitchOrbit flat(PitchOrbit v) =>
+  /// _flat is straight down, as double-click puts it.
+  static PitchOrbit _flat(PitchOrbit v) =>
       (tilt: 0, side: 0, turn: 0, perspective: 0, zoom: v.zoom);
 
   @override
@@ -135,12 +132,12 @@ class _PitchOrbitPadState extends State<PitchOrbitPad> {
           },
           onDoubleTap: () {
             widget.onBegin();
-            _send(PitchOrbitPad.flat(_v));
+            _send(PitchOrbitPad._flat(_v));
             widget.onCommit();
           },
           child: Container(
-            width: widget.width,
-            height: widget.height,
+            width: 220,
+            height: 120,
             decoration: BoxDecoration(
               color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(6),

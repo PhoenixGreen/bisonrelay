@@ -230,12 +230,10 @@ class CanvasStateNote extends StatelessWidget {
 /// CanvasSlotPicker is where in a box something sits, as a picture of the
 /// box: nine places, the current one lit.
 class CanvasSlotPicker extends StatelessWidget implements CanvasGrowable {
-  final String label;
   final TextSlot value;
   final ValueChanged<TextSlot> onChanged;
   const CanvasSlotPicker(
-      {this.label = "Where",
-      required this.value,
+      {required this.value,
       required this.onChanged,
       super.key});
 
@@ -268,7 +266,7 @@ class CanvasSlotPicker extends StatelessWidget implements CanvasGrowable {
         );
     return canvasLabelled(
       context,
-      label,
+      "Where",
       SizedBox(
         width: 74,
         height: canvasControlHeight(context),
@@ -329,8 +327,8 @@ LookParamView lookParamView(DeviceParam p) {
   };
 }
 
-/// lookMain is the one setting shown on a look's row: the most turned.
-String lookMain(MotionDeviceKind kind) => switch (kind) {
+/// _lookMain is the one setting shown on a look's row: the most turned.
+String _lookMain(MotionDeviceKind kind) => switch (kind) {
       MotionDeviceKind.outline => "width",
       MotionDeviceKind.shadow => "strength",
       MotionDeviceKind.glow => "strength",
@@ -464,7 +462,7 @@ class _LooksGroupState extends State<LooksGroup> {
     var theme = ThemeNotifier.of(context);
     var key = "$id:${d.id}";
     var open = _open.contains(key);
-    var main = d.kind.param(lookMain(d.kind));
+    var main = d.kind.param(_lookMain(d.kind));
     var view = lookParamView(main);
     var rest = [
       for (var p in d.kind.params)

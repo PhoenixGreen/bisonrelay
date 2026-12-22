@@ -18,8 +18,8 @@ import 'package:provider/provider.dart';
 // sprite_builder_settings.dart builds a Sprite figure from Kenney's modular
 // character pack, drawing its animations into the sheet (sprite_builder.dart).
 
-/// modularPack is Kenney's modular character pack, among his packs.
-KenneyPack get modularPack => kenneyPacks.firstWhere((p) => p.slug == "modular-character-pack");
+/// _modularPack is Kenney's modular character pack, among his packs.
+KenneyPack get _modularPack => kenneyPacks.firstWhere((p) => p.slug == "modular-character-pack");
 
 class SpriteBuilderGroup extends StatefulWidget {
   final CanvasController controller;
@@ -71,7 +71,7 @@ class SpriteBuilderGroupState extends State<SpriteBuilderGroup> {
   }
 
   Future<void> _check() async {
-    var kept = parts != null || await (await kenneyFile(modularPack)).exists();
+    var kept = parts != null || await (await kenneyFile(_modularPack)).exists();
     if (!mounted) return;
     setState(() => _kept = kept);
     if (kept && _open) await _load();
@@ -81,7 +81,7 @@ class SpriteBuilderGroupState extends State<SpriteBuilderGroup> {
     if (parts == null) {
       setState(() => _busy = true);
       try {
-        var bytes = await (await kenneyFile(modularPack)).readAsBytes();
+        var bytes = await (await kenneyFile(_modularPack)).readAsBytes();
         var read = ModularParts(ZipDecoder().decodeBytes(bytes));
         if (read.isModular) parts = read;
       } catch (_) {}
@@ -110,7 +110,7 @@ class SpriteBuilderGroupState extends State<SpriteBuilderGroup> {
       _busy = true;
       _said = "Fetching Kenney's modular character pack…";
     });
-    var file = await kenneyFetch(modularPack,
+    var file = await kenneyFetch(_modularPack,
         allowFetching: prefs.allowFetching, proxied: await networkIsProxied());
     if (!mounted) return;
     setState(() {

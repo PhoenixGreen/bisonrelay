@@ -59,8 +59,8 @@ class PanelLooks {
 /// into a panel section rather than folded in it.
 List<Widget> sectionContents(Widget w) => w is CanvasSection ? w.children : [w];
 
-/// looksSaid is [e]'s looks on all of it, by name, for a heading.
-String looksSaid(CanvasElement e) => [
+/// _looksSaid is [e]'s looks on all of it, by name, for a heading.
+String _looksSaid(CanvasElement e) => [
       for (var d in e.base.motion.devices)
         if (d.on && d.side == MotionDeviceSide.look && d.layer.isEmpty)
           d.kind.label
@@ -131,7 +131,7 @@ Widget elementPanel(
     ...into(PanelSection.content),
     ...into(PanelSection.content, last: true),
   ];
-  var looksNamed = looks?.said ?? looksSaid(e);
+  var looksNamed = looks?.said ?? _looksSaid(e);
   var animates = CanvasController.animates(e);
   return panelFrame(
     quick: quick,

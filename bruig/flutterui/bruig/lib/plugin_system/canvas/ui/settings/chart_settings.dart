@@ -80,11 +80,11 @@ Widget chartPanel(
       ]),
       // Its numbers are why its settings are opened: not folded away.
       contentOpen: true,
-      bits: chartBits(context, controller, e, write, begin, commit));
+      bits: _chartBits(context, controller, e, write, begin, commit));
 }
 
-/// chartBits are what of [e] goes in which of its panel's sections.
-List<PanelBit> chartBits(
+/// _chartBits are what of [e] goes in which of its panel's sections.
+List<PanelBit> _chartBits(
     BuildContext context,
     CanvasController controller,
     ChartElement e,
@@ -189,6 +189,33 @@ List<PanelBit> chartBits(
             ),
       ];
 
+  // The chart's default drawing, in both the Table and the Series editors;
+  // the leading series of a kind writes it back, so the rest of that kind
+  // follow.
+  var style = ChartStyleDefaults(
+    width: e.strokeWidth,
+    gap: e.barGap,
+    corner: e.barRadius,
+    floor: e.barFloor,
+    smooth: e.smooth,
+    points: e.showPoints,
+    pointSize: e.pointSize,
+    pointColor: e.pointColor,
+  );
+  void styleChanged(ChartStyleDefaults style) {
+    begin();
+    write(e.copyWith(
+      strokeWidth: style.width,
+      barGap: style.gap,
+      barRadius: style.corner,
+      barFloor: style.floor,
+      smooth: style.smooth,
+      showPoints: style.points,
+      pointSize: style.pointSize,
+      pointColor: style.pointColor,
+    ));
+  }
+
   return [
     // Which rows of its sheet it draws, and how ordered (Data element).
     PanelBit(PanelSection.content, children: [dataRowsGroup(controller, e)]),
@@ -234,31 +261,8 @@ List<PanelBit> chartBits(
                   showSeries: false,
                   animated: e.animation.on,
                   elementId: e.base.id,
-                  // The chart's default drawing; the leading series of a kind
-                  // writes it back, so the rest of that kind follow.
-                  style: ChartStyleDefaults(
-                    width: e.strokeWidth,
-                    gap: e.barGap,
-                    corner: e.barRadius,
-                    floor: e.barFloor,
-                    smooth: e.smooth,
-                    points: e.showPoints,
-                    pointSize: e.pointSize,
-                    pointColor: e.pointColor,
-                  ),
-                  onStyleChanged: (style) {
-                    begin();
-                    write(e.copyWith(
-                      strokeWidth: style.width,
-                      barGap: style.gap,
-                      barRadius: style.corner,
-                      barFloor: style.floor,
-                      smooth: style.smooth,
-                      showPoints: style.points,
-                      pointSize: style.pointSize,
-                      pointColor: style.pointColor,
-                    ));
-                  },
+                  style: style,
+                  onStyleChanged: styleChanged,
                   onChanged: (data) {
                     begin();
                     writeData(data);
@@ -302,29 +306,8 @@ List<PanelBit> chartBits(
                   animated: e.animation.on,
                   elementId: e.base.id,
                   showGrid: false,
-                  style: ChartStyleDefaults(
-                    width: e.strokeWidth,
-                    gap: e.barGap,
-                    corner: e.barRadius,
-                    floor: e.barFloor,
-                    smooth: e.smooth,
-                    points: e.showPoints,
-                    pointSize: e.pointSize,
-                    pointColor: e.pointColor,
-                  ),
-                  onStyleChanged: (style) {
-                    begin();
-                    write(e.copyWith(
-                      strokeWidth: style.width,
-                      barGap: style.gap,
-                      barRadius: style.corner,
-                      barFloor: style.floor,
-                      smooth: style.smooth,
-                      showPoints: style.points,
-                      pointSize: style.pointSize,
-                      pointColor: style.pointColor,
-                    ));
-                  },
+                  style: style,
+                  onStyleChanged: styleChanged,
                   // The first series' "Drawn as" is the chart type, one
                   // control; the same write resets the series to follow it,
                   // so a series pinned to bars changes with the chart.

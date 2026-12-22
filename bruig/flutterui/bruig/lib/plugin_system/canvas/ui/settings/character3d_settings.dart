@@ -474,7 +474,7 @@ List<Widget> character3dSettings(
             ? null
             : () => perf(p.withMouths(const []).copyWith(speaksFor: "")),
         children: [
-          if (channelsToSpeakFor(controller) case var channels
+          if (_channelsToSpeakFor(controller) case var channels
               when channels.isNotEmpty || p.speaksFor.isNotEmpty) ...[
             CanvasDropdown<String>(
               key: const ValueKey("character3dSpeaksFor"),
@@ -610,9 +610,9 @@ List<Widget> character3dSettings(
   ];
 }
 
-/// channelsToSpeakFor are the channels a character can speak for: those
+/// _channelsToSpeakFor are the channels a character can speak for: those
 /// with clips in slots, by key and name.
-List<(String, String)> channelsToSpeakFor(CanvasController c) {
+List<(String, String)> _channelsToSpeakFor(CanvasController c) {
   var names = {for (var ch in c.timelineChannels) ch.key: ch.name};
   return [
     for (var MapEntry(:key, value: slots) in c.session.slots.entries)

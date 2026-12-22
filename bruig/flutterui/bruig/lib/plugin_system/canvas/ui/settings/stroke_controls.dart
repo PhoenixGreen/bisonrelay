@@ -24,17 +24,17 @@ class StrokeEdit {
   final VoidCallback commit;
   const StrokeEdit(this.element, this.write, this.begin, this.commit);
 
-  StrokeSpec get stroke => element.stroke;
+  StrokeSpec get _stroke => element.stroke;
 
-  /// live writes [next] as a drag or a typed number goes; [commit] ends it.
-  void live(StrokeSpec next) {
+  /// _live writes [next] as a drag or a typed number goes; [commit] ends it.
+  void _live(StrokeSpec next) {
     begin();
     write(element.withStroke(next));
   }
 
-  /// now writes [next] as one step: a choice made in one press.
-  void now(StrokeSpec next) {
-    live(next);
+  /// _now writes [next] as one step: a choice made in one press.
+  void _now(StrokeSpec next) {
+    _live(next);
     commit();
   }
 }
@@ -129,22 +129,22 @@ Widget _number({
 Widget strokeColour(StrokeEdit s, {Key? key}) => fadedColour(
       key: key,
       label: "Colour",
-      color: s.stroke.color,
-      fade: s.stroke.fade,
-      onColour: (c) => s.now(s.stroke.copyWith(color: c)),
-      onFade: (g) => s.now(g == null
-          ? s.stroke.copyWith(flat: true)
-          : s.stroke.copyWith(fade: g)),
+      color: s._stroke.color,
+      fade: s._stroke.fade,
+      onColour: (c) => s._now(s._stroke.copyWith(color: c)),
+      onFade: (g) => s._now(g == null
+          ? s._stroke.copyWith(flat: true)
+          : s._stroke.copyWith(fade: g)),
     );
 
 /// strokeWidth is how thick a stroke is.
 Widget strokeWidth(StrokeEdit s, {Key? key, required bool quick}) => widthField(
       key: key,
       label: "Width",
-      value: s.stroke.strokeWidth,
+      value: s._stroke.strokeWidth,
       min: StrokeRange.minWidth,
       quick: quick,
-      onChanged: (v) => s.live(s.stroke.copyWith(strokeWidth: v)),
+      onChanged: (v) => s._live(s._stroke.copyWith(strokeWidth: v)),
       onCommit: s.commit,
     );
 
@@ -152,13 +152,13 @@ Widget strokeWidth(StrokeEdit s, {Key? key, required bool quick}) => widthField(
 Widget strokeDash(StrokeEdit s, {Key? key, required bool quick}) => _number(
       key: key,
       label: "Dash",
-      value: s.stroke.dash,
+      value: s._stroke.dash,
       min: 0,
       max: StrokeRange.maxDash,
       decimals: 1,
       quick: quick,
       width: 54,
-      onChanged: (v) => s.live(s.stroke.copyWith(dash: v)),
+      onChanged: (v) => s._live(s._stroke.copyWith(dash: v)),
       onCommit: s.commit,
     );
 
@@ -168,12 +168,12 @@ Widget strokeEnd(StrokeEdit s,
     CanvasDropdown<LineEnd>(
       key: key,
       label: start ? "Start" : "End",
-      value: start ? s.stroke.startEnd : s.stroke.endEnd,
+      value: start ? s._stroke.startEnd : s._stroke.endEnd,
       width: quick ? 130 : 124,
       options: [for (var c in LineEnd.values) (c, c.label)],
-      onChanged: (v) => s.now(start
-          ? s.stroke.copyWith(startEnd: v)
-          : s.stroke.copyWith(endEnd: v)),
+      onChanged: (v) => s._now(start
+          ? s._stroke.copyWith(startEnd: v)
+          : s._stroke.copyWith(endEnd: v)),
     );
 
 /// strokeEndControls are how a stroke finishes and what is drawn on its
@@ -183,31 +183,31 @@ Widget strokeEnd(StrokeEdit s,
 List<Widget> strokeEndControls(StrokeEdit s) => [
       CanvasDropdown<LineStrokeCap>(
         label: "Stroke end",
-        value: s.stroke.cap,
+        value: s._stroke.cap,
         width: 92,
         options: [for (var c in LineStrokeCap.values) (c, c.label)],
-        onChanged: (v) => s.now(s.stroke.copyWith(cap: v)),
+        onChanged: (v) => s._now(s._stroke.copyWith(cap: v)),
       ),
       if (s.element.drawsEnds) ...[
         strokeEnd(s, start: true, quick: false),
         strokeEnd(s, start: false, quick: false),
         CanvasNumberField(
           label: "End size",
-          value: s.stroke.endSize,
+          value: s._stroke.endSize,
           min: StrokeRange.minEndSize,
           max: StrokeRange.maxEndSize,
           decimals: 1,
           width: 58,
-          onChanged: (v) => s.live(s.stroke.copyWith(endSize: v)),
+          onChanged: (v) => s._live(s._stroke.copyWith(endSize: v)),
           onCommit: s.commit,
         ),
         CanvasTextButton(
           key: const ValueKey("strokeSwapEnds"),
           icon: Icons.swap_horiz,
           label: "Swap ends",
-          onPressed: s.stroke.startEnd == s.stroke.endEnd
+          onPressed: s._stroke.startEnd == s._stroke.endEnd
               ? null
-              : () => s.now(s.stroke.endsSwapped),
+              : () => s._now(s._stroke.endsSwapped),
         ),
       ],
     ];

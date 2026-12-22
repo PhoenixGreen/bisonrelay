@@ -37,7 +37,6 @@ Widget dataSourceSection(
         VoidCallback begin,
         VoidCallback commit) =>
     _DataSourcePanel(
-      controller: controller,
       target: _TableTarget(e, controller, write, begin, commit),
       key: ValueKey("source-${e.id}"),
     );
@@ -111,7 +110,6 @@ Widget chartSourceSection(
         VoidCallback begin,
         VoidCallback commit) =>
     _DataSourcePanel(
-      controller: controller,
       target: _ChartTarget(e, controller, write, begin, commit),
       key: ValueKey("source-${e.id}"),
     );
@@ -507,13 +505,11 @@ class _ChartTarget extends _Target {
         ),
         for (var (i, c) in map.valueColumns.indexed) ...[
           const CanvasLineBreak(),
-          // Narrow, so the row fits one line in a narrow sidebar.
-          seriesPicker(
+          _seriesPicker(
             index: i,
             column: c,
             columns: columns,
             fields: fields,
-            width: 94,
             onChanged: (next) =>
                 _bindSeries(i, next, lastRows, lastRaw, fields),
           ),
@@ -699,7 +695,7 @@ class _ChartTarget extends _Target {
   }
 
   /// _bindSeries points series [index] at [column], adding it if missing;
-  /// [column] past the mapping is a new field's column (see seriesPicker).
+  /// [column] past the mapping is a new field's column (see _seriesPicker).
   void _bindSeries(int index, int column, List<List<String>> rows,
       [List<List<String>> raw = const [], List<String> fields = const []]) {
     var next = boundSeries(element, index, column, fields);
@@ -827,11 +823,9 @@ Future<FetchedRows?> _runRefresh(
 }
 
 class _DataSourcePanel extends StatefulWidget {
-  final CanvasController controller;
   final _Target target;
 
   const _DataSourcePanel({
-    required this.controller,
     required this.target,
     super.key,
   });
@@ -1559,25 +1553,24 @@ List<String> spareFields(List<SourceColumn> columns, List<String> fields) => [
         if (!columns.any((c) => c.path == field || c.template == field)) field,
     ];
 
-/// seriesPicker is one series and its source, for the chart's Data settings
-/// and grid header; picking one of [fields] adds a column.
-Widget seriesPicker({
+/// _seriesPicker is one series and its source, for the chart's Data
+/// settings; picking one of [fields] adds a column.
+Widget _seriesPicker({
   required int index,
   required int column,
   required List<SourceColumn> columns,
   required List<String> fields,
   required void Function(int column) onChanged,
-  String? label,
-  double width = 168,
 }) {
   var spare = spareFields(columns, fields);
   return CanvasDropdown<int>(
     key: ValueKey("chartSeriesColumn$index"),
-    label: label ?? "Series ${index + 1}",
+    label: "Series ${index + 1}",
     // A field with no column is numbered past the mapping's end in list
     // order, so the value names both the field and its new column.
     value: column,
-    width: width,
+    // Narrow, so the row fits one line in a narrow sidebar.
+    width: 94,
     options: [
       for (var (c, source) in columns.indexed)
         (c, source.header.isEmpty ? "Column ${c + 1}" : source.header),

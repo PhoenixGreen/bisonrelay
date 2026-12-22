@@ -20,8 +20,8 @@ IconData _layoutIcon(CodeLayout l) => switch (l) {
       CodeLayout.oneOverTwo => Icons.view_quilt_outlined,
     };
 
-/// paneName is what pane [i] of [layout] is called.
-String paneName(CodeLayout layout, int i) => switch (layout) {
+/// _paneName is what pane [i] of [layout] is called.
+String _paneName(CodeLayout layout, int i) => switch (layout) {
       CodeLayout.one => "Tabs",
       CodeLayout.twoSide => ["Left pane", "Right pane"][i],
       CodeLayout.twoStacked => ["Top pane", "Bottom pane"][i],
@@ -106,7 +106,7 @@ List<Widget> codeSettings(
     ];
     return CanvasControlGroup(
         key: ValueKey("codePane-$i"),
-        label: paneName(e.layout, i),
+        label: _paneName(e.layout, i),
         rule: false,
         children: [
           Wrap(children: [

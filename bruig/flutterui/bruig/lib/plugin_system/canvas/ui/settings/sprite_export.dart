@@ -134,9 +134,9 @@ Future<Uint8List?> exportGif(SpriteElement e, ui.Image sheet, String action) asy
   return encodeGif(frames, loop: a.loop ? 0 : 1);
 }
 
-/// spriteFacings is how a character is turned for each sprite facing: a
+/// _spriteFacings is how a character is turned for each sprite facing: a
 /// quarter round to its left faces the page's left.
-const Map<SpriteFacing, double> spriteFacings = {
+const Map<SpriteFacing, double> _spriteFacings = {
   SpriteFacing.front: 0,
   SpriteFacing.left: 90,
   SpriteFacing.back: 180,
@@ -164,7 +164,7 @@ Future<SpriteElement?> spriteFromCharacter(SpriteElement e, CanvasElement who,
           b.bottom + b.height * 0.04);
   var k = cell / room.height;
   var cw = (room.width * k).ceil(), ch = cell;
-  var facings = directions ? spriteFacings.keys.toList() : [SpriteFacing.front];
+  var facings = directions ? _spriteFacings.keys.toList() : [SpriteFacing.front];
   var rec = ui.PictureRecorder();
   var canvas = ui.Canvas(rec);
   for (var (row, f) in facings.indexed) {
@@ -173,7 +173,7 @@ Future<SpriteElement?> spriteFromCharacter(SpriteElement e, CanvasElement who,
         : switch (who) {
             // A quarter turn left, seen from a camera a quarter round to its
             // right: half turns, as its view is set.
-            Character3dElement c => c.copyWith(turn: c.turn + spriteFacings[f]! / 180),
+            Character3dElement c => c.copyWith(turn: c.turn + _spriteFacings[f]! / 180),
             _ => who,
           };
     for (var n = 0; n < count; n++) {
@@ -234,10 +234,10 @@ class SpriteExportGroup extends StatefulWidget {
   const SpriteExportGroup({required this.controller, required this.sprite, super.key});
 
   @override
-  State<SpriteExportGroup> createState() => SpriteExportGroupState();
+  State<SpriteExportGroup> createState() => _SpriteExportGroupState();
 }
 
-class SpriteExportGroupState extends State<SpriteExportGroup> {
+class _SpriteExportGroupState extends State<SpriteExportGroup> {
   String _said = "";
 
   ui.Image? get _sheet => widget.controller.images.resolve(widget.sprite.sheet, const BackgroundRemoval());
@@ -315,10 +315,10 @@ class CharacterSpriteMaker extends StatefulWidget {
   const CharacterSpriteMaker({required this.controller, required this.sprite, super.key});
 
   @override
-  State<CharacterSpriteMaker> createState() => CharacterSpriteMakerState();
+  State<CharacterSpriteMaker> createState() => _CharacterSpriteMakerState();
 }
 
-class CharacterSpriteMakerState extends State<CharacterSpriteMaker> {
+class _CharacterSpriteMakerState extends State<CharacterSpriteMaker> {
   String? _who;
   int _count = 8, _step = 1, _cell = 128;
   bool _directions = false;

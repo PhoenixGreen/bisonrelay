@@ -337,11 +337,23 @@ class _ImageLayersListState extends State<ImageLayersList> {
     return KeyEventResult.handled;
   }
 
+  void _toggleList() {
+    setState(() => _list = !_list);
+    keepSection(_remember, _list);
+  }
+
   /// _header is the list's top line: open or shut it, solo, delete the
   /// picked layer, and add one.
   Widget _header(ThemeNotifier theme, ImageElement e, String picked) =>
       Row(children: [
-        Expanded(child: _openButton(theme, e.stack.length)),
+        Expanded(
+            child: layersOpenButton(theme,
+                key: "imageLayersOpen",
+                open: _list,
+                onTap: _toggleList,
+                // How many, and which way round they read.
+                said: "${e.stack.length} layer${e.stack.length == 1 ? "" : "s"}"
+                    " · ${_list ? "front at the top" : "front first"}")),
         // Solo: only the picked layer can be worked on, the rest held as if
         // locked.
         CanvasIconButton(
@@ -375,54 +387,6 @@ class _ImageLayersListState extends State<ImageLayersList> {
           ),
         ),
       ]);
-
-  /// _openButton opens or shuts the list, saying how many layers there are
-  /// and which way round they read.
-  Widget _openButton(ThemeNotifier theme, int n) {
-    var muted = theme.colors.onSurfaceVariant;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: const ValueKey("imageLayersOpen"),
-        borderRadius: BorderRadius.circular(10),
-        onTap: () {
-          setState(() => _list = !_list);
-          keepSection(_remember, _list);
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
-          child: Row(children: [
-            AnimatedRotation(
-              turns: _list ? 0.25 : 0,
-              duration: const Duration(milliseconds: 120),
-              child: Icon(Icons.chevron_right, size: 18, color: muted),
-            ),
-            const SizedBox(width: 4),
-            // Giving way first to the buttons beside it, in the narrowest
-            // sidebar.
-            Flexible(
-              child: Text("Layers",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colors.onSurface)),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                  "$n layer${n == 1 ? "" : "s"} · "
-                  "${_list ? "front at the top" : "front first"}",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: muted)),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
 
   /// _addTiles are the kinds of layer to add, shown under the header while
   /// Add is open.
@@ -677,7 +641,7 @@ class _ImageLayersListState extends State<ImageLayersList> {
     void change(ImageElement next) => controller.replaceElement(next);
     Widget tap(String key, IconData icon, VoidCallback? onTap,
             {String label = ""}) =>
-        _rowTap(muted, key, icon, onTap, label: label);
+        layerRowTap(muted, key, icon, onTap, label: label);
     return [
       if (layer.id == picked) ...[
         tap(
@@ -733,10 +697,57 @@ class _ImageLayersListState extends State<ImageLayersList> {
   }
 }
 
-/// _rowTap is a layer row's small icon button, faint when [onTap] is null.
-/// A plain InkWell, not a tooltip button: nothing may float over a row
-/// that can be dragged.
-Widget _rowTap(Color muted, String key, IconData icon, VoidCallback? onTap,
+/// layersOpenButton opens or shuts a layer list: a picture's, words' or
+/// drawing's. [said] is how many layers there are.
+Widget layersOpenButton(ThemeNotifier theme,
+    {required String key,
+    required bool open,
+    required VoidCallback onTap,
+    required String said}) {
+  var muted = theme.colors.onSurfaceVariant;
+  return Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      key: ValueKey(key),
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+        child: Row(children: [
+          AnimatedRotation(
+            turns: open ? 0.25 : 0,
+            duration: const Duration(milliseconds: 120),
+            child: Icon(Icons.chevron_right, size: 18, color: muted),
+          ),
+          const SizedBox(width: 4),
+          // Giving way first to the buttons beside it, in the narrowest
+          // sidebar.
+          Flexible(
+            child: Text("Layers",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colors.onSurface)),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(said,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: muted)),
+          ),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// layerRowTap is a layer row's small icon button, faint when [onTap] is
+/// null: a picture's, words' or drawing's. A plain InkWell, not a tooltip
+/// button: nothing may float over a row that can be dragged.
+Widget layerRowTap(Color muted, String key, IconData icon, VoidCallback? onTap,
         {String label = ""}) =>
     Semantics(
       button: true,

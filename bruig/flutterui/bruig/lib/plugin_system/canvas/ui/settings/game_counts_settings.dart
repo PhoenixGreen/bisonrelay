@@ -41,9 +41,9 @@ List<Widget> gameCountCards(CanvasController controller) {
   ];
 }
 
-/// countRule is what happens to [c] in a line ("At 0: start again on
+/// _countRule is what happens to [c] in a line ("At 0: start again on
 /// Title"), and whether a Counter shows it.
-String countRule(CanvasDocument doc, GameCount c) {
+String _countRule(CanvasDocument doc, GameCount c) {
   String scene(String id) {
     var i = doc.sceneIndexNamed(id);
     return i < 0 ? "a scene" : doc.nameOf(i);
@@ -173,7 +173,7 @@ class _CountCardState extends State<_CountCard> {
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: colors.onSurface)),
-                      Text(countRule(doc, c),
+                      Text(_countRule(doc, c),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

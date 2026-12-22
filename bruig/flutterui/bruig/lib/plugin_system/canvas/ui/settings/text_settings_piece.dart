@@ -385,8 +385,7 @@ Widget _pictureRow(BuildContext context, TextElement e, int at, TextItem item,
         icon: Icons.photo_library_outlined,
         tooltip: "Use a picture or vector you have already added",
         onPressed: () async {
-          // Pictures or vectors: a piece draws either (the owner: the vectors
-          // were not offered).
+          // Pictures or vectors: a piece draws either.
           var id = await showRecentPictures(context, both: true);
           if (id != null) now(icon.copyWith(assetId: id));
         },

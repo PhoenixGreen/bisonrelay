@@ -47,8 +47,8 @@ enum _Grab { move, size, turn, pan }
 /// the very edge stay reachable.
 const double teamPhotoMargin = 22;
 
-/// teamPhotoMaxZoom is the deepest zoom.
-const double teamPhotoMaxZoom = 12;
+/// _teamPhotoMaxZoom is the deepest zoom.
+const double _teamPhotoMaxZoom = 12;
 
 class _TeamPhotoEditorState extends State<TeamPhotoEditor> {
   final CanvasImageStore _store = CanvasImageStore();
@@ -119,7 +119,7 @@ class _TeamPhotoEditorState extends State<TeamPhotoEditor> {
 
   /// _zoomAbout zooms by [factor], keeping what is under [at] there.
   void _zoomAbout(double factor, Offset at, Size box) {
-    var next = (_zoom * factor).clamp(1.0, teamPhotoMaxZoom);
+    var next = (_zoom * factor).clamp(1.0, _teamPhotoMaxZoom);
     var k = next / _zoom;
     var c = box.center(Offset.zero);
     setState(() {
@@ -192,7 +192,7 @@ class _TeamPhotoEditorState extends State<TeamPhotoEditor> {
         var base = math.min(
             (w - 2 * teamPhotoMargin) / iw, (h - 2 * teamPhotoMargin) / ih);
         var zoom =
-            (h * 0.25 / math.max(r * base, 1e-6)).clamp(1.0, teamPhotoMaxZoom);
+            (h * 0.25 / math.max(r * base, 1e-6)).clamp(1.0, _teamPhotoMaxZoom);
         var c = box.center(Offset.zero);
         var fitted = c - Offset(iw, ih) * base / 2;
         var at = fitted + Offset(crop.x * iw, crop.y * ih) * base;
@@ -332,7 +332,7 @@ class _TeamPhotoEditorState extends State<TeamPhotoEditor> {
               label: "Zoom",
               value: _zoom,
               min: 1,
-              max: teamPhotoMaxZoom,
+              max: _teamPhotoMaxZoom,
               decimals: 1,
               width: 50,
               onChanged: (z) =>

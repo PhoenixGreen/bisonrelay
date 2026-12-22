@@ -28,8 +28,8 @@ class BoxParts {
       this.padding = true,
       this.inset = true});
 
-  /// whole is every part.
-  static const whole = BoxParts();
+  /// _whole is every part.
+  static const _whole = BoxParts();
 
   /// outline is a box drawn as an outline cut to a shape, as a Layout's
   /// cell is: one border width all round, one radius, nothing inside it.
@@ -47,7 +47,7 @@ Widget boxGroup(BoxSpec box, ValueChanged<BoxSpec> onChanged,
         String fillLabel = "Fill",
         String remember = "box",
         bool rule = true,
-        BoxParts parts = BoxParts.whole,
+        BoxParts parts = BoxParts._whole,
         ValueChanged<BoxSpec>? onPadding,
 
         /// fillPickedIn offers a picture or pattern behind the box, as for

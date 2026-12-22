@@ -74,9 +74,9 @@ List<Widget> textureSettings(ImageElement e, ImageLayer layer,
   ];
 }
 
-/// effectsGroups is the settings of each of the picked layer's effects
+/// _effectsGroups is the settings of each of the picked layer's effects
 /// that is in [shown].
-List<Widget> effectsGroups(ImageElement e, ImageLayer layer,
+List<Widget> _effectsGroups(ImageElement e, ImageLayer layer,
     SettingsWrite write, VoidCallback begin, VoidCallback commit,
     {required Set<EffectKind> shown}) {
   var effects = layer.effects;
@@ -204,7 +204,7 @@ class _EffectTilesState extends State<EffectTiles> {
           keyOf: (k) => "effectTile-${k.name}",
           onPick: _press,
         ),
-        ...effectsGroups(widget.element, widget.layer, widget.write,
+        ..._effectsGroups(widget.element, widget.layer, widget.write,
             widget.begin, widget.commit,
             shown: open),
       ],

@@ -412,9 +412,9 @@ Widget _drawingControls(
   );
 }
 
-/// vectorWhole is [e]'s drawing bounds in its own units, the crop's space:
+/// _vectorWhole is [e]'s drawing bounds in its own units, the crop's space:
 /// the view box once taken apart, the file's size before; empty unread.
-ui.Rect vectorWhole(CanvasController controller, VectorElement e) {
+ui.Rect _vectorWhole(CanvasController controller, VectorElement e) {
   if (e.edited) return e.viewBox;
   var drawn = controller.images.resolveVector(e.assetId);
   return drawn == null ? ui.Rect.zero : ui.Offset.zero & drawn.size;
@@ -424,7 +424,7 @@ ui.Rect vectorWhole(CanvasController controller, VectorElement e) {
 /// trimmed with it, so what is left stays put (VectorElement.croppedTo).
 Widget _cropControls(CanvasController controller, VectorElement e,
     SettingsWrite write, VoidCallback begin, VoidCallback commit) {
-  var whole = vectorWhole(controller, e);
+  var whole = _vectorWhole(controller, e);
   void crop(ImageCrop next) => write(e.croppedTo(next, whole));
   return CanvasControlGroup(
     key: const ValueKey("vectorCropControls"),

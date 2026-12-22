@@ -67,21 +67,6 @@ List<Widget> audioSettings(
             .copyWith(playlist: [...current.clip.playlist, source])));
   }
 
-  void setSource(int i, MediaSource next) {
-    var sources = [...list];
-    sources[i] = next;
-    write(e.copyWith(clip: clip.copyWith(playlist: sources)));
-  }
-
-  void move(int i, int by) {
-    var j = i + by;
-    if (j < 0 || j >= list.length) return;
-    var sources = [...list];
-    var moved = sources.removeAt(i);
-    sources.insert(j, moved);
-    clipNow(clip.copyWith(playlist: sources));
-  }
-
   var soundGroup = CanvasControlGroup(
     label: "Sound",
     hideCaption: true,
@@ -114,55 +99,12 @@ List<Widget> audioSettings(
         const CanvasHint(
             "No sound device could be opened, so nothing will be heard. "
             "Check that one is connected and not in use."),
-      // A line per file: its name, the part that plays, and its place in
-      // the list. More than one file is a playlist.
-      for (var (i, source) in list.indexed) ...[
-        const CanvasLineBreak(),
-        CanvasChip(
-          label: source.name.isEmpty ? "Sound ${i + 1}" : source.name,
-          onRemove: () =>
-              clipNow(clip.copyWith(playlist: [...list]..removeAt(i))),
-        ),
-        CanvasNumberField(
-          key: ValueKey("audioStart$i"),
-          label: "Start",
-          value: source.start,
-          min: 0,
-          max: source.length > 0 ? source.length : 36000,
-          decimals: 1,
-          width: 58,
-          onChanged: (v) => setSource(i, source.copyWith(start: v)),
-          onCommit: commit,
-        ),
-        CanvasNumberField(
-          key: ValueKey("audioEnd$i"),
-          label: "End",
-          // Nought is "to the end", shown as the end where the length is
-          // known: 0 beside a start of 10 reads as a backwards range.
-          value: source.end > 0 ? source.end : source.length,
-          min: 0,
-          max: source.length > 0 ? source.length : 36000,
-          decimals: 1,
-          width: 58,
-          onChanged: (v) => setSource(
-              i,
-              source.copyWith(
-                  end: source.length > 0 && v >= source.length ? 0 : v)),
-          onCommit: commit,
-        ),
-        if (list.length > 1) ...[
-          CanvasIconButton(
-            icon: Icons.arrow_upward,
-            tooltip: "Play earlier",
-            onPressed: i == 0 ? null : () => move(i, -1),
-          ),
-          CanvasIconButton(
-            icon: Icons.arrow_downward,
-            tooltip: "Play later",
-            onPressed: i == list.length - 1 ? null : () => move(i, 1),
-          ),
-        ],
-      ],
+      ...playlistRows(clip,
+          key: "audio",
+          noun: "Sound",
+          now: clipNow,
+          write: (next) => write(e.copyWith(clip: next)),
+          commit: commit),
       if (list.isNotEmpty)
         const CanvasHint("Start and End are seconds into the file."),
     ],

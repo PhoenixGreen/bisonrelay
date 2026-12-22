@@ -72,3 +72,79 @@ List<Widget> timelineControls(
     ],
   ];
 }
+
+/// playlistRows is a line per file of [clip]'s playlist: its name, the part
+/// that plays and its place in the list. More than one file is a playlist.
+/// [key] prefixes the keys; [noun] names a file that has no name.
+List<Widget> playlistRows(
+  MediaClip clip, {
+  required String key,
+  required String noun,
+  required void Function(MediaClip) now,
+  required void Function(MediaClip) write,
+  required VoidCallback commit,
+}) {
+  var list = clip.playlist;
+  void setSource(int i, MediaSource next) {
+    var sources = [...list];
+    sources[i] = next;
+    write(clip.copyWith(playlist: sources));
+  }
+
+  void move(int i, int by) {
+    var j = i + by;
+    if (j < 0 || j >= list.length) return;
+    var sources = [...list];
+    sources.insert(j, sources.removeAt(i));
+    now(clip.copyWith(playlist: sources));
+  }
+
+  return [
+    for (var (i, source) in list.indexed) ...[
+      const CanvasLineBreak(),
+      CanvasChip(
+        label: source.name.isEmpty ? "$noun ${i + 1}" : source.name,
+        onRemove: () => now(clip.copyWith(playlist: [...list]..removeAt(i))),
+      ),
+      CanvasNumberField(
+        key: ValueKey("${key}Start$i"),
+        label: "Start",
+        value: source.start,
+        min: 0,
+        max: source.length > 0 ? source.length : 36000,
+        decimals: 1,
+        width: 58,
+        onChanged: (v) => setSource(i, source.copyWith(start: v)),
+        onCommit: commit,
+      ),
+      CanvasNumberField(
+        key: ValueKey("${key}End$i"),
+        label: "End",
+        // Nought is "to the end", shown as the end where the length is
+        // known: 0 beside a start of 10 reads as a backwards range.
+        value: source.end > 0 ? source.end : source.length,
+        min: 0,
+        max: source.length > 0 ? source.length : 36000,
+        decimals: 1,
+        width: 58,
+        onChanged: (v) => setSource(
+            i,
+            source.copyWith(
+                end: source.length > 0 && v >= source.length ? 0 : v)),
+        onCommit: commit,
+      ),
+      if (list.length > 1) ...[
+        CanvasIconButton(
+          icon: Icons.arrow_upward,
+          tooltip: "Play earlier",
+          onPressed: i == 0 ? null : () => move(i, -1),
+        ),
+        CanvasIconButton(
+          icon: Icons.arrow_downward,
+          tooltip: "Play later",
+          onPressed: i == list.length - 1 ? null : () => move(i, 1),
+        ),
+      ],
+    ],
+  ];
+}

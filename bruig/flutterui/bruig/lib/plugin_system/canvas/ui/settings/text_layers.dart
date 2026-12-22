@@ -137,46 +137,11 @@ class _TextLayersListState extends State<TextLayersList> {
                   children: [
                     Row(children: [
                       Expanded(
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(
-                            key: const ValueKey("textLayersOpen"),
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () {
-                              setState(() => _list = !_list);
-                              keepSection(_remember, _list);
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
-                              child: Row(children: [
-                                AnimatedRotation(
-                                  turns: _list ? 0.25 : 0,
-                                  duration: const Duration(milliseconds: 120),
-                                  child: Icon(Icons.chevron_right,
-                                      size: 18, color: muted),
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text("Layers",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: theme.colors.onSurface)),
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text("$n layer${n == 1 ? "" : "s"}",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 10.5, color: muted)),
-                                ),
-                              ]),
-                            ),
-                          ),
-                        ),
+                        child: layersOpenButton(theme,
+                            key: "textLayersOpen", open: _list, onTap: () {
+                          setState(() => _list = !_list);
+                          keepSection(_remember, _list);
+                        }, said: "$n layer${n == 1 ? "" : "s"}"),
                       ),
                       // A plain bin removing the picked piece, from the strip
                       // as well as the list: a tablet has no Delete key.
@@ -421,21 +386,7 @@ class _TextLayersListState extends State<TextLayersList> {
 
     Widget tap(String key, IconData icon, VoidCallback? onTap,
             {String label = ""}) =>
-        Semantics(
-          button: true,
-          label: label,
-          child: InkWell(
-            key: ValueKey(key),
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: Icon(icon,
-                  size: 15,
-                  color: onTap == null ? muted.withValues(alpha: 0.3) : muted),
-            ),
-          ),
-        );
+        layerRowTap(muted, key, icon, onTap, label: label);
 
     return Container(
       key: ValueKey("textLayerRow-$id"),

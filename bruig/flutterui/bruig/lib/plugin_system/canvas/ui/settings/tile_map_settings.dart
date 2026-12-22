@@ -59,8 +59,8 @@ TileMapElement _withTerrainSet(TileMapElement e, int s, int si, TerrainSet set) 
         i == s ? x.copyWith(terrains: [for (var (j, t) in x.terrains.indexed) j == si ? set : t]) : x
     ]);
 
-/// terrainColours is the colours new terrains get, in turn.
-const List<Color> terrainColours = [
+/// _terrainColours is the colours new terrains get, in turn.
+const List<Color> _terrainColours = [
   Color(0xFF6DBE45), Color(0xFF3FA7D6), Color(0xFFB07A4A), Color(0xFFE8D27A), Color(0xFF9AA3AD), Color(0xFFD65F8A),
 ];
 
@@ -97,7 +97,7 @@ List<Widget> tileMapSettings(BuildContext context, CanvasController controller, 
                   controller.notifyListeners();
                 },
               ),
-            TilePalette(
+            _TilePalette(
               key: ValueKey("tilePalette-${e.id}-$s"),
               controller: controller,
               map: e,
@@ -119,7 +119,7 @@ List<Widget> tileMapSettings(BuildContext context, CanvasController controller, 
                 _ => null,
               },
             ),
-            TerrainsGroup(key: ValueKey("tileTerrains-${e.id}-$s"), controller: controller, map: e, source: s, now: now),
+            _TerrainsGroup(key: ValueKey("tileTerrains-${e.id}-$s"), controller: controller, map: e, source: s, now: now),
             if (painting != null && painting.stamp.cells.length == 1 && painting.brush.source == s)
               _animateGroup(e, s, painting.brush.index, now),
             CanvasControlGroup(
@@ -155,7 +155,7 @@ List<Widget> tileMapSettings(BuildContext context, CanvasController controller, 
               onChanged: (v) => now(e.copyWith(pixelArt: v)),
             ),
           ],
-          TileSetAdder(key: ValueKey("tileSetAdder-${e.id}"), controller: controller, map: e),
+          _TileSetAdder(key: ValueKey("tileSetAdder-${e.id}"), controller: controller, map: e),
           if (source != null)
             CanvasTextButton(
               key: const ValueKey("tileMapRemoveSource"),
@@ -178,12 +178,12 @@ List<Widget> tileMapSettings(BuildContext context, CanvasController controller, 
         title: "Layers",
         summary: "${e.layers.length} · ${e.tileCount} tiles",
         initiallyOpen: true,
-        children: [TileLayersEditor(controller: controller, map: e, write: write, commit: commit)]),
+        children: [_TileLayersEditor(controller: controller, map: e, write: write, commit: commit)]),
     section(e, "tileMapScene",
         icon: Icons.wb_twilight_outlined,
         title: "Light and Tiled",
         summary: e.light == null ? "Daylight" : (e.lightTo == null ? "Lit" : "Changing light"),
-        children: [TileSceneGroup(key: ValueKey("tileScene-${e.id}"), controller: controller, map: e, now: now)]),
+        children: [_TileSceneGroup(key: ValueKey("tileScene-${e.id}"), controller: controller, map: e, now: now)]),
   ];
 }
 
@@ -451,7 +451,7 @@ Widget _patternsGroup(
             for (var (i, p) in e.patterns.indexed)
               CanvasTile(i, "${p.width}×${p.height}",
                   drawnFrom: (identityHashCode(p), e.sources.map((x) => controller.images.resolve(x.sheet, const BackgroundRemoval()) != null).join()),
-                  paint: (canvas, size) => paintStamp(canvas, size, controller, e, p)),
+                  paint: (canvas, size) => _paintStamp(canvas, size, controller, e, p)),
           ],
           selected: (i) => i == kept,
           keyOf: (i) => "tileMapPattern-$i",
@@ -475,9 +475,9 @@ Widget _patternsGroup(
   );
 }
 
-/// paintStamp draws [stamp] of [map]'s tiles as big as fits [size],
+/// _paintStamp draws [stamp] of [map]'s tiles as big as fits [size],
 /// centred.
-void paintStamp(Canvas canvas, Size size, CanvasController controller, TileMapElement map, TileStamp stamp) {
+void _paintStamp(Canvas canvas, Size size, CanvasController controller, TileMapElement map, TileStamp stamp) {
   if (map.sources.isEmpty) return;
   var first = map.sources.first;
   var k = math.min(size.width / (stamp.width * first.tileW), size.height / (stamp.height * first.tileH));
@@ -504,16 +504,16 @@ class _StampPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0x14000000));
-    paintStamp(canvas, size, controller, map, stamp);
+    _paintStamp(canvas, size, controller, map, stamp);
   }
 
   @override
   bool shouldRepaint(_StampPainter old) => old.stamp != stamp || !identical(old.map, map);
 }
 
-/// TilePalette is a tile set's sheet to pick from, picks lit: click one;
+/// _TilePalette is a tile set's sheet to pick from, picks lit: click one;
 /// drag, or shift-click from the last, for a block (a stamp).
-class TilePalette extends StatefulWidget {
+class _TilePalette extends StatefulWidget {
   final CanvasController controller;
   final TileMapElement map;
   final int source;
@@ -524,7 +524,7 @@ class TilePalette extends StatefulWidget {
   /// tagging, is what clicking a place of a tile does.
   final TerrainSet? terrains;
   final void Function(int tile, int place)? onTag;
-  const TilePalette(
+  const _TilePalette(
       {required this.controller,
       required this.map,
       required this.source,
@@ -535,10 +535,10 @@ class TilePalette extends StatefulWidget {
       super.key});
 
   @override
-  State<TilePalette> createState() => TilePaletteState();
+  State<_TilePalette> createState() => _TilePaletteState();
 }
 
-class TilePaletteState extends State<TilePalette> {
+class _TilePaletteState extends State<_TilePalette> {
   /// shown is how wide a tile is shown, for this run of the app.
   static double shown = 28;
 
@@ -749,18 +749,18 @@ class _PalettePainter extends CustomPainter {
       !identical(old.terrains, terrains);
 }
 
-/// TileSetAdder adds a tile set: an imported sheet (picture or Tiled
+/// _TileSetAdder adds a tile set: an imported sheet (picture or Tiled
 /// tileset) or a set from a Kenney pack.
-class TileSetAdder extends StatefulWidget {
+class _TileSetAdder extends StatefulWidget {
   final CanvasController controller;
   final TileMapElement map;
-  const TileSetAdder({required this.controller, required this.map, super.key});
+  const _TileSetAdder({required this.controller, required this.map, super.key});
 
   @override
-  State<TileSetAdder> createState() => TileSetAdderState();
+  State<_TileSetAdder> createState() => _TileSetAdderState();
 }
 
-class TileSetAdderState extends State<TileSetAdder> {
+class _TileSetAdderState extends State<_TileSetAdder> {
   /// pack is the Kenney pack last looked at, for this run of the app.
   static String pack = "roguelikerpg-pack-1700-tiles";
 
@@ -1034,15 +1034,15 @@ class TileSetAdderState extends State<TileSetAdder> {
   }
 }
 
-/// TileLayersEditor is the map's layers, top first: pick, show, lock, add,
+/// _TileLayersEditor is the map's layers, top first: pick, show, lock, add,
 /// remove, move; the picked one's name, opacity and tint.
-class TileLayersEditor extends StatelessWidget {
+class _TileLayersEditor extends StatelessWidget {
   final CanvasController controller;
   final TileMapElement map;
   final SettingsWrite write;
   final VoidCallback commit;
-  const TileLayersEditor(
-      {required this.controller, required this.map, required this.write, required this.commit, super.key});
+  const _TileLayersEditor(
+      {required this.controller, required this.map, required this.write, required this.commit});
 
   @override
   Widget build(BuildContext context) {
@@ -1297,15 +1297,15 @@ Widget _figuresGroup(CanvasController controller, TileMapElement e, int i, void 
   );
 }
 
-/// TerrainsGroup is a tile set's terrain sets, as in Godot's TileSet
+/// _TerrainsGroup is a tile set's terrain sets, as in Godot's TileSet
 /// editor: terrains, tile parts tagged by hand or from colours, and a
 /// terrain to paint with.
-class TerrainsGroup extends StatelessWidget {
+class _TerrainsGroup extends StatelessWidget {
   final CanvasController controller;
   final TileMapElement map;
   final int source;
   final void Function(TileMapElement) now;
-  const TerrainsGroup({required this.controller, required this.map, required this.source, required this.now, super.key});
+  const _TerrainsGroup({required this.controller, required this.map, required this.source, required this.now, super.key});
 
   void _ui({int? set, int? terrain, bool? tagging}) {
     var key = "${map.id}/$source";
@@ -1423,7 +1423,7 @@ class TerrainsGroup extends StatelessWidget {
           onPressed: () {
             write(ts.copyWith(terrains: [
               ...ts.terrains,
-              Terrain("Terrain ${ts.terrains.length + 1}", terrainColours[ts.terrains.length % terrainColours.length],
+              Terrain("Terrain ${ts.terrains.length + 1}", _terrainColours[ts.terrains.length % _terrainColours.length],
                   sample: picked.length == 1 ? picked.single : null),
             ]));
             _ui(terrain: ts.terrains.length);
@@ -1530,19 +1530,19 @@ void openTiledMap(CanvasController c, String id, TiledRead read) {
   c.tilePaint?.set(tiles: true);
 }
 
-/// TileSceneGroup is the map as a scene: its light, that light turning to
+/// _TileSceneGroup is the map as a scene: its light, that light turning to
 /// another over the scene (day into night), and Tiled file import/export.
-class TileSceneGroup extends StatefulWidget {
+class _TileSceneGroup extends StatefulWidget {
   final CanvasController controller;
   final TileMapElement map;
   final void Function(TileMapElement) now;
-  const TileSceneGroup({required this.controller, required this.map, required this.now, super.key});
+  const _TileSceneGroup({required this.controller, required this.map, required this.now, super.key});
 
   @override
-  State<TileSceneGroup> createState() => TileSceneGroupState();
+  State<_TileSceneGroup> createState() => _TileSceneGroupState();
 }
 
-class TileSceneGroupState extends State<TileSceneGroup> {
+class _TileSceneGroupState extends State<_TileSceneGroup> {
   String _said = "";
 
   /// open opens the Tiled map at [file] in place of this map.

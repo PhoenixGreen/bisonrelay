@@ -104,9 +104,9 @@ Future<(int, int)?> findGrid(ui.Image image) async {
   return gridFromGaps(w, image.height, clear);
 }
 
-/// readSheet reads [file] (a picture, or a .json beside one), stores the
+/// _readSheet reads [file] (a picture, or a .json beside one), stores the
 /// picture and gives [e] made of it, or says why not.
-Future<(SpriteElement?, String)> readSheet(SpriteElement e, String file) async {
+Future<(SpriteElement?, String)> _readSheet(SpriteElement e, String file) async {
   try {
     SheetNotes? notes;
     var picture = file;
@@ -321,7 +321,7 @@ class _SpriteHeader extends StatelessWidget {
         SizedBox(
           width: 96,
           child: s.hasFrames && frames.isNotEmpty
-              ? SpritePreview(
+              ? _SpritePreview(
                   key: ValueKey("spriteHeaderPreview-${s.id}-${action?.name}"),
                   controller: controller,
                   sprite: s,
@@ -640,14 +640,14 @@ class _FramesMakersState extends State<_FramesMakers> {
             ),
           ),
           switch (_way) {
-            "canvas" => SpriteCanvasDrawings(
+            "canvas" => _SpriteCanvasDrawings(
                 key: ValueKey("spriteCanvasDrawings-${s.id}"), controller: c, sprite: widget.sprite, part: s),
             "drawings" =>
-              SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), controller: c, sprite: s, place: widget.place),
-            "sheet" => SpriteSheetPicker(
+              _SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), sprite: s, place: widget.place),
+            "sheet" => _SpriteSheetPicker(
                 key: ValueKey("spriteImport-${s.id}"), controller: c, sprite: s, place: layer == null ? null : widget.place),
-            "folder" => SpriteFolderPicker(key: ValueKey("spriteFolder-${s.id}"), controller: c, sprite: widget.sprite),
-            "paint" => BlankSheetMaker(key: ValueKey("spriteBlank-${s.id}"), controller: c, sprite: widget.sprite),
+            "folder" => _SpriteFolderPicker(key: ValueKey("spriteFolder-${s.id}"), controller: c, sprite: widget.sprite),
+            "paint" => _BlankSheetMaker(key: ValueKey("spriteBlank-${s.id}"), controller: c, sprite: widget.sprite),
             "build" => SpriteBuilderGroup(key: ValueKey("spriteBuilder-${s.id}"), controller: c, sprite: widget.sprite),
             _ => CharacterSpriteMaker(key: ValueKey("spriteFromCharacter-${s.id}"), controller: c, sprite: widget.sprite),
           },
@@ -692,7 +692,7 @@ class _FramesGroupState extends State<_FramesGroup> {
     var many = c.spriteFramesSeveral ? c.spriteFramesPickedMany(s.id) : const <int>[];
     var problem = many.length >= 2
         ? await c.editSpriteFrames(widget.sprite.id, s.id, many)
-        : await editSpriteFrame(c, widget.sprite, s, i);
+        : await _editSpriteFrame(c, widget.sprite, s, i);
     if (mounted) setState(() => _said = problem ?? "");
   }
 
@@ -785,8 +785,8 @@ class _FramesGroupState extends State<_FramesGroup> {
         ],
         // Behind the frames: light, dark or checks, for every tile.
         button("spriteThumbBackdrop", thumbBackdropIcon(spriteThumbBackdrop.value), "Frame background: ${spriteThumbBackdrop.value.label}", () => setState(nextSpriteThumbBackdrop)),
-        // No "Frame 3" here: the tile picked says which (the owner: it only ever
-        // showed as "Fr...").
+        // No "Frame 3" here: the tile picked says which, and the word
+        // only ever showed as "Fr...".
         PopupMenuButton<String>(
           key: const ValueKey("spriteFramesAdd"),
           tooltip: "",
@@ -834,7 +834,7 @@ class _FramesGroupState extends State<_FramesGroup> {
     if (choosing != null) {
       // A mouth shape's or a look's frame, from the front or the side: that
       // shape now shows it.
-      var pick = ShapeChoice.parse(choosing);
+      var pick = _ShapeChoice.parse(choosing);
       var facing = pick.side ? SpriteFacing.right : SpriteFacing.front;
       if (pick.eyes) {
         var look = EyeShape.fromName(pick.shape);
@@ -877,7 +877,7 @@ class _FramesGroupState extends State<_FramesGroup> {
           "over the sprite, the frame before it shown in red to trace.",
       children: [
         if (choosing != null)
-          CanvasStatus(ShapeChoice.parse(choosing).ask, key: const ValueKey("spriteChoosingFrame")),
+          CanvasStatus(_ShapeChoice.parse(choosing).ask, key: const ValueKey("spriteChoosingFrame")),
         SizedBox(
           width: double.infinity,
           child: LayoutBuilder(builder: (context, room) {
@@ -999,18 +999,18 @@ class _FramesGroupState extends State<_FramesGroup> {
             ),
           ),
         if (_making == "canvas")
-          SpriteCanvasDrawings(
+          _SpriteCanvasDrawings(
               key: ValueKey("spriteCanvasDrawings-${s.id}"), controller: c, sprite: widget.sprite, part: s),
         if (_making == "drawings")
-          SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), controller: c, sprite: s, place: widget.place),
+          _SpriteDrawingsPicker(key: ValueKey("spriteDrawings-${s.id}"), sprite: s, place: widget.place),
         if (_making == "sheet")
-          SpriteSheetPicker(
+          _SpriteSheetPicker(
               key: ValueKey("spriteImport-${s.id}"),
               controller: c,
               sprite: s,
               place: widget.layer == null ? null : widget.place),
-        if (_making == "folder") SpriteFolderPicker(key: ValueKey("spriteFolder-${s.id}"), controller: c, sprite: widget.sprite),
-        if (_making == "paint") BlankSheetMaker(key: ValueKey("spriteBlank-${s.id}"), controller: c, sprite: widget.sprite),
+        if (_making == "folder") _SpriteFolderPicker(key: ValueKey("spriteFolder-${s.id}"), controller: c, sprite: widget.sprite),
+        if (_making == "paint") _BlankSheetMaker(key: ValueKey("spriteBlank-${s.id}"), controller: c, sprite: widget.sprite),
         if (_making == "build") SpriteBuilderGroup(key: ValueKey("spriteBuilder-${s.id}"), controller: c, sprite: widget.sprite),
         if (_making == "character")
           CharacterSpriteMaker(key: ValueKey("spriteFromCharacter-${s.id}"), controller: c, sprite: widget.sprite),
@@ -1072,20 +1072,20 @@ SpriteElement spriteWithFrameRemoved(SpriteElement s, int i) {
 }
 
 
-/// ShapeChoice is a mouth shape or a look of the eyes whose frame is being
+/// _ShapeChoice is a mouth shape or a look of the eyes whose frame is being
 /// chosen, and whether from the front or the side, as kept by
 /// CanvasController.chooseSpriteShape: "mouth:open", "eyes-side:shut".
-class ShapeChoice {
+class _ShapeChoice {
   final bool eyes, side;
   final String shape;
-  const ShapeChoice(
+  const _ShapeChoice(
       {required this.eyes, required this.side, required this.shape});
 
-  static ShapeChoice parse(String kept) {
+  static _ShapeChoice parse(String kept) {
     var at = kept.indexOf(":");
-    if (at < 0) return ShapeChoice(eyes: false, side: false, shape: kept);
+    if (at < 0) return _ShapeChoice(eyes: false, side: false, shape: kept);
     var kind = kept.substring(0, at);
-    return ShapeChoice(
+    return _ShapeChoice(
         eyes: kind.startsWith("eyes"),
         side: kind.endsWith("-side"),
         shape: kept.substring(at + 1));
@@ -1248,7 +1248,7 @@ Widget _shapeGrid(
                             ? null
                             : a?.framesFor(SpriteFacing.front).$1.firstOrNull;
                     var choice =
-                        ShapeChoice(eyes: eyes, side: side, shape: m.name).key;
+                        _ShapeChoice(eyes: eyes, side: side, shape: m.name).key;
                     var on = choosing == choice ||
                         (!eyes && !side && choosing == m.name);
                     return InkWell(
@@ -1546,23 +1546,22 @@ class _WalkGroupState extends State<_WalkGroup> {
   }
 }
 
-/// SpriteDrawingsPicker brings in drawings (.svg), one a frame, in place of
+/// _SpriteDrawingsPicker brings in drawings (.svg), one a frame, in place of
 /// a sheet: drawn at whatever size the sprite is shown.
-class SpriteDrawingsPicker extends StatefulWidget {
-  final CanvasController controller;
+class _SpriteDrawingsPicker extends StatefulWidget {
   final SpriteElement sprite;
   final void Function(SpriteElement made) place;
-  const SpriteDrawingsPicker({required this.controller, required this.sprite, required this.place, super.key});
+  const _SpriteDrawingsPicker({required this.sprite, required this.place, super.key});
 
   @override
-  State<SpriteDrawingsPicker> createState() => _SpriteDrawingsPickerState();
+  State<_SpriteDrawingsPicker> createState() => _SpriteDrawingsPickerState();
 }
 
-class _SpriteDrawingsPickerState extends State<SpriteDrawingsPicker> {
+class _SpriteDrawingsPickerState extends State<_SpriteDrawingsPicker> {
   String _said = "";
 
   Future<void> importFrom(List<String> files) async {
-    var (made, said) = await spriteFromDrawings(widget.sprite, files);
+    var (made, said) = await _spriteFromDrawings(widget.sprite, files);
     if (made != null) widget.place(made);
     if (mounted) setState(() => _said = said);
   }
@@ -1588,24 +1587,24 @@ class _SpriteDrawingsPickerState extends State<SpriteDrawingsPicker> {
       ]);
 }
 
-/// editSpriteFrame edits frame [i] of [part] (a part of [sprite]): a drawn
+/// _editSpriteFrame edits frame [i] of [part] (a part of [sprite]): a drawn
 /// frame in the Vector editor on the canvas, a sheet's by painting it.
 /// Answers what stopped it, or null.
-Future<String?> editSpriteFrame(CanvasController c, SpriteElement sprite, SpriteElement part, int i) =>
+Future<String?> _editSpriteFrame(CanvasController c, SpriteElement sprite, SpriteElement part, int i) =>
     c.editSpriteFrame(sprite.id, part.id, i);
 
-/// SpriteFolderPicker makes a talking character from a folder of drawings:
+/// _SpriteFolderPicker makes a talking character from a folder of drawings:
 /// see spriteFromFolder.
-class SpriteFolderPicker extends StatefulWidget {
+class _SpriteFolderPicker extends StatefulWidget {
   final CanvasController controller;
   final SpriteElement sprite;
-  const SpriteFolderPicker({required this.controller, required this.sprite, super.key});
+  const _SpriteFolderPicker({required this.controller, required this.sprite, super.key});
 
   @override
-  State<SpriteFolderPicker> createState() => _SpriteFolderPickerState();
+  State<_SpriteFolderPicker> createState() => _SpriteFolderPickerState();
 }
 
-class _SpriteFolderPickerState extends State<SpriteFolderPicker> {
+class _SpriteFolderPickerState extends State<_SpriteFolderPicker> {
   String _said = "";
 
   Future<void> importFrom(String dir) async {
@@ -1898,7 +1897,7 @@ class _PlaceGroupState extends State<_PlaceGroup> {
             primary: true,
             onPressed: () {
               var shown = layer.actionNamed(layer.action)?.framesFor(SpriteFacing.front).$1.firstOrNull ?? 0;
-              unawaited(editSpriteFrame(widget.controller, widget.sprite, layer, shown));
+              unawaited(_editSpriteFrame(widget.controller, widget.sprite, layer, shown));
             },
           ),
         if (widget.sides)
@@ -1958,22 +1957,22 @@ class _PlaceGroupState extends State<_PlaceGroup> {
   }
 }
 
-/// SpriteCanvasDrawings makes drawings on the canvas -- Vector elements --
+/// _SpriteCanvasDrawings makes drawings on the canvas -- Vector elements --
 /// frames of a sprite's part, each named for what it is: see
 /// CanvasController.framesFromDrawings.
-class SpriteCanvasDrawings extends StatefulWidget {
+class _SpriteCanvasDrawings extends StatefulWidget {
   final CanvasController controller;
   final SpriteElement sprite;
 
   /// part is the sprite itself or one of its layers.
   final SpriteElement part;
-  const SpriteCanvasDrawings({required this.controller, required this.sprite, required this.part, super.key});
+  const _SpriteCanvasDrawings({required this.controller, required this.sprite, required this.part, super.key});
 
   @override
-  State<SpriteCanvasDrawings> createState() => _SpriteCanvasDrawingsState();
+  State<_SpriteCanvasDrawings> createState() => _SpriteCanvasDrawingsState();
 }
 
-class _SpriteCanvasDrawingsState extends State<SpriteCanvasDrawings> {
+class _SpriteCanvasDrawingsState extends State<_SpriteCanvasDrawings> {
   Set<String>? _chosen;
   bool _takeOff = true, _replace = false;
   String _said = "";
@@ -2164,10 +2163,10 @@ Future<(SpriteElement?, String)> spriteFromFolder(SpriteElement e, String dir) a
   );
 }
 
-/// spriteFromDrawings is [s] with [files] (.svg, in name order) as its
+/// _spriteFromDrawings is [s] with [files] (.svg, in name order) as its
 /// frames, stored in the Vectors store, and what to tell the user. Its
 /// animations are kept; one with none gets one playing them all.
-Future<(SpriteElement?, String)> spriteFromDrawings(SpriteElement s, List<String> files) async {
+Future<(SpriteElement?, String)> _spriteFromDrawings(SpriteElement s, List<String> files) async {
   var sorted = [...files]..sort((a, b) => path.basenameWithoutExtension(a).compareTo(path.basenameWithoutExtension(b)));
   var ids = <String>[];
   Size? size;
@@ -2295,18 +2294,18 @@ Widget _paintGroup(CanvasController controller, SpriteElement e, SpritePaintSess
   );
 }
 
-/// BlankSheetMaker makes a new clear sheet to paint: so many frames of so
+/// _BlankSheetMaker makes a new clear sheet to paint: so many frames of so
 /// many pixels.
-class BlankSheetMaker extends StatefulWidget {
+class _BlankSheetMaker extends StatefulWidget {
   final CanvasController controller;
   final SpriteElement sprite;
-  const BlankSheetMaker({required this.controller, required this.sprite, super.key});
+  const _BlankSheetMaker({required this.controller, required this.sprite, super.key});
 
   @override
-  State<BlankSheetMaker> createState() => BlankSheetMakerState();
+  State<_BlankSheetMaker> createState() => _BlankSheetMakerState();
 }
 
-class BlankSheetMakerState extends State<BlankSheetMaker> {
+class _BlankSheetMakerState extends State<_BlankSheetMaker> {
   int _w = 32, _h = 32, _count = 4;
 
   Future<void> make() async {
@@ -2469,9 +2468,9 @@ class _FramePainter extends CustomPainter {
       old.share != share;
 }
 
-/// SpritePreview plays [frames] of [sprite] at [fps], looping or once, with
+/// _SpritePreview plays [frames] of [sprite] at [fps], looping or once, with
 /// a stop and start button.
-class SpritePreview extends StatefulWidget {
+class _SpritePreview extends StatefulWidget {
   final CanvasController controller;
   final SpriteElement sprite;
   final List<int> frames;
@@ -2482,7 +2481,7 @@ class SpritePreview extends StatefulWidget {
   /// compact is the frame alone, filling its room, with play over it: the
   /// panel's header, where there is no room for the frame count beside it.
   final bool compact;
-  const SpritePreview(
+  const _SpritePreview(
       {required this.controller,
       required this.sprite,
       required this.frames,
@@ -2493,10 +2492,10 @@ class SpritePreview extends StatefulWidget {
       super.key});
 
   @override
-  State<SpritePreview> createState() => SpritePreviewState();
+  State<_SpritePreview> createState() => _SpritePreviewState();
 }
 
-class SpritePreviewState extends State<SpritePreview> with SingleTickerProviderStateMixin {
+class _SpritePreviewState extends State<_SpritePreview> with SingleTickerProviderStateMixin {
   /// _ticker is made on first play, never while the panel is torn down.
   Ticker? _ticker;
   Duration _at = Duration.zero;
@@ -2637,26 +2636,26 @@ Widget _cuesGroup(CanvasController controller, SpriteElement e, void Function(Sp
   );
 }
 
-/// SpriteSheetPicker imports a sheet: a picture, or a sheet's .json with
+/// _SpriteSheetPicker imports a sheet: a picture, or a sheet's .json with
 /// its picture beside it.
-class SpriteSheetPicker extends StatefulWidget {
+class _SpriteSheetPicker extends StatefulWidget {
   final CanvasController controller;
   final SpriteElement sprite;
 
   /// place puts the sprite made in its place: null for the element itself
   /// (its box taking a frame's shape), else a layer's own.
   final void Function(SpriteElement made)? place;
-  const SpriteSheetPicker({required this.controller, required this.sprite, this.place, super.key});
+  const _SpriteSheetPicker({required this.controller, required this.sprite, this.place, super.key});
 
   @override
-  State<SpriteSheetPicker> createState() => SpriteSheetPickerState();
+  State<_SpriteSheetPicker> createState() => _SpriteSheetPickerState();
 }
 
-class SpriteSheetPickerState extends State<SpriteSheetPicker> {
+class _SpriteSheetPickerState extends State<_SpriteSheetPicker> {
   String _said = "";
 
   Future<void> importFrom(String file) async {
-    var (made, said) = await readSheet(widget.sprite, file);
+    var (made, said) = await _readSheet(widget.sprite, file);
     if (made != null && widget.place != null) {
       widget.place!(made);
     } else if (made != null) {
@@ -2692,130 +2691,9 @@ class SpriteSheetPickerState extends State<SpriteSheetPicker> {
         CanvasStatus(_said.isNotEmpty
             ? _said
             : widget.sprite.hasSheet
-                ? "Click a frame on the sheet to add it to the action, facing the way picked."
+                ? "Its frames are in: pick each action's frames under Animations."
                 : "A picture of the frames side by side, or an Aseprite or "
                     "TexturePacker .json with its picture beside it."),
       ]);
-}
-
-/// SpriteSheetView is the sheet with its frames marked and numbered, the
-/// picked action's frames for the picked facing lit; a click adds one.
-class SpriteSheetView extends StatelessWidget {
-  final CanvasController controller;
-  final SpriteElement sprite;
-  final ValueChanged<int>? onTapFrame;
-  const SpriteSheetView({required this.controller, required this.sprite, this.onTapFrame, super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    var theme = ThemeNotifier.of(context);
-    var e = sprite;
-    if (e.drawsVectors) {
-      // Drawings: each its own tile, clicked to add it.
-      var action = e.actionNamed(e.action) ?? e.actions.firstOrNull;
-      var lit = (action?.framesFor(e.facing, mirrorSides: e.mirrorSides).$1 ?? const <int>[]).toSet();
-      return Wrap(spacing: 4, runSpacing: 4, children: [
-        for (var i = 0; i < e.frameCount; i++)
-          GestureDetector(
-            key: ValueKey("spriteDrawing-$i"),
-            onTap: onTapFrame == null ? null : () => onTapFrame!(i),
-            child: Container(
-              width: 56,
-              height: 66,
-              decoration: BoxDecoration(
-                color: theme.colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(
-                    width: lit.contains(i) ? 2 : 1,
-                    color: lit.contains(i) ? theme.colors.primary : theme.colors.outlineVariant),
-              ),
-              child: Column(children: [
-                Expanded(child: SpriteFrameThumb(controller: controller, sprite: e, index: i)),
-                Text("${i + 1}", style: TextStyle(fontSize: 10, color: theme.colors.onSurfaceVariant)),
-              ]),
-            ),
-          ),
-      ]);
-    }
-    return ListenableBuilder(
-      listenable: controller.images,
-      builder: (context, _) {
-        var image = controller.images.resolve(e.sheet, const BackgroundRemoval());
-        return LayoutBuilder(builder: (context, room) {
-          var w = room.maxWidth.isFinite ? room.maxWidth : 300.0;
-          var k = w / math.max(1, e.sheetW);
-          var h = math.min(e.sheetH * k, 360.0);
-          k = math.min(k, h / math.max(1, e.sheetH));
-          var action = e.actionNamed(e.action) ?? e.actions.firstOrNull;
-          var lit = action?.framesFor(e.facing, mirrorSides: e.mirrorSides).$1 ?? const <int>[];
-          return GestureDetector(
-            onTapUp: onTapFrame == null
-                ? null
-                : (d) {
-                    var p = d.localPosition / k;
-                    for (var i = 0; i < e.frameCount; i++) {
-                      if (e.frameRect(i).contains(p)) {
-                        onTapFrame!(i);
-                        return;
-                      }
-                    }
-                  },
-            child: Container(
-              height: e.sheetH * k,
-              width: e.sheetW * k,
-              alignment: Alignment.topLeft,
-              decoration: BoxDecoration(
-                  color: theme.colors.surfaceContainerHighest,
-                  border: Border.all(color: theme.colors.outlineVariant)),
-              child: CustomPaint(
-                size: Size(e.sheetW * k, e.sheetH * k),
-                painter: _SheetPainter(e, image, k, lit.toSet(), theme.colors.primary),
-              ),
-            ),
-          );
-        });
-      },
-    );
-  }
-}
-
-class _SheetPainter extends CustomPainter {
-  final SpriteElement e;
-  final ui.Image? image;
-  final double k;
-  final Set<int> lit;
-  final Color accent;
-  _SheetPainter(this.e, this.image, this.k, this.lit, this.accent);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (image case var img?) {
-      canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-          Offset.zero & size, Paint()..filterQuality = e.pixelArt ? FilterQuality.none : FilterQuality.medium);
-    }
-    var line = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = accent.withValues(alpha: 0.5);
-    var on = Paint()..color = accent.withValues(alpha: 0.22);
-    var tp = TextPainter(textDirection: TextDirection.ltr);
-    for (var i = 0; i < e.frameCount; i++) {
-      var r = e.frameRect(i);
-      var s = Rect.fromLTWH(r.left * k, r.top * k, r.width * k, r.height * k);
-      if (lit.contains(i)) canvas.drawRect(s, on);
-      canvas.drawRect(s, line);
-      if (s.width > 14 && s.height > 12) {
-        tp.text = TextSpan(
-            text: "${i + 1}",
-            style: TextStyle(fontSize: 9, color: accent, fontWeight: FontWeight.w600));
-        tp.layout();
-        tp.paint(canvas, s.topLeft + const Offset(2, 1));
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SheetPainter old) =>
-      !identical(old.e, e) || old.image != image || old.k != k || old.lit.length != lit.length;
 }
 

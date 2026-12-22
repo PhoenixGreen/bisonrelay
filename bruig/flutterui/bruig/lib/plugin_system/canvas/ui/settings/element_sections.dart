@@ -79,12 +79,10 @@ Widget section(CanvasElement e, String name,
         VoidCallback? onReset,
         bool initiallyOpen = false,
         bool forceOpen = false,
-        Widget? action,
         SectionGlyph? glyph,
         required List<Widget> children}) =>
     CanvasSection(
       key: ValueKey("elementSection-$name"),
-      action: action,
       icon: icon,
       glyph: glyph,
       title: title,
