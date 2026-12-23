@@ -1,7 +1,8 @@
 part of 'generators.dart';
 
-// light.dart is the Gradient & light family: blended colour, waves of light,
-// out-of-focus discs, and stars. (Rings are in generators.dart.)
+// glow.dart is the Gradient & light family: blended colour, waves of light,
+// out-of-focus discs, and stars (Rings are in rings.dart). The light thrown
+// over a finished background is lighting.dart's.
 
 /// _colourGrid draws a [cols] by [rows] lattice over [rect], each corner's
 /// colour from [at] (0xAARRGGBB), blended across each cell. A few hundred

@@ -1,25 +1,68 @@
 part of 'generators.dart';
 
-// marks.dart is the extra kinds of mark the Organic and Graphic & comic
-// styles draw: terrain, soft fire and embers, non-round halftone dots,
-// speed lines, shaded hatching, drips, spray, splashes and watercolour. The
-// styles are in generators.dart and call these for the matching kind.
+// graphic.dart is the Graphic & comic family: the halftone screen and its
+// dots, speed lines, hatching, and every kind of splatter (drips, spray,
+// splashes, watercolour).
 
-/// _terrain fills the bands between contour lines like a relief map:
-/// background at the lowest, through foreground, to accent at the peaks.
-void _terrain(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
-    List<List<double>> field, int cols, int rows, double cell, int levels) {
-  // The field's own grid, so each corner samples an existing value.
-  var area = Rect.fromLTWH(rect.left, rect.top, cols * cell, rows * cell);
-  _colourGrid(canvas, area, cols, rows, (u, v) {
-    var f = field[(v * rows).round()][(u * cols).round()];
-    // Stepped, so each band is one colour.
-    var band = (f * levels).floor() / levels;
-    var c = band < 0.5
-        ? Color.lerp(spec.background, spec.foreground, band * 2)!
-        : Color.lerp(spec.foreground, spec.accent, (band - 0.5) * 2)!;
-    return argbOf(c, spec.intensity.clamp(0.0, 1.0) * 0.85);
-  });
+/// _halftone is the comic-book dot screen: dots sized by ink, the grid tilted
+/// at least fifteen degrees so the eye sees tone rather than a grid.
+void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
+  var step = math.max(3.0, _unit(rect, spec) * 1.2);
+  var noise = ValueNoise(spec.seed);
+  var paint = Paint();
+
+  var angle = (15 + spec.variation * 30) * math.pi / 180;
+  var cos = math.cos(angle), sin = math.sin(angle);
+
+  var reach = (rect.width + rect.height);
+  var cols = (reach / step).ceil();
+  var rows = (reach / step).ceil();
+  var centre = rect.center;
+  var shape = spec.choiceOf(HalftoneDot.values, "dotShape");
+  var inkKind = spec.choiceOf(HalftoneInk.values, "ink");
+  var far = math.sqrt(rect.width * rect.width + rect.height * rect.height) / 2;
+
+  for (var iy = -rows; iy <= rows; iy++) {
+    for (var ix = -cols; ix <= cols; ix++) {
+      var gx = ix * step, gy = iy * step;
+      var p = Offset(
+        centre.dx + gx * cos - gy * sin,
+        centre.dy + gx * sin + gy * cos,
+      );
+      if (!rect.inflate(step).contains(p)) continue;
+
+      // Ink: by default a smooth field, so dots swell in drifts rather than
+      // an even stipple; otherwise a fade across or from the centre.
+      var ink = switch (inkKind) {
+        HalftoneInk.across => ((p.dx - rect.left) / rect.width * 0.95 +
+                (noise.fbm(p.dx / rect.width * 4, p.dy / rect.height * 4,
+                            octaves: 2) -
+                        0.5) *
+                    0.15 *
+                    spec.variation)
+            .clamp(0.0, 1.0),
+        HalftoneInk.fromMiddle =>
+          (1 - (p - rect.center).distance / far).clamp(0.0, 1.0),
+        HalftoneInk.drifts => noise.fbm(
+            (p.dx / rect.width) * 3 + t * 0.15, (p.dy / rect.height) * 3,
+            octaves: 3),
+      };
+      var size = step * 0.62 * ink * (0.35 + spec.density * 1.3);
+      if (size <= 0.15) continue;
+
+      // Accent where drifted ink is heaviest; never on fades (a hard blob).
+      paint.color = faded(
+          inkKind == HalftoneInk.drifts && ink > 0.72
+              ? spec.accent
+              : spec.foreground,
+          spec.intensity.clamp(0.0, 1.0));
+      if (shape == HalftoneDot.circle) {
+        canvas.drawCircle(p, size, paint);
+      } else {
+        _screenDot(canvas, p, size, step, shape, cos, sin, paint);
+      }
+    }
+  }
 }
 
 /// _screenDot is one non-round halftone dot turned to the screen: a square,
@@ -42,6 +85,58 @@ void _screenDot(ui.Canvas canvas, Offset p, double size, double step,
       corners = [turned(-w, -h), turned(w, -h), turned(w, h), turned(-w, h)];
   }
   canvas.drawPath(Path()..addPolygon(corners, true), paint);
+}
+
+/// _speedLines is the ray burst: wedges thrown out from a point, thick at
+/// the frame edge and coming to nothing at the middle, as inked lines do.
+void _speedLines(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
+  if (spec.choiceOf(BurstKind.values, "burstKind") == BurstKind.parallel) {
+    return _parallelLines(canvas, rect, spec, t);
+  }
+  // By default the point wanders with the seed but stays near the middle (a
+  // burst on a corner is a fan); "aim" can centre it or place it.
+  var from = switch (spec.choiceOf(BurstAim.values, "aim")) {
+    BurstAim.middle => rect.center,
+    BurstAim.placed => Offset(rect.left + rect.width * spec.p("aimX"),
+        rect.top + rect.height * spec.p("aimY")),
+    BurstAim.shuffled => Offset(
+        rect.center.dx + (hash(spec.seed, 3, 1) - 0.5) * rect.width * 0.4,
+        rect.center.dy + (hash(spec.seed, 5, 2) - 0.5) * rect.height * 0.4,
+      ),
+  };
+  var reach = (rect.width + rect.height) * 0.9;
+  var count = (12 + spec.density * 90).round();
+  var paint = Paint();
+
+  for (var i = 0; i < count; i++) {
+    // Spread unevenly, or the rays comb into a moiré where they meet.
+    var about = (i / count) * 2 * math.pi +
+        (hash(spec.seed + 11, i, 0) - 0.5) * spec.variation * 0.7 +
+        t * 0.05;
+    var width =
+        (0.004 + hash(spec.seed + 17, i, 1) * 0.03 * (0.4 + spec.variation)) *
+            2 *
+            math.pi;
+    // A gap in the middle, so the burst has an eye to it.
+    var near =
+        reach * (0.03 + hash(spec.seed + 23, i, 2) * 0.35 * spec.variation);
+    var far = reach * (0.7 + hash(spec.seed + 29, i, 3) * 0.5);
+
+    Offset at(double a, double d) =>
+        Offset(from.dx + math.cos(a) * d, from.dy + math.sin(a) * d);
+
+    var path = ui.Path()
+      ..moveTo(at(about, near).dx, at(about, near).dy)
+      ..lineTo(at(about - width, far).dx, at(about - width, far).dy)
+      ..lineTo(at(about + width, far).dx, at(about + width, far).dy)
+      ..close();
+
+    paint.color = faded(
+        i % 7 == 0 ? spec.accent : spec.foreground,
+        (spec.intensity * (0.55 + hash(spec.seed + 31, i, 4) * 0.45))
+            .clamp(0.0, 1.0));
+    canvas.drawPath(path, paint);
+  }
 }
 
 /// _parallelLines is speed lines that all run one way, rather than a burst
@@ -73,6 +168,54 @@ void _parallelLines(
           ..lineTo(b.dx, b.dy + thick)
           ..close(),
         paint);
+  }
+}
+
+/// _crosshatch is inked hatching: one to three crossed passes, by density.
+void _crosshatch(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
+  var step = math.max(2.0, _unit(rect, spec) * 0.9);
+  var shaded = spec.choiceOf(HatchTone.values, "tone") == HatchTone.shaded;
+  var wobble = spec.p("wobble");
+  var noise = ValueNoise(spec.seed + 3);
+  var reach = rect.width + rect.height;
+  var passes = spec.density > 0.66 ? 3 : (spec.density > 0.33 ? 2 : 1);
+
+  for (var pass = 0; pass < passes; pass++) {
+    var angle = (30 + pass * 55 + spec.variation * 25) * math.pi / 180;
+    var paint = Paint()
+      ..color = faded(pass == 2 ? spec.accent : spec.foreground,
+          (spec.intensity * (0.75 - pass * 0.18)).clamp(0.0, 1.0))
+      ..strokeWidth = math.max(0.6, step * 0.1 * (1 + spec.density))
+      ..strokeCap = StrokeCap.round;
+
+    var across = Offset(math.cos(angle), math.sin(angle));
+    var along = Offset(-across.dy, across.dx);
+    var lines = (reach / step).ceil();
+    for (var i = -lines; i <= lines; i++) {
+      // Hand-inked: unevenly spaced, uneven lengths.
+      var off =
+          i * step + hashRange(spec.seed + pass, i, 0, -1, 1) * step * 0.3;
+      var mid = rect.center + along * off;
+      var half = reach /
+          2 *
+          (0.75 +
+              hash(spec.seed + pass * 7, i, 3) * 0.5 * (0.3 + spec.variation));
+      if (!shaded && wobble <= 0) {
+        canvas.drawLine(mid - across * half, mid + across * half, paint);
+      } else {
+        _hatchLine(canvas, rect, noise, paint,
+            mid: mid,
+            across: across,
+            along: along,
+            half: half,
+            step: step,
+            pass: pass,
+            line: i,
+            shaded: shaded,
+            wobble: wobble,
+            seed: spec.seed);
+      }
+    }
   }
 }
 
@@ -130,6 +273,76 @@ void _hatchLine(ui.Canvas canvas, Rect rect, ValueNoise noise, Paint paint,
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke);
+}
+
+/// _splatter is thrown ink: blobs, satellite droplets round them, and drips
+/// off some; each other splatKind is drawn by its own function below.
+void _splatter(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
+  switch (spec.choiceOf(SplatKind.values, "splatKind")) {
+    case SplatKind.blobs:
+      break;
+    case SplatKind.drips:
+      return _drips(canvas, rect, spec, t);
+    case SplatKind.spray:
+      return _spray(canvas, rect, spec, t);
+    case SplatKind.splash:
+      return _splash(canvas, rect, spec, t);
+    case SplatKind.watercolour:
+      return _watercolour(canvas, rect, spec, t);
+  }
+  var unit = _unit(rect, spec);
+  var blobs = (2 + spec.density * 22).round();
+  var paint = Paint();
+
+  for (var i = 0; i < blobs; i++) {
+    var at = Offset(
+      rect.left + hash(spec.seed + 3, i, 0) * rect.width,
+      rect.top + hash(spec.seed + 5, i, 1) * rect.height,
+    );
+    var size = unit * (0.6 + hash(spec.seed + 7, i, 2) * 2.4);
+    paint.color = faded(i % 5 == 0 ? spec.accent : spec.foreground,
+        spec.intensity.clamp(0.0, 1.0));
+
+    // The blob: a wobbling closed curve, not a circle.
+    var path = ui.Path();
+    const steps = 18;
+    for (var s = 0; s <= steps; s++) {
+      var a = s / steps * 2 * math.pi;
+      var r = size *
+          (0.6 +
+              0.55 *
+                  hash(spec.seed + 11, i, s % steps) *
+                  (0.5 + spec.variation) +
+              0.12 * math.sin(a * 3 + t));
+      var p = Offset(at.dx + math.cos(a) * r, at.dy + math.sin(a) * r);
+      s == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(path..close(), paint);
+
+    // Satellites, which are most of what makes it read as a splash.
+    var drops = (3 + spec.variation * 14).round();
+    for (var d = 0; d < drops; d++) {
+      var away = size * (1.3 + hash(spec.seed + 13, i, d) * 4);
+      var about = hash(spec.seed + 17, i, d + 40) * 2 * math.pi;
+      var r = size * 0.08 * (0.4 + hash(spec.seed + 19, i, d + 80) * 1.8);
+      canvas.drawCircle(
+          Offset(
+              at.dx + math.cos(about) * away, at.dy + math.sin(about) * away),
+          r,
+          paint);
+    }
+
+    if (hash(spec.seed + 23, i, 9) < 0.4) {
+      var run = size * (1 + hash(spec.seed + 29, i, 10) * 3);
+      var wide = size * 0.22;
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(at.dx - wide / 2, at.dy, wide, run),
+              Radius.circular(wide / 2)),
+          paint);
+      canvas.drawCircle(Offset(at.dx, at.dy + run), wide * 0.8, paint);
+    }
+  }
 }
 
 /// _drips is paint running down from the top edge: a wet band, and runs of
@@ -202,90 +415,6 @@ void _spray(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
           ..strokeWidth = math.max(1.0, unit * 0.09)
           ..strokeCap = StrokeCap.round
           ..color = faded(colour, spec.intensity * 0.9));
-  }
-}
-
-/// _softFire is fire as light rather than shapes: tongues graded from an
-/// accent core through foreground to nothing at the tips, added together
-/// and blurred.
-void _softFire(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  var noise = ValueNoise(spec.seed);
-  var tongues = (6 + spec.density * 30).round();
-  var tall = spec.p("height");
-  canvas.saveLayer(
-      rect,
-      Paint()
-        ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: rect.width * 0.004, sigmaY: rect.width * 0.004));
-  for (var i = 0; i < tongues; i++) {
-    var x = rect.left +
-        (i + 0.5) / tongues * rect.width +
-        hashRange(spec.seed + 3, i, 0, -1, 1) * rect.width / tongues;
-    var flicker =
-        0.8 + 0.2 * math.sin(t * (3 + hash(spec.seed + 4, i, 0) * 4) + i * 1.3);
-    var height = rect.height *
-        (0.3 + hash(spec.seed + 5, i, 1) * 0.7) *
-        (0.4 + spec.density * 0.6) *
-        tall *
-        (spec.animated ? flicker : 1);
-    var wide = rect.width / tongues * (1.2 + hash(spec.seed + 7, i, 2) * 1.4);
-    var left = <Offset>[], right = <Offset>[];
-    const steps = 18;
-    for (var s = 0; s <= steps; s++) {
-      var up = s / steps;
-      var w =
-          wide * math.pow(1 - up, 0.8) * (0.6 + 0.4 * math.sin((1 - up) * 2.6));
-      var sway = noise.fbm(i * 1.7 + up * 2.2, t * 0.9 - up * 1.4, octaves: 3);
-      var lean = (sway - 0.5) * wide * 2.6 * (0.3 + spec.variation) * up;
-      var y = rect.bottom - height * up;
-      left.add(Offset(x + lean - w / 2, y));
-      right.add(Offset(x + lean + w / 2, y));
-    }
-    var path = Path()..addPolygon([...left, ...right.reversed], true);
-    canvas.drawPath(
-        path,
-        Paint()
-          ..blendMode = BlendMode.plus
-          ..shader = ui.Gradient.linear(
-              Offset(x, rect.bottom), Offset(x, rect.bottom - height), [
-            faded(spec.accent, spec.intensity * 0.9),
-            faded(spec.foreground, spec.intensity * 0.7),
-            faded(spec.foreground, 0),
-          ], [
-            0,
-            0.35,
-            1
-          ]));
-  }
-  canvas.restore();
-}
-
-/// _embers is sparks rising and drifting, fading out before the top.
-void _embers(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  var many = (spec.p("embers") * 80).round();
-  var unit = _unit(rect, spec);
-  for (var i = 0; i < many; i++) {
-    var speed = 0.08 + hash(spec.seed + 13, i, 0) * 0.15;
-    var life = hash(spec.seed + 14, i, 1) + t * speed;
-    life -= life.floorToDouble();
-    var x = rect.left +
-        hash(spec.seed + 15, i, 2) * rect.width +
-        math.sin(life * 9 + i) * unit * 0.8;
-    var y = rect.bottom - life * rect.height * 0.9;
-    var a = spec.intensity *
-        math.sin(life * math.pi) *
-        (0.5 + hash(spec.seed + 16, i, 3) * 0.5);
-    var r = math.max(0.8, unit * 0.06 * (0.6 + hash(spec.seed + 17, i, 4)));
-    canvas.drawCircle(
-        Offset(x, y),
-        r * 3,
-        Paint()
-          ..blendMode = BlendMode.plus
-          ..shader = ui.Gradient.radial(Offset(x, y), r * 3, [
-            faded(spec.accent, a * 0.8),
-            faded(spec.accent, 0),
-          ]));
-    canvas.drawCircle(Offset(x, y), r, Paint()..color = faded(spec.accent, a));
   }
 }
 

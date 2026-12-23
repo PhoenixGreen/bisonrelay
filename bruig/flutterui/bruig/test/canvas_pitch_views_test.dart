@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_metal.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';

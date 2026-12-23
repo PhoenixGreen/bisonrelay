@@ -35,6 +35,7 @@ import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_metal.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';

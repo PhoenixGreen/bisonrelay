@@ -87,8 +87,8 @@ void _paintPattern(
     ProceduralCache? backgrounds,
     double frameRate) {
   // The cached one, for the same background at the same size.
-  var ready = backgrounds?.imageFor(bg.spec, rect.size, time,
-      images: images, on: canvas);
+  var ready =
+      backgrounds?.imageFor(bg.spec, rect.size, images: images, on: canvas);
   if (ready != null) {
     canvas.drawImageRect(
         ready,
@@ -137,7 +137,7 @@ void _paintBackgroundElement(
   }
   // From the editor's cache where it can be; during a gesture (a panel
   // resize) the last one is stretched and a new one made when it ends.
-  var ready = backgrounds?.imageFor(e.spec, bounds.size, time,
+  var ready = backgrounds?.imageFor(e.spec, bounds.size,
           images: images,
           make: !RasterCache.drafting,
           standIn: false,

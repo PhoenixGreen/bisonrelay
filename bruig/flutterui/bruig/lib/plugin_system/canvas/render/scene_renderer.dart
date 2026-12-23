@@ -241,6 +241,10 @@ void paintCanvasDocument(
   /// or null. It moves the scene's backdrop and elements, not the master's,
   /// so a frame or watermark stays put under the shot. See SceneCamera.
   (double, Offset)? camera,
+
+  /// exporting is whether an export is drawing: it knows its pixels exactly,
+  /// so a slow move is drawn at them, twice over (see _slowMovePicture).
+  bool exporting = false,
 }) {
   var rect = doc.size.rect;
   var time = frame / (doc.frameRate <= 0 ? 1 : doc.frameRate);
@@ -275,7 +279,8 @@ void paintCanvasDocument(
               ? _cameraMove(cam, frame, doc, liveMotion, zoom, focus, roll)
               : null;
       var slow = smear == null && smooth && cam == null && smoothMove(zoom)
-          ? _slowMovePicture(canvas, rect, slowMoveMost(doc.scene.camera, zoom))
+          ? _slowMovePicture(
+              canvas, rect, slowMoveMost(doc.scene.camera, zoom), exporting)
           : null;
       if (slow != null) {
         // A slow move (SceneCamera), playing or exported: the scene drawn
@@ -1406,16 +1411,17 @@ double slowMoveMost(SceneCamera? camera, double now) => [
 /// [rect]; or null where it would be too big to make every frame (a page
 /// zoomed far in on the stage), which draws through the zoom instead.
 ///
-/// An export knows its pixels exactly and draws twice over: a picture laid
+/// An export ([exporting]) knows its pixels exactly and draws twice over: a picture laid
 /// down by a fraction of a pixel is smoothed, and at its own size that took
 /// a quarter off the words' edges; drawn double and halved, they are as
 /// sharp as words drawn straight onto the frame. On the screen the canvas
 /// is in points, so the display's pixels a point are added, and once is
 /// enough: a high-density display is already twice over.
-(double, int, int)? _slowMovePicture(ui.Canvas canvas, Rect rect, double most) {
+(double, int, int)? _slowMovePicture(
+    ui.Canvas canvas, Rect rect, double most, bool exporting) {
   var m = canvas.getTransform();
   var px = math.sqrt(m[0] * m[0] + m[1] * m[1]);
-  var k = exportDrawing
+  var k = exporting
       ? px * most * 2
       : px *
           most *

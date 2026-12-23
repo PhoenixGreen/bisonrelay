@@ -553,6 +553,18 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   }
 }
 
+/// _drawGlyph draws one character centred on [at]. A dense rain draws
+/// thousands a frame, so each is laid out once (laidOutText), its alpha in
+/// sixteen steps so that fading tails reuse painters.
+void _drawGlyph(
+    ui.Canvas canvas, String glyph, Offset at, double size, Color color,
+    {String? family}) {
+  if (color.a <= 0.004 || size < 1) return;
+  var painter = laidOutText(glyph,
+      size: size, color: color, family: family, alphaSteps: 15);
+  painter.paint(canvas, at - Offset(painter.width / 2, painter.height / 2));
+}
+
 /// _rain is columns of falling glyphs, brightest at the head of each column
 /// -- or, as a field, glyphs scattered at varying size and angle.
 void _rain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {

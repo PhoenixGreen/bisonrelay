@@ -1,18 +1,6 @@
-import 'package:bruig/plugin_system/canvas/ui/settings/parallax_settings.dart';
-import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
-import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/backdrop_settings.dart';
-import 'package:bruig/components/text.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/background_media_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/canvas_background_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/presets_section.dart';
-import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/stagger_section.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/audio_settings.dart';
@@ -66,123 +54,7 @@ Widget _elementSettingsBody(BuildContext context, CanvasController controller) {
     );
   }
 
-  if (selected == null) {
-    var document = controller.document;
-    // The backdrop on screen (see CanvasDocument.editedBackground): read
-    // from anything else, the panel shows a background nobody is looking at
-    // and each edit is built from the wrong values.
-    var showing = document.editedBackground;
-
-    var picker = backdropKindPicker(showing.backdrop, (kind) {
-      controller.beginInteraction();
-      controller.setBackground(showing.copyWith(
-          backdrop: kind,
-          stage: showing.stage ?? defaultBackgroundStage,
-          parallax: kind == BackdropKind.parallax
-              ? showing.parallax ??
-                  parallaxLooks.first.scenery
-                          .rebase(const ElementBase(id: backgroundParallaxId))
-                      as ParallaxElement
-              : null));
-      controller.endInteraction();
-    });
-    // A stage in the pattern's place: its camera, its set, its light.
-    var stage = showing.isStage
-        ? stageBackdropSettings(
-            context, controller, showing.stageOn(document.size.rect),
-            picker: picker, write: (s) {
-            controller.beginInteraction();
-            controller.putStage(s, transient: true);
-          },
-            begin: controller.beginInteraction,
-            commit: controller.endInteraction,
-            rememberAs: "canvasBackground")
-        : showing.isParallax
-            ? [
-                ParallaxSettings(
-                  key: const ValueKey("parallaxSettings-background"),
-                  controller: controller,
-                  scenery: showing.parallaxOn(document.size.rect),
-                  picker: picker,
-                  write: (p) {
-                    controller.beginInteraction();
-                    controller.putBackdrop(p, transient: true);
-                  },
-                  begin: controller.beginInteraction,
-                  commit: controller.endInteraction,
-                  rememberAs: "canvasBackground",
-                ),
-              ]
-            : null;
-
-    var pattern = ProceduralSettings(
-      kindPicker: picker,
-      sections: true,
-      rememberAs: "canvasBackground",
-      // For the button that makes one run of a movement fit the canvas.
-      canvasFrames: document.frames,
-      // No caption: the panel's header already says these are the background's.
-      spec: showing.spec,
-      onBegin: controller.beginInteraction,
-      onCommit: controller.endInteraction,
-      // The pattern back to its start only, keeping music or a picture on it.
-      onReset: () => controller.setBackground(CanvasBackground(
-          picture: showing.picture,
-          video: showing.video,
-          sound: showing.sound,
-          stage: showing.stage)),
-      onChanged: (spec) {
-        controller.beginInteraction();
-        controller.setBackground(showing.copyWith(spec: spec), transient: true);
-      },
-    );
-
-    // What the background carries over the pattern: picture, video, sound.
-    var settings = CanvasSections(
-      key: const ValueKey("backgroundSections"),
-      children: [
-        ...?stage,
-        if (stage == null) pattern,
-        ...backgroundMediaSettings(context, controller),
-        // Saved background designs, last as on every element; patterns
-        // only, so not while the background is a stage.
-        if (stage == null)
-          CanvasSection(
-            key: const ValueKey("elementSection-presets"),
-            icon: Icons.bookmarks_outlined,
-            title: "Presets",
-            summary: "Backgrounds to start from",
-            remember: "canvasBackground.presets",
-            children: [
-              backgroundPresetsSection(controller, showing.spec, onUse: (spec) {
-                controller.beginInteraction();
-                controller.setBackground(showing.copyWith(spec: spec));
-                controller.endInteraction();
-              }),
-            ],
-          ),
-      ],
-    );
-
-    // A backdrop on the shared canvas is drawn in front of every scene's,
-    // so these settings are the master's and change every scene: say so.
-    if (!document.sharedBackdrop) return settings;
-    return Column(
-      key: const ValueKey("sharedBackdropNote"),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(bottom: 10),
-          child: Txt.S(
-            "This is the shared canvas's backdrop, so it is behind every "
-            "scene and these settings change all of them.",
-            color: TextColor.onSurfaceVariant,
-          ),
-        ),
-        settings,
-      ],
-    );
-  }
+  if (selected == null) return canvasBackgroundSettings(context, controller);
 
   // No heading naming the element: the panel's header already does.
   return Column(

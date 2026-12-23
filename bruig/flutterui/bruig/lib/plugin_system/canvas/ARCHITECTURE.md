@@ -134,6 +134,32 @@ and remembered against it: its `==`, the kept pictures' keys
 (`ProceduralCache`, the scenery layers) and the lit surfaces' colour grids
 all use it.
 
+A pattern is drawn by `paintProcedural` (`render/procedural/generators.dart`,
+one library in parts by subject): the library itself holds only the
+dispatch to each style and the pattern's clock (rests, runs, seamless
+loops); `effects.dart` the finish over the whole (grade, masks, scan lines,
+grain, vignette); `lighting.dart` the light thrown over it (`LightSpec`);
+`glow.dart` the Gradient & light family; `tech.dart` the Grids & tech
+family; `organic.dart` contours, terrain, flames and embers; `graphic.dart`
+halftone, speed lines, hatching and every splatter; `rings.dart` rings and
+their icons; `metals.dart` the lit surfaces' lattice and every Metal finish;
+`surfaces.dart` the Surface style. It is one function of the rectangle,
+the spec, the time and a `ProceduralDetail`: how finely the lit surfaces
+are worked out, the editor's by default, a thumbnail's coarser, an
+export's at its own pixels. An export draws the whole document through the
+renderer, which hands no detail down, so it runs inside `atDetail`, whose
+detail is the default while it runs; whether a slow move is drawn at an
+export's exact pixels is the export's own word (`exporting` on
+`paintCanvasDocument`). The Metal style's own settings are `MetalSpec`
+(`model/procedural_metal.dart`).
+
+The canvas's own background has its panel in
+`ui/settings/canvas_background_settings.dart`, shown with nothing selected;
+its pattern, stage or scenery is built by the same `backdropSettings`
+(`ui/settings/backdrop_settings.dart`) as a Background element's, each
+saying how a new choice is written (its own stage and scenery ids) and
+where an edit goes.
+
 A fade (`GradientSpec`, in `lib/components/paint_spec.dart`, shared by every
 kind with a colour that fades) is read through `json_read.dart` too: its
 places and handles nought to one, its angle within `GradientSpec.maxAngle`,
@@ -1760,7 +1786,8 @@ store and caches keep, and against what, is in Pictures.
 
 A generated background is kept as a picture unless it moves
 (`ProceduralSpec.isMoving`: animated, and its pattern, a visible layer's or
-its grain moves). Whether a pattern moves is said by its style and, where
+its grain moves), so a kept one is keyed without a moment: it is the same
+at any. Whether a pattern moves is said by its style and, where
 its kinds differ, its kind (`ProceduralSpec.moves`, an exhaustive switch):
 crosshatch, evenly lit dots, halftone ink across or from the middle, and
 spray, splash and watercolour never read the time, so they are kept, offer

@@ -1,9 +1,380 @@
 part of 'generators.dart';
 
-// metals.dart is the Metal texture's finishes other than brushed
-// (_metalColours in generators.dart): a lit height-and-colour lattice like
-// the surfaces, plus a mirror term (see _shadeLattice). Rust and damage
-// apply to every finish.
+// metals.dart is the lit surfaces' lattice (worked out once per design and
+// size, shaded from one light), which Surface shares, and every finish of
+// the Metal style: brushed (_metalColours) and the others
+// (_metalFinishColours), each a height-and-colour lattice with a mirror
+// term (see _shadeLattice). Rust and damage apply to every finish.
+
+/// _lattices is the lit surfaces' colour grids (Metal and Surface), newest
+/// last. Working one out is most of a still frame's cost (about 60 ms at
+/// 1080p) and depends only on the design and the size, so a still export,
+/// a thumbnail or a stage without a raster cache works it out once. One is
+/// up to 800 KB in the editor (448 points a side), but an export's is at
+/// its own pixels, up to 4096 a side: 33 MB at 4K. So only a few are kept,
+/// and they go with the renderer's other caches (clearLattices).
+final _lattices = <_LatticeKey, Int32List>{};
+
+const _latticeKeep = 4;
+
+/// clearLattices lets go of every colour grid kept.
+void clearLattices() => _lattices.clear();
+
+/// latticesHeld is how many colour grids [_lattices] keeps, for a test that
+/// they are let go of with the renderer's other caches.
+@visibleForTesting
+int get latticesHeld => _lattices.length;
+
+/// _LatticeKey is the design written out, the exact colours (written out,
+/// they are rounded to bytes) and the lattice's size.
+typedef _LatticeKey = ({
+  String design,
+  (double, double, double) background,
+  (double, double, double) foreground,
+  (double, double, double) accent,
+  double width,
+  double height,
+  (int, int) points,
+});
+
+/// _lattice draws [spec]'s lit surface over [rect], its colours from [make]
+/// or from the last time the same design was drawn at the same size.
+void _lattice(
+    ui.Canvas canvas,
+    Rect rect,
+    ProceduralSpec spec,
+    ProceduralDetail detail,
+    Int32List Function(Rect, ProceduralSpec, int cols, int rows) make) {
+  if (math.min(rect.width, rect.height) <= 0) return;
+  var (cols, rows) = detail.latticeSize(rect);
+  (double, double, double) rgb(Color c) => (c.r, c.g, c.b);
+  _LatticeKey key = (
+    design: spec.identity,
+    background: rgb(spec.background),
+    foreground: rgb(spec.foreground),
+    accent: rgb(spec.accent),
+    width: rect.width,
+    height: rect.height,
+    points: (cols, rows),
+  );
+  var colours = _lattices.remove(key) ?? make(rect, spec, cols, rows);
+  _lattices[key] = colours;
+  if (_lattices.length > _latticeKeep) _lattices.remove(_lattices.keys.first);
+  _drawGrid(canvas, rect, cols, rows, colours);
+}
+
+/// _LatticeScale is what a lit surface's features are sized by: the
+/// shorter side and the step between lattice points, [size] (the
+/// relativeScale, held to a floor) and [ceiling], the finest frequency the
+/// lattice can carry.
+typedef _LatticeScale = ({
+  double short,
+  double stepX,
+  double stepY,
+  double size,
+  double ceiling,
+  double Function(double frequency) carried,
+  double Function(double slope, double frequency) depthFor,
+});
+
+/// _latticeScale is [rect]'s lattice of [cols] by [rows] for [spec], its
+/// size no less than [floor].
+_LatticeScale _latticeScale(Rect rect, ProceduralSpec spec, int cols, int rows,
+    {double floor = 0.08}) {
+  // No frequency may exceed about two lattice cells a feature, or it aliases
+  // into pebbles; every frequency goes through carried().
+  var ceiling = math.min(cols, rows) / 2.2;
+  return (
+    short: math.min(rect.width, rect.height),
+    stepX: rect.width / cols,
+    stepY: rect.height / rows,
+    // In units of the shorter side, so a surface is the same at any size.
+    size: math.max(floor, spec.relativeScale),
+    ceiling: ceiling,
+    carried: (frequency) => math.min(frequency, ceiling),
+    // Relief is given as the slope it reaches, not a depth: the light sees
+    // only slope, and a fixed depth at fine frequencies corrugates a sheet.
+    depthFor: (slope, frequency) => slope / math.max(1.0, frequency),
+  );
+}
+
+/// The light every lit surface is shaded by: from the upper left, as
+/// everywhere in the app (a turned background turns it too; see
+/// _patternLayer), and the half vector between it and the eye, for the
+/// highlight.
+const _lightX = -0.42, _lightY = -0.58, _lightZ = 0.70;
+
+final (double, double, double) _half = () {
+  var hx = _lightX, hy = _lightY, hz = _lightZ + 1;
+  var length = math.sqrt(hx * hx + hy * hy + hz * hz);
+  return (hx / length, hy / length, hz / length);
+}();
+
+/// _Shade is one lattice point's colour (0xAARRGGBB) from its index [at],
+/// its place [u], [v] (nought to one across and down), its surface normal's
+/// [nx] and [ny], how squarely it faces the light ([lit], the normal on the
+/// light) and the eye ([toEye], on the half vector, nought to one).
+typedef _Shade = int Function(
+    int at, double u, double v, double nx, double ny, double lit, double toEye);
+
+/// _shadeEach is every lattice point's colour from [shade], the surface's
+/// normals worked out from [height]: tilted by [gain], divided by the
+/// lattice spacing so that any lattice agrees.
+Int32List _shadeEach(_LatticeScale lattice, int cols, int rows,
+    Float64List height, double gain, _Shade shade) {
+  var (:short, :stepX, :stepY, size: _, ceiling: _, carried: _, depthFor: _) =
+      lattice;
+  var slopeX = gain / math.max(0.0001, 2 * stepX / short);
+  var slopeY = gain / math.max(0.0001, 2 * stepY / short);
+  var (hx, hy, hz) = _half;
+  var colours = Int32List((cols + 1) * (rows + 1));
+  for (var iy = 0; iy <= rows; iy++) {
+    for (var ix = 0; ix <= cols; ix++) {
+      var at = iy * (cols + 1) + ix;
+      var left = height[iy * (cols + 1) + math.max(0, ix - 1)];
+      var right = height[iy * (cols + 1) + math.min(cols, ix + 1)];
+      var up = height[math.max(0, iy - 1) * (cols + 1) + ix];
+      var down = height[math.min(rows, iy + 1) * (cols + 1) + ix];
+      // The surface normal, from the height differences.
+      var nx = -(right - left) * slopeX;
+      var ny = -(down - up) * slopeY;
+      var len = math.sqrt(nx * nx + ny * ny + 1);
+      nx /= len;
+      ny /= len;
+      var nz = 1 / len;
+      colours[at] = shade(
+          at,
+          ix / cols,
+          iy / rows,
+          nx,
+          ny,
+          nx * _lightX + ny * _lightY + nz * _lightZ,
+          (nx * hx + ny * hy + nz * hz).clamp(0.0, 1.0));
+    }
+  }
+  return colours;
+}
+
+/// _shadeLattice lights a lattice of heights and colours into a colour per
+/// point, for the surfaces and the metal finishes other than brushed: a
+/// diffuse light lifted so the far side is shaded rather than black, and a
+/// highlight as tight as each point's gloss. [metal] is how much each point
+/// mirrors its surroundings rather than scattering; a tinted reflection,
+/// more than any highlight, is what reads as metal.
+Int32List _shadeLattice(
+    _LatticeScale lattice,
+    ProceduralSpec spec,
+    int cols,
+    int rows,
+    Float64List height,
+    Float64List red,
+    Float64List green,
+    Float64List blue,
+    Float64List gloss,
+    {Float64List? metal,
+    double gain = 0}) {
+  var bright = 0.55 + spec.intensity * 0.6;
+
+  // The highlight's curve, tabled once per gloss: a fractional power at
+  // every point is the most expensive thing in the lattice.
+  const steps = 1024;
+  var curves = <double, Float64List>{};
+  Float64List curveFor(double g) => curves.putIfAbsent(g, () {
+        var c = Float64List(steps + 1);
+        for (var i = 0; i <= steps; i++) {
+          c[i] = math.pow(i / steps, 6 + g * g * 120).toDouble() * g * 0.9;
+        }
+        return c;
+      });
+
+  return _shadeEach(
+      lattice, cols, rows, height, gain > 0 ? gain : 0.6 + spec.density * 0.2,
+      (at, fu, fv, nx, ny, lit, toEye) {
+    var diffuse = 0.45 + 0.55 * lit / 0.70;
+    var g = gloss[at];
+    // Rounded to one of 64 glosses, so gloss that varies across a surface
+    // (dulled by rust, say) builds at most 64 tables, not one per point.
+    var specular =
+        g <= 0 ? 0.0 : curveFor((g * 64).round() / 64)[(toEye * steps).round()];
+    var m = metal == null ? 0.0 : metal[at];
+    var env = 0.0;
+    if (m > 0) {
+      // What the surface sees, reflected: a bright sky above a dark
+      // horizon, swept down the sheet and bent by every slope in it.
+      var t = fv * 0.9 + fu * 0.15 + ny * 2.2 + nx * 0.6;
+      env = 0.62 +
+          0.38 * math.cos(t * math.pi * 1.4) -
+          0.55 * math.exp(-math.pow((t - 0.52) / 0.07, 2));
+    }
+    double ch(double c) {
+      var scattered = c * diffuse * bright;
+      var mirrored = c * env * bright * 1.15;
+      return scattered * (1 - m) + mirrored * m + specular;
+    }
+
+    return packArgb(1, ch(red[at]), ch(green[at]), ch(blue[at]));
+  });
+}
+
+/// _metalColours is a brushed metal sheet as a height field lit from one side:
+/// scratches are low places seen where the surface tilts, and highlights
+/// land on slopes, never on matt rust. Brushing is stretched smooth noise,
+/// dents [worley], scratches [ridged]. Size is feature size, Brightness the
+/// light, Variation the brushing's stretch, Density how far relief tilts.
+Int32List _metalColours(Rect rect, ProceduralSpec spec, int cols, int rows) {
+  var m = spec.metal;
+  // The low floor reaches a blasted, granular finish.
+  var lattice = _latticeScale(rect, spec, cols, rows, floor: 0.06);
+  var (:short, :stepX, :stepY, :size, :carried, :depthFor, ceiling: _) =
+      lattice;
+
+  var brush = ValueNoise(spec.seed);
+  var crease = ValueNoise(spec.seed + 4099);
+  var crust = ValueNoise(spec.seed + 7717);
+  var patch = ValueNoise(spec.seed + 1229);
+  var sheen = ValueNoise(spec.seed + 3313);
+
+  // Brushing frequency across the sheet, broad to fine with roughness.
+  var across = carried(math.max(3.0, (10 + m.roughness * 110) / size));
+  // Its stretch along: 1 is a blasted finish, more a long hairline drag.
+  var stretch = 1 + spec.variation * 26;
+  var along = math.max(0.6, across / stretch);
+  var grainDepth = depthFor(0.2 + m.roughness * 1.0, across);
+
+  // The slow unevenness of the sheet under the brushing. Its depth must use
+  // its real frequency or it drowns the grain at small Size.
+  var swellAlong = carried(1.7 / size), swellAcross = carried(2.3 / size);
+  var swellDepth = depthFor(0.18, math.max(swellAlong, swellAcross));
+
+  // Rust threshold. Smooth noise clusters round its middle, so these are
+  // levels the field actually crosses, not a fraction of 0..1.
+  var rustLevel = 0.72 - m.rust * 0.38;
+
+  var dentSize = carried(13 / size);
+  var dentDepth = depthFor(0.16 * m.damage, dentSize);
+  // Scratches long and thin: nearer isotropic, the creases join into a web
+  // that looks like cracked paint.
+  var scratchAcross = carried(150 / size), scratchAlong = 0.5 / size;
+  var scratchDepth = depthFor(0.5 + m.damage * 0.8, scratchAcross);
+  var crustAcross = carried(across * 1.6);
+  var crustDepth = depthFor(0.9, crustAcross);
+
+  var count = (cols + 1) * (rows + 1);
+  var height = Float64List(count);
+  var rusted = Float64List(count);
+  var shine = Float64List(count);
+
+  for (var iy = 0; iy <= rows; iy++) {
+    for (var ix = 0; ix <= cols; ix++) {
+      var u = (ix * stepX) / short;
+      var v = (iy * stepY) / short;
+      var at = iy * (cols + 1) + ix;
+
+      // Brushing: one octave; lower ones add a swell that reads as water.
+      var h = (brush.at(u * along, v * across) - 0.5) * grainDepth;
+      // The swell under it: without it the sheet reads as printed paper.
+      h += (brush.at(u * swellAlong, v * swellAcross) - 0.5) * swellDepth;
+
+      if (m.damage > 0) {
+        // Dents: only the cells the damage keeps (all of them is a golf
+        // ball), each a different size (all one size is perforations).
+        var (distance, which) =
+            worley(spec.seed + 31, u * dentSize, v * dentSize);
+        var keep = m.damage * 0.22;
+        if (which < keep) {
+          var spread = which / math.max(0.0001, keep);
+          // A radius inside the cell, so each dent has flat metal round it;
+          // dents meeting at cell walls look like flaking paint.
+          var radius = 0.3 + spread * 0.45;
+          // Smoothstep: a cube's point and rim crease light up as arrowheads.
+          h -= smoothstep(0, 1, 1 - distance / radius) *
+              dentDepth *
+              (0.45 + spread);
+        }
+        // Scratches: one octave, as a second breaks the long ones into dashes.
+        var creased =
+            ridged(crease, u * scratchAlong, v * scratchAcross, octaves: 1);
+        // A high, narrow threshold keeps only the sharpest creases.
+        var cut = ((creased - (0.93 - m.damage * 0.10)) / 0.05).clamp(0.0, 1.0);
+        h -= cut * scratchDepth;
+      }
+
+      // Rust: a threshold on a smooth field, ragged at the edge, deep inside.
+      var r = 0.0;
+      if (m.rust > 0) {
+        var n = patch.fbm(u * 4.2, v * 4.2, octaves: 3);
+        if (n > rustLevel) {
+          r = ((n - rustLevel) / math.max(0.0001, 0.85 - rustLevel))
+              .clamp(0.0, 1.0);
+          // Crust stands proud and is rough at its own scale.
+          h += (crust.fbm(u * crustAcross, v * crustAcross, octaves: 2) - 0.4) *
+              crustDepth *
+              r;
+        }
+      }
+
+      height[at] = h;
+      rusted[at] = r;
+      // How polished the sheet is here: wear varies slowly, so one octave.
+      shine[at] = 0.5 + sheen.at(u * 1.1, v * 1.1);
+    }
+  }
+
+  // Power makes the highlight small, force makes it bright: high Shine is
+  // both, a mirror; low is broad and weak, bead-blasted.
+  var power = 4 + m.shine * m.shine * 70;
+  var force = 0.10 + m.shine * 0.95;
+
+  // Plain numbers, so the loop does not allocate Colors per point.
+  var mr = spec.background.r, mg = spec.background.g, mb = spec.background.b;
+  var lr = spec.foreground.r, lg = spec.foreground.g, lb = spec.foreground.b;
+  var or_ = spec.accent.r, og = spec.accent.g, ob = spec.accent.b;
+  var bright = 0.6 + spec.intensity * 0.6;
+
+  // The highlight curve as a lookup table: math.pow per point is too slow.
+  const steps = 1024;
+  var curve = Float64List(steps + 1);
+  for (var i = 0; i <= steps; i++) {
+    var t = i / steps;
+    // Two lobes, a tight glint over a broad sheen: a tight lobe alone is so
+    // small the lattice misses it, and high Shine reads duller.
+    curve[i] = 0.72 * math.pow(t, power).toDouble() +
+        0.28 * math.pow(t, power * 0.18).toDouble();
+  }
+
+  return _shadeEach(lattice, cols, rows, height, 0.35 + spec.density * 1.1,
+      (at, u, v, nx, ny, lit, toEye) {
+    var diffuse = lit.clamp(0.0, 1.0);
+    var slot = toEye * steps;
+    // One short of the end so low + 1 is in the table: toEye is exactly
+    // one wherever the surface is flat.
+    var low = slot.floor().clamp(0, steps - 1);
+    var lift = slot - low;
+    var highlight =
+        (curve[low] + (curve[low + 1] - curve[low]) * lift) * force * shine[at];
+
+    var r = rusted[at];
+    // Rust is matt: the highlight fades out across a patch.
+    highlight *= 1 - r * 0.95;
+    // Rough grain dulls it too.
+    highlight *= 1 - m.roughness * 0.3;
+
+    // Rust is the accent colour darkened towards a patch's middle, never
+    // mixed towards brown, so a grey accent stays grey.
+    var dark = 1 - r * 0.5;
+    var sr = mr + (or_ * dark - mr) * r;
+    var sg = mg + (og * dark - mg) * r;
+    var sb = mb + (ob * dark - mb) * r;
+    // Well off black: metal in shadow is still metal.
+    var shade = (0.52 + diffuse * 0.62) * bright;
+
+    var red = sr * shade + lr * highlight;
+    var green = sg * shade + lg * highlight;
+    var blue = sb * shade + lb * highlight;
+
+    return packArgb(1, red, green, blue);
+  });
+}
 
 Int32List _metalFinishColours(
     Rect rect, ProceduralSpec spec, int cols, int rows) {

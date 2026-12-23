@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_metal.dart';
 import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';

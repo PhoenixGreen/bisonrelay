@@ -88,16 +88,16 @@ void main() {
       // Nothing yet: the first frame draws it the slow way, which is the
       // right way round -- a frame that is late is worse than a frame that
       // cost what it used to cost.
-      expect(cache.imageFor(banner.background.spec, size, 0), isNull);
+      expect(cache.imageFor(banner.background.spec, size), isNull);
 
       await settle(tester);
-      var ready = cache.imageFor(banner.background.spec, size, 0);
+      var ready = cache.imageFor(banner.background.spec, size);
       expect(ready, isNotNull, reason: "the raster should have finished");
       expect(ready!.width, size.width.round());
       expect(ready.height, size.height.round());
 
       // And it is the same picture, not a new one each time.
-      expect(identical(cache.imageFor(banner.background.spec, size, 0), ready),
+      expect(identical(cache.imageFor(banner.background.spec, size), ready),
           isTrue);
     });
 
@@ -108,9 +108,9 @@ void main() {
       var spec = bannerCanvas().background.spec;
       const size = Size(400, 225);
 
-      cache.imageFor(spec, size, 0);
+      cache.imageFor(spec, size);
       await settle(tester);
-      var first = cache.imageFor(spec, size, 0);
+      var first = cache.imageFor(spec, size);
       expect(first, isNotNull);
 
       // Changed, so what is held is a picture of a design nobody is looking
@@ -120,11 +120,11 @@ void main() {
       // itself on every frame of the drag, and the dearest generator in the
       // list shades a point per pixel.
       var edited = spec.copyWith(seed: spec.seed + 1);
-      expect(cache.imageFor(edited, size, 0), same(first),
+      expect(cache.imageFor(edited, size), same(first),
           reason: "a raster behind, which is not something anybody can see");
 
       await settle(tester);
-      var next = cache.imageFor(edited, size, 0);
+      var next = cache.imageFor(edited, size);
       expect(next, isNotNull);
       expect(next, isNot(same(first)), reason: "and then it is the new one");
 
@@ -133,7 +133,7 @@ void main() {
       // pages draw two side by side, and a transition draws the scene leaving
       // and the scene arriving together for its whole length. Going back to a
       // design that is still in the cache costs nothing.
-      expect(cache.imageFor(spec, size, 0), same(first),
+      expect(cache.imageFor(spec, size), same(first),
           reason: "the design before it was kept, not thrown away");
     });
 
@@ -150,21 +150,21 @@ void main() {
 
       var specs = [for (var i = 0; i < 7; i++) spec.copyWith(seed: 100 + i)];
       for (var one in specs) {
-        cache.imageFor(one, size, 0);
+        cache.imageFor(one, size);
         await settle(tester);
       }
 
       // The last six are held and answer at once.
-      var held = [for (var one in specs.skip(1)) cache.imageFor(one, size, 0)];
+      var held = [for (var one in specs.skip(1)) cache.imageFor(one, size)];
       expect(held.every((i) => i != null), isTrue);
       expect(held.toSet().length, 6, reason: "six different pictures");
 
       // The first is gone. Asking for it hands back the newest picture as a
       // stand-in of the right size -- which is how a cache miss looks from
       // outside -- and the real one arrives a raster later.
-      expect(cache.imageFor(specs.first, size, 0), same(held.last));
+      expect(cache.imageFor(specs.first, size), same(held.last));
       await settle(tester);
-      var again = cache.imageFor(specs.first, size, 0);
+      var again = cache.imageFor(specs.first, size);
       expect(again, isNot(same(held.last)));
       expect(again, isNotNull);
     });
@@ -175,10 +175,10 @@ void main() {
       addTearDown(cache.dispose);
       var spec = bannerCanvas().background.spec;
 
-      cache.imageFor(spec, const Size(400, 225), 0);
+      cache.imageFor(spec, const Size(400, 225));
       await settle(tester);
-      expect(cache.imageFor(spec, const Size(400, 225), 0), isNotNull);
-      expect(cache.imageFor(spec, const Size(800, 450), 0), isNull);
+      expect(cache.imageFor(spec, const Size(400, 225)), isNotNull);
+      expect(cache.imageFor(spec, const Size(800, 450)), isNull);
     });
 
     testWidgets("a background that moves is not kept at all",
@@ -190,9 +190,9 @@ void main() {
       var moving =
           bannerCanvas().background.spec.copyWith(animated: true, speed: 1);
 
-      expect(cache.imageFor(moving, const Size(400, 225), 0), isNull);
+      expect(cache.imageFor(moving, const Size(400, 225)), isNull);
       await settle(tester);
-      expect(cache.imageFor(moving, const Size(400, 225), 0), isNull);
+      expect(cache.imageFor(moving, const Size(400, 225)), isNull);
     });
   });
 

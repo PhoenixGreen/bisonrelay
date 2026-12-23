@@ -189,11 +189,12 @@ void main() {
 
   test("an export works the metal out at its own pixels", () {
     const page = Rect.fromLTWH(0, 0, 1280, 720);
-    expect(latticeSize(page), (448, 448), reason: "the editor's, for speed");
-    var exported = atExportDetail(1.5, () => latticeSize(page));
+    (int, int) size() => ProceduralDetail.drawn.latticeSize(page);
+    expect(size(), (448, 448), reason: "the editor's, for speed");
+    var exported = atDetail(const ProceduralDetail.export(1.5), size);
     expect(exported, (1920, 1080), reason: "a point an output pixel");
-    expect(latticeSize(page), (448, 448), reason: "and the editor's after");
-    expect(atExportDetail(10, () => latticeSize(page)).$1, 4096,
+    expect(size(), (448, 448), reason: "and the editor's after");
+    expect(atDetail(const ProceduralDetail.export(10), size).$1, 4096,
         reason: "within reason");
   });
 }

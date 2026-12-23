@@ -1,16 +1,86 @@
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/parallax_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/stage_settings.dart';
 import 'package:flutter/material.dart';
 
-// backdrop_settings.dart is a background's first Pattern choice (flat or a
-// 3D stage) and the stage's settings, for canvas and Background element.
+// backdrop_settings.dart is a background's first choice (a pattern, a 3D
+// stage or parallax scenery) and the settings of whichever it is, for the
+// canvas's background and a Background element alike.
 
-/// backdropKindPicker chooses what a background draws.
-Widget backdropKindPicker(
+/// backdropSettings is a background's sections under the choice of what it
+/// draws: its pattern, its stage or its scenery, whichever [kind] is. What
+/// differs between the canvas's background and a Background element is
+/// passed in: how a new choice is written ([pick]: each gives a new stage or
+/// scenery its own id), where each edit goes, and the canvas's own extras
+/// for its pattern ([canvasFrames], [onReset]). [stage] and [scenery] are
+/// asked for only when shown.
+List<Widget> backdropSettings(
+  BuildContext context,
+  CanvasController controller, {
+  required BackdropKind kind,
+  required void Function(BackdropKind) pick,
+  required StageElement Function() stage,
+  required ParallaxElement Function() scenery,
+  required ProceduralSpec spec,
+  required void Function(StageElement) writeStage,
+  required void Function(ParallaxElement) writeScenery,
+  required void Function(ProceduralSpec) writeSpec,
+  required VoidCallback begin,
+  required VoidCallback commit,
+  required String rememberAs,
+  required Key sceneryKey,
+  int? canvasFrames,
+  VoidCallback? onReset,
+}) {
+  var picker = _backdropKindPicker(kind, (next) {
+    begin();
+    pick(next);
+    commit();
+  });
+  return switch (kind) {
+    BackdropKind.stage => _stageBackdropSettings(context, controller, stage(),
+        picker: picker,
+        write: writeStage,
+        begin: begin,
+        commit: commit,
+        rememberAs: rememberAs),
+    BackdropKind.parallax => [
+        ParallaxSettings(
+          key: sceneryKey,
+          controller: controller,
+          scenery: scenery(),
+          picker: picker,
+          write: writeScenery,
+          begin: begin,
+          commit: commit,
+          rememberAs: rememberAs,
+        ),
+      ],
+    BackdropKind.flat => [
+        ProceduralSettings(
+          kindPicker: picker,
+          sections: true,
+          rememberAs: rememberAs,
+          canvasFrames: canvasFrames,
+          spec: spec,
+          onBegin: begin,
+          onCommit: commit,
+          onReset: onReset,
+          onChanged: writeSpec,
+        ),
+      ],
+  };
+}
+
+/// _backdropKindPicker chooses what a background draws.
+Widget _backdropKindPicker(
         BackdropKind kind, ValueChanged<BackdropKind> onPick) =>
     CanvasControlGroup(
       label: "Background",
@@ -30,9 +100,9 @@ Widget backdropKindPicker(
       ],
     );
 
-/// stageBackdropSettings is a stage background's settings: the kind picker,
+/// _stageBackdropSettings is a stage background's settings: the kind picker,
 /// then camera, set and light. [write] puts back the edited stage.
-List<Widget> stageBackdropSettings(
+List<Widget> _stageBackdropSettings(
   BuildContext context,
   CanvasController controller,
   StageElement stage, {

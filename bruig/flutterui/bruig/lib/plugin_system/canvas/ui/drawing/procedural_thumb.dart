@@ -51,15 +51,10 @@ class _ThumbPainter extends CustomPainter {
     // Lattice points to the thumbnail's pixels, not the frame's: a lit surface
     // is most of a second of work at full size. The time is a moment in, since
     // rain that has not started falling is an empty rectangle.
-    var detail = latticeDetail;
-    latticeDetail = (k * 1.5).clamp(0.15, 1.0);
-    try {
-      paintProcedural(
-          canvas, Rect.fromLTWH(0, 0, across, size.height / k), spec,
-          time: 1.5, frameRate: 30);
-    } finally {
-      latticeDetail = detail;
-    }
+    paintProcedural(canvas, Rect.fromLTWH(0, 0, across, size.height / k), spec,
+        time: 1.5,
+        frameRate: 30,
+        detail: ProceduralDetail((k * 1.5).clamp(0.15, 1.0)));
     canvas.restore();
   }
 

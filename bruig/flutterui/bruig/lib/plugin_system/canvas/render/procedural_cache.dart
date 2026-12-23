@@ -57,14 +57,13 @@ class ProceduralCache extends ChangeNotifier {
   bool _disposed = false;
 
   /// keyFor is what makes two requests the same, at any scale: the design,
-  /// the size, the moment (for a background that moves), and which of its
-  /// pictures have arrived -- an icon arrives late, and without it in the
-  /// key the icon-less raster would be kept for ever.
+  /// the size, and which of its pictures have arrived -- an icon arrives
+  /// late, and without it in the key the icon-less raster would be kept for
+  /// ever. No moment: only a still background is kept, the same at any.
   @visibleForTesting
-  static String keyFor(ProceduralSpec spec, ui.Size size, double time,
+  static String keyFor(ProceduralSpec spec, ui.Size size,
           [CanvasImageSource? images]) =>
       "${spec.identity}|${size.width.round()}x${size.height.round()}"
-      "|${spec.isMoving ? time.toStringAsFixed(3) : ""}"
       "|${_ready(spec, images)}";
 
   /// _ready is which of a design's pictures can be drawn right now.
@@ -136,7 +135,7 @@ class ProceduralCache extends ChangeNotifier {
   /// lands stalls a drag (the Metal texture shades every pixel). Never
   /// another size's raster, which would show stretched; but the same design
   /// at another zoom is shown stretched until the zoom settles.
-  ui.Image? imageFor(ProceduralSpec spec, ui.Size size, double time,
+  ui.Image? imageFor(ProceduralSpec spec, ui.Size size,
       {CanvasImageSource? images,
       bool make = true,
       bool standIn = true,
@@ -146,19 +145,18 @@ class ProceduralCache extends ChangeNotifier {
     if (spec.isMoving) return null;
     if (size.width < 1 || size.height < 1) return null;
 
-    var base = keyFor(spec, size, time, images);
+    var base = keyFor(spec, size, images);
     var scale = _scaleOn(on, size);
     var key = "$base@$scale";
     if (_held(key) case var held?) return held;
     if (_atAnotherScale(base, key) case var other?) {
       if (make) {
-        _afterSettling(
-            key, () => _make(spec, size, scale, time, key, base, images));
+        _afterSettling(key, () => _make(spec, size, scale, key, base, images));
       }
       return _held(other);
     }
     if (make && !_making.contains(key)) {
-      _make(spec, size, scale, time, key, base, images);
+      _make(spec, size, scale, key, base, images);
     }
 
     // A stand-in of the same size while this one is made. Not for an
@@ -186,13 +184,12 @@ class ProceduralCache extends ChangeNotifier {
   }
 
   Future<void> _make(ProceduralSpec spec, ui.Size size, double scale,
-      double time, String key, String base, CanvasImageSource? images) async {
+      String key, String base, CanvasImageSource? images) async {
     _making.add(key);
     try {
       var recorder = ui.PictureRecorder();
       var canvas = ui.Canvas(recorder)..scale(scale);
-      paintProcedural(canvas, ui.Offset.zero & size, spec,
-          time: time, images: images);
+      paintProcedural(canvas, ui.Offset.zero & size, spec, images: images);
       var picture = recorder.endRecording();
       ui.Image image;
       try {
@@ -242,11 +239,11 @@ class ProceduralCache extends ChangeNotifier {
   void warm(ProceduralSpec spec, ui.Size size,
       {CanvasImageSource? images, ui.Canvas? on}) {
     if (spec.isMoving || size.width < 1 || size.height < 1) return;
-    var base = keyFor(spec, size, 0, images);
+    var base = keyFor(spec, size, images);
     var scale = _scaleOn(on, size);
     var key = "$base@$scale";
     if (_held(key) != null || _making.contains(key)) return;
-    _make(spec, size, scale, 0, key, base, images);
+    _make(spec, size, scale, key, base, images);
   }
 
   @override

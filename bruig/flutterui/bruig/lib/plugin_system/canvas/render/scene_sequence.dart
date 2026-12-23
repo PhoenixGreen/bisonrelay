@@ -136,6 +136,9 @@ void paintSequenceFrame(
   LiveMotion? liveMotion,
   double Function(CounterElement)? counterValue,
   MetronomeShow Function(MetronomeElement)? metronomeShow,
+
+  /// exporting: see paintCanvasDocument.
+  bool exporting = false,
 }) {
   var place = placeInSequence(doc, at);
   var scenes = doc.allScenes;
@@ -182,6 +185,7 @@ void paintSequenceFrame(
             liveMotion: liveMotion,
             counterValue: counterValue,
             metronomeShow: metronomeShow,
+            exporting: exporting,
             part: only == null ? CanvasPaintPart.all : CanvasPaintPart.contents,
             // Its Camera, which takes over, or its slow move.
             camera: sceneFraming(shown, frame, live: liveMotion)));

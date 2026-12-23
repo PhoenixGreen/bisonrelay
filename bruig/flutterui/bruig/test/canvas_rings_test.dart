@@ -896,18 +896,18 @@ void main() {
     await tester.runAsync(() async {
       cache = ProceduralCache();
       // Asking starts it; the answer comes back a moment later.
-      expect(cache.imageFor(spec, _page.size, 0, images: pictures), isNull);
+      expect(cache.imageFor(spec, _page.size, images: pictures), isNull);
       await Future<void>.delayed(const Duration(milliseconds: 60));
-      first = cache.imageFor(spec, _page.size, 0, images: pictures);
+      first = cache.imageFor(spec, _page.size, images: pictures);
 
       // And what is kept is keyed on which pictures had arrived, so the
       // drawing made before the file was read is not the drawing that is
       // kept afterwards.
-      expect(ProceduralCache.keyFor(spec, _page.size, 0, pictures),
-          isNot(ProceduralCache.keyFor(spec, _page.size, 0, _Pictures.empty())),
+      expect(ProceduralCache.keyFor(spec, _page.size, pictures),
+          isNot(ProceduralCache.keyFor(spec, _page.size, _Pictures.empty())),
           reason: "a design draws the same whether its pictures are there "
               "or not");
-      second = cache.imageFor(spec, _page.size, 0, images: pictures);
+      second = cache.imageFor(spec, _page.size, images: pictures);
     });
 
     expect(first, isNotNull, reason: "nothing was ever drawn");

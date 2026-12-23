@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_metal.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
@@ -117,7 +118,7 @@ void main() {
       "caches";
   test(letGo, () {
     // Small here: the size only says how much is held, not whether it is.
-    atExportDetail(2, () {
+    atDetail(const ProceduralDetail.export(2), () {
       var recorder = ui.PictureRecorder();
       paintProcedural(ui.Canvas(recorder), _page, _steel);
       recorder.endRecording().dispose();

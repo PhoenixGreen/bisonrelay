@@ -19,7 +19,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_estimate.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart'
-    show atExportDetail;
+    show ProceduralDetail, atDetail;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart';
@@ -166,7 +166,7 @@ class ExportBackdrop {
     var height = math.max(1, (doc.size.exportSize.height * asked).round());
 
     // The lit surfaces worked out at these pixels, not the editor's.
-    void draw(ui.Canvas canvas) => atExportDetail(s, () {
+    void draw(ui.Canvas canvas) => atDetail(ProceduralDetail.export(s), () {
           canvas.scale(s);
           paintDocumentBackdrop(canvas, drawn, images: images);
         });
@@ -232,7 +232,8 @@ Future<ui.Image> renderFrame(
           images: images,
           videoShow: videoShow,
           backdrop: backdrop?.image,
-          backdropOf: backdrop?.forScene);
+          backdropOf: backdrop?.forScene,
+          exporting: true);
     } else {
       paintCanvasDocument(canvas, document,
           frame: frame,
@@ -241,14 +242,15 @@ Future<ui.Image> renderFrame(
           camera: sceneFraming(document, frame),
           images: images,
           backdrop: backdrop?.image,
-          videoShow: videoShow);
+          videoShow: videoShow,
+          exporting: true);
     }
   }
 
   // In a scene on a 3D stage, its Camera is the stage's: see camera_3d.
-  // The lit surfaces at the export's own pixels (see atExportDetail).
-  void draw(ui.Canvas canvas) => atExportDetail(
-      s, () => directedBy(document, null, () => drawNow(canvas)));
+  // The lit surfaces at the export's own pixels (see ProceduralDetail).
+  void draw(ui.Canvas canvas) => atDetail(ProceduralDetail.export(s),
+      () => directedBy(document, null, () => drawNow(canvas)));
 
   // Its pictures read, not their placeholders: see drawWhenLoaded.
   await drawWhenLoaded(images, draw);
