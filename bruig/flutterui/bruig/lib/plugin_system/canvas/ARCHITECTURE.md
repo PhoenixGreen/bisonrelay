@@ -113,16 +113,26 @@ set's icons to `maxRingIcons` and each icon's other pictures to
 per place, so these hold the worst paint to a fraction of a second), and
 its pictures' names as ids. Its style settings (`params`) are only those
 some style has (`styleParamIds`), looked up by name, so a map of any size
-costs no more. Every number is held to the panel's range, named once where
-the panel's was a literal and used by both: the unit's floor
-(`minProceduralScale`), the rings' centre (`RingSpec.centreLeast`/`Most`),
-the focus (`EffectsSpec.focusLeast`/`Most`), an icon's turn and drifts
-(`RingIcon.turnMost`, `driftMost`, `driftSizeMost`), a light's direction
-(`LightSpec.directionMost`) and a Background element's corners
-(`BackgroundElement.cornerRadiusMost`). A pitch under a View other than
-Flat writes its camera whole (`pitchSavedCamera`): a camera read without a
-tilt is the View's own (`pitchCameraParams`), so one left out as nought
-would come back tilted.
+costs no more. Every number is held to the panel's range: the ranges are
+one table, `Amounts` (`model/procedural_params.dart`), read by both the
+readers (`Amount.read`) and the panel's number fields, beside the unit's
+floor (`minProceduralScale`) and a Background element's corners
+(`BackgroundElement.cornerRadiusMost`). The pattern's Size, rotation and
+speed, and a light's size, are read over a wider range than the panel
+offers, so a value typed elsewhere is kept. A choice setting's answers are
+an enum (`model/procedural_choices.dart`), each value carrying its label;
+it is saved as the value's index, so each enum's order is the saved form,
+and the drawing reads it with `choiceOf`. A pitch's camera is a
+`PitchCamera` (`model/pitch_camera.dart`): its settings, its zoom (the
+pattern's Size against the default, `relativeScale`), and each View's
+five shots. A pitch under a View other than Flat writes its camera whole
+(`pitchSavedCamera`): a camera read without a tilt is the View's own
+(`pitchCameraParams`), so one left out as nought would come back tilted.
+
+A pattern is told apart by its `identity`, its saved form written out once
+and remembered against it: its `==`, the kept pictures' keys
+(`ProceduralCache`, the scenery layers) and the lit surfaces' colour grids
+all use it.
 
 A fade (`GradientSpec`, in `lib/components/paint_spec.dart`, shared by every
 kind with a colour that fades) is read through `json_read.dart` too: its
@@ -1760,8 +1770,16 @@ is shown at (the stage's zoom times the screen's pixel ratio, set on the
 cache by the stage), in steps of half a power of two and at most a 4K
 screen's pixels; a zoom still changing is shown the one it had, stretched,
 and a new one is made once the zoom has held for 200 ms, when the old one
-goes. The lit surfaces' colour grids and the blockchain's laid-out texts
-are let go of with the renderer's other caches (`clearRenderCaches`).
+goes. The lit surfaces' colour grids and the patterns' laid-out texts
+(one cache for symbol rain and the blockchain's labels, `laidOutText` in
+`render/procedural/procedural_kit.dart`) are let go of with the renderer's
+other caches (`clearRenderCaches`). The kit also holds what the pattern
+painters share: a faded colour, a pulse of light, smoothstep, colour
+packing and a cube's faces. Worley noise stays in `noise.dart`, with the
+other noise. The lit surfaces (Metal and Surface) share their lattice's
+scale (`_latticeScale`) and its lighting (`_shadeEach`); brushed metal
+lights its own colours, so only the other finishes and the surfaces go
+through `_shadeLattice`.
 
 ### Keys
 

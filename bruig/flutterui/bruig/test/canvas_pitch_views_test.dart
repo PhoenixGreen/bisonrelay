@@ -2,12 +2,12 @@ import 'dart:io';
 import 'support/canvas_app.dart';
 import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/pitch_views.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/pitch.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
@@ -82,7 +82,7 @@ void main() {
       "tilt and perspective when saved";
   test(flatTilt, () {
     var spec = _pitch.copyWith(params: {
-      "view": PitchViewKind.broadcast.toDouble(),
+      "view": PitchView.broadcast.index.toDouble(),
       "tiltV": 0,
       "turn": 30,
       "perspective": 0.5,
@@ -375,7 +375,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text("Broadcast").last);
       await tester.pumpAndSettle();
-      expect(pitchShotOf(2, current.params, current.scale), 0);
+      expect(PitchView.broadcast.shotOf(current), 0);
 
       var shot = find.byKey(const ValueKey("pitchShot"));
       await tester.ensureVisible(shot);
@@ -383,15 +383,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text("Left box").last);
       await tester.pumpAndSettle();
-      var left = pitchShots[2]![3].$2;
-      expect(current.p("panX"), left["panX"]);
-      expect(current.scale / 0.05, closeTo(left["zoom"]!, 1e-9));
+      var left = PitchView.broadcast.shots[3].camera;
+      expect(current.p("panX"), left.x);
+      expect(current.relativeScale, closeTo(left.zoom, 1e-9));
 
       // Moved off it with the pad, it is Custom.
       await tester.drag(
           find.byKey(const ValueKey("pitchOrbitPad")), const Offset(60, 0));
       await tester.pumpAndSettle();
-      expect(pitchShotOf(2, current.params, current.scale), -1);
+      expect(PitchView.broadcast.shotOf(current), -1);
       expect(
           find.descendant(
               of: find.byKey(const ValueKey("pitchShot")),
@@ -399,11 +399,11 @@ void main() {
           findsOneWidget);
 
       // Every shot of every view is a different camera.
-      for (var shots in pitchShots.values) {
-        expect(shots, hasLength(5));
+      for (var view in PitchView.values) {
+        expect(view.shots, hasLength(5));
         var seen = <String>{};
-        for (var (_, v) in shots) {
-          expect(seen.add(v.toString()), isTrue);
+        for (var (name: _, :camera) in view.shots) {
+          expect(seen.add("${camera.toMap()}"), isTrue);
         }
       }
     });
@@ -427,7 +427,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      var current = withPitchCamera(_pitch, pitchShots[3]![3].$2);
+      var current = PitchView.endOn.shots[3].camera.on(_pitch);
       await _pumpSettings(tester, () => current, (s) => current = s);
       await idle();
       var name = find.byKey(const ValueKey("pitchViewName"));
@@ -442,8 +442,8 @@ void main() {
           ["My corner"]);
 
       // Somewhere else, then back by the saved view.
-      var saved = pitchCameraOf(current);
-      current = withPitchCamera(current, pitchShots[0]![0].$2);
+      var saved = PitchCamera.of(current).toMap();
+      current = PitchView.flat.shots.first.camera.on(current);
       await _pumpSettings(tester, () => current, (s) => current = s);
       await idle();
       var pick = find.byKey(const ValueKey("pitchSavedView"));
@@ -452,7 +452,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text("My corner").last);
       await tester.pumpAndSettle();
-      expect(pitchCameraOf(current), saved);
+      expect(PitchCamera.of(current).toMap(), saved);
 
       // And deleted.
       await tester.tap(find.byKey(const ValueKey("pitchDeleteView")));
@@ -466,10 +466,10 @@ void main() {
       // is the pitch's: the same with the near stand at full strength as
       // with none at all.
       for (var camera in [
-        for (var view in pitchShots.keys)
-          for (var (_, shot) in pitchShots[view]!) shot,
+        for (var view in PitchView.values)
+          for (var shot in view.shots) shot.camera,
       ]) {
-        var stand = withPitchCamera(_pitch.withParam("surround", 1), camera);
+        var stand = camera.on(_pitch.withParam("surround", 1));
         late List<int> none, full;
         await tester.runAsync(() async {
           none = await _pixels(stand.withParam("nearStands", 0));

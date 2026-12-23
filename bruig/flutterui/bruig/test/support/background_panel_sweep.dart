@@ -117,15 +117,12 @@ ProceduralSpec backgroundPanelSpec(ProceduralStyle style) => ProceduralSpec(
       light: const LightSpec(on: true, reach: 0.3),
     );
 
-bool _meets(ProceduralSpec spec, StyleParam p) =>
-    p.onlyWhen.entries.every((w) => w.value.contains(spec.choice(w.key)));
-
 /// _answers says what a setting's conditions ask of the others, by their
 /// labels: "Draw Network".
 String _answers(ProceduralStyle style, StyleParam p) => [
       for (var MapEntry(:key, :value) in p.onlyWhen.entries)
         if (style.params.where((q) => q.id == key).firstOrNull case var q?)
-          "${q.label} ${q.isChoice ? q.choices[value.first] : value.first}",
+          "${q.label} ${value.first.label}",
     ].join(", ");
 
 /// _styleStates are [style]'s panel as it opens, then once for each set of
@@ -140,10 +137,10 @@ List<_State> _styleStates(ProceduralStyle style, {bool canvas = false}) {
   if (canvas) return states;
   var seen = <String>{};
   for (var p in style.params) {
-    if (_meets(first, p)) continue;
+    if (first.shows(p)) continue;
     var params = {
       for (var MapEntry(:key, :value) in p.onlyWhen.entries)
-        key: value.first.toDouble(),
+        key: value.first.index.toDouble(),
     };
     if (!seen.add(jsonEncode(params))) continue;
     states.add(_State("$where, ${style.label}, ${_answers(style, p)}",
@@ -680,7 +677,7 @@ List<BackgroundSweep> setUpBackgroundSweeps(bool Function(String group) which) {
       // Every setting of the style that its other answers let show.
       var ids = {for (var s in built) s.split("|").last};
       for (var p in state.edited.style.params) {
-        if (_meets(state.edited, p) && !ids.contains("param-${p.id}")) {
+        if (state.edited.shows(p) && !ids.contains("param-${p.id}")) {
           problems.add("${state.name}: param-${p.id} should show but does not");
         }
       }

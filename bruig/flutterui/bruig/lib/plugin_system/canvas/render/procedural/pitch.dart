@@ -2,9 +2,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/noise.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
 part 'pitch_ground.dart';
@@ -29,23 +31,17 @@ class PitchMetrics {
   final Rect area;
 
   final double lengthMetres;
-  final double widthMetres;
 
-  const PitchMetrics(this.area, this.lengthMetres, this.widthMetres);
+  const PitchMetrics(this.area, this.lengthMetres);
 
   /// scale is pixels per metre. The two axes share one.
   double get scale => area.width / lengthMetres;
-
-  /// at maps metres from the field's bottom-left (x along it) to the canvas.
-  Offset at(double xMetres, double yMetres) => Offset(
-        area.left + xMetres * scale,
-        area.bottom - yMetres * scale,
-      );
 
   double m(double metres) => metres * scale;
 }
 
 /// pitchInset is the margin left round the pitch, of the shorter side.
+@visibleForTesting
 const double pitchInset = 0.045;
 
 /// pitchRect is where [sport]'s field lands in [rect], as on a tactics board.
@@ -54,7 +50,7 @@ PitchMetrics pitchRect(Rect rect, PitchSport sport) {
   var view = _View.fit(
       rect, ProceduralSpec(style: ProceduralStyle.pitch, sport: sport), field);
   var a = view.project(0, field.width), b = view.project(field.length, 0);
-  return PitchMetrics(Rect.fromPoints(a, b), field.length, field.width);
+  return PitchMetrics(Rect.fromPoints(a, b), field.length);
 }
 
 /// PitchPlacement puts a point on a pitch as it is drawn: camera, zoom,
@@ -78,7 +74,6 @@ class PitchPlacement {
 
   double get length => _field.length;
   double get width => _field.width;
-  PitchSport get sport => _field.sport;
 
   /// flat is whether the pitch is seen from straight above.
   bool get flat => _view.flat;
@@ -108,13 +103,13 @@ class PitchPlacement {
 PitchPlacement pitchPlacement(Rect rect, ProceduralSpec spec) {
   var field = _Field.of(spec.sport);
   var view = _View.fit(rect, spec, field);
-  var half = spec.choice("area") == 1;
+  var half = spec.choiceOf(PitchArea.values, "area") == PitchArea.half;
   return PitchPlacement._(
     view,
     field,
     rect.center,
     spec.rotation * math.pi / 180,
-    half ? _View._window(spec, field, true).left : -1e9,
+    half ? _View._window(spec, field, half: true).left : -1e9,
     pitchRect(rect, spec.sport).scale,
   );
 }
@@ -298,14 +293,14 @@ class _View {
   bool get flat => elevation > math.pi / 2 - 0.01 && side.abs() < 0.01;
 
   static _View fit(Rect rect, ProceduralSpec spec, _Field field) {
-    var half = spec.choice("area") == 1;
-    var window = _window(spec, field, half);
-    var cam = pitchCamera(spec);
+    var half = spec.choiceOf(PitchArea.values, "area") == PitchArea.half;
+    var window = _window(spec, field, half: half);
+    var cam = PitchCamera.of(spec);
     var reach = math.max(window.width, window.height);
     var view = _View(
       window.center.dx,
       window.center.dy,
-      spec.choice("runs") == 1,
+      spec.choiceOf(PitchRuns.values, "runs") == PitchRuns.upThePage,
       cam.turn * math.pi / 180,
       (90 - cam.tilt) * math.pi / 180,
       // Perspective as how close the camera is: none at nought, which is a
@@ -319,7 +314,8 @@ class _View {
       for (var x in [window.left, window.right])
         for (var y in [window.top, window.bottom]) (x, y, 0),
     ];
-    if (spec.choice("surround") == 1) {
+    if (spec.choiceOf(PitchSurround.values, "surround") ==
+        PitchSurround.stadium) {
       // Round exactly what is drawn of the stands (not the near one, nor an
       // open ground's corners), so none is cut off and no frame is wasted.
       points.addAll(_stadiumExtent(view, window, spec));
@@ -343,7 +339,7 @@ class _View {
 
     // Then zoomed about the frame's middle and moved (Size and position).
     var c = available.center;
-    var zoom = (spec.scale / 0.05).clamp(0.05, 20.0);
+    var zoom = spec.relativeScale.clamp(0.05, 20.0);
     view.scale *= zoom;
     view.ox = c.dx + (view.ox - c.dx) * zoom + cam.x * rect.width / 2;
     view.oy = c.dy + (view.oy - c.dy) * zoom - cam.y * rect.height / 2;
@@ -351,11 +347,13 @@ class _View {
   }
 
   /// _window is the part of the ground that is shown, in metres.
-  static Rect _window(ProceduralSpec spec, _Field field, bool half) {
-    var plain = spec.choice("surround") == 0 &&
-        spec.choice("view") == PitchViewKind.flat;
+  static Rect _window(ProceduralSpec spec, _Field field, {bool half = false}) {
+    var plain = spec.choiceOf(PitchSurround.values, "surround") ==
+            PitchSurround.plain &&
+        spec.choiceOf(PitchView.values, "view") == PitchView.flat;
     var box = plain && field.fitsField ? field.field : field.apron;
-    if (spec.choice("surround") == 2) {
+    if (spec.choiceOf(PitchSurround.values, "surround") ==
+        PitchSurround.track) {
       box = box.expandToInclude(_trackOuter(field, spec));
     }
     if (half) {
@@ -364,31 +362,6 @@ class _View {
     }
     return box;
   }
-}
-
-/// PitchCamera is a pitch's viewpoint in the settings' terms: degrees of
-/// tilt (up, sideways) and turn, perspective strength, and the picture's move.
-typedef PitchCamera = ({
-  double tilt,
-  double side,
-  double turn,
-  double perspective,
-  double x,
-  double y,
-});
-
-/// pitchCamera is [spec]'s camera. See pitchCameraParams.
-PitchCamera pitchCamera(ProceduralSpec spec) {
-  var p = pitchCameraParams(spec.params);
-  double get(String id) => p[id] ?? 0;
-  return (
-    tilt: get("tiltV").clamp(0.0, 80.0),
-    side: get("tiltH").clamp(-60.0, 60.0),
-    turn: get("turn"),
-    perspective: get("perspective").clamp(0.0, 1.0),
-    x: get("panX").clamp(-3.0, 3.0),
-    y: get("panY").clamp(-3.0, 3.0),
-  );
 }
 
 // --------------------------------------------------------------------------
@@ -492,7 +465,7 @@ void paintPitch(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
   var all = cover ?? rect;
   var view = _View.fit(rect, spec, field);
   if (view.scale <= 0) return;
-  var surround = spec.choice("surround");
+  var surround = spec.choiceOf(PitchSurround.values, "surround");
   var painted = spec.on("painted");
 
   canvas.drawRect(all, Paint()..color = _darken(spec.background, 0.45));
@@ -517,19 +490,20 @@ void paintPitch(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
   canvas.save();
   canvas.transform(view.ground());
 
-  var ground = _View._window(spec, field, false).inflate(surround == 1 ? 8 : 4);
-  var half = spec.choice("area") == 1;
+  var ground = _View._window(spec, field)
+      .inflate(surround == PitchSurround.stadium ? 8 : 4);
+  var half = spec.choiceOf(PitchArea.values, "area") == PitchArea.half;
   if (half) {
     // Half a pitch is cut at the halfway line, not run out of the frame.
-    var shown = _View._window(spec, field, true);
+    var shown = _View._window(spec, field, half: true);
     canvas.clipRect(Rect.fromLTRB(shown.left, -1000, 1000, 1000));
   }
-  if (surround == 1) {
+  if (surround == PitchSurround.stadium) {
     // The stadium's floor: the concourse between the boards and the stands.
-    canvas.drawRect(_View._window(spec, field, false).inflate(5),
+    canvas.drawRect(_View._window(spec, field).inflate(5),
         Paint()..color = _darken(spec.background, 0.55));
   }
-  if (surround == 2) {
+  if (surround == PitchSurround.track) {
     // The track first; the field fills the infield inside its kerb.
     _track(canvas, field, spec);
     canvas.save();
@@ -537,11 +511,14 @@ void paintPitch(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
     canvas.drawRRect(_oval(field, _trackInner),
         Paint()..color = _darken(spec.background, 0.08));
   }
-  _surface(canvas, field, spec, ground, painted,
-      infield: surround == 2 ? _oval(field, _trackInner).outerRect : null);
+  _surface(canvas, field, spec, ground,
+      painted: painted,
+      infield: surround == PitchSurround.track
+          ? _oval(field, _trackInner).outerRect
+          : null);
 
   var pen = _Pen(canvas, lineColour, field.line * weight, minimum);
-  if (surround == 2) {
+  if (surround == PitchSurround.track) {
     _trackDetails(pen, field, spec);
     canvas.restore();
     _trackOutside(pen, field, spec);
@@ -576,12 +553,12 @@ void paintPitch(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
   var items = <(double, void Function())>[];
   var far = <(double, void Function())>[];
   var near = <(double, void Function())>[];
-  if (surround == 1) {
+  if (surround == PitchSurround.stadium) {
     _stadium(canvas, view, field, spec, ground, items, far: far, near: near);
   }
   if (spec.on("goals")) {
     _goals(canvas, view, field, spec, items,
-        from: half ? _View._window(spec, field, true).left : -1e9);
+        from: half ? _View._window(spec, field, half: true).left : -1e9);
   }
   _drawStadium(canvas, view, field, spec, all, items, far, near);
   canvas.restore();

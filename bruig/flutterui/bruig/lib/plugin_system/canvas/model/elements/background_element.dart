@@ -145,12 +145,9 @@ class BackgroundElement extends CanvasElement {
               .clamp(0.0, cornerRadiusMost),
           mask: jsonSpec(json["mask"], EdgeMask.fromJson, _defaults.mask),
           backdrop: BackdropKind.fromName(jsonStr(json["backdrop"])),
-          stage: json["stage"] is Map<String, dynamic>
-              ? StageElement.fromJson(json["stage"] as Map<String, dynamic>,
-                  const ElementBase(id: ""))
-              : null,
-          parallax: json["parallax"] is Map<String, dynamic>
-              ? ParallaxElement.fromJson(json["parallax"] as Map<String, dynamic>,
-                  const ElementBase(id: ""))
-              : null);
+          stage: jsonSpec(json["stage"],
+              (m) => StageElement.fromJson(m, const ElementBase(id: "")), null),
+          parallax: jsonSpec(json["parallax"],
+              (m) => ParallaxElement.fromJson(m, const ElementBase(id: "")),
+              null));
 }

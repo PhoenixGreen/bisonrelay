@@ -103,63 +103,24 @@ extension ProceduralGroups on ProceduralSettings {
           ),
         ]),
         CanvasControlGroup(label: "Amount", children: [
-          CanvasNumberField(
-            label: "Density",
-            min: 0,
-            max: 1,
-            decimals: 2,
-            width: 62,
-            value: spec.density,
-            onChanged: (v) {
-              onBegin();
-              _set(spec.copyWith(density: v));
-            },
-            onCommit: onCommit,
-          ),
+          _amount(null, "Density", spec.density, Amounts.unit,
+              (v) => _set(spec.copyWith(density: v))),
           // Size and Variation: the pattern's unit and how far it may differ
           // from itself. Not for Rings, which has its own width and jitter.
           if (spec.style != ProceduralStyle.rings &&
               spec.style != ProceduralStyle.pitch)
-            CanvasNumberField(
-              label: "Size",
-              width: 62,
-              value: spec.scale,
-              min: minProceduralScale,
-              max: 0.25,
-              decimals: 3,
-              onChanged: (v) {
-                onBegin();
-                _set(spec.copyWith(scale: v));
-              },
-              onCommit: onCommit,
-            ),
-          CanvasNumberField(
-            label: "Brightness",
-            min: 0,
-            max: 1,
-            decimals: 2,
-            width: 62,
-            value: spec.intensity,
-            onChanged: (v) {
-              onBegin();
-              _set(spec.copyWith(intensity: v));
-            },
-            onCommit: onCommit,
-          ),
+            _amount(
+                null,
+                "Size",
+                spec.scale,
+                const Amount(minProceduralScale, 0.25),
+                (v) => _set(spec.copyWith(scale: v)),
+                decimals: 3),
+          _amount(null, "Brightness", spec.intensity, Amounts.unit,
+              (v) => _set(spec.copyWith(intensity: v))),
           if (spec.style != ProceduralStyle.rings)
-            CanvasNumberField(
-              label: "Variation",
-              min: 0,
-              max: 1,
-              decimals: 2,
-              width: 62,
-              value: spec.variation,
-              onChanged: (v) {
-                onBegin();
-                _set(spec.copyWith(variation: v));
-              },
-              onCommit: onCommit,
-            ),
+            _amount(null, "Variation", spec.variation, Amounts.unit,
+                (v) => _set(spec.copyWith(variation: v))),
           CanvasNumberField(
             label: "Rotation",
             value: spec.rotation,
@@ -184,8 +145,8 @@ extension ProceduralGroups on ProceduralSettings {
               key: const ValueKey("ringCount"),
               label: "How many",
               value: rings.count.toDouble(),
-              min: 1,
-              max: 200,
+              min: Amounts.ringCount.least,
+              max: Amounts.ringCount.most,
               width: 54,
               onChanged: (v) => _rings(rings.copyWith(count: v.round())),
               onCommit: onCommit,
@@ -200,8 +161,8 @@ extension ProceduralGroups on ProceduralSettings {
               // pixels of drag. Shift gives ten-thousandths.
               step: 0.001,
               value: rings.width,
-              min: 0.0005,
-              max: 0.2,
+              min: Amounts.ringWidth.least,
+              max: Amounts.ringWidth.most,
               onChanged: (v) {
                 onBegin();
                 _rings(rings.copyWith(width: v));
@@ -212,26 +173,14 @@ extension ProceduralGroups on ProceduralSettings {
               key: const ValueKey("ringAccentEvery"),
               label: "Accent every",
               value: rings.accentEvery.toDouble(),
-              min: 0,
-              max: 50,
+              min: Amounts.accentEvery.least,
+              max: Amounts.accentEvery.most,
               width: 54,
               onChanged: (v) => _rings(rings.copyWith(accentEvery: v.round())),
               onCommit: onCommit,
             ),
-            CanvasNumberField(
-              key: const ValueKey("ringSpacing"),
-              label: "Spacing",
-              decimals: 2,
-              width: 62,
-              value: rings.spacing,
-              min: 0.05,
-              max: 0.95,
-              onChanged: (v) {
-                onBegin();
-                _rings(rings.copyWith(spacing: v));
-              },
-              onCommit: onCommit,
-            ),
+            _amount("ringSpacing", "Spacing", rings.spacing,
+                Amounts.ringSpacing, (v) => _rings(rings.copyWith(spacing: v))),
           ]),
           CanvasExpander(
               label: "Where they run",
@@ -247,63 +196,31 @@ extension ProceduralGroups on ProceduralSettings {
                       // that begin off the page.
                       for (var near in [!rings.inward, rings.inward])
                         if (near)
-                          CanvasNumberField(
-                            key: const ValueKey("ringFrom"),
-                            label: rings.inward ? "Ends at" : "Starts at",
-                            decimals: 2,
-                            width: 62,
-                            value: rings.from,
-                            min: 0,
-                            max: 2,
-                            onChanged: (v) {
-                              onBegin();
-                              _rings(rings.copyWith(from: v));
-                            },
-                            onCommit: onCommit,
-                          )
+                          _amount(
+                              "ringFrom",
+                              rings.inward ? "Ends at" : "Starts at",
+                              rings.from,
+                              Amounts.ringReach,
+                              (v) => _rings(rings.copyWith(from: v)))
                         else
-                          CanvasNumberField(
-                            key: const ValueKey("ringTo"),
-                            label: rings.inward ? "Starts at" : "Ends at",
-                            decimals: 2,
-                            width: 62,
-                            value: rings.to,
-                            min: 0,
-                            max: 2,
-                            onChanged: (v) {
-                              onBegin();
-                              _rings(rings.copyWith(to: v));
-                            },
-                            onCommit: onCommit,
-                          ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringCentreX"),
-                        label: "From across",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.centreX,
-                        min: RingSpec.centreLeast,
-                        max: RingSpec.centreMost,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(centreX: v));
-                        },
-                        onCommit: onCommit,
-                      ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringCentreY"),
-                        label: "From down",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.centreY,
-                        min: RingSpec.centreLeast,
-                        max: RingSpec.centreMost,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(centreY: v));
-                        },
-                        onCommit: onCommit,
-                      ),
+                          _amount(
+                              "ringTo",
+                              rings.inward ? "Starts at" : "Ends at",
+                              rings.to,
+                              Amounts.ringReach,
+                              (v) => _rings(rings.copyWith(to: v))),
+                      _amount(
+                          "ringCentreX",
+                          "From across",
+                          rings.centreX,
+                          Amounts.place,
+                          (v) => _rings(rings.copyWith(centreX: v))),
+                      _amount(
+                          "ringCentreY",
+                          "From down",
+                          rings.centreY,
+                          Amounts.place,
+                          (v) => _rings(rings.copyWith(centreY: v))),
                       CanvasToggle(
                         key: const ValueKey("ringInward"),
                         label: "Shrink",
@@ -330,34 +247,18 @@ extension ProceduralGroups on ProceduralSettings {
                         value: rings.buildUp,
                         onChanged: (v) => _ringsNow(rings.copyWith(buildUp: v)),
                       ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringFadeIn"),
-                        label: "Fade in",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.fadeIn,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(fadeIn: v));
-                        },
-                        onCommit: onCommit,
-                      ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringFadeOut"),
-                        label: "Fade out",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.fadeOut,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(fadeOut: v));
-                        },
-                        onCommit: onCommit,
-                      ),
+                      _amount(
+                          "ringFadeIn",
+                          "Fade in",
+                          rings.fadeIn,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(fadeIn: v))),
+                      _amount(
+                          "ringFadeOut",
+                          "Fade out",
+                          rings.fadeOut,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(fadeOut: v))),
                       CanvasDropdown<RingEdge>(
                         key: const ValueKey("ringEdge"),
                         label: "Edge",
@@ -382,48 +283,24 @@ extension ProceduralGroups on ProceduralSettings {
                     label: "How much they differ",
                     hideCaption: true,
                     children: [
-                      CanvasNumberField(
-                        key: const ValueKey("ringSpacingJitter"),
-                        label: "Spacing",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.spacingJitter,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(spacingJitter: v));
-                        },
-                        onCommit: onCommit,
-                      ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringWidthJitter"),
-                        label: "Width",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.widthJitter,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(widthJitter: v));
-                        },
-                        onCommit: onCommit,
-                      ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringColorJitter"),
-                        label: "Colour",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.colorJitter,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(colorJitter: v));
-                        },
-                        onCommit: onCommit,
-                      ),
+                      _amount(
+                          "ringSpacingJitter",
+                          "Spacing",
+                          rings.spacingJitter,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(spacingJitter: v))),
+                      _amount(
+                          "ringWidthJitter",
+                          "Width",
+                          rings.widthJitter,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(widthJitter: v))),
+                      _amount(
+                          "ringColorJitter",
+                          "Colour",
+                          rings.colorJitter,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(colorJitter: v))),
                     ]),
               ]),
           CanvasExpander(
@@ -434,62 +311,26 @@ extension ProceduralGroups on ProceduralSettings {
                     label: "Texture",
                     hideCaption: true,
                     children: [
-                      CanvasNumberField(
-                        key: const ValueKey("ringNoise"),
-                        label: "Noise",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.noise,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(noise: v));
-                        },
-                        onCommit: onCommit,
-                      ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringGlitch"),
-                        label: "Glitch",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.glitch,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(glitch: v));
-                        },
-                        onCommit: onCommit,
-                      ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringDistortion"),
-                        label: "Distortion",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.distortion,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(distortion: v));
-                        },
-                        onCommit: onCommit,
-                      ),
-                      CanvasNumberField(
-                        key: const ValueKey("ringGrunge"),
-                        label: "Grunge",
-                        decimals: 2,
-                        width: 62,
-                        value: rings.grunge,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) {
-                          onBegin();
-                          _rings(rings.copyWith(grunge: v));
-                        },
-                        onCommit: onCommit,
-                      ),
+                      _amount("ringNoise", "Noise", rings.noise, Amounts.unit,
+                          (v) => _rings(rings.copyWith(noise: v))),
+                      _amount(
+                          "ringGlitch",
+                          "Glitch",
+                          rings.glitch,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(glitch: v))),
+                      _amount(
+                          "ringDistortion",
+                          "Distortion",
+                          rings.distortion,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(distortion: v))),
+                      _amount(
+                          "ringGrunge",
+                          "Grunge",
+                          rings.grunge,
+                          Amounts.unit,
+                          (v) => _rings(rings.copyWith(grunge: v))),
                     ]),
               ]),
           // What the rings carry: its own heading, shut until wanted, with room
@@ -519,20 +360,8 @@ extension ProceduralGroups on ProceduralSettings {
         // A layer keeps the background's time, at a pace of its own.
         if (layer && spec.moves)
           CanvasControlGroup(label: "Movement", children: [
-            CanvasNumberField(
-              key: const ValueKey("layerSpeed"),
-              label: "Speed",
-              decimals: 2,
-              width: 62,
-              value: spec.speed,
-              min: 0,
-              max: 6,
-              onChanged: (v) {
-                onBegin();
-                _set(spec.copyWith(speed: v));
-              },
-              onCommit: onCommit,
-            ),
+            _amount("layerSpeed", "Speed", spec.speed, const Amount(0, 6),
+                (v) => _set(spec.copyWith(speed: v))),
           ]),
         // Offered wherever something in it can move: its own pattern, a
         // layer's, or its film grain.
@@ -548,64 +377,31 @@ extension ProceduralGroups on ProceduralSettings {
             // ever, so there is no Loop switch. Either makes the movement
             // counted, so Frames replaces Speed.
             if (spec.animated) ...[
-              CanvasNumberField(
-                key: const ValueKey("loopTimes"),
-                label: "Times",
-                width: 54,
-                value: spec.loopTimes.toDouble(),
-                min: 0,
-                max: 100000,
-                onChanged: (v) {
-                  onBegin();
-                  _set(spec.copyWith(loopTimes: v.round()));
-                },
-                onCommit: onCommit,
-              ),
-              CanvasNumberField(
-                key: const ValueKey("loopGap"),
-                label: "Gap",
-                width: 54,
-                value: spec.loopGap.toDouble(),
-                min: 0,
-                max: 100000,
-                onChanged: (v) {
-                  onBegin();
-                  _set(spec.copyWith(loopGap: v.round()));
-                },
-                onCommit: onCommit,
-              ),
+              _amount(
+                  "loopTimes",
+                  "Times",
+                  spec.loopTimes.toDouble(),
+                  Amounts.frames,
+                  (v) => _set(spec.copyWith(loopTimes: v.round())),
+                  decimals: 0,
+                  width: 54),
+              _amount("loopGap", "Gap", spec.loopGap.toDouble(), Amounts.frames,
+                  (v) => _set(spec.copyWith(loopGap: v.round())),
+                  decimals: 0, width: 54),
             ],
             if (spec.animated && !spec.inRuns)
-              CanvasNumberField(
-                key: const ValueKey("speed"),
-                label: "Speed",
-                decimals: 2,
-                width: 62,
-                value: spec.speed,
-                min: 0.05,
-                max: 6,
-                onChanged: (v) {
-                  onBegin();
-                  _set(spec.copyWith(speed: v));
-                },
-                onCommit: onCommit,
-              ),
+              _amount("speed", "Speed", spec.speed, const Amount(0.05, 6),
+                  (v) => _set(spec.copyWith(speed: v))),
             // A loop that comes back to where it began, for an export that
             // goes round without a jump. See paintProcedural.
             if (spec.animated && !spec.inRuns) ...[
-              CanvasNumberField(
-                key: const ValueKey("seamlessFrames"),
-                label: "Loop every",
-                width: 62,
-                value: spec.loopFrames.toDouble(),
-                min: 0,
-                max: 100000,
-                onChanged: (v) {
-                  onBegin();
-                  _set(spec.copyWith(loopFrames: v.round()));
-                },
-                onCommit: onCommit,
-              ),
+              _amount(
+                  "seamlessFrames",
+                  "Loop every",
+                  spec.loopFrames.toDouble(),
+                  Amounts.frames,
+                  (v) => _set(spec.copyWith(loopFrames: v.round())),
+                  decimals: 0),
               if (canvasFrames != null)
                 CanvasIconButton(
                   key: const ValueKey("seamlessFit"),
@@ -615,35 +411,18 @@ extension ProceduralGroups on ProceduralSettings {
                       _setNow(spec.copyWith(loopFrames: canvasFrames)),
                 ),
               if (spec.loopFrames > 0)
-                CanvasNumberField(
-                  key: const ValueKey("seamlessBlend"),
-                  label: "Blend",
-                  decimals: 2,
-                  width: 58,
-                  value: spec.loopBlend,
-                  min: 0.02,
-                  max: 1,
-                  onChanged: (v) {
-                    onBegin();
-                    _set(spec.copyWith(loopBlend: v));
-                  },
-                  onCommit: onCommit,
-                ),
+                _amount("seamlessBlend", "Blend", spec.loopBlend,
+                    Amounts.loopBlend, (v) => _set(spec.copyWith(loopBlend: v)),
+                    width: 58),
             ],
             if (spec.inRuns) ...[
-              CanvasNumberField(
-                key: const ValueKey("passFrames"),
-                label: "Frames",
-                width: 62,
-                value: spec.passFrames.toDouble(),
-                min: 1,
-                max: 100000,
-                onChanged: (v) {
-                  onBegin();
-                  _set(spec.copyWith(passFrames: v.round()));
-                },
-                onCommit: onCommit,
-              ),
+              _amount(
+                  "passFrames",
+                  "Frames",
+                  spec.passFrames.toDouble(),
+                  Amounts.runFrames,
+                  (v) => _set(spec.copyWith(passFrames: v.round())),
+                  decimals: 0),
               // Fit the run to what it is under: a movement ending after the
               // last frame is never seen to end.
               if (canvasFrames != null)
@@ -668,46 +447,31 @@ extension ProceduralGroups on ProceduralSettings {
             if (spec.animated) ...[
               // On a line of their own: where it rests is a separate question.
               const CanvasLineBreak(),
-              CanvasNumberField(
-                key: const ValueKey("pauseAt"),
-                label: "Pause at",
-                width: 58,
-                value: spec.pauseAt.toDouble(),
-                min: 0,
-                max: 100000,
-                onChanged: (v) {
-                  onBegin();
-                  _set(spec.copyWith(pauseAt: v.round()));
-                },
-                onCommit: onCommit,
-              ),
-              CanvasNumberField(
-                key: const ValueKey("pauseFor"),
-                label: "Paused for",
-                width: 58,
-                value: spec.pauseFor.toDouble(),
-                min: 0,
-                max: 100000,
-                onChanged: (v) {
-                  onBegin();
-                  _set(spec.copyWith(pauseFor: v.round()));
-                },
-                onCommit: onCommit,
-              ),
+              _amount(
+                  "pauseAt",
+                  "Pause at",
+                  spec.pauseAt.toDouble(),
+                  Amounts.frames,
+                  (v) => _set(spec.copyWith(pauseAt: v.round())),
+                  decimals: 0,
+                  width: 58),
+              _amount(
+                  "pauseFor",
+                  "Paused for",
+                  spec.pauseFor.toDouble(),
+                  Amounts.frames,
+                  (v) => _set(spec.copyWith(pauseFor: v.round())),
+                  decimals: 0,
+                  width: 58),
               if (spec.pauseFor > 0)
-                CanvasNumberField(
-                  key: const ValueKey("pauseEase"),
-                  label: "Easing",
-                  width: 58,
-                  value: spec.pauseEase.toDouble(),
-                  min: 0,
-                  max: 1000,
-                  onChanged: (v) {
-                    onBegin();
-                    _set(spec.copyWith(pauseEase: v.round()));
-                  },
-                  onCommit: onCommit,
-                ),
+                _amount(
+                    "pauseEase",
+                    "Easing",
+                    spec.pauseEase.toDouble(),
+                    Amounts.ease,
+                    (v) => _set(spec.copyWith(pauseEase: v.round())),
+                    decimals: 0,
+                    width: 58),
             ],
           ]),
         // The light, which every style has: shut until wanted, as most
@@ -736,107 +500,35 @@ extension ProceduralGroups on ProceduralSettings {
                     color: light.color,
                     onChanged: (c) => _lightNow(light.copyWith(color: c)),
                   ),
-                  CanvasNumberField(
-                    key: const ValueKey("lightBrightness"),
-                    label: "Brightness",
-                    value: light.brightness,
-                    min: 0,
-                    max: 2,
-                    decimals: 2,
-                    width: 62,
-                    onChanged: (v) {
-                      onBegin();
-                      _light(light.copyWith(brightness: v));
-                    },
-                    onCommit: onCommit,
-                  ),
-                  CanvasNumberField(
-                    key: const ValueKey("lightSize"),
-                    label: "Size",
-                    value: light.size,
-                    min: 0.02,
-                    max: 3,
-                    decimals: 2,
-                    width: 62,
-                    onChanged: (v) {
-                      onBegin();
-                      _light(light.copyWith(size: v));
-                    },
-                    onCommit: onCommit,
-                  ),
-                  CanvasNumberField(
-                    key: const ValueKey("lightFalloff"),
-                    label: "Falloff",
-                    value: light.falloff,
-                    min: 0,
-                    max: 1,
-                    decimals: 2,
-                    width: 62,
-                    onChanged: (v) {
-                      onBegin();
-                      _light(light.copyWith(falloff: v));
-                    },
-                    onCommit: onCommit,
-                  ),
+                  _amount(
+                      "lightBrightness",
+                      "Brightness",
+                      light.brightness,
+                      Amounts.brightness,
+                      (v) => _light(light.copyWith(brightness: v))),
+                  _amount(
+                      "lightSize",
+                      "Size",
+                      light.size,
+                      const Amount(0.02, 3),
+                      (v) => _light(light.copyWith(size: v))),
+                  _amount("lightFalloff", "Falloff", light.falloff,
+                      Amounts.unit, (v) => _light(light.copyWith(falloff: v))),
                   const CanvasLineBreak(),
                   // A fraction of the frame, not pixels, so a light stays put
                   // in a bigger export.
-                  CanvasNumberField(
-                    key: const ValueKey("lightX"),
-                    label: "X",
-                    value: light.x,
-                    min: -1,
-                    max: 2,
-                    decimals: 2,
-                    width: 58,
-                    onChanged: (v) {
-                      onBegin();
-                      _light(light.copyWith(x: v));
-                    },
-                    onCommit: onCommit,
-                  ),
-                  CanvasNumberField(
-                    key: const ValueKey("lightY"),
-                    label: "Y",
-                    value: light.y,
-                    min: -1,
-                    max: 2,
-                    decimals: 2,
-                    width: 58,
-                    onChanged: (v) {
-                      onBegin();
-                      _light(light.copyWith(y: v));
-                    },
-                    onCommit: onCommit,
-                  ),
-                  CanvasNumberField(
-                    key: const ValueKey("lightDirection"),
-                    label: "Direction",
-                    value: light.direction,
-                    min: -LightSpec.directionMost,
-                    max: LightSpec.directionMost,
-                    width: 58,
-                    suffix: "°",
-                    onChanged: (v) {
-                      onBegin();
-                      _light(light.copyWith(direction: v));
-                    },
-                    onCommit: onCommit,
-                  ),
-                  CanvasNumberField(
-                    key: const ValueKey("lightReach"),
-                    label: "Reach",
-                    value: light.reach,
-                    min: 0,
-                    max: 1,
-                    decimals: 2,
-                    width: 58,
-                    onChanged: (v) {
-                      onBegin();
-                      _light(light.copyWith(reach: v));
-                    },
-                    onCommit: onCommit,
-                  ),
+                  _amount("lightX", "X", light.x, Amounts.lightPlace,
+                      (v) => _light(light.copyWith(x: v)),
+                      width: 58),
+                  _amount("lightY", "Y", light.y, Amounts.lightPlace,
+                      (v) => _light(light.copyWith(y: v)),
+                      width: 58),
+                  _amount("lightDirection", "Direction", light.direction,
+                      Amounts.turn, (v) => _light(light.copyWith(direction: v)),
+                      decimals: 0, width: 58, suffix: "°"),
+                  _amount("lightReach", "Reach", light.reach, Amounts.unit,
+                      (v) => _light(light.copyWith(reach: v)),
+                      width: 58),
                   CanvasHint(light.reach > 0
                       ? "Direction is which way the light is thrown, off a "
                           "compass. Reach is how far it rakes across the "

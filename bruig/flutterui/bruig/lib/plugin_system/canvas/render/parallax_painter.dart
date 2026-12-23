@@ -206,7 +206,7 @@ void _paintPattern(ui.Canvas canvas, Rect rect, ParallaxLayer layer,
   }
   var w = rect.width.round().clamp(1, 4096),
       h = rect.height.round().clamp(1, 4096);
-  var key = (_specKeys[layer.spec] ??= jsonEncode(layer.spec.toJson()), w, h);
+  var key = (layer.spec.identity, w, h);
   var image = _patterns[key];
   if (image == null) {
     var rec = ui.PictureRecorder();
@@ -230,9 +230,9 @@ void _paintPattern(ui.Canvas canvas, Rect rect, ParallaxLayer layer,
 /// move changes from frame to frame, so the paths are kept.
 final Map<(String, int, int), List<(Path, Paint)>> _drawn = {};
 
-/// _specKeys and _shapeKeys are a layer's look written out once per look
-/// rather than for every tile of every frame (looks are immutable).
-final Expando<String> _specKeys = Expando(), _shapeKeys = Expando();
+/// _shapeKeys is a layer's look written out once per look rather than for
+/// every tile of every frame (looks are immutable).
+final Expando<String> _shapeKeys = Expando();
 
 List<(Path, Paint)> _sceneryOf(ParallaxLayer layer, Size tile) {
   var shape = _shapeKeys[layer] ??= jsonEncode(layer

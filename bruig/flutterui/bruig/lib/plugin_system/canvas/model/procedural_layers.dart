@@ -58,11 +58,9 @@ class BackgroundLayer {
 
   factory BackgroundLayer.fromJson(Map<String, dynamic> json) =>
       BackgroundLayer(
-        spec: json["spec"] is Map
-            ? ProceduralSpec.fromJson(
-                    (json["spec"] as Map).cast<String, dynamic>())
-                .copyWith(layers: const [])
-            : const ProceduralSpec(),
+        spec: jsonSpec(
+                json["spec"], ProceduralSpec.fromJson, const ProceduralSpec())
+            .copyWith(layers: const []),
         opacity: jsonDouble(json["opacity"], 1).clamp(0.0, 1.0),
         blend: LayerBlend.fromName(jsonStr(json["blend"])),
         visible: !jsonBool(json["hidden"], false),

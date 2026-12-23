@@ -1,10 +1,10 @@
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_palettes.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:flutter/painting.dart';
 
 // background_looks.dart is each style's designed starting points: whole

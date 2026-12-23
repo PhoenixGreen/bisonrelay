@@ -18,26 +18,26 @@ void _terrain(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
     var c = band < 0.5
         ? Color.lerp(spec.background, spec.foreground, band * 2)!
         : Color.lerp(spec.foreground, spec.accent, (band - 0.5) * 2)!;
-    return _argb(c, spec.intensity.clamp(0.0, 1.0) * 0.85);
+    return argbOf(c, spec.intensity.clamp(0.0, 1.0) * 0.85);
   });
 }
 
-/// _screenDot is one non-round halftone dot turned to the screen: [shape] 1
-/// is a square, 2 a diamond, anything else a bar the width of its cell
-/// (side by side, a line screen).
-void _screenDot(ui.Canvas canvas, Offset p, double size, double step, int shape,
-    double cos, double sin, Paint paint) {
+/// _screenDot is one non-round halftone dot turned to the screen: a square,
+/// a diamond, or for lines a bar the width of its cell (side by side, a
+/// line screen).
+void _screenDot(ui.Canvas canvas, Offset p, double size, double step,
+    HalftoneDot shape, double cos, double sin, Paint paint) {
   Offset turned(double x, double y) =>
       Offset(p.dx + x * cos - y * sin, p.dy + x * sin + y * cos);
   List<Offset> corners;
   switch (shape) {
-    case 1:
+    case HalftoneDot.square:
       var h = size * 0.9;
       corners = [turned(-h, -h), turned(h, -h), turned(h, h), turned(-h, h)];
-    case 2:
+    case HalftoneDot.diamond:
       var h = size * 1.2;
       corners = [turned(0, -h), turned(h, 0), turned(0, h), turned(-h, 0)];
-    default:
+    case HalftoneDot.lines || HalftoneDot.circle:
       var w = step / 2 + 0.5, h = size * 0.8;
       corners = [turned(-w, -h), turned(w, -h), turned(w, h), turned(-w, h)];
   }
@@ -62,8 +62,8 @@ void _parallelLines(
     x0 = (x0 - x0.floorToDouble()) * (rect.width + len) - len;
     var a = Offset(rect.left + x0, y), b = Offset(rect.left + x0 + len, y);
     paint.shader = ui.Gradient.linear(a, b, [
-      _fade(i % 7 == 0 ? spec.accent : spec.foreground, 0),
-      _fade(i % 7 == 0 ? spec.accent : spec.foreground, spec.intensity),
+      faded(i % 7 == 0 ? spec.accent : spec.foreground, 0),
+      faded(i % 7 == 0 ? spec.accent : spec.foreground, spec.intensity),
     ]);
     // Tapered: thick at the leading end and nothing at the tail.
     canvas.drawPath(
@@ -78,21 +78,17 @@ void _parallelLines(
 
 /// _hatchLine is one hand-drawn stroke of hatching, wavering by [wobble]
 /// and, when [shaded], laid only where the tone is dark enough for [pass].
-void _hatchLine(
-    ui.Canvas canvas,
-    Rect rect,
-    Offset mid,
-    Offset across,
-    Offset along,
-    double half,
-    double step,
-    int pass,
-    int line,
-    bool shaded,
-    double wobble,
-    ValueNoise noise,
-    int seed,
-    Paint paint) {
+void _hatchLine(ui.Canvas canvas, Rect rect, ValueNoise noise, Paint paint,
+    {required Offset mid,
+    required Offset across,
+    required Offset along,
+    required double half,
+    required double step,
+    required int pass,
+    required int line,
+    required bool shaded,
+    required double wobble,
+    required int seed}) {
   var pieces = math.max(4, (half * 2 / (step * 1.5)).ceil());
   // Each later pass needs a darker tone, so the third pass lands only in
   // the deepest shadow: that is how hatching makes a tone.
@@ -144,7 +140,7 @@ void _drips(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var band = rect.height * (0.04 + spec.density * 0.08);
   for (var layer = 0; layer < 2; layer++) {
     var colour = layer == 0 ? spec.foreground : spec.accent;
-    var paint = Paint()..color = _fade(colour, spec.intensity.clamp(0.0, 1.0));
+    var paint = Paint()..color = faded(colour, spec.intensity.clamp(0.0, 1.0));
     var seed = spec.seed + layer * 101;
     var top = rect.top + (layer == 0 ? 0 : band * 0.4);
     var depth = layer == 0 ? band : band * 0.55;
@@ -205,7 +201,7 @@ void _spray(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         Paint()
           ..strokeWidth = math.max(1.0, unit * 0.09)
           ..strokeCap = StrokeCap.round
-          ..color = _fade(colour, spec.intensity * 0.9));
+          ..color = faded(colour, spec.intensity * 0.9));
   }
 }
 
@@ -252,9 +248,9 @@ void _softFire(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
           ..blendMode = BlendMode.plus
           ..shader = ui.Gradient.linear(
               Offset(x, rect.bottom), Offset(x, rect.bottom - height), [
-            _fade(spec.accent, spec.intensity * 0.9),
-            _fade(spec.foreground, spec.intensity * 0.7),
-            _fade(spec.foreground, 0),
+            faded(spec.accent, spec.intensity * 0.9),
+            faded(spec.foreground, spec.intensity * 0.7),
+            faded(spec.foreground, 0),
           ], [
             0,
             0.35,
@@ -286,10 +282,10 @@ void _embers(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         Paint()
           ..blendMode = BlendMode.plus
           ..shader = ui.Gradient.radial(Offset(x, y), r * 3, [
-            _fade(spec.accent, a * 0.8),
-            _fade(spec.accent, 0),
+            faded(spec.accent, a * 0.8),
+            faded(spec.accent, 0),
           ]));
-    canvas.drawCircle(Offset(x, y), r, Paint()..color = _fade(spec.accent, a));
+    canvas.drawCircle(Offset(x, y), r, Paint()..color = faded(spec.accent, a));
   }
 }
 
@@ -322,7 +318,7 @@ void _splash(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     var r = short * (0.04 + hash(seed, 3, 0) * 0.08) * (unit / (short * 0.05));
     var colour = hash(seed, 4, 0) < 0.25 ? spec.accent : spec.foreground;
     var paint = Paint()
-      ..color = _fade(colour, spec.intensity.clamp(0.0, 1.0))
+      ..color = faded(colour, spec.intensity.clamp(0.0, 1.0))
       ..isAntiAlias = true;
     var wild = 0.4 + spec.variation;
 
@@ -445,14 +441,14 @@ void _watercolour(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       var path = _smoothClosed(pts);
       var a = spec.intensity * 0.14;
       var tint = colour;
-      canvas.drawPath(path, Paint()..color = _fade(tint, a));
+      canvas.drawPath(path, Paint()..color = faded(tint, a));
       canvas.drawPath(
           path,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = math.max(1.0, r * 0.018)
             ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.01)
-            ..color = _fade(tint, a * 2.2));
+            ..color = faded(tint, a * 2.2));
       // Pigment grain, on the first layer only.
       if (layer == 0) {
         canvas.save();
@@ -471,7 +467,7 @@ void _watercolour(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
             Paint()
               ..strokeWidth = math.max(1.0, r * 0.008)
               ..strokeCap = StrokeCap.round
-              ..color = _fade(tint, a * 1.2));
+              ..color = faded(tint, a * 1.2));
         canvas.restore();
       }
     }

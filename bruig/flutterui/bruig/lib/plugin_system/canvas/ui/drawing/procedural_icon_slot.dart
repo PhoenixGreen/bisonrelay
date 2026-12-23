@@ -94,8 +94,8 @@ extension ProceduralIconSlot on ProceduralSettings {
           label: "How many",
           width: 54,
           value: icon.count.toDouble(),
-          min: 1,
-          max: 60,
+          min: Amounts.iconCount.least,
+          max: Amounts.iconCount.most,
           onChanged: (v) => set(icon.copyWith(count: v.round())),
           onCommit: onCommit,
         ),
@@ -105,8 +105,8 @@ extension ProceduralIconSlot on ProceduralSettings {
         decimals: 2,
         width: 58,
         value: icon.size,
-        min: 0.01,
-        max: 4,
+        min: Amounts.iconSize.least,
+        max: Amounts.iconSize.most,
         onChanged: (v) {
           onBegin();
           set(icon.copyWith(size: v));
@@ -119,8 +119,8 @@ extension ProceduralIconSlot on ProceduralSettings {
         width: 54,
         suffix: "\u00b0",
         value: icon.turn,
-        min: -RingIcon.turnMost,
-        max: RingIcon.turnMost,
+        min: Amounts.turn.least,
+        max: Amounts.turn.most,
         onChanged: (v) {
           onBegin();
           set(icon.copyWith(turn: v));
@@ -181,8 +181,8 @@ extension ProceduralIconSlot on ProceduralSettings {
             decimals: 1,
             width: 58,
             value: pick.weight,
-            min: 0,
-            max: 100,
+            min: Amounts.weight.least,
+            max: Amounts.weight.most,
             onChanged: (v) {
               onBegin();
               set(_withPick(icon, n, pick.copyWith(weight: v)));
@@ -209,8 +209,8 @@ extension ProceduralIconSlot on ProceduralSettings {
             decimals: 1,
             width: 58,
             value: icon.weight,
-            min: 0,
-            max: 100,
+            min: Amounts.weight.least,
+            max: Amounts.weight.most,
             onChanged: (v) {
               onBegin();
               set(icon.copyWith(weight: v));
@@ -239,10 +239,10 @@ extension ProceduralIconSlot on ProceduralSettings {
             (d) => icon.copyWith(driftWhere: d)),
         ..._drift(icon, place, "Size", "Size", icon.driftSize,
             (d) => icon.copyWith(driftSize: d),
-            limit: RingIcon.driftSizeMost),
+            range: Amounts.driftSize),
         ..._drift(icon, place, "Turn", "Turn", icon.driftTurn,
             (d) => icon.copyWith(driftTurn: d),
-            limit: RingIcon.turnMost, decimals: 0, suffix: "\u00b0"),
+            range: Amounts.turn, decimals: 0, suffix: "\u00b0"),
         // A share of the ring's strength, nought invisible and one the ring's
         // own; never more: a full-strength ring cannot be brightened.
         ..._drift(icon, place, "Fade", "Fade", icon.driftFade,
@@ -278,8 +278,8 @@ extension ProceduralIconSlot on ProceduralSettings {
             decimals: 2,
             width: 58,
             value: icon.opacity!,
-            min: 0,
-            max: 1,
+            min: Amounts.unit.least,
+            max: Amounts.unit.most,
             onChanged: (v) {
               onBegin();
               set(icon.copyWith(setOpacity: true, opacity: v));
@@ -300,8 +300,8 @@ extension ProceduralIconSlot on ProceduralSettings {
             decimals: 2,
             width: 58,
             value: icon.smallest!,
-            min: 0,
-            max: 4,
+            min: Amounts.iconBounds.least,
+            max: Amounts.iconBounds.most,
             onChanged: (v) {
               onBegin();
               set(icon.copyWith(setSmallest: true, smallest: v));
@@ -322,8 +322,8 @@ extension ProceduralIconSlot on ProceduralSettings {
             decimals: 2,
             width: 58,
             value: icon.largest!,
-            min: 0,
-            max: 4,
+            min: Amounts.iconBounds.least,
+            max: Amounts.iconBounds.most,
             onChanged: (v) {
               onBegin();
               set(icon.copyWith(setLargest: true, largest: v));
@@ -377,7 +377,7 @@ extension ProceduralIconSlot on ProceduralSettings {
     String label,
     RingDrift value,
     RingIcon Function(RingDrift) put, {
-    double limit = RingIcon.driftMost,
+    Amount range = Amounts.drift,
     double? least,
     int decimals = 2,
     String suffix = "",
@@ -391,8 +391,8 @@ extension ProceduralIconSlot on ProceduralSettings {
             width: 54,
             suffix: suffix,
             value: end,
-            min: least ?? -limit,
-            max: limit,
+            min: least ?? range.least,
+            max: range.most,
             onChanged: (v) {
               onBegin();
               _put(

@@ -1,3 +1,6 @@
+import 'package:bruig/plugin_system/canvas/model/json_read.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
+
 // procedural_params.dart is the settings a background style has beyond the
 // shared ones. Each style lists its own (procedural_style_params.dart) and
 // the panel draws whatever is listed. A table, not a class per style, so
@@ -13,49 +16,54 @@ class StyleParam {
   final String label;
   final double min;
   final double max;
-  final double initial;
   final int decimals;
 
-  /// choices makes it a dropdown, its value the chosen index.
-  final List<String> choices;
+  /// initial is the value a style starts with. A saved background leaves
+  /// out every setting at its initial (see ProceduralSpec.toJson), so this,
+  /// and what a choice's first answer draws, are what every saved canvas
+  /// that never touched the setting means: changing either changes them.
+  double get initial => _answer?.index.toDouble() ?? _initial;
+  final double _initial;
+  final StyleChoice? _answer;
+
+  /// choices makes it a dropdown of these answers (an enum's values), its
+  /// value the chosen answer's index.
+  final List<StyleChoice> choices;
 
   final bool toggle;
 
   /// group is the heading it is shown under, or null for the style's first.
   final String? group;
 
-  /// onlyWhen hides it unless each named setting has one of the values
+  /// onlyWhen hides it unless each named choice has one of the answers
   /// listed: a cube's depth means nothing when the blocks are flat.
-  final Map<String, List<int>> onlyWhen;
-
-  /// sets is, for a choice, the other settings each answer puts in place as
-  /// a starting point.
-  final Map<int, Map<String, double>> sets;
+  final Map<String, List<StyleChoice>> onlyWhen;
 
   const StyleParam(
     this.id,
     this.label, {
     this.min = 0,
     this.max = 1,
-    this.initial = 0.5,
+    double initial = 0.5,
     this.decimals = 2,
     this.group,
     this.onlyWhen = const {},
-  })  : choices = const [],
-        toggle = false,
-        sets = const {};
+  })  : _initial = initial,
+        _answer = null,
+        choices = const [],
+        toggle = false;
 
   const StyleParam.choice(
     this.id,
     this.label,
     this.choices, {
-    int initial = 0,
+    StyleChoice? initial,
     this.group,
     this.onlyWhen = const {},
-    this.sets = const {},
   })  : min = 0,
         max = 1000,
-        initial = initial + 0.0,
+        _initial = 0,
+        _answer = initial,
         decimals = 0,
         toggle = false;
 
@@ -67,10 +75,10 @@ class StyleParam {
     this.onlyWhen = const {},
   })  : min = 0,
         max = 1,
-        initial = initial ? 1.0 : 0.0,
+        _initial = initial ? 1.0 : 0.0,
+        _answer = null,
         decimals = 0,
         choices = const [],
-        sets = const {},
         toggle = true;
 
   bool get isChoice => choices.isNotEmpty;
@@ -81,4 +89,83 @@ class StyleParam {
     if (toggle) return v >= 0.5 ? 1 : 0;
     return v.clamp(min, max);
   }
+}
+
+/// Amount is the range one of a background's settings takes, said once for
+/// both what its panel field offers and what a saved one is held to.
+class Amount {
+  final double least;
+  final double most;
+
+  const Amount(this.least, this.most);
+
+  /// read is the saved [v], or [fallback] where it is not a number, held to
+  /// the range.
+  double read(Object? v, double fallback) =>
+      jsonDouble(v, fallback).clamp(least, most);
+
+  /// count is [read] for a whole number.
+  int count(Object? v, int fallback) =>
+      jsonInt(v, fallback).clamp(least.round(), most.round());
+}
+
+/// Amounts is the range of each setting every background shares: its own
+/// amounts and movement, its effects, its light, its metal and its rings.
+abstract final class Amounts {
+  /// unit is nought to one: most amounts.
+  static const unit = Amount(0, 1);
+
+  /// frames counts frames of a movement: runs, gaps, a rest, a loop; a run
+  /// takes at least one, and a rest eases in and out over [ease].
+  static const frames = Amount(0, 100000);
+  static const runFrames = Amount(1, 100000);
+  static const ease = Amount(0, 1000);
+
+  /// loopBlend is how much of a seamless loop's end blends into its start.
+  static const loopBlend = Amount(0.02, 1);
+
+  static const glow = Amount(0, 2);
+  static const grainSize = Amount(0.3, 12);
+  static const scanlineGap = Amount(1, 40);
+  static const focusSize = Amount(0, 2);
+
+  /// place is across or down the frame, a half frame off it either side: a
+  /// focus, or where rings come from.
+  static const place = Amount(-0.5, 1.5);
+
+  /// hue turns the grade round the wheel in degrees; grade is the other
+  /// three, nought leaving the frame as it is.
+  static const hue = Amount(-180, 180);
+  static const grade = Amount(-1, 1);
+
+  /// brightness is a light's: past one it burns towards white.
+  static const brightness = Amount(0, 2);
+
+  /// lightPlace is where a light is, a whole frame off it either side.
+  static const lightPlace = Amount(-1, 2);
+
+  /// turn is an angle in degrees, a whole turn either way: a light's
+  /// direction, a ring icon's turn and its scatter.
+  static const turn = Amount(-360, 360);
+
+  /// ringReach is where a ring is born or dies (one is the far corner),
+  /// ringWidth its thickness, a share of the shorter side.
+  static const ringReach = Amount(0, 2);
+  static const ringWidth = Amount(0.0005, 0.2);
+  static const ringSpacing = Amount(0.05, 0.95);
+  static const ringCount = Amount(1, 200);
+  static const accentEvery = Amount(0, 50);
+
+  /// iconCount is how many of an icon go round a ring, iconSize its size
+  /// (a share of its ring's radius) and iconBounds its least and most (a
+  /// share of the page); weight is how often a picture is picked.
+  static const iconCount = Amount(1, 60);
+  static const iconSize = Amount(0.01, 4);
+  static const iconBounds = Amount(0, 4);
+  static const weight = Amount(0, 100);
+
+  /// drift is how far a ring icon's place or moment scatters (a gap, a
+  /// life), and driftSize how far its size does.
+  static const drift = Amount(-1, 1);
+  static const driftSize = Amount(-4, 4);
 }

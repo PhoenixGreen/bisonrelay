@@ -1,63 +1,19 @@
 part of 'generators.dart';
 
 // surfaces.dart is the Surface style: paper, concrete, wood, marble, carbon
-// fibre, fabric and leather. Built like the metal (see _metal): a height
-// and a colour at every lattice point, lit across the heights; the light on
-// the slopes is what makes a weave look woven. Every relief is asked for as
-// the slope it should reach, not a depth, since fine detail given a depth
-// comes out as corrugated iron.
-
-/// SurfaceKind is [ProceduralStyle.surface]'s "surfaceKind" setting.
-abstract final class SurfaceKind {
-  static const paper = 0;
-  static const concrete = 1;
-  static const wood = 2;
-  static const marble = 3;
-  static const carbon = 4;
-  static const fabric = 5;
-  static const leather = 6;
-}
-
-/// _smooth is the smooth step from nought at [a] to one at [b].
-double _smooth(double a, double b, double x) {
-  var t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-  return t * t * (3 - 2 * t);
-}
-
-/// _worley2 is cellular noise with the second-nearest point as well: the
-/// difference between the two is nought along the walls between cells, which
-/// is where a crease in leather runs.
-(double, double, double) _worley2(int seed, double x, double y) {
-  var cx = x.floor(), cy = y.floor();
-  var f1 = 8.0, f2 = 8.0, id = 0.0;
-  for (var oy = -1; oy <= 1; oy++) {
-    for (var ox = -1; ox <= 1; ox++) {
-      var gx = cx + ox, gy = cy + oy;
-      var dx = x - (gx + hash(seed, gx, gy));
-      var dy = y - (gy + hash(seed + 9277, gx, gy));
-      var d = math.sqrt(dx * dx + dy * dy);
-      if (d < f1) {
-        f2 = f1;
-        f1 = d;
-        id = hash(seed + 5501, gx, gy);
-      } else if (d < f2) {
-        f2 = d;
-      }
-    }
-  }
-  return (f1, f2, id);
-}
+// fibre, fabric and leather. Built like the metal (see _metalColours): a
+// height and a colour at every lattice point, lit across the heights; the
+// light on the slopes is what makes a weave look woven. Every relief is
+// asked for as the slope it should reach, not a depth, since fine detail
+// given a depth comes out as corrugated iron.
 
 Int32List _surfaceColours(
     Rect rect, ProceduralSpec spec, int cols, int rows) {
-  var short = math.min(rect.width, rect.height);
-  var stepX = rect.width / cols, stepY = rect.height / rows;
-  var size = math.max(0.08, spec.scale / 0.05);
-  var ceiling = math.min(cols, rows) / 2.2;
-  double carried(double f) => math.min(f, ceiling);
-  double depthFor(double slope, double f) => slope / math.max(1.0, f);
+  var lattice = _latticeScale(rect, spec, cols, rows);
+  var (:short, :stepX, :stepY, :size, :carried, :depthFor, ceiling: _) =
+      lattice;
 
-  var kind = spec.choice("surfaceKind");
+  var kind = spec.choiceOf(SurfaceKind.values, "surfaceKind");
   var relief = spec.p("relief");
   var polish = spec.p("polish");
   var n1 = ValueNoise(spec.seed);
@@ -174,7 +130,8 @@ Int32List _surfaceColours(
           }
           var ring = rings - rings.floorToDouble();
           // Latewood: the dark, dense part at the end of each year's growth.
-          var late = _smooth(0.7, 0.93, ring) * (1 - _smooth(0.93, 1, ring));
+          var late =
+              smoothstep(0.7, 0.93, ring) * (1 - smoothstep(0.93, 1, ring));
           var gf = carried(110 / size);
           var streak = n2.at(x * 1.2 / size, y * gf);
           // The fine pores along the grain, most of what makes a board read
@@ -218,10 +175,11 @@ Int32List _surfaceColours(
           main = vein + (turb - 0.5) * 0.35 + fine * 0.3;
           var y3 = (u * 0.35 + v * 0.95) * 1.4 / size + (turb - 0.5) * 3;
           var gold = math.pow(1 - math.sin(y3 * math.pi).abs(), 40).toDouble() *
-              _smooth(0.45, 0.7, n3.at(u * 1.2 / size + 4, v * 1.2 / size));
+              smoothstep(
+                  0.45, 0.7, n3.at(u * 1.2 / size + 4, v * 1.2 / size));
           accent = gold * 0.9;
           h += (turb - 0.5) * depthFor(0.05 * relief, 3);
-        case SurfaceKind.carbon:
+        case SurfaceKind.carbonFibre:
           // A two-by-two twill: each tow passes over two and under two, the
           // next one along a step later, which is what draws the diagonal.
           var c = 0.06 * size;
@@ -246,7 +204,7 @@ Int32List _surfaceColours(
           var p = 0.022 * size;
           var i = (u / p).floor(), j = (v / p).floor();
           var fx = u / p - i, fy = v / p - j;
-          var twill = spec.choice("weave") == 1;
+          var twill = spec.choiceOf(Weave.values, "weave") == Weave.twill;
           var warpUp = twill ? ((i + j) % 4 + 4) % 4 != 0 : (i + j).isEven;
           var w = warpUp ? fx : fy;
           var along = warpUp ? fy : fx;
@@ -270,11 +228,12 @@ Int32List _surfaceColours(
           // Pebbled: little domes, with creases along the walls between them,
           // and long folds across the hide.
           var pf = carried(32 / size);
-          var (f1, f2, id) = _worley2(spec.seed + 11, u * pf, v * pf);
+          var (f1, f2, id) = worleyPair(spec.seed + 11, u * pf, v * pf);
           var wall = (f2 - f1);
-          var dome = _smooth(0, 0.35, wall);
+          var dome = smoothstep(0, 0.35, wall);
           var fold = ridged(n1, u * 2 / size, v * 2 / size, octaves: 2);
-          var crease = _smooth(0.9, 0.99, fold) * (0.2 + spec.density * 0.5);
+          var crease =
+              smoothstep(0.9, 0.99, fold) * (0.2 + spec.density * 0.5);
           h += dome * depthFor(0.9 * relief, pf) -
               crease * depthFor(0.8 * relief, 8);
           main = (1 - dome) * 0.5 +
@@ -283,7 +242,7 @@ Int32List _surfaceColours(
                   0.4 *
                   spec.variation +
               (id - 0.5) * 0.08;
-        default:
+        case SurfaceKind.paper:
           // Paper: fibres lying every which way, the tooth of the surface,
           // and the odd fleck.
           var ff = carried(60 / size);
@@ -316,91 +275,5 @@ Int32List _surfaceColours(
   }
 
   return _shadeLattice(
-      rect, spec, cols, rows, height, red, green, blue, gloss);
-}
-
-/// _shadeLattice lights a lattice of heights and colours into a colour per
-/// point (see _gridColours), for
-/// the surfaces and the metal finishes. Lit from up and to the left: a
-/// diffuse light lifted so the far side is shaded rather than black, and a
-/// highlight as tight as each point's gloss. [metal] is how much each point
-/// mirrors its surroundings rather than scattering; a tinted reflection,
-/// more than any highlight, is what reads as metal.
-Int32List _shadeLattice(
-    Rect rect,
-    ProceduralSpec spec,
-    int cols,
-    int rows,
-    Float64List height,
-    Float64List red,
-    Float64List green,
-    Float64List blue,
-    Float64List gloss,
-    {Float64List? metal,
-    double gain = 0}) {
-  var short = math.min(rect.width, rect.height);
-  var stepX = rect.width / cols, stepY = rect.height / rows;
-  var g0 = gain > 0 ? gain : 0.6 + spec.density * 0.2;
-  var slopeX = g0 / math.max(0.0001, 2 * stepX / short);
-  var slopeY = g0 / math.max(0.0001, 2 * stepY / short);
-  const lx = -0.42, ly = -0.58, lz = 0.70;
-  var hx = lx, hy = ly, hz = lz + 1;
-  var hl = math.sqrt(hx * hx + hy * hy + hz * hz);
-  hx /= hl;
-  hy /= hl;
-  hz /= hl;
-  var bright = 0.55 + spec.intensity * 0.6;
-
-  // The highlight's curve, tabled once per gloss: a fractional power at
-  // every point is the most expensive thing in the lattice.
-  const steps = 1024;
-  var curves = <double, Float64List>{};
-  Float64List curveFor(double g) => curves.putIfAbsent(g, () {
-        var c = Float64List(steps + 1);
-        for (var i = 0; i <= steps; i++) {
-          c[i] = math.pow(i / steps, 6 + g * g * 120).toDouble() * g * 0.9;
-        }
-        return c;
-      });
-
-  return _gridColours(cols, rows, (fu, fv) {
-    var ix = (fu * cols).round(), iy = (fv * rows).round();
-    var at = iy * (cols + 1) + ix;
-    var left = height[iy * (cols + 1) + math.max(0, ix - 1)];
-    var right = height[iy * (cols + 1) + math.min(cols, ix + 1)];
-    var up = height[math.max(0, iy - 1) * (cols + 1) + ix];
-    var down = height[math.min(rows, iy + 1) * (cols + 1) + ix];
-    var nx = -(right - left) * slopeX, ny = -(down - up) * slopeY;
-    var len = math.sqrt(nx * nx + ny * ny + 1);
-    nx /= len;
-    ny /= len;
-    var nz = 1 / len;
-    var diffuse = 0.45 + 0.55 * (nx * lx + ny * ly + nz * lz) / 0.70;
-    var g = gloss[at];
-    var hDot = (nx * hx + ny * hy + nz * hz).clamp(0.0, 1.0);
-    // Rounded to one of 64 glosses, so gloss that varies across a surface
-    // (dulled by rust, say) builds at most 64 tables, not one per point.
-    var spec_ =
-        g <= 0 ? 0.0 : curveFor((g * 64).round() / 64)[(hDot * steps).round()];
-    var m = metal == null ? 0.0 : metal[at];
-    var env = 0.0;
-    if (m > 0) {
-      // What the surface sees, reflected: a bright sky above a dark
-      // horizon, swept down the sheet and bent by every slope in it.
-      var t = fv * 0.9 + fu * 0.15 + ny * 2.2 + nx * 0.6;
-      env = 0.62 +
-          0.38 * math.cos(t * math.pi * 1.4) -
-          0.55 * math.exp(-math.pow((t - 0.52) / 0.07, 2));
-    }
-    double ch(double c) {
-      var lit = c * diffuse * bright;
-      var mirrored = c * env * bright * 1.15;
-      return (lit * (1 - m) + mirrored * m + spec_).clamp(0.0, 1.0);
-    }
-
-    return 0xFF000000 |
-        ((ch(red[at]) * 255).round() << 16) |
-        ((ch(green[at]) * 255).round() << 8) |
-        (ch(blue[at]) * 255).round();
-  });
+      lattice, spec, cols, rows, height, red, green, blue, gloss);
 }

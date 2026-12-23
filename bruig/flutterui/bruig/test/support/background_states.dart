@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
@@ -47,7 +48,7 @@ ProceduralSpec _base(ProceduralStyle style) => ProceduralSpec(
 /// StyleParam.onlyWhen): each condition met by its first answer.
 Map<String, double> _shownWith(StyleParam p, Map<String, double> params) => {
       for (var MapEntry(:key, :value) in p.onlyWhen.entries)
-        key: value.first.toDouble(),
+        key: value.first.index.toDouble(),
       ...params,
     };
 
@@ -67,7 +68,8 @@ List<BackgroundState> backgroundStates() => [
                   spec: _base(style).copyWith(
                       params: _shownWith(p, {
                     p.id: answer.toDouble(),
-                    ...?p.sets[answer],
+                    if (p.id == "view")
+                      ...pitchSavedCamera({p.id: answer.toDouble()}),
                   })),
                 ),
     ];

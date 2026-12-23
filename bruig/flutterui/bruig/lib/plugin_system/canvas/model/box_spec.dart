@@ -492,6 +492,7 @@ class BoxSpec {
       identical(this, other) ||
       other is BoxSpec &&
           other.fill == fill &&
+          other.painted == painted &&
           other.fillFade == fillFade &&
           other.borderFade == borderFade &&
           other.borderWidth == borderWidth &&
@@ -505,6 +506,6 @@ class BoxSpec {
           other.borderInset == borderInset;
 
   @override
-  int get hashCode => Object.hash(fill, fillFade, borderFade, borderWidth,
-      borderColor, corners, pad, borders, borderInset);
+  int get hashCode => Object.hash(fill, painted, fillFade, borderFade,
+      borderWidth, borderColor, corners, pad, borders, borderInset);
 }

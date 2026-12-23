@@ -1,27 +1,18 @@
 import 'dart:math' as math;
 
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// PitchOrbit is an orbit pad's camera: tilts and turn in degrees,
-/// perspective nought to one, zoom (one fits).
-typedef PitchOrbit = ({
-  double tilt,
-  double side,
-  double turn,
-  double perspective,
-  double zoom,
-});
-
 /// PitchOrbitPad moves a pitch's camera with one gesture: drag turns and
 /// tilts; shift- or right-drag tilts sideways and sets perspective; scroll
 /// or pinch zooms; double-click flattens.
 class PitchOrbitPad extends StatefulWidget {
-  final PitchOrbit value;
+  final PitchCamera value;
   final VoidCallback onBegin;
-  final ValueChanged<PitchOrbit> onChanged;
+  final ValueChanged<PitchCamera> onChanged;
   final VoidCallback onCommit;
 
   const PitchOrbitPad({
@@ -33,15 +24,15 @@ class PitchOrbitPad extends StatefulWidget {
   });
 
   /// _flat is straight down, as double-click puts it.
-  static PitchOrbit _flat(PitchOrbit v) =>
-      (tilt: 0, side: 0, turn: 0, perspective: 0, zoom: v.zoom);
+  static PitchCamera _flat(PitchCamera v) =>
+      v.copyWith(tilt: 0, side: 0, turn: 0, perspective: 0);
 
   @override
   State<PitchOrbitPad> createState() => _PitchOrbitPadState();
 }
 
 class _PitchOrbitPadState extends State<PitchOrbitPad> {
-  late PitchOrbit _v = widget.value;
+  late PitchCamera _v = widget.value;
   bool _dragging = false;
   bool _secondary = false;
   bool _hover = false;
@@ -52,7 +43,7 @@ class _PitchOrbitPadState extends State<PitchOrbitPad> {
     if (!_dragging) _v = widget.value;
   }
 
-  void _send(PitchOrbit next) {
+  void _send(PitchCamera next) {
     setState(() => _v = next);
     widget.onChanged(next);
   }
@@ -66,33 +57,22 @@ class _PitchOrbitPadState extends State<PitchOrbitPad> {
   void _drag(Offset delta) {
     var alt = _secondary || HardwareKeyboard.instance.isShiftPressed;
     if (alt) {
-      _send((
-        tilt: _v.tilt,
+      _send(_v.copyWith(
         side: (_v.side + delta.dx * 0.4).clamp(-60.0, 60.0),
-        turn: _v.turn,
         perspective: (_v.perspective - delta.dy * 0.01).clamp(0.0, 1.0),
-        zoom: _v.zoom,
       ));
     } else {
-      _send((
+      _send(_v.copyWith(
         tilt: (_v.tilt - delta.dy * 0.5).clamp(0.0, 80.0),
-        side: _v.side,
         turn: _wrap(_v.turn + delta.dx * 0.8),
-        perspective: _v.perspective,
-        zoom: _v.zoom,
       ));
     }
   }
 
   void _zoomBy(double factor) {
     widget.onBegin();
-    _send((
-      tilt: _v.tilt,
-      side: _v.side,
-      turn: _v.turn,
-      perspective: _v.perspective,
-      zoom: (_v.zoom * factor).clamp(0.1, 5.0),
-    ));
+    var zooms = PitchCamera.zooms;
+    _send(_v.copyWith(zoom: (_v.zoom * factor).clamp(zooms.least, zooms.most)));
     widget.onCommit();
   }
 
@@ -164,7 +144,7 @@ class _PitchOrbitPadState extends State<PitchOrbitPad> {
 /// _OrbitPainter draws a pitch as the camera sees it, the camera's numbers
 /// along the bottom.
 class _OrbitPainter extends CustomPainter {
-  final PitchOrbit v;
+  final PitchCamera v;
   final Color line, fill, faint;
   _OrbitPainter(this.v,
       {required this.line, required this.fill, required this.faint});

@@ -1,3 +1,4 @@
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 
@@ -27,151 +28,96 @@ List<StyleParam> paramsOf(ProceduralStyle style) => switch (style) {
       _ => const [],
     };
 
-/// BlockchainMode is what [ProceduralStyle.blockchain] draws: the index of
-/// its "mode" setting.
-abstract final class BlockchainMode {
-  static const chain = 0;
-  static const network = 1;
-  static const ledger = 2;
-  static const merkle = 3;
-  static const field = 4;
-  static const globe = 5;
-}
-
 const _chain = {
   "mode": [BlockchainMode.chain]
 };
 const _blocks = {
-  "mode": [BlockchainMode.chain, BlockchainMode.merkle]
+  "mode": [BlockchainMode.chain, BlockchainMode.merkleTree]
+};
+const _network = {
+  "mode": [BlockchainMode.network]
+};
+const _ledger = {
+  "mode": [BlockchainMode.ledger]
+};
+const _merkle = {
+  "mode": [BlockchainMode.merkleTree]
 };
 
 const List<StyleParam> _blockchainParams = [
-  StyleParam.choice("mode", "Draw",
-      ["Chain", "Network", "Ledger", "Merkle tree", "Block field", "Globe"]),
-  StyleParam.choice("layout", "Layout", ["Rows", "Depth", "Perspective"],
-      onlyWhen: _chain),
+  StyleParam.choice("mode", "Draw", BlockchainMode.values),
+  StyleParam.choice("layout", "Layout", ChainLayout.values, onlyWhen: _chain),
   StyleParam.toggle("landmass", "Land", initial: true, onlyWhen: {
     "mode": [BlockchainMode.globe]
   }),
   // Chain, and the blocks a Merkle tree is made of.
   StyleParam("rows", "Chains",
       min: 1, max: 8, initial: 3, decimals: 0, onlyWhen: _chain),
-  StyleParam.choice("blockShape", "Blocks", ["Cube", "Flat", "Rounded"],
+  StyleParam.choice("blockShape", "Blocks", BlockShape.values,
       onlyWhen: _blocks),
   StyleParam("blockDepth", "Depth", initial: 0.45, onlyWhen: {
-    "mode": [BlockchainMode.chain, BlockchainMode.merkle],
-    "blockShape": [0],
+    "mode": [BlockchainMode.chain, BlockchainMode.merkleTree],
+    "blockShape": [BlockShape.cube],
   }),
   StyleParam("blockGap", "Gap", max: 3, initial: 0.8, onlyWhen: _chain),
-  StyleParam.choice(
-      "link", "Links", ["Line", "Double", "Chain links", "Dashed", "Arrows"],
-      onlyWhen: _blocks),
+  StyleParam.choice("link", "Links", ChainLink.values, onlyWhen: _blocks),
   StyleParam.toggle("hashText", "Hashes", initial: true, onlyWhen: _blocks),
   StyleParam.toggle("ripple", "Confirmations", initial: true, onlyWhen: _chain),
   // Network.
-  StyleParam.choice("nodeShape", "Nodes", [
-    "Dot",
-    "Hexagon",
-    "Cube",
-    "Ring"
-  ], onlyWhen: {
-    "mode": [BlockchainMode.network]
-  }),
+  StyleParam.choice("nodeShape", "Nodes", NodeShape.values, onlyWhen: _network),
   StyleParam("linkReach", "Reach",
-      min: 0.05,
-      max: 0.5,
-      initial: 0.18,
-      onlyWhen: {
-        "mode": [BlockchainMode.network]
-      }),
-  StyleParam("hubs", "Hubs", initial: 0.15, onlyWhen: {
-    "mode": [BlockchainMode.network]
-  }),
+      min: 0.05, max: 0.5, initial: 0.18, onlyWhen: _network),
+  StyleParam("hubs", "Hubs", initial: 0.15, onlyWhen: _network),
   StyleParam("pulses", "Pulses", initial: 0.5, onlyWhen: {
     "mode": [
       BlockchainMode.chain,
       BlockchainMode.network,
-      BlockchainMode.merkle,
+      BlockchainMode.merkleTree,
       BlockchainMode.globe
     ]
   }),
   // Ledger.
-  StyleParam.choice("ledgerKind", "Lines", ["Hashes", "Transactions", "Blocks"],
-      initial: 1,
-      onlyWhen: {
-        "mode": [BlockchainMode.ledger]
-      }),
+  StyleParam.choice("ledgerKind", "Lines", LedgerKind.values,
+      initial: LedgerKind.transactions, onlyWhen: _ledger),
   StyleParam("columns", "Columns",
-      min: 1,
-      max: 6,
-      initial: 3,
-      decimals: 0,
-      onlyWhen: {
-        "mode": [BlockchainMode.ledger]
-      }),
+      min: 1, max: 6, initial: 3, decimals: 0, onlyWhen: _ledger),
   StyleParam("highlight", "Highlight", initial: 0.15, onlyWhen: {
-    "mode": [BlockchainMode.ledger, BlockchainMode.field]
+    "mode": [BlockchainMode.ledger, BlockchainMode.blockField]
   }),
   // Merkle tree.
   StyleParam("levels", "Levels",
-      min: 2,
-      max: 7,
-      initial: 4,
-      decimals: 0,
-      onlyWhen: {
-        "mode": [BlockchainMode.merkle]
-      }),
-  StyleParam.choice("treeDir", "Root at", [
-    "Top",
-    "Bottom"
-  ], onlyWhen: {
-    "mode": [BlockchainMode.merkle]
-  }),
+      min: 2, max: 7, initial: 4, decimals: 0, onlyWhen: _merkle),
+  StyleParam.choice("treeDir", "Root at", TreeRoot.values, onlyWhen: _merkle),
   // Block field.
   StyleParam("fieldHeight", "Height", initial: 0.5, onlyWhen: {
-    "mode": [BlockchainMode.field]
+    "mode": [BlockchainMode.blockField]
   }),
 ];
 
 // ---------- Grids & tech ----------
-// Defaults are what each style drew before it had settings, so older
-// documents draw the same.
 
 const _dots = {
-  "dotKind": [0]
-};
-const _led = {
-  "dotKind": [1]
+  "dotKind": [DotKind.dots]
 };
 
 const List<StyleParam> _dotGridParams = [
-  StyleParam.choice("dotKind", "Kind", ["Dots", "LED wall"]),
-  StyleParam.choice(
-      "dotShape", "Shape", ["Circle", "Square", "Diamond", "Cross"],
-      onlyWhen: _dots),
+  StyleParam.choice("dotKind", "Kind", DotKind.values),
+  StyleParam.choice("dotShape", "Shape", DotShape.values, onlyWhen: _dots),
   StyleParam("dotSize", "Dot size",
       min: 0.02, max: 0.5, initial: 0.12, onlyWhen: _dots),
-  StyleParam.choice("layout", "Layout", ["Square", "Staggered"],
-      onlyWhen: _dots),
-  StyleParam.choice("shading", "Light", ["Drifts", "Even", "Ripple", "Sweep"],
-      onlyWhen: _dots),
-  StyleParam.toggle("unlit", "Unlit cells", onlyWhen: _led),
+  StyleParam.choice("layout", "Layout", DotLayout.values, onlyWhen: _dots),
+  StyleParam.choice("shading", "Light", DotShading.values, onlyWhen: _dots),
+  StyleParam.toggle("unlit", "Unlit cells", onlyWhen: {
+    "dotKind": [DotKind.ledWall]
+  }),
 ];
-
-/// GridLayout is [ProceduralStyle.lineGrid]'s "gridLayout" setting.
-abstract final class GridLayout {
-  static const square = 0;
-  static const isometric = 1;
-  static const perspective = 2;
-}
 
 const _floor = {
   "gridLayout": [GridLayout.perspective]
 };
 
 const List<StyleParam> _lineGridParams = [
-  StyleParam.choice(
-      "gridLayout", "Layout", ["Square", "Isometric", "Perspective"]),
+  StyleParam.choice("gridLayout", "Layout", GridLayout.values),
   StyleParam("major", "Bold every", min: 0, max: 12, initial: 4, decimals: 0),
   StyleParam("weight", "Weight", min: 0.2, max: 4, initial: 1, decimals: 1),
   StyleParam("horizon", "Horizon",
@@ -180,58 +126,69 @@ const List<StyleParam> _lineGridParams = [
 ];
 
 const List<StyleParam> _hexGridParams = [
-  StyleParam.choice("hexStyle", "Cells", ["Outline", "Tiles", "Raised"]),
+  StyleParam.choice("hexStyle", "Cells", HexCells.values),
   StyleParam("gap", "Gap", max: 0.6, initial: 0),
   StyleParam("weight", "Weight", min: 0.2, max: 4, initial: 1, decimals: 1),
-  StyleParam.choice("shading", "Light", ["Scattered", "Drifts", "Ripple"]),
+  StyleParam.choice("shading", "Light", HexShading.values),
 ];
 
 const List<StyleParam> _circuitParams = [
-  StyleParam.choice("corners", "Corners", ["Square", "Angled"]),
+  StyleParam.choice("corners", "Corners", CircuitCorners.values),
   StyleParam("weight", "Weight", min: 0.2, max: 4, initial: 1, decimals: 1),
-  StyleParam.choice("pads", "Pads", ["Dots", "Rings", "None"]),
+  StyleParam.choice("pads", "Pads", CircuitPads.values),
   StyleParam("chips", "Chips", initial: 0),
   StyleParam("pulses", "Pulses", initial: 0),
 ];
 
 const _rainOnly = {
-  "mode": [0]
+  "mode": [RainKind.rain]
 };
 
 const List<StyleParam> _rainParams = [
-  StyleParam.choice("mode", "Kind", ["Rain", "Field"]),
-  StyleParam.choice("glyphFont", "Font", ["System", "Mono", "Serif"]),
+  StyleParam.choice("mode", "Kind", RainKind.values),
+  StyleParam.choice("glyphFont", "Font", GlyphFont.values),
   StyleParam("trail", "Trail",
       min: 0.2, max: 3, initial: 1, decimals: 1, onlyWhen: _rainOnly),
   StyleParam("spacing", "Spacing",
       min: 0.6, max: 3, initial: 1, decimals: 1, onlyWhen: _rainOnly),
-  StyleParam.choice("direction", "Falls", ["Down", "Up"], onlyWhen: _rainOnly),
+  StyleParam.choice("direction", "Falls", RainFalls.values,
+      onlyWhen: _rainOnly),
   StyleParam.toggle("headGlow", "Glowing heads", onlyWhen: _rainOnly),
 ];
 
-/// glyphSets is the character sets offered for the symbol styles, by name.
-const List<(String, String)> glyphSets = [
-  ("Katakana", defaultGlyphs),
-  ("Binary", "01"),
-  ("Hex", "0123456789ABCDEF"),
-  ("Letters", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
-  ("Crypto", "\u20bf\u039e\u0110\u0141\u20ae\$\u20ac\u00a5\u25ce"),
+/// GlyphSet is a set of characters the symbol rain may draw, by name.
+typedef GlyphSet = ({String name, String glyphs});
+
+/// glyphSets is the character sets offered for the symbol rain.
+const List<GlyphSet> glyphSets = [
+  (name: "Katakana", glyphs: defaultGlyphs),
+  (name: "Binary", glyphs: "01"),
+  (name: "Hex", glyphs: "0123456789ABCDEF"),
+  (name: "Letters", glyphs: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
   (
-    "Maths",
-    "+\u2212\u00d7\u00f7=\u2260\u2248\u2211\u220f\u221a\u221e\u222b\u2202\u03c0"
+    name: "Crypto",
+    glyphs: "\u20bf\u039e\u0110\u0141\u20ae\$\u20ac\u00a5\u25ce"
   ),
-  ("Arrows", "\u2190\u2191\u2192\u2193\u2196\u2197\u2198\u2199"),
-  ("Blocks", "\u2580\u2584\u2588\u258c\u2590\u2591\u2592\u2593\u25a0\u25a1"),
+  (
+    name: "Maths",
+    glyphs:
+        "+\u2212\u00d7\u00f7=\u2260\u2248\u2211\u220f\u221a\u221e\u222b\u2202\u03c0"
+  ),
+  (name: "Arrows", glyphs: "\u2190\u2191\u2192\u2193\u2196\u2197\u2198\u2199"),
+  (
+    name: "Blocks",
+    glyphs: "\u2580\u2584\u2588\u258c\u2590\u2591\u2592\u2593\u25a0\u25a1"
+  ),
 ];
 
 // ---------- Gradient & light ----------
 
 const _meshOnly = {
-  "meshKind": [1]
+  "meshKind": [MeshKind.mesh]
 };
 
 const List<StyleParam> _meshParams = [
-  StyleParam.choice("meshKind", "Kind", ["Blooms", "Mesh", "Aurora"]),
+  StyleParam.choice("meshKind", "Kind", MeshKind.values),
   StyleParam("points", "Points",
       min: 2, max: 9, initial: 5, decimals: 0, onlyWhen: _meshOnly),
   StyleParam("softness", "Softness", initial: 0.4, onlyWhen: _meshOnly),
@@ -239,11 +196,11 @@ const List<StyleParam> _meshParams = [
 ];
 
 const _waves = {
-  "waveKind": [1, 2]
+  "waveKind": [WaveKind.silk, WaveKind.lines]
 };
 
 const List<StyleParam> _waveParams = [
-  StyleParam.choice("waveKind", "Kind", ["Strands", "Silk", "Lines"]),
+  StyleParam.choice("waveKind", "Kind", WaveKind.values),
   StyleParam("waves", "Waves",
       min: 1, max: 40, initial: 6, decimals: 0, onlyWhen: _waves),
   StyleParam("amplitude", "Height", initial: 0.6, onlyWhen: _waves),
@@ -253,8 +210,7 @@ const List<StyleParam> _waveParams = [
 ];
 
 const List<StyleParam> _bokehParams = [
-  StyleParam.choice(
-      "aperture", "Aperture", ["Round", "Six blades", "Eight blades"]),
+  StyleParam.choice("aperture", "Aperture", Aperture.values),
   StyleParam("rim", "Rim", initial: 0.5),
   StyleParam.toggle("depth", "Near and far"),
 ];
@@ -269,13 +225,13 @@ const List<StyleParam> _starParams = [
 // ---------- Organic ----------
 
 const List<StyleParam> _contourParams = [
-  StyleParam.choice("contourKind", "Kind", ["Lines", "Terrain"]),
+  StyleParam.choice("contourKind", "Kind", ContourKind.values),
   StyleParam("weight", "Weight", min: 0.2, max: 4, initial: 1, decimals: 1),
   StyleParam("major", "Bold every", min: 0, max: 10, initial: 0, decimals: 0),
 ];
 
 const List<StyleParam> _flameParams = [
-  StyleParam.choice("flameKind", "Kind", ["Tongues", "Soft fire"]),
+  StyleParam.choice("flameKind", "Kind", FlameKind.values),
   StyleParam("height", "Height", min: 0.3, max: 1.6, initial: 1, decimals: 2),
   StyleParam("embers", "Embers", initial: 0),
 ];
@@ -283,104 +239,61 @@ const List<StyleParam> _flameParams = [
 // ---------- Graphic & comic ----------
 
 const List<StyleParam> _halftoneParams = [
-  StyleParam.choice(
-      "dotShape", "Dots", ["Circle", "Square", "Diamond", "Lines"]),
-  StyleParam.choice("ink", "Ink", ["Drifts", "Across", "From middle"]),
+  StyleParam.choice("dotShape", "Dots", HalftoneDot.values),
+  StyleParam.choice("ink", "Ink", HalftoneInk.values),
 ];
 
 const _aimSet = {
-  "aim": [2]
+  "aim": [BurstAim.placed]
 };
 
 const List<StyleParam> _speedParams = [
-  StyleParam.choice("burstKind", "Kind", ["Burst", "Parallel"]),
-  StyleParam.choice("aim", "Centre", [
-    "Shuffled",
-    "Middle",
-    "Set"
-  ], onlyWhen: {
-    "burstKind": [0]
+  StyleParam.choice("burstKind", "Kind", BurstKind.values),
+  StyleParam.choice("aim", "Centre", BurstAim.values, onlyWhen: {
+    "burstKind": [BurstKind.burst]
   }),
   StyleParam("aimX", "X", min: -0.5, max: 1.5, initial: 0.5, onlyWhen: _aimSet),
   StyleParam("aimY", "Y", min: -0.5, max: 1.5, initial: 0.5, onlyWhen: _aimSet),
 ];
 
 const List<StyleParam> _hatchParams = [
-  StyleParam.choice("tone", "Tone", ["Even", "Shaded"]),
+  StyleParam.choice("tone", "Tone", HatchTone.values),
   StyleParam("wobble", "Wobble", initial: 0),
 ];
 
 const List<StyleParam> _splatParams = [
-  StyleParam.choice("splatKind", "Kind",
-      ["Blobs", "Drips", "Spray", "Splash", "Watercolour"]),
+  StyleParam.choice("splatKind", "Kind", SplatKind.values),
 ];
 
 // ---------- Surfaces ----------
 
 const List<StyleParam> _surfaceParams = [
-  StyleParam.choice("surfaceKind", "Kind", [
-    "Paper",
-    "Concrete",
-    "Wood",
-    "Marble",
-    "Carbon fibre",
-    "Fabric",
-    "Leather",
-  ]),
+  StyleParam.choice("surfaceKind", "Kind", SurfaceKind.values),
   StyleParam("relief", "Relief", initial: 0.5),
   StyleParam("polish", "Polish", initial: 0.3),
   StyleParam.toggle("laid", "Laid lines", onlyWhen: {
-    "surfaceKind": [0]
+    "surfaceKind": [SurfaceKind.paper]
   }),
   StyleParam.toggle("panels", "Formwork", onlyWhen: {
-    "surfaceKind": [1]
+    "surfaceKind": [SurfaceKind.concrete]
   }),
   StyleParam.toggle("planks", "Planks", onlyWhen: {
-    "surfaceKind": [2]
+    "surfaceKind": [SurfaceKind.wood]
   }),
-  StyleParam.choice("weave", "Weave", [
-    "Plain",
-    "Twill"
-  ], onlyWhen: {
-    "surfaceKind": [5]
+  StyleParam.choice("weave", "Weave", Weave.values, onlyWhen: {
+    "surfaceKind": [SurfaceKind.fabric]
   }),
 ];
 
 // ---------- Sport ----------
 
-/// PitchViewKind is [ProceduralStyle.pitch]'s "view" setting.
-abstract final class PitchViewKind {
-  static const flat = 0;
-  static const isometric = 1;
-  static const broadcast = 2;
-}
-
-/// PitchSurface is its "surface" setting; Auto is the sport's usual surface.
-abstract final class PitchSurface {
-  static const auto = 0;
-  static const stripes = 1;
-  static const checks = 2;
-  static const plain = 3;
-  static const wood = 4;
-  static const hardCourt = 5;
-  static const clay = 6;
-  static const ice = 7;
-}
-
 const List<StyleParam> _pitchParams = [
-  StyleParam.choice("area", "Show", ["Whole", "Half"]),
-  StyleParam.choice("runs", "Runs", ["Across", "Up the page"]),
-  StyleParam.choice("surround", "Surround", ["Plain", "Stadium", "Track"]),
-  // A starting point for the camera: choosing one sets the camera settings.
-  StyleParam.choice(
-      "view", "View", ["Flat", "Isometric", "Broadcast", "End on"],
-      group: "Camera",
-      sets: {
-        0: {"tiltV": 0, "tiltH": 0, "turn": 0, "perspective": 0},
-        1: {"tiltV": 55, "tiltH": 0, "turn": 45, "perspective": 0},
-        2: {"tiltV": 58, "tiltH": 0, "turn": 0, "perspective": 0.85},
-        3: {"tiltV": 58, "tiltH": 0, "turn": -90, "perspective": 0.85},
-      }),
+  StyleParam.choice("area", "Show", PitchArea.values),
+  StyleParam.choice("runs", "Runs", PitchRuns.values),
+  StyleParam.choice("surround", "Surround", PitchSurround.values),
+  // A starting point for the camera: choosing one puts its first shot in
+  // place (PitchViewShots.shots).
+  StyleParam.choice("view", "View", PitchView.values, group: "Camera"),
   StyleParam("perspective", "Perspective", initial: 0, group: "Camera"),
   StyleParam("tiltV", "Tilt up/down",
       min: 0, max: 80, initial: 0, decimals: 0, group: "Camera"),
@@ -391,19 +304,7 @@ const List<StyleParam> _pitchParams = [
   StyleParam("panX", "Left/right",
       min: -3, max: 3, initial: 0, group: "Camera"),
   StyleParam("panY", "Up/down", min: -3, max: 3, initial: 0, group: "Camera"),
-  StyleParam.choice(
-      "surface",
-      "Surface",
-      [
-        "Auto",
-        "Stripes",
-        "Checks",
-        "Plain",
-        "Wood floor",
-        "Hard court",
-        "Clay",
-        "Ice",
-      ],
+  StyleParam.choice("surface", "Surface", PitchSurface.values,
       group: "Surface"),
   StyleParam("lineWeight", "Lines",
       min: 0.5, max: 4, initial: 1, decimals: 1, group: "Surface"),
@@ -427,11 +328,11 @@ const List<StyleParam> _pitchParams = [
       decimals: 0,
       group: "Stadium",
       onlyWhen: _stadium),
-  StyleParam.choice("roof", "Roof", ["None", "Canopy", "Full"],
+  StyleParam.choice("roof", "Roof", StadiumRoof.values,
       group: "Stadium", onlyWhen: _stadium),
-  StyleParam.choice("corners", "Corners", ["Bowl", "Open"],
+  StyleParam.choice("corners", "Corners", StadiumCorners.values,
       group: "Stadium", onlyWhen: _stadium),
-  StyleParam.choice("boards", "Boards", ["Seat colour", "LED", "None"],
+  StyleParam.choice("boards", "Boards", StadiumBoards.values,
       group: "Stadium", onlyWhen: _stadium),
   StyleParam("crowd", "Crowd",
       initial: 0.6, group: "Stadium", onlyWhen: _stadium),
@@ -450,10 +351,7 @@ const List<StyleParam> _pitchParams = [
       decimals: 0,
       group: "Track",
       onlyWhen: _track),
-  // A named choice, saved as its index, not a colour: not put through
-  // mapColours.
-  StyleParam.choice(
-      "trackColour", "Colour", ["Red", "Blue", "Green", "Grey", "Purple"],
+  StyleParam.choice("trackColour", "Colour", TrackColour.values,
       group: "Track", onlyWhen: _track),
   StyleParam.toggle("markings", "Markings",
       initial: true, group: "Track", onlyWhen: _track),
@@ -461,86 +359,15 @@ const List<StyleParam> _pitchParams = [
       initial: true, group: "Track", onlyWhen: _track),
 ];
 
-/// PitchShot is one camera position a View offers: its name and settings
-/// ("zoom" is the spec's Size).
-typedef PitchShot = (String, Map<String, double>);
-
-Map<String, double> _shot(double tiltV, double turn, double perspective,
-        {double side = 0, double x = 0, double y = 0, double zoom = 1}) =>
-    {
-      "tiltV": tiltV,
-      "tiltH": side,
-      "turn": turn,
-      "perspective": perspective,
-      "panX": x,
-      "panY": y,
-      "zoom": zoom,
-    };
-
-/// pitchShots is each View's five usual camera positions; the first is the
-/// View's own.
-final Map<int, List<PitchShot>> pitchShots = {
-  0: [
-    ("Whole pitch", _shot(0, 0, 0)),
-    ("Left half", _shot(0, 0, 0, x: 0.75, zoom: 1.8)),
-    ("Right half", _shot(0, 0, 0, x: -0.75, zoom: 1.8)),
-    ("Centre circle", _shot(0, 0, 0, zoom: 2.6)),
-    ("Up the page", _shot(0, 90, 0)),
-  ],
-  1: [
-    ("Classic", _shot(55, 45, 0)),
-    ("High", _shot(40, 35, 0)),
-    ("Low", _shot(68, 50, 0)),
-    ("Other corner", _shot(55, -45, 0)),
-    ("Close", _shot(55, 45, 0, zoom: 1.7)),
-  ],
-  2: [
-    ("Main camera", _shot(58, 0, 0.85)),
-    ("High gantry", _shot(42, 0, 0.7)),
-    ("Low touchline", _shot(70, 0, 0.95, zoom: 1.15)),
-    ("Left box", _shot(55, 0, 0.9, x: 0.8, zoom: 1.7)),
-    ("Right box", _shot(55, 0, 0.9, x: -0.8, zoom: 1.7)),
-  ],
-  3: [
-    ("Behind the goal", _shot(58, -90, 0.85)),
-    ("High behind", _shot(42, -90, 0.7)),
-    ("Low behind", _shot(70, -90, 0.95, zoom: 1.1)),
-    ("Corner flag", _shot(45, -135, 0.85)),
-    ("Other end", _shot(58, 90, 0.85)),
-  ],
-};
-
-/// pitchShotOf is which of [view]'s shots [params] and [scale] are, or -1.
-int pitchShotOf(int view, Map<String, double> params, double scale) {
-  var shots = pitchShots[view] ?? const [];
-  for (var (i, (_, values)) in shots.indexed) {
-    var same = values.entries.every((v) {
-      var now = v.key == "zoom" ? scale / 0.05 : (params[v.key] ?? 0);
-      return (now - v.value).abs() < 0.01;
-    });
-    if (same) return i;
-  }
-  return -1;
-}
-
 const _stadium = {
-  "surround": [1]
+  "surround": [PitchSurround.stadium]
 };
 const _track = {
-  "surround": [2]
+  "surround": [PitchSurround.track]
 };
 
 const List<StyleParam> _metalParams = [
-  StyleParam.choice("finish", "Finish", [
-    "Brushed",
-    "Fine brushed",
-    "Polished",
-    "Diamond plate",
-    "Hammered",
-    "Corrugated",
-    "Perforated",
-    "Riveted panels",
-  ]),
+  StyleParam.choice("finish", "Finish", MetalFinish.values),
 ];
 
 /// styleParamIds is every id some style has a setting under: what a saved
@@ -549,28 +376,3 @@ final Set<String> styleParamIds = {
   for (var style in ProceduralStyle.values)
     for (var p in style.params) p.id,
 };
-
-/// _viewPresets is the camera each pitch View puts in place.
-final _viewPresets = _pitchParams.firstWhere((p) => p.id == "view").sets;
-
-int _viewOf(Map<String, double> params) =>
-    (params["view"] ?? 0).round().clamp(0, _viewPresets.length - 1);
-
-/// pitchCameraParams is [params] with unset camera settings from its View:
-/// a camera without a tilt is the View's own.
-Map<String, double> pitchCameraParams(Map<String, double> params) {
-  if (params.containsKey("tiltV")) return params;
-  var view = _viewOf(params);
-  if (view == PitchViewKind.flat) return params;
-  return {...params, ..._viewPresets[view]!};
-}
-
-/// pitchSavedCamera is the camera settings a pitch is saved with whatever
-/// their values: under a View other than Flat, every one the View sets, as
-/// it is drawn. Left out, a tilt of nought would come back as the View's.
-Map<String, double> pitchSavedCamera(Map<String, double> params) {
-  var view = _viewOf(params);
-  if (view == PitchViewKind.flat) return const {};
-  var camera = pitchCameraParams(params);
-  return {for (var id in _viewPresets[view]!.keys) id: camera[id] ?? 0};
-}

@@ -1,5 +1,6 @@
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:flutter/material.dart';
@@ -7,52 +8,13 @@ import 'package:flutter/material.dart';
 // pitch_views.dart is a pitch camera's shots and saved views: the five
 // usual camera places for each View, and kept ones.
 
-/// pitchCameraKeys are the settings a camera is, which a shot or saved view
-/// sets; "zoom" is the spec's Size.
-const pitchCameraKeys = [
-  "tiltV",
-  "tiltH",
-  "turn",
-  "perspective",
-  "panX",
-  "panY",
-  "zoom",
-];
-
-/// pitchCameraOf is [spec]'s camera, as a shot or a saved view holds one.
-Map<String, double> pitchCameraOf(ProceduralSpec spec) {
-  var params = pitchCameraParams(spec.params);
-  return {
-    for (var k in pitchCameraKeys)
-      k: k == "zoom" ? spec.scale / 0.05 : (params[k] ?? 0),
-  };
-}
-
-/// withPitchCamera is [spec] seen through [camera].
-ProceduralSpec withPitchCamera(
-    ProceduralSpec spec, Map<String, double> camera) {
-  var next = spec;
-  for (var MapEntry(:key, :value) in camera.entries) {
-    next = key == "zoom"
-        ? next.copyWith(scale: value * 0.05)
-        : next.withParam(key, value);
-  }
-  return next;
-}
-
-bool _sameCamera(Map<String, double> a, Map<String, dynamic> b) =>
-    pitchCameraKeys.every((k) {
-      var v = b[k];
-      return v is num && ((a[k] ?? 0) - v).abs() < 0.01;
-    });
-
 /// pitchShotDropdown is the five shots [spec]'s View offers, the current
 /// one picked, or Custom once the camera moves off them.
 Widget pitchShotDropdown(
     ProceduralSpec spec, ValueChanged<ProceduralSpec> onChanged) {
-  var view = spec.choice("view");
-  var shots = pitchShots[view] ?? const [];
-  var now = pitchShotOf(view, pitchCameraParams(spec.params), spec.scale);
+  var view = spec.choiceOf(PitchView.values, "view");
+  var shots = view.shots;
+  var now = view.shotOf(spec);
   return CanvasDropdown<int>(
     key: const ValueKey("pitchShot"),
     label: "Shot",
@@ -60,11 +22,11 @@ Widget pitchShotDropdown(
     width: 128,
     options: [
       if (now < 0) (-1, "Custom"),
-      for (var (i, (name, _)) in shots.indexed) (i, name),
+      for (var (i, (:name, camera: _)) in shots.indexed) (i, name),
     ],
     onChanged: (i) {
       if (i < 0) return;
-      onChanged(withPitchCamera(spec, shots[i].$2));
+      onChanged(shots[i].camera.on(spec));
     },
   );
 }
@@ -96,10 +58,11 @@ class _PitchSavedViewsState extends State<PitchSavedViews> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          var camera = pitchCameraOf(widget.spec);
+          var camera = PitchCamera.of(widget.spec);
           var saved = store.presets;
-          var current =
-              saved.where((p) => _sameCamera(camera, p.data)).firstOrNull;
+          var current = saved
+              .where((p) => PitchCamera.read(p.data, camera).near(camera))
+              .firstOrNull;
           var name = _name ?? current?.name ?? "View ${saved.length + 1}";
           return CanvasWrap(children: [
             CanvasDropdown<String>(
@@ -115,10 +78,8 @@ class _PitchSavedViewsState extends State<PitchSavedViews> {
                 var p = saved.where((p) => p.id == id).firstOrNull;
                 if (p == null) return;
                 setState(() => _name = null);
-                widget.onChanged(withPitchCamera(widget.spec, {
-                  for (var k in pitchCameraKeys)
-                    if (p.data[k] is num) k: (p.data[k] as num).toDouble(),
-                }));
+                widget.onChanged(
+                    PitchCamera.read(p.data, camera).on(widget.spec));
               },
             ),
             CanvasTextField(
@@ -139,7 +100,7 @@ class _PitchSavedViewsState extends State<PitchSavedViews> {
                       for (var p in saved.where((p) => p.name == name.trim())) {
                         await store.remove(p);
                       }
-                      await store.save(name, camera);
+                      await store.save(name, camera.toMap());
                       if (mounted) setState(() => _name = null);
                     },
             ),

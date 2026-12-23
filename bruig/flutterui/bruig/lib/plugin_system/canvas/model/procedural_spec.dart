@@ -6,6 +6,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
@@ -265,6 +267,15 @@ class ProceduralSpec {
   /// field out.
   static const _defaults = ProceduralSpec();
 
+  /// relativeScale is [scale] against the default's: one as made, two a
+  /// unit twice the size. A lit surface's features and a pitch's zoom are
+  /// sized in it.
+  double get relativeScale => scale / _defaults.scale;
+
+  /// withRelativeScale is this one with [relativeScale] set to [v].
+  ProceduralSpec withRelativeScale(double v) =>
+      copyWith(scale: v * _defaults.scale);
+
   /// p is the style's own setting [id], or the style's default for it.
   double p(String id) {
     var set = params[id];
@@ -278,6 +289,16 @@ class ProceduralSpec {
 
   /// choice is [p] for a choice setting, as the index chosen.
   int choice(String id) => p(id).round();
+
+  /// choiceOf is [p] for a choice setting, as the answer chosen of
+  /// [answers] (the setting's enum's values).
+  T choiceOf<T extends Enum>(List<T> answers, String id) =>
+      answers[choice(id).clamp(0, answers.length - 1)];
+
+  /// shows is whether [param] means anything here: each choice it depends
+  /// on has one of the answers it asks for (StyleParam.onlyWhen).
+  bool shows(StyleParam param) => param.onlyWhen.entries
+      .every((w) => w.value.any((answer) => answer.index == choice(w.key)));
 
   /// on is [p] for a switch.
   bool on(String id) => p(id) >= 0.5;
@@ -303,12 +324,21 @@ class ProceduralSpec {
           false,
         // Lit evenly, dots hold still; an LED wall's light always drifts.
         ProceduralStyle.dotGrid =>
-          choice("dotKind") == 1 || choice("shading") != 1,
+          choiceOf(DotKind.values, "dotKind") == DotKind.ledWall ||
+              choiceOf(DotShading.values, "shading") != DotShading.even,
         // Ink across or from the middle is a fixed fade; only drifts move.
-        ProceduralStyle.halftone => choice("ink") == 0,
+        ProceduralStyle.halftone =>
+          choiceOf(HalftoneInk.values, "ink") == HalftoneInk.drifts,
         // Blobs wobble and drips run; spray, splash and watercolour lie
         // where they landed.
-        ProceduralStyle.splatter => choice("splatKind") <= 1,
+        ProceduralStyle.splatter => switch (
+              choiceOf(SplatKind.values, "splatKind")) {
+            SplatKind.blobs || SplatKind.drips => true,
+            SplatKind.spray ||
+            SplatKind.splash ||
+            SplatKind.watercolour =>
+              false,
+          },
         ProceduralStyle.gradientMesh ||
         ProceduralStyle.lineGrid ||
         ProceduralStyle.hexGrid ||
@@ -414,13 +444,15 @@ class ProceduralSpec {
   /// _showsForeground and _showsAccent are whether this pattern draws its
   /// main colour and its accent at all, by its style and kind: a plain one
   /// draws neither, a metal its accent only as rust, and carbon fibre and
-  /// leather (surface kinds 4 and 6) only the main colour over the base.
+  /// leather only the main colour over the base.
   bool get _showsForeground => style != ProceduralStyle.plain;
   bool get _showsAccent => switch (style) {
         ProceduralStyle.plain => false,
         ProceduralStyle.metal => metal.rust > 0,
-        ProceduralStyle.surface =>
-          !const {4, 6}.contains(choice("surfaceKind")),
+        ProceduralStyle.surface => !const {
+            SurfaceKind.carbonFibre,
+            SurfaceKind.leather
+          }.contains(choiceOf(SurfaceKind.values, "surfaceKind")),
         _ => true,
       };
 
@@ -460,6 +492,21 @@ class ProceduralSpec {
       layers: layers,
     );
   }
+
+  /// identity is the saved form written out: what caches key a pattern on
+  /// and what makes two equal. Asked for on every paint, so worked out once
+  /// a spec (specs never change); a const one cannot hold it, so an Expando
+  /// does.
+  String get identity => _identities[this] ??= "${toJson()}";
+  static final _identities = Expando<String>("proceduralIdentity");
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProceduralSpec && other.identity == identity;
+
+  @override
+  int get hashCode => identity.hashCode;
 
   /// shuffled is the next seed along: sequential, so an earlier pick can be
   /// found again.
@@ -526,54 +573,42 @@ class ProceduralSpec {
   }
 
   factory ProceduralSpec._fromJson(Map<String, dynamic> json) => ProceduralSpec(
-        style: ProceduralStyle.fromName(jsonString(json["style"], "")),
-        seed: jsonInt(json["seed"], 1),
-        background: colorFromJson(json["bg"], const Color(0xFF0B0F14)),
-        foreground: colorFromJson(json["fg"], const Color(0xFF2FE08A)),
-        accent: colorFromJson(json["accent"], const Color(0xFFDFFFF0)),
-        gradient: json["gradient"] is Map
-            ? GradientSpec.fromJson(
-                (json["gradient"] as Map).cast<String, dynamic>())
-            : null,
-        foregroundFade: json["fgFade"] is Map
-            ? GradientSpec.fromJson(
-                (json["fgFade"] as Map).cast<String, dynamic>())
-            : null,
-        accentFade: json["accentFade"] is Map
-            ? GradientSpec.fromJson(
-                (json["accentFade"] as Map).cast<String, dynamic>())
-            : null,
-        density: jsonDouble(json["density"], 0.5).clamp(0.0, 1.0),
-        scale: jsonDouble(json["scale"], 0.05).clamp(minProceduralScale, 0.5),
-        intensity: jsonDouble(json["intensity"], 0.8).clamp(0.0, 1.0),
-        variation: jsonDouble(json["variation"], 0.5).clamp(0.0, 1.0),
-        rotation: jsonDouble(json["rotation"], 0).clamp(-3600.0, 3600.0),
-        glyphs: jsonString(json["glyphs"], defaultGlyphs),
-        animated: jsonBool(json["animated"], false),
-        speed: jsonDouble(json["speed"], 1).clamp(-100.0, 100.0),
-        passFrames: jsonInt(json["passFrames"], 120).clamp(1, 100000),
-        loopTimes: jsonInt(json["loopTimes"], 0).clamp(0, 100000),
-        loopGap: jsonInt(json["loopGap"], 0).clamp(0, 100000),
-        pauseAt: jsonInt(json["pauseAt"], 0).clamp(0, 100000),
-        pauseFor: jsonInt(json["pauseFor"], 0).clamp(0, 100000),
-        pauseEase: jsonInt(json["pauseEase"], 6).clamp(0, 1000),
-        loopFrames: jsonInt(json["loopFrames"], 0).clamp(0, 100000),
-        loopBlend: jsonDouble(json["loopBlend"], 0.3).clamp(0.02, 1.0),
-        sport: PitchSport.fromName(jsonString(json["sport"], "")),
-        rings: json["rings"] is Map
-            ? RingSpec.fromJson((json["rings"] as Map).cast<String, dynamic>())
-            : const RingSpec(),
-        light: json["light"] is Map
-            ? LightSpec.fromJson((json["light"] as Map).cast<String, dynamic>())
-            : const LightSpec(),
-        metal: json["metal"] is Map
-            ? MetalSpec.fromJson((json["metal"] as Map).cast<String, dynamic>())
-            : const MetalSpec(),
-        vignette: jsonDouble(json["vignette"], 0.25).clamp(0.0, 1.0),
-        effects: json["effects"] is Map
-            ? EffectsSpec.fromJson(
-                (json["effects"] as Map).cast<String, dynamic>())
-            : const EffectsSpec(),
+        style: ProceduralStyle.fromName(jsonStr(json["style"])),
+        seed: jsonInt(json["seed"], _defaults.seed),
+        background: colorFromJson(json["bg"], _defaults.background),
+        foreground: colorFromJson(json["fg"], _defaults.foreground),
+        accent: colorFromJson(json["accent"], _defaults.accent),
+        gradient: jsonSpec(json["gradient"], GradientSpec.fromJson, null),
+        foregroundFade: jsonSpec(json["fgFade"], GradientSpec.fromJson, null),
+        accentFade: jsonSpec(json["accentFade"], GradientSpec.fromJson, null),
+        density: Amounts.unit.read(json["density"], _defaults.density),
+        scale: jsonDouble(json["scale"], _defaults.scale)
+            .clamp(minProceduralScale, 0.5),
+        intensity: Amounts.unit.read(json["intensity"], _defaults.intensity),
+        variation: Amounts.unit.read(json["variation"], _defaults.variation),
+        rotation: jsonDouble(json["rotation"], _defaults.rotation)
+            .clamp(-3600.0, 3600.0),
+        glyphs: jsonString(json["glyphs"], _defaults.glyphs),
+        animated: jsonBool(json["animated"], _defaults.animated),
+        speed: jsonDouble(json["speed"], _defaults.speed).clamp(-100.0, 100.0),
+        passFrames:
+            Amounts.runFrames.count(json["passFrames"], _defaults.passFrames),
+        loopTimes: Amounts.frames.count(json["loopTimes"], _defaults.loopTimes),
+        loopGap: Amounts.frames.count(json["loopGap"], _defaults.loopGap),
+        pauseAt: Amounts.frames.count(json["pauseAt"], _defaults.pauseAt),
+        pauseFor: Amounts.frames.count(json["pauseFor"], _defaults.pauseFor),
+        pauseEase: Amounts.ease.count(json["pauseEase"], _defaults.pauseEase),
+        loopFrames:
+            Amounts.frames.count(json["loopFrames"], _defaults.loopFrames),
+        loopBlend:
+            Amounts.loopBlend.read(json["loopBlend"], _defaults.loopBlend),
+        sport: PitchSport.fromName(jsonStr(json["sport"])),
+        rings: jsonSpec(json["rings"], RingSpec.fromJson, _defaults.rings),
+        light: jsonSpec(json["light"], LightSpec.fromJson, _defaults.light),
+        metal: jsonSpec(json["metal"], MetalSpec.fromJson, _defaults.metal),
+        vignette: Amounts.unit.read(json["vignette"], _defaults.vignette),
+        effects:
+            jsonSpec(json["effects"], EffectsSpec.fromJson, _defaults.effects),
         // Only settings some style has, looked up by name, so a received
         // map of any size costs no more than the styles' own.
         params: json["params"] is Map
@@ -583,13 +618,7 @@ class ProceduralSpec {
                     id: v.toDouble(),
               }
             : const {},
-        layers: json["layers"] is List
-            ? [
-                for (var l
-                    in (json["layers"] as List).take(maxBackgroundLayers))
-                  if (l is Map)
-                    BackgroundLayer.fromJson(l.cast<String, dynamic>()),
-              ]
-            : const [],
+        layers: jsonObjects(json["layers"], BackgroundLayer.fromJson,
+            most: maxBackgroundLayers),
       );
 }

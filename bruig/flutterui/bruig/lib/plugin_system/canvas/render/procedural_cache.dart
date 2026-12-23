@@ -56,12 +56,6 @@ class ProceduralCache extends ChangeNotifier {
 
   bool _disposed = false;
 
-  /// _specKey is [spec] written out, memoised per spec object (specs are
-  /// immutable) because it is asked for on every paint.
-  static final Expando<String> _specKeys = Expando("proceduralKey");
-  static String _specKey(ProceduralSpec spec) =>
-      _specKeys[spec] ??= "${spec.toJson()}";
-
   /// keyFor is what makes two requests the same, at any scale: the design,
   /// the size, the moment (for a background that moves), and which of its
   /// pictures have arrived -- an icon arrives late, and without it in the
@@ -69,7 +63,7 @@ class ProceduralCache extends ChangeNotifier {
   @visibleForTesting
   static String keyFor(ProceduralSpec spec, ui.Size size, double time,
           [CanvasImageSource? images]) =>
-      "${_specKey(spec)}|${size.width.round()}x${size.height.round()}"
+      "${spec.identity}|${size.width.round()}x${size.height.round()}"
       "|${spec.isMoving ? time.toStringAsFixed(3) : ""}"
       "|${_ready(spec, images)}";
 
@@ -234,7 +228,7 @@ class ProceduralCache extends ChangeNotifier {
   /// pattern at every size it passes through.
   ui.Image? latestFor(ProceduralSpec spec) {
     if (spec.isMoving) return null;
-    var prefix = "${_specKey(spec)}|";
+    var prefix = "${spec.identity}|";
     for (var key in _images.keys.toList().reversed) {
       if (key.startsWith(prefix)) return _images[key];
     }

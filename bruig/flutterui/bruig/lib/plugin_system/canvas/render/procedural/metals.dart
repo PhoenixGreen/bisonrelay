@@ -1,32 +1,17 @@
 part of 'generators.dart';
 
-// metals.dart is the Metal texture's finishes other than brushed (_metal in
-// generators.dart): a lit height-and-colour lattice like the surfaces, plus
-// a mirror term (see _shadeLattice). Rust and damage apply to every finish.
-
-/// MetalFinish is the Metal texture's "finish" setting.
-abstract final class MetalFinish {
-  static const brushed = 0;
-  static const fine = 1;
-  static const polished = 2;
-  static const diamond = 3;
-  static const hammered = 4;
-  static const corrugated = 5;
-  static const perforated = 6;
-  static const riveted = 7;
-}
+// metals.dart is the Metal texture's finishes other than brushed
+// (_metalColours in generators.dart): a lit height-and-colour lattice like
+// the surfaces, plus a mirror term (see _shadeLattice). Rust and damage
+// apply to every finish.
 
 Int32List _metalFinishColours(
     Rect rect, ProceduralSpec spec, int cols, int rows) {
   var m = spec.metal;
-  var short = math.min(rect.width, rect.height);
-  var stepX = rect.width / cols, stepY = rect.height / rows;
-  var size = math.max(0.08, spec.scale / 0.05);
-  var ceiling = math.min(cols, rows) / 2.2;
-  double carried(double f) => math.min(f, ceiling);
-  double depthFor(double slope, double f) => slope / math.max(1.0, f);
+  var lattice = _latticeScale(rect, spec, cols, rows);
+  var (:short, :stepX, :stepY, :size, :ceiling, :carried, :depthFor) = lattice;
 
-  var finish = spec.choice("finish");
+  var finish = spec.choiceOf(MetalFinish.values, "finish");
   var n1 = ValueNoise(spec.seed);
   var n2 = ValueNoise(spec.seed + 4099);
   var patch = ValueNoise(spec.seed + 1229);
@@ -48,7 +33,7 @@ Int32List _metalFinishColours(
   var shine = m.shine;
   var bare = switch (finish) {
     MetalFinish.polished => 0.85 + shine * 0.15,
-    MetalFinish.fine => 0.2 + shine * 0.35,
+    MetalFinish.fineBrushed => 0.2 + shine * 0.35,
     _ => 0.3 + shine * 0.5,
   };
   var rustLevel = 0.72 - m.rust * 0.38;
@@ -68,7 +53,7 @@ Int32List _metalFinishColours(
           // the reflection, which it bends.
           h += (n1.fbm(u * 0.8 / size, v * 0.8 / size, octaves: 2) - 0.5) *
               depthFor(0.04, 2);
-        case MetalFinish.diamond:
+        case MetalFinish.diamondPlate:
           // Tread plate: raised lens-shaped bars, alternately turned one way
           // and the other, on a lightly brushed sheet.
           var c = 0.14 * size;
@@ -110,7 +95,7 @@ Int32List _metalFinishColours(
           }
           var bf = carried(160 / size);
           h += (n1.at(u * bf * 0.05, v * bf) - 0.5) * depthFor(0.1, bf);
-        case MetalFinish.riveted:
+        case MetalFinish.rivetedPanels:
           // Seams between plates, and a row of rivets along each.
           var pw = 0.55 * size, ph = 0.38 * size;
           var px = u / pw, py = v / ph;
@@ -138,7 +123,7 @@ Int32List _metalFinishColours(
           h += (n1.at(u * bf * 0.05, v * bf) - 0.5) *
               depthFor(0.15, bf) *
               (0.5 + plate);
-        default:
+        case MetalFinish.fineBrushed || MetalFinish.brushed:
           // Fine brushing: hairlines as fine as the lattice can carry, long
           // along the sheet and hardly any across it, under a broad, soft
           // sheen that follows the grain.
@@ -188,6 +173,7 @@ Int32List _metalFinishColours(
       height[at] = h;
     }
   }
-  return _shadeLattice(rect, spec, cols, rows, height, red, green, blue, gloss,
+  return _shadeLattice(
+      lattice, spec, cols, rows, height, red, green, blue, gloss,
       metal: mirror, gain: 0.35 + spec.density * 1.1);
 }

@@ -1,9 +1,10 @@
 import 'dart:ui' as ui;
 
 import 'support/canvas_app.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
+import 'package:bruig/plugin_system/canvas/render/procedural/procedural_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -55,7 +56,7 @@ void main() {
       }
     }
 
-    clearGlyphs();
+    clearLaidOutText();
     FlutterMemoryAllocations.instance.addListener(listen);
     try {
       var recorder = ui.PictureRecorder();
@@ -69,7 +70,7 @@ void main() {
       recorder.endRecording().dispose();
     } finally {
       FlutterMemoryAllocations.instance.removeListener(listen);
-      clearGlyphs();
+      clearLaidOutText();
     }
     expect(drawn, isNotEmpty);
     expect(drawn, everyElement(isIn(["\u{1D538}", "\u{1D539}"])));
@@ -80,7 +81,7 @@ void main() {
         (tester) async {
       var floor = _dark.copyWith(
           style: ProceduralStyle.lineGrid,
-          params: {"gridLayout": GridLayout.perspective.toDouble()});
+          params: {"gridLayout": GridLayout.perspective.index.toDouble()});
       late List<int> px;
       await tester.runAsync(() async => px = await _pixels(floor));
       // The horizon is a little under half way down.
@@ -99,7 +100,7 @@ void main() {
 
     testWidgets("and with a sun, puts it above the horizon", (tester) async {
       var floor = _dark.copyWith(style: ProceduralStyle.lineGrid, params: {
-        "gridLayout": GridLayout.perspective.toDouble(),
+        "gridLayout": GridLayout.perspective.index.toDouble(),
         "sun": 1,
       });
       late List<int> px;

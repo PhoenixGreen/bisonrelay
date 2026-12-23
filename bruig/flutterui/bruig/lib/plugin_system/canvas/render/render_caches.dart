@@ -7,8 +7,8 @@ import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/parallax_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/picture_removal.dart';
-import 'package:bruig/plugin_system/canvas/render/procedural/blockchain.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
+import 'package:bruig/plugin_system/canvas/render/procedural/procedural_kit.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/video_key.dart';
 
@@ -29,9 +29,8 @@ void clearRenderCaches() {
   clearAdjustedRasters();
   clearWorkingPixels();
   clearTextLayouts();
-  clearGlyphs();
+  clearLaidOutText();
   clearLattices();
-  clearChainTexts();
   clearCodeLayouts();
   clearShapeOutlines();
 }

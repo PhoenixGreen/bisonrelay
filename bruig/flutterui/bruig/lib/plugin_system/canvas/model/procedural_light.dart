@@ -2,6 +2,7 @@ import 'dart:ui' show Color;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 
 // procedural_light.dart is the light thrown across a generated background.
 // It is drawn over the finished pattern, so it works on every style and a
@@ -31,10 +32,9 @@ class LightSpec {
   final double y;
 
   /// direction is the compass bearing the light is thrown along, in degrees
-  /// (0 up, 90 right). It shows only with [reach]: straight on is a circle.
-  /// It runs a whole turn either way, to directionMost.
+  /// (0 up, 90 right), a whole turn either way (Amounts.turn). It shows
+  /// only with [reach]: straight on is a circle.
   final double direction;
-  static const double directionMost = 360;
 
   /// reach is how far the light rakes: 0 is straight on (a round pool), 1
   /// almost along the surface (a long one). The pool is thrown forward from
@@ -100,17 +100,16 @@ class LightSpec {
       };
 
   factory LightSpec.fromJson(Map<String, dynamic> json) => LightSpec(
-        on: jsonBool(json["on"], false),
+        on: jsonBool(json["on"], _defaults.on),
         color: colorFromJson(json["color"], _defaults.color),
-        brightness: jsonDouble(json["brightness"], _defaults.brightness)
-            .clamp(0.0, 2.0),
+        brightness:
+            Amounts.brightness.read(json["brightness"], _defaults.brightness),
         size: jsonDouble(json["size"], _defaults.size).clamp(0.01, 3.0),
-        falloff: jsonDouble(json["falloff"], _defaults.falloff).clamp(0.0, 1.0),
-        x: jsonDouble(json["x"], _defaults.x).clamp(-1.0, 2.0),
-        y: jsonDouble(json["y"], _defaults.y).clamp(-1.0, 2.0),
-        direction: jsonDouble(json["direction"], _defaults.direction)
-            .clamp(-directionMost, directionMost),
-        reach: jsonDouble(json["reach"], _defaults.reach).clamp(0.0, 1.0),
+        falloff: Amounts.unit.read(json["falloff"], _defaults.falloff),
+        x: Amounts.lightPlace.read(json["x"], _defaults.x),
+        y: Amounts.lightPlace.read(json["y"], _defaults.y),
+        direction: Amounts.turn.read(json["direction"], _defaults.direction),
+        reach: Amounts.unit.read(json["reach"], _defaults.reach),
       );
 }
 
@@ -163,10 +162,9 @@ class MetalSpec {
       };
 
   factory MetalSpec.fromJson(Map<String, dynamic> json) => MetalSpec(
-        roughness:
-            jsonDouble(json["roughness"], _defaults.roughness).clamp(0.0, 1.0),
-        rust: jsonDouble(json["rust"], _defaults.rust).clamp(0.0, 1.0),
-        damage: jsonDouble(json["damage"], _defaults.damage).clamp(0.0, 1.0),
-        shine: jsonDouble(json["shine"], _defaults.shine).clamp(0.0, 1.0),
+        roughness: Amounts.unit.read(json["roughness"], _defaults.roughness),
+        rust: Amounts.unit.read(json["rust"], _defaults.rust),
+        damage: Amounts.unit.read(json["damage"], _defaults.damage),
+        shine: Amounts.unit.read(json["shine"], _defaults.shine),
       );
 }

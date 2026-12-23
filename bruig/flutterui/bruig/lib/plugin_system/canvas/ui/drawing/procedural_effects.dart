@@ -12,16 +12,20 @@ extension ProceduralEffects on ProceduralSettings {
         CanvasDropdown<String>(
           key: const ValueKey("glyphSet"),
           label: "Set",
-          value:
-              glyphSets.where((g) => g.$2 == spec.glyphs).firstOrNull?.$1 ?? "",
+          value: glyphSets
+                  .where((g) => g.glyphs == spec.glyphs)
+                  .firstOrNull
+                  ?.name ??
+              "",
           width: 110,
           options: [
-            if (!glyphSets.any((g) => g.$2 == spec.glyphs)) ("", "Your own"),
-            for (var (name, _) in glyphSets) (name, name),
+            if (!glyphSets.any((g) => g.glyphs == spec.glyphs))
+              ("", "Your own"),
+            for (var (:name, glyphs: _) in glyphSets) (name, name),
           ],
           onChanged: (name) {
-            for (var (n, glyphs) in glyphSets) {
-              if (n == name) _setNow(spec.copyWith(glyphs: glyphs));
+            for (var g in glyphSets) {
+              if (g.name == name) _setNow(spec.copyWith(glyphs: g.glyphs));
             }
           },
         ),
@@ -41,62 +45,14 @@ extension ProceduralEffects on ProceduralSettings {
 
   /// _metalGroup is the Metal texture's own settings.
   Widget _metalGroup() => CanvasControlGroup(label: "Metal", children: [
-        CanvasNumberField(
-          key: const ValueKey("metalRoughness"),
-          label: "Roughness",
-          value: metal.roughness,
-          min: 0,
-          max: 1,
-          decimals: 2,
-          width: 62,
-          onChanged: (v) {
-            onBegin();
-            _metalSet(metal.copyWith(roughness: v));
-          },
-          onCommit: onCommit,
-        ),
-        CanvasNumberField(
-          key: const ValueKey("metalShine"),
-          label: "Shine",
-          value: metal.shine,
-          min: 0,
-          max: 1,
-          decimals: 2,
-          width: 62,
-          onChanged: (v) {
-            onBegin();
-            _metalSet(metal.copyWith(shine: v));
-          },
-          onCommit: onCommit,
-        ),
-        CanvasNumberField(
-          key: const ValueKey("metalRust"),
-          label: "Rust",
-          value: metal.rust,
-          min: 0,
-          max: 1,
-          decimals: 2,
-          width: 62,
-          onChanged: (v) {
-            onBegin();
-            _metalSet(metal.copyWith(rust: v));
-          },
-          onCommit: onCommit,
-        ),
-        CanvasNumberField(
-          key: const ValueKey("metalDamage"),
-          label: "Damage",
-          value: metal.damage,
-          min: 0,
-          max: 1,
-          decimals: 2,
-          width: 62,
-          onChanged: (v) {
-            onBegin();
-            _metalSet(metal.copyWith(damage: v));
-          },
-          onCommit: onCommit,
-        ),
+        _amount("metalRoughness", "Roughness", metal.roughness, Amounts.unit,
+            (v) => _metalSet(metal.copyWith(roughness: v))),
+        _amount("metalShine", "Shine", metal.shine, Amounts.unit,
+            (v) => _metalSet(metal.copyWith(shine: v))),
+        _amount("metalRust", "Rust", metal.rust, Amounts.unit,
+            (v) => _metalSet(metal.copyWith(rust: v))),
+        _amount("metalDamage", "Damage", metal.damage, Amounts.unit,
+            (v) => _metalSet(metal.copyWith(damage: v))),
         const CanvasHint("The colours above are the sheet: Base is the "
             "metal, Main is the sheen along the brushing, and Accent is "
             "the rust. Shine is matt at nought and mirrored at one."),
@@ -107,14 +63,11 @@ extension ProceduralEffects on ProceduralSettings {
   List<Widget> _ownGroups() {
     var params = spec.style.params;
     if (params.isEmpty) return const [];
-    bool shows(StyleParam p) =>
-        p.onlyWhen.entries.every((w) => w.value.contains(spec.choice(w.key)));
-
     var groups = <String, List<Widget>>{};
     var fineTune = <Widget>[];
     var pitch = spec.style == ProceduralStyle.pitch;
     for (var p in params) {
-      if (!shows(p)) continue;
+      if (!spec.shows(p)) continue;
       // A pitch's camera is moved with the orbit pad; its numbers are there
       // for getting one exactly right, behind it.
       if (pitch && ProceduralSettings._fineTune.contains(p.id)) {
@@ -125,20 +78,8 @@ extension ProceduralEffects on ProceduralSettings {
       // A pitch's Size is how far in the camera is, so it is with the
       // camera, as a zoom: one fits the frame.
       if (spec.style == ProceduralStyle.pitch && p.id == "view") {
-        groups["Camera"]!.add(CanvasNumberField(
-          key: const ValueKey("pitchZoom"),
-          label: "Zoom",
-          value: spec.scale / 0.05,
-          min: 0.1,
-          max: 5,
-          decimals: 2,
-          width: 62,
-          onChanged: (v) {
-            onBegin();
-            _set(spec.copyWith(scale: v * 0.05));
-          },
-          onCommit: onCommit,
-        ));
+        groups["Camera"]!.add(_amount("pitchZoom", "Zoom", spec.relativeScale,
+            PitchCamera.zooms, (v) => _set(spec.withRelativeScale(v))));
         groups["Camera"]!.add(pitchShotDropdown(spec, _setNow));
         groups["Camera"]!.add(_orbitPad());
         groups["Camera"]!.add(PitchSavedViews(spec: spec, onChanged: _setNow));
@@ -158,26 +99,12 @@ extension ProceduralEffects on ProceduralSettings {
   }
 
   /// _orbitPad is the pitch's camera as one control. See PitchOrbitPad.
-  Widget _orbitPad() {
-    var cam = pitchCamera(spec);
-    return PitchOrbitPad(
-      value: (
-        tilt: cam.tilt,
-        side: cam.side,
-        turn: cam.turn,
-        perspective: cam.perspective,
-        zoom: spec.scale / 0.05,
-      ),
-      onBegin: onBegin,
-      onCommit: onCommit,
-      onChanged: (v) => _set(spec
-          .withParam("tiltV", v.tilt)
-          .withParam("tiltH", v.side)
-          .withParam("turn", v.turn)
-          .withParam("perspective", v.perspective)
-          .copyWith(scale: v.zoom * 0.05)),
-    );
-  }
+  Widget _orbitPad() => PitchOrbitPad(
+        value: PitchCamera.of(spec),
+        onBegin: onBegin,
+        onCommit: onCommit,
+        onChanged: (camera) => _set(camera.on(spec)),
+      );
 
   Widget _paramControl(StyleParam p) {
     var key = ValueKey("param-${p.id}");
@@ -187,17 +114,12 @@ extension ProceduralEffects on ProceduralSettings {
         label: p.label,
         value: spec.choice(p.id),
         width: 110,
-        options: [for (var (i, c) in p.choices.indexed) (i, c)],
+        options: [for (var (i, c) in p.choices.indexed) (i, c.label)],
         onChanged: (v) {
-          // And whatever this answer puts in place with it.
           var next = spec.withParam(p.id, v.toDouble());
-          for (var MapEntry(:key, :value) in (p.sets[v] ?? const {}).entries) {
-            next = next.withParam(key, value);
-          }
           // A pitch's View starts on its first shot, framing and all.
           if (spec.style == ProceduralStyle.pitch && p.id == "view") {
-            var first = pitchShots[v]?.firstOrNull;
-            if (first != null) next = withPitchCamera(next, first.$2);
+            next = PitchView.values[v].shots.first.camera.on(next);
           }
           _setNow(next);
         },
@@ -229,24 +151,33 @@ extension ProceduralEffects on ProceduralSettings {
 
   EffectsSpec get fx => spec.effects;
 
-  Widget _fxField(String id, String label, double value, double min, double max,
-          EffectsSpec Function(double) put,
-          {int decimals = 2, String suffix = ""}) =>
+  /// _amount is a number setting held to [range], under [key] when given;
+  /// a drag on it is one undo step.
+  Widget _amount(String? key, String label, double value, Amount range,
+          ValueChanged<double> put,
+          {int decimals = 2, double width = 62, String suffix = ""}) =>
       CanvasNumberField(
-        key: ValueKey("fx-$id"),
+        key: key == null ? null : ValueKey(key),
         label: label,
         value: value,
-        min: min,
-        max: max,
+        min: range.least,
+        max: range.most,
         decimals: decimals,
         suffix: suffix,
-        width: 62,
+        width: width,
         onChanged: (v) {
           onBegin();
-          _set(spec.copyWith(effects: put(v)));
+          put(v);
         },
         onCommit: onCommit,
       );
+
+  Widget _fxField(String id, String label, double value, Amount range,
+          EffectsSpec Function(double) put,
+          {int decimals = 2, String suffix = ""}) =>
+      _amount("fx-$id", label, value, range,
+          (v) => _set(spec.copyWith(effects: put(v))),
+          decimals: decimals, suffix: suffix);
 
   /// _effects is what is done to the pattern once drawn: behind a heading like
   /// the light, each off until wanted.
@@ -258,38 +189,26 @@ extension ProceduralEffects on ProceduralSettings {
           trailing: fx.any ? "On" : "None",
           children: [
             CanvasControlGroup(label: "Finish", children: [
-              _fxField("opacity", "Pattern", fx.opacity, 0, 1,
+              _fxField("opacity", "Pattern", fx.opacity, Amounts.unit,
                   (v) => fx.copyWith(opacity: v)),
-              _fxField(
-                  "glow", "Glow", fx.glow, 0, 2, (v) => fx.copyWith(glow: v)),
+              _fxField("glow", "Glow", fx.glow, Amounts.glow,
+                  (v) => fx.copyWith(glow: v)),
               if (fx.glow > 0)
-                _fxField("glowSize", "Spread", fx.glowSize, 0, 1,
+                _fxField("glowSize", "Spread", fx.glowSize, Amounts.unit,
                     (v) => fx.copyWith(glowSize: v)),
-              _fxField(
-                  "blur", "Blur", fx.blur, 0, 1, (v) => fx.copyWith(blur: v)),
+              _fxField("blur", "Blur", fx.blur, Amounts.unit,
+                  (v) => fx.copyWith(blur: v)),
               if (!layer)
-                CanvasNumberField(
-                  key: const ValueKey("fx-vignette"),
-                  label: "Vignette",
-                  min: 0,
-                  max: 1,
-                  decimals: 2,
-                  width: 62,
-                  value: spec.vignette,
-                  onChanged: (v) {
-                    onBegin();
-                    _set(spec.copyWith(vignette: v));
-                  },
-                  onCommit: onCommit,
-                ),
+                _amount("fx-vignette", "Vignette", spec.vignette, Amounts.unit,
+                    (v) => _set(spec.copyWith(vignette: v))),
               if (!layer) ...[
                 const CanvasLineBreak(),
-                _fxField("grain", "Grain", fx.grain, 0, 1,
+                _fxField("grain", "Grain", fx.grain, Amounts.unit,
                     (v) => fx.copyWith(grain: v)),
               ],
               if (fx.grain > 0 && !layer)
-                _fxField("grainSize", "Grain size", fx.grainSize, 0.3, 12,
-                    (v) => fx.copyWith(grainSize: v),
+                _fxField("grainSize", "Grain size", fx.grainSize,
+                    Amounts.grainSize, (v) => fx.copyWith(grainSize: v),
                     decimals: 1),
               if (fx.grain > 0 && spec.animated && !layer)
                 CanvasToggle(
@@ -300,25 +219,25 @@ extension ProceduralEffects on ProceduralSettings {
                       spec.copyWith(effects: fx.copyWith(grainMoves: v))),
                 ),
               if (!layer)
-                _fxField("scanlines", "Scanlines", fx.scanlines, 0, 1,
+                _fxField("scanlines", "Scanlines", fx.scanlines, Amounts.unit,
                     (v) => fx.copyWith(scanlines: v)),
               if (fx.scanlines > 0 && !layer)
-                _fxField("scanlineSize", "Line gap", fx.scanlineSize, 1, 40,
-                    (v) => fx.copyWith(scanlineSize: v),
+                _fxField("scanlineSize", "Line gap", fx.scanlineSize,
+                    Amounts.scanlineGap, (v) => fx.copyWith(scanlineSize: v),
                     decimals: 1),
             ]),
             // Where the eye goes, and where the pattern keeps clear of what is
             // on top.
             CanvasControlGroup(label: "Focus", children: [
-              _fxField("focus", "Fade out", fx.focus, 0, 1,
+              _fxField("focus", "Fade out", fx.focus, Amounts.unit,
                   (v) => fx.copyWith(focus: v)),
               if (fx.focus > 0) ...[
-                _fxField("focusSize", "Size", fx.focusSize, 0, 2,
+                _fxField("focusSize", "Size", fx.focusSize, Amounts.focusSize,
                     (v) => fx.copyWith(focusSize: v)),
-                _fxField("focusX", "X", fx.focusX, EffectsSpec.focusLeast,
-                    EffectsSpec.focusMost, (v) => fx.copyWith(focusX: v)),
-                _fxField("focusY", "Y", fx.focusY, EffectsSpec.focusLeast,
-                    EffectsSpec.focusMost, (v) => fx.copyWith(focusY: v)),
+                _fxField("focusX", "X", fx.focusX, Amounts.place,
+                    (v) => fx.copyWith(focusX: v)),
+                _fxField("focusY", "Y", fx.focusY, Amounts.place,
+                    (v) => fx.copyWith(focusY: v)),
               ],
             ]),
             CanvasControlGroup(label: "Keep clear", children: [
@@ -332,25 +251,25 @@ extension ProceduralEffects on ProceduralSettings {
                     _setNow(spec.copyWith(effects: fx.copyWith(clear: v))),
               ),
               if (fx.clear != ClearArea.none) ...[
-                _fxField("clearSize", "Size", fx.clearSize, 0, 1,
+                _fxField("clearSize", "Size", fx.clearSize, Amounts.unit,
                     (v) => fx.copyWith(clearSize: v)),
-                _fxField("clearSoftness", "Softness", fx.clearSoftness, 0, 1,
-                    (v) => fx.copyWith(clearSoftness: v)),
-                _fxField("clearAmount", "Amount", fx.clearAmount, 0, 1,
+                _fxField("clearSoftness", "Softness", fx.clearSoftness,
+                    Amounts.unit, (v) => fx.copyWith(clearSoftness: v)),
+                _fxField("clearAmount", "Amount", fx.clearAmount, Amounts.unit,
                     (v) => fx.copyWith(clearAmount: v)),
               ],
             ]),
             if (!layer)
               CanvasControlGroup(label: "Colour grade", children: [
-                _fxField(
-                    "hue", "Hue", fx.hue, -180, 180, (v) => fx.copyWith(hue: v),
+                _fxField("hue", "Hue", fx.hue, Amounts.hue,
+                    (v) => fx.copyWith(hue: v),
                     decimals: 0, suffix: "°"),
-                _fxField("saturation", "Saturation", fx.saturation, -1, 1,
-                    (v) => fx.copyWith(saturation: v)),
-                _fxField("contrast", "Contrast", fx.contrast, -1, 1,
+                _fxField("saturation", "Saturation", fx.saturation,
+                    Amounts.grade, (v) => fx.copyWith(saturation: v)),
+                _fxField("contrast", "Contrast", fx.contrast, Amounts.grade,
                     (v) => fx.copyWith(contrast: v)),
-                _fxField("brightness", "Brightness", fx.brightness, -1, 1,
-                    (v) => fx.copyWith(brightness: v)),
+                _fxField("brightness", "Brightness", fx.brightness,
+                    Amounts.grade, (v) => fx.copyWith(brightness: v)),
               ]),
           ],
         ),

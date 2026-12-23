@@ -2,17 +2,14 @@ part of 'generators.dart';
 
 // tech.dart is the Grids & tech family: dots, ruled lines, a honeycomb, a
 // circuit board and falling symbols (Blockchain is in blockchain.dart).
-// Each style's settings default to its original drawing, so older
-// documents look the same; every added setting is off by default.
 
-/// _dot draws one dot of radius [r] at [p] in the shape [shape] -- circle,
-/// square, diamond or cross.
-void _dot(ui.Canvas canvas, Offset p, double r, int shape, Paint paint) {
+/// _dot draws one dot of radius [r] at [p] in [shape].
+void _dot(ui.Canvas canvas, Offset p, double r, DotShape shape, Paint paint) {
   switch (shape) {
-    case 1:
+    case DotShape.square:
       canvas.drawRect(
           Rect.fromCenter(center: p, width: r * 1.8, height: r * 1.8), paint);
-    case 2:
+    case DotShape.diamond:
       canvas.drawPath(
           Path()
             ..moveTo(p.dx, p.dy - r * 1.25)
@@ -21,34 +18,33 @@ void _dot(ui.Canvas canvas, Offset p, double r, int shape, Paint paint) {
             ..lineTo(p.dx - r * 1.25, p.dy)
             ..close(),
           paint);
-    case 3:
+    case DotShape.cross:
       var arm = r * 1.3, thick = r * 0.55;
       canvas.drawRect(
           Rect.fromCenter(center: p, width: arm * 2, height: thick), paint);
       canvas.drawRect(
           Rect.fromCenter(center: p, width: thick, height: arm * 2), paint);
-    default:
+    case DotShape.circle:
       canvas.drawCircle(p, r, paint);
   }
 }
 
-/// _shade is how lit a cell at [p] is, nought to one, by one of the shared
-/// ways of lighting a grid: drifting patches, evenly, a ripple out from the
-/// middle, or a band sweeping across.
-double _shade(int how, ValueNoise noise, double ix, double iy, Offset p,
+/// _shade is how lit a dot at [p] is, nought to one: in drifting patches,
+/// evenly, a ripple out from the middle, or a band sweeping across.
+double _shade(DotShading how, ValueNoise noise, double ix, double iy, Offset p,
     Rect rect, double unit, double t) {
   switch (how) {
-    case 1:
+    case DotShading.even:
       return 0.75;
-    case 2:
+    case DotShading.ripple:
       var d = (p - rect.center).distance / unit;
       return 0.5 + 0.5 * math.sin(d * 0.55 - t * 3);
-    case 3:
+    case DotShading.sweep:
       var x = (p.dx - rect.left) / rect.width;
       return math
           .pow(0.5 + 0.5 * math.sin(x * math.pi * 2 - t * 2), 2)
           .toDouble();
-    default:
+    case DotShading.drifts:
       return noise.fbm(ix * 0.15 + t * 0.2, iy * 0.15, octaves: 3);
   }
 }
@@ -56,16 +52,19 @@ double _shade(int how, ValueNoise noise, double ix, double iy, Offset p,
 /// _dotGrid is an even field of dots, jittered and lit by a field so it does
 /// not read as graph paper -- or, as an LED wall, cells lit in clusters.
 void _dotGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  if (spec.choice("dotKind") == 1) return _ledGrid(canvas, rect, spec, t);
+  if (spec.choiceOf(DotKind.values, "dotKind") == DotKind.ledWall) {
+    return _ledGrid(canvas, rect, spec, t);
+  }
   var step = _unit(rect, spec) * 2;
   var noise = ValueNoise(spec.seed);
   var paint = Paint();
   var cols = (rect.width / step).ceil() + 2;
   var rows = (rect.height / step).ceil() + 1;
-  var shape = spec.choice("dotShape");
+  var shape = spec.choiceOf(DotShape.values, "dotShape");
   var size = spec.p("dotSize");
-  var staggered = spec.choice("layout") == 1;
-  var shading = spec.choice("shading");
+  var staggered =
+      spec.choiceOf(DotLayout.values, "layout") == DotLayout.staggered;
+  var shading = spec.choiceOf(DotShading.values, "shading");
 
   for (var iy = 0; iy < rows; iy++) {
     for (var ix = 0; ix < cols; ix++) {
@@ -84,7 +83,7 @@ void _dotGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
           shading, noise, ix.toDouble(), iy.toDouble(), p, rect, step, t);
       var alpha = (f * spec.intensity).clamp(0.0, 1.0);
       paint.color =
-          _fade(h < spec.density * 0.15 ? spec.accent : spec.foreground, alpha);
+          faded(h < spec.density * 0.15 ? spec.accent : spec.foreground, alpha);
       _dot(canvas, p, step * size * (0.5 + f), shape, paint);
     }
   }
@@ -100,7 +99,7 @@ void _ledGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var noise = ValueNoise(spec.seed);
   var dot = cell * 0.34;
   var unlit = spec.on("unlit");
-  var off = Paint()..color = _fade(spec.foreground, 0.07);
+  var off = Paint()..color = faded(spec.foreground, 0.07);
 
   canvas.saveLayer(rect, Paint());
   for (var iy = 0; iy < rows; iy++) {
@@ -124,7 +123,7 @@ void _ledGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       var diamond = hash(spec.seed + 41, ix, iy) < spec.variation * 0.45;
       var paint = Paint()
         ..blendMode = BlendMode.plus
-        ..color = _fade(color, alpha);
+        ..color = faded(color, alpha);
       if (diamond) {
         canvas.drawPath(
             Path()
@@ -145,8 +144,8 @@ void _ledGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
             Paint()
               ..blendMode = BlendMode.plus
               ..shader = ui.Gradient.radial(p, dot * 3.2, [
-                _fade(spec.accent, alpha * 0.5),
-                _fade(spec.accent, 0),
+                faded(spec.accent, alpha * 0.5),
+                faded(spec.accent, 0),
               ]));
       }
     }
@@ -165,13 +164,13 @@ void _lineGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var weight = spec.p("weight");
   var every = spec.p("major").round();
   var thin = Paint()
-    ..color = _fade(spec.foreground, spec.intensity * 0.35)
+    ..color = faded(spec.foreground, spec.intensity * 0.35)
     ..strokeWidth = math.max(0.5, step * 0.012) * weight;
   var thick = Paint()
-    ..color = _fade(spec.accent, spec.intensity * 0.6)
+    ..color = faded(spec.accent, spec.intensity * 0.6)
     ..strokeWidth = math.max(1, step * 0.03) * weight;
 
-  switch (spec.choice("gridLayout")) {
+  switch (spec.choiceOf(GridLayout.values, "gridLayout")) {
     case GridLayout.perspective:
       return _floorGrid(canvas, rect, spec, t, step, every, thin, thick);
     case GridLayout.isometric:
@@ -277,8 +276,8 @@ void _sun(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double horizon) {
       r,
       Paint()
         ..shader = ui.Gradient.linear(box.topCenter, box.bottomCenter, [
-          _fade(spec.accent, spec.intensity),
-          _fade(spec.foreground, spec.intensity),
+          faded(spec.accent, spec.intensity),
+          faded(spec.foreground, spec.intensity),
         ]));
   var cut = Paint()..blendMode = BlendMode.clear;
   for (var k = 0; k < 7; k++) {
@@ -293,8 +292,8 @@ void _sun(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double horizon) {
       Paint()
         ..blendMode = BlendMode.plus
         ..shader = ui.Gradient.radial(c, r * 1.8, [
-          _fade(spec.accent, spec.intensity * 0.35),
-          _fade(spec.accent, 0),
+          faded(spec.accent, spec.intensity * 0.35),
+          faded(spec.accent, 0),
         ], [
           0.5,
           1
@@ -307,15 +306,15 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var r = _unit(rect, spec) * 1.5;
   var w = r * math.sqrt(3);
   var h = r * 1.5;
-  var style = spec.choice("hexStyle");
+  var style = spec.choiceOf(HexCells.values, "hexStyle");
   var inner = r * (1 - spec.p("gap"));
   var weight = spec.p("weight");
-  var shading = spec.choice("shading");
+  var shading = spec.choiceOf(HexShading.values, "shading");
   var noise = ValueNoise(spec.seed);
   var stroke = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = math.max(0.5, r * 0.04) * weight
-    ..color = _fade(spec.foreground, spec.intensity * 0.5);
+    ..color = faded(spec.foreground, spec.intensity * 0.5);
 
   var rows = (rect.height / h).ceil() + 2;
   var cols = (rect.width / w).ceil() + 2;
@@ -333,14 +332,14 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       // How lit this cell is: nought is not lit at all.
       double lit;
       switch (shading) {
-        case 1:
+        case HexShading.drifts:
           var f = noise.fbm(ix * 0.12 + t * 0.15, iy * 0.12, octaves: 3);
           lit = ((f - (1 - spec.density * 0.8)) * 3).clamp(0.0, 1.0);
-        case 2:
+        case HexShading.ripple:
           var d = (Offset(cx, cy) - rect.center).distance / r;
           var wave = 0.5 + 0.5 * math.sin(d * 0.6 - t * 2.5);
           lit = math.pow(wave, 4) * spec.density * 1.6;
-        default:
+        case HexShading.scattered:
           lit = hash(spec.seed, ix, iy) < spec.density * 0.4
               ? hash(spec.seed + 3, ix, iy) *
                   (spec.animated
@@ -352,34 +351,36 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
               : 0;
       }
 
-      if (style != 0) {
+      if (style != HexCells.outline) {
         // A tile under every cell, so the honeycomb is a surface.
         canvas.drawPath(
             path,
             Paint()
-              ..color = _fade(
+              ..color = faded(
                   spec.foreground,
                   spec.intensity *
-                      ((style == 2 ? 0.2 : 0.1) +
+                      ((style == HexCells.raised ? 0.2 : 0.1) +
                           0.08 * hash(spec.seed + 9, ix, iy))));
       }
       if (lit > 0) {
         canvas.drawPath(
             path,
             Paint()
-              ..color = _fade(
+              ..color = faded(
                   spec.accent,
-                  (spec.intensity * lit * (style == 0 ? 0.5 : 0.8))
+                  (spec.intensity *
+                          lit *
+                          (style == HexCells.outline ? 0.5 : 0.8))
                       .clamp(0.0, 1.0)));
       }
-      if (style == 2) {
+      if (style == HexCells.raised) {
         // Raised: the edges facing up catch the light and the ones facing
         // down are in shadow.
         var bevel = math.max(0.8, inner * 0.09) * weight;
         var light = Paint()
           ..strokeWidth = bevel
           ..strokeCap = StrokeCap.round
-          ..color = _fade(const Color(0xFFFFFFFF), 0.22 * spec.intensity);
+          ..color = faded(const Color(0xFFFFFFFF), 0.22 * spec.intensity);
         var dark = Paint()
           ..strokeWidth = bevel
           ..strokeCap = StrokeCap.round
@@ -391,26 +392,11 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
           var down = k >= 1 && k <= 3;
           canvas.drawLine(a, b, down ? dark : light);
         }
-      } else if (style == 0) {
+      } else if (style == HexCells.outline) {
         canvas.drawPath(path, stroke);
       }
     }
   }
-}
-
-/// _pulseDot is something travelling along a trace: a bright point with a
-/// soft halo round it.
-void _pulseDot(ui.Canvas canvas, Offset at, double r, Color color) {
-  canvas.drawCircle(
-      at,
-      r * 4,
-      Paint()
-        ..blendMode = BlendMode.plus
-        ..shader = ui.Gradient.radial(at, r * 4, [
-          _fade(color, 0.5),
-          _fade(color, 0),
-        ]));
-  canvas.drawCircle(at, r, Paint()..color = color);
 }
 
 /// _along is the point [d] along the polyline [pts].
@@ -435,8 +421,9 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var rnd = SeededRandom(spec.seed);
   var traces = 4 + (spec.density * 60).round();
   var stroke = math.max(0.8, cell * 0.06) * spec.p("weight");
-  var angled = spec.choice("corners") == 1;
-  var pads = spec.choice("pads");
+  var angled =
+      spec.choiceOf(CircuitCorners.values, "corners") == CircuitCorners.angled;
+  var pads = spec.choiceOf(CircuitPads.values, "pads");
   var pulses = spec.p("pulses");
 
   var glow = Paint()
@@ -487,12 +474,12 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       route.add(pts.last);
     }
     var path = Path()..addPolygon(route, false);
-    glow.color = _fade(spec.foreground, spec.intensity * 0.45 * pulse);
+    glow.color = faded(spec.foreground, spec.intensity * 0.45 * pulse);
     canvas.drawPath(path, glow);
 
-    if (pads != 2) {
+    if (pads != CircuitPads.none) {
       var padPaint = Paint()
-        ..color = _fade(spec.accent, spec.intensity * 0.7 * pulse);
+        ..color = faded(spec.accent, spec.intensity * 0.7 * pulse);
       var ring = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke * 0.9
@@ -501,7 +488,7 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       // one -- a via -- since a cut corner has nothing to land a pad on.
       var at = angled ? [pts.first, pts.last] : pts.skip(1);
       for (var p in at) {
-        if (pads == 1) {
+        if (pads == CircuitPads.rings) {
           canvas.drawCircle(p, stroke * 2.2, ring);
         } else {
           canvas.drawCircle(p, stroke * 1.8, padPaint);
@@ -518,8 +505,8 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         var speed = 0.15 + hash(spec.seed + 67, i, 1) * 0.25;
         var f = t * speed + hash(spec.seed + 71, i, 2);
         f -= f.floorToDouble();
-        _pulseDot(canvas, _along(route, f * total), stroke * 1.3,
-            _fade(spec.accent, spec.intensity));
+        pulseDot(canvas, _along(route, f * total), stroke * 1.3,
+            faded(spec.accent, spec.intensity));
       }
     }
   }
@@ -539,7 +526,7 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         tall * cell - cell * 0.3);
     var pin = Paint()
       ..strokeWidth = math.max(0.8, stroke * 0.8)
-      ..color = _fade(spec.foreground, spec.intensity * 0.7);
+      ..color = faded(spec.foreground, spec.intensity * 0.7);
     var pitch = cell * 0.35;
     for (var x = body.left + pitch / 2; x < body.right; x += pitch) {
       canvas.drawLine(
@@ -557,26 +544,28 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(0.8, stroke * 0.7)
-          ..color = _fade(spec.foreground, spec.intensity * 0.6));
+          ..color = faded(spec.foreground, spec.intensity * 0.6));
     // The dot that says which way round it goes.
     canvas.drawCircle(
         body.topLeft + Offset(cell * 0.2, cell * 0.2),
         cell * 0.06,
-        Paint()..color = _fade(spec.foreground, spec.intensity * 0.5));
+        Paint()..color = faded(spec.foreground, spec.intensity * 0.5));
   }
 }
 
 /// _rain is columns of falling glyphs, brightest at the head of each column
 /// -- or, as a field, glyphs scattered at varying size and angle.
 void _rain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  if (spec.choice("mode") == 1) return _symbolField(canvas, rect, spec, t);
+  if (spec.choiceOf(RainKind.values, "mode") == RainKind.field) {
+    return _symbolField(canvas, rect, spec, t);
+  }
   var glyphs = _characters(spec);
   var size = _unit(rect, spec);
   var colWidth = size * 0.9 * spec.p("spacing");
   var cols = (rect.width / colWidth).ceil() + 1;
   var rowsOnScreen = (rect.height / size).ceil() + 2;
   var trail = spec.p("trail");
-  var up = spec.choice("direction") == 1;
+  var up = spec.choiceOf(RainFalls.values, "direction") == RainFalls.up;
   var heads = spec.on("headGlow");
   var font = _glyphFont(spec);
 
@@ -619,12 +608,13 @@ void _rain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
             Paint()
               ..blendMode = BlendMode.plus
               ..shader = ui.Gradient.radial(Offset(x, y), size * 1.1, [
-                _fade(spec.accent, spec.intensity * 0.5),
-                _fade(spec.accent, 0),
+                faded(spec.accent, spec.intensity * 0.5),
+                faded(spec.accent, 0),
               ]));
       }
       _drawGlyph(canvas, glyphs[gi], Offset(x, y), size,
-          _fade(color, spec.intensity * fade * fade), font);
+          faded(color, spec.intensity * fade * fade),
+          family: font);
     }
   }
 }
@@ -645,10 +635,11 @@ List<String> _characters(ProceduralSpec spec) {
 
 /// _glyphFont is the face the symbols are drawn in: the system's own, which
 /// has the most characters, or one of the app's.
-String? _glyphFont(ProceduralSpec spec) => switch (spec.choice("glyphFont")) {
-      1 => "RobotoMono",
-      2 => "PTSerif",
-      _ => null,
+String? _glyphFont(ProceduralSpec spec) =>
+    switch (spec.choiceOf(GlyphFont.values, "glyphFont")) {
+      GlyphFont.system => null,
+      GlyphFont.mono => "RobotoMono",
+      GlyphFont.serif => "PTSerif",
     };
 
 void _symbolField(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
@@ -680,9 +671,9 @@ void _symbolField(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         glyphs[gi],
         Offset.zero,
         base * sizeF,
-        _fade(pick < 0.2 ? spec.accent : spec.foreground,
+        faded(pick < 0.2 ? spec.accent : spec.foreground,
             spec.intensity * rnd.range(0.15, 0.9)),
-        font);
+        family: font);
     canvas.restore();
   }
 }

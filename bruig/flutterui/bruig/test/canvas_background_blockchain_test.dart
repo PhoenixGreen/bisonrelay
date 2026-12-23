@@ -1,8 +1,8 @@
 import 'dart:ui' as ui;
 
 import 'support/canvas_app.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
@@ -50,7 +50,7 @@ void main() {
   const letGo = "a scrolling ledger lets go of the words it stops keeping";
   test(letGo, () {
     // Every text laid out while the ledger scrolls, and every one let go:
-    // past the 3,000 it keeps, the difference must be no more than those.
+    // past the 4,096 kept, the difference must be no more than those.
     var made = <Object>{}, gone = <Object>{};
     void listen(ObjectEvent e) {
       if (e.object is! TextPainter) return;
@@ -61,10 +61,10 @@ void main() {
     var ledger = _base.copyWith(
         animated: true,
         density: 1,
-        params: {"mode": BlockchainMode.ledger.toDouble()});
+        params: {"mode": BlockchainMode.ledger.index.toDouble()});
     FlutterMemoryAllocations.instance.addListener(listen);
     try {
-      for (var frame = 0; frame < 400 && made.length < 3500; frame++) {
+      for (var frame = 0; frame < 1000 && made.length < 4600; frame++) {
         var recorder = ui.PictureRecorder();
         paintProcedural(ui.Canvas(recorder), _page, ledger, time: frame / 6);
         recorder.endRecording().dispose();
@@ -72,8 +72,8 @@ void main() {
     } finally {
       FlutterMemoryAllocations.instance.removeListener(listen);
     }
-    expect(made.length, greaterThan(3001));
-    expect(made.difference(gone).length, lessThanOrEqualTo(3001));
+    expect(made.length, greaterThan(4096));
+    expect(made.difference(gone).length, lessThanOrEqualTo(4096));
   });
 
   group("each way of drawing it", () {
@@ -81,13 +81,14 @@ void main() {
       (BlockchainMode.chain, "chain"),
       (BlockchainMode.network, "network"),
       (BlockchainMode.ledger, "ledger"),
-      (BlockchainMode.merkle, "Merkle tree"),
-      (BlockchainMode.field, "block field"),
+      (BlockchainMode.merkleTree, "Merkle tree"),
+      (BlockchainMode.blockField, "block field"),
     ]) {
       testWidgets("the $name draws something, and moves when animated",
           (tester) async {
-        var spec =
-            _base.withParam("mode", mode.toDouble()).copyWith(animated: true);
+        var spec = _base
+            .withParam("mode", mode.index.toDouble())
+            .copyWith(animated: true);
         late List<int> a, b, again;
         await tester.runAsync(() async {
           a = await _pixels(spec, time: 1);
@@ -118,13 +119,14 @@ void main() {
   group("its own settings", () {
     test("are saved where they differ from the defaults, and read back", () {
       var spec = _base
-          .withParam("mode", BlockchainMode.network.toDouble())
+          .withParam("mode", BlockchainMode.network.index.toDouble())
           .withParam("hubs", 0.4)
           .withParam("rows", 3); // the default: not written
       var json = spec.toJson();
       expect(json["params"], {"mode": 1.0, "hubs": 0.4});
       var back = ProceduralSpec.fromJson(json);
-      expect(back.choice("mode"), BlockchainMode.network);
+      expect(
+          back.choiceOf(BlockchainMode.values, "mode"), BlockchainMode.network);
       expect(back.p("hubs"), 0.4);
       expect(back.p("rows"), 3);
     });
@@ -132,7 +134,8 @@ void main() {
     test("are held inside what they can be", () {
       var spec = _base.withParam("rows", 40).withParam("mode", 9);
       expect(spec.p("rows"), 8);
-      expect(spec.choice("mode"), BlockchainMode.globe);
+      expect(
+          spec.choiceOf(BlockchainMode.values, "mode"), BlockchainMode.globe);
     });
 
     test("left over from another style are not saved", () {
@@ -199,7 +202,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text("Network").last);
       await tester.pumpAndSettle();
-      expect(spec().choice("mode"), BlockchainMode.network);
+      expect(spec().choiceOf(BlockchainMode.values, "mode"),
+          BlockchainMode.network);
       expect(find.byKey(const ValueKey("param-rows")), findsNothing);
       expect(find.byKey(const ValueKey("param-blockDepth")), findsNothing);
       expect(find.byKey(const ValueKey("param-hubs")), findsOneWidget);

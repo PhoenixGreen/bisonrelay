@@ -28,7 +28,10 @@ double _standTop(Rect window, [ProceduralSpec? spec]) =>
     1.5 +
     _standHeight(window, spec) +
     1.8 * (_tiers(spec) - 1) +
-    ((spec?.choice("roof") ?? 0) > 0 ? 3.5 : 2.5);
+    (spec != null &&
+            spec.choiceOf(StadiumRoof.values, "roof") != StadiumRoof.none
+        ? 3.5
+        : 2.5);
 
 /// _ring is points round a rounded rectangle [d] metres outside [window].
 List<Offset> _ring(Rect window, double d, double corner) {
@@ -67,7 +70,8 @@ List<Offset> _ring(Rect window, double d, double corner) {
 /// _standOpen is whether the stand between [a] and [b] is an open corner.
 bool _standOpen(Rect window, ProceduralSpec spec, Offset a, Offset b) {
   var mid = (a + b) / 2;
-  return spec.choice("corners") == 1 &&
+  return spec.choiceOf(StadiumCorners.values, "corners") ==
+          StadiumCorners.open &&
       (mid.dx < window.left || mid.dx > window.right) &&
       (mid.dy < window.top || mid.dy > window.bottom);
 }
@@ -148,7 +152,7 @@ void _stadium(ui.Canvas canvas, _View view, _Field f, ProceduralSpec spec,
     Rect ground, List<(double, void Function())> items,
     {required List<(double, void Function())> far,
     required List<(double, void Function())> near}) {
-  var window0 = _View._window(spec, f, false);
+  var window0 = _View._window(spec, f);
   var reach0 = _standReach(window0, spec);
   var top0 = _standTop(window0, spec);
   var showNear = spec.p("nearStands") > 0;
@@ -171,7 +175,7 @@ void _stadium(ui.Canvas canvas, _View view, _Field f, ProceduralSpec spec,
     return near;
   }
 
-  var window = _View._window(spec, f, false);
+  var window = _View._window(spec, f);
   var seat = spec.accent;
   var concrete = _darken(spec.background, 0.62);
   var tiers = _tiers(spec);
@@ -182,14 +186,14 @@ void _stadium(ui.Canvas canvas, _View view, _Field f, ProceduralSpec spec,
   }
 
   // The advertising boards, a metre high, two metres outside the apron.
-  var boardKind = spec.choice("boards");
-  if (boardKind != 2) {
+  var boardKind = spec.choiceOf(StadiumBoards.values, "boards");
+  if (boardKind != StadiumBoards.none) {
     var boards = _ring(window, 2, 2);
     for (var i = 0; i < boards.length; i++) {
       var a = boards[i], b = boards[(i + 1) % boards.length];
       if ((b - a).distance < 0.01) continue;
       Color panel;
-      if (boardKind == 1) {
+      if (boardKind == StadiumBoards.led) {
         // LED boards: bright, and running through colours along the ground.
         panel = HSVColor.fromAHSV(
                 1, ((i * 23 + spec.seed * 37) % 360).toDouble(), 0.75, 1)
@@ -208,7 +212,7 @@ void _stadium(ui.Canvas canvas, _View view, _Field f, ProceduralSpec spec,
             view.project(a.dx, a.dy, 0.9),
           ];
           quad(face, panel);
-          if (boardKind == 1) {
+          if (boardKind == StadiumBoards.led) {
             canvas.drawPath(
                 Path()..addPolygon(face, true),
                 Paint()
@@ -326,13 +330,14 @@ void _stadium(ui.Canvas canvas, _View view, _Field f, ProceduralSpec spec,
   var reach = _standReach(window, spec);
   var back = _ring(window, reach, 6);
   var z = topRing ?? 1.5 + height;
-  var roof = spec.choice("roof");
-  var front = roof == 0
+  var roof = spec.choiceOf(StadiumRoof.values, "roof");
+  var front = roof == StadiumRoof.none
       ? null
-      : _ring(window, reach - depth * (roof == 1 ? 0.45 : 0.95), 6);
+      : _ring(window,
+          reach - depth * (roof == StadiumRoof.canopy ? 0.45 : 0.95), 6);
   var rz = z + 3.5; // the roof's back edge
   var lip = rz - 1.2; // and its leading edge, lower
-  var wallTop = roof == 0 ? z + 2.5 : rz;
+  var wallTop = roof == StadiumRoof.none ? z + 2.5 : rz;
   for (var i = 0; i < back.length; i++) {
     var j = (i + 1) % back.length;
     // Not over the near stand: its roof and its back wall are above and
@@ -452,7 +457,7 @@ void _drawStadium(
   ]..sort((a, b) => b.$1.compareTo(a.$1));
   if (all.isEmpty) return;
 
-  var window = _View._window(spec, field, false);
+  var window = _View._window(spec, field);
   var depths = [
     for (var p in [
       window.topLeft,

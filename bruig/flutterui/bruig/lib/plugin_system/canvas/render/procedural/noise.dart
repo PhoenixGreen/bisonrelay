@@ -48,8 +48,8 @@ class SeededRandom {
 /// Value noise rather than Perlin or simplex: the difference does not show
 /// in a background and it is much less code.
 class ValueNoise {
-  final int seed;
-  const ValueNoise(this.seed);
+  final int _seed;
+  const ValueNoise(this._seed);
 
   /// at samples the field. [x] and [y] are in lattice cells, so the caller
   /// scales them to choose the feature size.
@@ -57,10 +57,10 @@ class ValueNoise {
     var x0 = x.floor(), y0 = y.floor();
     var fx = _smooth(x - x0), fy = _smooth(y - y0);
 
-    var a = hash(seed, x0, y0);
-    var b = hash(seed, x0 + 1, y0);
-    var c = hash(seed, x0, y0 + 1);
-    var d = hash(seed, x0 + 1, y0 + 1);
+    var a = hash(_seed, x0, y0);
+    var b = hash(_seed, x0 + 1, y0);
+    var c = hash(_seed, x0, y0 + 1);
+    var d = hash(_seed, x0 + 1, y0 + 1);
 
     return _lerp(_lerp(a, b, fx), _lerp(c, d, fx), fy);
   }
@@ -99,8 +99,17 @@ double angleNoise(ValueNoise noise, double x, double y, double turns) =>
 /// feature point per lattice cell, so the nearest is always in the nine
 /// cells around the sample.
 (double, double) worley(int seed, double x, double y) {
+  var (nearest, _, id) = worleyPair(seed, x, y);
+  return (math.min(1.0, nearest), id);
+}
+
+/// worleyPair is [worley] uncapped, with the distance to the second-nearest
+/// point as well: the difference between the two is nought along the walls
+/// between cells, which is where a crease in leather runs.
+(double, double, double) worleyPair(int seed, double x, double y) {
   var cx = x.floor(), cy = y.floor();
-  var best = 8.0, id = 0.0;
+  // Squared distances, rooted once at the end.
+  var f1 = 8.0, f2 = 8.0, id = 0.0;
   for (var oy = -1; oy <= 1; oy++) {
     for (var ox = -1; ox <= 1; ox++) {
       var gx = cx + ox, gy = cy + oy;
@@ -108,13 +117,16 @@ double angleNoise(ValueNoise noise, double x, double y, double turns) =>
       var fy = gy + hash(seed + 9277, gx, gy);
       var dx = x - fx, dy = y - fy;
       var d = dx * dx + dy * dy;
-      if (d < best) {
-        best = d;
+      if (d < f1) {
+        f2 = f1;
+        f1 = d;
         id = hash(seed + 5501, gx, gy);
+      } else if (d < f2) {
+        f2 = d;
       }
     }
   }
-  return (math.min(1.0, math.sqrt(best)), id);
+  return (math.sqrt(f1), math.sqrt(f2), id);
 }
 
 /// ridged is noise folded at its middle so the peaks come to a crease: a

@@ -4,8 +4,10 @@ part of 'pitch.dart';
 // running track round a field, with its lanes, starts and field events. Part of
 // pitch.dart.
 
-int _autoSurface(PitchSport sport) => switch (sport) {
-      PitchSport.basketball || PitchSport.basketballNba => PitchSurface.wood,
+PitchSurface _autoSurface(PitchSport sport) => switch (sport) {
+      PitchSport.basketball ||
+      PitchSport.basketballNba =>
+        PitchSurface.woodFloor,
       PitchSport.futsal || PitchSport.tennis => PitchSurface.hardCourt,
       PitchSport.iceHockey => PitchSurface.ice,
       PitchSport.hockey => PitchSurface.plain,
@@ -15,9 +17,8 @@ int _autoSurface(PitchSport sport) => switch (sport) {
 /// _surface lays the apron a shade darker (or in the accent, as run-off) and
 /// the field of play in the background colour, finished as the surface asks.
 void _surface(ui.Canvas canvas, _Field field, ProceduralSpec spec, Rect ground,
-    bool painted,
-    {Rect? infield}) {
-  var kind = spec.choice("surface");
+    {required bool painted, Rect? infield}) {
+  var kind = spec.choiceOf(PitchSurface.values, "surface");
   if (kind == PitchSurface.auto) kind = _autoSurface(field.sport);
   var bg = spec.background;
   var ice = field.sport == PitchSport.iceHockey;
@@ -33,7 +34,7 @@ void _surface(ui.Canvas canvas, _Field field, ProceduralSpec spec, Rect ground,
                 field.sport == PitchSport.hockey ||
                 field.sport == PitchSport.futsal)
         ? spec.accent
-        : _darken(bg, kind == PitchSurface.wood ? 0.18 : 0.08);
+        : _darken(bg, kind == PitchSurface.woodFloor ? 0.18 : 0.08);
     canvas.drawRect(infield ?? field.apron, Paint()..color = runoff);
   }
   canvas.drawPath(shape, Paint()..color = bg);
@@ -70,7 +71,7 @@ void _surface(ui.Canvas canvas, _Field field, ProceduralSpec spec, Rect ground,
       if (kind == PitchSurface.checks) break;
       // A little unevenness, so the bands are grass and not paint.
       _speckle(canvas, area, spec, dark, 0.8);
-    case PitchSurface.wood:
+    case PitchSurface.woodFloor:
       _woodFloor(canvas, area, spec);
     case PitchSurface.hardCourt:
       _speckle(canvas, area, spec,
@@ -79,7 +80,7 @@ void _surface(ui.Canvas canvas, _Field field, ProceduralSpec spec, Rect ground,
       _clay(canvas, area, spec);
     case PitchSurface.ice:
       _ice(canvas, area, spec);
-    default:
+    case PitchSurface.plain || PitchSurface.auto:
       break;
   }
   canvas.restore();
@@ -87,7 +88,7 @@ void _surface(ui.Canvas canvas, _Field field, ProceduralSpec spec, Rect ground,
 
 /// _surfaceArea is where the surface's own finish goes: the whole apron for
 /// grass, which runs right up to the boards, and the court alone for a floor.
-Rect _surfaceArea(_Field field, int kind) =>
+Rect _surfaceArea(_Field field, PitchSurface kind) =>
     kind == PitchSurface.stripes || kind == PitchSurface.checks
         ? field.apron
         : field.field;
@@ -207,20 +208,22 @@ RRect _oval(_Field f, double r) => RRect.fromRectAndRadius(
         center: f.field.center, width: _trackStraight + 2 * r, height: 2 * r),
     Radius.circular(r));
 
-const _trackColours = [
-  Color(0xFFB4513A), // the classic red
-  Color(0xFF2F5FA8), // blue
-  Color(0xFF3E7D4A), // green
-  Color(0xFF6E6E70), // grey
-  Color(0xFF6A3F8E), // purple
-];
+/// _trackColour is the colour of [spec]'s running track.
+Color _trackColour(ProceduralSpec spec) =>
+    switch (spec.choiceOf(TrackColour.values, "trackColour")) {
+      TrackColour.red => const Color(0xFFB4513A),
+      TrackColour.blue => const Color(0xFF2F5FA8),
+      TrackColour.green => const Color(0xFF3E7D4A),
+      TrackColour.grey => const Color(0xFF6E6E70),
+      TrackColour.purple => const Color(0xFF6A3F8E),
+    };
 
 /// _track lays the running track's ground (verge, lanes, kerb) before the
 /// field fills the infield; the field events follow in _trackDetails.
 void _track(ui.Canvas canvas, _Field f, ProceduralSpec spec) {
   var lanes = _lanes(spec);
   var outer = _trackInner + lanes * _trackLane;
-  var colour = _trackColours[spec.choice("trackColour").clamp(0, 4)];
+  var colour = _trackColour(spec);
   // The verge, and the track itself.
   canvas.drawRRect(
       _oval(f, outer + 2.5), Paint()..color = _darken(spec.background, 0.22));
@@ -252,7 +255,7 @@ void _track(ui.Canvas canvas, _Field f, ProceduralSpec spec) {
 void _trackDetails(_Pen pen, _Field f, ProceduralSpec spec) {
   var lanes = _lanes(spec);
   var outer = _trackInner + lanes * _trackLane;
-  var colour = _trackColours[spec.choice("trackColour").clamp(0, 4)];
+  var colour = _trackColour(spec);
   var c = f.field.center;
   var canvas = pen.canvas;
   var white = pen.withColour(const Color(0xF2FFFFFF), 0.05);
@@ -317,7 +320,7 @@ void _trackDetails(_Pen pen, _Field f, ProceduralSpec spec) {
 void _trackOutside(_Pen pen, _Field f, ProceduralSpec spec) {
   if (!spec.on("fieldEvents")) return;
   var outer = _trackInner + _lanes(spec) * _trackLane;
-  var colour = _trackColours[spec.choice("trackColour").clamp(0, 4)];
+  var colour = _trackColour(spec);
   var c = f.field.center;
   var canvas = pen.canvas;
   var white = pen.withColour(const Color(0xF2FFFFFF), 0.05);

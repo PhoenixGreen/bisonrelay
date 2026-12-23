@@ -311,6 +311,44 @@ class TextFill {
         panX: jsonDouble(json["panX"], _defaults.panX).clamp(-10.0, 10.0),
         panY: jsonDouble(json["panY"], _defaults.panY).clamp(-10.0, 10.0),
       );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TextFill &&
+          other.kind == kind &&
+          other.assetId == assetId &&
+          other.pattern == pattern &&
+          other.zoom == zoom &&
+          other.tile == tile &&
+          other.filter == filter &&
+          other.saturation == saturation &&
+          other.brightness == brightness &&
+          other.overlay == overlay &&
+          other.blend == blend &&
+          other.overlayFade == overlayFade &&
+          other.opacity == opacity &&
+          other.locked == locked &&
+          other.panX == panX &&
+          other.panY == panY;
+
+  @override
+  int get hashCode => Object.hash(
+      kind,
+      assetId,
+      pattern,
+      zoom,
+      tile,
+      filter,
+      saturation,
+      brightness,
+      overlay,
+      blend,
+      overlayFade,
+      opacity,
+      locked,
+      panX,
+      panY);
 }
 
 class TextSpec {

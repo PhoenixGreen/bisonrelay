@@ -13,7 +13,7 @@ import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/mixer/device_presets.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/pitch_views.dart';
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/presets/canvas_preset_cards.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/presets/preset_lists.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/presets/preset_row.dart';
@@ -195,11 +195,9 @@ class _PitchViews extends StatelessWidget {
             _needs(context, "A pitch view needs a pitch behind the canvas.");
             return;
           }
+          var spec = background.spec;
           controller.setBackground(background.copyWith(
-              spec: withPitchCamera(background.spec, {
-            for (var k in pitchCameraKeys)
-              if (p.data[k] is num) k: (p.data[k] as num).toDouble(),
-          })));
+              spec: PitchCamera.read(p.data, PitchCamera.of(spec)).on(spec)));
         },
       );
 }

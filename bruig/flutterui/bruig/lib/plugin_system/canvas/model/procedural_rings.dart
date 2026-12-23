@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 
 // procedural_rings.dart is the Rings background's own settings beyond those
 // every generator shares: where rings start, end, and what happens between.
@@ -56,11 +57,11 @@ class RingDrift {
   /// at is the number for one icon, given its own roll of nought to one.
   double at(double roll) => least + (most - least) * roll.clamp(0.0, 1.0);
 
-  /// _within is this range clamped, for numbers read back that must stay
-  /// meaningful (a fade share of nought draws nothing).
-  RingDrift _within(double lowest, double highest) => RingDrift(
-        least: least.clamp(lowest, highest),
-        most: most.clamp(lowest, highest),
+  /// _within is this range held to [range], for numbers read back that
+  /// must stay meaningful (a fade share of nought draws nothing).
+  RingDrift _within(Amount range) => RingDrift(
+        least: least.clamp(range.least, range.most),
+        most: most.clamp(range.least, range.most),
       );
 
   RingDrift copyWith({double? least, double? most}) =>
@@ -99,7 +100,7 @@ class RingPick {
 
   factory RingPick.fromJson(Map<String, dynamic> json) => RingPick(
         asset: jsonId(json["asset"], _defaults.asset),
-        weight: jsonDouble(json["weight"], _defaults.weight).clamp(0, 100),
+        weight: Amounts.weight.read(json["weight"], _defaults.weight),
       );
 }
 
@@ -128,11 +129,6 @@ class RingIcon {
 
   /// turn is extra rotation in degrees; icons around a ring already face out.
   final double turn;
-
-  /// turnMost is how far [turn] and [driftTurn] reach either way, in
-  /// degrees, and driftMost and driftSizeMost how far [driftWhen] and
-  /// [driftWhere] (a life, a gap) and [driftSize] do: the panel's ranges.
-  static const double turnMost = 360, driftMost = 1, driftSizeMost = 4;
 
   /// The drift ranges are how far each icon around a ring may differ from
   /// the rest (see [RingDrift]). driftWhen is in ring lives, so an icon
@@ -268,8 +264,8 @@ class RingIcon {
         if (!driftWhere._none) "driftWhere": driftWhere.toJson(),
         if (!driftSize._none) "driftSize": driftSize.toJson(),
         if (!driftTurn._none) "driftTurn": driftTurn.toJson(),
-        // A key of its own: older files kept an offset under the old key,
-        // and those numbers read as a share would hide the icon.
+        // Never saved under "driftFade": older files hold an offset there,
+        // which read as a share would hide the icon.
         if (!driftFade._resting(1)) "fadeShare": driftFade.toJson(),
         if (also.isNotEmpty) "also": [for (var pick in also) pick.toJson()],
         if (weight != _defaults.weight) "weight": weight,
@@ -283,37 +279,36 @@ class RingIcon {
 
   factory RingIcon.fromJson(Map<String, dynamic> json) => RingIcon(
         asset: jsonId(json["asset"], _defaults.asset),
-        ring: jsonInt(json["ring"], _defaults.ring).clamp(0, 200),
+        ring: jsonInt(json["ring"], _defaults.ring)
+            .clamp(0, Amounts.ringCount.most.round()),
         place: RingIconPlace.fromName(jsonStr(json["place"])),
-        count: jsonInt(json["count"], _defaults.count).clamp(1, 60),
-        size: jsonDouble(json["size"], _defaults.size).clamp(0.01, 4),
-        tinted: jsonBool(json["tinted"], false),
+        count: Amounts.iconCount.count(json["count"], _defaults.count),
+        size: Amounts.iconSize.read(json["size"], _defaults.size),
+        tinted: jsonBool(json["tinted"], _defaults.tinted),
         tint: colorFromJson(json["tint"], _defaults.tint),
-        turn:
-            jsonDouble(json["turn"], _defaults.turn).clamp(-turnMost, turnMost),
-        driftWhen: RingDrift.fromJson(json["driftWhen"])
-            ._within(-driftMost, driftMost),
-        driftWhere: RingDrift.fromJson(json["driftWhere"])
-            ._within(-driftMost, driftMost),
-        driftSize: RingDrift.fromJson(json["driftSize"])
-            ._within(-driftSizeMost, driftSizeMost),
-        driftTurn:
-            RingDrift.fromJson(json["driftTurn"])._within(-turnMost, turnMost),
-        driftFade: RingDrift.fromJson(json["fadeShare"], rest: 1)._within(0, 1),
+        turn: Amounts.turn.read(json["turn"], _defaults.turn),
+        driftWhen: RingDrift.fromJson(json["driftWhen"])._within(Amounts.drift),
+        driftWhere:
+            RingDrift.fromJson(json["driftWhere"])._within(Amounts.drift),
+        driftSize:
+            RingDrift.fromJson(json["driftSize"])._within(Amounts.driftSize),
+        driftTurn: RingDrift.fromJson(json["driftTurn"])._within(Amounts.turn),
+        driftFade: RingDrift.fromJson(json["fadeShare"], rest: 1)
+            ._within(Amounts.unit),
         also: jsonObjects(json["also"], RingPick.fromJson, most: maxRingPicks),
-        weight: jsonDouble(json["weight"], _defaults.weight).clamp(0, 100),
+        weight: Amounts.weight.read(json["weight"], _defaults.weight),
         opacity: json["opacity"] == null
             ? null
-            : jsonDouble(json["opacity"], 1).clamp(0.0, 1.0),
+            : Amounts.unit.read(json["opacity"], 1),
         smallest: json["smallest"] == null
             ? null
-            : jsonDouble(json["smallest"], 0).clamp(0.0, 4.0),
+            : Amounts.iconBounds.read(json["smallest"], 0),
         largest: json["largest"] == null
             ? null
-            : jsonDouble(json["largest"], 1).clamp(0.0, 4.0),
-        holdIn: jsonBool(json["holdIn"], false),
-        holdOut: jsonBool(json["holdOut"], false),
-        firstRunOnly: jsonBool(json["firstRunOnly"], false),
+            : Amounts.iconBounds.read(json["largest"], 1),
+        holdIn: jsonBool(json["holdIn"], _defaults.holdIn),
+        holdOut: jsonBool(json["holdOut"], _defaults.holdOut),
+        firstRunOnly: jsonBool(json["firstRunOnly"], _defaults.firstRunOnly),
       );
 }
 
@@ -330,11 +325,10 @@ class RingSpec {
   final double from;
   final double to;
 
-  /// centreX and centreY are where rings come from, across and down the page:
-  /// from centreLeast to centreMost, a half page off it either side.
+  /// centreX and centreY are where rings come from, across and down the page
+  /// (Amounts.place).
   final double centreX;
   final double centreY;
-  static const double centreLeast = -0.5, centreMost = 1.5;
 
   /// inward runs it backwards: rings shrink towards the middle.
   final bool inward;
@@ -512,35 +506,30 @@ class RingSpec {
       };
 
   factory RingSpec.fromJson(Map<String, dynamic> json) => RingSpec(
-        count: jsonInt(json["count"], _defaults.count).clamp(1, 200),
-        width: jsonDouble(json["width"], _defaults.width).clamp(0.0005, 0.2),
-        from: jsonDouble(json["from"], _defaults.from).clamp(0.0, 2.0),
-        to: jsonDouble(json["to"], _defaults.to).clamp(0.0, 2.0),
-        centreX: jsonDouble(json["cx"], _defaults.centreX)
-            .clamp(centreLeast, centreMost),
-        centreY: jsonDouble(json["cy"], _defaults.centreY)
-            .clamp(centreLeast, centreMost),
-        inward: jsonBool(json["inward"], false),
-        spacing:
-            jsonDouble(json["spacing"], _defaults.spacing).clamp(0.05, 0.95),
+        count: Amounts.ringCount.count(json["count"], _defaults.count),
+        width: Amounts.ringWidth.read(json["width"], _defaults.width),
+        from: Amounts.ringReach.read(json["from"], _defaults.from),
+        to: Amounts.ringReach.read(json["to"], _defaults.to),
+        centreX: Amounts.place.read(json["cx"], _defaults.centreX),
+        centreY: Amounts.place.read(json["cy"], _defaults.centreY),
+        inward: jsonBool(json["inward"], _defaults.inward),
+        spacing: Amounts.ringSpacing.read(json["spacing"], _defaults.spacing),
         spacingJitter:
-            jsonDouble(json["spacingJitter"], _defaults.spacingJitter)
-                .clamp(0.0, 1.0),
-        widthJitter: jsonDouble(json["widthJitter"], _defaults.widthJitter)
-            .clamp(0.0, 1.0),
-        colorJitter: jsonDouble(json["colorJitter"], _defaults.colorJitter)
-            .clamp(0.0, 1.0),
-        accentEvery:
-            jsonInt(json["accentEvery"], _defaults.accentEvery).clamp(0, 50),
-        buildUp: jsonBool(json["buildUp"], true),
-        fadeIn: jsonDouble(json["fadeIn"], _defaults.fadeIn).clamp(0.0, 1.0),
-        fadeOut: jsonDouble(json["fadeOut"], _defaults.fadeOut).clamp(0.0, 1.0),
+            Amounts.unit.read(json["spacingJitter"], _defaults.spacingJitter),
+        widthJitter:
+            Amounts.unit.read(json["widthJitter"], _defaults.widthJitter),
+        colorJitter:
+            Amounts.unit.read(json["colorJitter"], _defaults.colorJitter),
+        accentEvery: Amounts.accentEvery
+            .count(json["accentEvery"], _defaults.accentEvery),
+        buildUp: jsonBool(json["buildUp"], _defaults.buildUp),
+        fadeIn: Amounts.unit.read(json["fadeIn"], _defaults.fadeIn),
+        fadeOut: Amounts.unit.read(json["fadeOut"], _defaults.fadeOut),
         edge: RingEdge.fromName(jsonStr(json["edge"])),
-        noise: jsonDouble(json["noise"], _defaults.noise).clamp(0.0, 1.0),
-        glitch: jsonDouble(json["glitch"], _defaults.glitch).clamp(0.0, 1.0),
-        distortion: jsonDouble(json["distortion"], _defaults.distortion)
-            .clamp(0.0, 1.0),
-        grunge: jsonDouble(json["grunge"], _defaults.grunge).clamp(0.0, 1.0),
+        noise: Amounts.unit.read(json["noise"], _defaults.noise),
+        glitch: Amounts.unit.read(json["glitch"], _defaults.glitch),
+        distortion: Amounts.unit.read(json["distortion"], _defaults.distortion),
+        grunge: Amounts.unit.read(json["grunge"], _defaults.grunge),
         icons:
             jsonObjects(json["icons"], RingIcon.fromJson, most: maxRingIcons),
       );

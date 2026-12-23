@@ -5,15 +5,16 @@ import 'dart:ui' as ui;
 import 'package:bruig/components/paint_spec.dart';
 
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/blockchain.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/noise.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/pitch.dart';
+import 'package:bruig/plugin_system/canvas/render/procedural/procedural_kit.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
@@ -32,11 +33,13 @@ part 'tech.dart';
 
 /// proceduralPass is one turn of a pattern's own clock, in seconds: one
 /// ring's life, and the pass of every style with no natural cycle.
+@visibleForTesting
 const double proceduralPass = 1 / 0.15;
 
 /// proceduralRunSeconds is how long a complete run of [spec] takes in the
 /// pattern's own time. For rings that is until the last ring has dissolved,
 /// close to two lives; other styles run for one [proceduralPass].
+@visibleForTesting
 double proceduralRunSeconds(ProceduralSpec spec) {
   if (spec.style != ProceduralStyle.rings) return proceduralPass;
   var many = spec.rings.count.clamp(1, 200);
@@ -48,6 +51,7 @@ double proceduralRunSeconds(ProceduralSpec spec) {
 /// given the spec's rest (pauseAt, pauseFor, pauseEase). The pattern's clock
 /// stops while the document's goes on, so nothing is skipped or repeated;
 /// each ease covers half the ground of full speed.
+@visibleForTesting
 double pausedFrame(double frame, ProceduralSpec spec) {
   var hold = spec.pauseFor.toDouble();
   if (hold <= 0) return frame;
@@ -82,11 +86,11 @@ double pausedFrame(double frame, ProceduralSpec spec) {
 /// the export's pixels per unit while one draws (see atExportDetail).
 double latticeDetail = 1;
 
-/// latticeMost is the most lattice points a side: [editorLatticeMost] where
+/// _latticeMost is the most lattice points a side: [_editorLatticeMost] where
 /// the page is drawn often and seen at screen size; an export's own pixels
 /// while one draws.
-int latticeMost = editorLatticeMost;
-const editorLatticeMost = 448;
+int _latticeMost = _editorLatticeMost;
+const _editorLatticeMost = 448;
 
 /// atExportDetail runs [draw] with the lit surfaces worked out at
 /// [pixelsPerUnit] points per design unit, up to [most] a side: an
@@ -95,15 +99,15 @@ const editorLatticeMost = 448;
 /// [draw] must not wait: the setting is the app's while it runs.
 T atExportDetail<T>(double pixelsPerUnit, T Function() draw,
     {int most = 4096}) {
-  var detail = latticeDetail, cap = latticeMost, was = exportDrawing;
+  var detail = latticeDetail, cap = _latticeMost, was = exportDrawing;
   latticeDetail = pixelsPerUnit;
-  latticeMost = most;
+  _latticeMost = most;
   exportDrawing = true;
   try {
     return draw();
   } finally {
     latticeDetail = detail;
-    latticeMost = cap;
+    _latticeMost = cap;
     exportDrawing = was;
   }
 }
@@ -131,9 +135,8 @@ void paintProcedural(ui.Canvas canvas, Rect rect, ProceduralSpec input,
   var into = at - (length - blend);
   _paintOnce(canvas, rect, input, at, frameRate, images);
   if (into <= 0) return;
-  var w = (into / blend).clamp(0.0, 1.0);
   // Eased, so the weight has no corner either.
-  w = w * w * (3 - 2 * w);
+  var w = smoothstep(0, 1, into / blend);
   canvas.saveLayer(rect, Paint()..color = Color.fromRGBO(0, 0, 0, w));
   _paintOnce(canvas, rect, input, at - length, frameRate, images);
   canvas.restore();
@@ -147,7 +150,7 @@ void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
 
   // The grade covers all but the grain (the film, not the scene).
   if (fx.grades) {
-    canvas.saveLayer(rect, Paint()..colorFilter = gradeFilter(fx));
+    canvas.saveLayer(rect, Paint()..colorFilter = _gradeFilter(fx));
   }
 
   // The clip keeps a turned pattern's overspill off the canvas.
@@ -209,7 +212,7 @@ void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
   canvas.restore();
 
   // The light is part of the scene; the vignette is the lens, so after it.
-  if (spec.light.on) paintLight(canvas, rect, spec.light);
+  if (spec.light.on) _paintLight(canvas, rect, spec.light);
 
   if (spec.vignette > 0) _vignette(canvas, rect, spec.vignette);
 
@@ -292,7 +295,7 @@ void _patternLayer(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t,
             canvas,
             area,
             s,
-            s.choice("finish") == MetalFinish.brushed
+            s.choiceOf(MetalFinish.values, "finish") == MetalFinish.brushed
                 ? _metalColours
                 : _metalFinishColours);
       case ProceduralStyle.surface:
@@ -377,9 +380,9 @@ void _patternLayer(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t,
   }
 }
 
-/// gradeFilter is the colour grade as one matrix: hue turned, then
+/// _gradeFilter is the colour grade as one matrix: hue turned, then
 /// saturation, then contrast and brightness.
-ui.ColorFilter gradeFilter(EffectsSpec fx) {
+ui.ColorFilter _gradeFilter(EffectsSpec fx) {
   // Hue turned about the grey axis, luminance-weighted to keep lightness.
   var a = fx.hue * math.pi / 180, c = math.cos(a), s = math.sin(a);
   const lr = 0.213, lg = 0.715, lb = 0.072;
@@ -560,10 +563,10 @@ void _grain(ui.Canvas canvas, Rect rect, EffectsSpec fx, int seed) {
   }
 }
 
-/// paintLight throws one light across the finished background, so every
+/// _paintLight throws one light across the finished background, so every
 /// style is lit without code of its own. Added (BlendMode.plus), so it lifts
 /// the pattern rather than covering it with a flat disc.
-void paintLight(ui.Canvas canvas, Rect rect, LightSpec light) {
+void _paintLight(ui.Canvas canvas, Rect rect, LightSpec light) {
   if (rect.width <= 0 || rect.height <= 0 || light.brightness <= 0) return;
 
   var radius = math.max(rect.width, rect.height) * light.size.clamp(0.01, 3.0);
@@ -615,11 +618,6 @@ void paintLight(ui.Canvas canvas, Rect rect, LightSpec light) {
   canvas.restore();
 }
 
-/// _metal draws a brushed metal sheet as a height field lit from one side:
-/// scratches are low places seen where the surface tilts, and highlights
-/// land on slopes, never on matt rust. Brushing is stretched smooth noise,
-/// dents [worley], scratches [ridged]. Size is feature size, Brightness the
-/// light, Variation the brushing's stretch, Density how far relief tilts.
 /// _lattices is the lit surfaces' colour grids (Metal and Surface), newest
 /// last. Working one out is most of a still frame's cost (about 60 ms at
 /// 1080p) and depends only on the design and the size, so a still export,
@@ -640,24 +638,23 @@ int get latticesHeld => _lattices.length;
 
 /// _LatticeKey is the design written out, the exact colours (written out,
 /// they are rounded to bytes) and the lattice's size.
-typedef _LatticeKey = (
-  String,
-  (double, double, double),
-  (double, double, double),
-  (double, double, double),
-  double,
-  double,
-  double,
-);
-
-final _designs = Expando<String>("latticeDesign");
+typedef _LatticeKey = ({
+  String design,
+  (double, double, double) background,
+  (double, double, double) foreground,
+  (double, double, double) accent,
+  double width,
+  double height,
+  (int, int) points,
+});
 
 /// latticeSize is how many lattice points the lit surfaces take across and
-/// down [rect]: a point per pixel (see latticeDetail), at most latticeMost
+/// down [rect]: a point per pixel (see latticeDetail), at most _latticeMost
 /// a side, and no coarser: a feature under two cells across cannot be shown.
+@visibleForTesting
 (int, int) latticeSize(Rect rect) => (
-      (rect.width * latticeDetail).round().clamp(8, latticeMost),
-      (rect.height * latticeDetail).round().clamp(8, latticeMost),
+      (rect.width * latticeDetail).round().clamp(8, _latticeMost),
+      (rect.height * latticeDetail).round().clamp(8, _latticeMost),
     );
 
 /// _lattice draws [spec]'s lit surface over [rect], its colours from [make]
@@ -667,14 +664,14 @@ void _lattice(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
   if (math.min(rect.width, rect.height) <= 0) return;
   var (cols, rows) = latticeSize(rect);
   (double, double, double) rgb(Color c) => (c.r, c.g, c.b);
-  var key = (
-    _designs[spec] ??= "${spec.toJson()}",
-    rgb(spec.background),
-    rgb(spec.foreground),
-    rgb(spec.accent),
-    rect.width,
-    rect.height,
-    cols * 10000.0 + rows,
+  _LatticeKey key = (
+    design: spec.identity,
+    background: rgb(spec.background),
+    foreground: rgb(spec.foreground),
+    accent: rgb(spec.accent),
+    width: rect.width,
+    height: rect.height,
+    points: (cols, rows),
   );
   var colours = _lattices.remove(key) ?? make(rect, spec, cols, rows);
   _lattices[key] = colours;
@@ -682,30 +679,175 @@ void _lattice(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
   _drawGrid(canvas, rect, cols, rows, colours);
 }
 
+/// _LatticeScale is what a lit surface's features are sized by: the
+/// shorter side and the step between lattice points, [size] (the
+/// relativeScale, held to a floor) and [ceiling], the finest frequency the
+/// lattice can carry.
+typedef _LatticeScale = ({
+  double short,
+  double stepX,
+  double stepY,
+  double size,
+  double ceiling,
+  double Function(double frequency) carried,
+  double Function(double slope, double frequency) depthFor,
+});
+
+/// _latticeScale is [rect]'s lattice of [cols] by [rows] for [spec], its
+/// size no less than [floor].
+_LatticeScale _latticeScale(Rect rect, ProceduralSpec spec, int cols, int rows,
+    {double floor = 0.08}) {
+  // No frequency may exceed about two lattice cells a feature, or it aliases
+  // into pebbles; every frequency goes through carried().
+  var ceiling = math.min(cols, rows) / 2.2;
+  return (
+    short: math.min(rect.width, rect.height),
+    stepX: rect.width / cols,
+    stepY: rect.height / rows,
+    // In units of the shorter side, so a surface is the same at any size.
+    size: math.max(floor, spec.relativeScale),
+    ceiling: ceiling,
+    carried: (frequency) => math.min(frequency, ceiling),
+    // Relief is given as the slope it reaches, not a depth: the light sees
+    // only slope, and a fixed depth at fine frequencies corrugates a sheet.
+    depthFor: (slope, frequency) => slope / math.max(1.0, frequency),
+  );
+}
+
+/// The light every lit surface is shaded by: from the upper left, as
+/// everywhere in the app (a turned background turns it too; see
+/// _patternLayer), and the half vector between it and the eye, for the
+/// highlight.
+const _lightX = -0.42, _lightY = -0.58, _lightZ = 0.70;
+final (double, double, double) _half = () {
+  var hx = _lightX, hy = _lightY, hz = _lightZ + 1;
+  var length = math.sqrt(hx * hx + hy * hy + hz * hz);
+  return (hx / length, hy / length, hz / length);
+}();
+
+/// _Shade is one lattice point's colour (0xAARRGGBB) from its index [at],
+/// its place [u], [v] (nought to one across and down), its surface normal's
+/// [nx] and [ny], how squarely it faces the light ([lit], the normal on the
+/// light) and the eye ([toEye], on the half vector, nought to one).
+typedef _Shade = int Function(
+    int at, double u, double v, double nx, double ny, double lit, double toEye);
+
+/// _shadeEach is every lattice point's colour from [shade], the surface's
+/// normals worked out from [height]: tilted by [gain], divided by the
+/// lattice spacing so that any lattice agrees.
+Int32List _shadeEach(_LatticeScale lattice, int cols, int rows,
+    Float64List height, double gain, _Shade shade) {
+  var (:short, :stepX, :stepY, size: _, ceiling: _, carried: _, depthFor: _) =
+      lattice;
+  var slopeX = gain / math.max(0.0001, 2 * stepX / short);
+  var slopeY = gain / math.max(0.0001, 2 * stepY / short);
+  var (hx, hy, hz) = _half;
+  var colours = Int32List((cols + 1) * (rows + 1));
+  for (var iy = 0; iy <= rows; iy++) {
+    for (var ix = 0; ix <= cols; ix++) {
+      var at = iy * (cols + 1) + ix;
+      var left = height[iy * (cols + 1) + math.max(0, ix - 1)];
+      var right = height[iy * (cols + 1) + math.min(cols, ix + 1)];
+      var up = height[math.max(0, iy - 1) * (cols + 1) + ix];
+      var down = height[math.min(rows, iy + 1) * (cols + 1) + ix];
+      // The surface normal, from the height differences.
+      var nx = -(right - left) * slopeX;
+      var ny = -(down - up) * slopeY;
+      var len = math.sqrt(nx * nx + ny * ny + 1);
+      nx /= len;
+      ny /= len;
+      var nz = 1 / len;
+      colours[at] = shade(
+          at,
+          ix / cols,
+          iy / rows,
+          nx,
+          ny,
+          nx * _lightX + ny * _lightY + nz * _lightZ,
+          (nx * hx + ny * hy + nz * hz).clamp(0.0, 1.0));
+    }
+  }
+  return colours;
+}
+
+/// _shadeLattice lights a lattice of heights and colours into a colour per
+/// point, for the surfaces and the metal finishes other than brushed: a
+/// diffuse light lifted so the far side is shaded rather than black, and a
+/// highlight as tight as each point's gloss. [metal] is how much each point
+/// mirrors its surroundings rather than scattering; a tinted reflection,
+/// more than any highlight, is what reads as metal.
+Int32List _shadeLattice(
+    _LatticeScale lattice,
+    ProceduralSpec spec,
+    int cols,
+    int rows,
+    Float64List height,
+    Float64List red,
+    Float64List green,
+    Float64List blue,
+    Float64List gloss,
+    {Float64List? metal,
+    double gain = 0}) {
+  var bright = 0.55 + spec.intensity * 0.6;
+
+  // The highlight's curve, tabled once per gloss: a fractional power at
+  // every point is the most expensive thing in the lattice.
+  const steps = 1024;
+  var curves = <double, Float64List>{};
+  Float64List curveFor(double g) => curves.putIfAbsent(g, () {
+        var c = Float64List(steps + 1);
+        for (var i = 0; i <= steps; i++) {
+          c[i] = math.pow(i / steps, 6 + g * g * 120).toDouble() * g * 0.9;
+        }
+        return c;
+      });
+
+  return _shadeEach(
+      lattice, cols, rows, height, gain > 0 ? gain : 0.6 + spec.density * 0.2,
+      (at, fu, fv, nx, ny, lit, toEye) {
+    var diffuse = 0.45 + 0.55 * lit / 0.70;
+    var g = gloss[at];
+    // Rounded to one of 64 glosses, so gloss that varies across a surface
+    // (dulled by rust, say) builds at most 64 tables, not one per point.
+    var specular =
+        g <= 0 ? 0.0 : curveFor((g * 64).round() / 64)[(toEye * steps).round()];
+    var m = metal == null ? 0.0 : metal[at];
+    var env = 0.0;
+    if (m > 0) {
+      // What the surface sees, reflected: a bright sky above a dark
+      // horizon, swept down the sheet and bent by every slope in it.
+      var t = fv * 0.9 + fu * 0.15 + ny * 2.2 + nx * 0.6;
+      env = 0.62 +
+          0.38 * math.cos(t * math.pi * 1.4) -
+          0.55 * math.exp(-math.pow((t - 0.52) / 0.07, 2));
+    }
+    double ch(double c) {
+      var scattered = c * diffuse * bright;
+      var mirrored = c * env * bright * 1.15;
+      return scattered * (1 - m) + mirrored * m + specular;
+    }
+
+    return packArgb(1, ch(red[at]), ch(green[at]), ch(blue[at]));
+  });
+}
+
+/// _metalColours is a brushed metal sheet as a height field lit from one side:
+/// scratches are low places seen where the surface tilts, and highlights
+/// land on slopes, never on matt rust. Brushing is stretched smooth noise,
+/// dents [worley], scratches [ridged]. Size is feature size, Brightness the
+/// light, Variation the brushing's stretch, Density how far relief tilts.
 Int32List _metalColours(Rect rect, ProceduralSpec spec, int cols, int rows) {
   var m = spec.metal;
-  var short = math.min(rect.width, rect.height);
-  var stepX = rect.width / cols, stepY = rect.height / rows;
-
-  // In units of the shorter side, so the sheet is the same at any size. The
-  // low floor reaches a blasted, granular finish.
-  var size = math.max(0.06, spec.scale / 0.05);
-
-  // No frequency may exceed about two lattice cells a feature, or it aliases
-  // into pebbles; every frequency below goes through carried().
-  var ceiling = math.min(cols, rows) / 2.2;
-  double carried(double frequency) => math.min(frequency, ceiling);
+  // The low floor reaches a blasted, granular finish.
+  var lattice = _latticeScale(rect, spec, cols, rows, floor: 0.06);
+  var (:short, :stepX, :stepY, :size, :carried, :depthFor, ceiling: _) =
+      lattice;
 
   var brush = ValueNoise(spec.seed);
   var crease = ValueNoise(spec.seed + 4099);
   var crust = ValueNoise(spec.seed + 7717);
   var patch = ValueNoise(spec.seed + 1229);
   var sheen = ValueNoise(spec.seed + 3313);
-
-  // Relief is given as the slope it reaches, not a depth: the light sees
-  // only slope, and a fixed depth at fine frequencies corrugates the sheet.
-  double depthFor(double slope, double frequency) =>
-      slope / math.max(1.0, frequency);
 
   // Brushing frequency across the sheet, broad to fine with roughness.
   var across = carried(math.max(3.0, (10 + m.roughness * 110) / size));
@@ -760,8 +902,9 @@ Int32List _metalColours(Rect rect, ProceduralSpec spec, int cols, int rows) {
           // dents meeting at cell walls look like flaking paint.
           var radius = 0.3 + spread * 0.45;
           // Smoothstep: a cube's point and rim crease light up as arrowheads.
-          var dish = (1 - distance / radius).clamp(0.0, 1.0);
-          h -= dish * dish * (3 - 2 * dish) * dentDepth * (0.45 + spread);
+          h -= smoothstep(0, 1, 1 - distance / radius) *
+              dentDepth *
+              (0.45 + spread);
         }
         // Scratches: one octave, as a second breaks the long ones into dashes.
         var creased =
@@ -792,21 +935,6 @@ Int32List _metalColours(Rect rect, ProceduralSpec spec, int cols, int rows) {
     }
   }
 
-  // Relief tilt, divided by the lattice spacing so any lattice agrees.
-  var gain = 0.35 + spec.density * 1.1;
-  var slopeX = gain / math.max(0.0001, 2 * stepX / short);
-  var slopeY = gain / math.max(0.0001, 2 * stepY / short);
-
-  // Light from the upper left, as everywhere in the app. A turned
-  // background turns it too (see _patternLayer).
-  const lx = -0.42, ly = -0.58, lz = 0.70;
-  // The half vector between light and eye, for the specular term.
-  var hx = lx, hy = ly, hz = lz + 1;
-  var hlen = math.sqrt(hx * hx + hy * hy + hz * hz);
-  hx /= hlen;
-  hy /= hlen;
-  hz /= hlen;
-
   // Power makes the highlight small, force makes it bright: high Shine is
   // both, a mirror; low is broad and weak, bead-blasted.
   var power = 4 + m.shine * m.shine * 70;
@@ -829,61 +957,38 @@ Int32List _metalColours(Rect rect, ProceduralSpec spec, int cols, int rows) {
         0.28 * math.pow(t, power * 0.18).toDouble();
   }
 
-  var colours = Int32List(count);
-  for (var iy = 0; iy <= rows; iy++) {
-    for (var ix = 0; ix <= cols; ix++) {
-      var at = iy * (cols + 1) + ix;
-      var left = height[iy * (cols + 1) + math.max(0, ix - 1)];
-      var right = height[iy * (cols + 1) + math.min(cols, ix + 1)];
-      var up = height[math.max(0, iy - 1) * (cols + 1) + ix];
-      var down = height[math.min(rows, iy + 1) * (cols + 1) + ix];
+  return _shadeEach(lattice, cols, rows, height, 0.35 + spec.density * 1.1,
+      (at, u, v, nx, ny, lit, toEye) {
+    var diffuse = lit.clamp(0.0, 1.0);
+    var slot = toEye * steps;
+    // One short of the end so low + 1 is in the table: toEye is exactly
+    // one wherever the surface is flat.
+    var low = slot.floor().clamp(0, steps - 1);
+    var lift = slot - low;
+    var highlight =
+        (curve[low] + (curve[low + 1] - curve[low]) * lift) * force * shine[at];
 
-      // The surface normal, from the height differences.
-      var nx = -(right - left) * slopeX;
-      var ny = -(down - up) * slopeY;
-      var len = math.sqrt(nx * nx + ny * ny + 1);
-      nx /= len;
-      ny /= len;
-      var nz = 1 / len;
+    var r = rusted[at];
+    // Rust is matt: the highlight fades out across a patch.
+    highlight *= 1 - r * 0.95;
+    // Rough grain dulls it too.
+    highlight *= 1 - m.roughness * 0.3;
 
-      var diffuse = (nx * lx + ny * ly + nz * lz).clamp(0.0, 1.0);
-      var toEye = (nx * hx + ny * hy + nz * hz).clamp(0.0, 1.0);
-      var slot = toEye * steps;
-      // One short of the end so low + 1 is in the table: toEye is exactly
-      // one wherever the surface is flat.
-      var low = slot.floor().clamp(0, steps - 1);
-      var lift = slot - low;
-      var highlight = (curve[low] + (curve[low + 1] - curve[low]) * lift) *
-          force *
-          shine[at];
+    // Rust is the accent colour darkened towards a patch's middle, never
+    // mixed towards brown, so a grey accent stays grey.
+    var dark = 1 - r * 0.5;
+    var sr = mr + (or_ * dark - mr) * r;
+    var sg = mg + (og * dark - mg) * r;
+    var sb = mb + (ob * dark - mb) * r;
+    // Well off black: metal in shadow is still metal.
+    var shade = (0.52 + diffuse * 0.62) * bright;
 
-      var r = rusted[at];
-      // Rust is matt: the highlight fades out across a patch.
-      highlight *= 1 - r * 0.95;
-      // Rough grain dulls it too.
-      highlight *= 1 - m.roughness * 0.3;
+    var red = sr * shade + lr * highlight;
+    var green = sg * shade + lg * highlight;
+    var blue = sb * shade + lb * highlight;
 
-      // Rust is the accent colour darkened towards a patch's middle, never
-      // mixed towards brown, so a grey accent stays grey.
-      var dark = 1 - r * 0.5;
-      var sr = mr + (or_ * dark - mr) * r;
-      var sg = mg + (og * dark - mg) * r;
-      var sb = mb + (ob * dark - mb) * r;
-      // Well off black: metal in shadow is still metal.
-      var shade = (0.52 + diffuse * 0.62) * bright;
-
-      var red = sr * shade + lr * highlight;
-      var green = sg * shade + lg * highlight;
-      var blue = sb * shade + lb * highlight;
-
-      colours[at] = 0xFF000000 |
-          ((red.clamp(0.0, 1.0) * 255).round() << 16) |
-          ((green.clamp(0.0, 1.0) * 255).round() << 8) |
-          (blue.clamp(0.0, 1.0) * 255).round();
-    }
-  }
-
-  return colours;
+    return packArgb(1, red, green, blue);
+  });
 }
 
 /// _paintBase fills the frame before the generator runs.
@@ -916,8 +1021,6 @@ void _vignette(ui.Canvas canvas, Rect rect, double amount) {
 double _unit(Rect rect, ProceduralSpec spec) =>
     math.max(2, math.min(rect.width, rect.height) * spec.scale);
 
-Color _fade(Color c, double a) => c.withValues(alpha: (c.a * a).clamp(0, 1));
-
 // --------------------------------------------------------------------------
 // The generators
 // --------------------------------------------------------------------------
@@ -945,7 +1048,7 @@ void _contours(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   );
 
   // Terrain fills the bands between the lines. See _terrain.
-  if (spec.choice("contourKind") == 1) {
+  if (spec.choiceOf(ContourKind.values, "contourKind") == ContourKind.terrain) {
     _terrain(canvas, rect, spec, field, cols, rows, cell, levels);
   }
   var weight = spec.p("weight");
@@ -968,7 +1071,7 @@ void _contours(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
           ..strokeWidth = math.max(0.6, cell * 0.05) *
               weight *
               (every > 0 && l % every == 0 ? 2 : 1)
-          ..color = _fade(
+          ..color = faded(
               every > 0
                   ? (l % every == 0 ? spec.accent : spec.foreground)
                   : (l.isEven ? spec.foreground : spec.accent),
@@ -1110,7 +1213,7 @@ void _rings(ui.Canvas canvas, Rect area, Rect page, ProceduralSpec spec,
       ..style = PaintingStyle.stroke
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round
-      ..color = _fade(color, alpha);
+      ..color = faded(color, alpha);
 
     if (showRing) _drawRing(canvas, centre, radius, spec, ring, i, paint, area);
 
@@ -1435,49 +1538,15 @@ void _drawRing(ui.Canvas canvas, Offset centre, double radius,
 // Glyph drawing
 // --------------------------------------------------------------------------
 
-/// _glyphCache holds laid-out characters: layout is the costliest thing here
-/// and a dense rain draws thousands a frame. Alpha has sixteen steps, so
-/// fading tails reuse painters and the cache stays bounded.
-final Map<(String, String?, int, int, int), TextPainter> _glyphCache = {};
-
-void clearGlyphs() {
-  for (var painter in _glyphCache.values) {
-    painter.dispose();
-  }
-  _glyphCache.clear();
-}
-
-/// _maxGlyphCache is where the cache is emptied wholesale: rare, and cheaper
-/// than tracking ages on every lookup.
-const int _maxGlyphCache = 4096;
-
+/// _drawGlyph draws one character centred on [at]. A dense rain draws
+/// thousands a frame, so each is laid out once (laidOutText), its alpha in
+/// sixteen steps so that fading tails reuse painters.
 void _drawGlyph(
     ui.Canvas canvas, String glyph, Offset at, double size, Color color,
-    [String? family]) {
+    {String? family}) {
   if (color.a <= 0.004 || size < 1) return;
-
-  var bucket = (color.a * 15).round();
-  // The key is plain values: building a string for every glyph cost more
-  // than the lookup. The colour is its red, green and blue bytes.
-  var key = (glyph, family, size.round(), color.toARGB32() & 0xffffff, bucket);
-
-  var painter = _glyphCache[key];
-  if (painter == null) {
-    if (_glyphCache.length >= _maxGlyphCache) clearGlyphs();
-    painter = TextPainter(
-      text: TextSpan(
-        text: glyph,
-        style: TextStyle(
-          fontFamily: family,
-          fontSize: size,
-          height: 1,
-          color: color.withValues(alpha: bucket / 15),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    _glyphCache[key] = painter;
-  }
+  var painter = laidOutText(glyph,
+      size: size, color: color, family: family, alphaSteps: 15);
   painter.paint(canvas, at - Offset(painter.width / 2, painter.height / 2));
 }
 
@@ -1495,8 +1564,8 @@ void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var cols = (reach / step).ceil();
   var rows = (reach / step).ceil();
   var centre = rect.center;
-  var shape = spec.choice("dotShape");
-  var inkKind = spec.choice("ink");
+  var shape = spec.choiceOf(HalftoneDot.values, "dotShape");
+  var inkKind = spec.choiceOf(HalftoneInk.values, "ink");
   var far = math.sqrt(rect.width * rect.width + rect.height * rect.height) / 2;
 
   for (var iy = -rows; iy <= rows; iy++) {
@@ -1509,17 +1578,18 @@ void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       if (!rect.inflate(step).contains(p)) continue;
 
       // Ink: by default a smooth field, so dots swell in drifts rather than
-      // an even stipple; 1 is a fade across, 2 a fade from the centre.
+      // an even stipple; otherwise a fade across or from the centre.
       var ink = switch (inkKind) {
-        1 => ((p.dx - rect.left) / rect.width * 0.95 +
+        HalftoneInk.across => ((p.dx - rect.left) / rect.width * 0.95 +
                 (noise.fbm(p.dx / rect.width * 4, p.dy / rect.height * 4,
                             octaves: 2) -
                         0.5) *
                     0.15 *
                     spec.variation)
             .clamp(0.0, 1.0),
-        2 => (1 - (p - rect.center).distance / far).clamp(0.0, 1.0),
-        _ => noise.fbm(
+        HalftoneInk.fromMiddle =>
+          (1 - (p - rect.center).distance / far).clamp(0.0, 1.0),
+        HalftoneInk.drifts => noise.fbm(
             (p.dx / rect.width) * 3 + t * 0.15, (p.dy / rect.height) * 3,
             octaves: 3),
       };
@@ -1527,10 +1597,12 @@ void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       if (size <= 0.15) continue;
 
       // Accent where drifted ink is heaviest; never on fades (a hard blob).
-      paint.color = _fade(
-          inkKind == 0 && ink > 0.72 ? spec.accent : spec.foreground,
+      paint.color = faded(
+          inkKind == HalftoneInk.drifts && ink > 0.72
+              ? spec.accent
+              : spec.foreground,
           spec.intensity.clamp(0.0, 1.0));
-      if (shape == 0) {
+      if (shape == HalftoneDot.circle) {
         canvas.drawCircle(p, size, paint);
       } else {
         _screenDot(canvas, p, size, step, shape, cos, sin, paint);
@@ -1542,16 +1614,16 @@ void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 /// _speedLines is the ray burst: wedges thrown out from a point, thick at
 /// the frame edge and coming to nothing at the middle, as inked lines do.
 void _speedLines(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  if (spec.choice("burstKind") == 1) {
+  if (spec.choiceOf(BurstKind.values, "burstKind") == BurstKind.parallel) {
     return _parallelLines(canvas, rect, spec, t);
   }
   // By default the point wanders with the seed but stays near the middle (a
   // burst on a corner is a fan); "aim" can centre it or place it.
-  var from = switch (spec.choice("aim")) {
-    1 => rect.center,
-    2 => Offset(rect.left + rect.width * spec.p("aimX"),
+  var from = switch (spec.choiceOf(BurstAim.values, "aim")) {
+    BurstAim.middle => rect.center,
+    BurstAim.placed => Offset(rect.left + rect.width * spec.p("aimX"),
         rect.top + rect.height * spec.p("aimY")),
-    _ => Offset(
+    BurstAim.shuffled => Offset(
         rect.center.dx + (hash(spec.seed, 3, 1) - 0.5) * rect.width * 0.4,
         rect.center.dy + (hash(spec.seed, 5, 2) - 0.5) * rect.height * 0.4,
       ),
@@ -1583,7 +1655,7 @@ void _speedLines(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       ..lineTo(at(about + width, far).dx, at(about + width, far).dy)
       ..close();
 
-    paint.color = _fade(
+    paint.color = faded(
         i % 7 == 0 ? spec.accent : spec.foreground,
         (spec.intensity * (0.55 + hash(spec.seed + 31, i, 4) * 0.45))
             .clamp(0.0, 1.0));
@@ -1594,7 +1666,7 @@ void _speedLines(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 /// _crosshatch is inked hatching: one to three crossed passes, by density.
 void _crosshatch(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
   var step = math.max(2.0, _unit(rect, spec) * 0.9);
-  var shaded = spec.choice("tone") == 1;
+  var shaded = spec.choiceOf(HatchTone.values, "tone") == HatchTone.shaded;
   var wobble = spec.p("wobble");
   var noise = ValueNoise(spec.seed + 3);
   var reach = rect.width + rect.height;
@@ -1603,7 +1675,7 @@ void _crosshatch(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
   for (var pass = 0; pass < passes; pass++) {
     var angle = (30 + pass * 55 + spec.variation * 25) * math.pi / 180;
     var paint = Paint()
-      ..color = _fade(pass == 2 ? spec.accent : spec.foreground,
+      ..color = faded(pass == 2 ? spec.accent : spec.foreground,
           (spec.intensity * (0.75 - pass * 0.18)).clamp(0.0, 1.0))
       ..strokeWidth = math.max(0.6, step * 0.1 * (1 + spec.density))
       ..strokeCap = StrokeCap.round;
@@ -1623,8 +1695,17 @@ void _crosshatch(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
       if (!shaded && wobble <= 0) {
         canvas.drawLine(mid - across * half, mid + across * half, paint);
       } else {
-        _hatchLine(canvas, rect, mid, across, along, half, step, pass, i,
-            shaded, wobble, noise, spec.seed, paint);
+        _hatchLine(canvas, rect, noise, paint,
+            mid: mid,
+            across: across,
+            along: along,
+            half: half,
+            step: step,
+            pass: pass,
+            line: i,
+            shaded: shaded,
+            wobble: wobble,
+            seed: spec.seed);
       }
     }
   }
@@ -1633,14 +1714,16 @@ void _crosshatch(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
 /// _splatter is thrown ink: blobs, satellite droplets round them, and drips
 /// off some. Other splatKinds are in marks.dart.
 void _splatter(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  switch (spec.choice("splatKind")) {
-    case 1:
+  switch (spec.choiceOf(SplatKind.values, "splatKind")) {
+    case SplatKind.blobs:
+      break;
+    case SplatKind.drips:
       return _drips(canvas, rect, spec, t);
-    case 2:
+    case SplatKind.spray:
       return _spray(canvas, rect, spec, t);
-    case 3:
+    case SplatKind.splash:
       return _splash(canvas, rect, spec, t);
-    case 4:
+    case SplatKind.watercolour:
       return _watercolour(canvas, rect, spec, t);
   }
   var unit = _unit(rect, spec);
@@ -1653,7 +1736,7 @@ void _splatter(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       rect.top + hash(spec.seed + 5, i, 1) * rect.height,
     );
     var size = unit * (0.6 + hash(spec.seed + 7, i, 2) * 2.4);
-    paint.color = _fade(i % 5 == 0 ? spec.accent : spec.foreground,
+    paint.color = faded(i % 5 == 0 ? spec.accent : spec.foreground,
         spec.intensity.clamp(0.0, 1.0));
 
     // The blob: a wobbling closed curve, not a circle.
@@ -1702,7 +1785,9 @@ void _splatter(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 /// field so it licks rather than points.
 void _flames(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   if (spec.p("embers") > 0) _embers(canvas, rect, spec, t);
-  if (spec.choice("flameKind") == 1) return _softFire(canvas, rect, spec, t);
+  if (spec.choiceOf(FlameKind.values, "flameKind") == FlameKind.softFire) {
+    return _softFire(canvas, rect, spec, t);
+  }
   var noise = ValueNoise(spec.seed);
   var tall = spec.p("height");
   var tongues = (3 + spec.density * 26).round();
@@ -1742,13 +1827,13 @@ void _flames(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         left,
         Paint()
           ..color =
-              _fade(spec.foreground, (spec.intensity * 0.85).clamp(0.0, 1.0)));
+              faded(spec.foreground, (spec.intensity * 0.85).clamp(0.0, 1.0)));
     canvas.save();
     canvas.translate(x, rect.bottom);
     canvas.scale(0.5, 0.55);
     canvas.translate(-x, -rect.bottom);
     canvas.drawPath(left,
-        Paint()..color = _fade(spec.accent, spec.intensity.clamp(0.0, 1.0)));
+        Paint()..color = faded(spec.accent, spec.intensity.clamp(0.0, 1.0)));
     canvas.restore();
   }
 }

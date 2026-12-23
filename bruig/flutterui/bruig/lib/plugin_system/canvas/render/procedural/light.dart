@@ -2,9 +2,6 @@ part of 'generators.dart';
 
 // light.dart is the Gradient & light family: blended colour, waves of light,
 // out-of-focus discs, and stars. (Rings are in generators.dart.)
-//
-// Each style's first kind is the default and must keep drawing what the
-// style drew before it had kinds, so older documents look the same.
 
 /// _colourGrid draws a [cols] by [rows] lattice over [rect], each corner's
 /// colour from [at] (0xAARRGGBB), blended across each cell. A few hundred
@@ -52,13 +49,6 @@ void _drawGrid(
   }
 }
 
-/// _argb packs [c] at [alpha] of its own opacity.
-int _argb(Color c, [double alpha = 1]) =>
-    (((c.a * alpha).clamp(0.0, 1.0) * 255).round() << 24) |
-    ((c.r * 255).round() << 16) |
-    ((c.g * 255).round() << 8) |
-    (c.b * 255).round();
-
 // --------------------------------------------------------------------------
 // Gradient mesh
 // --------------------------------------------------------------------------
@@ -66,14 +56,11 @@ int _argb(Color c, [double alpha = 1]) =>
 /// _gradientMesh is colour blended across the frame: blooms, a mesh
 /// gradient, or an aurora.
 void _gradientMesh(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  switch (spec.choice("meshKind")) {
-    case 1:
-      return _mesh(canvas, rect, spec, t);
-    case 2:
-      return _aurora(canvas, rect, spec, t);
-    default:
-      return _blooms(canvas, rect, spec, t);
-  }
+  return switch (spec.choiceOf(MeshKind.values, "meshKind")) {
+    MeshKind.blooms => _blooms(canvas, rect, spec, t),
+    MeshKind.mesh => _mesh(canvas, rect, spec, t),
+    MeshKind.aurora => _aurora(canvas, rect, spec, t),
+  };
 }
 
 /// _blooms is a handful of soft radial blooms, blended additively so
@@ -103,8 +90,8 @@ void _blooms(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       Paint()
         ..blendMode = BlendMode.plus
         ..shader = ui.Gradient.radial(c, r, [
-          _fade(color, spec.intensity * 0.7),
-          _fade(color, 0),
+          faded(color, spec.intensity * 0.7),
+          faded(color, 0),
         ], [
           0.0,
           1.0
@@ -163,7 +150,7 @@ void _mesh(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       b += c.b * w;
       sum += w;
     }
-    return _argb(
+    return argbOf(
         Color.from(alpha: 1, red: r / sum, green: g / sum, blue: b / sum), a);
   });
 }
@@ -203,16 +190,16 @@ void _aurora(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         ..add(x)
         ..add(y - tall * (0.6 + fold * 0.6));
       colours
-        ..add(_argb(colour, a * 0.85))
-        ..add(_argb(tip, 0));
+        ..add(argbOf(colour, a * 0.85))
+        ..add(argbOf(tip, 0));
       below
         ..add(x)
         ..add(y)
         ..add(x)
         ..add(y + tall * 0.08);
       belowColours
-        ..add(_argb(colour, a * 0.85))
-        ..add(_argb(colour, 0));
+        ..add(argbOf(colour, a * 0.85))
+        ..add(argbOf(colour, 0));
     }
     for (var (pos, col) in [(below, belowColours)]) {
       var v = ui.Vertices.raw(
@@ -247,14 +234,11 @@ void _aurora(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 /// _flowWaves is waves of light across the frame: bunched strands, wide
 /// silk ribbons, or many fine lines.
 void _flowWaves(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  switch (spec.choice("waveKind")) {
-    case 1:
-      return _silk(canvas, rect, spec, t);
-    case 2:
-      return _waveLines(canvas, rect, spec, t);
-    default:
-      return _strands(canvas, rect, spec, t);
-  }
+  return switch (spec.choiceOf(WaveKind.values, "waveKind")) {
+    WaveKind.strands => _strands(canvas, rect, spec, t),
+    WaveKind.silk => _silk(canvas, rect, spec, t),
+    WaveKind.lines => _waveLines(canvas, rect, spec, t),
+  };
 }
 
 /// _strands traces ribbons through a flow field, glowing where they bunch.
@@ -310,7 +294,7 @@ void _strands(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       ..style = PaintingStyle.stroke
       ..strokeWidth = width * 5
       ..strokeCap = StrokeCap.round
-      ..color = _fade(color, spec.intensity * 0.10);
+      ..color = faded(color, spec.intensity * 0.10);
     for (var path in strands) {
       canvas.drawPath(path, glow);
     }
@@ -321,7 +305,7 @@ void _strands(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round
       ..blendMode = BlendMode.plus
-      ..color = _fade(color, spec.intensity * 0.5);
+      ..color = faded(color, spec.intensity * 0.5);
     for (var path in strands) {
       canvas.drawPath(path, filament);
     }
@@ -381,9 +365,9 @@ void _silk(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         Paint()
           ..blendMode = BlendMode.plus
           ..shader = ui.Gradient.linear(box.topCenter, box.bottomCenter, [
-            _fade(colour, spec.intensity * 0.35),
-            _fade(colour, spec.intensity * 0.06),
-            _fade(colour, spec.intensity * 0.30),
+            faded(colour, spec.intensity * 0.35),
+            faded(colour, spec.intensity * 0.06),
+            faded(colour, spec.intensity * 0.30),
           ], [
             0,
             0.5,
@@ -393,10 +377,10 @@ void _silk(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(0.8, rect.height * 0.003)
       ..blendMode = BlendMode.plus
-      ..color = _fade(colour, spec.intensity * 0.6);
+      ..color = faded(colour, spec.intensity * 0.6);
     canvas.drawPath(Path()..addPolygon(top, false), edge);
     canvas.drawPath(Path()..addPolygon(bottom, false),
-        edge..color = _fade(colour, spec.intensity * 0.3));
+        edge..color = faded(colour, spec.intensity * 0.3));
   }
   canvas.restore();
 }
@@ -426,7 +410,7 @@ void _waveLines(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = weight
-          ..color = _fade(colour, spec.intensity * (0.25 + 0.75 * edge)));
+          ..color = faded(colour, spec.intensity * (0.25 + 0.75 * edge)));
   }
 }
 
@@ -453,7 +437,11 @@ void _bokeh(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var rnd = SeededRandom(spec.seed);
   var count = 8 + (spec.density * 90).round();
   var base = _unit(rect, spec) * 3;
-  var sides = const [0, 6, 8][spec.choice("aperture").clamp(0, 2)];
+  var sides = switch (spec.choiceOf(Aperture.values, "aperture")) {
+    Aperture.round => 0,
+    Aperture.sixBlades => 6,
+    Aperture.eightBlades => 8,
+  };
   var rim = spec.p("rim");
   var depth = spec.on("depth");
 
@@ -483,9 +471,9 @@ void _bokeh(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     var paint = Paint()
       ..blendMode = BlendMode.plus
       ..shader = ui.Gradient.radial(c, r, [
-        _fade(color, alpha * (0.75 - rim * 0.4)),
-        _fade(color, alpha * 0.75),
-        _fade(color, 0),
+        faded(color, alpha * (0.75 - rim * 0.4)),
+        faded(color, alpha * 0.75),
+        faded(color, 0),
       ], [
         0.0,
         0.82,
@@ -535,14 +523,14 @@ void _starfield(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         p,
         r,
         Paint()
-          ..color = _fade(mag > 0.93 ? spec.accent : spec.foreground, alpha));
+          ..color = faded(mag > 0.93 ? spec.accent : spec.foreground, alpha));
     // The brightest few get a cross of light, so the field reads as stars,
     // not noise.
     if (mag > 1 - spec.p("spikes")) {
       var arm = r * 6;
       var paint = Paint()
         ..strokeWidth = r * 0.5
-        ..color = _fade(spec.accent, alpha * 0.5);
+        ..color = faded(spec.accent, alpha * 0.5);
       canvas.drawLine(p.translate(-arm, 0), p.translate(arm, 0), paint);
       canvas.drawLine(p.translate(0, -arm), p.translate(0, arm), paint);
     }
@@ -573,8 +561,8 @@ void _starfield(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
             ..strokeWidth = math.max(1.0, unit * 0.06)
             ..strokeCap = StrokeCap.round
             ..shader = ui.Gradient.linear(tail, head, [
-              _fade(spec.accent, 0),
-              _fade(spec.accent, spec.intensity),
+              faded(spec.accent, 0),
+              faded(spec.accent, spec.intensity),
             ]));
     }
   }
@@ -596,7 +584,7 @@ void _nebula(
     var thick = ((f - 0.42) * 2.6).clamp(0.0, 1.0);
     var c = Color.lerp(
         spec.foreground, spec.accent, ((g - 0.35) * 2.2).clamp(0.0, 1.0))!;
-    return _argb(c, thick * thick * amount * spec.intensity);
+    return argbOf(c, thick * thick * amount * spec.intensity);
   });
   canvas.restore();
 }
@@ -628,8 +616,8 @@ void _warp(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
           ..strokeWidth = math.max(0.6, unit * 0.06 * (0.3 + z))
           ..strokeCap = StrokeCap.round
           ..shader = ui.Gradient.linear(tail, head, [
-            _fade(colour, 0),
-            _fade(colour, spec.intensity * (0.2 + z * 0.8)),
+            faded(colour, 0),
+            faded(colour, spec.intensity * (0.2 + z * 0.8)),
           ]));
   }
 }

@@ -1,4 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 
 // procedural_effects.dart is what is done to a generated background after
 // the pattern is drawn: grain, a glow, softening, scanlines, where the eye is
@@ -58,10 +59,6 @@ class EffectsSpec {
   final double focusX;
   final double focusY;
   final double focusSize;
-
-  /// focusLeast and focusMost are how far [focusX] and [focusY] reach: a
-  /// half frame off it either side.
-  static const double focusLeast = -0.5, focusMost = 1.5;
 
   /// clear is where the pattern keeps away from: [clearSize] is how much of
   /// the frame that is, [clearSoftness] how gradually the pattern comes back
@@ -171,68 +168,60 @@ class EffectsSpec {
       );
 
   /// toJson writes only what differs from the default.
-  Map<String, dynamic> toJson() {
-    const d = EffectsSpec();
-    return {
-      if (opacity != d.opacity) "opacity": opacity,
-      if (grain != d.grain) "grain": grain,
-      if (grainSize != d.grainSize) "grainSize": grainSize,
-      if (grainMoves != d.grainMoves) "grainMoves": grainMoves,
-      if (glow != d.glow) "glow": glow,
-      if (glowSize != d.glowSize) "glowSize": glowSize,
-      if (blur != d.blur) "blur": blur,
-      if (scanlines != d.scanlines) "scanlines": scanlines,
-      if (scanlineSize != d.scanlineSize) "scanlineSize": scanlineSize,
-      if (focus != d.focus) "focus": focus,
-      if (focusX != d.focusX) "focusX": focusX,
-      if (focusY != d.focusY) "focusY": focusY,
-      if (focusSize != d.focusSize) "focusSize": focusSize,
-      if (clear != d.clear) "clear": clear.name,
-      if (clearSize != d.clearSize) "clearSize": clearSize,
-      if (clearSoftness != d.clearSoftness) "clearSoftness": clearSoftness,
-      if (clearAmount != d.clearAmount) "clearAmount": clearAmount,
-      if (hue != d.hue) "hue": hue,
-      if (saturation != d.saturation) "saturation": saturation,
-      if (contrast != d.contrast) "contrast": contrast,
-      if (brightness != d.brightness) "brightness": brightness,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+        if (opacity != _defaults.opacity) "opacity": opacity,
+        if (grain != _defaults.grain) "grain": grain,
+        if (grainSize != _defaults.grainSize) "grainSize": grainSize,
+        if (grainMoves != _defaults.grainMoves) "grainMoves": grainMoves,
+        if (glow != _defaults.glow) "glow": glow,
+        if (glowSize != _defaults.glowSize) "glowSize": glowSize,
+        if (blur != _defaults.blur) "blur": blur,
+        if (scanlines != _defaults.scanlines) "scanlines": scanlines,
+        if (scanlineSize != _defaults.scanlineSize)
+          "scanlineSize": scanlineSize,
+        if (focus != _defaults.focus) "focus": focus,
+        if (focusX != _defaults.focusX) "focusX": focusX,
+        if (focusY != _defaults.focusY) "focusY": focusY,
+        if (focusSize != _defaults.focusSize) "focusSize": focusSize,
+        if (clear != _defaults.clear) "clear": clear.name,
+        if (clearSize != _defaults.clearSize) "clearSize": clearSize,
+        if (clearSoftness != _defaults.clearSoftness)
+          "clearSoftness": clearSoftness,
+        if (clearAmount != _defaults.clearAmount) "clearAmount": clearAmount,
+        if (hue != _defaults.hue) "hue": hue,
+        if (saturation != _defaults.saturation) "saturation": saturation,
+        if (contrast != _defaults.contrast) "contrast": contrast,
+        if (brightness != _defaults.brightness) "brightness": brightness,
+      };
 
   factory EffectsSpec.fromJson(Map<String, dynamic> json) => EffectsSpec(
-        opacity: jsonDouble(json["opacity"], _defaults.opacity).clamp(0.0, 1.0),
-        grain: jsonDouble(json["grain"], _defaults.grain).clamp(0.0, 1.0),
+        opacity: Amounts.unit.read(json["opacity"], _defaults.opacity),
+        grain: Amounts.unit.read(json["grain"], _defaults.grain),
         grainSize:
-            jsonDouble(json["grainSize"], _defaults.grainSize).clamp(0.3, 12.0),
-        grainMoves: jsonBool(json["grainMoves"], true),
-        glow: jsonDouble(json["glow"], _defaults.glow).clamp(0.0, 2.0),
-        glowSize:
-            jsonDouble(json["glowSize"], _defaults.glowSize).clamp(0.0, 1.0),
-        blur: jsonDouble(json["blur"], _defaults.blur).clamp(0.0, 1.0),
-        scanlines:
-            jsonDouble(json["scanlines"], _defaults.scanlines).clamp(0.0, 1.0),
-        scanlineSize: jsonDouble(json["scanlineSize"], _defaults.scanlineSize)
-            .clamp(1.0, 40.0),
-        focus: jsonDouble(json["focus"], _defaults.focus).clamp(0.0, 1.0),
-        focusX: jsonDouble(json["focusX"], _defaults.focusX)
-            .clamp(focusLeast, focusMost),
-        focusY: jsonDouble(json["focusY"], _defaults.focusY)
-            .clamp(focusLeast, focusMost),
+            Amounts.grainSize.read(json["grainSize"], _defaults.grainSize),
+        grainMoves: jsonBool(json["grainMoves"], _defaults.grainMoves),
+        glow: Amounts.glow.read(json["glow"], _defaults.glow),
+        glowSize: Amounts.unit.read(json["glowSize"], _defaults.glowSize),
+        blur: Amounts.unit.read(json["blur"], _defaults.blur),
+        scanlines: Amounts.unit.read(json["scanlines"], _defaults.scanlines),
+        scanlineSize: Amounts.scanlineGap
+            .read(json["scanlineSize"], _defaults.scanlineSize),
+        focus: Amounts.unit.read(json["focus"], _defaults.focus),
+        focusX: Amounts.place.read(json["focusX"], _defaults.focusX),
+        focusY: Amounts.place.read(json["focusY"], _defaults.focusY),
         focusSize:
-            jsonDouble(json["focusSize"], _defaults.focusSize).clamp(0.0, 2.0),
+            Amounts.focusSize.read(json["focusSize"], _defaults.focusSize),
         clear: ClearArea.fromName(jsonStr(json["clear"])),
-        clearSize:
-            jsonDouble(json["clearSize"], _defaults.clearSize).clamp(0.0, 1.0),
+        clearSize: Amounts.unit.read(json["clearSize"], _defaults.clearSize),
         clearSoftness:
-            jsonDouble(json["clearSoftness"], _defaults.clearSoftness)
-                .clamp(0.0, 1.0),
-        clearAmount: jsonDouble(json["clearAmount"], _defaults.clearAmount)
-            .clamp(0.0, 1.0),
-        hue: jsonDouble(json["hue"], _defaults.hue).clamp(-180.0, 180.0),
-        saturation: jsonDouble(json["saturation"], _defaults.saturation)
-            .clamp(-1.0, 1.0),
-        contrast:
-            jsonDouble(json["contrast"], _defaults.contrast).clamp(-1.0, 1.0),
-        brightness: jsonDouble(json["brightness"], _defaults.brightness)
-            .clamp(-1.0, 1.0),
+            Amounts.unit.read(json["clearSoftness"], _defaults.clearSoftness),
+        clearAmount:
+            Amounts.unit.read(json["clearAmount"], _defaults.clearAmount),
+        hue: Amounts.hue.read(json["hue"], _defaults.hue),
+        saturation:
+            Amounts.grade.read(json["saturation"], _defaults.saturation),
+        contrast: Amounts.grade.read(json["contrast"], _defaults.contrast),
+        brightness:
+            Amounts.grade.read(json["brightness"], _defaults.brightness),
       );
 }

@@ -17,7 +17,8 @@ import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/pitch_orbit_pad.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/pitch_views.dart';
-import 'package:bruig/plugin_system/canvas/render/procedural/pitch.dart';
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 
 part 'procedural_icon_slot.dart';
 part 'procedural_groups.dart';
