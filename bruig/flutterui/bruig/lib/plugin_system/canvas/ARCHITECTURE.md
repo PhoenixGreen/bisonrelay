@@ -942,7 +942,7 @@ the top of the stack, where it works on everything under it, made if
 missing (`retouchLayerForFrame`). The layer is known by a mark on its paint
 (`PaintContent.isRetouchLayer`), not by its name, so a layer a person names
 Retouch stays theirs; a file with no mark (an older build's) knows it by
-its name (`retouchLayerName`), and the mark is saved only where the name
+its name (`_retouchLayerName`), and the mark is saved only where the name
 would say otherwise.
 
 A locked layer is held while the others are worked on: it is not picked,
@@ -1227,7 +1227,7 @@ which; do the ones it does not ask for first.
 **An effect** (`EffectKind`, `model/elements/image_effects.dart`):
 
 1. The value: its label and `AdjustParam`s; `usesColour` and
-   `startColour` if a colour sets it (not asked).
+   `_startColour` if a colour sets it (not asked).
 2. How far it draws past the layer: `reach` (asked).
 3. How it is drawn: the switch in `paintWithEffects`
    (`render/layer_effects.dart`) that sorts it under the layer, blurring
@@ -1242,7 +1242,7 @@ which; do the ones it does not ask for first.
 1. The value: its label, a `mode` number not yet used, the blend it is
    laid on in, and no more than `textureNumbers` (four) `AdjustParam`s,
    since that is all `paintTexture` hands the shader.
-2. `startColour` (asked); `usesColour` and `usesSecond` (not asked).
+2. `_startColour` (asked); `usesColour` and `usesSecond` (not asked).
 3. Its branch for its `mode` in `shaders/texture.frag`. Not asked: the
    test that every texture kind draws on a picture
    (`canvas_image_effects_test.dart`) fails until it is there.
@@ -2159,7 +2159,7 @@ selection's marks, the marks on elements, the tool's marks, the retouching
 brush, the guides with the snap lines and rulers, and the text being typed
 into. `_stagePainter` in `canvas_stage.dart` makes it from one short
 builder per value, written after it (`_shownOnStage`, `_liveOnStage`,
-`_selectionMarks`, `_elementMarks`, `_toolMarks`, `_retouchMarks`,
+`_selectionMarks`, `_elementMarks`, `_toolMarks`, `_markBrushInputs`,
 `_guideMarks`). `shouldRepaint` compares the whole record, so nothing in it
 can be left out of the comparison.
 
@@ -2311,7 +2311,7 @@ somebody hostile. The rules below and where they are kept:
   - A Flutter app's calls stop after `flutterOpLimit` steps (the patched
     dart_eval's `Runtime.opLimit`).
   - A Dart run stops after `runLimit`, or past `dartMemoryLimit` more memory.
-  - Output is capped (`maxCodeLogs`, `maxCodeLogLength`).
+  - Output is capped (`maxCodeLogs`, `_maxCodeLogLength`).
   - A task card's own patterns are counted on a killable isolate
     (`PatternCounts`), never in a painter.
 
