@@ -543,11 +543,34 @@ const List<StyleParam> _metalParams = [
   ]),
 ];
 
-/// pitchCameraParams is [params] with unset camera settings from its View.
+/// styleParamIds is every id some style has a setting under: what a saved
+/// background's settings are read for.
+final Set<String> styleParamIds = {
+  for (var style in ProceduralStyle.values)
+    for (var p in style.params) p.id,
+};
+
+/// _viewPresets is the camera each pitch View puts in place.
+final _viewPresets = _pitchParams.firstWhere((p) => p.id == "view").sets;
+
+int _viewOf(Map<String, double> params) =>
+    (params["view"] ?? 0).round().clamp(0, _viewPresets.length - 1);
+
+/// pitchCameraParams is [params] with unset camera settings from its View:
+/// a camera without a tilt is the View's own.
 Map<String, double> pitchCameraParams(Map<String, double> params) {
   if (params.containsKey("tiltV")) return params;
-  var view = (params["view"] ?? 0).round().clamp(0, 3);
-  if (view == 0) return params;
-  var preset = _pitchParams.firstWhere((p) => p.id == "view").sets[view]!;
-  return {...params, ...preset};
+  var view = _viewOf(params);
+  if (view == PitchViewKind.flat) return params;
+  return {...params, ..._viewPresets[view]!};
+}
+
+/// pitchSavedCamera is the camera settings a pitch is saved with whatever
+/// their values: under a View other than Flat, every one the View sets, as
+/// it is drawn. Left out, a tilt of nought would come back as the View's.
+Map<String, double> pitchSavedCamera(Map<String, double> params) {
+  var view = _viewOf(params);
+  if (view == PitchViewKind.flat) return const {};
+  var camera = pitchCameraParams(params);
+  return {for (var id in _viewPresets[view]!.keys) id: camera[id] ?? 0};
 }

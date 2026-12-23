@@ -315,10 +315,10 @@ extension ProceduralEffects on ProceduralSettings {
               if (fx.focus > 0) ...[
                 _fxField("focusSize", "Size", fx.focusSize, 0, 2,
                     (v) => fx.copyWith(focusSize: v)),
-                _fxField("focusX", "X", fx.focusX, -0.5, 1.5,
-                    (v) => fx.copyWith(focusX: v)),
-                _fxField("focusY", "Y", fx.focusY, -0.5, 1.5,
-                    (v) => fx.copyWith(focusY: v)),
+                _fxField("focusX", "X", fx.focusX, EffectsSpec.focusLeast,
+                    EffectsSpec.focusMost, (v) => fx.copyWith(focusX: v)),
+                _fxField("focusY", "Y", fx.focusY, EffectsSpec.focusLeast,
+                    EffectsSpec.focusMost, (v) => fx.copyWith(focusY: v)),
               ],
             ]),
             CanvasControlGroup(label: "Keep clear", children: [

@@ -657,6 +657,8 @@ class CanvasStageState extends State<CanvasStage>
   Widget build(BuildContext context) {
     // Cheap unless the stroke or its settings changed: see _refreshPreview.
     _refreshPreview();
+    // Backgrounds are kept at the screen's own pixels, so sharp on a 2x one.
+    _backgrounds.pixelRatio = MediaQuery.devicePixelRatioOf(context);
     return _buildStage();
   }
 

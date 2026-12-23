@@ -623,10 +623,15 @@ void paintLight(ui.Canvas canvas, Rect rect, LightSpec light) {
 /// _lattices is the lit surfaces' colour grids (Metal and Surface), newest
 /// last. Working one out is most of a still frame's cost (about 60 ms at
 /// 1080p) and depends only on the design and the size, so a still export,
-/// a thumbnail or a stage without a raster cache works it out once. Each
-/// is up to 800 KB, so only a few are kept.
+/// a thumbnail or a stage without a raster cache works it out once. One is
+/// up to 800 KB in the editor (448 points a side), but an export's is at
+/// its own pixels, up to 4096 a side: 33 MB at 4K. So only a few are kept,
+/// and they go with the renderer's other caches (clearLattices).
 final _lattices = <_LatticeKey, Int32List>{};
 const _latticeKeep = 4;
+
+/// clearLattices lets go of every colour grid kept.
+void clearLattices() => _lattices.clear();
 
 /// latticesHeld is how many colour grids [_lattices] keeps, for a test that
 /// they are let go of with the renderer's other caches.

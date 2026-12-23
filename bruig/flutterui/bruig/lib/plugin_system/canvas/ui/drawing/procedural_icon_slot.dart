@@ -119,8 +119,8 @@ extension ProceduralIconSlot on ProceduralSettings {
         width: 54,
         suffix: "\u00b0",
         value: icon.turn,
-        min: -360,
-        max: 360,
+        min: -RingIcon.turnMost,
+        max: RingIcon.turnMost,
         onChanged: (v) {
           onBegin();
           set(icon.copyWith(turn: v));
@@ -239,10 +239,10 @@ extension ProceduralIconSlot on ProceduralSettings {
             (d) => icon.copyWith(driftWhere: d)),
         ..._drift(icon, place, "Size", "Size", icon.driftSize,
             (d) => icon.copyWith(driftSize: d),
-            limit: 4),
+            limit: RingIcon.driftSizeMost),
         ..._drift(icon, place, "Turn", "Turn", icon.driftTurn,
             (d) => icon.copyWith(driftTurn: d),
-            limit: 360, decimals: 0, suffix: "\u00b0"),
+            limit: RingIcon.turnMost, decimals: 0, suffix: "\u00b0"),
         // A share of the ring's strength, nought invisible and one the ring's
         // own; never more: a full-strength ring cannot be brightened.
         ..._drift(icon, place, "Fade", "Fade", icon.driftFade,
@@ -377,7 +377,7 @@ extension ProceduralIconSlot on ProceduralSettings {
     String label,
     RingDrift value,
     RingIcon Function(RingDrift) put, {
-    double limit = 1,
+    double limit = RingIcon.driftMost,
     double? least,
     int decimals = 2,
     String suffix = "",

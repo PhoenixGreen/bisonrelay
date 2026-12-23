@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'support/canvas_app.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';

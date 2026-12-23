@@ -72,6 +72,14 @@ String _withCommas(int n) {
 
 final Map<String, TextPainter> _texts = {};
 
+/// clearChainTexts lets go of every laid-out text kept, disposing of each.
+void clearChainTexts() {
+  for (var painter in _texts.values) {
+    painter.dispose();
+  }
+  _texts.clear();
+}
+
 /// _text draws [s] monospaced, its left edge (or middle, with [centred]) at
 /// [at] and its middle on the line. Painters are cached: a scrolling ledger
 /// is the same few hundred lines drawn a little higher every frame.
@@ -83,7 +91,7 @@ double _text(ui.Canvas canvas, String s, Offset at, double size, Color color,
       "|$bucket";
   var p = _texts[key];
   if (p == null) {
-    if (_texts.length > 3000) _texts.clear();
+    if (_texts.length > 3000) clearChainTexts();
     p = TextPainter(
       text: TextSpan(
           text: s,

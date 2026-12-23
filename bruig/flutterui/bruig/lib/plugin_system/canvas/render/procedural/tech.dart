@@ -570,7 +570,7 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 /// -- or, as a field, glyphs scattered at varying size and angle.
 void _rain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   if (spec.choice("mode") == 1) return _symbolField(canvas, rect, spec, t);
-  var glyphs = spec.glyphs.isEmpty ? defaultGlyphs : spec.glyphs;
+  var glyphs = _characters(spec);
   var size = _unit(rect, spec);
   var colWidth = size * 0.9 * spec.p("spacing");
   var cols = (rect.width / colWidth).ceil() + 1;
@@ -629,6 +629,20 @@ void _rain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   }
 }
 
+/// _characters is [spec]'s glyphs as whole characters, a pair of UTF-16
+/// halves being one, so a character outside the basic plane is drawn and
+/// not its halves. The last set split is kept: every frame asks again.
+List<String> _characters(ProceduralSpec spec) {
+  var glyphs = spec.glyphs.isEmpty ? defaultGlyphs : spec.glyphs;
+  if (glyphs != _splitGlyphs.$1) {
+    _splitGlyphs =
+        (glyphs, [for (var rune in glyphs.runes) String.fromCharCode(rune)]);
+  }
+  return _splitGlyphs.$2;
+}
+
+(String, List<String>) _splitGlyphs = ("", const []);
+
 /// _glyphFont is the face the symbols are drawn in: the system's own, which
 /// has the most characters, or one of the app's.
 String? _glyphFont(ProceduralSpec spec) => switch (spec.choice("glyphFont")) {
@@ -638,7 +652,7 @@ String? _glyphFont(ProceduralSpec spec) => switch (spec.choice("glyphFont")) {
     };
 
 void _symbolField(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
-  var glyphs = spec.glyphs.isEmpty ? defaultGlyphs : spec.glyphs;
+  var glyphs = _characters(spec);
   var rnd = SeededRandom(spec.seed);
   var base = _unit(rect, spec);
   var count = 10 + (spec.density * 400).round();

@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
@@ -75,16 +76,6 @@ enum ProceduralStyle {
 
   /// usesGlyphs is whether the settings bar shows the glyph set.
   bool get usesGlyphs => this == ProceduralStyle.rain;
-
-  /// canAnimate is whether the style changes as the frame advances.
-  bool get canAnimate => switch (this) {
-        ProceduralStyle.plain ||
-        ProceduralStyle.surface ||
-        ProceduralStyle.pitch ||
-        ProceduralStyle.metal =>
-          false,
-        _ => true,
-      };
 }
 
 enum StyleFamily {
@@ -122,6 +113,11 @@ enum PitchSport {
   static PitchSport fromName(String? name) => values
       .firstWhere((s) => s.name == name, orElse: () => PitchSport.football);
 }
+
+/// minProceduralScale is the smallest a pattern's unit is, as a fraction of
+/// the shorter side: the panel's least. A pattern's cells grow with the
+/// inverse square of it, so a received one is held to it too.
+const double minProceduralScale = 0.004;
 
 /// defaultGlyphs is the rain's default characters: half-width katakana and
 /// digits, which read as rain rather than text.
@@ -293,6 +289,55 @@ class ProceduralSpec {
   /// number, or with gaps), timed in frames, rather than going for ever.
   bool get inRuns => animated && (loopTimes > 0 || loopGap > 0);
 
+  /// moves is whether this pattern changes as the frame advances once it is
+  /// [animated]: by its style and, where its kinds differ, its kind. It
+  /// must say what the generator does, since a pattern said to move is
+  /// offered the movement's controls and drawn afresh every frame, and one
+  /// said to hold still is kept as a picture.
+  bool get moves => switch (style) {
+        ProceduralStyle.plain ||
+        ProceduralStyle.crosshatch ||
+        ProceduralStyle.pitch ||
+        ProceduralStyle.metal ||
+        ProceduralStyle.surface =>
+          false,
+        // Lit evenly, dots hold still; an LED wall's light always drifts.
+        ProceduralStyle.dotGrid =>
+          choice("dotKind") == 1 || choice("shading") != 1,
+        // Ink across or from the middle is a fixed fade; only drifts move.
+        ProceduralStyle.halftone => choice("ink") == 0,
+        // Blobs wobble and drips run; spray, splash and watercolour lie
+        // where they landed.
+        ProceduralStyle.splatter => choice("splatKind") <= 1,
+        ProceduralStyle.gradientMesh ||
+        ProceduralStyle.lineGrid ||
+        ProceduralStyle.hexGrid ||
+        ProceduralStyle.contours ||
+        ProceduralStyle.flowWaves ||
+        ProceduralStyle.bokeh ||
+        ProceduralStyle.starfield ||
+        ProceduralStyle.circuit ||
+        ProceduralStyle.rain ||
+        ProceduralStyle.rings ||
+        ProceduralStyle.blockchain ||
+        ProceduralStyle.speedLines ||
+        ProceduralStyle.flames =>
+          true,
+      };
+
+  /// canMove is whether this background's patterns change as the frame
+  /// advances once it is [animated]: its own or a visible layer's (each by
+  /// its own style and kind, on this one's clock). The panel offers the
+  /// movement where they can.
+  bool get canMove => moves || layers.any((l) => l.visible && l.spec.moves);
+
+  /// isMoving is whether it is a different picture from one frame to the
+  /// next: [animated], with a pattern that moves or grain that does. The
+  /// animated switch alone is not enough: it survives a change to a still
+  /// style.
+  bool get isMoving =>
+      animated && (canMove || effects.grainMoves && effects.grain > 0);
+
   ProceduralSpec copyWith({
     ProceduralStyle? style,
     int? seed,
@@ -366,22 +411,41 @@ class ProceduralSpec {
         layers: layers ?? this.layers,
       );
 
-  /// mapColours maps the pattern's colours and its fades, its rings' tints
-  /// (shown only for the rings style, the only one that saves or draws
-  /// them), its light and its layers. The foreground and accent are taken as
-  /// shown, as they are always saved, though a plain pattern draws neither.
-  ProceduralSpec mapColours(ColourMap f) {
+  /// _showsForeground and _showsAccent are whether this pattern draws its
+  /// main colour and its accent at all, by its style and kind: a plain one
+  /// draws neither, a metal its accent only as rust, and carbon fibre and
+  /// leather (surface kinds 4 and 6) only the main colour over the base.
+  bool get _showsForeground => style != ProceduralStyle.plain;
+  bool get _showsAccent => switch (style) {
+        ProceduralStyle.plain => false,
+        ProceduralStyle.metal => metal.rust > 0,
+        ProceduralStyle.surface =>
+          !const {4, 6}.contains(choice("surfaceKind")),
+        _ => true,
+      };
+
+  /// mapColours maps the pattern's colours and their fades, its rings'
+  /// tints, its light and its layers, each shown only where it is drawn: the
+  /// main colour and accent as the style and kind draw them, the tints only
+  /// for the rings style (the only one that saves or draws them), the light
+  /// while it is on. [asLayer] is for a pattern laid over another (see
+  /// BackgroundLayer): only a plain one draws its base, and none its light.
+  ProceduralSpec mapColours(ColourMap f, {bool asLayer = false}) {
     var p = ColourPass(f);
-    var background = p(this.background);
-    var foreground = p(this.foreground);
-    var accent = p(this.accent);
-    var gradient = p.partOrNone(this.gradient, (g) => g.mapColours(f));
-    var foregroundFade =
-        p.partOrNone(this.foregroundFade, (g) => g.mapColours(f));
-    var accentFade = p.partOrNone(this.accentFade, (g) => g.mapColours(f));
+    var showsBase = !asLayer || style == ProceduralStyle.plain;
+    var background = p(this.background, shown: showsBase);
+    var foreground = p(this.foreground, shown: _showsForeground);
+    var accent = p(this.accent, shown: _showsAccent);
+    var gradient = p.partOrNone(
+        this.gradient, (g) => g.mapColours(f.shownOnlyIf(showsBase)));
+    var foregroundFade = p.partOrNone(this.foregroundFade,
+        (g) => g.mapColours(f.shownOnlyIf(_showsForeground)));
+    var accentFade = p.partOrNone(
+        this.accentFade, (g) => g.mapColours(f.shownOnlyIf(_showsAccent)));
     var rings = p.part(this.rings,
         (r) => r.mapColours(f.shownOnlyIf(style == ProceduralStyle.rings)));
-    var light = p.part(this.light, (l) => l.mapColours(f));
+    var light =
+        p.part(this.light, (l) => l.mapColours(f.shownOnlyIf(!asLayer)));
     var layers = p.list(this.layers, (l) => l.mapColours(f));
     if (!p.changed) return this;
     return copyWith(
@@ -438,14 +502,23 @@ class ProceduralSpec {
         if (layers.isNotEmpty) "layers": [for (var l in layers) l.toJson()],
       };
 
-  Map<String, double> _ownParams() => {
-        for (var param in style.params)
-          if (params[param.id] case var v?)
-            if (param.clamped(v) != param.initial) param.id: param.clamped(v),
-      };
+  /// _ownParams is this style's own settings where they differ from its
+  /// defaults, and a pitch's camera whole under a View other than Flat (see
+  /// pitchSavedCamera).
+  Map<String, double> _ownParams() {
+    var camera = style == ProceduralStyle.pitch
+        ? pitchSavedCamera(params)
+        : const <String, double>{};
+    return {
+      for (var param in style.params)
+        if (camera[param.id] ?? params[param.id] case var v?)
+          if (camera.containsKey(param.id) || param.clamped(v) != param.initial)
+            param.id: param.clamped(v),
+    };
+  }
 
-  /// A pitch's camera settings are omitted where they equal its View's (the
-  /// writer drops initial values), so they are filled in from the View here.
+  /// A pitch saved without its camera takes its View's (see
+  /// pitchCameraParams).
   factory ProceduralSpec.fromJson(Map<String, dynamic> json) {
     var spec = ProceduralSpec._fromJson(json);
     if (spec.style != ProceduralStyle.pitch) return spec;
@@ -471,7 +544,7 @@ class ProceduralSpec {
                 (json["accentFade"] as Map).cast<String, dynamic>())
             : null,
         density: jsonDouble(json["density"], 0.5).clamp(0.0, 1.0),
-        scale: jsonDouble(json["scale"], 0.05).clamp(0.002, 0.5),
+        scale: jsonDouble(json["scale"], 0.05).clamp(minProceduralScale, 0.5),
         intensity: jsonDouble(json["intensity"], 0.8).clamp(0.0, 1.0),
         variation: jsonDouble(json["variation"], 0.5).clamp(0.0, 1.0),
         rotation: jsonDouble(json["rotation"], 0).clamp(-3600.0, 3600.0),
@@ -501,11 +574,13 @@ class ProceduralSpec {
             ? EffectsSpec.fromJson(
                 (json["effects"] as Map).cast<String, dynamic>())
             : const EffectsSpec(),
+        // Only settings some style has, looked up by name, so a received
+        // map of any size costs no more than the styles' own.
         params: json["params"] is Map
             ? {
-                for (var MapEntry(:key, :value)
-                    in (json["params"] as Map).entries)
-                  if (value is num && value.isFinite) "$key": value.toDouble(),
+                for (var id in styleParamIds)
+                  if (jsonNum((json["params"] as Map)[id]) case var v?)
+                    id: v.toDouble(),
               }
             : const {},
         layers: json["layers"] is List

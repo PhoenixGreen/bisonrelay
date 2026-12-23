@@ -124,7 +124,7 @@ extension ProceduralGroups on ProceduralSettings {
               label: "Size",
               width: 62,
               value: spec.scale,
-              min: 0.004,
+              min: minProceduralScale,
               max: 0.25,
               decimals: 3,
               onChanged: (v) {
@@ -282,8 +282,8 @@ extension ProceduralGroups on ProceduralSettings {
                         decimals: 2,
                         width: 62,
                         value: rings.centreX,
-                        min: -0.5,
-                        max: 1.5,
+                        min: RingSpec.centreLeast,
+                        max: RingSpec.centreMost,
                         onChanged: (v) {
                           onBegin();
                           _rings(rings.copyWith(centreX: v));
@@ -296,8 +296,8 @@ extension ProceduralGroups on ProceduralSettings {
                         decimals: 2,
                         width: 62,
                         value: rings.centreY,
-                        min: -0.5,
-                        max: 1.5,
+                        min: RingSpec.centreLeast,
+                        max: RingSpec.centreMost,
                         onChanged: (v) {
                           onBegin();
                           _rings(rings.copyWith(centreY: v));
@@ -517,7 +517,7 @@ extension ProceduralGroups on ProceduralSettings {
         ],
         _effects(),
         // A layer keeps the background's time, at a pace of its own.
-        if (layer && spec.style.canAnimate)
+        if (layer && spec.moves)
           CanvasControlGroup(label: "Movement", children: [
             CanvasNumberField(
               key: const ValueKey("layerSpeed"),
@@ -534,7 +534,9 @@ extension ProceduralGroups on ProceduralSettings {
               onCommit: onCommit,
             ),
           ]),
-        if (!layer && spec.style.canAnimate)
+        // Offered wherever something in it can move: its own pattern, a
+        // layer's, or its film grain.
+        if (!layer && (spec.canMove || spec.effects.grain > 0))
           CanvasControlGroup(label: "Movement", children: [
             CanvasToggle(
               key: const ValueKey("animate"),
@@ -811,8 +813,8 @@ extension ProceduralGroups on ProceduralSettings {
                     key: const ValueKey("lightDirection"),
                     label: "Direction",
                     value: light.direction,
-                    min: -360,
-                    max: 360,
+                    min: -LightSpec.directionMost,
+                    max: LightSpec.directionMost,
                     width: 58,
                     suffix: "°",
                     onChanged: (v) {

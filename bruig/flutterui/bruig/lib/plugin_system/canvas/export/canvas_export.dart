@@ -138,7 +138,7 @@ class ExportBackdrop {
       CanvasBackground background, CanvasDocument drawn, CanvasDocument doc) {
     if (!background.isStage &&
         !background.isParallax &&
-        background.spec.animated) {
+        background.spec.isMoving) {
       return false;
     }
     if (background.isParallax && background.parallaxOn(doc.size.rect).moves) {

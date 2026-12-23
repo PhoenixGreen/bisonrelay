@@ -104,6 +104,26 @@ A drawing (`VectorElement`) and an imported `.svg` have limits of their
 own, as a whole as well as list by list: see What is bounded on reading
 one, under Drawings (Vector).
 
+A generated background (`ProceduralSpec`) is read by one reader wherever it
+is held: a canvas's or scene's background, a Background element, a scenery
+layer, and a text's or box's pattern fill. It keeps at most
+`maxBackgroundLayers` layers (a layer's own layers are dropped), a Rings
+set's icons to `maxRingIcons` and each icon's other pictures to
+`maxRingPicks` (`canvas_limits.dart`; a ring set is drawn a stamp per icon
+per place, so these hold the worst paint to a fraction of a second), and
+its pictures' names as ids. Its style settings (`params`) are only those
+some style has (`styleParamIds`), looked up by name, so a map of any size
+costs no more. Every number is held to the panel's range, named once where
+the panel's was a literal and used by both: the unit's floor
+(`minProceduralScale`), the rings' centre (`RingSpec.centreLeast`/`Most`),
+the focus (`EffectsSpec.focusLeast`/`Most`), an icon's turn and drifts
+(`RingIcon.turnMost`, `driftMost`, `driftSizeMost`), a light's direction
+(`LightSpec.directionMost`) and a Background element's corners
+(`BackgroundElement.cornerRadiusMost`). A pitch under a View other than
+Flat writes its camera whole (`pitchSavedCamera`): a camera read without a
+tilt is the View's own (`pitchCameraParams`), so one left out as nought
+would come back tilted.
+
 A fade (`GradientSpec`, in `lib/components/paint_spec.dart`, shared by every
 kind with a colour that fades) is read through `json_read.dart` too: its
 places and handles nought to one, its angle within `GradientSpec.maxAngle`,
@@ -158,6 +178,12 @@ checks see no edit. Three features use it (`model/canvas_palette.dart`):
   used, the elements' apart from the backdrops', for Creative AI's style
   profile. The Canvas says which numbers are colours; the profile decides
   what to make of them, so it keeps no list of colour keys of its own.
+
+A generated background says shown only what its style and kind draw
+(`ProceduralSpec.mapColours`): a plain pattern neither its main colour nor
+its accent, a metal its accent only where it rusts, carbon fibre and
+leather no accent (paper's is its odd fleck); a layer its base and fade
+only when it is plain, and never its light, which is the background's.
 
 Left alone on purpose, each with its reason at the field: a video's chroma
 key and a picture's removal key (they must match the footage), a drawing's
@@ -1721,6 +1747,21 @@ Drawing is cached where it is expensive: procedural backgrounds
 (`ProceduralCache`), rasterised elements during a gesture (`RasterCache`) and
 pictures (`CanvasImageStore`, `render/image_store.dart`); what a picture's
 store and caches keep, and against what, is in Pictures.
+
+A generated background is kept as a picture unless it moves
+(`ProceduralSpec.isMoving`: animated, and its pattern, a visible layer's or
+its grain moves). Whether a pattern moves is said by its style and, where
+its kinds differ, its kind (`ProceduralSpec.moves`, an exhaustive switch):
+crosshatch, evenly lit dots, halftone ink across or from the middle, and
+spray, splash and watercolour never read the time, so they are kept, offer
+no movement controls (`canMove`), and an export draws them once. The kept
+picture is made at the pixels it
+is shown at (the stage's zoom times the screen's pixel ratio, set on the
+cache by the stage), in steps of half a power of two and at most a 4K
+screen's pixels; a zoom still changing is shown the one it had, stretched,
+and a new one is made once the zoom has held for 200 ms, when the old one
+goes. The lit surfaces' colour grids and the blockchain's laid-out texts
+are let go of with the renderer's other caches (`clearRenderCaches`).
 
 ### Keys
 

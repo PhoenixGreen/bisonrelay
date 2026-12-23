@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
@@ -238,18 +239,6 @@ ProceduralSpec _spec(
       rings: rings,
     );
 
-/// _failingYet are tests of what is known to be wrong still, by name, each
-/// with what is wrong: skipped until it is put right.
-const _failingYet = <String, String>{
-  "a received ring whose icons or pictures are not lists still opens":
-      "a ring's icons and an icon's other pictures are read with a cast that "
-          "throws on anything but a list, and the throw refuses the canvas",
-  "a received ring of twenty thousand icons paints within two seconds":
-      "a ring's icons are read at any length and each is drawn once a place "
-          "round every ring: one paint of 20,000 at 400 by 300 took 19.6 s "
-          "(2,000 took 2 s), so it is not run until the icons are bounded",
-};
-
 /// _received is a canvas whose background is [spec] with its rings' saved
 /// form replaced by [rings], as a file from someone else may hold it.
 String _received(ProceduralSpec spec, Map<String, dynamic> rings) {
@@ -278,7 +267,27 @@ void main() {
         expect(doc!.background.spec.style, ProceduralStyle.rings);
       }
     }
-  }, skip: _failingYet[notLists]);
+  });
+
+  test(
+      "a text's or a box's pattern fill holding a received ring is read "
+      "within the same bounds", () {
+    var icon =
+        const RingIcon(asset: "badge", place: RingIconPlace.around).toJson();
+    var fill =
+        const TextFill(kind: TextFillKind.pattern, pattern: ProceduralSpec())
+            .toJson();
+    for (var icons in <Object>["x", List.filled(20000, icon)]) {
+      fill["pattern"] = {
+        ..._spec().toJson(),
+        "rings": {"icons": icons},
+      };
+      var back = TextFill.fromJson(
+          jsonDecode(jsonEncode(fill)) as Map<String, dynamic>);
+      expect(back.pattern.style, ProceduralStyle.rings);
+      expect(back.pattern.rings.icons.length, icons is List ? maxRingIcons : 0);
+    }
+  });
 
   const many = "a received ring of twenty thousand icons paints within two "
       "seconds";
@@ -307,9 +316,7 @@ void main() {
       picture.dispose();
     });
     expect(took, lessThan(const Duration(seconds: 2)));
-  },
-      timeout: const Timeout(Duration(seconds: 30)),
-      skip: _failingYet.containsKey(many));
+  }, timeout: const Timeout(Duration(seconds: 30)));
 
   test("a ring's travel runs from its start to its end and starts again", () {
     const ring = RingSpec(count: 4);
@@ -889,9 +896,9 @@ void main() {
     await tester.runAsync(() async {
       cache = ProceduralCache();
       // Asking starts it; the answer comes back a moment later.
-      expect(cache.imageFor(spec, _page.size, 0, pictures), isNull);
+      expect(cache.imageFor(spec, _page.size, 0, images: pictures), isNull);
       await Future<void>.delayed(const Duration(milliseconds: 60));
-      first = cache.imageFor(spec, _page.size, 0, pictures);
+      first = cache.imageFor(spec, _page.size, 0, images: pictures);
 
       // And what is kept is keyed on which pictures had arrived, so the
       // drawing made before the file was read is not the drawing that is
@@ -900,7 +907,7 @@ void main() {
           isNot(ProceduralCache.keyFor(spec, _page.size, 0, _Pictures.empty())),
           reason: "a design draws the same whether its pictures are there "
               "or not");
-      second = cache.imageFor(spec, _page.size, 0, pictures);
+      second = cache.imageFor(spec, _page.size, 0, images: pictures);
     });
 
     expect(first, isNotNull, reason: "nothing was ever drawn");

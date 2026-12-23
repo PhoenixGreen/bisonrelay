@@ -46,14 +46,6 @@ Future<List<int>> _pixels(ProceduralSpec spec, {double time = 0}) async {
 int _lit(List<int> px) =>
     px.where((p) => (p >> 8) & 0xFFFFFF > 0x080808).length;
 
-/// _failingYet are tests of what is known to be wrong still, by name, each
-/// with what is wrong: skipped until it is put right.
-const _failingYet = <String, String>{
-  "a scrolling ledger lets go of the words it stops keeping":
-      "the ledger's words are emptied wholesale past 3,000 without being "
-          "disposed",
-};
-
 void main() {
   const letGo = "a scrolling ledger lets go of the words it stops keeping";
   test(letGo, () {
@@ -82,7 +74,7 @@ void main() {
     }
     expect(made.length, greaterThan(3001));
     expect(made.difference(gone).length, lessThanOrEqualTo(3001));
-  }, skip: _failingYet[letGo]);
+  });
 
   group("each way of drawing it", () {
     for (var (mode, name) in [

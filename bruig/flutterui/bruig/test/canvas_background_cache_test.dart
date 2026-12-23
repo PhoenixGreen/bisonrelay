@@ -49,14 +49,6 @@ Future<List<int>> _pixels(ui.Image image) async {
   return [for (var i = 0; i < bytes.lengthInBytes; i += 4) bytes.getUint32(i)];
 }
 
-/// _failingYet are tests of what is known to be wrong still, by name, each
-/// with what is wrong: skipped until it is put right.
-const _failingYet = <String, String>{
-  "a kept background zoomed in is as sharp as one drawn there":
-      "the editor keeps a background at the page's own size in design units "
-          "and stretches it through the zoom",
-};
-
 /// _zoomed is [document] painted four times over, from [backgrounds] where
 /// given: the page zoomed in, as the stage draws it.
 Future<List<int>> _zoomed(CanvasDocument document,
@@ -322,7 +314,7 @@ void main() {
     }
     expect(apart, lessThan(drawn.length ~/ 100),
         reason: "$apart of ${drawn.length} pixels differ");
-  }, skip: _failingYet.containsKey(sharp));
+  });
 
   testWidgets("a still background is kept and drawn again",
       semanticsEnabled: false, (tester) async {

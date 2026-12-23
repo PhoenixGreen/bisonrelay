@@ -135,3 +135,23 @@ const double minDashLength = 1e-4;
 /// maxDashLengths is the most lengths a drawing's dash is read with: the
 /// panel makes two, and a file's dash array rarely more than six.
 const maxDashLengths = 8;
+
+// A generated background. Each of these is drawn for every frame the
+// background moves, and walked on every paint even while it is kept as a
+// picture, so a received one is read with no more than these.
+
+/// maxBackgroundLayers is the most patterns laid over a background: the
+/// panel stops adding them here, since each is a whole background drawn
+/// again through its own layer.
+const int maxBackgroundLayers = 3;
+
+/// maxRingIcons is the most pictures a Rings background's icons are read
+/// with, and maxRingPicks the most other pictures one icon may be drawn as.
+/// The panel makes two icons, one in the middle and one set round a ring;
+/// sixteen is far past that, and keeps the worst a received background can
+/// ask for (every layer a ring set of sixteen icons, sixty round a ring
+/// each: about four thousand stamps) to half a second at 1080p. Picks are
+/// added one at a time, each a picture chosen by hand, with no stop in the
+/// panel; they cost a lookup each, not a stamp, and sixty-four is past any
+/// made that way.
+const int maxRingIcons = 16, maxRingPicks = 64;

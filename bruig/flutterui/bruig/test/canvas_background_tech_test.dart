@@ -42,14 +42,6 @@ const _dark = ProceduralSpec(
   density: 0.7,
 );
 
-/// _failingYet are tests of what is known to be wrong still, by name, each
-/// with what is wrong: skipped until it is put right.
-const _failingYet = <String, String>{
-  "rain of characters outside the basic plane draws whole characters":
-      "the rain picks its characters by UTF-16 unit, so each of these is "
-          "drawn as two halves that are not characters at all",
-};
-
 void main() {
   const wholeCharacters =
       "rain of characters outside the basic plane draws whole characters";
@@ -81,7 +73,7 @@ void main() {
     }
     expect(drawn, isNotEmpty);
     expect(drawn, everyElement(isIn(["\u{1D538}", "\u{1D539}"])));
-  }, skip: _failingYet[wholeCharacters]);
+  });
 
   group("the line grid", () {
     testWidgets("laid as a floor, draws nothing above its horizon",
@@ -120,7 +112,7 @@ void main() {
         (tester) async {
       var grid =
           _dark.copyWith(style: ProceduralStyle.lineGrid, animated: true);
-      expect(ProceduralStyle.lineGrid.canAnimate, isTrue);
+      expect(grid.isMoving, isTrue);
       late List<int> a, b;
       await tester.runAsync(() async {
         a = await _pixels(grid, time: 0);

@@ -77,7 +77,13 @@ void main() {
   });
 
   test("does not move, and its looks cover every material", () {
-    expect(ProceduralStyle.surface.canAnimate, isFalse);
+    for (var kind = 0; kind < 7; kind++) {
+      expect(
+          ProceduralSpec(
+              style: ProceduralStyle.surface,
+              params: {"surfaceKind": kind.toDouble()}).moves,
+          isFalse);
+    }
     expect(ProceduralStyle.surface.family, StyleFamily.surface);
     expect({
       for (var l in looksFor(ProceduralStyle.surface))

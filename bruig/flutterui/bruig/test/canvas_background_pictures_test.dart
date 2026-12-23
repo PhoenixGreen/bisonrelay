@@ -30,8 +30,7 @@ void main() {
   // of skipped tests beside the few skipped for a reason.
   if ((Platform.environment["BACKGROUND_PICTURES"] ?? "").isEmpty) return;
   for (var state in states) {
-    var times =
-        state.spec.style.canAnimate ? backgroundTimes : backgroundTimes.take(1);
+    var times = state.spec.moves ? backgroundTimes : backgroundTimes.take(1);
     for (var t in times) {
       test("${state.name} at ${t}s", () async {
         var (raw, png) = await imageBytes(await drawBackground(state.spec, t));

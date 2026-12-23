@@ -329,7 +329,7 @@ class ParallaxElement extends CanvasElement {
           l.visible &&
           (l.autoX != 0 ||
               l.autoY != 0 ||
-              (l.kind == SceneryKind.pattern && l.spec.animated)));
+              (l.kind == SceneryKind.pattern && l.spec.isMoving)));
 
   @override
   Set<String> get assetIds => {

@@ -59,6 +59,10 @@ class EffectsSpec {
   final double focusY;
   final double focusSize;
 
+  /// focusLeast and focusMost are how far [focusX] and [focusY] reach: a
+  /// half frame off it either side.
+  static const double focusLeast = -0.5, focusMost = 1.5;
+
   /// clear is where the pattern keeps away from: [clearSize] is how much of
   /// the frame that is, [clearSoftness] how gradually the pattern comes back
   /// at its edge, and [clearAmount] how completely it goes.
@@ -209,8 +213,10 @@ class EffectsSpec {
         scanlineSize: jsonDouble(json["scanlineSize"], _defaults.scanlineSize)
             .clamp(1.0, 40.0),
         focus: jsonDouble(json["focus"], _defaults.focus).clamp(0.0, 1.0),
-        focusX: jsonDouble(json["focusX"], _defaults.focusX),
-        focusY: jsonDouble(json["focusY"], _defaults.focusY),
+        focusX: jsonDouble(json["focusX"], _defaults.focusX)
+            .clamp(focusLeast, focusMost),
+        focusY: jsonDouble(json["focusY"], _defaults.focusY)
+            .clamp(focusLeast, focusMost),
         focusSize:
             jsonDouble(json["focusSize"], _defaults.focusSize).clamp(0.0, 2.0),
         clear: ClearArea.fromName(jsonStr(json["clear"])),

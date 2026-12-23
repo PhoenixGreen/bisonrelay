@@ -168,7 +168,7 @@ String _lookAt(CanvasElement e, int f, Keyframe pose, int frames, int rate,
       // typing, worked out where the page is (see _codeRunSpan).
       return _codeRunSpan[r.id];
     case BackgroundElement b:
-      return b.spec.animated ? all : null;
+      return b.spec.isMoving ? all : null;
     case TeamElement t:
       return t.players.any((p) => p.track?.isEmpty == false) ? all : null;
     case TextElement t:

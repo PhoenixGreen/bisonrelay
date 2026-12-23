@@ -80,20 +80,6 @@ bool? _shownOf(Color probe, void Function(ColourMap f) run) {
   return out;
 }
 
-/// _failingYet are tests of what is known to be wrong still, by name, each
-/// with what is wrong: skipped until it is put right.
-const _failingYet = <String, String>{
-  "pattern: metal's accent shows only where it rusts":
-      "a pattern's main colour and accent are always counted as shown",
-  "pattern: a plain one shows its base, not its main colour or accent":
-      "a pattern's main colour and accent are always counted as shown",
-  "pattern: paper, carbon fibre and leather show no accent":
-      "a pattern's main colour and accent are always counted as shown",
-  "pattern: a layer's base shows only on a plain layer, its light never":
-      "a layer's whole pattern is counted as shown, though only a plain "
-          "layer draws its base and fade, and no layer its light",
-};
-
 void main() {
   group("nothing in, nothing out", () {
     test("every element comes back the very same object", () {
@@ -197,10 +183,10 @@ void main() {
       expectShown(
           "fill pattern",
           p,
-          (f) => TextFill(pattern: ProceduralSpec(accent: p)).mapColours(f),
+          (f) => TextFill(pattern: ProceduralSpec(background: p)).mapColours(f),
           (f) => TextFill(
                   kind: TextFillKind.pattern,
-                  pattern: ProceduralSpec(accent: p))
+                  pattern: ProceduralSpec(background: p))
               .mapColours(f));
     });
 
@@ -252,7 +238,7 @@ void main() {
           (f) => sheet.mapColours(f),
           (f) =>
               sheet.copyWith(metal: const MetalSpec(rust: 0.5)).mapColours(f));
-    }, skip: _failingYet[metalRust]);
+    });
 
     const plainColours = "pattern: a plain one shows its base, not its main "
         "colour or accent";
@@ -264,20 +250,19 @@ void main() {
         expectShown(what, p, (f) => spec.mapColours(f),
             (f) => spec.copyWith(style: ProceduralStyle.dotGrid).mapColours(f));
       }
-    }, skip: _failingYet[plainColours]);
+    });
 
-    const surfaceAccent =
-        "pattern: paper, carbon fibre and leather show no accent";
-    test(surfaceAccent, () {
-      for (var kind in [0, 4, 6]) {
+    // Paper's accent is its odd fleck, a few pixels on a page.
+    test("pattern: carbon fibre and leather show no accent, paper does", () {
+      for (var kind in [4, 6]) {
         var surface = ProceduralSpec(
             style: ProceduralStyle.surface,
             accent: p,
             params: {"surfaceKind": kind.toDouble()});
         expectShown("surface $kind", p, (f) => surface.mapColours(f),
-            (f) => surface.withParam("surfaceKind", 3).mapColours(f));
+            (f) => surface.withParam("surfaceKind", 0).mapColours(f));
       }
-    }, skip: _failingYet[surfaceAccent]);
+    });
 
     const layerBase = "pattern: a layer's base shows only on a plain layer, "
         "its light never";
@@ -305,7 +290,7 @@ void main() {
                   .mapColours(f)),
           isFalse,
           reason: "a layer's light");
-    }, skip: _failingYet[layerBase]);
+    });
 
     test("loops, looks and motion", () {
       expectShown(

@@ -41,7 +41,7 @@ List<Widget> backgroundElementSettings(
                     label: "Radius",
                     value: e.cornerRadius,
                     min: 0,
-                    max: 400,
+                    max: BackgroundElement.cornerRadiusMost,
                     onChanged: (v) => write(e.copyWith(cornerRadius: v)),
                     onCommit: commit,
                   ),

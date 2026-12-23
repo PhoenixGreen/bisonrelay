@@ -77,15 +77,6 @@ Future<void> _pumpSettings(WidgetTester tester, ProceduralSpec Function() get,
   await tester.pumpAndSettle();
 }
 
-/// _failingYet are tests of what is known to be wrong still, by name, each
-/// with what is wrong: skipped until it is put right.
-const _failingYet = <String, String>{
-  "a camera tilted flat under a Broadcast view keeps its tilt and "
-          "perspective when saved":
-      "the writer drops a tilt of nought as its default, and the reader then "
-          "fills the whole camera from the View",
-};
-
 void main() {
   const flatTilt = "a camera tilted flat under a Broadcast view keeps its "
       "tilt and perspective when saved";
@@ -100,7 +91,7 @@ void main() {
     expect(back.p("tiltV"), 0);
     expect(back.p("turn"), 30);
     expect(back.p("perspective"), 0.5);
-  }, skip: _failingYet[flatTilt]);
+  });
 
   group("pitches", () {
     testWidgets("every sport draws its own markings", semanticsEnabled: false,

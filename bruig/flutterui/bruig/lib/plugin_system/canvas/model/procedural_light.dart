@@ -32,7 +32,9 @@ class LightSpec {
 
   /// direction is the compass bearing the light is thrown along, in degrees
   /// (0 up, 90 right). It shows only with [reach]: straight on is a circle.
+  /// It runs a whole turn either way, to directionMost.
   final double direction;
+  static const double directionMost = 360;
 
   /// reach is how far the light rakes: 0 is straight on (a round pool), 1
   /// almost along the surface (a long one). The pool is thrown forward from
@@ -106,7 +108,8 @@ class LightSpec {
         falloff: jsonDouble(json["falloff"], _defaults.falloff).clamp(0.0, 1.0),
         x: jsonDouble(json["x"], _defaults.x).clamp(-1.0, 2.0),
         y: jsonDouble(json["y"], _defaults.y).clamp(-1.0, 2.0),
-        direction: jsonDouble(json["direction"], _defaults.direction),
+        direction: jsonDouble(json["direction"], _defaults.direction)
+            .clamp(-directionMost, directionMost),
         reach: jsonDouble(json["reach"], _defaults.reach).clamp(0.0, 1.0),
       );
 }

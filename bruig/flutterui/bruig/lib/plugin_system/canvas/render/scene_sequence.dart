@@ -145,7 +145,7 @@ void paintSequenceFrame(
   if (backgrounds != null) {
     var after = (place.changing ? place.next : place.scene) + 1;
     if (after < scenes.length) {
-      _warmBackdrop(doc, after, backgrounds, images);
+      _warmBackdrop(canvas, doc, after, backgrounds, images);
     }
   }
 
@@ -265,12 +265,12 @@ void _paintMorphed(ui.Canvas canvas, CanvasElement a, CanvasElement b, double t,
 }
 
 /// _warmBackdrop makes scene [index]'s generated backdrop, if it has one, so
-/// it is ready when the scene is drawn.
-void _warmBackdrop(CanvasDocument doc, int index, ProceduralCache backgrounds,
-    CanvasImageSource? images) {
+/// it is ready when the scene is drawn on [canvas].
+void _warmBackdrop(ui.Canvas canvas, CanvasDocument doc, int index,
+    ProceduralCache backgrounds, CanvasImageSource? images) {
   var bg = doc.backgroundOf(index);
   if (bg.isImage) return;
-  backgrounds.warm(bg.spec, doc.size.size, images);
+  backgrounds.warm(bg.spec, doc.size.size, images: images, on: canvas);
 }
 
 /// paintTransition draws one canvas giving way to another. The scenes are
@@ -672,7 +672,7 @@ void paintBookFrame(
         .whereType<int>()
         .fold(place.scene, math.max);
     for (var i = last + 1; i <= last + 2 && i < scenes.length; i++) {
-      _warmBackdrop(doc, i, backgrounds, images);
+      _warmBackdrop(canvas, doc, i, backgrounds, images);
     }
   }
 

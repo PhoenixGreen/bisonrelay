@@ -36,9 +36,7 @@ void main() {
     // does not move, so it is still a still.
     var doc = withPanel(
         const ProceduralSpec(style: ProceduralStyle.metal, animated: true));
-    expect(
-        ProceduralCache.moves((doc.elements.single as BackgroundElement).spec),
-        isFalse);
+    expect((doc.elements.single as BackgroundElement).spec.isMoving, isFalse);
 
     var live = 0;
     for (var f = 0; f < 10; f++) {
@@ -57,12 +55,10 @@ void main() {
 
   test("a moving pattern is not cached", () {
     expect(
-        ProceduralCache.moves(const ProceduralSpec(
-            style: ProceduralStyle.starfield, animated: true)),
+        const ProceduralSpec(style: ProceduralStyle.starfield, animated: true)
+            .isMoving,
         isTrue);
-    expect(
-        ProceduralCache.moves(
-            const ProceduralSpec(style: ProceduralStyle.starfield)),
+    expect(const ProceduralSpec(style: ProceduralStyle.starfield).isMoving,
         isFalse);
   });
 }

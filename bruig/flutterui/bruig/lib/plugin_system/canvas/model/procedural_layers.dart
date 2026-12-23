@@ -9,11 +9,11 @@ export 'package:bruig/plugin_system/canvas/model/layer_blend.dart'
 // procedural_layers.dart is the patterns laid over a background's own, each
 // a whole background recipe laid on with an opacity and a blend.
 
-const int maxBackgroundLayers = 3;
-
-/// BackgroundLayer is one pattern laid over a background. Only its [spec]'s
-/// pattern is drawn (a plain layer: its base colour); light and effects are
-/// the background's. It keeps the background's time at its own speed.
+/// BackgroundLayer is one pattern laid over a background. Its [spec]'s
+/// pattern is drawn with its own turn, fades and finish (opacity, blur,
+/// glow, focus, clear), and a plain layer's base colour; its light, grain,
+/// scanlines, grade and vignette are not, being the background's. It keeps
+/// the background's time at its own speed.
 class BackgroundLayer {
   final ProceduralSpec spec;
   final double opacity;
@@ -41,9 +41,10 @@ class BackgroundLayer {
       );
 
   /// mapColours maps the layer's pattern, shown only while the layer is
-  /// visible and not wholly faded out.
+  /// visible and not wholly faded out, and then only what a layer draws.
   BackgroundLayer mapColours(ColourMap f) {
-    var next = spec.mapColours(f.shownOnlyIf(visible && opacity > 0));
+    var next =
+        spec.mapColours(f.shownOnlyIf(visible && opacity > 0), asLayer: true);
     return identical(next, spec) ? this : copyWith(spec: next);
   }
 

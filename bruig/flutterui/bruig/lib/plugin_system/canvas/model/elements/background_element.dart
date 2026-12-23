@@ -12,8 +12,10 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 class BackgroundElement extends CanvasElement {
   final ProceduralSpec spec;
 
-  /// cornerRadius clips the pattern to a rounded rectangle.
+  /// cornerRadius clips the pattern to a rounded rectangle, up to
+  /// cornerRadiusMost: a round end on a panel 800 high.
   final double cornerRadius;
+  static const double cornerRadiusMost = 400;
 
   /// mask softens its edges and fades it out. See EdgeMask.
   final EdgeMask mask;
@@ -139,7 +141,8 @@ class BackgroundElement extends CanvasElement {
       BackgroundElement(b,
           spec: jsonSpec(
               json["spec"], ProceduralSpec.fromJson, _defaults.spec),
-          cornerRadius: jsonDouble(json["cr"], _defaults.cornerRadius),
+          cornerRadius: jsonDouble(json["cr"], _defaults.cornerRadius)
+              .clamp(0.0, cornerRadiusMost),
           mask: jsonSpec(json["mask"], EdgeMask.fromJson, _defaults.mask),
           backdrop: BackdropKind.fromName(jsonStr(json["backdrop"])),
           stage: json["stage"] is Map<String, dynamic>

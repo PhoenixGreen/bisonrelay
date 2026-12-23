@@ -39,7 +39,7 @@ ProceduralSpec _base(ProceduralStyle style) => ProceduralSpec(
       intensity: 1,
       variation: 0.6,
       vignette: 0,
-      animated: style.canAnimate,
+      animated: ProceduralSpec(style: style).moves,
       rings: const RingSpec(buildUp: false),
     );
 

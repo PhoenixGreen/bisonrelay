@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/render/procedural_cache.dart';
 
 import 'support/background_states.dart';
 
@@ -18,22 +17,6 @@ import 'support/background_states.dart';
 /// _quick is the longest one may take at this size: far more than any
 /// takes, so only one gone badly wrong fails.
 const _quick = Duration(seconds: 1);
-
-/// _motionFailingYet are the states that say they move but never do, or
-/// the other way round, each with why: skipped until it is put right.
-const _motionFailingYet = <String, String>{
-  "dotGrid-shading-1": _stillKind,
-  "halftone-ink-1": _stillKind,
-  "halftone-ink-2": _stillKind,
-  "crosshatch-tone-0": _stillKind,
-  "crosshatch-tone-1": _stillKind,
-  "splatter-splatKind-2": _stillKind,
-  "splatter-splatKind-3": _stillKind,
-  "splatter-splatKind-4": _stillKind,
-};
-
-const _stillKind = "whether a style moves is said per style, and this kind "
-    "of it never reads the time";
 
 Future<Uint8List> _pixels(ProceduralSpec spec, double time) async {
   var image = await drawBackground(spec, time);
@@ -72,11 +55,11 @@ void main() {
       test("moves exactly when it says it can", () async {
         var first = await _pixels(moving, backgroundTimes.first);
         var later = await _pixels(moving, backgroundTimes.last);
-        expect(!_same(first, later), ProceduralCache.moves(moving),
-            reason: ProceduralCache.moves(moving)
+        expect(!_same(first, later), moving.isMoving,
+            reason: moving.isMoving
                 ? "said to move, but the same picture later"
                 : "said to stand still, but a different picture later");
-      }, skip: _motionFailingYet[state.name]);
+      });
     });
   }
 }

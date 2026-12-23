@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
 // procedural_rings.dart is the Rings background's own settings beyond those
@@ -97,7 +98,7 @@ class RingPick {
       };
 
   factory RingPick.fromJson(Map<String, dynamic> json) => RingPick(
-        asset: jsonString(json["asset"], _defaults.asset),
+        asset: jsonId(json["asset"], _defaults.asset),
         weight: jsonDouble(json["weight"], _defaults.weight).clamp(0, 100),
       );
 }
@@ -127,6 +128,11 @@ class RingIcon {
 
   /// turn is extra rotation in degrees; icons around a ring already face out.
   final double turn;
+
+  /// turnMost is how far [turn] and [driftTurn] reach either way, in
+  /// degrees, and driftMost and driftSizeMost how far [driftWhen] and
+  /// [driftWhere] (a life, a gap) and [driftSize] do: the panel's ranges.
+  static const double turnMost = 360, driftMost = 1, driftSizeMost = 4;
 
   /// The drift ranges are how far each icon around a ring may differ from
   /// the rest (see [RingDrift]). driftWhen is in ring lives, so an icon
@@ -276,23 +282,25 @@ class RingIcon {
       };
 
   factory RingIcon.fromJson(Map<String, dynamic> json) => RingIcon(
-        asset: jsonString(json["asset"], _defaults.asset),
+        asset: jsonId(json["asset"], _defaults.asset),
         ring: jsonInt(json["ring"], _defaults.ring).clamp(0, 200),
         place: RingIconPlace.fromName(jsonStr(json["place"])),
         count: jsonInt(json["count"], _defaults.count).clamp(1, 60),
         size: jsonDouble(json["size"], _defaults.size).clamp(0.01, 4),
         tinted: jsonBool(json["tinted"], false),
         tint: colorFromJson(json["tint"], _defaults.tint),
-        turn: jsonDouble(json["turn"], _defaults.turn),
-        driftWhen: RingDrift.fromJson(json["driftWhen"]),
-        driftWhere: RingDrift.fromJson(json["driftWhere"]),
-        driftSize: RingDrift.fromJson(json["driftSize"]),
-        driftTurn: RingDrift.fromJson(json["driftTurn"]),
+        turn:
+            jsonDouble(json["turn"], _defaults.turn).clamp(-turnMost, turnMost),
+        driftWhen: RingDrift.fromJson(json["driftWhen"])
+            ._within(-driftMost, driftMost),
+        driftWhere: RingDrift.fromJson(json["driftWhere"])
+            ._within(-driftMost, driftMost),
+        driftSize: RingDrift.fromJson(json["driftSize"])
+            ._within(-driftSizeMost, driftSizeMost),
+        driftTurn:
+            RingDrift.fromJson(json["driftTurn"])._within(-turnMost, turnMost),
         driftFade: RingDrift.fromJson(json["fadeShare"], rest: 1)._within(0, 1),
-        also: [
-          for (var pick in (json["also"] as List?) ?? [])
-            if (pick is Map<String, dynamic>) RingPick.fromJson(pick),
-        ],
+        also: jsonObjects(json["also"], RingPick.fromJson, most: maxRingPicks),
         weight: jsonDouble(json["weight"], _defaults.weight).clamp(0, 100),
         opacity: json["opacity"] == null
             ? null
@@ -322,9 +330,11 @@ class RingSpec {
   final double from;
   final double to;
 
-  /// centreX and centreY are where rings come from, across and down the page.
+  /// centreX and centreY are where rings come from, across and down the page:
+  /// from centreLeast to centreMost, a half page off it either side.
   final double centreX;
   final double centreY;
+  static const double centreLeast = -0.5, centreMost = 1.5;
 
   /// inward runs it backwards: rings shrink towards the middle.
   final bool inward;
@@ -506,8 +516,10 @@ class RingSpec {
         width: jsonDouble(json["width"], _defaults.width).clamp(0.0005, 0.2),
         from: jsonDouble(json["from"], _defaults.from).clamp(0.0, 2.0),
         to: jsonDouble(json["to"], _defaults.to).clamp(0.0, 2.0),
-        centreX: jsonDouble(json["cx"], _defaults.centreX),
-        centreY: jsonDouble(json["cy"], _defaults.centreY),
+        centreX: jsonDouble(json["cx"], _defaults.centreX)
+            .clamp(centreLeast, centreMost),
+        centreY: jsonDouble(json["cy"], _defaults.centreY)
+            .clamp(centreLeast, centreMost),
         inward: jsonBool(json["inward"], false),
         spacing:
             jsonDouble(json["spacing"], _defaults.spacing).clamp(0.05, 0.95),
@@ -529,9 +541,7 @@ class RingSpec {
         distortion: jsonDouble(json["distortion"], _defaults.distortion)
             .clamp(0.0, 1.0),
         grunge: jsonDouble(json["grunge"], _defaults.grunge).clamp(0.0, 1.0),
-        icons: [
-          for (var one in (json["icons"] as List?) ?? const [])
-            if (one is Map) RingIcon.fromJson(one.cast<String, dynamic>()),
-        ],
+        icons:
+            jsonObjects(json["icons"], RingIcon.fromJson, most: maxRingIcons),
       );
 }

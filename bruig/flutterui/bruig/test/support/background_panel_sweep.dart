@@ -41,9 +41,12 @@ import 'panel_controls.dart';
 //
 // The states are swept a few to a test (_Group), each only for what it
 // shows that those before it did not, every style's beside Plain's, so a
-// control shown in every state is pressed once. Each press starts
-// from a fresh controller holding the background as it was, the state taken
-// up again.
+// control shown in every state is pressed once. A state's panel is built
+// once and its controls pressed in turn, each put back by its own undo
+// (which is checked); a press that may change what the panel shows as well
+// as the background, or one found wrong, has the state taken up again,
+// and one found wrong is tried again from a fresh controller, then from a
+// panel built afresh, before it is said.
 
 // ---- The states ----------------------------------------------------------
 
@@ -100,7 +103,7 @@ class _Group {
 /// wanted is shown.
 ProceduralSpec backgroundPanelSpec(ProceduralStyle style) => ProceduralSpec(
       style: style,
-      animated: style.canAnimate,
+      animated: ProceduralSpec(style: style).moves,
       loopFrames: 48,
       pauseFor: 6,
       // Its own characters, so that putting the default back changes them.
@@ -582,13 +585,11 @@ Future<String?> _check(WidgetTester tester, CanvasController c, _State state,
   return null;
 }
 
-/// _tryRow presses [control] in [state], in a panel built afresh or, with
-/// [fresh] false, the one already up, and says what was wrong, or nothing.
-Future<String?> _tryRow(
-    WidgetTester tester, _State state, String section, String control,
-    {required bool fresh}) async {
+/// _pressIn presses [control] in [state] in the panel up, driving [c],
+/// and says what was wrong, or nothing.
+Future<String?> _pressIn(WidgetTester tester, CanvasController c, _State state,
+    String section, String control) async {
   var lands = _landsOf(control, state)!;
-  var c = await _enter(tester, state, fresh: fresh);
   var found = _controls()[section]?[control];
   if (found == null) return "is not shown";
   var problem = await _check(tester, c, state, lands, found);
@@ -596,6 +597,16 @@ Future<String?> _tryRow(
   if (problem != null) return "${lands.what}: $problem";
   if (thrown != null) return "threw: $thrown";
   return null;
+}
+
+/// _tryRow presses [control] in [state], in a panel built afresh or, with
+/// [fresh] false, the one already up given a new controller, and says what
+/// was wrong, or nothing.
+Future<String?> _tryRow(
+    WidgetTester tester, _State state, String section, String control,
+    {required bool fresh}) async {
+  var c = await _enter(tester, state, fresh: fresh);
+  return _pressIn(tester, c, state, section, control);
 }
 
 /// BackgroundSweep is one group's sweep: [title] names its test, and [run]
@@ -660,7 +671,7 @@ List<BackgroundSweep> setUpBackgroundSweeps(bool Function(String group) which) {
       seen = shownNow();
     }
     for (var state in group.states) {
-      await _enter(tester, state);
+      var c = await _enter(tester, state);
       if (tester.takeException() case var thrown?) {
         problems.add("${state.name}: building the panel threw $thrown");
       }
@@ -687,13 +698,16 @@ List<BackgroundSweep> setUpBackgroundSweeps(bool Function(String group) which) {
             _failingYet.containsKey("${state.name}|$control")) {
           continue;
         }
-        // Tried first in the panel already up, and where anything is wrong
-        // there, again in one built afresh, which is what is said.
-        String? problem;
+        var problem = await _pressIn(tester, c, state, section, control);
         for (var again in const [false, true]) {
+          if (problem == null) break;
           problem =
               await _tryRow(tester, state, section, control, fresh: again);
-          if (problem == null) break;
+        }
+        if (problem != null ||
+            lands.at == _At.shown ||
+            lands.at == _At.anything) {
+          c = await _enter(tester, state, fresh: false);
         }
         if (lands.at != _At.asks) backgroundSweepPressed.add(control);
         if (problem != null) problems.add("$at $problem");

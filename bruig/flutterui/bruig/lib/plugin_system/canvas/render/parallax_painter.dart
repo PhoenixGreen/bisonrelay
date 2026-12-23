@@ -199,7 +199,7 @@ void clearParallaxPatterns() {
 
 void _paintPattern(ui.Canvas canvas, Rect rect, ParallaxLayer layer,
     double time, double frameRate, CanvasImageSource? images) {
-  if (layer.spec.animated) {
+  if (layer.spec.isMoving) {
     paintProcedural(canvas, rect, layer.spec,
         time: time, frameRate: frameRate, images: images);
     return;
