@@ -49,6 +49,30 @@ Future<List<int>> _pixels(ui.Image image) async {
   return [for (var i = 0; i < bytes.lengthInBytes; i += 4) bytes.getUint32(i)];
 }
 
+/// _failingYet are tests of what is known to be wrong still, by name, each
+/// with what is wrong: skipped until it is put right.
+const _failingYet = <String, String>{
+  "a kept background zoomed in is as sharp as one drawn there":
+      "the editor keeps a background at the page's own size in design units "
+          "and stretches it through the zoom",
+};
+
+/// _zoomed is [document] painted four times over, from [backgrounds] where
+/// given: the page zoomed in, as the stage draws it.
+Future<List<int>> _zoomed(CanvasDocument document,
+    {ProceduralCache? backgrounds}) async {
+  var side = document.size.width * 4;
+  var recorder = ui.PictureRecorder();
+  var canvas = ui.Canvas(recorder)..scale(4);
+  paintCanvasDocument(canvas, document, backgrounds: backgrounds);
+  var picture = recorder.endRecording();
+  var image = await picture.toImage(side.round(), side.round());
+  picture.dispose();
+  var out = await _pixels(image);
+  image.dispose();
+  return out;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -261,6 +285,45 @@ void main() {
   });
 
   // An export's backdrop.
+  const sharp = "a kept background zoomed in is as sharp as one drawn there";
+  testWidgets(sharp, semanticsEnabled: false, (tester) async {
+    // Fine lines, where softness shows: a hundred units across, seen at four
+    // pixels to the unit.
+    var document = CanvasDocument(
+      size: const CanvasSize(width: 100, ratio: CanvasRatio.square),
+      background: const CanvasBackground(
+          spec: ProceduralSpec(
+              style: ProceduralStyle.lineGrid,
+              background: Color(0xFF000000),
+              foreground: Color(0xFFFFFFFF),
+              scale: 0.1,
+              intensity: 1,
+              vignette: 0)),
+    );
+    var cache = ProceduralCache();
+    addTearDown(cache.dispose);
+    late List<int> drawn, kept;
+    await tester.runAsync(() async {
+      drawn = await _zoomed(document);
+      // The first asks for it to be kept; the second draws what was.
+      await _zoomed(document, backgrounds: cache);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      kept = await _zoomed(document, backgrounds: cache);
+    });
+    var apart = 0;
+    for (var i = 0; i < drawn.length; i++) {
+      for (var shift in const [24, 16, 8]) {
+        if (((drawn[i] >> shift & 0xFF) - (kept[i] >> shift & 0xFF)).abs() >
+            32) {
+          apart++;
+          break;
+        }
+      }
+    }
+    expect(apart, lessThan(drawn.length ~/ 100),
+        reason: "$apart of ${drawn.length} pixels differ");
+  }, skip: _failingYet.containsKey(sharp));
+
   testWidgets("a still background is kept and drawn again",
       semanticsEnabled: false, (tester) async {
     late List<int> slow, quick;

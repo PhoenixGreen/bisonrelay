@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -45,7 +46,44 @@ Future<List<int>> _pixels(ProceduralSpec spec, {double time = 0}) async {
 int _lit(List<int> px) =>
     px.where((p) => (p >> 8) & 0xFFFFFF > 0x080808).length;
 
+/// _failingYet are tests of what is known to be wrong still, by name, each
+/// with what is wrong: skipped until it is put right.
+const _failingYet = <String, String>{
+  "a scrolling ledger lets go of the words it stops keeping":
+      "the ledger's words are emptied wholesale past 3,000 without being "
+          "disposed",
+};
+
 void main() {
+  const letGo = "a scrolling ledger lets go of the words it stops keeping";
+  test(letGo, () {
+    // Every text laid out while the ledger scrolls, and every one let go:
+    // past the 3,000 it keeps, the difference must be no more than those.
+    var made = <Object>{}, gone = <Object>{};
+    void listen(ObjectEvent e) {
+      if (e.object is! TextPainter) return;
+      if (e is ObjectCreated) made.add(e.object);
+      if (e is ObjectDisposed) gone.add(e.object);
+    }
+
+    var ledger = _base.copyWith(
+        animated: true,
+        density: 1,
+        params: {"mode": BlockchainMode.ledger.toDouble()});
+    FlutterMemoryAllocations.instance.addListener(listen);
+    try {
+      for (var frame = 0; frame < 400 && made.length < 3500; frame++) {
+        var recorder = ui.PictureRecorder();
+        paintProcedural(ui.Canvas(recorder), _page, ledger, time: frame / 6);
+        recorder.endRecording().dispose();
+      }
+    } finally {
+      FlutterMemoryAllocations.instance.removeListener(listen);
+    }
+    expect(made.length, greaterThan(3001));
+    expect(made.difference(gone).length, lessThanOrEqualTo(3001));
+  }, skip: _failingYet[letGo]);
+
   group("each way of drawing it", () {
     for (var (mode, name) in [
       (BlockchainMode.chain, "chain"),

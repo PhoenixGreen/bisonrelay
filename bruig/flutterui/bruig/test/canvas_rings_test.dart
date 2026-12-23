@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'support/canvas_app.dart';
 import 'dart:ui' as ui;
@@ -237,8 +238,78 @@ ProceduralSpec _spec(
       rings: rings,
     );
 
+/// _failingYet are tests of what is known to be wrong still, by name, each
+/// with what is wrong: skipped until it is put right.
+const _failingYet = <String, String>{
+  "a received ring whose icons or pictures are not lists still opens":
+      "a ring's icons and an icon's other pictures are read with a cast that "
+          "throws on anything but a list, and the throw refuses the canvas",
+  "a received ring of twenty thousand icons paints within two seconds":
+      "a ring's icons are read at any length and each is drawn once a place "
+          "round every ring: one paint of 20,000 at 400 by 300 took 19.6 s "
+          "(2,000 took 2 s), so it is not run until the icons are bounded",
+};
+
+/// _received is a canvas whose background is [spec] with its rings' saved
+/// form replaced by [rings], as a file from someone else may hold it.
+String _received(ProceduralSpec spec, Map<String, dynamic> rings) {
+  var json = CanvasDocument(background: CanvasBackground(spec: spec)).toJson();
+  (json["background"]["spec"] as Map<String, dynamic>)["rings"] = rings;
+  return jsonEncode(json);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  const notLists = "a received ring whose icons or pictures are not lists "
+      "still opens";
+  test(notLists, () {
+    for (var bad in <Object>["x", 5, true, <String, Object>{}]) {
+      for (var rings in [
+        {"icons": bad},
+        {
+          "icons": [
+            {"asset": "a", "place": "around", "also": bad}
+          ]
+        },
+      ]) {
+        var doc = CanvasDocument.decode(_received(_spec(), rings));
+        expect(doc, isNotNull, reason: jsonEncode(rings));
+        expect(doc!.background.spec.style, ProceduralStyle.rings);
+      }
+    }
+  }, skip: _failingYet[notLists]);
+
+  const many = "a received ring of twenty thousand icons paints within two "
+      "seconds";
+  testWidgets(many, (tester) async {
+    // One ring among six carrying them, each a set of sixty round it: read
+    // back as a received file would be, then drawn with the picture there.
+    var icon = const RingIcon(
+            asset: "badge", ring: 2, place: RingIconPlace.around, count: 60)
+        .toJson();
+    var spec = CanvasDocument.decode(_received(_spec(animated: false), {
+      "count": 6,
+      "from": 0.3,
+      "icons": List.filled(20000, icon),
+    }))!
+        .background
+        .spec;
+    var took = Duration.zero;
+    await tester.runAsync(() async {
+      var clock = Stopwatch()..start();
+      var recorder = ui.PictureRecorder();
+      paintProcedural(ui.Canvas(recorder), _page, spec, images: _Pictures());
+      var picture = recorder.endRecording();
+      var image = await picture.toImage(400, 300);
+      took = clock.elapsed;
+      image.dispose();
+      picture.dispose();
+    });
+    expect(took, lessThan(const Duration(seconds: 2)));
+  },
+      timeout: const Timeout(Duration(seconds: 30)),
+      skip: _failingYet.containsKey(many));
 
   test("a ring's travel runs from its start to its end and starts again", () {
     const ring = RingSpec(count: 4);
@@ -478,40 +549,13 @@ void main() {
     expect(textured["grunge"]!, lessThan(plain));
   });
 
-  test("the settings survive being saved", () {
-    var spec = _spec(
-        rings: const RingSpec(
-      count: 7,
-      width: 0.02,
-      from: 0.2,
-      to: 1.4,
-      centreX: 0.1,
-      centreY: 0.9,
-      inward: true,
-      spacing: 0.3,
-      spacingJitter: 0.4,
-      widthJitter: 0.5,
-      colorJitter: 0.6,
-      accentEvery: 3,
-      fadeIn: 0.3,
-      fadeOut: 0.4,
-      edge: RingEdge.hard,
-      noise: 0.7,
-      glitch: 0.8,
-      distortion: 0.9,
-      grunge: 1,
-    ));
-    var back = ProceduralSpec.fromJson(spec.toJson()).rings;
-    expect(back.count, 7);
-    expect(back.to, 1.4);
-    expect(back.inward, isTrue);
-    expect(back.edge, RingEdge.hard);
-    expect(back.grunge, 1);
-    expect(back.centreY, 0.9);
-
-    // And a background that is not rings does not carry them about.
-    var plain = ProceduralSpec(style: ProceduralStyle.bokeh, rings: spec.rings);
+  // That every ring setting and icon reads back as written is the reading
+  // sweep's, on the filled background (canvas_element_reading_test.dart).
+  test("rings and their icons are saved only where they are drawn", () {
+    var plain =
+        ProceduralSpec(style: ProceduralStyle.bokeh, rings: _spec().rings);
     expect(plain.toJson().containsKey("rings"), isFalse);
+    expect(_spec().toJson()["rings"], isNot(contains("icons")));
   });
 
   testWidgets("turning a background does not zoom into it", (tester) async {
@@ -821,33 +865,6 @@ void main() {
     expect(later, greaterThan(early),
         reason: "the icon did not grow with its ring: $early then $later");
     expect(none, 0, reason: "something was drawn for a ring with no icon");
-  });
-
-  test("the icons survive being saved", () {
-    var spec = _spec(
-        rings: const RingSpec().copyWith(icons: [
-      const RingIcon(
-          asset: "one",
-          ring: 5,
-          place: RingIconPlace.around,
-          count: 8,
-          size: 0.3,
-          tinted: true,
-          tint: Color(0xFF00FF00),
-          turn: 45),
-    ]));
-    var back = ProceduralSpec.fromJson(spec.toJson()).rings.icons;
-    expect(back, hasLength(1));
-    expect(back.first.asset, "one");
-    expect(back.first.ring, 5);
-    expect(back.first.place, RingIconPlace.around);
-    expect(back.first.count, 8);
-    expect(back.first.tinted, isTrue);
-    expect(back.first.tint.toARGB32(), 0xFF00FF00);
-    expect(back.first.turn, 45);
-
-    // And a rings background with no icons says nothing about them.
-    expect(_spec().toJson()["rings"], isNot(contains("icons")));
   });
 
   testWidgets("a still background draws its icons too", (tester) async {

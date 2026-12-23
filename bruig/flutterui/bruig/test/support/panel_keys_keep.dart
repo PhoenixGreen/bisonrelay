@@ -46,11 +46,13 @@ Future<void> settlePanel(WidgetTester tester) async {
 }
 
 /// keepPanelKeys keeps or compares what the settings of [id] in [document] show,
-/// once [then] has picked what it picks. [overflowsYet] is a panel known to
-/// overrun as it is laid out, the overrun left out until it is put right.
+/// once [then] has picked what it picks and [pressed] has pressed what it
+/// presses in the panel built. [overflowsYet] is a panel known to overrun
+/// as it is laid out, the overrun left out until it is put right.
 Future<void> keepPanelKeys(
     WidgetTester tester, String name, CanvasDocument document, String id,
     {void Function(CanvasController c, String id)? then,
+    void Function(WidgetTester tester)? pressed,
     bool overflowsYet = false}) async {
   SharedPreferences.setMockInitialValues({});
   setTestScreen(tester, panelKeysScreen);
@@ -64,6 +66,10 @@ Future<void> keepPanelKeys(
   // (support/image_sections_sweep.dart) paint these panels.
   await tester.pumpWidget(canvasApp(Offstage(child: designSidebar(c))));
   await settlePanel(tester);
+  if (pressed != null) {
+    pressed(tester);
+    await settlePanel(tester);
+  }
   if (overflowsYet) tester.takeException();
   var host = find.byType(CanvasSidebarHost, skipOffstage: false);
   await openEverything(tester, host, skipOffstage: false);

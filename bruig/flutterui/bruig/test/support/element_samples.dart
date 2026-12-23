@@ -1,6 +1,8 @@
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/edge_mask.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -32,6 +34,10 @@ import 'package:bruig/plugin_system/canvas/model/bones.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_connect.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_cube.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/text_document.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
@@ -128,6 +134,7 @@ List<(String, CanvasElement)> filledSamples() {
     ...fullParts(doc),
     ("Image, every part used", fullPicture(doc)),
     ("Vector, every part used", fullDrawing(doc)),
+    ("Background, every part used", fullBackground(doc)),
     (
       "Play task, filled",
       task.copyWith(text: "$long " * 4, checks: [
@@ -941,5 +948,173 @@ VectorElement fullDrawing(CanvasDocument doc) {
           locked: true,
           label: VectorLabel(text: "Hidden words", size: 12)),
     ],
+  );
+}
+
+/// fullBackground is a Background element whose pattern holds every record
+/// a background can: the Rings style with an icon in the middle and a set
+/// round a ring (each with its ring, place, count, turn, every drift and
+/// other pictures to pick from), three layers each with a style, settings,
+/// effects and fades of its own, a light, every effect, fades on all three
+/// colours, its own characters, corners and an edge. Rings has no settings
+/// of its own, so the style settings are the layers'. A received file may
+/// hold any of it, and a panel must open on all of it.
+BackgroundElement fullBackground(CanvasDocument doc) {
+  var e = newElement(ElementKind.background, doc) as BackgroundElement;
+  const fade = GradientSpec(to: Color(0xFF3D7EFF), angle: 90);
+  const radial = GradientSpec(to: Color(0xFFFFA726), radial: true);
+  const effects = EffectsSpec(
+    opacity: 0.9,
+    grain: 0.3,
+    grainSize: 2,
+    grainMoves: false,
+    glow: 0.5,
+    glowSize: 0.6,
+    blur: 0.1,
+    scanlines: 0.4,
+    scanlineSize: 6,
+    focus: 0.5,
+    focusX: 0.3,
+    focusY: 0.6,
+    focusSize: 0.5,
+    clear: ClearArea.centre,
+    clearSize: 0.3,
+    clearSoftness: 0.4,
+    clearAmount: 0.8,
+    hue: 20,
+    saturation: 0.2,
+    contrast: 0.1,
+    brightness: -0.1,
+  );
+  ProceduralSpec layer(ProceduralStyle style, Map<String, double> params) =>
+      ProceduralSpec(
+        style: style,
+        seed: 7,
+        background: const Color(0xFF101820),
+        foreground: const Color(0xFF2FE08A),
+        accent: const Color(0xFFE53935),
+        gradient: fade,
+        foregroundFade: radial,
+        accentFade: fade,
+        rotation: 15,
+        animated: true,
+        speed: 0.5,
+        effects: const EffectsSpec(
+            opacity: 0.8,
+            glow: 0.3,
+            blur: 0.2,
+            focus: 0.4,
+            clear: ClearArea.band),
+        params: params,
+      );
+  return e.copyWith(
+    cornerRadius: 24,
+    mask: const EdgeMask(feather: 0.2),
+    spec: ProceduralSpec(
+      style: ProceduralStyle.rings,
+      seed: 12,
+      background: const Color(0xFF0B0F14),
+      foreground: const Color(0xFF2FE08A),
+      accent: const Color(0xFFDFFFF0),
+      gradient: fade,
+      foregroundFade: radial,
+      accentFade: fade,
+      density: 0.7,
+      intensity: 0.9,
+      rotation: 30,
+      glyphs: "01",
+      animated: true,
+      speed: 1.5,
+      loopFrames: 48,
+      loopBlend: 0.4,
+      pauseAt: 12,
+      pauseFor: 6,
+      pauseEase: 3,
+      vignette: 0.4,
+      light: const LightSpec(
+          on: true,
+          color: Color(0xFFFFF2D0),
+          brightness: 1.2,
+          size: 0.6,
+          falloff: 0.5,
+          x: 0.2,
+          y: 0.4,
+          direction: 120,
+          reach: 0.5),
+      effects: effects,
+      rings: const RingSpec(
+        count: 8,
+        width: 0.01,
+        from: 0.1,
+        to: 1.2,
+        centreX: 0.4,
+        centreY: 0.6,
+        inward: true,
+        spacing: 0.6,
+        spacingJitter: 0.2,
+        widthJitter: 0.3,
+        colorJitter: 0.4,
+        accentEvery: 3,
+        buildUp: false,
+        fadeIn: 0.2,
+        fadeOut: 0.4,
+        edge: RingEdge.hard,
+        noise: 0.1,
+        glitch: 0.2,
+        distortion: 0.3,
+        grunge: 0.4,
+        icons: [
+          RingIcon(
+            asset: "ring-crest",
+            ring: 0,
+            size: 0.8,
+            tinted: true,
+            tint: Color(0xFFFFD54F),
+            turn: 10,
+            opacity: 0.7,
+            smallest: 0.1,
+            largest: 0.5,
+            holdIn: true,
+            holdOut: true,
+            firstRunOnly: true,
+          ),
+          RingIcon(
+            asset: "ring-ball",
+            ring: 3,
+            place: RingIconPlace.around,
+            count: 9,
+            size: 0.3,
+            turn: -20,
+            driftWhen: RingDrift(least: -0.1, most: 0.2),
+            driftWhere: RingDrift(least: -0.3, most: 0.3),
+            driftSize: RingDrift(least: -0.2, most: 0.5),
+            driftTurn: RingDrift(least: -45, most: 90),
+            driftFade: RingDrift(least: 0.4, most: 0.9),
+            also: [
+              RingPick(asset: "ring-boot", weight: 2),
+              RingPick(asset: "ring-flag"),
+            ],
+            weight: 3,
+          ),
+        ],
+      ),
+      layers: [
+        BackgroundLayer(
+            spec: layer(ProceduralStyle.dotGrid,
+                {"dotShape": 2, "dotSize": 0.2, "shading": 3}),
+            opacity: 0.6,
+            blend: LayerBlend.screen),
+        BackgroundLayer(
+            spec: layer(ProceduralStyle.rain, {"mode": 0, "trail": 2})
+                .copyWith(glyphs: "ABC"),
+            opacity: 0.4,
+            blend: LayerBlend.multiply),
+        BackgroundLayer(
+            spec: layer(ProceduralStyle.blockchain,
+                {"mode": 1, "nodeShape": 2, "linkReach": 0.3}),
+            opacity: 0.5,
+            visible: false),
+      ],
+    ),
   );
 }

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/sidebar_layout.dart';
 import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
@@ -49,14 +50,19 @@ const slowYet = <String, String>{};
 /// filled-in versions; not the 3D character, whose scene a test cannot make.
 /// A picture of layers is drawn at a quarter of its size: its layers are
 /// worked out a pixel at a time, which at its own size takes seconds a
-/// frame, and the same code runs whatever the size.
+/// frame, and the same code runs whatever the size. A filled background is
+/// drawn at a quarter of the page for the same reason: its glow, blur and
+/// layers are worked over every pixel of every frame.
 CanvasDocument everything() {
   var doc = const CanvasDocument(frames: 96, frameRate: 24);
   var k = 0;
   for (var (name, e) in [...elementSamples(), ...filledSamples()]) {
     if (e.kind == ElementKind.character3d) continue;
     if (slowYet.containsKey(name)) continue;
-    var side = e is ImageElement && e.stack.length > 1 ? 0.25 : 1.0;
+    var side = (e is ImageElement && e.stack.length > 1) ||
+            (e is BackgroundElement && e.spec.layers.isNotEmpty)
+        ? 0.25
+        : 1.0;
     doc = doc.addElement(e.rebase(e.base.copyWith(
         id: "e${k++}",
         x: 40.0 + (k % 8) * 150,

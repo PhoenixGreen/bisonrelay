@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +28,7 @@ import 'canvas_app.dart';
 import 'canvas_panel_helpers.dart';
 import 'canvas_sidebar_host.dart';
 import 'element_samples.dart';
+import 'panel_controls.dart';
 
 // vector_sections_sweep.dart is every control of a drawing's panel pressed
 // once, on the full drawing (element_samples' fullDrawing), with nothing in
@@ -171,6 +171,9 @@ String _sectionKey(String section) => switch (section) {
       "crop" => "vectorCropControls",
       var s => "elementSection-$s",
     };
+
+/// _sectionNames are the sections swept, by their widgets' keys.
+final _sectionNames = {for (var s in _allSections) _sectionKey(s): s};
 
 List<_Group> _groups() => [
       _Group("nothing in hand", [_none], _allSections),
@@ -981,111 +984,6 @@ List<_Row> _boneRows() {
 
 // ---- Finding and pressing controls ---------------------------------------
 
-/// _atomic are the controls whose insides are theirs: a stepper's arrows, a
-/// segmented choice's options, a tile grid's tiles.
-bool _atomic(Widget w) =>
-    w is CanvasToggle ||
-    w is CanvasStepper ||
-    w is CanvasNumberField ||
-    w is CanvasDropdown ||
-    w is CanvasTiles ||
-    w is CanvasSegmented ||
-    w is CanvasColorButton ||
-    w is CanvasTextButton ||
-    w is CanvasIconButton ||
-    w is CanvasTextField ||
-    w is CanvasSlider;
-
-/// _unswept are keyed taps that are not settings: a section's head and its
-/// fold, a "more" group's button, a tool's tile (its shelf is the control).
-const _unswept = [
-  "section-",
-  "sectionFold-",
-  "tilesFold-",
-  "vectorTool-",
-  "expander-",
-  "more-",
-];
-
-String _typeName(Widget w) => w.runtimeType.toString().split("<").first;
-
-String _wordsOf(Widget w) {
-  var d = w as dynamic;
-  String words = "";
-  try {
-    words = d.label as String;
-  } catch (_) {}
-  if (words.isEmpty) {
-    try {
-      words = d.tooltip as String;
-    } catch (_) {}
-  }
-  return words;
-}
-
-String _idOf(Widget w) {
-  var key = w.key is ValueKey<String> ? (w.key as ValueKey<String>).value : "";
-  return key.isNotEmpty ? key : "~${_typeName(w)}:${_wordsOf(w)}";
-}
-
-/// _Found is a control shown, and whether something over it lets no press
-/// through (a tool's settings shown faint until points are picked).
-typedef _Found = ({Element el, bool held});
-
-/// _controls are the controls shown in each section, by section and id,
-/// found in one walk of what is shown. A section inside another is in both.
-Map<String, Map<String, _Found>> _controls() {
-  var sectionOf = {for (var s in _allSections) _sectionKey(s): s};
-  var found = <String, Map<String, _Found>>{};
-  var inside = <Map<String, _Found>>[];
-  var held = 0;
-  void visit(Element el) {
-    var w = el.widget;
-    var key =
-        w.key is ValueKey<String> ? (w.key as ValueKey<String>).value : "";
-    if (sectionOf[key] case var s? when !found.containsKey(s)) {
-      var controls = found[s] = {};
-      inside.add(controls);
-      el.visitChildren(visit);
-      inside.removeLast();
-      return;
-    }
-    if (w is IgnorePointer && w.ignoring) {
-      held++;
-      el.visitChildren(visit);
-      held--;
-      return;
-    }
-    if (inside.isEmpty) {
-      // As a finder looks: only what is on stage.
-      el.debugVisitOnstageChildren(visit);
-      return;
-    }
-    String? id;
-    var leaf = false;
-    if (_atomic(w)) {
-      id = _idOf(w);
-      leaf = true;
-    } else if (w is CanvasToolTiles) {
-      id = _idOf(w);
-    } else if ((w is InkWell || w is Listener) &&
-        key.isNotEmpty &&
-        !_unswept.any(key.startsWith)) {
-      // A layer's row is pressed to pick it, and holds buttons of its own.
-      id = key;
-    }
-    if (id != null) {
-      for (var controls in inside) {
-        controls[id] = (el: el, held: held > 0);
-      }
-    }
-    if (!leaf) el.visitChildren(visit);
-  }
-
-  WidgetsBinding.instance.rootElement?.visitChildren(visit);
-  return found;
-}
-
 /// _resetGlobals puts back what the panel keeps outside the controller: the
 /// layers' thumbnail backdrop and whether the tablet is read.
 void _resetGlobals() {
@@ -1137,77 +1035,6 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-/// _next is a number a step from [value] within [min] and [max].
-double _next(double value, double min, double max, double step) {
-  var up = value + step;
-  return up <= max ? up : value - step;
-}
-
-/// _press presses the control at [el] once, as a person would: a toggle
-/// toggled, a choice changed, a number stepped, a button pressed. False if
-/// it is shown off.
-Future<bool> _press(WidgetTester tester, Element el) async {
-  var w = el.widget;
-  var d = w as dynamic;
-  switch (w) {
-    case CanvasToggle t:
-      t.onChanged(!t.value);
-    case CanvasStepper s:
-      var step = s.step ?? math.pow(10, -s.decimals).toDouble();
-      s.onChanged(_next(s.value, s.min, s.max, step));
-      s.onCommit?.call();
-    case CanvasNumberField f:
-      var step = math.max(math.pow(10, -f.decimals).toDouble(),
-          (f.max - f.min).clamp(0, 1000) / 20);
-      f.onChanged(_next(f.value, f.min, f.max, step));
-      f.onCommit?.call();
-    case CanvasSlider f:
-      f.onChanged(_next(f.value, f.min, f.max, (f.max - f.min) / 20));
-      f.onCommit?.call();
-    case CanvasDropdown _:
-      // By place, not by value: null is an option in a dropdown of choices
-      // that may be none.
-      var values = [for (var o in d.options as List) (o as dynamic).$1];
-      var at = values.indexWhere((v) => v != d.value);
-      if (at < 0) return false;
-      d.onChanged(values[at]);
-    case CanvasTiles _:
-      var values = [for (var t in d.tiles as List) (t as dynamic).value];
-      var other = values.firstWhere((v) => !(d.selected(v) as bool),
-          orElse: () => null);
-      if (other == null) return false;
-      d.onPick(other);
-    case CanvasSegmented _:
-      var other = (d.options as List)
-          .map((o) => (o as dynamic).$1)
-          .firstWhere((v) => v != d.value, orElse: () => null);
-      if (other == null) return false;
-      d.onChanged(other);
-    case CanvasToolTiles _:
-      var other = (d.tools as List)
-          .map((t) => (t as dynamic).$1)
-          .firstWhere((v) => v != d.active, orElse: () => null);
-      d.onPick(other);
-    case CanvasColorButton b:
-      b.onChanged(const Color(0xFF2A9D8F));
-    case CanvasTextButton b:
-      if (b.onPressed == null) return false;
-      b.onPressed!();
-    case CanvasIconButton b:
-      if (b.onPressed == null) return false;
-      b.onPressed!();
-    case CanvasTextField f:
-      f.onChanged("Another");
-      f.onCommit?.call();
-    case InkWell i:
-      if (i.onTap == null) return false;
-      i.onTap!();
-    default:
-      return false;
-  }
-  return true;
-}
-
 String _json(VectorElement e) => jsonEncode(e.toJson());
 
 /// _same is whether two values a row read are the same.
@@ -1229,8 +1056,8 @@ String _said(Object? v) {
 
 /// _check presses [row]'s control and says what was wrong with what it
 /// did, or nothing.
-Future<String?> _check(
-    WidgetTester tester, CanvasController c, _Row row, _Found found) async {
+Future<String?> _check(WidgetTester tester, CanvasController c, _Row row,
+    FoundControl found) async {
   var id = _full.id;
   VectorElement now() => c.document.elementById(id)! as VectorElement;
   var before = now();
@@ -1243,13 +1070,13 @@ Future<String?> _check(
     case _At.asks:
       return null;
     case _At.off:
-      var pressed = !found.held && await _press(tester, found.el);
+      var pressed = !found.held && await pressControl(tester, found.el);
       await _settle(tester);
       return pressed ? "should be off here, but presses" : null;
     default:
   }
   if (found.held) return "is shown held: nothing reaches it";
-  if (!await _press(tester, found.el)) return "is shown off";
+  if (!await pressControl(tester, found.el)) return "is shown off";
   await _settle(tester);
   // What waits on the disk is given real time, a little at a time, till
   // it lands or a second has passed.
@@ -1295,7 +1122,7 @@ Future<String?> _tryRow(WidgetTester tester, _State state, _Row row,
     {required bool fresh}) async {
   var c = await _enter(tester, state, fresh: fresh);
   if (state.failingYet != null) tester.takeException();
-  var found = _controls()[row.section]?[row.control];
+  var found = controlsShown(_sectionNames)[row.section]?[row.control];
   if (found == null) return "has a row but is not shown";
   var problem = await _check(tester, c, row, found);
   var thrown = tester.takeException();
@@ -1360,7 +1187,7 @@ List<VectorSweep> setUpVectorSweeps(bool Function(String group) which) {
     var problems = <String>[];
     var pressed = 0;
     Set<String> shownNow() {
-      var shown = _controls();
+      var shown = controlsShown(_sectionNames);
       return {
         for (var s in group.sections)
           for (var control in shown[s]?.keys ?? const <String>[]) "$s|$control",

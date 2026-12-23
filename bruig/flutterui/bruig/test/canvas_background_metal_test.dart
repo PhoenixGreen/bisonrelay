@@ -4,6 +4,7 @@ import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
+import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -111,7 +112,29 @@ int _marks(List<int> a, List<int> b) {
   return n;
 }
 
+/// _failingYet are tests of what is known to be wrong still, by name, each
+/// with what is wrong: skipped until it is put right.
+const _failingYet = <String, String>{
+  "an exported sheet's colour grid is let go of with the other caches":
+      "clearRenderCaches does not empty the lit surfaces' grids, which an "
+          "export works out at its own pixels, up to 4096 a side",
+};
+
 void main() {
+  const letGo = "an exported sheet's colour grid is let go of with the other "
+      "caches";
+  test(letGo, () {
+    // Small here: the size only says how much is held, not whether it is.
+    atExportDetail(2, () {
+      var recorder = ui.PictureRecorder();
+      paintProcedural(ui.Canvas(recorder), _page, _steel);
+      recorder.endRecording().dispose();
+    });
+    expect(latticesHeld, greaterThan(0));
+    clearRenderCaches();
+    expect(latticesHeld, 0);
+  }, skip: _failingYet[letGo]);
+
   group("a sheet of metal", () {
     testWidgets("is rougher when the roughness goes up", (tester) async {
       late double smooth, ground;
@@ -339,12 +362,6 @@ void main() {
       expect(back.metal.rust, 0.4);
       expect(back.metal.damage, 0.7);
       expect(back.metal.shine, 0.2);
-    });
-
-    test("and it does not animate", () {
-      // Nothing in a sheet of metal moves when the frame advances, and a
-      // switch that does nothing is indistinguishable from a broken one.
-      expect(ProceduralStyle.metal.canAnimate, isFalse);
     });
   });
 

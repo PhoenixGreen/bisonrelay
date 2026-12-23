@@ -127,8 +127,8 @@ Three things about the saved form that are easy to get wrong:
 
 `test/canvas_element_reading_test.dart` holds every kind to this, from the
 samples in `test/support/element_samples.dart` (every kind, each synth
-module, each chart type, and as used: `filledSamples`, among them a picture
-and a drawing with every part of one in use): read back as written, a wrong
+module, each chart type, and as used: `filledSamples`, among them a picture,
+a drawing and a background with every part of one in use): read back as written, a wrong
 type at any key never throws, a 2 MB string or 400,000-entry list at any key
 comes back bounded. A new kind, or a new sort of one, belongs in those samples. A
 sample a sweep still finds wrong is named, with what is wrong, in that
@@ -2134,7 +2134,24 @@ somebody hostile. The rules below and where they are kept:
   `canvas_vector_sweep_tools_test.dart` and `canvas_vector_sweep_text_test.dart`
   (also nothing in hand, and the bones). `canvas_vector_panel_keys_test.dart`
   keeps what the same states show (`vectorPanelStates`), in the same folder
-  as `canvas_panel_keys_test.dart`.
+  as `canvas_panel_keys_test.dart`. Both find and press controls through
+  `test/support/panel_controls.dart`.
+- **A background's panel.** `test/support/background_panel_sweep.dart` does
+  the same for a Background element in every style (and every answer that
+  shows a setting hidden by another), `fullBackground` with each layer
+  picked, and the canvas's own background: where each control writes is
+  said by its key, as places in the saved form, so a control added to a
+  background's panel fails it until `_landsOf` knows it; each state also
+  checks that every setting its style should show is shown. It runs a few
+  families to a file (`canvas_background_sweep_panel_light_test.dart` and
+  so on, by `backgroundSweepPart`). `canvas_background_panel_keys_test.dart`
+  keeps what each style's panel shows, in the same folder.
+- **What a background draws.** `test/support/background_states.dart` is
+  every style once for each answer to each of its choices.
+  `canvas_background_sweep_drawn_test.dart` draws each (something over its
+  base, quickly) and holds it to moving exactly when it says it can;
+  `canvas_background_pictures_test.dart` keeps each picture to the byte in
+  the folder `BACKGROUND_PICTURES` names.
 
 ## Writing the code
 

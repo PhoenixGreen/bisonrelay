@@ -457,44 +457,6 @@ void main() {
     expect(pixel[0], closeTo(128, 4));
   });
 
-  test("every procedural style draws something and none throws", () async {
-    // Fifteen generators, each with its own trigonometry. This is the cheapest
-    // possible guard on all of them: a style that threw would fail the render,
-    // and one that drew nothing would come back as the flat base colour.
-    for (var style in ProceduralStyle.values) {
-      var document = CanvasDocument(
-        size: const CanvasSize(ratio: CanvasRatio.wide, width: 160),
-        background: CanvasBackground(
-          spec: ProceduralSpec(
-            style: style,
-            seed: 4,
-            background: const Color(0xFF000000),
-            foreground: const Color(0xFF00FF88),
-            accent: const Color(0xFFFFFFFF),
-            density: 0.9,
-            intensity: 1,
-            variation: 0.6,
-            vignette: 0,
-          ),
-        ),
-      );
-
-      var image = await renderFrame(document);
-      var raw =
-          await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
-      var pixels = raw!.buffer.asUint8List();
-      image.dispose();
-
-      if (style == ProceduralStyle.plain) continue;
-      var lit = 0;
-      for (var i = 0; i < pixels.length; i += 4) {
-        if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 12) lit++;
-      }
-      expect(lit, greaterThan(20),
-          reason: "${style.name} drew nothing on top of its base colour");
-    }
-  });
-
   test("the same seed gives the same picture twice", () async {
     // The whole reason the generators use a hash of the position rather than a
     // Random() walked in draw order. Without this, an exported frame would not

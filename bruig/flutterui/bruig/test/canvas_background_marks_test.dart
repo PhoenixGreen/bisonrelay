@@ -67,22 +67,17 @@ void main() {
     }
   });
 
-  group("the new kinds move when animated", () {
-    for (var (style, params) in [
-      (ProceduralStyle.flames, {"flameKind": 1.0}),
-      (ProceduralStyle.flames, {"embers": 1.0}),
-      (ProceduralStyle.speedLines, {"burstKind": 1.0}),
-      (ProceduralStyle.splatter, {"splatKind": 1.0}),
-    ]) {
-      testWidgets("${style.label} $params", (tester) async {
-        var spec = _dark.copyWith(style: style, params: params, animated: true);
-        late List<int> a, b;
-        await tester.runAsync(() async {
-          a = await _pixels(spec, time: 0.5);
-          b = await _pixels(spec, time: 2.5);
-        });
-        expect(a, isNot(b));
-      });
-    }
+  // Each kind moving when it says it can is the drawing sweep's
+  // (canvas_background_sweep_drawn_test.dart); embers are a setting, not a
+  // kind.
+  testWidgets("flames' embers move when animated", (tester) async {
+    var spec = _dark.copyWith(
+        style: ProceduralStyle.flames, params: {"embers": 1}, animated: true);
+    late List<int> a, b;
+    await tester.runAsync(() async {
+      a = await _pixels(spec, time: 0.5);
+      b = await _pixels(spec, time: 2.5);
+    });
+    expect(a, isNot(b));
   });
 }

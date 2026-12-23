@@ -87,7 +87,18 @@ const unboundedYet = {
 
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
-const samplesFailingYet = <String, Map<String, String>>{};
+const samplesFailingYet = <String, Map<String, String>>{
+  "Background, every part used": {
+    "a field of the wrong type falls back, never throws":
+        "a ring's icons and an icon's other pictures are read with a cast "
+            "that throws on anything but a list",
+    "a received file cannot make it huge":
+        "a ring's icons and an icon's other pictures throw on anything but "
+            "a list, and are kept at any length",
+    "a received list of a million good entries is cut":
+        "a ring's icons and an icon's other pictures are kept at any length",
+  },
+};
 
 void main() {
   for (var (name, element) in [...elementSamples(), ...filledSamples()]) {

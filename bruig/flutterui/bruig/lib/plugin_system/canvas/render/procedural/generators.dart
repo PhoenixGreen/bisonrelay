@@ -14,6 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/blockchain.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/noise.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/pitch.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
 part 'light.dart';
@@ -626,6 +627,11 @@ void paintLight(ui.Canvas canvas, Rect rect, LightSpec light) {
 /// is up to 800 KB, so only a few are kept.
 final _lattices = <_LatticeKey, Int32List>{};
 const _latticeKeep = 4;
+
+/// latticesHeld is how many colour grids [_lattices] keeps, for a test that
+/// they are let go of with the renderer's other caches.
+@visibleForTesting
+int get latticesHeld => _lattices.length;
 
 /// _LatticeKey is the design written out, the exact colours (written out,
 /// they are rounded to bytes) and the lattice's size.

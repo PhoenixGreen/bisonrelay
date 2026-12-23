@@ -80,6 +80,20 @@ bool? _shownOf(Color probe, void Function(ColourMap f) run) {
   return out;
 }
 
+/// _failingYet are tests of what is known to be wrong still, by name, each
+/// with what is wrong: skipped until it is put right.
+const _failingYet = <String, String>{
+  "pattern: metal's accent shows only where it rusts":
+      "a pattern's main colour and accent are always counted as shown",
+  "pattern: a plain one shows its base, not its main colour or accent":
+      "a pattern's main colour and accent are always counted as shown",
+  "pattern: paper, carbon fibre and leather show no accent":
+      "a pattern's main colour and accent are always counted as shown",
+  "pattern: a layer's base shows only on a plain layer, its light never":
+      "a layer's whole pattern is counted as shown, though only a plain "
+          "layer draws its base and fade, and no layer its light",
+};
+
 void main() {
   group("nothing in, nothing out", () {
     test("every element comes back the very same object", () {
@@ -226,6 +240,72 @@ void main() {
           (f) => layer.copyWith(visible: false).mapColours(f),
           (f) => layer.mapColours(f));
     });
+
+    // A colour a pattern holds but its style never draws: listed in the
+    // Colour panel as in use, it is one a person changes to no effect.
+    const metalRust = "pattern: metal's accent shows only where it rusts";
+    test(metalRust, () {
+      const sheet = ProceduralSpec(style: ProceduralStyle.metal, accent: p);
+      expectShown(
+          "rust",
+          p,
+          (f) => sheet.mapColours(f),
+          (f) =>
+              sheet.copyWith(metal: const MetalSpec(rust: 0.5)).mapColours(f));
+    }, skip: _failingYet[metalRust]);
+
+    const plainColours = "pattern: a plain one shows its base, not its main "
+        "colour or accent";
+    test(plainColours, () {
+      for (var (what, spec) in [
+        ("main", const ProceduralSpec(foreground: p)),
+        ("accent", const ProceduralSpec(accent: p)),
+      ]) {
+        expectShown(what, p, (f) => spec.mapColours(f),
+            (f) => spec.copyWith(style: ProceduralStyle.dotGrid).mapColours(f));
+      }
+    }, skip: _failingYet[plainColours]);
+
+    const surfaceAccent =
+        "pattern: paper, carbon fibre and leather show no accent";
+    test(surfaceAccent, () {
+      for (var kind in [0, 4, 6]) {
+        var surface = ProceduralSpec(
+            style: ProceduralStyle.surface,
+            accent: p,
+            params: {"surfaceKind": kind.toDouble()});
+        expectShown("surface $kind", p, (f) => surface.mapColours(f),
+            (f) => surface.withParam("surfaceKind", 3).mapColours(f));
+      }
+    }, skip: _failingYet[surfaceAccent]);
+
+    const layerBase = "pattern: a layer's base shows only on a plain layer, "
+        "its light never";
+    test(layerBase, () {
+      const fade = GradientSpec(to: p);
+      for (var (what, spec) in [
+        ("base", const ProceduralSpec(background: p)),
+        ("fade", const ProceduralSpec(gradient: fade)),
+      ]) {
+        var layer = BackgroundLayer(spec: spec);
+        expectShown(
+            "layer $what",
+            p,
+            (f) => layer
+                .copyWith(spec: spec.copyWith(style: ProceduralStyle.dotGrid))
+                .mapColours(f),
+            (f) => layer.mapColours(f));
+      }
+      expect(
+          _shownOf(
+              p,
+              (f) => const BackgroundLayer(
+                      spec:
+                          ProceduralSpec(light: LightSpec(on: true, color: p)))
+                  .mapColours(f)),
+          isFalse,
+          reason: "a layer's light");
+    }, skip: _failingYet[layerBase]);
 
     test("loops, looks and motion", () {
       expectShown(
