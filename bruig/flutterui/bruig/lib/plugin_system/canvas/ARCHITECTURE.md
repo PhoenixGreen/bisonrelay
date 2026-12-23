@@ -104,61 +104,8 @@ A drawing (`VectorElement`) and an imported `.svg` have limits of their
 own, as a whole as well as list by list: see What is bounded on reading
 one, under Drawings (Vector).
 
-A generated background (`ProceduralSpec`) is read by one reader wherever it
-is held: a canvas's or scene's background, a Background element, a scenery
-layer, and a text's or box's pattern fill. It keeps at most
-`maxBackgroundLayers` layers (a layer's own layers are dropped), a Rings
-set's icons to `maxRingIcons` and each icon's other pictures to
-`maxRingPicks` (`canvas_limits.dart`; a ring set is drawn a stamp per icon
-per place, so these hold the worst paint to a fraction of a second), and
-its pictures' names as ids. Its style settings (`params`) are only those
-some style has (`styleParamIds`), looked up by name, so a map of any size
-costs no more. Every number is held to the panel's range: the ranges are
-one table, `Amounts` (`model/procedural_params.dart`), read by both the
-readers (`Amount.read`) and the panel's number fields, beside the unit's
-floor (`minProceduralScale`) and a Background element's corners
-(`BackgroundElement.cornerRadiusMost`). The pattern's Size, rotation and
-speed, and a light's size, are read over a wider range than the panel
-offers, so a value typed elsewhere is kept. A choice setting's answers are
-an enum (`model/procedural_choices.dart`), each value carrying its label;
-it is saved as the value's index, so each enum's order is the saved form,
-and the drawing reads it with `choiceOf`. A pitch's camera is a
-`PitchCamera` (`model/pitch_camera.dart`): its settings, its zoom (the
-pattern's Size against the default, `relativeScale`), and each View's
-five shots. A pitch under a View other than Flat writes its camera whole
-(`pitchSavedCamera`): a camera read without a tilt is the View's own
-(`pitchCameraParams`), so one left out as nought would come back tilted.
-
-A pattern is told apart by its `identity`, its saved form written out once
-and remembered against it: its `==`, the kept pictures' keys
-(`ProceduralCache`, the scenery layers) and the lit surfaces' colour grids
-all use it.
-
-A pattern is drawn by `paintProcedural` (`render/procedural/generators.dart`,
-one library in parts by subject): the library itself holds only the
-dispatch to each style and the pattern's clock (rests, runs, seamless
-loops); `effects.dart` the finish over the whole (grade, masks, scan lines,
-grain, vignette); `lighting.dart` the light thrown over it (`LightSpec`);
-`glow.dart` the Gradient & light family; `tech.dart` the Grids & tech
-family; `organic.dart` contours, terrain, flames and embers; `graphic.dart`
-halftone, speed lines, hatching and every splatter; `rings.dart` rings and
-their icons; `metals.dart` the lit surfaces' lattice and every Metal finish;
-`surfaces.dart` the Surface style. It is one function of the rectangle,
-the spec, the time and a `ProceduralDetail`: how finely the lit surfaces
-are worked out, the editor's by default, a thumbnail's coarser, an
-export's at its own pixels. An export draws the whole document through the
-renderer, which hands no detail down, so it runs inside `atDetail`, whose
-detail is the default while it runs; whether a slow move is drawn at an
-export's exact pixels is the export's own word (`exporting` on
-`paintCanvasDocument`). The Metal style's own settings are `MetalSpec`
-(`model/procedural_metal.dart`).
-
-The canvas's own background has its panel in
-`ui/settings/canvas_background_settings.dart`, shown with nothing selected;
-its pattern, stage or scenery is built by the same `backdropSettings`
-(`ui/settings/backdrop_settings.dart`) as a Background element's, each
-saying how a new choice is written (its own stage and scenery ids) and
-where an edit goes.
+A generated background (`ProceduralSpec`), wherever it is held, is read by
+one reader with limits of its own: see Backgrounds.
 
 A fade (`GradientSpec`, in `lib/components/paint_spec.dart`, shared by every
 kind with a colour that fades) is read through `json_read.dart` too: its
@@ -215,11 +162,8 @@ checks see no edit. Three features use it (`model/canvas_palette.dart`):
   profile. The Canvas says which numbers are colours; the profile decides
   what to make of them, so it keeps no list of colour keys of its own.
 
-A generated background says shown only what its style and kind draw
-(`ProceduralSpec.mapColours`): a plain pattern neither its main colour nor
-its accent, a metal its accent only where it rusts, carbon fibre and
-leather no accent (paper's is its odd fleck); a layer its base and fade
-only when it is plain, and never its light, which is the background's.
+A generated background says shown only what its style and kind draw: see
+Backgrounds.
 
 Left alone on purpose, each with its reason at the field: a video's chroma
 key and a picture's removal key (they must match the footage), a drawing's
@@ -1634,6 +1578,238 @@ other than nought halves the brush's softness, as cel shading is drawn.
 Nothing new is saved: a stroke keeps the colour it was painted in
 (`VectorTint.paint`), so no reader changes.
 
+## Backgrounds
+
+A generated background is a recipe, not a picture: it weighs nothing in a
+saved document, redraws sharp at any size, and a shuffle is one number
+changing. The same recipe is a canvas's or scene's background, a Background
+element, a scenery layer, and a text's or box's pattern fill.
+
+### What a background is
+
+`ProceduralSpec` (`model/procedural_spec.dart`) is the recipe: the style
+(`ProceduralStyle`, saved by name, the dropdown listing styles under their
+`StyleFamily`), the base colour and its fade, the main colour and the
+accent each with a fade, the five controls every style reads (density,
+scale, intensity, variation, seed), the rotation, the movement (speed,
+runs, rests and a seamless loop) and then its parts, each in a file of its
+own:
+
+- `EffectsSpec` (`procedural_effects.dart`): what is done to the pattern
+  once drawn, opacity, glow, blur, focus, keeping clear, grain, scan lines
+  and the colour grade;
+- `LightSpec` (`procedural_light.dart`): one light thrown over the whole;
+- `MetalSpec` (`procedural_metal.dart`): the Metal style's roughness, rust,
+  damage and shine;
+- `RingSpec` (`procedural_rings.dart`): the Rings style's rings and the
+  icons they carry, kept typed for the icons' lists;
+- `params`: every other style's own settings, a value per id, from one
+  table per style (`paramsOf`, `procedural_style_params.dart`) of
+  `StyleParam`s (`procedural_params.dart`). A choice setting's answers are
+  an enum (`procedural_choices.dart`), each value carrying its label; it is
+  saved as the value's index, so each enum's order is its saved form, and
+  the drawing reads it with `choiceOf`. A setting is shown only where the
+  choices it depends on have one of its answers (`StyleParam.onlyWhen`,
+  `ProceduralSpec.shows`). What index 0 draws, and each setting's
+  `initial`, are what every file that leaves the setting out means;
+- `layers`: up to three `BackgroundLayer`s (`procedural_layers.dart`), each
+  a whole recipe laid over the pattern with an opacity and a blend. A layer
+  draws its own pattern with its own rotation, fades and finish (opacity,
+  blur, glow, focus, clear), and its base only when it is plain; its light,
+  grain, scan lines, grade and vignette are the background's, and it keeps
+  the background's clock at its own speed. A layer's own layers are
+  dropped.
+
+A pitch's camera is a `PitchCamera` (`model/pitch_camera.dart`): its
+settings, its zoom (the pattern's Size against the default,
+`relativeScale`), and each View's five shots. A pitch under a View other
+than Flat writes its camera whole (`pitchSavedCamera`): a camera read
+without a tilt is the View's own (`pitchCameraParams`), so one left out as
+nought would come back tilted. The palettes a background takes in one go
+are `Palettes` (`procedural_palettes.dart`); `backgroundPalettes` is their
+order in the dropdown. A background's first choice, a pattern, a 3D stage
+or parallax scenery, is `BackdropKind` (`model/backdrop.dart`).
+
+A recipe is told apart by its `identity`, its saved form written out once
+and remembered against it: its `==`, the kept pictures' keys
+(`ProceduralCache`, the scenery layers) and the lit surfaces' colour grids
+all use it. `toJson` writes only what differs from the default, a style's
+own sub-spec (`rings`, `metal`, `sport`) only under that style, and only
+the style's own `params`. The enums' `fromName` and the parts' `fromJson`
+are used only in their own files, as every saved enum and part in the
+Canvas is read.
+
+Whether a pattern moves is said by its style and, where its kinds differ,
+its kind (`ProceduralSpec.moves`, an exhaustive switch): crosshatch, evenly
+lit dots, halftone ink across or from the middle, and spray, splash and
+watercolour never read the time. A background moves (`isMoving`) when it is
+animated and its pattern, a visible layer's or its grain moves; the panel
+offers the movement wherever one could (`canMove`, or grain on).
+
+A background says shown only what its style and kind draw
+(`ProceduralSpec.mapColours`): a plain pattern neither its main colour nor
+its accent, a metal its accent only where it rusts, carbon fibre and
+leather no accent (paper's is its odd fleck); a layer its base and fade
+only when it is plain, and never its light, which is the background's.
+
+### What is bounded on reading one
+
+One reader reads a recipe wherever it is held. It keeps at most
+`maxBackgroundLayers` layers, a Rings set's icons to `maxRingIcons` and
+each icon's other pictures to `maxRingPicks` (`canvas_limits.dart`; a ring
+set is drawn a stamp per icon per place, so these hold the worst paint to a
+fraction of a second), and its pictures' names as ids. Its `params` are
+only those some style has (`styleParamIds`), looked up by name, so a map of
+any size costs no more. Every number is held to the panel's range: the
+ranges are one table, `Amounts` (`model/procedural_params.dart`), read by
+both the readers (`Amount.read`) and the panel's number fields, beside the
+unit's floor (`minProceduralScale`) and a Background element's corners
+(`BackgroundElement.cornerRadiusMost`). The pattern's Size, rotation and
+speed, and a light's size, are read over a wider range than the panel
+offers, so a value typed elsewhere is kept.
+
+### How it is drawn
+
+`paintProcedural` (`render/procedural/generators.dart`, one library in
+parts by subject) is one function of the rectangle, the recipe, the time
+and a `ProceduralDetail`, with no state and no `Random()` (`noise.dart`
+is the randomness, a pure function of a seed and a place), so a background
+is the same picture everywhere. The library itself holds the pattern's
+clock (`_patternClock`: rests, runs; `paintProcedural` the seamless loop),
+the order a frame is drawn in (`_paintOnce`: grade, base, pattern, layers,
+light, vignette, scan lines, grain) and one pattern's drawing
+(`_patternLayer`: grown for a turn, dispatched by style in `_drawStyle`,
+turned and faded through its fades, laid through its effects). The parts:
+
+- `effects.dart`: the finish over the whole (grade, masks, scan lines,
+  grain, vignette);
+- `lighting.dart`: the light thrown over it (`LightSpec`);
+- `glow.dart`: the Gradient & light family;
+- `tech.dart`: the Grids & tech family but the blockchain;
+- `organic.dart`: contours, terrain, flames and embers;
+- `graphic.dart`: halftone, speed lines, hatching and every splatter;
+- `rings.dart`: rings and their icons;
+- `metals.dart`: the lit surfaces' lattice, its lighting, and every Metal
+  finish (`_BrushedSheet` and `_FinishSheet`, each finish a method);
+- `surfaces.dart`: the Surface style (`_SurfaceGround`, each kind a
+  method).
+
+Beside the library, not parts of it: `blockchain.dart` (the Blockchain
+style, one function per mode), `pitch.dart` and its parts (the Sports
+pitch), `noise.dart`, and `procedural_kit.dart`, what the painters share
+(a faded colour, a pulse of light, smoothstep, colour packing, a cube's
+faces, and `laidOutText`, the one cache of laid-out text, each laid out at
+the rounded size it is kept under).
+
+The lit surfaces (Metal and Surface) work out a height and a colour at
+every point of a lattice and light it across the heights: they share the
+lattice's scale (`_latticeScale`) and its lighting (`_shadeEach`); brushed
+metal lights its own colours, so only the other finishes and the surfaces
+go through `_shadeLattice`. A lattice point's result is filled into one
+object the kind's method writes and the loop reads, not returned as a
+record, which costs about a tenth of the lattice's time.
+
+`ProceduralDetail` is how finely the lit surfaces are worked out: the
+editor's by default, a thumbnail's coarser, an export's at its own pixels.
+An export draws the whole document through the renderer, which hands no
+detail down, so it runs inside `atDetail`, whose detail is the default
+while it runs; whether a slow move is drawn at an export's exact pixels is
+the export's own word (`exporting` on `paintCanvasDocument`).
+
+### What is kept
+
+The stage keeps each still background as a picture (`ProceduralCache`,
+`render/procedural_cache.dart`, one per stage): up to six, for a page
+turn's leaves, keyed by identity, size and which of its pictures have
+arrived, with no moment, since only a still one is kept and it is the same
+at any. A background that moves (`isMoving`) is drawn every frame. A kept
+picture is made at the pixels it is shown at (the stage's zoom times the
+screen's pixel ratio, set on the cache by the stage), in steps of half a
+power of two and at most a 4K screen's pixels; a zoom still changing is
+shown the one it had, stretched, and a new one is made once the zoom has
+held for 200 ms, when the old one goes. An export keeps its own
+(`ProceduralCache.export`, held by `ExportBackdrop` and let go of when the
+export ends): each still Background element made once, before the first
+frame, at the export's pixels and detail, as the document's background is.
+
+Kept across canvases, and let go of with the renderer's other caches
+(`clearRenderCaches`): the lit surfaces' colour grids (`clearLattices`, up
+to four, one up to 33 MB at an export's 4K), the laid-out texts
+(`clearLaidOutText`) and the ledger's written-out lines
+(`clearLedgerLines`).
+
+### Its panels
+
+`backdropSettings` (`ui/settings/backdrop_settings.dart`) is a background's
+first choice and the settings of whichever it is, for the canvas's
+background (`ui/settings/canvas_background_settings.dart`, shown with
+nothing selected) and a Background element
+(`ui/settings/background_element_settings.dart`) alike; each says how a new
+choice is written (its own stage and scenery ids) and where an edit goes.
+A pattern's settings are `ProceduralSettings` (`ui/drawing/
+procedural_settings.dart`): the layer list over it (`_Layered`), and its
+groups in parts, one method a group (`procedural_groups.dart`: style,
+looks, colours, amount, the rings' sections, movement, lights; the style's
+own settings, the symbols and the metal, each control and the effects in
+`procedural_effects.dart`; a ring icon's slot and its drift in
+`procedural_icon_slot.dart`). A style's own settings are drawn from its
+`paramsOf` table, so a new setting needs no panel code. The looks are
+`presets/background_looks.dart`, drawn small by `procedural_thumb.dart`; a
+pitch camera's shots and saved views are `ui/settings/pitch_views.dart`.
+
+### Its tests
+
+- **Read back.** `fullBackground` in `test/support/element_samples.dart`
+  is a Background with every part in use (rings with icons and picks,
+  three layers, light, effects, params, fades), among `filledSamples`, so
+  the reading sweep holds it to coming back bounded.
+- **What it draws.** `test/support/background_states.dart` is every style
+  once for each answer to each of its choices.
+  `canvas_background_sweep_drawn_test.dart` draws each (something over its
+  base, quickly) and holds it to moving exactly when `moves` says;
+  `canvas_background_pictures_test.dart` keeps each picture to the byte in
+  the folder `BACKGROUND_PICTURES` names.
+- **Its panel.** `test/support/background_panel_sweep.dart` presses every
+  control of a Background element in every style (and every answer that
+  shows a setting hidden by another), `fullBackground` with each layer
+  picked, and the canvas's own background: where each control writes is
+  said by its key, as places in the saved form, so a control added to a
+  background's panel fails it until `_landsOf` knows it; each state also
+  checks that every setting its style should show is shown. It runs a few
+  families to a file (`canvas_background_sweep_panel_light_test.dart` and
+  so on, by `backgroundSweepPart`). `canvas_background_panel_keys_test.dart`
+  keeps what each style's panel shows (`PANEL_KEYS`), in the same folder as
+  `canvas_panel_keys_test.dart`.
+
+### Adding a style
+
+In order; the compiler asks for those marked so.
+
+1. A value of `ProceduralStyle` with its label (saved by name, so anywhere
+   in the list; the dropdown shows it under its family in list order).
+2. Its family, in `family` (asked).
+3. Whether it moves, in `moves`, by kind where its kinds differ (asked);
+   the drawn sweep fails if it says wrongly.
+4. Its own settings, in `paramsOf` (asked): a table of `StyleParam`s in
+   `procedural_style_params.dart`, an enum in `procedural_choices.dart` for
+   each choice (order saved), or `const []`.
+5. Its drawing, a function of the rectangle, the recipe and the time, in a
+   part by its subject, and its case in `_drawStyle` (asked).
+6. How badly it compresses, in the export's `_backgroundWeight`
+   (`export/canvas_export.dart`, asked).
+7. Its looks, in `_single()` (`presets/background_looks.dart`, not asked:
+   a style with none shows no Looks section, and a new one starts plain);
+   `canvas_background_foundation_test` holds each look to a name of its own
+   and its own style.
+8. What it shows of its colours, in `_showsForeground` and `_showsAccent`
+   (`procedural_spec.dart`, not asked: a wildcard says it draws both).
+9. A typed sub-spec of its own, if it must have one: written in `toJson`
+   only under its style, read in `_fromJson`, bounded there, and mapped in
+   `mapColours` (none asked).
+10. Its states in the drawn sweep and pictures come from its choices
+    (`backgroundStates`), and its panel's from the panel sweep; make the
+    pictures (`BACKGROUND_PICTURES`) and panel keys (`PANEL_KEYS`) for it.
+
 ## The editor
 
 `CanvasController` (`ui/canvas_controller.dart`) is the editing session. One
@@ -1784,34 +1960,7 @@ Drawing is cached where it is expensive: procedural backgrounds
 pictures (`CanvasImageStore`, `render/image_store.dart`); what a picture's
 store and caches keep, and against what, is in Pictures.
 
-A generated background is kept as a picture unless it moves
-(`ProceduralSpec.isMoving`: animated, and its pattern, a visible layer's or
-its grain moves), so a kept one is keyed without a moment: it is the same
-at any. Whether a pattern moves is said by its style and, where
-its kinds differ, its kind (`ProceduralSpec.moves`, an exhaustive switch):
-crosshatch, evenly lit dots, halftone ink across or from the middle, and
-spray, splash and watercolour never read the time, so they are kept, offer
-no movement controls (`canMove`), and an export draws them once. The kept
-picture is made at the pixels it
-is shown at (the stage's zoom times the screen's pixel ratio, set on the
-cache by the stage), in steps of half a power of two and at most a 4K
-screen's pixels; a zoom still changing is shown the one it had, stretched,
-and a new one is made once the zoom has held for 200 ms, when the old one
-goes. An export keeps its own (`ProceduralCache.export`, held by
-`ExportBackdrop` and let go of when the export ends): each still Background
-element made once, before the first frame, at the export's pixels and
-detail, as the document's background is; one that moves is drawn every
-frame. The lit surfaces' colour grids, the patterns' laid-out texts (one
-cache for symbol rain and the blockchain's labels, `laidOutText` in
-`render/procedural/procedural_kit.dart`, each laid out at the rounded size
-it is kept under) and the ledger's written-out lines are let go of with the
-renderer's other caches (`clearRenderCaches`). The kit also holds what the pattern
-painters share: a faded colour, a pulse of light, smoothstep, colour
-packing and a cube's faces. Worley noise stays in `noise.dart`, with the
-other noise. The lit surfaces (Metal and Surface) share their lattice's
-scale (`_latticeScale`) and its lighting (`_shadeEach`); brushed metal
-lights its own colours, so only the other finishes and the surfaces go
-through `_shadeLattice`.
+What a generated background keeps between frames is in Backgrounds.
 
 ### Keys
 
@@ -2227,22 +2376,7 @@ somebody hostile. The rules below and where they are kept:
   keeps what the same states show (`vectorPanelStates`), in the same folder
   as `canvas_panel_keys_test.dart`. Both find and press controls through
   `test/support/panel_controls.dart`.
-- **A background's panel.** `test/support/background_panel_sweep.dart` does
-  the same for a Background element in every style (and every answer that
-  shows a setting hidden by another), `fullBackground` with each layer
-  picked, and the canvas's own background: where each control writes is
-  said by its key, as places in the saved form, so a control added to a
-  background's panel fails it until `_landsOf` knows it; each state also
-  checks that every setting its style should show is shown. It runs a few
-  families to a file (`canvas_background_sweep_panel_light_test.dart` and
-  so on, by `backgroundSweepPart`). `canvas_background_panel_keys_test.dart`
-  keeps what each style's panel shows, in the same folder.
-- **What a background draws.** `test/support/background_states.dart` is
-  every style once for each answer to each of its choices.
-  `canvas_background_sweep_drawn_test.dart` draws each (something over its
-  base, quickly) and holds it to moving exactly when it says it can;
-  `canvas_background_pictures_test.dart` keeps each picture to the byte in
-  the folder `BACKGROUND_PICTURES` names.
+- **A background's panel and pictures**: see Backgrounds.
 
 ## Writing the code
 

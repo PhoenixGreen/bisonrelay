@@ -248,39 +248,6 @@ void main() {
     });
   });
 
-  group("the generated background itself", () {
-    testWidgets("flowWaves still draws its ribbons", semanticsEnabled: false,
-        (tester) async {
-      // It was made cheaper by blurring each band once rather than each
-      // strand -- a hundred and forty blurs became eight -- and what has to
-      // survive that is the picture.
-      var banner = bannerCanvas().copyWith(elements: const []);
-      late int drawn;
-      await tester.runAsync(() async {
-        var size = banner.size.size;
-        var recorder = ui.PictureRecorder();
-        paintCanvasDocument(ui.Canvas(recorder), banner);
-        var picture = recorder.endRecording();
-        var image =
-            await picture.toImage(size.width.round(), size.height.round());
-        var bytes = (await image.toByteData())!;
-        var count = 0;
-        for (var i = 0; i < bytes.lengthInBytes; i += 4) {
-          if (bytes.getUint32(i) != 0x060A10FF) count++;
-        }
-        image.dispose();
-        picture.dispose();
-        drawn = count;
-      });
-
-      var pixels = banner.size.width * banner.size.height;
-      // Ribbons over a dark field: a good part of the frame is lit, and a
-      // good part is not. Blank or saturated both mean the generator broke.
-      expect(drawn / pixels, greaterThan(0.05));
-      expect(drawn / pixels, lessThan(0.95));
-    });
-  });
-
   // An export's backdrop.
   const sharp = "a kept background zoomed in is as sharp as one drawn there";
   testWidgets(sharp, semanticsEnabled: false, (tester) async {

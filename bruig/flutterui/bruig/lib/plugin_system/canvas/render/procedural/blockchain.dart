@@ -290,8 +290,7 @@ void _chain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var bright = spec.intensity;
   var layout = spec.choiceOf(ChainLayout.values, "layout");
 
-  /// block draws block [k] of chain [seed] at [face], dimmed by [dim], with
-  /// its link to [next].
+  // The block both layouts draw with (see _ChainBlock).
   void block(
       int seed, int k, Rect face, double dim, Offset? next, double wave) {
     var b = face.width;
@@ -331,39 +330,56 @@ void _chain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   }
 
   if (layout == ChainLayout.perspective) {
-    // Running away into the picture: from the near corner, shrinking toward
-    // a point high on the far side, with any other chains alongside.
-    var vanish =
-        Offset(rect.right - rect.width * 0.12, rect.top + rect.height * 0.28);
-    const focal = 4.0;
-    for (var r = rows - 1; r >= 0; r--) {
-      var seed = spec.seed * 97 + r * 7919;
-      var start = Offset(rect.left + rect.width * (0.04 + r * 0.16),
-          rect.bottom - rect.height * (0.18 + r * 0.3));
-      var speed = 0.25 + hash(seed, 2, 2) * 0.2;
-      var along = t * speed + hash(seed, 3, 3) * 50;
-      var first = along.floor() - 1;
-      var wave = 1.15 - _frac(t * 0.22 + hash(seed, 4, 4)) * 1.5;
-      Rect faceAt(int k) {
-        var d = (k - along) * (1 + gap);
-        var s = focal / (focal + math.max(-0.9 * focal, d));
-        var c = vanish + (start - vanish) * s;
-        var b = b0 * 1.8 * s;
-        return Rect.fromCenter(center: c, width: b, height: b);
-      }
-
-      for (var k = first + 60; k >= first; k--) {
-        var face = faceAt(k);
-        if (face.width < 2) continue;
-        var dim = (face.width / (b0 * 1.8)).clamp(0.25, 1.0);
-        block(seed, k, face, dim, faceAt(k + 1).centerLeft, wave);
-      }
-    }
-    return;
+    _chainPerspective(rect, spec, t, b0, gap, rows, block);
+  } else {
+    _chainRows(rect, spec, t, b0, gap, rows, shape, layout, block);
   }
+}
 
+/// _ChainBlock draws block [k] of chain [seed] at [face], dimmed by [dim],
+/// with its link to [next], [wave] being where the confirmation has run to.
+typedef _ChainBlock = void Function(
+    int seed, int k, Rect face, double dim, Offset? next, double wave);
+
+/// _chainPerspective lays [rows] chains running away into the picture: from
+/// the near corner, shrinking toward a point high on the far side, side by
+/// side.
+void _chainPerspective(Rect rect, ProceduralSpec spec, double t, double b0,
+    double gap, int rows, _ChainBlock block) {
+  var vanish =
+      Offset(rect.right - rect.width * 0.12, rect.top + rect.height * 0.28);
+  const focal = 4.0;
+  for (var r = rows - 1; r >= 0; r--) {
+    var seed = spec.seed * 97 + r * 7919;
+    var start = Offset(rect.left + rect.width * (0.04 + r * 0.16),
+        rect.bottom - rect.height * (0.18 + r * 0.3));
+    var speed = 0.25 + hash(seed, 2, 2) * 0.2;
+    var along = t * speed + hash(seed, 3, 3) * 50;
+    var first = along.floor() - 1;
+    var wave = 1.15 - _frac(t * 0.22 + hash(seed, 4, 4)) * 1.5;
+    Rect faceAt(int k) {
+      var d = (k - along) * (1 + gap);
+      var s = focal / (focal + math.max(-0.9 * focal, d));
+      var c = vanish + (start - vanish) * s;
+      var b = b0 * 1.8 * s;
+      return Rect.fromCenter(center: c, width: b, height: b);
+    }
+
+    for (var k = first + 60; k >= first; k--) {
+      var face = faceAt(k);
+      if (face.width < 2) continue;
+      var dim = (face.width / (b0 * 1.8)).clamp(0.25, 1.0);
+      block(seed, k, face, dim, faceAt(k + 1).centerLeft, wave);
+    }
+  }
+}
+
+/// _chainRows lays [rows] chains across the picture, flat or (by [layout])
+/// at different depths, far rows first so the near ones are drawn over
+/// them.
+void _chainRows(Rect rect, ProceduralSpec spec, double t, double b0, double gap,
+    int rows, BlockShape shape, ChainLayout layout, _ChainBlock block) {
   var band = rect.height / rows;
-  // Far rows first, so the near ones are drawn over them.
   var order = [for (var r = 0; r < rows; r++) r];
   double scaleOf(int r) => layout == ChainLayout.depth && rows > 1
       ? 1 - 0.6 * (rows - 1 - r) / (rows - 1)
@@ -405,9 +421,47 @@ void _chain(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 void _network(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var short = math.min(rect.width, rect.height);
   var long = math.max(rect.width, rect.height);
-  // One node per grid cell, shaken out of line: even enough to fill the
-  // frame, loose enough not to look like a grid.
   var cell = short * (0.26 - spec.density * 0.19);
+  var (nodes, ids) = _networkNodes(rect, spec, t, cell);
+
+  var reach = long * spec.p("linkReach");
+  var size = math.max(2.0, short * spec.scale * 0.32);
+  var fg = spec.foreground, ac = spec.accent;
+  var bright = spec.intensity;
+  _networkLinks(canvas, spec, nodes, ids, reach, size, t);
+
+  var shape = spec.choiceOf(NodeShape.values, "nodeShape");
+  var hubs = spec.p("hubs");
+  for (var n = 0; n < nodes.length; n++) {
+    var hub = hash(spec.seed + 3, ids[n], 0) < hubs;
+    var r = size * (hub ? 2.4 : 0.8 + hash(spec.seed + 4, ids[n], 0) * 0.6);
+    var colour = hub ? ac : fg;
+    var p = nodes[n];
+    var fill = Paint()..color = faded(colour, bright * (hub ? 0.35 : 0.9));
+    var edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.8, r * 0.22)
+      ..color = faded(colour, bright);
+    _networkNode(canvas, shape, p, r, hub, colour, fill, edge, bright);
+    // A hub is a busy node: a ring going out from it when it moves.
+    if (hub && spec.animated) {
+      var f = _frac(t * 0.5 + hash(spec.seed + 5, ids[n], 0));
+      canvas.drawCircle(
+          p,
+          r * (1.2 + f * 2.5),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.7, r * 0.12)
+            ..color = faded(ac, bright * (1 - f) * 0.7));
+    }
+  }
+}
+
+/// _networkNodes is the network's nodes at [t] and an id for each: one per
+/// grid [cell], shaken out of line, even enough to fill the frame, loose
+/// enough not to look like a grid, each drifting slowly on its own.
+(List<Offset>, List<int>) _networkNodes(
+    Rect rect, ProceduralSpec spec, double t, double cell) {
   var cols = (rect.width / cell).ceil() + 2;
   var rows = (rect.height / cell).ceil() + 2;
   var shake = cell * (0.25 + spec.variation * 0.45);
@@ -432,18 +486,20 @@ void _network(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       ids.add(i * 4099 + j);
     }
   }
+  return (nodes, ids);
+}
 
-  var reach = long * spec.p("linkReach");
-  var size = math.max(2.0, short * spec.scale * 0.32);
+/// _networkLinks joins each node to its nearest few within [reach], with
+/// transactions moving along some links: a mesh, not the tangle that
+/// joining everything within reach gives.
+void _networkLinks(ui.Canvas canvas, ProceduralSpec spec, List<Offset> nodes,
+    List<int> ids, double reach, double size, double t) {
   var fg = spec.foreground, ac = spec.accent;
   var bright = spec.intensity;
   var pulses = spec.p("pulses");
-
   var line = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = math.max(0.7, size * 0.18);
-  // Each node to its nearest few within reach: a mesh, not the tangle that
-  // joining everything within reach gives.
   var drawn = <int>{};
   for (var a = 0; a < nodes.length; a++) {
     var near = <(double, int)>[];
@@ -470,54 +526,34 @@ void _network(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       }
     }
   }
+}
 
-  var shape = spec.choiceOf(NodeShape.values, "nodeShape");
-  var hubs = spec.p("hubs");
-  for (var n = 0; n < nodes.length; n++) {
-    var hub = hash(spec.seed + 3, ids[n], 0) < hubs;
-    var r = size * (hub ? 2.4 : 0.8 + hash(spec.seed + 4, ids[n], 0) * 0.6);
-    var colour = hub ? ac : fg;
-    var p = nodes[n];
-    var fill = Paint()..color = faded(colour, bright * (hub ? 0.35 : 0.9));
-    var edge = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(0.8, r * 0.22)
-      ..color = faded(colour, bright);
-    switch (shape) {
-      case NodeShape.hexagon:
-        var path = Path();
-        for (var k = 0; k < 6; k++) {
-          var a = math.pi / 3 * k + math.pi / 6;
-          var q = p + Offset(math.cos(a), math.sin(a)) * r * 1.3;
-          k == 0 ? path.moveTo(q.dx, q.dy) : path.lineTo(q.dx, q.dy);
-        }
-        path.close();
-        canvas.drawPath(path, fill);
-        canvas.drawPath(path, edge);
-      case NodeShape.cube:
-        _block(
-            canvas,
-            Rect.fromCenter(center: p, width: r * 2, height: r * 2),
-            _BlockLook(BlockShape.cube, r * 0.9, faded(colour, bright),
-                faded(colour, 0.25 * bright), math.max(0.7, r * 0.12)));
-      case NodeShape.ring:
-        canvas.drawCircle(p, r * 1.2, edge);
-        canvas.drawCircle(p, r * 0.35, fill..color = faded(colour, bright));
-      case NodeShape.dot:
-        canvas.drawCircle(p, r, fill);
-        if (hub) canvas.drawCircle(p, r, edge);
-    }
-    // A hub is a busy node: a ring going out from it when it moves.
-    if (hub && spec.animated) {
-      var f = _frac(t * 0.5 + hash(spec.seed + 5, ids[n], 0));
-      canvas.drawCircle(
-          p,
-          r * (1.2 + f * 2.5),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(0.7, r * 0.12)
-            ..color = faded(ac, bright * (1 - f) * 0.7));
-    }
+/// _networkNode draws one node at [p] in [shape], [r] across.
+void _networkNode(ui.Canvas canvas, NodeShape shape, Offset p, double r,
+    bool hub, Color colour, Paint fill, Paint edge, double bright) {
+  switch (shape) {
+    case NodeShape.hexagon:
+      var path = Path();
+      for (var k = 0; k < 6; k++) {
+        var a = math.pi / 3 * k + math.pi / 6;
+        var q = p + Offset(math.cos(a), math.sin(a)) * r * 1.3;
+        k == 0 ? path.moveTo(q.dx, q.dy) : path.lineTo(q.dx, q.dy);
+      }
+      path.close();
+      canvas.drawPath(path, fill);
+      canvas.drawPath(path, edge);
+    case NodeShape.cube:
+      _block(
+          canvas,
+          Rect.fromCenter(center: p, width: r * 2, height: r * 2),
+          _BlockLook(BlockShape.cube, r * 0.9, faded(colour, bright),
+              faded(colour, 0.25 * bright), math.max(0.7, r * 0.12)));
+    case NodeShape.ring:
+      canvas.drawCircle(p, r * 1.2, edge);
+      canvas.drawCircle(p, r * 0.35, fill..color = faded(colour, bright));
+    case NodeShape.dot:
+      canvas.drawCircle(p, r, fill);
+      if (hub) canvas.drawCircle(p, r, edge);
   }
 }
 
@@ -526,8 +562,8 @@ void _network(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 // --------------------------------------------------------------------------
 
 /// _ledgerLines is each ledger line written out once: a line is many
-/// hashed characters, and building every line again each frame was most of
-/// a ledger's cost. Emptied wholesale when full, and with the renderer's
+/// hashed characters, and building every line again each frame would be
+/// most of a ledger's cost. Emptied wholesale when full, and with the renderer's
 /// other caches (clearLedgerLines).
 final _ledgerLines =
     <(LedgerKind kind, int seed, int column, int id, int chars), String>{};
@@ -654,8 +690,6 @@ void _merkle(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       math.max(10.0, math.min(rect.width, rect.height) * spec.scale * 2.4));
   var shape = spec.choiceOf(BlockShape.values, "blockShape");
   var depth = shape == BlockShape.cube ? spec.p("blockDepth") * b * 0.5 : 0.0;
-  var linkStyle = spec.choiceOf(ChainLink.values, "link");
-  var bent = linkStyle == ChainLink.chainLinks ? ChainLink.line : linkStyle;
   var words = spec.on("hashText");
   var fg = spec.foreground, ac = spec.accent;
   var bright = spec.intensity;
@@ -671,6 +705,49 @@ void _merkle(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   bool onPath(int level, int i) => i == proving >> (levels - 1 - level);
 
   // The links first, so the blocks sit over their ends.
+  _merkleLinks(canvas, spec, t, levels, b, up, at, onPath);
+
+  for (var level = 0; level < levels; level++) {
+    for (var i = 0; i < (1 << level); i++) {
+      var c = at(level, i);
+      var lit = onPath(level, i);
+      var face = Rect.fromCenter(center: c, width: b, height: b * 0.62);
+      _block(
+          canvas,
+          face,
+          _BlockLook(
+              shape,
+              depth,
+              faded(lit ? ac : fg, bright * (lit ? 1 : 0.8)),
+              faded(lit ? ac : fg, bright * (lit ? 0.6 : 0.3)),
+              math.max(1.0, b * 0.025),
+              base: spec.background));
+      if (words && b > 22) {
+        var label = level == 0 ? "root" : _hex(spec.seed, level, i, 4);
+        _text(canvas, label, c, b * 0.2,
+            faded(lit ? ac : fg, bright * (lit ? 1 : 0.85)),
+            centred: true);
+      }
+    }
+  }
+}
+
+/// _merkleLinks joins each node of the tree to its two children ([at]
+/// places a node, [onPath] says whether it is on the proof path), the
+/// proof's links lit and, with pulses, climbing towards the root.
+void _merkleLinks(
+    ui.Canvas canvas,
+    ProceduralSpec spec,
+    double t,
+    int levels,
+    double b,
+    bool up,
+    Offset Function(int level, int i) at,
+    bool Function(int level, int i) onPath) {
+  var linkStyle = spec.choiceOf(ChainLink.values, "link");
+  var bent = linkStyle == ChainLink.chainLinks ? ChainLink.line : linkStyle;
+  var fg = spec.foreground, ac = spec.accent;
+  var bright = spec.intensity;
   for (var level = 0; level < levels - 1; level++) {
     for (var i = 0; i < (1 << level); i++) {
       var p = at(level, i);
@@ -696,30 +773,6 @@ void _merkle(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
               math.max(1.2, b * 0.05), faded(ac, bright),
               halo: 0.45);
         }
-      }
-    }
-  }
-
-  for (var level = 0; level < levels; level++) {
-    for (var i = 0; i < (1 << level); i++) {
-      var c = at(level, i);
-      var lit = onPath(level, i);
-      var face = Rect.fromCenter(center: c, width: b, height: b * 0.62);
-      _block(
-          canvas,
-          face,
-          _BlockLook(
-              shape,
-              depth,
-              faded(lit ? ac : fg, bright * (lit ? 1 : 0.8)),
-              faded(lit ? ac : fg, bright * (lit ? 0.6 : 0.3)),
-              math.max(1.0, b * 0.025),
-              base: spec.background));
-      if (words && b > 22) {
-        var label = level == 0 ? "root" : _hex(spec.seed, level, i, 4);
-        _text(canvas, label, c, b * 0.2,
-            faded(lit ? ac : fg, bright * (lit ? 1 : 0.85)),
-            centred: true);
       }
     }
   }
@@ -775,28 +828,8 @@ void _field(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       var colour = lit ? ac : fg;
       var shade = 0.6 + f * 0.6;
 
-      topFace
-        ..reset()
-        ..moveTo(top.dx, top.dy - halfH)
-        ..lineTo(top.dx + halfW, top.dy)
-        ..lineTo(top.dx, top.dy + halfH)
-        ..lineTo(top.dx - halfW, top.dy)
-        ..close();
       var h = z + e * 0.6;
-      leftFace
-        ..reset()
-        ..moveTo(top.dx - halfW, top.dy)
-        ..lineTo(top.dx, top.dy + halfH)
-        ..lineTo(top.dx, top.dy + halfH + h)
-        ..lineTo(top.dx - halfW, top.dy + h)
-        ..close();
-      rightFace
-        ..reset()
-        ..moveTo(top.dx + halfW, top.dy)
-        ..lineTo(top.dx, top.dy + halfH)
-        ..lineTo(top.dx, top.dy + halfH + h)
-        ..lineTo(top.dx + halfW, top.dy + h)
-        ..close();
+      _stackFaces(top, halfW, halfH, h, topFace, leftFace, rightFace);
       canvas.drawPath(
           leftFace,
           fill
@@ -820,6 +853,34 @@ void _field(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   }
 }
 
+/// _stackFaces sets [topFace], [leftFace] and [rightFace] to a stack's
+/// three faces seen corner on: its top's middle at [top], [halfW] and
+/// [halfH] the top's half diagonals, [h] tall.
+void _stackFaces(Offset top, double halfW, double halfH, double h, Path topFace,
+    Path leftFace, Path rightFace) {
+  topFace
+    ..reset()
+    ..moveTo(top.dx, top.dy - halfH)
+    ..lineTo(top.dx + halfW, top.dy)
+    ..lineTo(top.dx, top.dy + halfH)
+    ..lineTo(top.dx - halfW, top.dy)
+    ..close();
+  leftFace
+    ..reset()
+    ..moveTo(top.dx - halfW, top.dy)
+    ..lineTo(top.dx, top.dy + halfH)
+    ..lineTo(top.dx, top.dy + halfH + h)
+    ..lineTo(top.dx - halfW, top.dy + h)
+    ..close();
+  rightFace
+    ..reset()
+    ..moveTo(top.dx + halfW, top.dy)
+    ..lineTo(top.dx, top.dy + halfH)
+    ..lineTo(top.dx, top.dy + halfH + h)
+    ..lineTo(top.dx + halfW, top.dy + h)
+    ..close();
+}
+
 // --------------------------------------------------------------------------
 // Globe
 // --------------------------------------------------------------------------
@@ -828,14 +889,43 @@ void _field(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 /// transactions arcing between nodes above its surface.
 void _globe(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var short = math.min(rect.width, rect.height);
-  var radius = short * 0.4 * math.pow(spec.relativeScale, 0.35).toDouble();
-  var centre = rect.center;
-  var fg = spec.foreground, ac = spec.accent, bg = spec.background;
+  var view = _GlobeView(
+      rect.center,
+      short * 0.4 * math.pow(spec.relativeScale, 0.35).toDouble(),
+      t * 0.12 + hash(spec.seed, 1, 1) * math.pi * 2);
+  var fg = spec.foreground, ac = spec.accent;
   var bright = spec.intensity;
-  var yaw = t * 0.12 + hash(spec.seed, 1, 1) * math.pi * 2;
-  const tilt = 0.38;
-  var ct = math.cos(tilt), st = math.sin(tilt);
-  var noise = ValueNoise(spec.seed + 5);
+
+  _globeBall(canvas, view, spec);
+  _globeLand(canvas, view, spec);
+
+  var count = 8 + (spec.density * 26).round();
+  var nodes = [
+    for (var i = 0; i < count; i++)
+      (
+        math.asin(hash(spec.seed, i, 2) * 1.6 - 0.8),
+        hash(spec.seed, i, 3) * math.pi * 2
+      ),
+  ];
+  _globeArcs(canvas, view, spec, nodes, t);
+  for (var (lat, lon) in nodes) {
+    var (p, z) = view.at(lat, lon);
+    if (z <= 0) continue;
+    pulseDot(canvas, p, math.max(1.5, view.radius * 0.016),
+        faded(Color.lerp(fg, ac, 0.5)!, bright),
+        halo: 0.45);
+  }
+}
+
+/// _GlobeView is the globe as seen: its [centre] and [radius] on the page,
+/// turned [yaw] about its axis and tilted towards the viewer.
+class _GlobeView {
+  _GlobeView(this.centre, this.radius, this.yaw);
+
+  final Offset centre;
+  final double radius, yaw;
+  static const _tilt = 0.38;
+  static final _ct = math.cos(_tilt), _st = math.sin(_tilt);
 
   /// at is a point on the globe (or [lift] above it) on the page, and how
   /// far it faces the viewer.
@@ -844,17 +934,23 @@ void _globe(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     var x = math.cos(lat) * math.sin(lon + yaw) * r;
     var y = math.sin(lat) * r;
     var z = math.cos(lat) * math.cos(lon + yaw) * r;
-    var y2 = y * ct - z * st, z2 = y * st + z * ct;
+    var y2 = y * _ct - z * _st, z2 = y * _st + z * _ct;
     return (centre + Offset(x, -y2) * radius, z2);
   }
+}
 
+/// _globeBall is the globe's body: a halo of the accent round it and the
+/// ball itself, lit from the upper left.
+void _globeBall(ui.Canvas canvas, _GlobeView view, ProceduralSpec spec) {
+  var centre = view.centre, radius = view.radius;
+  var fg = spec.foreground, ac = spec.accent, bg = spec.background;
   canvas.drawCircle(
       centre,
       radius * 1.3,
       Paint()
         ..shader = ui.Gradient.radial(centre, radius * 1.3, [
           faded(ac, 0.0),
-          faded(ac, 0.28 * bright),
+          faded(ac, 0.28 * spec.intensity),
           faded(ac, 0),
         ], [
           0.72,
@@ -870,9 +966,14 @@ void _globe(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
           Color.lerp(bg, fg, 0.16)!,
           Color.lerp(bg, const Color(0xFF000000), 0.3)!,
         ]));
+}
 
-  // Land as dots on a latitude/longitude grid, only where the "landmass"
-  // field says, so the globe has continents.
+/// _globeLand is land as dots on a latitude/longitude grid, only where the
+/// "landmass" field says, so the globe has continents.
+void _globeLand(ui.Canvas canvas, _GlobeView view, ProceduralSpec spec) {
+  var fg = spec.foreground;
+  var bright = spec.intensity;
+  var noise = ValueNoise(spec.seed + 5);
   var land = spec.on("landmass");
   var dots = <double>[];
   var backDots = <double>[];
@@ -892,7 +993,7 @@ void _globe(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
             octaves: 4);
         if (f < 0.53) continue;
       }
-      var (p, z) = at(lat, lon);
+      var (p, z) = view.at(lat, lon);
       // Brightest facing the viewer, fading toward the edge: a disc of dots
       // made a ball.
       (z > 0.45 ? dots : (z > 0 ? edgeDots : backDots))
@@ -900,47 +1001,39 @@ void _globe(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         ..add(p.dy);
     }
   }
-  var dotSize = math.max(1.0, radius * step * 0.45);
-  canvas.drawRawPoints(
-      ui.PointMode.points,
-      Float32List.fromList(backDots),
-      Paint()
-        ..strokeWidth = dotSize * 0.8
-        ..strokeCap = StrokeCap.round
-        ..color = faded(fg, 0.08 * bright));
-  canvas.drawRawPoints(
-      ui.PointMode.points,
-      Float32List.fromList(edgeDots),
-      Paint()
-        ..strokeWidth = dotSize * 0.9
-        ..strokeCap = StrokeCap.round
-        ..color = faded(fg, 0.38 * bright));
-  canvas.drawRawPoints(
-      ui.PointMode.points,
-      Float32List.fromList(dots),
-      Paint()
-        ..strokeWidth = dotSize
-        ..strokeCap = StrokeCap.round
-        ..color = faded(fg, 0.75 * bright));
+  var dotSize = math.max(1.0, view.radius * step * 0.45);
+  for (var (points, size, strength) in [
+    (backDots, dotSize * 0.8, 0.08),
+    (edgeDots, dotSize * 0.9, 0.38),
+    (dots, dotSize, 0.75),
+  ]) {
+    canvas.drawRawPoints(
+        ui.PointMode.points,
+        Float32List.fromList(points),
+        Paint()
+          ..strokeWidth = size
+          ..strokeCap = StrokeCap.round
+          ..color = faded(fg, strength * bright));
+  }
+}
 
-  var count = 8 + (spec.density * 26).round();
-  var nodes = [
-    for (var i = 0; i < count; i++)
-      (
-        math.asin(hash(spec.seed, i, 2) * 1.6 - 0.8),
-        hash(spec.seed, i, 3) * math.pi * 2
-      ),
-  ];
+/// _globeArcs is transactions between [nodes] (latitude, longitude): each
+/// along the great circle, rising higher the further apart they are, with a
+/// pulse travelling it.
+void _globeArcs(ui.Canvas canvas, _GlobeView view, ProceduralSpec spec,
+    List<(double, double)> nodes, double t) {
+  var ac = spec.accent;
+  var bright = spec.intensity;
+  var count = nodes.length;
   var arcs = (count * (0.6 + spec.p("pulses"))).round();
   var line = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
-    ..strokeWidth = math.max(0.8, radius * 0.006);
+    ..strokeWidth = math.max(0.8, view.radius * 0.006);
   for (var k = 0; k < arcs; k++) {
     var (lat1, lon1) = nodes[(hash(spec.seed, k, 4) * count).floor() % count];
     var (lat2, lon2) = nodes[(hash(spec.seed, k, 5) * count).floor() % count];
     if (lat1 == lat2 && lon1 == lon2) continue;
-    // Along the great circle, rising higher the further apart they are.
     var a = [
       math.cos(lat1) * math.cos(lon1),
       math.cos(lat1) * math.sin(lon1),
@@ -963,7 +1056,7 @@ void _globe(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       var v = [for (var j = 0; j < 3; j++) a[j] * sa + b[j] * sb];
       var lat = math.asin(v[2].clamp(-1.0, 1.0));
       var lon = math.atan2(v[1], v[0]);
-      pts.add(at(lat, lon, lift * math.sin(f * math.pi)));
+      pts.add(view.at(lat, lon, lift * math.sin(f * math.pi)));
     }
     for (var i = 0; i < segs; i++) {
       var (p0, z0) = pts[i];
@@ -976,15 +1069,8 @@ void _globe(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         _frac(t * (0.18 + hash(spec.seed, k, 6) * 0.2) + hash(spec.seed, k, 7));
     var (p, z) = pts[(f * segs).floor().clamp(0, segs)];
     if (z > -0.1) {
-      pulseDot(canvas, p, math.max(1.2, radius * 0.012), faded(ac, bright),
+      pulseDot(canvas, p, math.max(1.2, view.radius * 0.012), faded(ac, bright),
           halo: 0.45);
     }
-  }
-  for (var (lat, lon) in nodes) {
-    var (p, z) = at(lat, lon);
-    if (z <= 0) continue;
-    pulseDot(canvas, p, math.max(1.5, radius * 0.016),
-        faded(Color.lerp(fg, ac, 0.5)!, bright),
-        halo: 0.45);
   }
 }

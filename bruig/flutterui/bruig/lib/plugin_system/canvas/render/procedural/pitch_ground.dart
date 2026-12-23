@@ -16,7 +16,7 @@ PitchSurface _autoSurface(PitchSport sport) => switch (sport) {
 
 /// _surface lays the apron a shade darker (or in the accent, as run-off) and
 /// the field of play in the background colour, finished as the surface asks.
-void _surface(ui.Canvas canvas, _Field field, ProceduralSpec spec, Rect ground,
+void _surface(ui.Canvas canvas, _Field field, ProceduralSpec spec,
     {required bool painted, Rect? infield}) {
   var kind = spec.choiceOf(PitchSurface.values, "surface");
   if (kind == PitchSurface.auto) kind = _autoSurface(field.sport);

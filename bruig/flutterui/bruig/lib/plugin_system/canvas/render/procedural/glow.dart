@@ -202,30 +202,25 @@ void _aurora(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         ..add(argbOf(colour, a * 0.85))
         ..add(argbOf(colour, 0));
     }
-    for (var (pos, col) in [(below, belowColours)]) {
-      var v = ui.Vertices.raw(
-          ui.VertexMode.triangleStrip, Float32List.fromList(pos),
-          colors: Int32List.fromList(col));
-      canvas.drawVertices(
-          v,
-          ui.BlendMode.modulate,
-          Paint()
-            ..color = const Color(0xFFFFFFFF)
-            ..blendMode = BlendMode.plus);
-      v.dispose();
-    }
-    var vertices = ui.Vertices.raw(
-        ui.VertexMode.triangleStrip, Float32List.fromList(positions),
-        colors: Int32List.fromList(colours));
-    canvas.drawVertices(
-        vertices,
-        ui.BlendMode.modulate,
-        Paint()
-          ..color = const Color(0xFFFFFFFF)
-          ..blendMode = BlendMode.plus);
-    vertices.dispose();
+    _addStrip(canvas, below, belowColours);
+    _addStrip(canvas, positions, colours);
   }
   canvas.restore();
+}
+
+/// _addStrip adds a triangle strip of coloured points onto what is drawn, so
+/// overlapping light brightens rather than covers.
+void _addStrip(ui.Canvas canvas, List<double> positions, List<int> colours) {
+  var vertices = ui.Vertices.raw(
+      ui.VertexMode.triangleStrip, Float32List.fromList(positions),
+      colors: Int32List.fromList(colours));
+  canvas.drawVertices(
+      vertices,
+      ui.BlendMode.modulate,
+      Paint()
+        ..color = const Color(0xFFFFFFFF)
+        ..blendMode = BlendMode.plus);
+  vertices.dispose();
 }
 
 // --------------------------------------------------------------------------

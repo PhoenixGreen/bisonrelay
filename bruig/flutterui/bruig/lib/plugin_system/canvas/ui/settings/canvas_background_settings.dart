@@ -22,6 +22,61 @@ import 'package:bruig/theming_system/theme_manager.dart';
 /// presets.
 Widget canvasBackgroundSettings(
     BuildContext context, CanvasController controller) {
+  var showing = controller.document.editedBackground;
+  var backdrop = _canvasBackdrop(context, controller);
+  var pattern = showing.backdrop == BackdropKind.flat;
+
+  // What the background carries over the pattern: picture, video, sound.
+  var settings = CanvasSections(
+    key: const ValueKey("backgroundSections"),
+    children: [
+      ...backdrop,
+      ...backgroundMediaSettings(context, controller),
+      // Saved background designs, last as on every element; patterns
+      // only, so not while the background is a stage or scenery.
+      if (pattern)
+        CanvasSection(
+          key: const ValueKey("elementSection-presets"),
+          icon: Icons.bookmarks_outlined,
+          title: "Presets",
+          summary: "Backgrounds to start from",
+          remember: "canvasBackground.presets",
+          children: [
+            backgroundPresetsSection(controller, showing.spec, onUse: (spec) {
+              controller.beginInteraction();
+              controller.setBackground(showing.copyWith(spec: spec));
+              controller.endInteraction();
+            }),
+          ],
+        ),
+    ],
+  );
+
+  var document = controller.document;
+  // A backdrop on the shared canvas is drawn in front of every scene's,
+  // so these settings are the master's and change every scene: say so.
+  if (!document.sharedBackdrop) return settings;
+  return Column(
+    key: const ValueKey("sharedBackdropNote"),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Padding(
+        padding: EdgeInsets.only(bottom: 10),
+        child: Txt.S(
+          "This is the shared canvas's backdrop, so it is behind every "
+          "scene and these settings change all of them.",
+          color: TextColor.onSurfaceVariant,
+        ),
+      ),
+      settings,
+    ],
+  );
+}
+
+/// _canvasBackdrop is the canvas background's pattern, stage or scenery
+/// sections, each edit written to the backdrop on screen.
+List<Widget> _canvasBackdrop(
+    BuildContext context, CanvasController controller) {
   var document = controller.document;
   // The backdrop on screen (see CanvasDocument.editedBackground): read
   // from anything else, the panel shows a background nobody is looking at
@@ -34,7 +89,7 @@ Widget canvasBackgroundSettings(
     write();
   }
 
-  var backdrop = backdropSettings(context, controller,
+  return backdropSettings(context, controller,
       kind: showing.backdrop,
       // The canvas's own stage and scenery, under the ids characters and
       // camera keys name them by.
@@ -67,50 +122,4 @@ Widget canvasBackgroundSettings(
           video: showing.video,
           sound: showing.sound,
           stage: showing.stage)));
-  var pattern = showing.backdrop == BackdropKind.flat;
-
-  // What the background carries over the pattern: picture, video, sound.
-  var settings = CanvasSections(
-    key: const ValueKey("backgroundSections"),
-    children: [
-      ...backdrop,
-      ...backgroundMediaSettings(context, controller),
-      // Saved background designs, last as on every element; patterns
-      // only, so not while the background is a stage or scenery.
-      if (pattern)
-        CanvasSection(
-          key: const ValueKey("elementSection-presets"),
-          icon: Icons.bookmarks_outlined,
-          title: "Presets",
-          summary: "Backgrounds to start from",
-          remember: "canvasBackground.presets",
-          children: [
-            backgroundPresetsSection(controller, showing.spec, onUse: (spec) {
-              controller.beginInteraction();
-              controller.setBackground(showing.copyWith(spec: spec));
-              controller.endInteraction();
-            }),
-          ],
-        ),
-    ],
-  );
-
-  // A backdrop on the shared canvas is drawn in front of every scene's,
-  // so these settings are the master's and change every scene: say so.
-  if (!document.sharedBackdrop) return settings;
-  return Column(
-    key: const ValueKey("sharedBackdropNote"),
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const Padding(
-        padding: EdgeInsets.only(bottom: 10),
-        child: Txt.S(
-          "This is the shared canvas's backdrop, so it is behind every "
-          "scene and these settings change all of them.",
-          color: TextColor.onSurfaceVariant,
-        ),
-      ),
-      settings,
-    ],
-  );
 }

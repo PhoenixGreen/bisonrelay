@@ -220,112 +220,113 @@ class _LayeredState extends State<_Layered> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// _layerRow is one row of the layer list: index nought is the
+  /// background, the rest are layers; [at] is the one being edited.
+  Widget _layerRow(BuildContext context, int index, int at) {
     var layers = spec.layers;
-    var at = editing.clamp(0, layers.length);
     var theme = ThemeNotifier.of(context);
-
-    Widget row(int index) {
-      // Index nought is the background; the rest are layers, top first.
-      var isBase = index == 0;
-      var layer = isBase ? null : layers[index - 1];
-      var shown = isBase
-          ? spec.copyWith(layers: const [])
-          : layer!.spec.copyWith(
-              background: layer.spec.style == ProceduralStyle.plain
-                  ? null
-                  : spec.background,
-              vignette: 0);
-      var chosen = at == index;
-      return Material(
-        key: ValueKey("layerRow-$index"),
-        color:
-            chosen ? theme.colors.surfaceContainerHighest : Colors.transparent,
+    // Index nought is the background; the rest are layers, top first.
+    var isBase = index == 0;
+    var layer = isBase ? null : layers[index - 1];
+    var shown = isBase
+        ? spec.copyWith(layers: const [])
+        : layer!.spec.copyWith(
+            background: layer.spec.style == ProceduralStyle.plain
+                ? null
+                : spec.background,
+            vignette: 0);
+    var chosen = at == index;
+    return Material(
+      key: ValueKey("layerRow-$index"),
+      color: chosen ? theme.colors.surfaceContainerHighest : Colors.transparent,
+      borderRadius: BorderRadius.circular(4),
+      child: InkWell(
         borderRadius: BorderRadius.circular(4),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(4),
-          onTap: () => setState(() => editing = index),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-            child: Row(children: [
-              Opacity(
-                opacity: layer?.visible == false ? 0.35 : 1,
-                child: ProceduralThumb(shown),
+        onTap: () => setState(() => editing = index),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: Row(children: [
+            Opacity(
+              opacity: layer?.visible == false ? 0.35 : 1,
+              child: ProceduralThumb(shown),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isBase
+                    ? "Background · ${spec.style.label}"
+                    : "${layer!.spec.style.label}"
+                        "${layer.blend == LayerBlend.normal ? "" : " · ${layer.blend.label}"}",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: chosen
+                        ? theme.colors.onSurface
+                        : theme.colors.onSurfaceVariant),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isBase
-                      ? "Background · ${spec.style.label}"
-                      : "${layer!.spec.style.label}"
-                          "${layer.blend == LayerBlend.normal ? "" : " · ${layer.blend.label}"}",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: chosen
-                          ? theme.colors.onSurface
-                          : theme.colors.onSurfaceVariant),
-                ),
+            ),
+            if (!isBase) ...[
+              CanvasIconButton(
+                key: ValueKey("layerEye-$index"),
+                icon: layer!.visible
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                tooltip: layer.visible ? "Hide" : "Show",
+                tight: true,
+                onPressed: () =>
+                    _put(index - 1, layer.copyWith(visible: !layer.visible)),
               ),
-              if (!isBase) ...[
-                CanvasIconButton(
-                  key: ValueKey("layerEye-$index"),
-                  icon: layer!.visible
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  tooltip: layer.visible ? "Hide" : "Show",
-                  tight: true,
-                  onPressed: () =>
-                      _put(index - 1, layer.copyWith(visible: !layer.visible)),
-                ),
-                CanvasIconButton(
-                  key: ValueKey("layerUp-$index"),
-                  icon: Icons.arrow_upward,
-                  tooltip: "Move up",
-                  tight: true,
-                  onPressed: index == layers.length
-                      ? null
-                      : () {
-                          var next = [...layers];
-                          next.insert(index, next.removeAt(index - 1));
-                          _layers(next, select: index + 1);
-                        },
-                ),
-                CanvasIconButton(
-                  key: ValueKey("layerDown-$index"),
-                  icon: Icons.arrow_downward,
-                  tooltip: "Move down",
-                  tight: true,
-                  onPressed: index == 1
-                      ? null
-                      : () {
-                          var next = [...layers];
-                          next.insert(index - 2, next.removeAt(index - 1));
-                          _layers(next, select: index - 1);
-                        },
-                ),
-                CanvasIconButton(
-                  key: ValueKey("layerDelete-$index"),
-                  icon: Icons.delete_outline,
-                  tooltip: "Remove",
-                  tight: true,
-                  onPressed: () =>
-                      _layers([...layers]..removeAt(index - 1), select: 0),
-                ),
-              ],
-            ]),
-          ),
+              CanvasIconButton(
+                key: ValueKey("layerUp-$index"),
+                icon: Icons.arrow_upward,
+                tooltip: "Move up",
+                tight: true,
+                onPressed: index == layers.length
+                    ? null
+                    : () {
+                        var next = [...layers];
+                        next.insert(index, next.removeAt(index - 1));
+                        _layers(next, select: index + 1);
+                      },
+              ),
+              CanvasIconButton(
+                key: ValueKey("layerDown-$index"),
+                icon: Icons.arrow_downward,
+                tooltip: "Move down",
+                tight: true,
+                onPressed: index == 1
+                    ? null
+                    : () {
+                        var next = [...layers];
+                        next.insert(index - 2, next.removeAt(index - 1));
+                        _layers(next, select: index - 1);
+                      },
+              ),
+              CanvasIconButton(
+                key: ValueKey("layerDelete-$index"),
+                icon: Icons.delete_outline,
+                tooltip: "Remove",
+                tight: true,
+                onPressed: () =>
+                    _layers([...layers]..removeAt(index - 1), select: 0),
+              ),
+            ],
+          ]),
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    var list = Column(
+  /// _layerList is the layers, top first as a stack is seen from above,
+  /// the background last, and the button that adds one.
+  Widget _layerList(BuildContext context, int at) {
+    var layers = spec.layers;
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Top first, as a stack is seen from above: the background last.
-        for (var i = layers.length; i >= 0; i--) row(i),
+        for (var i = layers.length; i >= 0; i--) _layerRow(context, i, at),
         const SizedBox(height: 4),
         Align(
           alignment: Alignment.centerLeft,
@@ -343,50 +344,61 @@ class _LayeredState extends State<_Layered> {
         ),
       ],
     );
+  }
 
-    List<Widget> body;
+  /// _layerBody is the settings of the one being edited ([at]): the
+  /// background's own groups, or a layer's opacity and blend and then its
+  /// pattern's settings.
+  List<Widget> _layerBody(BuildContext context, int at) {
     if (at == 0) {
-      body = owner._groups(context);
-      if (owner.sections) body = owner._sectioned(body);
-    } else {
-      var layer = layers[at - 1];
-      body = [
-        CanvasControlGroup(label: "Layer", children: [
-          CanvasNumberField(
-            key: const ValueKey("layerOpacity"),
-            label: "Opacity",
-            value: layer.opacity,
-            min: 0,
-            max: 1,
-            decimals: 2,
-            width: 62,
-            onChanged: (v) {
-              owner.onBegin();
-              _put(at - 1, layer.copyWith(opacity: v), now: false);
-            },
-            onCommit: owner.onCommit,
-          ),
-          CanvasDropdown<LayerBlend>(
-            key: const ValueKey("layerBlend"),
-            label: "Blend",
-            value: layer.blend,
-            width: 110,
-            options: [for (var b in LayerBlend.values) (b, b.label)],
-            onChanged: (v) => _put(at - 1, layer.copyWith(blend: v)),
-          ),
-        ]),
-        ProceduralSettings(
-          key: ValueKey("layerSettings-$at"),
-          layer: true,
-          sections: owner.sections,
-          rememberAs: "${owner.rememberAs}.layer",
-          spec: layer.spec,
-          onBegin: owner.onBegin,
-          onCommit: owner.onCommit,
-          onChanged: (s) => _put(at - 1, layer.copyWith(spec: s), now: false),
-        ),
-      ];
+      var groups = owner._groups(context);
+      return owner.sections ? owner._sectioned(groups) : groups;
     }
+    var layer = spec.layers[at - 1];
+    return [
+      CanvasControlGroup(label: "Layer", children: [
+        CanvasNumberField(
+          key: const ValueKey("layerOpacity"),
+          label: "Opacity",
+          value: layer.opacity,
+          min: 0,
+          max: 1,
+          decimals: 2,
+          width: 62,
+          onChanged: (v) {
+            owner.onBegin();
+            _put(at - 1, layer.copyWith(opacity: v), now: false);
+          },
+          onCommit: owner.onCommit,
+        ),
+        CanvasDropdown<LayerBlend>(
+          key: const ValueKey("layerBlend"),
+          label: "Blend",
+          value: layer.blend,
+          width: 110,
+          options: [for (var b in LayerBlend.values) (b, b.label)],
+          onChanged: (v) => _put(at - 1, layer.copyWith(blend: v)),
+        ),
+      ]),
+      ProceduralSettings(
+        key: ValueKey("layerSettings-$at"),
+        layer: true,
+        sections: owner.sections,
+        rememberAs: "${owner.rememberAs}.layer",
+        spec: layer.spec,
+        onBegin: owner.onBegin,
+        onCommit: owner.onCommit,
+        onChanged: (s) => _put(at - 1, layer.copyWith(spec: s), now: false),
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var layers = spec.layers;
+    var at = editing.clamp(0, layers.length);
+    var list = _layerList(context, at);
+    var body = _layerBody(context, at);
 
     if (owner.sections) {
       // The layers as a section of their own, and the picked one's
@@ -518,7 +530,7 @@ Widget patternPaletteDropdown(
   required ValueChanged<ProceduralSpec> onChanged,
   double width = 150,
 }) {
-  var theme = themePalette(context);
+  var theme = _themePalette(context);
   var name = theme.matches(spec)
       ? "theme"
       : backgroundPalettes.where((p) => p.matches(spec)).firstOrNull?.name ??
@@ -534,7 +546,7 @@ Widget patternPaletteDropdown(
       ("theme", "My theme"),
       for (var p in backgroundPalettes) (p.name, p.name),
     ],
-    leading: (n) => paletteSwatch(named(n)),
+    leading: (n) => _paletteSwatch(named(n)),
     onChanged: (n) {
       var p = named(n);
       if (p != null) onChanged(p.on(spec));
@@ -542,16 +554,16 @@ Widget patternPaletteDropdown(
   );
 }
 
-/// themePalette is the colours the app is wearing, as a palette.
-BackgroundPalette themePalette(BuildContext context) {
+/// _themePalette is the colours the app is wearing, as a palette.
+BackgroundPalette _themePalette(BuildContext context) {
   var c = Theme.of(context).colorScheme;
   return BackgroundPalette("My theme", c.surface, c.primary, c.secondary,
       baseTo: c.surfaceContainerHighest);
 }
 
-/// paletteSwatch is a palette's colours side by side, or a blank the same
+/// _paletteSwatch is a palette's colours side by side, or a blank the same
 /// size for none.
-Widget paletteSwatch(BackgroundPalette? p) => SizedBox(
+Widget _paletteSwatch(BackgroundPalette? p) => SizedBox(
       width: 36,
       height: 16,
       child: p == null

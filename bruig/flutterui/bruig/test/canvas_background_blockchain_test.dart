@@ -42,10 +42,6 @@ Future<List<int>> _pixels(ProceduralSpec spec, {double time = 0}) async {
   return out;
 }
 
-/// _lit is how many pixels are not the black base.
-int _lit(List<int> px) =>
-    px.where((p) => (p >> 8) & 0xFFFFFF > 0x080808).length;
-
 void main() {
   const letGo = "a scrolling ledger lets go of the words it stops keeping";
   test(letGo, () {
@@ -77,29 +73,21 @@ void main() {
   });
 
   group("each way of drawing it", () {
-    for (var (mode, name) in [
-      (BlockchainMode.chain, "chain"),
-      (BlockchainMode.network, "network"),
-      (BlockchainMode.ledger, "ledger"),
-      (BlockchainMode.merkleTree, "Merkle tree"),
-      (BlockchainMode.blockField, "block field"),
-    ]) {
-      testWidgets("the $name draws something, and moves when animated",
-          (tester) async {
+    // That each draws something and moves is the drawing sweep's
+    // (canvas_background_sweep_drawn_test.dart).
+    testWidgets("each is the same picture at the same moment", (tester) async {
+      for (var mode in BlockchainMode.values) {
         var spec = _base
             .withParam("mode", mode.index.toDouble())
             .copyWith(animated: true);
-        late List<int> a, b, again;
+        late List<int> a, again;
         await tester.runAsync(() async {
           a = await _pixels(spec, time: 1);
-          b = await _pixels(spec, time: 3.5);
           again = await _pixels(spec, time: 1);
         });
-        expect(_lit(a), greaterThan(300));
-        expect(a, isNot(b));
-        expect(a, again, reason: "the same moment is the same picture");
-      });
-    }
+        expect(a, again, reason: mode.name);
+      }
+    });
 
     testWidgets("the modes are different pictures", (tester) async {
       var pictures = <List<int>>[];

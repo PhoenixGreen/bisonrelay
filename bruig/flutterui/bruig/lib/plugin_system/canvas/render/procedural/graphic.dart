@@ -241,8 +241,7 @@ void _crosshatch(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
             pass: pass,
             line: i,
             shaded: shaded,
-            wobble: wobble,
-            seed: spec.seed);
+            wobble: wobble);
       }
     }
   }
@@ -259,13 +258,12 @@ void _hatchLine(ui.Canvas canvas, Rect rect, ValueNoise noise, Paint paint,
     required int pass,
     required int line,
     required bool shaded,
-    required double wobble,
-    required int seed}) {
+    required double wobble}) {
   var pieces = math.max(4, (half * 2 / (step * 1.5)).ceil());
   // Each later pass needs a darker tone, so the third pass lands only in
   // the deepest shadow: that is how hatching makes a tone.
   var threshold = 0.35 + pass * 0.15;
-  Path? run;
+  var inRun = false;
   var path = Path();
   for (var k = 0; k <= pieces; k++) {
     var f = k / pieces;
@@ -285,13 +283,14 @@ void _hatchLine(ui.Canvas canvas, Rect rect, ValueNoise noise, Paint paint,
                 octaves: 3) >
             threshold;
     if (dark) {
-      if (run == null) {
-        run = path..moveTo(p.dx, p.dy);
+      if (!inRun) {
+        path.moveTo(p.dx, p.dy);
+        inRun = true;
       } else {
         path.lineTo(p.dx, p.dy);
       }
     } else {
-      run = null;
+      inRun = false;
     }
   }
   canvas.drawPath(
@@ -313,11 +312,11 @@ void _splatter(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     case SplatKind.drips:
       return _drips(canvas, rect, spec, t);
     case SplatKind.spray:
-      return _spray(canvas, rect, spec, t);
+      return _spray(canvas, rect, spec);
     case SplatKind.splash:
-      return _splash(canvas, rect, spec, t);
+      return _splash(canvas, rect, spec);
     case SplatKind.watercolour:
-      return _watercolour(canvas, rect, spec, t);
+      return _watercolour(canvas, rect, spec);
   }
   var unit = _unit(rect, spec);
   var blobs = (2 + spec.density * 22).round();
@@ -418,7 +417,7 @@ void _drips(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 
 /// _spray is airbrushed paint: clouds of fine specks, thick in the middle
 /// and thinning out.
-void _spray(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
+void _spray(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
   var unit = _unit(rect, spec);
   var clouds = (2 + spec.density * 10).round();
   var rnd = SeededRandom(spec.seed);
@@ -465,7 +464,7 @@ Path _smoothClosed(List<Offset> pts) {
 
 /// _splash is paint thrown at a wall: a smooth body, spikes with drops off
 /// their tips, teardrops flung further, and a fine mist.
-void _splash(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
+void _splash(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
   var unit = _unit(rect, spec);
   var splats = (1 + spec.density * 9).round();
   var short = math.min(rect.width, rect.height);
@@ -480,91 +479,114 @@ void _splash(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       ..isAntiAlias = true;
     var wild = 0.4 + spec.variation;
 
-    const around = 28;
-    var body = [
-      for (var i = 0; i < around; i++)
-        (() {
-          var a = i / around * math.pi * 2;
-          var lump = 0.78 +
-              0.3 * hash(seed, i, 5) * wild +
-              0.12 * math.sin(a * 3 + hash(seed, 6, 0) * 6);
-          return c + Offset(math.cos(a), math.sin(a)) * r * lump;
-        })(),
-    ];
-    canvas.drawPath(_smoothClosed(body), paint);
-
-    var spikes = (6 + wild * 12).round();
-    for (var i = 0; i < spikes; i++) {
-      var a = hash(seed, i, 7) * math.pi * 2;
-      var dir = Offset(math.cos(a), math.sin(a));
-      var side = Offset(-dir.dy, dir.dx);
-      var len = r * (0.5 + hash(seed, i, 8) * 1.4 * wild);
-      var w = r * (0.08 + hash(seed, i, 9) * 0.14);
-      var base = c + dir * r * 0.7;
-      var tip = base + dir * (r * 0.3 + len);
-      var path = Path()
-        ..moveTo((base + side * w).dx, (base + side * w).dy)
-        ..quadraticBezierTo((base + dir * len * 0.5 + side * w * 0.35).dx,
-            (base + dir * len * 0.5 + side * w * 0.35).dy, tip.dx, tip.dy)
-        ..quadraticBezierTo(
-            (base + dir * len * 0.5 - side * w * 0.35).dx,
-            (base + dir * len * 0.5 - side * w * 0.35).dy,
-            (base - side * w).dx,
-            (base - side * w).dy)
-        ..close();
-      canvas.drawPath(path, paint);
-      if (hash(seed, i, 10) < 0.55) {
-        var drop = tip + dir * w * (1.2 + hash(seed, i, 11) * 2);
-        canvas.drawCircle(drop, w * (0.5 + hash(seed, i, 12) * 0.6), paint);
-      }
-    }
-
-    // Teardrops flung further, each pointing back the way it came.
-    var drops = (8 + wild * 22).round();
-    for (var i = 0; i < drops; i++) {
-      var a = hash(seed, i, 13) * math.pi * 2;
-      var dir = Offset(math.cos(a), math.sin(a));
-      var far = r * (1.5 + math.pow(hash(seed, i, 14), 1.5) * 3.5 * wild);
-      var size = r *
-          0.12 *
-          (1.2 - far / (r * 5.5)).clamp(0.15, 1.0) *
-          (0.5 + hash(seed, i, 15));
-      var at = c + dir * far;
-      canvas.save();
-      canvas.translate(at.dx, at.dy);
-      canvas.rotate(a);
-      canvas.drawPath(
-          Path()
-            ..addOval(Rect.fromCenter(
-                center: Offset.zero, width: size * 2.6, height: size * 1.6))
-            ..moveTo(-size * 1.1, -size * 0.45)
-            ..quadraticBezierTo(-size * 2.8, 0, -size * 1.1, size * 0.45)
-            ..close(),
-          paint);
-      canvas.restore();
-    }
-
-    var mist = (40 + wild * 160).round();
-    var points = Float32List(mist * 2);
-    for (var i = 0; i < mist; i++) {
-      var a = hash(seed, i, 16) * math.pi * 2;
-      var d = r * (1.1 + math.pow(hash(seed, i, 17), 0.7) * 3.2);
-      points[i * 2] = c.dx + math.cos(a) * d;
-      points[i * 2 + 1] = c.dy + math.sin(a) * d;
-    }
-    canvas.drawRawPoints(
-        ui.PointMode.points,
-        points,
-        Paint()
-          ..color = paint.color
-          ..strokeWidth = math.max(1.0, r * 0.03)
-          ..strokeCap = StrokeCap.round);
+    _splashBody(canvas, seed, c, r, wild, paint);
+    _splashSpikes(canvas, seed, c, r, wild, paint);
+    _splashDrops(canvas, seed, c, r, wild, paint);
+    _splashMist(canvas, seed, c, r, wild, paint.color);
   }
+}
+
+/// _splashBody is a splash's smooth body: a lumpy round of radius [r] about
+/// [c], lumpier the [wild]er.
+void _splashBody(
+    ui.Canvas canvas, int seed, Offset c, double r, double wild, Paint paint) {
+  const around = 28;
+  var body = [
+    for (var i = 0; i < around; i++)
+      (() {
+        var a = i / around * math.pi * 2;
+        var lump = 0.78 +
+            0.3 * hash(seed, i, 5) * wild +
+            0.12 * math.sin(a * 3 + hash(seed, 6, 0) * 6);
+        return c + Offset(math.cos(a), math.sin(a)) * r * lump;
+      })(),
+  ];
+  canvas.drawPath(_smoothClosed(body), paint);
+}
+
+/// _splashSpikes is a splash's spikes out of its body, some with a drop off
+/// the tip.
+void _splashSpikes(
+    ui.Canvas canvas, int seed, Offset c, double r, double wild, Paint paint) {
+  var spikes = (6 + wild * 12).round();
+  for (var i = 0; i < spikes; i++) {
+    var a = hash(seed, i, 7) * math.pi * 2;
+    var dir = Offset(math.cos(a), math.sin(a));
+    var side = Offset(-dir.dy, dir.dx);
+    var len = r * (0.5 + hash(seed, i, 8) * 1.4 * wild);
+    var w = r * (0.08 + hash(seed, i, 9) * 0.14);
+    var base = c + dir * r * 0.7;
+    var tip = base + dir * (r * 0.3 + len);
+    var path = Path()
+      ..moveTo((base + side * w).dx, (base + side * w).dy)
+      ..quadraticBezierTo((base + dir * len * 0.5 + side * w * 0.35).dx,
+          (base + dir * len * 0.5 + side * w * 0.35).dy, tip.dx, tip.dy)
+      ..quadraticBezierTo(
+          (base + dir * len * 0.5 - side * w * 0.35).dx,
+          (base + dir * len * 0.5 - side * w * 0.35).dy,
+          (base - side * w).dx,
+          (base - side * w).dy)
+      ..close();
+    canvas.drawPath(path, paint);
+    if (hash(seed, i, 10) < 0.55) {
+      var drop = tip + dir * w * (1.2 + hash(seed, i, 11) * 2);
+      canvas.drawCircle(drop, w * (0.5 + hash(seed, i, 12) * 0.6), paint);
+    }
+  }
+}
+
+/// _splashDrops is a splash's teardrops flung further, each pointing back
+/// the way it came.
+void _splashDrops(
+    ui.Canvas canvas, int seed, Offset c, double r, double wild, Paint paint) {
+  var drops = (8 + wild * 22).round();
+  for (var i = 0; i < drops; i++) {
+    var a = hash(seed, i, 13) * math.pi * 2;
+    var dir = Offset(math.cos(a), math.sin(a));
+    var far = r * (1.5 + math.pow(hash(seed, i, 14), 1.5) * 3.5 * wild);
+    var size = r *
+        0.12 *
+        (1.2 - far / (r * 5.5)).clamp(0.15, 1.0) *
+        (0.5 + hash(seed, i, 15));
+    var at = c + dir * far;
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.rotate(a);
+    canvas.drawPath(
+        Path()
+          ..addOval(Rect.fromCenter(
+              center: Offset.zero, width: size * 2.6, height: size * 1.6))
+          ..moveTo(-size * 1.1, -size * 0.45)
+          ..quadraticBezierTo(-size * 2.8, 0, -size * 1.1, size * 0.45)
+          ..close(),
+        paint);
+    canvas.restore();
+  }
+}
+
+/// _splashMist is a splash's fine mist of points round it.
+void _splashMist(
+    ui.Canvas canvas, int seed, Offset c, double r, double wild, Color colour) {
+  var mist = (40 + wild * 160).round();
+  var points = Float32List(mist * 2);
+  for (var i = 0; i < mist; i++) {
+    var a = hash(seed, i, 16) * math.pi * 2;
+    var d = r * (1.1 + math.pow(hash(seed, i, 17), 0.7) * 3.2);
+    points[i * 2] = c.dx + math.cos(a) * d;
+    points[i * 2 + 1] = c.dy + math.sin(a) * d;
+  }
+  canvas.drawRawPoints(
+      ui.PointMode.points,
+      points,
+      Paint()
+        ..color = colour
+        ..strokeWidth = math.max(1.0, r * 0.03)
+        ..strokeCap = StrokeCap.round);
 }
 
 /// _watercolour is washes on paper: each four thin layers slightly out of
 /// line, darker at the edges where the pigment gathered.
-void _watercolour(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
+void _watercolour(ui.Canvas canvas, Rect rect, ProceduralSpec spec) {
   var unit = _unit(rect, spec);
   var short = math.min(rect.width, rect.height);
   var washes = (2 + spec.density * 9).round();

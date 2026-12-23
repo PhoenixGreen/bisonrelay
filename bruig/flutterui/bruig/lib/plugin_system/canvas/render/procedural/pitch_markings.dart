@@ -14,7 +14,7 @@ void _ends(
 }
 
 /// _football: the Laws of the Game, for a 105 by 68 metre pitch.
-void _football(_Pen pen, _Field f, ProceduralSpec spec) {
+void _football(_Pen pen, _Field f) {
   var l = f.length, w = f.width;
   pen.rect(0, 0, l, w);
   pen.line(l / 2, 0, l / 2, w);
@@ -48,7 +48,7 @@ void _cornerArcs(_Pen pen, _Field f, double r) {
 }
 
 /// _futsal: the Futsal Laws of the Game, for a 40 by 20 metre court.
-void _futsal(_Pen pen, _Field f, ProceduralSpec spec) {
+void _futsal(_Pen pen, _Field f) {
   var l = f.length, w = f.width;
   pen.rect(0, 0, l, w);
   pen.line(l / 2, 0, l / 2, w);
@@ -212,7 +212,7 @@ void _basketball(
 }
 
 /// _tennis: the ITF's Rules of Tennis, a 23.77 by 10.97 m doubles court.
-void _tennis(_Pen pen, _Field f, ProceduralSpec spec) {
+void _tennis(_Pen pen, _Field f) {
   var l = f.length, w = f.width;
   var s = (w - 8.23) / 2;
   // The baselines may be up to 10 cm wide, and usually are.
@@ -237,7 +237,7 @@ void _tennis(_Pen pen, _Field f, ProceduralSpec spec) {
 }
 
 /// _hockey: FIH's Rules of Hockey, a 91.4 by 55 m pitch.
-void _hockey(_Pen pen, _Field f, ProceduralSpec spec) {
+void _hockey(_Pen pen, _Field f) {
   var l = f.length, w = f.width;
   pen.rect(0, 0, l, w);
   pen.line(l / 2, 0, l / 2, w);

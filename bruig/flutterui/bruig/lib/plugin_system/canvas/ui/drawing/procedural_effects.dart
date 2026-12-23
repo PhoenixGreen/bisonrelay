@@ -45,14 +45,14 @@ extension ProceduralEffects on ProceduralSettings {
 
   /// _metalGroup is the Metal texture's own settings.
   Widget _metalGroup() => CanvasControlGroup(label: "Metal", children: [
-        _amount("metalRoughness", "Roughness", metal.roughness, Amounts.unit,
-            (v) => _metalSet(metal.copyWith(roughness: v))),
-        _amount("metalShine", "Shine", metal.shine, Amounts.unit,
-            (v) => _metalSet(metal.copyWith(shine: v))),
-        _amount("metalRust", "Rust", metal.rust, Amounts.unit,
-            (v) => _metalSet(metal.copyWith(rust: v))),
-        _amount("metalDamage", "Damage", metal.damage, Amounts.unit,
-            (v) => _metalSet(metal.copyWith(damage: v))),
+        _amount("metalRoughness", "Roughness", _metal.roughness, Amounts.unit,
+            (v) => _metalSet(_metal.copyWith(roughness: v))),
+        _amount("metalShine", "Shine", _metal.shine, Amounts.unit,
+            (v) => _metalSet(_metal.copyWith(shine: v))),
+        _amount("metalRust", "Rust", _metal.rust, Amounts.unit,
+            (v) => _metalSet(_metal.copyWith(rust: v))),
+        _amount("metalDamage", "Damage", _metal.damage, Amounts.unit,
+            (v) => _metalSet(_metal.copyWith(damage: v))),
         const CanvasHint("The colours above are the sheet: Base is the "
             "metal, Main is the sheen along the brushing, and Accent is "
             "the rust. Shine is matt at nought and mirrored at one."),
@@ -149,7 +149,7 @@ extension ProceduralEffects on ProceduralSettings {
     );
   }
 
-  EffectsSpec get fx => spec.effects;
+  EffectsSpec get _fx => spec.effects;
 
   /// _amount is a number setting held to [range], under [key] when given;
   /// a drag on it is one undo step.
@@ -186,92 +186,102 @@ extension ProceduralEffects on ProceduralSettings {
         child: CanvasExpander(
           label: "Effects",
           remember: "background.effects",
-          trailing: fx.any ? "On" : "None",
+          trailing: _fx.any ? "On" : "None",
           children: [
-            CanvasControlGroup(label: "Finish", children: [
-              _fxField("opacity", "Pattern", fx.opacity, Amounts.unit,
-                  (v) => fx.copyWith(opacity: v)),
-              _fxField("glow", "Glow", fx.glow, Amounts.glow,
-                  (v) => fx.copyWith(glow: v)),
-              if (fx.glow > 0)
-                _fxField("glowSize", "Spread", fx.glowSize, Amounts.unit,
-                    (v) => fx.copyWith(glowSize: v)),
-              _fxField("blur", "Blur", fx.blur, Amounts.unit,
-                  (v) => fx.copyWith(blur: v)),
-              if (!layer)
-                _amount("fx-vignette", "Vignette", spec.vignette, Amounts.unit,
-                    (v) => _set(spec.copyWith(vignette: v))),
-              if (!layer) ...[
-                const CanvasLineBreak(),
-                _fxField("grain", "Grain", fx.grain, Amounts.unit,
-                    (v) => fx.copyWith(grain: v)),
-              ],
-              if (fx.grain > 0 && !layer)
-                _fxField("grainSize", "Grain size", fx.grainSize,
-                    Amounts.grainSize, (v) => fx.copyWith(grainSize: v),
-                    decimals: 1),
-              if (fx.grain > 0 && spec.animated && !layer)
-                CanvasToggle(
-                  key: const ValueKey("fx-grainMoves"),
-                  label: "Moves",
-                  value: fx.grainMoves,
-                  onChanged: (v) => _setNow(
-                      spec.copyWith(effects: fx.copyWith(grainMoves: v))),
-                ),
-              if (!layer)
-                _fxField("scanlines", "Scanlines", fx.scanlines, Amounts.unit,
-                    (v) => fx.copyWith(scanlines: v)),
-              if (fx.scanlines > 0 && !layer)
-                _fxField("scanlineSize", "Line gap", fx.scanlineSize,
-                    Amounts.scanlineGap, (v) => fx.copyWith(scanlineSize: v),
-                    decimals: 1),
-            ]),
-            // Where the eye goes, and where the pattern keeps clear of what is
-            // on top.
-            CanvasControlGroup(label: "Focus", children: [
-              _fxField("focus", "Fade out", fx.focus, Amounts.unit,
-                  (v) => fx.copyWith(focus: v)),
-              if (fx.focus > 0) ...[
-                _fxField("focusSize", "Size", fx.focusSize, Amounts.focusSize,
-                    (v) => fx.copyWith(focusSize: v)),
-                _fxField("focusX", "X", fx.focusX, Amounts.place,
-                    (v) => fx.copyWith(focusX: v)),
-                _fxField("focusY", "Y", fx.focusY, Amounts.place,
-                    (v) => fx.copyWith(focusY: v)),
-              ],
-            ]),
-            CanvasControlGroup(label: "Keep clear", children: [
-              CanvasDropdown<ClearArea>(
-                key: const ValueKey("fx-clear"),
-                label: "Area",
-                value: fx.clear,
-                width: 90,
-                options: [for (var a in ClearArea.values) (a, a.label)],
-                onChanged: (v) =>
-                    _setNow(spec.copyWith(effects: fx.copyWith(clear: v))),
-              ),
-              if (fx.clear != ClearArea.none) ...[
-                _fxField("clearSize", "Size", fx.clearSize, Amounts.unit,
-                    (v) => fx.copyWith(clearSize: v)),
-                _fxField("clearSoftness", "Softness", fx.clearSoftness,
-                    Amounts.unit, (v) => fx.copyWith(clearSoftness: v)),
-                _fxField("clearAmount", "Amount", fx.clearAmount, Amounts.unit,
-                    (v) => fx.copyWith(clearAmount: v)),
-              ],
-            ]),
-            if (!layer)
-              CanvasControlGroup(label: "Colour grade", children: [
-                _fxField("hue", "Hue", fx.hue, Amounts.hue,
-                    (v) => fx.copyWith(hue: v),
-                    decimals: 0, suffix: "°"),
-                _fxField("saturation", "Saturation", fx.saturation,
-                    Amounts.grade, (v) => fx.copyWith(saturation: v)),
-                _fxField("contrast", "Contrast", fx.contrast, Amounts.grade,
-                    (v) => fx.copyWith(contrast: v)),
-                _fxField("brightness", "Brightness", fx.brightness,
-                    Amounts.grade, (v) => fx.copyWith(brightness: v)),
-              ]),
+            _finishGroup(),
+            _focusGroup(),
+            _clearGroup(),
+            if (!layer) _gradeGroup(),
           ],
         ),
       );
+
+  /// _finishGroup is how strongly the pattern is drawn, its glow and blur, and
+  /// (for the background) its vignette, grain and scanlines.
+  Widget _finishGroup() => CanvasControlGroup(label: "Finish", children: [
+        _fxField("opacity", "Pattern", _fx.opacity, Amounts.unit,
+            (v) => _fx.copyWith(opacity: v)),
+        _fxField("glow", "Glow", _fx.glow, Amounts.glow,
+            (v) => _fx.copyWith(glow: v)),
+        if (_fx.glow > 0)
+          _fxField("glowSize", "Spread", _fx.glowSize, Amounts.unit,
+              (v) => _fx.copyWith(glowSize: v)),
+        _fxField("blur", "Blur", _fx.blur, Amounts.unit,
+            (v) => _fx.copyWith(blur: v)),
+        if (!layer)
+          _amount("fx-vignette", "Vignette", spec.vignette, Amounts.unit,
+              (v) => _set(spec.copyWith(vignette: v))),
+        if (!layer) ...[
+          const CanvasLineBreak(),
+          _fxField("grain", "Grain", _fx.grain, Amounts.unit,
+              (v) => _fx.copyWith(grain: v)),
+        ],
+        if (_fx.grain > 0 && !layer)
+          _fxField("grainSize", "Grain size", _fx.grainSize, Amounts.grainSize,
+              (v) => _fx.copyWith(grainSize: v),
+              decimals: 1),
+        if (_fx.grain > 0 && spec.animated && !layer)
+          CanvasToggle(
+            key: const ValueKey("fx-grainMoves"),
+            label: "Moves",
+            value: _fx.grainMoves,
+            onChanged: (v) =>
+                _setNow(spec.copyWith(effects: _fx.copyWith(grainMoves: v))),
+          ),
+        if (!layer)
+          _fxField("scanlines", "Scanlines", _fx.scanlines, Amounts.unit,
+              (v) => _fx.copyWith(scanlines: v)),
+        if (_fx.scanlines > 0 && !layer)
+          _fxField("scanlineSize", "Line gap", _fx.scanlineSize,
+              Amounts.scanlineGap, (v) => _fx.copyWith(scanlineSize: v),
+              decimals: 1),
+      ]);
+
+  /// _focusGroup is where the eye goes: the pattern faded out round a point.
+  Widget _focusGroup() => CanvasControlGroup(label: "Focus", children: [
+        _fxField("focus", "Fade out", _fx.focus, Amounts.unit,
+            (v) => _fx.copyWith(focus: v)),
+        if (_fx.focus > 0) ...[
+          _fxField("focusSize", "Size", _fx.focusSize, Amounts.focusSize,
+              (v) => _fx.copyWith(focusSize: v)),
+          _fxField("focusX", "X", _fx.focusX, Amounts.place,
+              (v) => _fx.copyWith(focusX: v)),
+          _fxField("focusY", "Y", _fx.focusY, Amounts.place,
+              (v) => _fx.copyWith(focusY: v)),
+        ],
+      ]);
+
+  /// _clearGroup is where the pattern keeps clear of what is on top.
+  Widget _clearGroup() => CanvasControlGroup(label: "Keep clear", children: [
+        CanvasDropdown<ClearArea>(
+          key: const ValueKey("fx-clear"),
+          label: "Area",
+          value: _fx.clear,
+          width: 90,
+          options: [for (var a in ClearArea.values) (a, a.label)],
+          onChanged: (v) =>
+              _setNow(spec.copyWith(effects: _fx.copyWith(clear: v))),
+        ),
+        if (_fx.clear != ClearArea.none) ...[
+          _fxField("clearSize", "Size", _fx.clearSize, Amounts.unit,
+              (v) => _fx.copyWith(clearSize: v)),
+          _fxField("clearSoftness", "Softness", _fx.clearSoftness, Amounts.unit,
+              (v) => _fx.copyWith(clearSoftness: v)),
+          _fxField("clearAmount", "Amount", _fx.clearAmount, Amounts.unit,
+              (v) => _fx.copyWith(clearAmount: v)),
+        ],
+      ]);
+
+  /// _gradeGroup is the background's colour grade.
+  Widget _gradeGroup() => CanvasControlGroup(label: "Colour grade", children: [
+        _fxField(
+            "hue", "Hue", _fx.hue, Amounts.hue, (v) => _fx.copyWith(hue: v),
+            decimals: 0, suffix: "°"),
+        _fxField("saturation", "Saturation", _fx.saturation, Amounts.grade,
+            (v) => _fx.copyWith(saturation: v)),
+        _fxField("contrast", "Contrast", _fx.contrast, Amounts.grade,
+            (v) => _fx.copyWith(contrast: v)),
+        _fxField("brightness", "Brightness", _fx.brightness, Amounts.grade,
+            (v) => _fx.copyWith(brightness: v)),
+      ]);
 }

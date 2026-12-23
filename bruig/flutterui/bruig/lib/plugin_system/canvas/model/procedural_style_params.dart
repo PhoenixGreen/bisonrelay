@@ -4,7 +4,9 @@ import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 
 // procedural_style_params.dart is each style's own settings. See StyleParam.
 
-/// paramsOf is [style]'s own settings, in the order they are shown.
+/// paramsOf is [style]'s own settings, in the order they are shown. Every
+/// style is named, so a new one does not compile until its settings are
+/// decided.
 List<StyleParam> paramsOf(ProceduralStyle style) => switch (style) {
       ProceduralStyle.blockchain => _blockchainParams,
       ProceduralStyle.dotGrid => _dotGridParams,
@@ -25,7 +27,8 @@ List<StyleParam> paramsOf(ProceduralStyle style) => switch (style) {
       ProceduralStyle.surface => _surfaceParams,
       ProceduralStyle.pitch => _pitchParams,
       ProceduralStyle.metal => _metalParams,
-      _ => const [],
+      // Rings keeps its settings in RingSpec, for its icon lists.
+      ProceduralStyle.plain || ProceduralStyle.rings => const [],
     };
 
 const _chain = {

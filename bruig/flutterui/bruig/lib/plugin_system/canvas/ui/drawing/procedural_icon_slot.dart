@@ -15,38 +15,7 @@ extension ProceduralIconSlot on ProceduralSettings {
 
     void set(RingIcon next) => _put(rings, place, next);
 
-    // Nothing chosen yet: the two ways of choosing one, and what it would do.
-    if (icon == null) {
-      return [
-        CanvasIconButton(
-          key: ValueKey("ringIconPick-$at"),
-          icon: Icons.add_photo_alternate,
-          tooltip: "Choose a picture from a file",
-          onPressed: () async {
-            var id = await pickCanvasImage(context);
-            if (id == null) return;
-            set(RingIcon(asset: id, place: place));
-          },
-        ),
-        CanvasIconButton(
-          key: ValueKey("ringIconLibrary-$at"),
-          icon: Icons.photo_library_outlined,
-          tooltip: "Use a picture you have already added",
-          onPressed: () async {
-            var id = await showRecentPictures(context);
-            if (id == null) return;
-            set(RingIcon(asset: id, place: place));
-          },
-        ),
-        CanvasHint(around
-            ? "Pictures spaced around a ring like beads on it, each turned to "
-                "face out of it. They inherit the ring: where it is, how big "
-                "it has grown and how far through its fade it is."
-            : "One picture in the middle of the rings, sized against the ring "
-                "it is tied to -- so it arrives, swells and dissolves with "
-                "it."),
-      ];
-    }
+    if (icon == null) return _iconSlotEmpty(context, place, set);
 
     return [
       CanvasIconButton(
@@ -148,215 +117,265 @@ extension ProceduralIconSlot on ProceduralSettings {
         tooltip: "Take this picture off the rings",
         onPressed: () => _put(rings, place, null),
       ),
-      if (around) ...[
-        // What it may be drawn as instead, and how often. Six of one picture
-        // round a ring is a pattern; a crest, a ball and a boot is a set.
-        const CanvasLineBreak(),
-        for (var (n, pick) in icon.also.indexed) ...[
-          CanvasIconButton(
-            key: ValueKey("ringIconAlsoPick-$at$n"),
-            icon: pick.asset.isEmpty
-                ? Icons.add_photo_alternate
-                : Icons.image_outlined,
-            tooltip: "Choose this picture from a file",
-            onPressed: () async {
-              var id = await pickCanvasImage(context);
-              if (id == null) return;
-              set(_withPick(icon, n, pick.copyWith(asset: id)));
-            },
-          ),
-          CanvasIconButton(
-            key: ValueKey("ringIconAlsoLibrary-$at$n"),
-            icon: Icons.photo_library_outlined,
-            tooltip: "Use a picture you have already added",
-            onPressed: () async {
-              var id = await showRecentPictures(context);
-              if (id == null) return;
-              set(_withPick(icon, n, pick.copyWith(asset: id)));
-            },
-          ),
-          CanvasNumberField(
-            key: ValueKey("ringIconAlsoWeight-$at$n"),
-            label: "How often",
-            decimals: 1,
-            width: 58,
-            value: pick.weight,
-            min: Amounts.weight.least,
-            max: Amounts.weight.most,
-            onChanged: (v) {
-              onBegin();
-              set(_withPick(icon, n, pick.copyWith(weight: v)));
-            },
-            onCommit: onCommit,
-          ),
-          CanvasIconButton(
-            key: ValueKey("ringIconAlsoRemove-$at$n"),
-            icon: Icons.close,
-            tooltip: "Stop using this picture",
-            onPressed: () => set(icon.copyWith(also: [
-              for (var (m, other) in icon.also.indexed)
-                if (m != n) other,
-            ])),
-          ),
-          // A line each: side by side, two pictures' buttons look alike.
-          const CanvasLineBreak(),
-        ],
-        // The first picture's own share, meaningless until there is another.
-        if (icon.also.isNotEmpty)
-          CanvasNumberField(
-            key: ValueKey("ringIconWeight-$at"),
-            label: "First one",
-            decimals: 1,
-            width: 58,
-            value: icon.weight,
-            min: Amounts.weight.least,
-            max: Amounts.weight.most,
-            onChanged: (v) {
-              onBegin();
-              set(icon.copyWith(weight: v));
-            },
-            onCommit: onCommit,
-          ),
+      if (around) ..._iconAround(context, icon, place, set),
+      if (!around) ..._iconMiddle(icon, place, set),
+    ];
+  }
+
+  /// _iconSlotEmpty is a placing with nothing chosen yet: the two ways of
+  /// choosing one, and what it would do.
+  List<Widget> _iconSlotEmpty(
+      BuildContext context, RingIconPlace place, void Function(RingIcon) set) {
+    var at = place.name;
+    return [
+      CanvasIconButton(
+        key: ValueKey("ringIconPick-$at"),
+        icon: Icons.add_photo_alternate,
+        tooltip: "Choose a picture from a file",
+        onPressed: () async {
+          var id = await pickCanvasImage(context);
+          if (id == null) return;
+          set(RingIcon(asset: id, place: place));
+        },
+      ),
+      CanvasIconButton(
+        key: ValueKey("ringIconLibrary-$at"),
+        icon: Icons.photo_library_outlined,
+        tooltip: "Use a picture you have already added",
+        onPressed: () async {
+          var id = await showRecentPictures(context);
+          if (id == null) return;
+          set(RingIcon(asset: id, place: place));
+        },
+      ),
+      CanvasHint(place == RingIconPlace.around
+          ? "Pictures spaced around a ring like beads on it, each turned to "
+              "face out of it. They inherit the ring: where it is, how big "
+              "it has grown and how far through its fade it is."
+          : "One picture in the middle of the rings, sized against the ring "
+              "it is tied to -- so it arrives, swells and dissolves with "
+              "it."),
+    ];
+  }
+
+  /// _iconAround is what a set round a ring may also be drawn as, and how
+  /// far each picture may differ (see RingDrift).
+  List<Widget> _iconAround(BuildContext context, RingIcon icon,
+      RingIconPlace place, void Function(RingIcon) set) {
+    var at = place.name;
+    return [
+      // What it may be drawn as instead, and how often. Six of one picture
+      // round a ring is a pattern; a crest, a ball and a boot is a set.
+      const CanvasLineBreak(),
+      for (var (n, pick) in icon.also.indexed) ...[
         CanvasIconButton(
-          key: ValueKey("ringIconAlsoAdd-$at"),
-          icon: Icons.library_add_outlined,
-          tooltip: "Another picture to use around this ring",
-          onPressed: () =>
-              set(icon.copyWith(also: [...icon.also, const RingPick()])),
+          key: ValueKey("ringIconAlsoPick-$at$n"),
+          icon: pick.asset.isEmpty
+              ? Icons.add_photo_alternate
+              : Icons.image_outlined,
+          tooltip: "Choose this picture from a file",
+          onPressed: () async {
+            var id = await pickCanvasImage(context);
+            if (id == null) return;
+            set(_withPick(icon, n, pick.copyWith(asset: id)));
+          },
         ),
-        if (icon.also.isNotEmpty)
-          const CanvasHint(
-              "Each place around the ring takes one of these pictures at "
-              "random. How often is how much of the draw it gets: one at two "
-              "comes up twice as often as one at one, and one at nought "
-              "never."),
-        // How far each one may differ from the rest: pictures threaded on a
-        // wire, or pictures that happen to be near a ring.
+        CanvasIconButton(
+          key: ValueKey("ringIconAlsoLibrary-$at$n"),
+          icon: Icons.photo_library_outlined,
+          tooltip: "Use a picture you have already added",
+          onPressed: () async {
+            var id = await showRecentPictures(context);
+            if (id == null) return;
+            set(_withPick(icon, n, pick.copyWith(asset: id)));
+          },
+        ),
+        CanvasNumberField(
+          key: ValueKey("ringIconAlsoWeight-$at$n"),
+          label: "How often",
+          decimals: 1,
+          width: 58,
+          value: pick.weight,
+          min: Amounts.weight.least,
+          max: Amounts.weight.most,
+          onChanged: (v) {
+            onBegin();
+            set(_withPick(icon, n, pick.copyWith(weight: v)));
+          },
+          onCommit: onCommit,
+        ),
+        CanvasIconButton(
+          key: ValueKey("ringIconAlsoRemove-$at$n"),
+          icon: Icons.close,
+          tooltip: "Stop using this picture",
+          onPressed: () => set(icon.copyWith(also: [
+            for (var (m, other) in icon.also.indexed)
+              if (m != n) other,
+          ])),
+        ),
+        // A line each: side by side, two pictures' buttons look alike.
         const CanvasLineBreak(),
-        ..._drift(icon, place, "When", "Time", icon.driftWhen,
-            (d) => icon.copyWith(driftWhen: d)),
-        ..._drift(icon, place, "Where", "Position", icon.driftWhere,
-            (d) => icon.copyWith(driftWhere: d)),
-        ..._drift(icon, place, "Size", "Size", icon.driftSize,
-            (d) => icon.copyWith(driftSize: d),
-            range: Amounts.driftSize),
-        ..._drift(icon, place, "Turn", "Turn", icon.driftTurn,
-            (d) => icon.copyWith(driftTurn: d),
-            range: Amounts.turn, decimals: 0, suffix: "\u00b0"),
-        // A share of the ring's strength, nought invisible and one the ring's
-        // own; never more: a full-strength ring cannot be brightened.
-        ..._drift(icon, place, "Fade", "Fade", icon.driftFade,
-            (d) => icon.copyWith(driftFade: d),
-            least: 0),
-        const CanvasHint(
-            "How far each of these pictures is allowed to differ from the "
-            "rest, and every one of them takes its own place in the range. "
-            "Time is measured in the ring's life, so a picture moved through "
-            "it sits off the line -- ahead of the ring or behind it -- and "
-            "arrives and leaves at its own moment. One moved past either end "
-            "of the life is not born yet, or gone. Position is measured in "
-            "the gap to the next picture. Size is added to one: a half is "
-            "half as big again. Fade is a share of the strength its ring is "
-            "drawn at, so a half is half of it and nought is nothing."),
       ],
-      // What a picture in the middle may set rather than inherit from its ring,
-      // each off until switched on. Only in the middle: a set round a ring
-      // differs by the ranges above.
-      if (!around) ...[
-        const CanvasLineBreak(),
-        CanvasToggle(
-          key: ValueKey("ringIconOwnFade-$at"),
-          label: "Own opacity",
-          value: icon.opacity != null,
-          onChanged: (v) =>
-              set(icon.copyWith(setOpacity: true, opacity: v ? 1.0 : null)),
+      // The first picture's own share, meaningless until there is another.
+      if (icon.also.isNotEmpty)
+        CanvasNumberField(
+          key: ValueKey("ringIconWeight-$at"),
+          label: "First one",
+          decimals: 1,
+          width: 58,
+          value: icon.weight,
+          min: Amounts.weight.least,
+          max: Amounts.weight.most,
+          onChanged: (v) {
+            onBegin();
+            set(icon.copyWith(weight: v));
+          },
+          onCommit: onCommit,
         ),
-        if (icon.opacity != null)
-          CanvasNumberField(
-            key: ValueKey("ringIconOpacity-$at"),
-            label: "Opacity",
-            decimals: 2,
-            width: 58,
-            value: icon.opacity!,
-            min: Amounts.unit.least,
-            max: Amounts.unit.most,
-            onChanged: (v) {
-              onBegin();
-              set(icon.copyWith(setOpacity: true, opacity: v));
-            },
-            onCommit: onCommit,
-          ),
-        CanvasToggle(
-          key: ValueKey("ringIconOwnSmallest-$at"),
-          label: "Smallest",
-          value: icon.smallest != null,
-          onChanged: (v) =>
-              set(icon.copyWith(setSmallest: true, smallest: v ? 0.1 : null)),
-        ),
-        if (icon.smallest != null)
-          CanvasNumberField(
-            key: ValueKey("ringIconSmallest-$at"),
-            label: "No smaller than",
-            decimals: 2,
-            width: 58,
-            value: icon.smallest!,
-            min: Amounts.iconBounds.least,
-            max: Amounts.iconBounds.most,
-            onChanged: (v) {
-              onBegin();
-              set(icon.copyWith(setSmallest: true, smallest: v));
-            },
-            onCommit: onCommit,
-          ),
-        CanvasToggle(
-          key: ValueKey("ringIconOwnLargest-$at"),
-          label: "Largest",
-          value: icon.largest != null,
-          onChanged: (v) =>
-              set(icon.copyWith(setLargest: true, largest: v ? 0.4 : null)),
-        ),
-        if (icon.largest != null)
-          CanvasNumberField(
-            key: ValueKey("ringIconLargest-$at"),
-            label: "No bigger than",
-            decimals: 2,
-            width: 58,
-            value: icon.largest!,
-            min: Amounts.iconBounds.least,
-            max: Amounts.iconBounds.most,
-            onChanged: (v) {
-              onBegin();
-              set(icon.copyWith(setLargest: true, largest: v));
-            },
-            onCommit: onCommit,
-          ),
-        CanvasToggle(
-          key: ValueKey("ringIconHoldIn-$at"),
-          label: "No fade in",
-          value: icon.holdIn,
-          onChanged: (v) => set(icon.copyWith(holdIn: v)),
-        ),
-        CanvasToggle(
-          key: ValueKey("ringIconHoldOut-$at"),
-          label: "No fade out",
-          value: icon.holdOut,
-          onChanged: (v) => set(icon.copyWith(holdOut: v)),
-        ),
-        CanvasToggle(
-          key: ValueKey("ringIconFirstRun-$at"),
-          label: "First run only",
-          value: icon.firstRunOnly,
-          onChanged: (v) => set(icon.copyWith(firstRunOnly: v)),
-        ),
+      CanvasIconButton(
+        key: ValueKey("ringIconAlsoAdd-$at"),
+        icon: Icons.library_add_outlined,
+        tooltip: "Another picture to use around this ring",
+        onPressed: () =>
+            set(icon.copyWith(also: [...icon.also, const RingPick()])),
+      ),
+      if (icon.also.isNotEmpty)
         const CanvasHint(
-            "Off, each of these is inherited from the ring the picture is "
-            "tied to. Own opacity draws it at one strength whatever the ring "
-            "is doing. Smallest and largest hold its size between two "
-            "fractions of the page, so it stops growing with the ring rather "
-            "than growing out of the picture. The two fades leave out the "
-            "ring's arrival or its departure, and first run only says it "
-            "once."),
-      ],
+            "Each place around the ring takes one of these pictures at "
+            "random. How often is how much of the draw it gets: one at two "
+            "comes up twice as often as one at one, and one at nought "
+            "never."),
+      // How far each one may differ from the rest: pictures threaded on a
+      // wire, or pictures that happen to be near a ring.
+      const CanvasLineBreak(),
+      ..._drift(place, "When", "Time", icon.driftWhen,
+          (d) => icon.copyWith(driftWhen: d)),
+      ..._drift(place, "Where", "Position", icon.driftWhere,
+          (d) => icon.copyWith(driftWhere: d)),
+      ..._drift(place, "Size", "Size", icon.driftSize,
+          (d) => icon.copyWith(driftSize: d),
+          range: Amounts.driftSize),
+      ..._drift(place, "Turn", "Turn", icon.driftTurn,
+          (d) => icon.copyWith(driftTurn: d),
+          range: Amounts.turn, decimals: 0, suffix: "\u00b0"),
+      // A share of the ring's strength, nought invisible and one the ring's
+      // own; never more: a full-strength ring cannot be brightened.
+      ..._drift(place, "Fade", "Fade", icon.driftFade,
+          (d) => icon.copyWith(driftFade: d),
+          least: 0),
+      const CanvasHint(
+          "How far each of these pictures is allowed to differ from the "
+          "rest, and every one of them takes its own place in the range. "
+          "Time is measured in the ring's life, so a picture moved through "
+          "it sits off the line -- ahead of the ring or behind it -- and "
+          "arrives and leaves at its own moment. One moved past either end "
+          "of the life is not born yet, or gone. Position is measured in "
+          "the gap to the next picture. Size is added to one: a half is "
+          "half as big again. Fade is a share of the strength its ring is "
+          "drawn at, so a half is half of it and nought is nothing."),
+    ];
+  }
+
+  /// _iconMiddle is what a picture in the middle may set rather than inherit
+  /// from its ring, each off until switched on. Only in the middle: a set
+  /// round a ring differs by the ranges [_iconAround] gives.
+  List<Widget> _iconMiddle(
+      RingIcon icon, RingIconPlace place, void Function(RingIcon) set) {
+    var at = place.name;
+    return [
+      const CanvasLineBreak(),
+      CanvasToggle(
+        key: ValueKey("ringIconOwnFade-$at"),
+        label: "Own opacity",
+        value: icon.opacity != null,
+        onChanged: (v) =>
+            set(icon.copyWith(setOpacity: true, opacity: v ? 1.0 : null)),
+      ),
+      if (icon.opacity != null)
+        CanvasNumberField(
+          key: ValueKey("ringIconOpacity-$at"),
+          label: "Opacity",
+          decimals: 2,
+          width: 58,
+          value: icon.opacity!,
+          min: Amounts.unit.least,
+          max: Amounts.unit.most,
+          onChanged: (v) {
+            onBegin();
+            set(icon.copyWith(setOpacity: true, opacity: v));
+          },
+          onCommit: onCommit,
+        ),
+      CanvasToggle(
+        key: ValueKey("ringIconOwnSmallest-$at"),
+        label: "Smallest",
+        value: icon.smallest != null,
+        onChanged: (v) =>
+            set(icon.copyWith(setSmallest: true, smallest: v ? 0.1 : null)),
+      ),
+      if (icon.smallest != null)
+        CanvasNumberField(
+          key: ValueKey("ringIconSmallest-$at"),
+          label: "No smaller than",
+          decimals: 2,
+          width: 58,
+          value: icon.smallest!,
+          min: Amounts.iconBounds.least,
+          max: Amounts.iconBounds.most,
+          onChanged: (v) {
+            onBegin();
+            set(icon.copyWith(setSmallest: true, smallest: v));
+          },
+          onCommit: onCommit,
+        ),
+      CanvasToggle(
+        key: ValueKey("ringIconOwnLargest-$at"),
+        label: "Largest",
+        value: icon.largest != null,
+        onChanged: (v) =>
+            set(icon.copyWith(setLargest: true, largest: v ? 0.4 : null)),
+      ),
+      if (icon.largest != null)
+        CanvasNumberField(
+          key: ValueKey("ringIconLargest-$at"),
+          label: "No bigger than",
+          decimals: 2,
+          width: 58,
+          value: icon.largest!,
+          min: Amounts.iconBounds.least,
+          max: Amounts.iconBounds.most,
+          onChanged: (v) {
+            onBegin();
+            set(icon.copyWith(setLargest: true, largest: v));
+          },
+          onCommit: onCommit,
+        ),
+      CanvasToggle(
+        key: ValueKey("ringIconHoldIn-$at"),
+        label: "No fade in",
+        value: icon.holdIn,
+        onChanged: (v) => set(icon.copyWith(holdIn: v)),
+      ),
+      CanvasToggle(
+        key: ValueKey("ringIconHoldOut-$at"),
+        label: "No fade out",
+        value: icon.holdOut,
+        onChanged: (v) => set(icon.copyWith(holdOut: v)),
+      ),
+      CanvasToggle(
+        key: ValueKey("ringIconFirstRun-$at"),
+        label: "First run only",
+        value: icon.firstRunOnly,
+        onChanged: (v) => set(icon.copyWith(firstRunOnly: v)),
+      ),
+      const CanvasHint(
+          "Off, each of these is inherited from the ring the picture is "
+          "tied to. Own opacity draws it at one strength whatever the ring "
+          "is doing. Smallest and largest hold its size between two "
+          "fractions of the page, so it stops growing with the ring rather "
+          "than growing out of the picture. The two fades leave out the "
+          "ring's arrival or its departure, and first run only says it "
+          "once."),
     ];
   }
 
@@ -371,7 +390,6 @@ extension ProceduralIconSlot on ProceduralSettings {
   /// the useful thing to say is usually lopsided (a little smaller and a lot
   /// bigger, late but never early). See RingDrift.
   List<Widget> _drift(
-    RingIcon icon,
     RingIconPlace place,
     String name,
     String label,
@@ -456,7 +474,7 @@ extension ProceduralIconSlot on ProceduralSettings {
             spec.animated || layer ? "Moves" : "Still"),
       if (by.containsKey("effects"))
         part("effects", Icons.auto_awesome_outlined, "Effects",
-            fx.any ? "On" : "None"),
+            _fx.any ? "On" : "None"),
       if (by.containsKey("lights"))
         part("lights", Icons.light_mode_outlined, "Lights",
             light.on ? "Spotlight" : "None"),
@@ -467,7 +485,7 @@ extension ProceduralIconSlot on ProceduralSettings {
 
   LightSpec get light => spec.light;
 
-  MetalSpec get metal => spec.metal;
+  MetalSpec get _metal => spec.metal;
 
   /// _light, _lightNow and _metalSet are _set and _setNow for the two specs
   /// of their own, the way _rings is for the rings.

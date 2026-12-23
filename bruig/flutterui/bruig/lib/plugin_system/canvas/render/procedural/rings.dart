@@ -6,9 +6,9 @@ part of 'generators.dart';
 /// _rings is concentric rings travelling out of, or into, a point. Each ring
 /// lives from [RingSpec.from] to [RingSpec.to] (one is the page's far
 /// corner), the set spread evenly through that life. [page] is the canvas,
-/// not the painted [area], which is larger when the pattern is turned.
-void _rings(ui.Canvas canvas, Rect area, Rect page, ProceduralSpec spec,
-    double t, int round, CanvasImageSource? images) {
+/// not the larger area a turned pattern is painted over.
+void _rings(ui.Canvas canvas, Rect page, ProceduralSpec spec, double t,
+    int round, CanvasImageSource? images) {
   var ring = spec.rings;
   var count = ring.count.clamp(1, 200);
   var centre = Offset(
@@ -61,29 +61,9 @@ void _rings(ui.Canvas canvas, Rect area, Rect page, ProceduralSpec spec,
     var radius = radiusAt(through);
     if (radius <= 0.5) continue;
 
-    var width = math.max(
-        0.4,
-        unit *
-            ring.width *
-            (1 + (hash(spec.seed + 3, i, 1) - 0.5) * 2 * ring.widthJitter));
-    // A soft edge fades the width too: a hairline at a fifth of its strength
-    // looks much like one at half, so alpha alone does not read as arriving.
-    if (ring.edge == RingEdge.soft) width *= 0.25 + 0.75 * fade;
+    var paint = _ringPaint(spec, i, unit, fade, alpha);
 
-    // Every accentEvery-th ring in the accent, so the set has a rhythm
-    // rather than looking like a target, with colorJitter towards the other.
-    var accent = ring.accentEvery > 0 && i % ring.accentEvery == 0;
-    var mix = hash(spec.seed + 7, i, 2) * ring.colorJitter;
-    var color = Color.lerp(accent ? spec.accent : spec.foreground,
-        accent ? spec.foreground : spec.accent, mix)!;
-
-    var paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..strokeCap = StrokeCap.round
-      ..color = faded(color, alpha);
-
-    if (showRing) _drawRing(canvas, centre, radius, spec, ring, i, paint, area);
+    if (showRing) _drawRing(canvas, centre, radius, spec, ring, i, paint);
 
     // Icons after the ring so they sit on the line, at the ring's strength.
     for (var icon in ring.icons) {
@@ -93,7 +73,42 @@ void _rings(ui.Canvas canvas, Rect area, Rect page, ProceduralSpec spec,
     }
   }
 
-  // Icons on no ring (RingIcon.ring 0). See _drawLooseIcon.
+  _drawLooseIcons(canvas, images, spec, centre, t, unit, round);
+}
+
+/// _ringPaint is the stroke ring [i] of [spec] is drawn with, [fade]
+/// through its life and [alpha] strong, its width a share of [unit].
+Paint _ringPaint(
+    ProceduralSpec spec, int i, double unit, double fade, double alpha) {
+  var ring = spec.rings;
+  var width = math.max(
+      0.4,
+      unit *
+          ring.width *
+          (1 + (hash(spec.seed + 3, i, 1) - 0.5) * 2 * ring.widthJitter));
+  // A soft edge fades the width too: a hairline at a fifth of its strength
+  // looks much like one at half, so alpha alone does not read as arriving.
+  if (ring.edge == RingEdge.soft) width *= 0.25 + 0.75 * fade;
+
+  // Every accentEvery-th ring in the accent, so the set has a rhythm rather
+  // than looking like a target, with colorJitter towards the other.
+  var accent = ring.accentEvery > 0 && i % ring.accentEvery == 0;
+  var mix = hash(spec.seed + 7, i, 2) * ring.colorJitter;
+  var color = Color.lerp(accent ? spec.accent : spec.foreground,
+      accent ? spec.foreground : spec.accent, mix)!;
+
+  return Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.round
+    ..color = faded(color, alpha);
+}
+
+/// _drawLooseIcons draws the icons on no ring (RingIcon.ring 0), at [t]
+/// through the pattern's runs. See _drawLooseIcon.
+void _drawLooseIcons(ui.Canvas canvas, CanvasImageSource? images,
+    ProceduralSpec spec, Offset centre, double t, double unit, int round) {
+  var ring = spec.rings;
   for (var icon in ring.icons) {
     if (icon.ring > 0 || icon.asset.isEmpty) continue;
     var span = proceduralRunSeconds(spec);
@@ -320,7 +335,7 @@ void _drawRingIcons(
 /// _drawRing draws one ring. A clean or only distorted ring is one call; one
 /// with noise, glitch or grunge is walked round in steps.
 void _drawRing(ui.Canvas canvas, Offset centre, double radius,
-    ProceduralSpec spec, RingSpec ring, int index, Paint paint, Rect area) {
+    ProceduralSpec spec, RingSpec ring, int index, Paint paint) {
   var wobbly = ring.noise > 0 || ring.grunge > 0;
   var broken = ring.glitch > 0;
 
@@ -343,12 +358,26 @@ void _drawRing(ui.Canvas canvas, Offset centre, double radius,
     return;
   }
 
+  var full = paint.strokeWidth;
+  var path = _wobblyRing(centre, radius, spec, ring, index);
+  if (ring.grunge > 0) {
+    // Grunge thins the line as well as breaking it.
+    paint.strokeWidth = math.max(0.4, full * (1 - ring.grunge * 0.35));
+  }
+  canvas.drawPath(path, paint);
+  paint.strokeWidth = full;
+}
+
+/// _wobblyRing is ring [index]'s outline walked round in steps: wandering
+/// with its noise, sliced by its glitch, broken by its grunge.
+ui.Path _wobblyRing(Offset centre, double radius, ProceduralSpec spec,
+    RingSpec ring, int index) {
+  var broken = ring.glitch > 0;
   // Enough steps that the wobble is not a polygon, few enough to be cheap.
   var steps = (36 + radius * 0.35).clamp(36, 220).round();
   var lean = hash(spec.seed + 5, index, 4) * math.pi;
   var squashX = 1 - ring.distortion * 0.5;
   var squashY = 1 + ring.distortion * 0.35;
-  var full = paint.strokeWidth;
 
   Offset at(double turn, double wobble) {
     var x = math.cos(turn) * radius * squashX * wobble;
@@ -394,10 +423,5 @@ void _drawRing(ui.Canvas canvas, Offset centre, double radius,
     }
   }
 
-  if (ring.grunge > 0) {
-    // Grunge thins the line as well as breaking it.
-    paint.strokeWidth = math.max(0.4, full * (1 - ring.grunge * 0.35));
-  }
-  canvas.drawPath(path, paint);
-  paint.strokeWidth = full;
+  return path;
 }

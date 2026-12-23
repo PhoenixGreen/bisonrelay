@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_metal.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
@@ -103,8 +104,8 @@ class ProceduralDetail {
   static const _editor = ProceduralDetail(1);
 
   /// ProceduralDetail.export is an export's own pixels, [_perUnit] a design
-  /// unit, up to 4096 a side. With the editor's 448, a 1920-wide
-  /// export blew each point up to four pixels, and the metal came out
+  /// unit, up to 4096 a side. At the editor's 448, a 1920-wide export would
+  /// blow each point up to four pixels, and the metal would come out
   /// blotchy and grainy.
   const ProceduralDetail.export(this._perUnit) : _most = 4096;
 
@@ -176,9 +177,8 @@ void paintProcedural(ui.Canvas canvas, Rect rect, ProceduralSpec input,
 }
 
 /// _paintOnce draws the background at one moment. See paintProcedural.
-void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
+void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double time,
     double frameRate, CanvasImageSource? images, ProceduralDetail detail) {
-  var spec = input;
   var fx = spec.effects;
 
   // The grade covers all but the grain (the film, not the scene).
@@ -191,7 +191,35 @@ void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
   canvas.clipRect(rect);
 
   _paintBase(canvas, rect, spec);
+  var (:moment, :t, :round) = _patternClock(spec, time, frameRate);
+  _patternLayer(canvas, rect, spec, t, round, images, detail);
+  _paintLayers(canvas, rect, spec, moment, round, images, detail);
 
+  canvas.restore();
+
+  // The light is part of the scene; the vignette is the lens, so after it.
+  if (spec.light.on) _paintLight(canvas, rect, spec.light);
+
+  if (spec.vignette > 0) _vignette(canvas, rect, spec.vignette);
+
+  if (fx.scanlines > 0) _scanlines(canvas, rect, fx);
+
+  if (fx.grades) canvas.restore();
+
+  if (fx.grain > 0) {
+    var frame = spec.animated && fx.grainMoves
+        ? (time * (frameRate > 0 ? frameRate : 24)).floor()
+        : 0;
+    _grain(canvas, rect, fx, spec.seed * 7919 + frame);
+  }
+}
+
+/// _patternClock is where [spec]'s pattern is at the document's [time]:
+/// [moment], the document's time after any rest, which the layers keep to
+/// at their own pace; [t], the pattern's own time; and [round], which run
+/// the movement is on (see RingIcon.firstRunOnly).
+({double moment, double t, int round}) _patternClock(
+    ProceduralSpec spec, double time, double frameRate) {
   // A rest, first, so speed and pass length are in the pattern's own time.
   var moment = time;
   if (spec.animated && spec.pauseFor > 0 && frameRate > 0) {
@@ -199,7 +227,6 @@ void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
   }
 
   var t = spec.animated ? moment * spec.speed : 0.0;
-  // Which run the movement is on. See RingIcon.firstRunOnly.
   var round = 0;
   if (spec.inRuns) {
     // Counted in runs, timed in frames (passFrames); speed is ignored.
@@ -223,11 +250,22 @@ void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
     var run = proceduralRunSeconds(spec);
     if (run > 0) round = (t / run).floor();
   }
-  _patternLayer(canvas, rect, spec, t, round, images, detail);
+  return (moment: moment, t: t, round: round);
+}
 
-  // The layers over it, each through its own saveLayer so its opacity and
-  // blend apply to it as a whole. A plain layer is a wash of its colour.
-  for (var layer in input.layers) {
+/// _paintLayers draws [spec]'s layers over its pattern, each through its own
+/// saveLayer so its opacity and blend apply to it as a whole, on the
+/// background's clock ([moment], [round]) at the layer's own pace. A plain
+/// layer is a wash of its colour.
+void _paintLayers(
+    ui.Canvas canvas,
+    Rect rect,
+    ProceduralSpec spec,
+    double moment,
+    int round,
+    CanvasImageSource? images,
+    ProceduralDetail detail) {
+  for (var layer in spec.layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
     var ls = layer.spec;
     canvas.saveLayer(
@@ -236,28 +274,9 @@ void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
           ..blendMode = layer.blend.flutter
           ..color = Color.fromRGBO(0, 0, 0, layer.opacity.clamp(0.0, 1.0)));
     if (ls.style == ProceduralStyle.plain) _paintBase(canvas, rect, ls);
-    // On the background's clock, at the layer's own pace.
     _patternLayer(canvas, rect, ls, spec.animated ? moment * ls.speed : 0,
         round, images, detail);
     canvas.restore();
-  }
-
-  canvas.restore();
-
-  // The light is part of the scene; the vignette is the lens, so after it.
-  if (spec.light.on) _paintLight(canvas, rect, spec.light);
-
-  if (spec.vignette > 0) _vignette(canvas, rect, spec.vignette);
-
-  if (fx.scanlines > 0) _scanlines(canvas, rect, fx);
-
-  if (fx.grades) canvas.restore();
-
-  if (fx.grain > 0) {
-    var frame = spec.animated && fx.grainMoves
-        ? (time * (frameRate > 0 ? frameRate : 24)).floor()
-        : 0;
-    _grain(canvas, rect, fx, spec.seed * 7919 + frame);
   }
 }
 
@@ -265,152 +284,169 @@ void _paintOnce(ui.Canvas canvas, Rect rect, ProceduralSpec input, double time,
 /// own effects, at [t]: for the background's pattern and for each layer.
 void _patternLayer(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t,
     int round, CanvasImageSource? images, ProceduralDetail detail) {
-  var fx = spec.effects;
-  var area = rect;
-  // The size as set, before any allowance for a turn. See the pitch below.
-  var givenScale = spec.scale;
+  var (area, turned) = _turnAllowance(rect, spec);
+  void pattern(ui.Canvas canvas, ProceduralSpec s) =>
+      _drawStyle(canvas, area, rect, s, t,
+          round: round, images: images, detail: detail, givenScale: spec.scale);
+  _throughEffects(canvas, rect, turned.effects,
+      (canvas) => _drawTurnedFaded(canvas, rect, area, turned, pattern));
+}
+
+/// _turnAllowance is the area a pattern turned by [spec]'s rotation is drawn
+/// over, grown so its short side is [rect]'s diagonal, covering any turn,
+/// and [spec] with its scale cut to match (units are of the short side), or
+/// a turn would zoom.
+(Rect, ProceduralSpec) _turnAllowance(Rect rect, ProceduralSpec spec) {
+  if (spec.rotation == 0) return (rect, spec);
+  var diagonal = math.sqrt(rect.width * rect.width + rect.height * rect.height);
+  var area = rect.inflate((diagonal - math.min(rect.width, rect.height)) / 2);
+  var grown =
+      math.min(area.width, area.height) / math.min(rect.width, rect.height);
+  return (area, grown > 0 ? spec.copyWith(scale: spec.scale / grown) : spec);
+}
+
+/// _drawStyle draws [s]'s style over [area] at [t], the page being [rect].
+/// [givenScale] is the size as set, before any allowance for a turn.
+void _drawStyle(
+    ui.Canvas canvas, Rect area, Rect rect, ProceduralSpec s, double t,
+    {required int round,
+    required CanvasImageSource? images,
+    required ProceduralDetail detail,
+    required double givenScale}) {
+  switch (s.style) {
+    case ProceduralStyle.plain:
+      break;
+    case ProceduralStyle.gradientMesh:
+      _gradientMesh(canvas, area, s, t);
+    case ProceduralStyle.dotGrid:
+      _dotGrid(canvas, area, s, t);
+    case ProceduralStyle.lineGrid:
+      _lineGrid(canvas, area, s, t);
+    case ProceduralStyle.hexGrid:
+      _hexGrid(canvas, area, s, t);
+    case ProceduralStyle.contours:
+      _contours(canvas, area, s, t);
+    case ProceduralStyle.flowWaves:
+      _flowWaves(canvas, area, s, t);
+    case ProceduralStyle.bokeh:
+      _bokeh(canvas, area, s, t);
+    case ProceduralStyle.starfield:
+      _starfield(canvas, area, s, t);
+    case ProceduralStyle.circuit:
+      _circuit(canvas, area, s, t);
+    case ProceduralStyle.rain:
+      _rain(canvas, area, s, t);
+    case ProceduralStyle.blockchain:
+      paintBlockchain(canvas, area, s, t);
+    case ProceduralStyle.rings:
+      _rings(canvas, rect, s, t, round, images);
+    case ProceduralStyle.halftone:
+      _halftone(canvas, area, s, t);
+    case ProceduralStyle.speedLines:
+      _speedLines(canvas, area, s, t);
+    case ProceduralStyle.crosshatch:
+      _crosshatch(canvas, area, s);
+    case ProceduralStyle.splatter:
+      _splatter(canvas, area, s, t);
+    case ProceduralStyle.flames:
+      _flames(canvas, area, s, t);
+    case ProceduralStyle.pitch:
+      // Fitted to the page, not the grown area, or a turned pitch would
+      // jump bigger; only its ground fills the grown area ([cover]).
+      paintPitch(canvas, rect, s.copyWith(scale: givenScale), cover: area);
+    case ProceduralStyle.metal:
+      _lattice(
+          canvas,
+          area,
+          s,
+          detail,
+          s.choiceOf(MetalFinish.values, "finish") == MetalFinish.brushed
+              ? _metalColours
+              : _metalFinishColours);
+    case ProceduralStyle.surface:
+      _lattice(canvas, area, s, detail, _surfaceColours);
+  }
+}
+
+/// _drawTurnedFaded draws [pattern] of [spec] turned about [rect]'s middle.
+/// A faded foreground or accent is drawn on its own layer, then the fade
+/// painted through it (srcIn): generators draw flat colours only.
+void _drawTurnedFaded(ui.Canvas canvas, Rect rect, Rect area,
+    ProceduralSpec spec, void Function(ui.Canvas, ProceduralSpec) pattern) {
+  canvas.save();
   if (spec.rotation != 0) {
-    // Grown so its short side is the page's diagonal, covering any turn.
-    var diagonal =
-        math.sqrt(rect.width * rect.width + rect.height * rect.height);
-    area = rect.inflate((diagonal - math.min(rect.width, rect.height)) / 2);
-    // Scale is cut to match (units are of the short side), or a turn zooms.
-    var grown =
-        math.min(area.width, area.height) / math.min(rect.width, rect.height);
-    if (grown > 0) spec = spec.copyWith(scale: spec.scale / grown);
+    canvas.translate(rect.center.dx, rect.center.dy);
+    canvas.rotate(spec.rotation * math.pi / 180);
+    canvas.translate(-rect.center.dx, -rect.center.dy);
   }
-
-  void pattern(ui.Canvas canvas, ProceduralSpec s) {
-    switch (s.style) {
-      case ProceduralStyle.plain:
-        break;
-      case ProceduralStyle.gradientMesh:
-        _gradientMesh(canvas, area, s, t);
-      case ProceduralStyle.dotGrid:
-        _dotGrid(canvas, area, s, t);
-      case ProceduralStyle.lineGrid:
-        _lineGrid(canvas, area, s, t);
-      case ProceduralStyle.hexGrid:
-        _hexGrid(canvas, area, s, t);
-      case ProceduralStyle.contours:
-        _contours(canvas, area, s, t);
-      case ProceduralStyle.flowWaves:
-        _flowWaves(canvas, area, s, t);
-      case ProceduralStyle.bokeh:
-        _bokeh(canvas, area, s, t);
-      case ProceduralStyle.starfield:
-        _starfield(canvas, area, s, t);
-      case ProceduralStyle.circuit:
-        _circuit(canvas, area, s, t);
-      case ProceduralStyle.rain:
-        _rain(canvas, area, s, t);
-      case ProceduralStyle.blockchain:
-        paintBlockchain(canvas, area, s, t);
-      case ProceduralStyle.rings:
-        _rings(canvas, area, rect, s, t, round, images);
-      case ProceduralStyle.halftone:
-        _halftone(canvas, area, s, t);
-      case ProceduralStyle.speedLines:
-        _speedLines(canvas, area, s, t);
-      case ProceduralStyle.crosshatch:
-        _crosshatch(canvas, area, s);
-      case ProceduralStyle.splatter:
-        _splatter(canvas, area, s, t);
-      case ProceduralStyle.flames:
-        _flames(canvas, area, s, t);
-      case ProceduralStyle.pitch:
-        // Fitted to the page, not the grown area, or a turned pitch would
-        // jump bigger; only its ground fills the grown area ([cover]).
-        paintPitch(canvas, rect, s.copyWith(scale: givenScale), cover: area);
-      case ProceduralStyle.metal:
-        _lattice(
-            canvas,
-            area,
-            s,
-            detail,
-            s.choiceOf(MetalFinish.values, "finish") == MetalFinish.brushed
-                ? _metalColours
-                : _metalFinishColours);
-      case ProceduralStyle.surface:
-        _lattice(canvas, area, s, detail, _surfaceColours);
-    }
-  }
-
-  // A faded foreground or accent is drawn on its own layer, then the fade
-  // painted through it (srcIn): generators draw flat colours only.
-  void drawPattern(ui.Canvas canvas) {
-    canvas.save();
-    if (spec.rotation != 0) {
-      canvas.translate(rect.center.dx, rect.center.dy);
-      canvas.rotate(spec.rotation * math.pi / 180);
-      canvas.translate(-rect.center.dx, -rect.center.dy);
-    }
-    var fg = spec.foregroundFade, ac = spec.accentFade;
-    if (fg == null && ac == null) {
-      pattern(canvas, spec);
-    } else {
-      const clear = Color(0x00000000);
-      Color white(Color c) => Color.fromRGBO(255, 255, 255, c.a);
-      void through(ProceduralSpec masked, Color colour, GradientSpec fade) {
-        canvas.saveLayer(area, Paint());
-        pattern(canvas, masked);
-        canvas.drawRect(
-            area,
-            Paint()
-              ..blendMode = BlendMode.srcIn
-              ..shader = PaintSpec(colour, gradient: fade).shaderFor(rect));
-        canvas.restore();
-      }
-
-      if (fg != null) {
-        through(
-            spec.copyWith(foreground: white(spec.foreground), accent: clear),
-            spec.foreground,
-            fg);
-      } else {
-        pattern(canvas, spec.copyWith(accent: clear));
-      }
-      if (ac != null) {
-        through(spec.copyWith(accent: white(spec.accent), foreground: clear),
-            spec.accent, ac);
-      } else {
-        pattern(canvas, spec.copyWith(foreground: clear));
-      }
-    }
-    canvas.restore();
-  }
-
-  // Drawn straight on when no effect applies; otherwise recorded once and
-  // laid through a masking, blurring, fading layer: once, then per glow unit.
-  var short = math.min(rect.width, rect.height);
-  if (fx.opacity >= 1 && !fx.masks && fx.blur <= 0 && fx.glow <= 0) {
-    drawPattern(canvas);
-  } else if (fx.opacity > 0) {
-    var recorder = ui.PictureRecorder();
-    drawPattern(ui.Canvas(recorder));
-    var picture = recorder.endRecording();
-    void lay(Paint paint) {
-      canvas.saveLayer(rect, paint);
-      canvas.drawPicture(picture);
-      if (fx.masks) _masks(canvas, rect, fx);
+  var fg = spec.foregroundFade, ac = spec.accentFade;
+  if (fg == null && ac == null) {
+    pattern(canvas, spec);
+  } else {
+    const clear = Color(0x00000000);
+    Color white(Color c) => Color.fromRGBO(255, 255, 255, c.a);
+    void through(ProceduralSpec masked, Color colour, GradientSpec fade) {
+      canvas.saveLayer(area, Paint());
+      pattern(canvas, masked);
+      canvas.drawRect(
+          area,
+          Paint()
+            ..blendMode = BlendMode.srcIn
+            ..shader = PaintSpec(colour, gradient: fade).shaderFor(rect));
       canvas.restore();
     }
 
-    var soft = fx.blur * short * 0.02;
-    lay(Paint()
-      ..color = Color.fromRGBO(0, 0, 0, fx.opacity.clamp(0.0, 1.0))
-      ..imageFilter =
-          soft > 0.05 ? ui.ImageFilter.blur(sigmaX: soft, sigmaY: soft) : null);
-    // Glow: the pattern blurred wide and added, a pass per whole unit.
-    var spread = math.max(0.5, short * (0.004 + fx.glowSize * 0.04));
-    for (var left = fx.glow * fx.opacity; left > 0.001; left -= 1) {
-      lay(Paint()
-        ..blendMode = BlendMode.plus
-        ..color = Color.fromRGBO(0, 0, 0, left.clamp(0.0, 1.0))
-        ..imageFilter = ui.ImageFilter.blur(sigmaX: spread, sigmaY: spread));
+    if (fg != null) {
+      through(spec.copyWith(foreground: white(spec.foreground), accent: clear),
+          spec.foreground, fg);
+    } else {
+      pattern(canvas, spec.copyWith(accent: clear));
     }
-    picture.dispose();
+    if (ac != null) {
+      through(spec.copyWith(accent: white(spec.accent), foreground: clear),
+          spec.accent, ac);
+    } else {
+      pattern(canvas, spec.copyWith(foreground: clear));
+    }
   }
+  canvas.restore();
+}
+
+/// _throughEffects lays what [draw] draws over [rect] through [fx]: straight
+/// on when no effect applies; otherwise recorded once and laid through a
+/// masking, blurring, fading layer: once, then per glow unit.
+void _throughEffects(ui.Canvas canvas, Rect rect, EffectsSpec fx,
+    void Function(ui.Canvas canvas) draw) {
+  if (fx.opacity >= 1 && !fx.masks && fx.blur <= 0 && fx.glow <= 0) {
+    draw(canvas);
+    return;
+  }
+  if (fx.opacity <= 0) return;
+  var short = math.min(rect.width, rect.height);
+  var recorder = ui.PictureRecorder();
+  draw(ui.Canvas(recorder));
+  var picture = recorder.endRecording();
+  void lay(Paint paint) {
+    canvas.saveLayer(rect, paint);
+    canvas.drawPicture(picture);
+    if (fx.masks) _masks(canvas, rect, fx);
+    canvas.restore();
+  }
+
+  var soft = fx.blur * short * 0.02;
+  lay(Paint()
+    ..color = Color.fromRGBO(0, 0, 0, fx.opacity.clamp(0.0, 1.0))
+    ..imageFilter =
+        soft > 0.05 ? ui.ImageFilter.blur(sigmaX: soft, sigmaY: soft) : null);
+  // Glow: the pattern blurred wide and added, a pass per whole unit.
+  var spread = math.max(0.5, short * (0.004 + fx.glowSize * 0.04));
+  for (var left = fx.glow * fx.opacity; left > 0.001; left -= 1) {
+    lay(Paint()
+      ..blendMode = BlendMode.plus
+      ..color = Color.fromRGBO(0, 0, 0, left.clamp(0.0, 1.0))
+      ..imageFilter = ui.ImageFilter.blur(sigmaX: spread, sigmaY: spread));
+  }
+  picture.dispose();
 }
 
 /// _paintBase fills the frame before the generator runs.

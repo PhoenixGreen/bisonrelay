@@ -100,7 +100,7 @@ _LatticeScale _latticeScale(Rect rect, ProceduralSpec spec, int cols, int rows,
 
 /// The light every lit surface is shaded by: from the upper left, as
 /// everywhere in the app (a turned background turns it too; see
-/// _patternLayer), and the half vector between it and the eye, for the
+/// _drawTurnedFaded), and the half vector between it and the eye, for the
 /// highlight.
 const _lightX = -0.42, _lightY = -0.58, _lightZ = 0.70;
 
@@ -222,104 +222,144 @@ Int32List _shadeLattice(
 /// dents [worley], scratches [ridged]. Size is feature size, Brightness the
 /// light, Variation the brushing's stretch, Density how far relief tilts.
 Int32List _metalColours(Rect rect, ProceduralSpec spec, int cols, int rows) {
-  var m = spec.metal;
   // The low floor reaches a blasted, granular finish.
   var lattice = _latticeScale(rect, spec, cols, rows, floor: 0.06);
-  var (:short, :stepX, :stepY, :size, :carried, :depthFor, ceiling: _) =
+  var (:short, :stepX, :stepY, size: _, ceiling: _, carried: _, depthFor: _) =
       lattice;
-
-  var brush = ValueNoise(spec.seed);
-  var crease = ValueNoise(spec.seed + 4099);
-  var crust = ValueNoise(spec.seed + 7717);
-  var patch = ValueNoise(spec.seed + 1229);
-  var sheen = ValueNoise(spec.seed + 3313);
-
-  // Brushing frequency across the sheet, broad to fine with roughness.
-  var across = carried(math.max(3.0, (10 + m.roughness * 110) / size));
-  // Its stretch along: 1 is a blasted finish, more a long hairline drag.
-  var stretch = 1 + spec.variation * 26;
-  var along = math.max(0.6, across / stretch);
-  var grainDepth = depthFor(0.2 + m.roughness * 1.0, across);
-
-  // The slow unevenness of the sheet under the brushing. Its depth must use
-  // its real frequency or it drowns the grain at small Size.
-  var swellAlong = carried(1.7 / size), swellAcross = carried(2.3 / size);
-  var swellDepth = depthFor(0.18, math.max(swellAlong, swellAcross));
-
-  // Rust threshold. Smooth noise clusters round its middle, so these are
-  // levels the field actually crosses, not a fraction of 0..1.
-  var rustLevel = 0.72 - m.rust * 0.38;
-
-  var dentSize = carried(13 / size);
-  var dentDepth = depthFor(0.16 * m.damage, dentSize);
-  // Scratches long and thin: nearer isotropic, the creases join into a web
-  // that looks like cracked paint.
-  var scratchAcross = carried(150 / size), scratchAlong = 0.5 / size;
-  var scratchDepth = depthFor(0.5 + m.damage * 0.8, scratchAcross);
-  var crustAcross = carried(across * 1.6);
-  var crustDepth = depthFor(0.9, crustAcross);
+  var sheet = _BrushedSheet(spec, lattice);
 
   var count = (cols + 1) * (rows + 1);
   var height = Float64List(count);
   var rusted = Float64List(count);
   var shine = Float64List(count);
-
   for (var iy = 0; iy <= rows; iy++) {
     for (var ix = 0; ix <= cols; ix++) {
+      var at = iy * (cols + 1) + ix;
       var u = (ix * stepX) / short;
       var v = (iy * stepY) / short;
-      var at = iy * (cols + 1) + ix;
-
-      // Brushing: one octave; lower ones add a swell that reads as water.
-      var h = (brush.at(u * along, v * across) - 0.5) * grainDepth;
-      // The swell under it: without it the sheet reads as printed paper.
-      h += (brush.at(u * swellAlong, v * swellAcross) - 0.5) * swellDepth;
-
-      if (m.damage > 0) {
-        // Dents: only the cells the damage keeps (all of them is a golf
-        // ball), each a different size (all one size is perforations).
-        var (distance, which) =
-            worley(spec.seed + 31, u * dentSize, v * dentSize);
-        var keep = m.damage * 0.22;
-        if (which < keep) {
-          var spread = which / math.max(0.0001, keep);
-          // A radius inside the cell, so each dent has flat metal round it;
-          // dents meeting at cell walls look like flaking paint.
-          var radius = 0.3 + spread * 0.45;
-          // Smoothstep: a cube's point and rim crease light up as arrowheads.
-          h -= smoothstep(0, 1, 1 - distance / radius) *
-              dentDepth *
-              (0.45 + spread);
-        }
-        // Scratches: one octave, as a second breaks the long ones into dashes.
-        var creased =
-            ridged(crease, u * scratchAlong, v * scratchAcross, octaves: 1);
-        // A high, narrow threshold keeps only the sharpest creases.
-        var cut = ((creased - (0.93 - m.damage * 0.10)) / 0.05).clamp(0.0, 1.0);
-        h -= cut * scratchDepth;
-      }
-
-      // Rust: a threshold on a smooth field, ragged at the edge, deep inside.
-      var r = 0.0;
-      if (m.rust > 0) {
-        var n = patch.fbm(u * 4.2, v * 4.2, octaves: 3);
-        if (n > rustLevel) {
-          r = ((n - rustLevel) / math.max(0.0001, 0.85 - rustLevel))
-              .clamp(0.0, 1.0);
-          // Crust stands proud and is rough at its own scale.
-          h += (crust.fbm(u * crustAcross, v * crustAcross, octaves: 2) - 0.4) *
-              crustDepth *
-              r;
-        }
-      }
-
+      var h = sheet.heightAt(u, v);
+      var rust = sheet.rustAt(u, v);
+      if (rust > 0) h += sheet.crustAt(u, v, rust, sheet.crustAcross);
       height[at] = h;
-      rusted[at] = r;
+      rusted[at] = rust;
       // How polished the sheet is here: wear varies slowly, so one octave.
-      shine[at] = 0.5 + sheen.at(u * 1.1, v * 1.1);
+      shine[at] = 0.5 + sheet.sheen.at(u * 1.1, v * 1.1);
     }
   }
+  return _brushedShade(lattice, spec, cols, rows, height, rusted, shine);
+}
 
+/// _MetalGround is what every metal finish reads at a point: the design, its
+/// noises and how its features are sized, and the rust, which every finish
+/// takes the same way.
+class _MetalGround {
+  _MetalGround(this.spec, _LatticeScale lattice)
+      : m = spec.metal,
+        size = lattice.size,
+        ceiling = lattice.ceiling,
+        carried = lattice.carried,
+        depthFor = lattice.depthFor,
+        rustLevel = 0.72 - spec.metal.rust * 0.38,
+        n1 = ValueNoise(spec.seed),
+        n2 = ValueNoise(spec.seed + 4099),
+        crust = ValueNoise(spec.seed + 7717),
+        patch = ValueNoise(spec.seed + 1229);
+
+  final ProceduralSpec spec;
+  final MetalSpec m;
+  final double size, ceiling;
+  final double Function(double frequency) carried;
+  final double Function(double slope, double frequency) depthFor;
+
+  /// The rust threshold. Smooth noise clusters round its middle, so these
+  /// are levels the field actually crosses, not a fraction of 0..1.
+  final double rustLevel;
+  final ValueNoise n1, n2, crust, patch;
+
+  /// rustAt is how rusted the sheet is at [u], [v], nought to one: a
+  /// threshold on a smooth field, ragged at the edge, deep inside.
+  double rustAt(double u, double v) {
+    if (m.rust <= 0) return 0.0;
+    var n = patch.fbm(u * 4.2, v * 4.2, octaves: 3);
+    if (n <= rustLevel) return 0.0;
+    return ((n - rustLevel) / math.max(0.0001, 0.85 - rustLevel))
+        .clamp(0.0, 1.0);
+  }
+
+  /// crustAt is the height rust's crust adds at [u], [v], [rust] deep: it
+  /// stands proud and is rough at its own scale, [frequency].
+  double crustAt(double u, double v, double rust, double frequency) =>
+      (crust.fbm(u * frequency, v * frequency, octaves: 2) - 0.4) *
+      depthFor(0.9, frequency) *
+      rust;
+}
+
+/// _BrushedSheet is the brushed finish's heights: the brushing, the swell
+/// under it, dents, scratches and rust.
+class _BrushedSheet extends _MetalGround {
+  _BrushedSheet(super.spec, super.lattice)
+      : sheen = ValueNoise(spec.seed + 3313);
+
+  final ValueNoise sheen;
+  // Brushing frequency across the sheet, broad to fine with roughness; its
+  // stretch along is 1 for a blasted finish, more for a long hairline drag.
+  late final across = carried(math.max(3.0, (10 + m.roughness * 110) / size));
+  late final along = math.max(0.6, across / (1 + spec.variation * 26));
+  late final grainDepth = depthFor(0.2 + m.roughness * 1.0, across);
+  // The slow unevenness of the sheet under the brushing. Its depth must use
+  // its real frequency or it drowns the grain at small Size.
+  late final swellAlong = carried(1.7 / size);
+  late final swellAcross = carried(2.3 / size);
+  late final swellDepth = depthFor(0.18, math.max(swellAlong, swellAcross));
+  late final dentSize = carried(13 / size);
+  late final dentDepth = depthFor(0.16 * m.damage, dentSize);
+  // Scratches long and thin: nearer isotropic, the creases join into a web
+  // that looks like cracked paint.
+  late final scratchAcross = carried(150 / size);
+  late final scratchAlong = 0.5 / size;
+  late final scratchDepth = depthFor(0.5 + m.damage * 0.8, scratchAcross);
+  late final crustAcross = carried(across * 1.6);
+
+  /// heightAt is the sheet's height at [u], [v] before rust.
+  double heightAt(double u, double v) {
+    // Brushing: one octave; lower ones add a swell that reads as water.
+    var h = (n1.at(u * along, v * across) - 0.5) * grainDepth;
+    // The swell under it: without it the sheet reads as printed paper.
+    h += (n1.at(u * swellAlong, v * swellAcross) - 0.5) * swellDepth;
+
+    if (m.damage > 0) {
+      // Dents: only the cells the damage keeps (all of them is a golf ball),
+      // each a different size (all one size is perforations).
+      var (distance, which) =
+          worley(spec.seed + 31, u * dentSize, v * dentSize);
+      var keep = m.damage * 0.22;
+      if (which < keep) {
+        var spread = which / math.max(0.0001, keep);
+        // A radius inside the cell, so each dent has flat metal round it;
+        // dents meeting at cell walls look like flaking paint.
+        var radius = 0.3 + spread * 0.45;
+        // Smoothstep: a cube's point and rim crease light up as arrowheads.
+        h -= smoothstep(0, 1, 1 - distance / radius) *
+            dentDepth *
+            (0.45 + spread);
+      }
+      // Scratches: one octave, as a second breaks the long ones into dashes.
+      var creased = ridged(n2, u * scratchAlong, v * scratchAcross, octaves: 1);
+      // A high, narrow threshold keeps only the sharpest creases.
+      var cut = ((creased - (0.93 - m.damage * 0.10)) / 0.05).clamp(0.0, 1.0);
+      h -= cut * scratchDepth;
+    }
+
+    return h;
+  }
+}
+
+/// _brushedShade lights the brushed sheet's [height]s: a two-lobed highlight
+/// as tight and bright as the Shine, dulled by grain and gone on [rusted]
+/// patches, over the metal colour darkened towards the accent where rusted.
+Int32List _brushedShade(_LatticeScale lattice, ProceduralSpec spec, int cols,
+    int rows, Float64List height, Float64List rusted, Float64List shine) {
+  var m = spec.metal;
   // Power makes the highlight small, force makes it bright: high Shine is
   // both, a mirror; low is broad and weak, bead-blasted.
   var power = 4 + m.shine * m.shine * 70;
@@ -376,17 +416,16 @@ Int32List _metalColours(Rect rect, ProceduralSpec spec, int cols, int rows) {
   });
 }
 
+/// _metalFinishColours is every Metal finish but brushed: each finish's
+/// heights, sheen and mirror (see [_FinishSheet]), then scratches and rust
+/// over any of them, lit through [_shadeLattice].
 Int32List _metalFinishColours(
     Rect rect, ProceduralSpec spec, int cols, int rows) {
   var m = spec.metal;
   var lattice = _latticeScale(rect, spec, cols, rows);
-  var (:short, :stepX, :stepY, :size, :ceiling, :carried, :depthFor) = lattice;
-
-  var finish = spec.choiceOf(MetalFinish.values, "finish");
-  var n1 = ValueNoise(spec.seed);
-  var n2 = ValueNoise(spec.seed + 4099);
-  var patch = ValueNoise(spec.seed + 1229);
-  var crust = ValueNoise(spec.seed + 7717);
+  var (:short, :stepX, :stepY, size: _, ceiling: _, carried: _, depthFor: _) =
+      lattice;
+  var sheet = _FinishSheet(spec, lattice);
 
   var bR = spec.background.r, bG = spec.background.g, bB = spec.background.b;
   var sR = spec.foreground.r, sG = spec.foreground.g, sB = spec.foreground.b;
@@ -398,153 +437,206 @@ Int32List _metalFinishColours(
   var blue = Float64List(count);
   var gloss = Float64List(count);
   var mirror = Float64List(count);
-
-  // How mirror-like the bare metal is: a brushed sheet scatters most of what
-  // it reflects, chrome hardly any.
   var shine = m.shine;
-  var bare = switch (finish) {
-    MetalFinish.polished => 0.85 + shine * 0.15,
-    MetalFinish.fineBrushed => 0.2 + shine * 0.35,
-    _ => 0.3 + shine * 0.5,
-  };
-  var rustLevel = 0.72 - m.rust * 0.38;
 
   for (var iy = 0; iy <= rows; iy++) {
     for (var ix = 0; ix <= cols; ix++) {
-      var at = iy * (cols + 1) + ix;
+      var i = iy * (cols + 1) + ix;
       var u = ix * stepX / short, v = iy * stepY / short;
-      var h = 0.0;
-      // How much of the sheen colour over the metal, and how dark: a hole
-      // or a seam is nought.
-      var sheen = 0.0, dark = 1.0, mir = bare;
+      sheet.point(u, v);
+      var out = sheet.out;
+      var h = sheet.scratched(u, v, out.h);
+      var dark = out.dark;
+      var rust = sheet.rustAt(u, v);
+      if (rust > 0) h += sheet.crustAt(u, v, rust, sheet.crustFrequency);
 
-      switch (finish) {
-        case MetalFinish.polished:
-          // Very nearly flat: what little unevenness there is shows only in
-          // the reflection, which it bends.
-          h += (n1.fbm(u * 0.8 / size, v * 0.8 / size, octaves: 2) - 0.5) *
-              depthFor(0.04, 2);
-        case MetalFinish.diamondPlate:
-          // Tread plate: raised lens-shaped bars, alternately turned one way
-          // and the other, on a lightly brushed sheet.
-          var c = 0.14 * size;
-          var i = (u / c).floor(), j = (v / c).floor();
-          var fx = u / c - i - 0.5, fy = v / c - j - 0.5;
-          var turn = (i + j).isEven ? 1.0 : -1.0;
-          var a = (fx + turn * fy) * 0.7071, b = (fx - turn * fy) * 0.7071;
-          var lens = 1 - (a * a) / 0.16 - (b * b) / 0.0081;
-          var bump = lens > 0 ? math.sqrt(lens) : 0.0;
-          h += bump * depthFor(1.6, 1 / c);
-          var bf = carried(160 / size);
-          h += (n1.at(u * bf * 0.05, v * bf) - 0.5) * depthFor(0.05, bf);
-          sheen = bump * 0.25;
-        case MetalFinish.hammered:
-          // Overlapping shallow dishes: the depth is the distance to the
-          // nearest blow.
-          var f = carried(18 / size);
-          var (d, id) = worley(spec.seed + 13, u * f, v * f);
-          h += math.sqrt(d) * (0.8 + id * 0.4) * depthFor(1.6, f);
-        case MetalFinish.corrugated:
-          var f = 7 / size;
-          h += math.sin(v * f * math.pi * 2) * depthFor(2.2, f);
-          var bf = carried(140 / size);
-          h += (n1.at(u * bf * 0.06, v * bf) - 0.5) * depthFor(0.1, bf);
-        case MetalFinish.perforated:
-          // Round holes on a staggered grid, each with a lip.
-          var c = 0.06 * size;
-          var j = (v / c).floor();
-          var shift = j.isOdd ? 0.5 : 0.0;
-          var fx = u / c + shift, fy = v / c;
-          var dx = fx - fx.floorToDouble() - 0.5,
-              dy = fy - fy.floorToDouble() - 0.5;
-          var r = math.sqrt(dx * dx + dy * dy);
-          if (r < 0.28) {
-            dark = 0.08;
-            mir = 0;
-          } else if (r < 0.34) {
-            h -= (0.34 - r) / 0.06 * depthFor(0.8, 1 / c);
-          }
-          var bf = carried(160 / size);
-          h += (n1.at(u * bf * 0.05, v * bf) - 0.5) * depthFor(0.1, bf);
-        case MetalFinish.rivetedPanels:
-          // Seams between plates, and a row of rivets along each.
-          var pw = 0.55 * size, ph = 0.38 * size;
-          var px = u / pw, py = v / ph;
-          var fx = px - px.floorToDouble(), fy = py - py.floorToDouble();
-          var ex = math.min(fx, 1 - fx) * pw, ey = math.min(fy, 1 - fy) * ph;
-          var seam = math.min(ex, ey);
-          if (seam < 0.0025 * size) {
-            dark = 0.45;
-            h -= depthFor(0.6, 60);
-          }
-          var pitch = 0.05 * size, inset = 0.022 * size;
-          double rivet(double along, double off) {
-            var k = along / pitch;
-            var d = math.sqrt(math.pow((k - k.roundToDouble()) * pitch, 2) +
-                math.pow(off - inset, 2));
-            var r = 0.0085 * size;
-            return d < r ? math.sqrt(1 - (d / r) * (d / r)) : 0.0;
-          }
-          var dome = math.max(math.max(rivet(u, ey), rivet(u, ph - ey)),
-              math.max(rivet(v, ex), rivet(v, pw - ex)));
-          h += dome * depthFor(1.2, 1 / (0.0085 * size));
-          var plate = hash(spec.seed, px.floor(), py.floor());
-          sheen = (plate - 0.5) * 0.25 + dome * 0.2;
-          var bf = carried(150 / size);
-          h += (n1.at(u * bf * 0.05, v * bf) - 0.5) *
-              depthFor(0.15, bf) *
-              (0.5 + plate);
-        case MetalFinish.fineBrushed || MetalFinish.brushed:
-          // Fine brushing: hairlines as fine as the lattice can carry, long
-          // along the sheet and hardly any across it, under a broad, soft
-          // sheen that follows the grain.
-          var across = carried(ceiling * (0.6 + m.roughness * 0.4));
-          var along = across / (40 + spec.variation * 120);
-          h += (n1.at(u * along, v * across) - 0.5) * depthFor(0.14, across);
-          h += (n2.at(u * along * 2.3, v * across * 0.55) - 0.5) *
-              depthFor(0.07, across * 0.55);
-          sheen =
-              (n2.fbm(u * 0.6 / size, v * 3 / size, octaves: 2) - 0.5) * 0.4;
-      }
-
-      // Scratches at a slant, only the sharpest few ridges so the sheet is
-      // scratched in places rather than hatched all over.
-      if (m.damage > 0.2) {
-        var a = (u + v) * 0.7071, b = (v - u) * 0.7071;
-        var creased = ridged(n2, a * 0.6 / size, b * 90 / size, octaves: 1);
-        var cut =
-            ((creased - (0.995 - m.damage * 0.04)) / 0.006).clamp(0.0, 1.0);
-        h -= cut * depthFor(0.4 + m.damage, 90 / size);
-      }
-      // Rust: a threshold on a smooth field, rough and matt where it holds.
-      var rust = 0.0;
-      if (m.rust > 0) {
-        var n = patch.fbm(u * 4.2, v * 4.2, octaves: 3);
-        if (n > rustLevel) {
-          rust = ((n - rustLevel) / math.max(0.0001, 0.85 - rustLevel))
-              .clamp(0.0, 1.0);
-          var cf = carried(90 / size);
-          h += (crust.fbm(u * cf, v * cf, octaves: 2) - 0.4) *
-              depthFor(0.9, cf) *
-              rust;
-        }
-      }
-
-      var s = sheen.clamp(-1.0, 1.0);
+      var s = out.sheen.clamp(-1.0, 1.0);
       double mixC(double b, double sh, double r) {
         var c = s >= 0 ? b + (sh - b) * s : b * (1 + s);
         return (c + (r - c) * rust) * dark;
       }
 
-      red[at] = mixC(bR, sR, rR);
-      green[at] = mixC(bG, sG, rG);
-      blue[at] = mixC(bB, sB, rB);
-      gloss[at] = (shine * (1 - rust)).clamp(0.0, 1.0);
-      mirror[at] = mir * (1 - rust) * (dark < 0.5 ? 0 : 1);
-      height[at] = h;
+      red[i] = mixC(bR, sR, rR);
+      green[i] = mixC(bG, sG, rG);
+      blue[i] = mixC(bB, sB, rB);
+      gloss[i] = (shine * (1 - rust)).clamp(0.0, 1.0);
+      mirror[i] = out.mirror * (1 - rust) * (dark < 0.5 ? 0 : 1);
+      height[i] = h;
     }
   }
   return _shadeLattice(
       lattice, spec, cols, rows, height, red, green, blue, gloss,
       metal: mirror, gain: 0.35 + spec.density * 1.1);
+}
+
+/// _FinishPoint is one lattice point of a metal finish: its height [h], how
+/// much of the sheen colour over the metal ([sheen], below nought darker),
+/// how dark ([dark]: a hole or a seam is nearly nought) and how much it
+/// mirrors its surroundings ([mirror]). Filled in, not returned, for the
+/// reason [_SurfacePoint] gives.
+final class _FinishPoint {
+  double h = 0, sheen = 0, dark = 1, mirror = 0;
+}
+
+/// _FinishSheet is each metal finish but brushed as a method from a place
+/// that fills in [out], and the scratches any finish takes.
+class _FinishSheet extends _MetalGround {
+  _FinishSheet(super.spec, super.lattice)
+      : finish = spec.choiceOf(MetalFinish.values, "finish") {
+    // How mirror-like the bare metal is: a brushed sheet scatters most of
+    // what it reflects, chrome hardly any.
+    bare = switch (finish) {
+      MetalFinish.polished => 0.85 + m.shine * 0.15,
+      MetalFinish.fineBrushed => 0.2 + m.shine * 0.35,
+      _ => 0.3 + m.shine * 0.5,
+    };
+  }
+
+  final MetalFinish finish;
+  late final double bare;
+  late final double crustFrequency = carried(90 / size);
+  final out = _FinishPoint();
+
+  void _put(double h, double sheen, double dark, double mirror) => out
+    ..h = h
+    ..sheen = sheen
+    ..dark = dark
+    ..mirror = mirror;
+
+  /// point fills in [out] with the finish at [u], [v], before scratches
+  /// and rust.
+  void point(double u, double v) => switch (finish) {
+        MetalFinish.polished => polished(u, v),
+        MetalFinish.diamondPlate => diamondPlate(u, v),
+        MetalFinish.hammered => hammered(u, v),
+        MetalFinish.corrugated => corrugated(u, v),
+        MetalFinish.perforated => perforated(u, v),
+        MetalFinish.rivetedPanels => rivetedPanels(u, v),
+        MetalFinish.fineBrushed || MetalFinish.brushed => fineBrushed(u, v),
+      };
+
+  void polished(double u, double v) {
+    var h = 0.0;
+    // Very nearly flat: what little unevenness there is shows only in the
+    // reflection, which it bends.
+    h += (n1.fbm(u * 0.8 / size, v * 0.8 / size, octaves: 2) - 0.5) *
+        depthFor(0.04, 2);
+    _put(h, 0.0, 1.0, bare);
+  }
+
+  void diamondPlate(double u, double v) {
+    var h = 0.0;
+    // Tread plate: raised lens-shaped bars, alternately turned one way and
+    // the other, on a lightly brushed sheet.
+    var c = 0.14 * size;
+    var i = (u / c).floor(), j = (v / c).floor();
+    var fx = u / c - i - 0.5, fy = v / c - j - 0.5;
+    var turn = (i + j).isEven ? 1.0 : -1.0;
+    var a = (fx + turn * fy) * 0.7071, b = (fx - turn * fy) * 0.7071;
+    var lens = 1 - (a * a) / 0.16 - (b * b) / 0.0081;
+    var bump = lens > 0 ? math.sqrt(lens) : 0.0;
+    h += bump * depthFor(1.6, 1 / c);
+    var bf = carried(160 / size);
+    h += (n1.at(u * bf * 0.05, v * bf) - 0.5) * depthFor(0.05, bf);
+    _put(h, bump * 0.25, 1.0, bare);
+  }
+
+  void hammered(double u, double v) {
+    var h = 0.0;
+    // Overlapping shallow dishes: the depth is the distance to the nearest
+    // blow.
+    var f = carried(18 / size);
+    var (d, id) = worley(spec.seed + 13, u * f, v * f);
+    h += math.sqrt(d) * (0.8 + id * 0.4) * depthFor(1.6, f);
+    _put(h, 0.0, 1.0, bare);
+  }
+
+  void corrugated(double u, double v) {
+    var h = 0.0;
+    var f = 7 / size;
+    h += math.sin(v * f * math.pi * 2) * depthFor(2.2, f);
+    var bf = carried(140 / size);
+    h += (n1.at(u * bf * 0.06, v * bf) - 0.5) * depthFor(0.1, bf);
+    _put(h, 0.0, 1.0, bare);
+  }
+
+  void perforated(double u, double v) {
+    var h = 0.0;
+    var dark = 1.0, mir = bare;
+    // Round holes on a staggered grid, each with a lip.
+    var c = 0.06 * size;
+    var j = (v / c).floor();
+    var shift = j.isOdd ? 0.5 : 0.0;
+    var fx = u / c + shift, fy = v / c;
+    var dx = fx - fx.floorToDouble() - 0.5, dy = fy - fy.floorToDouble() - 0.5;
+    var r = math.sqrt(dx * dx + dy * dy);
+    if (r < 0.28) {
+      dark = 0.08;
+      mir = 0;
+    } else if (r < 0.34) {
+      h -= (0.34 - r) / 0.06 * depthFor(0.8, 1 / c);
+    }
+    var bf = carried(160 / size);
+    h += (n1.at(u * bf * 0.05, v * bf) - 0.5) * depthFor(0.1, bf);
+    _put(h, 0.0, dark, mir);
+  }
+
+  void rivetedPanels(double u, double v) {
+    var h = 0.0;
+    var dark = 1.0;
+    // Seams between plates, and a row of rivets along each.
+    var pw = 0.55 * size, ph = 0.38 * size;
+    var px = u / pw, py = v / ph;
+    var fx = px - px.floorToDouble(), fy = py - py.floorToDouble();
+    var ex = math.min(fx, 1 - fx) * pw, ey = math.min(fy, 1 - fy) * ph;
+    var seam = math.min(ex, ey);
+    if (seam < 0.0025 * size) {
+      dark = 0.45;
+      h -= depthFor(0.6, 60);
+    }
+    var pitch = 0.05 * size, inset = 0.022 * size;
+    double rivet(double along, double off) {
+      var k = along / pitch;
+      var d = math.sqrt(math.pow((k - k.roundToDouble()) * pitch, 2) +
+          math.pow(off - inset, 2));
+      var r = 0.0085 * size;
+      return d < r ? math.sqrt(1 - (d / r) * (d / r)) : 0.0;
+    }
+
+    var dome = math.max(math.max(rivet(u, ey), rivet(u, ph - ey)),
+        math.max(rivet(v, ex), rivet(v, pw - ex)));
+    h += dome * depthFor(1.2, 1 / (0.0085 * size));
+    var plate = hash(spec.seed, px.floor(), py.floor());
+    var sheen = (plate - 0.5) * 0.25 + dome * 0.2;
+    var bf = carried(150 / size);
+    h += (n1.at(u * bf * 0.05, v * bf) - 0.5) *
+        depthFor(0.15, bf) *
+        (0.5 + plate);
+    _put(h, sheen, dark, bare);
+  }
+
+  void fineBrushed(double u, double v) {
+    var h = 0.0;
+    // Fine brushing: hairlines as fine as the lattice can carry, long along
+    // the sheet and hardly any across it, under a broad, soft sheen that
+    // follows the grain.
+    var across = carried(ceiling * (0.6 + m.roughness * 0.4));
+    var along = across / (40 + spec.variation * 120);
+    h += (n1.at(u * along, v * across) - 0.5) * depthFor(0.14, across);
+    h += (n2.at(u * along * 2.3, v * across * 0.55) - 0.5) *
+        depthFor(0.07, across * 0.55);
+    var sheen = (n2.fbm(u * 0.6 / size, v * 3 / size, octaves: 2) - 0.5) * 0.4;
+    _put(h, sheen, 1.0, bare);
+  }
+
+  /// scratched is [h] with scratches cut at a slant: only the sharpest few
+  /// ridges, so the sheet is scratched in places rather than hatched all
+  /// over.
+  double scratched(double u, double v, double h) {
+    if (m.damage <= 0.2) return h;
+    var a = (u + v) * 0.7071, b = (v - u) * 0.7071;
+    var creased = ridged(n2, a * 0.6 / size, b * 90 / size, octaves: 1);
+    var cut = ((creased - (0.995 - m.damage * 0.04)) / 0.006).clamp(0.0, 1.0);
+    return h - cut * depthFor(0.4 + m.damage, 90 / size);
+  }
 }

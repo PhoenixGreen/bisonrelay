@@ -30,12 +30,12 @@ class PitchMetrics {
   /// area is the field of play itself.
   final Rect area;
 
-  final double lengthMetres;
+  final double _lengthMetres;
 
-  const PitchMetrics(this.area, this.lengthMetres);
+  const PitchMetrics(this.area, this._lengthMetres);
 
   /// scale is pixels per metre. The two axes share one.
-  double get scale => area.width / lengthMetres;
+  double get scale => area.width / _lengthMetres;
 
   double m(double metres) => metres * scale;
 }
@@ -511,7 +511,7 @@ void paintPitch(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
     canvas.drawRRect(_oval(field, _trackInner),
         Paint()..color = _darken(spec.background, 0.08));
   }
-  _surface(canvas, field, spec, ground,
+  _surface(canvas, field, spec,
       painted: painted,
       infield: surround == PitchSurround.track
           ? _oval(field, _trackInner).outerRect
@@ -525,17 +525,17 @@ void paintPitch(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
   }
   switch (spec.sport) {
     case PitchSport.football:
-      _football(pen, field, spec);
+      _football(pen, field);
     case PitchSport.futsal:
-      _futsal(pen, field, spec);
+      _futsal(pen, field);
     case PitchSport.basketball:
       _basketballFiba(pen, field, spec, painted);
     case PitchSport.basketballNba:
       _basketballNba(pen, field, spec, painted);
     case PitchSport.tennis:
-      _tennis(pen, field, spec);
+      _tennis(pen, field);
     case PitchSport.hockey:
-      _hockey(pen, field, spec);
+      _hockey(pen, field);
     case PitchSport.iceHockey:
       _iceHockey(pen, field, spec, weight);
     case PitchSport.rugby:

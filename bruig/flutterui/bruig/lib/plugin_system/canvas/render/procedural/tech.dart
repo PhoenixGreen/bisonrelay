@@ -357,27 +357,7 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         ..reset()
         ..addPolygon(corners, true);
 
-      // How lit this cell is: nought is not lit at all.
-      double lit;
-      switch (shading) {
-        case HexShading.drifts:
-          var f = noise.fbm(ix * 0.12 + t * 0.15, iy * 0.12, octaves: 3);
-          lit = ((f - (1 - spec.density * 0.8)) * 3).clamp(0.0, 1.0);
-        case HexShading.ripple:
-          var d = (Offset(cx, cy) - rect.center).distance / r;
-          var wave = 0.5 + 0.5 * math.sin(d * 0.6 - t * 2.5);
-          lit = math.pow(wave, 4) * spec.density * 1.6;
-        case HexShading.scattered:
-          lit = hash(spec.seed, ix, iy) < spec.density * 0.4
-              ? hash(spec.seed + 3, ix, iy) *
-                  (spec.animated
-                      ? 0.5 +
-                          0.5 *
-                              math.sin(
-                                  t * 1.5 + hash(spec.seed + 5, ix, iy) * 6.3)
-                      : 1)
-              : 0;
-      }
+      var lit = _hexLit(spec, shading, noise, rect, r, ix, iy, cx, cy, t);
 
       if (style != HexCells.outline) {
         // A tile under every cell, so the honeycomb is a surface.
@@ -402,19 +382,48 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
                       .clamp(0.0, 1.0)));
       }
       if (style == HexCells.raised) {
-        // Raised: the edges facing up catch the light and the ones facing
-        // down are in shadow.
-        for (var k = 0; k < 6; k++) {
-          var a = corners[k], b = corners[(k + 1) % 6];
-          // Corner nought is the top; the three edges after it face right
-          // and down, the three before it left and up.
-          var down = k >= 1 && k <= 3;
-          canvas.drawLine(a, b, down ? dark : light);
-        }
+        _hexBevel(canvas, corners, light, dark);
       } else if (style == HexCells.outline) {
         canvas.drawPath(path, stroke);
       }
     }
+  }
+}
+
+/// _hexLit is how lit the cell at [ix], [iy] (its middle [cx], [cy]) is
+/// at [t], by [shading]: nought is not lit at all.
+double _hexLit(ProceduralSpec spec, HexShading shading, ValueNoise noise,
+    Rect rect, double r, int ix, int iy, double cx, double cy, double t) {
+  switch (shading) {
+    case HexShading.drifts:
+      var f = noise.fbm(ix * 0.12 + t * 0.15, iy * 0.12, octaves: 3);
+      return ((f - (1 - spec.density * 0.8)) * 3).clamp(0.0, 1.0);
+    case HexShading.ripple:
+      var d = (Offset(cx, cy) - rect.center).distance / r;
+      var wave = 0.5 + 0.5 * math.sin(d * 0.6 - t * 2.5);
+      return math.pow(wave, 4) * spec.density * 1.6;
+    case HexShading.scattered:
+      return hash(spec.seed, ix, iy) < spec.density * 0.4
+          ? hash(spec.seed + 3, ix, iy) *
+              (spec.animated
+                  ? 0.5 +
+                      0.5 *
+                          math.sin(t * 1.5 + hash(spec.seed + 5, ix, iy) * 6.3)
+                  : 1)
+          : 0;
+  }
+}
+
+/// _hexBevel edges a raised cell: the edges facing up catch the light and
+/// the ones facing down are in shadow.
+void _hexBevel(
+    ui.Canvas canvas, List<Offset> corners, Paint light, Paint dark) {
+  for (var k = 0; k < 6; k++) {
+    var a = corners[k], b = corners[(k + 1) % 6];
+    // Corner nought is the top; the three edges after it face right and
+    // down, the three before it left and up.
+    var down = k >= 1 && k <= 3;
+    canvas.drawLine(a, b, down ? dark : light);
   }
 }
 
@@ -452,85 +461,112 @@ void _circuit(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     ..strokeCap = StrokeCap.round;
 
   for (var i = 0; i < traces; i++) {
-    var x = rnd.intRange(0, cols);
-    var y = rnd.intRange(0, rows);
-    var len = 3 + rnd.intRange(0, 6 + (spec.variation * 14).round());
-    var pts = <Offset>[Offset(rect.left + x * cell, rect.top + y * cell)];
-
-    var horizontal = rnd.next() < 0.5;
-    for (var s = 0; s < len; s++) {
-      var run = 1 + rnd.intRange(0, 4);
-      if (horizontal) {
-        x += rnd.next() < 0.5 ? run : -run;
-      } else {
-        y += rnd.next() < 0.5 ? run : -run;
-      }
-      x = x.clamp(0, cols);
-      y = y.clamp(0, rows);
-      pts.add(Offset(rect.left + x * cell, rect.top + y * cell));
-      horizontal = !horizontal;
-    }
+    var pts = _circuitWalk(rnd, rect, cell, cols, rows, spec.variation);
 
     // A slow pulse when animated, so the board looks powered; each trace has
     // its own phase so they do not breathe together.
     var phase = rnd.next() * math.pi * 2;
     var pulse = spec.animated ? 0.55 + 0.45 * math.sin(t * 1.6 + phase) : 1.0;
 
-    // Angled, each corner is cut across at forty-five degrees, as a board
-    // is routed.
-    var route = pts;
-    if (angled && pts.length > 2) {
-      var cut = cell * 0.45;
-      route = [pts.first];
-      for (var k = 1; k + 1 < pts.length; k++) {
-        var p = pts[k], a = pts[k - 1], b = pts[k + 1];
-        var toA = a - p, toB = b - p;
-        if (toA.distance < 1e-6 || toB.distance < 1e-6) continue;
-        var c = math.min(cut, math.min(toA.distance, toB.distance) / 2);
-        route.add(p + toA / toA.distance * c);
-        route.add(p + toB / toB.distance * c);
-      }
-      route.add(pts.last);
-    }
+    var route = angled && pts.length > 2 ? _cutCorners(pts, cell * 0.45) : pts;
     var path = Path()..addPolygon(route, false);
     glow.color = faded(spec.foreground, spec.intensity * 0.45 * pulse);
     canvas.drawPath(path, glow);
 
     if (pads != CircuitPads.none) {
-      var padPaint = Paint()
-        ..color = faded(spec.accent, spec.intensity * 0.7 * pulse);
-      var ring = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke * 0.9
-        ..color = padPaint.color;
       // Square corners have a pad on every turn; routed traces only end in
       // one -- a via -- since a cut corner has nothing to land a pad on.
-      var at = angled ? [pts.first, pts.last] : pts.skip(1);
-      for (var p in at) {
-        if (pads == CircuitPads.rings) {
-          canvas.drawCircle(p, stroke * 2.2, ring);
-        } else {
-          canvas.drawCircle(p, stroke * 1.8, padPaint);
-        }
-      }
+      _circuitPads(canvas, angled ? [pts.first, pts.last] : pts.skip(1), pads,
+          stroke, faded(spec.accent, spec.intensity * 0.7 * pulse));
     }
 
     if (pulses > 0 && hash(spec.seed + 61, i, 0) < pulses) {
-      var total = 0.0;
-      for (var k = 0; k + 1 < route.length; k++) {
-        total += (route[k + 1] - route[k]).distance;
-      }
-      if (total > 0) {
-        var speed = 0.15 + hash(spec.seed + 67, i, 1) * 0.25;
-        var f = t * speed + hash(spec.seed + 71, i, 2);
-        f -= f.floorToDouble();
-        pulseDot(canvas, _along(route, f * total), stroke * 1.3,
-            faded(spec.accent, spec.intensity));
-      }
+      _circuitPulse(canvas, spec, route, i, stroke, t);
     }
   }
 
-  // Chips over the traces, as if the traces ran underneath to their pins.
+  _circuitChips(canvas, rect, spec, cell, cols, rows, stroke);
+}
+
+/// _circuitWalk is one trace's corners: from a random point of the [cols]
+/// by [rows] grid of [cell]s, runs turning a right angle each time, more of
+/// them the more [variation].
+List<Offset> _circuitWalk(SeededRandom rnd, Rect rect, double cell, int cols,
+    int rows, double variation) {
+  var x = rnd.intRange(0, cols);
+  var y = rnd.intRange(0, rows);
+  var len = 3 + rnd.intRange(0, 6 + (variation * 14).round());
+  var pts = <Offset>[Offset(rect.left + x * cell, rect.top + y * cell)];
+
+  var horizontal = rnd.next() < 0.5;
+  for (var s = 0; s < len; s++) {
+    var run = 1 + rnd.intRange(0, 4);
+    if (horizontal) {
+      x += rnd.next() < 0.5 ? run : -run;
+    } else {
+      y += rnd.next() < 0.5 ? run : -run;
+    }
+    x = x.clamp(0, cols);
+    y = y.clamp(0, rows);
+    pts.add(Offset(rect.left + x * cell, rect.top + y * cell));
+    horizontal = !horizontal;
+  }
+  return pts;
+}
+
+/// _cutCorners is [pts] with each corner cut across at forty-five degrees,
+/// up to [cut] each way, as a board is routed.
+List<Offset> _cutCorners(List<Offset> pts, double cut) {
+  var route = [pts.first];
+  for (var k = 1; k + 1 < pts.length; k++) {
+    var p = pts[k], a = pts[k - 1], b = pts[k + 1];
+    var toA = a - p, toB = b - p;
+    if (toA.distance < 1e-6 || toB.distance < 1e-6) continue;
+    var c = math.min(cut, math.min(toA.distance, toB.distance) / 2);
+    route.add(p + toA / toA.distance * c);
+    route.add(p + toB / toB.distance * c);
+  }
+  route.add(pts.last);
+  return route;
+}
+
+/// _circuitPads draws a pad, filled or a ring, at each of [at].
+void _circuitPads(ui.Canvas canvas, Iterable<Offset> at, CircuitPads pads,
+    double stroke, Color colour) {
+  var padPaint = Paint()..color = colour;
+  var ring = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = stroke * 0.9
+    ..color = padPaint.color;
+  for (var p in at) {
+    if (pads == CircuitPads.rings) {
+      canvas.drawCircle(p, stroke * 2.2, ring);
+    } else {
+      canvas.drawCircle(p, stroke * 1.8, padPaint);
+    }
+  }
+}
+
+/// _circuitPulse draws trace [i]'s data pulse, where it has run to along
+/// [route] at [t].
+void _circuitPulse(ui.Canvas canvas, ProceduralSpec spec, List<Offset> route,
+    int i, double stroke, double t) {
+  var total = 0.0;
+  for (var k = 0; k + 1 < route.length; k++) {
+    total += (route[k + 1] - route[k]).distance;
+  }
+  if (total <= 0) return;
+  var speed = 0.15 + hash(spec.seed + 67, i, 1) * 0.25;
+  var f = t * speed + hash(spec.seed + 71, i, 2);
+  f -= f.floorToDouble();
+  pulseDot(canvas, _along(route, f * total), stroke * 1.3,
+      faded(spec.accent, spec.intensity));
+}
+
+/// _circuitChips draws chips over the traces, as if the traces ran
+/// underneath to their pins.
+void _circuitChips(ui.Canvas canvas, Rect rect, ProceduralSpec spec,
+    double cell, int cols, int rows, double stroke) {
   var chips =
       (spec.p("chips") * rect.width * rect.height / (cell * cell * 40)).round();
   for (var i = 0; i < chips; i++) {

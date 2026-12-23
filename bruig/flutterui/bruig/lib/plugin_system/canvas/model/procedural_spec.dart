@@ -19,8 +19,9 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 // it weighs nothing in a saved document, redraws sharp at any export width,
 // and shuffling is one integer changing.
 
-/// ProceduralStyle is which generator runs, ordered quietest to loudest as
-/// the dropdown shows. See render/procedural/.
+/// ProceduralStyle is which generator runs, saved by name. The dropdown
+/// lists them under their [family], each family in this order. See
+/// render/procedural/.
 enum ProceduralStyle {
   plain("Plain"),
   gradientMesh("Gradient mesh"),
@@ -35,14 +36,12 @@ enum ProceduralStyle {
   rain("Symbol rain"),
   rings("Rings"),
   blockchain("Blockchain"),
-  // The drawn ones: pen and brush marks, suited to a pattern in lettering.
   halftone("Halftone"),
   speedLines("Speed lines"),
   crosshatch("Crosshatch"),
   splatter("Paint splatter"),
   flames("Flames"),
   pitch("Sports pitch"),
-  // Surfaces: the ground itself rather than marks on one.
   metal("Metal texture"),
   surface("Surface");
 
@@ -81,6 +80,8 @@ enum ProceduralStyle {
   bool get usesGlyphs => this == ProceduralStyle.rain;
 }
 
+/// StyleFamily is a heading the style dropdown groups styles under, in
+/// this order.
 enum StyleFamily {
   light("Gradient & light"),
   tech("Grids & tech"),
