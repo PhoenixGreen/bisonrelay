@@ -1,11 +1,16 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/presets/builtin_presets.dart';
+import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart'
+    show proceduralPaints;
 import 'package:bruig/plugin_system/canvas/render/procedural_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:flutter/material.dart';
@@ -468,5 +473,55 @@ void main() {
       one.dispose();
       four.dispose();
     });
+  });
+
+  testWidgets(
+      "a still Background element is generated once for a whole export, "
+      "and one that moves on every frame",
+      semanticsEnabled: false, (tester) async {
+    late int bare, still, moving;
+    late List<int> slow, quick;
+    await tester.runAsync(() async {
+      var document = _document(frames: 4);
+      CanvasDocument withElement(bool animated) =>
+          document.addElement(BackgroundElement(
+              const ElementBase(id: "bg", x: 20, y: 30, width: 120, height: 80),
+              spec: ProceduralSpec(
+                  style: ProceduralStyle.dotGrid,
+                  animated: animated,
+                  background: const Color(0xFF203040),
+                  foreground: const Color(0xFFFFC040))));
+      Future<int> generated(CanvasDocument document) async {
+        var before = proceduralPaints;
+        expect(await renderGif(document), isNotNull);
+        return proceduralPaints - before;
+      }
+
+      bare = await generated(document);
+      still = await generated(withElement(false));
+      moving = await generated(withElement(true));
+
+      // Drawn from the kept one, it is the picture drawn as it goes, to
+      // within the one level a channel rounds to when laid on the page.
+      var shown = withElement(false);
+      var backdrop = await ExportBackdrop.prepare(shown);
+      var a = await renderFrame(shown, frame: 2);
+      var b = await renderFrame(shown, frame: 2, backdrop: backdrop);
+      slow = await _pixels(a);
+      quick = await _pixels(b);
+      a.dispose();
+      b.dispose();
+      backdrop!.dispose();
+    });
+    expect(still - bare, 1);
+    expect(moving - bare, 4);
+    var most = 0;
+    for (var i = 0; i < slow.length; i++) {
+      for (var shift in const [24, 16, 8, 0]) {
+        most = math.max(most,
+            ((slow[i] >> shift & 0xFF) - (quick[i] >> shift & 0xFF)).abs());
+      }
+    }
+    expect(most, lessThanOrEqualTo(1));
   });
 }

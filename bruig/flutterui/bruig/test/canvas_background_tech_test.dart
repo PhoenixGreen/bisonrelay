@@ -76,6 +76,35 @@ void main() {
     expect(drawn, everyElement(isIn(["\u{1D538}", "\u{1D539}"])));
   });
 
+  test(
+      "a glyph is drawn at its rounded size whichever size of it was drawn "
+      "first", () async {
+    // 20.3 and 19.7 are kept as one painter: what it draws must not depend
+    // on which of them asked first.
+    Future<List<int>> drawn(List<double> asked) async {
+      clearLaidOutText();
+      late TextPainter painter;
+      for (var size in asked) {
+        painter = laidOutText("W",
+            size: size, color: const Color(0xFFFFFFFF), alphaSteps: 15);
+      }
+      var recorder = ui.PictureRecorder();
+      painter.paint(ui.Canvas(recorder), const Offset(2, 2));
+      var picture = recorder.endRecording();
+      var image = await picture.toImage(32, 32);
+      var bytes = (await image.toByteData())!;
+      image.dispose();
+      picture.dispose();
+      clearLaidOutText();
+      return bytes.buffer.asUint8List();
+    }
+
+    var bigFirst = await drawn([20.3, 19.7]);
+    var smallFirst = await drawn([19.7, 20.3]);
+    expect(bigFirst, smallFirst);
+    expect(bigFirst, await drawn([20]));
+  });
+
   group("the line grid", () {
     testWidgets("laid as a floor, draws nothing above its horizon",
         (tester) async {

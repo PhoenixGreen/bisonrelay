@@ -535,7 +535,7 @@ void main() {
       expect(export, isNotNull, reason: preset.id);
       expect(export!.mime, "image/png");
       // A PNG of a blank canvas is tiny. Anything with a design on it is not.
-      expect(export.bytes, greaterThan(400), reason: preset.id);
+      expect(export.data.length, greaterThan(400), reason: preset.id);
     }
   });
 
@@ -557,7 +557,7 @@ void main() {
     // estimate that ignored the background would be.
     for (var preset in builtinPresets) {
       var document = preset.build();
-      var real = (await renderPng(document))!.bytes;
+      var real = (await renderPng(document))!.data.length;
       var guess = estimateStillBytes(document);
       expect(guess, greaterThan(real / 8),
           reason: "${preset.id}: guessed $guess against $real");

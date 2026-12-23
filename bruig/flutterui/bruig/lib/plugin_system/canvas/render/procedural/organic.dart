@@ -37,8 +37,7 @@ void _contours(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     var path = Path();
     for (var iy = 0; iy < rows; iy++) {
       for (var ix = 0; ix < cols; ix++) {
-        _marchCell(
-            path, field, ix, iy, level, cell, Offset(rect.left, rect.top));
+        _marchCell(path, field, ix, iy, level, cell, rect.left, rect.top);
       }
     }
     var mid = (l - levels / 2).abs() / (levels / 2);
@@ -58,9 +57,11 @@ void _contours(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 }
 
 /// _marchCell adds the segment (or two) crossing one cell at [level]: the
-/// sixteen cases folded by symmetry, interpolated along each edge.
+/// sixteen cases folded by symmetry, interpolated along each edge. Called
+/// for every cell at every level, millions of times a frame at the smallest
+/// Size, so it makes nothing for a cell no line crosses.
 void _marchCell(Path path, List<List<double>> f, int ix, int iy, double level,
-    double cell, Offset origin) {
+    double cell, double left, double top) {
   var tl = f[iy][ix], tr = f[iy][ix + 1];
   var br = f[iy + 1][ix + 1], bl = f[iy + 1][ix];
 
@@ -69,8 +70,14 @@ void _marchCell(Path path, List<List<double>> f, int ix, int iy, double level,
       (br > level ? 2 : 0) |
       (bl > level ? 1 : 0);
   if (code == 0 || code == 15) return;
+  _crossCell(path, code, left + ix * cell, top + iy * cell, cell, level, tl, tr,
+      br, bl);
+}
 
-  var x0 = origin.dx + ix * cell, y0 = origin.dy + iy * cell;
+/// _crossCell draws the segments of a cell [code] says a line crosses, the
+/// cell's top left at [x0], [y0] and its corners' values [tl] to [bl].
+void _crossCell(Path path, int code, double x0, double y0, double cell,
+    double level, double tl, double tr, double br, double bl) {
   Offset top() => Offset(x0 + cell * _mix(tl, tr, level), y0);
   Offset right() => Offset(x0 + cell, y0 + cell * _mix(tr, br, level));
   Offset bottom() => Offset(x0 + cell * _mix(bl, br, level), y0 + cell);

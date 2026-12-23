@@ -314,17 +314,26 @@ void _strands(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   canvas.restore();
 }
 
+/// _WaveShape is the wave settings every point reads, looked up once a
+/// draw: each lookup searches the style's settings by name.
+typedef _WaveShape = ({double amp, double twist, double spread});
+
+_WaveShape _waveShape(ProceduralSpec spec) => (
+      amp: spec.p("amplitude"),
+      twist: spec.p("twist"),
+      spread: spec.p("spread"),
+    );
+
 /// _waveY is wave [k] of [count]'s height at [u] across, as a fraction of
 /// the frame: slow sines, shifted per wave so neighbours run together and
 /// drift apart.
-double _waveY(ProceduralSpec spec, int k, int count, double u, double t,
-    ValueNoise noise) {
-  var amp = spec.p("amplitude");
-  var twist = spec.p("twist");
+double _waveY(ProceduralSpec spec, _WaveShape shape, int k, int count, double u,
+    double t, ValueNoise noise) {
+  var (:amp, :twist, :spread) = shape;
   var f = k / math.max(1, count - 1);
   var phase = f * twist * math.pi * 2;
   var y = 0.5 +
-      (f - 0.5) * spec.p("spread") +
+      (f - 0.5) * spread +
       amp * 0.18 * math.sin(u * math.pi * 2 * 0.9 + phase + t * 0.25) +
       amp * 0.10 * math.sin(u * math.pi * 2 * 1.7 - phase * 0.6 - t * 0.18) +
       amp *
@@ -341,6 +350,7 @@ void _silk(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var count = spec.p("waves").round().clamp(1, 40);
   var thick = spec.p("thickness");
   var steps = (rect.width / 8).round().clamp(32, 260);
+  var shape = _waveShape(spec);
   canvas.saveLayer(rect, Paint());
   for (var k = 0; k < count; k++) {
     var f = k / math.max(1, count - 1);
@@ -352,7 +362,8 @@ void _silk(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     for (var i = 0; i <= steps; i++) {
       var u = i / steps;
       var x = rect.left + rect.width * u;
-      var y = rect.top + rect.height * _waveY(spec, k, count, u, t, noise);
+      var y =
+          rect.top + rect.height * _waveY(spec, shape, k, count, u, t, noise);
       // Narrower and wider along its length, as a ribbon turns.
       var w =
           width * (0.35 + 0.65 * (0.5 + 0.5 * math.sin(u * 5 + k + t * 0.3)));
@@ -394,6 +405,7 @@ void _waveLines(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var steps = (rect.width / 6).round().clamp(32, 320);
   var weight =
       math.max(0.6, rect.height * 0.002 * (0.5 + spec.p("thickness") * 3));
+  var shape = _waveShape(spec);
   for (var k = 0; k < count; k++) {
     var f = k / math.max(1, count - 1);
     var colour = Color.lerp(spec.foreground, spec.accent, f)!;
@@ -402,7 +414,8 @@ void _waveLines(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         Offset(
             rect.left + rect.width * i / steps,
             rect.top +
-                rect.height * _waveY(spec, k, count, i / steps, t, noise)),
+                rect.height *
+                    _waveY(spec, shape, k, count, i / steps, t, noise)),
     ];
     // Brightest in the middle of the set, fading at its two edges.
     var edge = math.sin(f * math.pi);

@@ -1797,10 +1797,15 @@ is shown at (the stage's zoom times the screen's pixel ratio, set on the
 cache by the stage), in steps of half a power of two and at most a 4K
 screen's pixels; a zoom still changing is shown the one it had, stretched,
 and a new one is made once the zoom has held for 200 ms, when the old one
-goes. The lit surfaces' colour grids and the patterns' laid-out texts
-(one cache for symbol rain and the blockchain's labels, `laidOutText` in
-`render/procedural/procedural_kit.dart`) are let go of with the renderer's
-other caches (`clearRenderCaches`). The kit also holds what the pattern
+goes. An export keeps its own (`ProceduralCache.export`, held by
+`ExportBackdrop` and let go of when the export ends): each still Background
+element made once, before the first frame, at the export's pixels and
+detail, as the document's background is; one that moves is drawn every
+frame. The lit surfaces' colour grids, the patterns' laid-out texts (one
+cache for symbol rain and the blockchain's labels, `laidOutText` in
+`render/procedural/procedural_kit.dart`, each laid out at the rounded size
+it is kept under) and the ledger's written-out lines are let go of with the
+renderer's other caches (`clearRenderCaches`). The kit also holds what the pattern
 painters share: a faded colour, a pulse of light, smoothstep, colour
 packing and a cube's faces. Worley noise stays in `noise.dart`, with the
 other noise. The lit surfaces (Metal and Surface) share their lattice's

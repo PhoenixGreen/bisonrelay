@@ -10,6 +10,9 @@ void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var step = math.max(3.0, _unit(rect, spec) * 1.2);
   var noise = ValueNoise(spec.seed);
   var paint = Paint();
+  // One path, cleared for each dot: tens of thousands a frame at the
+  // smallest Size.
+  var dot = Path();
 
   var angle = (15 + spec.variation * 30) * math.pi / 180;
   var cos = math.cos(angle), sin = math.sin(angle);
@@ -22,14 +25,24 @@ void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var inkKind = spec.choiceOf(HalftoneInk.values, "ink");
   var far = math.sqrt(rect.width * rect.width + rect.height * rect.height) / 2;
 
+  var near = rect.inflate(step);
+
   for (var iy = -rows; iy <= rows; iy++) {
-    for (var ix = -cols; ix <= cols; ix++) {
-      var gx = ix * step, gy = iy * step;
+    var gy = iy * step;
+    // Only the run of this row's cells that can land near the page: the
+    // whole square of cells, most of it off the page, cost millions of steps
+    // a frame at the smallest Size.
+    var (from, to) = _within(
+        step * cos, centre.dx - gy * sin, near.left, near.right, -cols, cols);
+    var (fromY, toY) = _within(
+        step * sin, centre.dy + gy * cos, near.top, near.bottom, from, to);
+    for (var ix = fromY; ix <= toY; ix++) {
+      var gx = ix * step;
       var p = Offset(
         centre.dx + gx * cos - gy * sin,
         centre.dy + gx * sin + gy * cos,
       );
-      if (!rect.inflate(step).contains(p)) continue;
+      if (!near.contains(p)) continue;
 
       // Ink: by default a smooth field, so dots swell in drifts rather than
       // an even stipple; otherwise a fade across or from the centre.
@@ -59,16 +72,28 @@ void _halftone(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       if (shape == HalftoneDot.circle) {
         canvas.drawCircle(p, size, paint);
       } else {
-        _screenDot(canvas, p, size, step, shape, cos, sin, paint);
+        _screenDot(canvas, dot, p, size, step, shape, cos, sin, paint);
       }
     }
   }
 }
 
+/// _within is the run of whole steps i, from [from] to [to], for which
+/// `i * per + at` may fall between [low] and [high], a step wider either
+/// side so the caller's own test decides each edge.
+(int, int) _within(
+    double per, double at, double low, double high, int from, int to) {
+  if (per == 0) return low <= at && at < high ? (from, to) : (1, 0);
+  var a = (low - at) / per, b = (high - at) / per;
+  if (per < 0) (a, b) = (b, a);
+  if (!a.isFinite || !b.isFinite) return (from, to);
+  return (math.max(from, a.floor() - 1), math.min(to, b.ceil() + 1));
+}
+
 /// _screenDot is one non-round halftone dot turned to the screen: a square,
 /// a diamond, or for lines a bar the width of its cell (side by side, a
 /// line screen).
-void _screenDot(ui.Canvas canvas, Offset p, double size, double step,
+void _screenDot(ui.Canvas canvas, Path dot, Offset p, double size, double step,
     HalftoneDot shape, double cos, double sin, Paint paint) {
   Offset turned(double x, double y) =>
       Offset(p.dx + x * cos - y * sin, p.dy + x * sin + y * cos);
@@ -84,7 +109,11 @@ void _screenDot(ui.Canvas canvas, Offset p, double size, double step,
       var w = step / 2 + 0.5, h = size * 0.8;
       corners = [turned(-w, -h), turned(w, -h), turned(w, h), turned(-w, h)];
   }
-  canvas.drawPath(Path()..addPolygon(corners, true), paint);
+  canvas.drawPath(
+      dot
+        ..reset()
+        ..addPolygon(corners, true),
+      paint);
 }
 
 /// _speedLines is the ray burst: wedges thrown out from a point, thick at

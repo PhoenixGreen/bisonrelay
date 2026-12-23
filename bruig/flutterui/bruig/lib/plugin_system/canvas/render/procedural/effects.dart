@@ -158,14 +158,29 @@ void _grain(ui.Canvas canvas, Rect rect, EffectsSpec fx, int seed) {
     dot = cell / 1.6;
   }
   var cols = (rect.width / cell).ceil(), rows = (rect.height / cell).ceil();
-  var buckets = List.generate(4, (_) => <double>[]);
+  // Each speck's tone first, counted, so the four lists of points are made
+  // at their size: a growable list held every coordinate boxed, hundreds of
+  // thousands of them a frame.
+  var tone = Uint8List(cols * rows);
+  var counts = List.filled(4, 0);
   for (var iy = 0; iy < rows; iy++) {
     for (var ix = 0; ix < cols; ix++) {
       var v = hash(seed, ix, iy);
       var b = v < 0.25 ? 0 : (v < 0.5 ? 1 : (v < 0.75 ? 2 : 3));
-      buckets[b]
-        ..add(rect.left + (ix + hash(seed + 1, ix, iy)) * cell)
-        ..add(rect.top + (iy + hash(seed + 2, ix, iy)) * cell);
+      tone[iy * cols + ix] = b;
+      counts[b]++;
+    }
+  }
+  var buckets = [for (var n in counts) Float32List(n * 2)];
+  var filled = List.filled(4, 0);
+  for (var iy = 0; iy < rows; iy++) {
+    for (var ix = 0; ix < cols; ix++) {
+      var b = tone[iy * cols + ix];
+      var points = buckets[b];
+      var at = filled[b];
+      points[at] = rect.left + (ix + hash(seed + 1, ix, iy)) * cell;
+      points[at + 1] = rect.top + (iy + hash(seed + 2, ix, iy)) * cell;
+      filled[b] = at + 2;
     }
   }
   var a = fx.grain.clamp(0.0, 1.0);
@@ -178,7 +193,7 @@ void _grain(ui.Canvas canvas, Rect rect, EffectsSpec fx, int seed) {
   for (var (i, (colour, strength)) in tones.indexed) {
     canvas.drawRawPoints(
         ui.PointMode.points,
-        Float32List.fromList(buckets[i]),
+        buckets[i],
         Paint()
           ..strokeWidth = dot
           ..strokeCap = StrokeCap.square

@@ -3,15 +3,18 @@ part of 'generators.dart';
 // tech.dart is the Grids & tech family: dots, ruled lines, a honeycomb, a
 // circuit board and falling symbols (Blockchain is in blockchain.dart).
 
-/// _dot draws one dot of radius [r] at [p] in [shape].
-void _dot(ui.Canvas canvas, Offset p, double r, DotShape shape, Paint paint) {
+/// _dot draws one dot of radius [r] at [p] in [shape]; a diamond is made in
+/// [path], which the caller keeps for all its dots.
+void _dot(ui.Canvas canvas, Path path, Offset p, double r, DotShape shape,
+    Paint paint) {
   switch (shape) {
     case DotShape.square:
       canvas.drawRect(
           Rect.fromCenter(center: p, width: r * 1.8, height: r * 1.8), paint);
     case DotShape.diamond:
       canvas.drawPath(
-          Path()
+          path
+            ..reset()
             ..moveTo(p.dx, p.dy - r * 1.25)
             ..lineTo(p.dx + r * 1.25, p.dy)
             ..lineTo(p.dx, p.dy + r * 1.25)
@@ -58,6 +61,7 @@ void _dotGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var step = _unit(rect, spec) * 2;
   var noise = ValueNoise(spec.seed);
   var paint = Paint();
+  var diamond = Path();
   var cols = (rect.width / step).ceil() + 2;
   var rows = (rect.height / step).ceil() + 1;
   var shape = spec.choiceOf(DotShape.values, "dotShape");
@@ -84,7 +88,7 @@ void _dotGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       var alpha = (f * spec.intensity).clamp(0.0, 1.0);
       paint.color =
           faded(h < spec.density * 0.15 ? spec.accent : spec.foreground, alpha);
-      _dot(canvas, p, step * size * (0.5 + f), shape, paint);
+      _dot(canvas, diamond, p, step * size * (0.5 + f), shape, paint);
     }
   }
 }
@@ -100,6 +104,10 @@ void _ledGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var dot = cell * 0.34;
   var unlit = spec.on("unlit");
   var off = Paint()..color = faded(spec.foreground, 0.07);
+  // One paint and one path for every cell: thousands a frame at the
+  // smallest Size.
+  var paint = Paint()..blendMode = BlendMode.plus;
+  var diamondPath = Path();
 
   canvas.saveLayer(rect, Paint());
   for (var iy = 0; iy < rows; iy++) {
@@ -121,12 +129,11 @@ void _ledGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 
       // A diamond for a share of the cells, to break the grid up.
       var diamond = hash(spec.seed + 41, ix, iy) < spec.variation * 0.45;
-      var paint = Paint()
-        ..blendMode = BlendMode.plus
-        ..color = faded(color, alpha);
+      paint.color = faded(color, alpha);
       if (diamond) {
         canvas.drawPath(
-            Path()
+            diamondPath
+              ..reset()
               ..moveTo(p.dx, p.dy - dot)
               ..lineTo(p.dx + dot, p.dy)
               ..lineTo(p.dx, p.dy + dot)
@@ -316,6 +323,27 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
     ..strokeWidth = math.max(0.5, r * 0.04) * weight
     ..color = faded(spec.foreground, spec.intensity * 0.5);
 
+  // The same for every cell, so made once: the corners' reach from the
+  // middle, one path, and the paints, as there are thousands of cells a
+  // frame at the smallest Size.
+  var reachX = [
+    for (var k = 0; k < 6; k++) math.cos(math.pi / 180 * (60 * k - 90)) * inner
+  ];
+  var reachY = [
+    for (var k = 0; k < 6; k++) math.sin(math.pi / 180 * (60 * k - 90)) * inner
+  ];
+  var path = Path();
+  var fill = Paint();
+  var bevel = math.max(0.8, inner * 0.09) * weight;
+  var light = Paint()
+    ..strokeWidth = bevel
+    ..strokeCap = StrokeCap.round
+    ..color = faded(const Color(0xFFFFFFFF), 0.22 * spec.intensity);
+  var dark = Paint()
+    ..strokeWidth = bevel
+    ..strokeCap = StrokeCap.round
+    ..color = const Color(0x66000000);
+
   var rows = (rect.height / h).ceil() + 2;
   var cols = (rect.width / w).ceil() + 2;
   for (var iy = -1; iy < rows; iy++) {
@@ -323,11 +351,11 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       var cx = rect.left + ix * w + (iy.isOdd ? w / 2 : 0);
       var cy = rect.top + iy * h;
       var corners = [
-        for (var k = 0; k < 6; k++)
-          Offset(cx + math.cos(math.pi / 180 * (60 * k - 90)) * inner,
-              cy + math.sin(math.pi / 180 * (60 * k - 90)) * inner),
+        for (var k = 0; k < 6; k++) Offset(cx + reachX[k], cy + reachY[k]),
       ];
-      var path = Path()..addPolygon(corners, true);
+      path
+        ..reset()
+        ..addPolygon(corners, true);
 
       // How lit this cell is: nought is not lit at all.
       double lit;
@@ -355,7 +383,7 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         // A tile under every cell, so the honeycomb is a surface.
         canvas.drawPath(
             path,
-            Paint()
+            fill
               ..color = faded(
                   spec.foreground,
                   spec.intensity *
@@ -365,7 +393,7 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       if (lit > 0) {
         canvas.drawPath(
             path,
-            Paint()
+            fill
               ..color = faded(
                   spec.accent,
                   (spec.intensity *
@@ -376,15 +404,6 @@ void _hexGrid(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       if (style == HexCells.raised) {
         // Raised: the edges facing up catch the light and the ones facing
         // down are in shadow.
-        var bevel = math.max(0.8, inner * 0.09) * weight;
-        var light = Paint()
-          ..strokeWidth = bevel
-          ..strokeCap = StrokeCap.round
-          ..color = faded(const Color(0xFFFFFFFF), 0.22 * spec.intensity);
-        var dark = Paint()
-          ..strokeWidth = bevel
-          ..strokeCap = StrokeCap.round
-          ..color = const Color(0x66000000);
         for (var k = 0; k < 6; k++) {
           var a = corners[k], b = corners[(k + 1) % 6];
           // Corner nought is the top; the three edges after it face right

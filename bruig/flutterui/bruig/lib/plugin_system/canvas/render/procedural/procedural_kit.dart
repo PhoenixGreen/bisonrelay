@@ -95,7 +95,9 @@ void clearLaidOutText() {
 }
 
 /// laidOutText is [text] at [size] in [color], laid out, its alpha rounded
-/// to one of [alphaSteps] and its size to one of [sizeSteps] a unit.
+/// to one of [alphaSteps] and its size to one of [sizeSteps] a unit. It is
+/// laid out at the rounded size, so the painter kept is the same whichever
+/// of the sizes rounding to it came first.
 TextPainter laidOutText(String text,
     {required double size,
     required Color color,
@@ -120,7 +122,7 @@ TextPainter laidOutText(String text,
       text: text,
       style: TextStyle(
         fontFamily: family,
-        fontSize: size,
+        fontSize: key.size / sizeSteps,
         height: 1,
         color: color.withValues(alpha: alpha),
       ),

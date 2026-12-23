@@ -11,8 +11,9 @@ import 'package:flutter/foundation.dart';
 // procedural_cache.dart keeps generated backgrounds as pictures, so the
 // editor draws each once rather than every frame: they are the most
 // expensive thing on a canvas, and the editor repaints on every pointer
-// move. The exporter does not use it: it wants exact pixels at its own size
-// and renders each frame once anyway.
+// move. An export keeps its own (ProceduralCache.export): its still
+// Background elements, each made once at the export's pixels before the
+// first frame, rather than generated again on every frame.
 //
 // A raster is made at the pixels it is shown at (the zoom, times the
 // screen's pixels to a logical one), so a page zoomed in stays sharp; a
@@ -56,6 +57,24 @@ class ProceduralCache extends ChangeNotifier {
 
   bool _disposed = false;
 
+  /// _exportScale is an export's pixels to a design unit, and _detail how
+  /// finely it works out the lit surfaces; both null in the editor.
+  final double? _exportScale;
+  final ProceduralDetail? _detail;
+
+  ProceduralCache()
+      : _exportScale = null,
+        _detail = null;
+
+  /// ProceduralCache.export keeps an export's still backgrounds, at
+  /// [scale] pixels to a unit and worked out at [detail]: each made ahead
+  /// ([prepare]), none made while drawing, none stood in for another, and
+  /// none let go before the export ends. Anything not prepared is drawn as
+  /// it goes.
+  ProceduralCache.export(double scale, ProceduralDetail detail)
+      : _exportScale = scale,
+        _detail = detail;
+
   /// keyFor is what makes two requests the same, at any scale: the design,
   /// the size, and which of its pictures have arrived -- an icon arrives
   /// late, and without it in the key the icon-less raster would be kept for
@@ -93,6 +112,7 @@ class ProceduralCache extends ChangeNotifier {
   /// in steps of half a power of two upwards so that a zoom passes through
   /// few of them, and no more than [_mostPixels] in all.
   double _scaleOn(ui.Canvas? canvas, ui.Size size) {
+    if (_exportScale case var scale?) return scale;
     if (canvas == null) return 1;
     var m = canvas.getTransform();
     // The longer stretch of the two axes, so a turned page counts whole.
@@ -149,6 +169,7 @@ class ProceduralCache extends ChangeNotifier {
     var scale = _scaleOn(on, size);
     var key = "$base@$scale";
     if (_held(key) case var held?) return held;
+    if (_exportScale != null) return null;
     if (_atAnotherScale(base, key) case var other?) {
       if (make) {
         _afterSettling(key, () => _make(spec, size, scale, key, base, images));
@@ -189,7 +210,8 @@ class ProceduralCache extends ChangeNotifier {
     try {
       var recorder = ui.PictureRecorder();
       var canvas = ui.Canvas(recorder)..scale(scale);
-      paintProcedural(canvas, ui.Offset.zero & size, spec, images: images);
+      paintProcedural(canvas, ui.Offset.zero & size, spec,
+          images: images, detail: _detail);
       var picture = recorder.endRecording();
       ui.Image image;
       try {
@@ -210,7 +232,7 @@ class ProceduralCache extends ChangeNotifier {
         }
       }
       _images[key] = image;
-      while (_images.length > _keep) {
+      while (_exportScale == null && _images.length > _keep) {
         var oldest = _images.keys.first;
         _images.remove(oldest)?.dispose();
       }
@@ -238,12 +260,34 @@ class ProceduralCache extends ChangeNotifier {
   /// in playback.
   void warm(ProceduralSpec spec, ui.Size size,
       {CanvasImageSource? images, ui.Canvas? on}) {
+    if (_exportScale != null) return;
     if (spec.isMoving || size.width < 1 || size.height < 1) return;
     var base = keyFor(spec, size, images);
     var scale = _scaleOn(on, size);
     var key = "$base@$scale";
     if (_held(key) != null || _making.contains(key)) return;
     _make(spec, size, scale, key, base, images);
+  }
+
+  /// held is how many backgrounds are kept.
+  int get held => _images.length;
+
+  /// prepare makes [spec] at [size] for an export, once its pictures have
+  /// arrived (they are part of it); a moving one is drawn as it goes.
+  Future<void> prepare(ProceduralSpec spec, ui.Size size,
+      {CanvasImageSource? images}) async {
+    if (spec.isMoving || size.width < 1 || size.height < 1) return;
+    if (_ready(spec, images).isNotEmpty) {
+      await drawWhenLoaded(
+          images,
+          (canvas) => paintProcedural(canvas, ui.Offset.zero & size, spec,
+              images: images, detail: _detail));
+    }
+    var base = keyFor(spec, size, images);
+    var scale = _scaleOn(null, size);
+    var key = "$base@$scale";
+    if (_held(key) != null || _making.contains(key)) return;
+    await _make(spec, size, scale, key, base, images);
   }
 
   @override

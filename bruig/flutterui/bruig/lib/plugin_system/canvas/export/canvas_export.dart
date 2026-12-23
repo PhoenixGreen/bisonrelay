@@ -17,9 +17,11 @@ import 'package:bruig/plugin_system/canvas/export/pdf_writer.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_estimate.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart'
     show ProceduralDetail, atDetail;
+import 'package:bruig/plugin_system/canvas/render/procedural_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/picture_shaders.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart';
@@ -42,8 +44,6 @@ class CanvasExport {
 
   const CanvasExport(this.data, this.mime,
       {required this.width, required this.height});
-
-  int get bytes => data.length;
 }
 
 /// ExportBackdrop is a document's background, rasterised once for a whole
@@ -64,31 +64,84 @@ class ExportBackdrop {
   /// whose background moves has none, and is drawn as it goes.
   final Map<int, ui.Image> _byScene;
 
-  ExportBackdrop._(this.image, [this._byScene = const {}]);
+  /// _stills is every still Background element, made once at the export's
+  /// pixels, or null where there is none: generating one is as costly on an
+  /// element as behind the page.
+  final ProceduralCache? _stills;
 
-  /// mostKept caps the distinct backgrounds rasterised for one run: each is
+  ExportBackdrop._(this.image, [this._byScene = const {}, this._stills]);
+
+  /// _mostKept caps the distinct backgrounds rasterised for one run: each is
   /// a full frame's pixels.
-  static const int mostKept = 16;
+  static const int _mostKept = 16;
 
   /// forScene is scene [index]'s background, rasterised, or null.
   ui.Image? forScene(int index) => image ?? _byScene[index];
 
-  /// prepare rasterises [document]'s background at the export's pixel size
-  /// (the design's would blur), or is null where there is nothing to keep.
+  /// prepare rasterises [document]'s background and its still Background
+  /// elements at the export's pixel size (the design's would blur), or is
+  /// null where there is nothing to keep.
   static Future<ExportBackdrop?> prepare(
     CanvasDocument document, {
     double scale = 1,
     CanvasImageSource? images,
   }) async {
+    var backdrop = await _backdrop(document, scale, images);
+    var stills = await _prepareStills(document, scale, images);
+    if (stills == null) return backdrop;
+    return ExportBackdrop._(
+        backdrop?.image, backdrop?._byScene ?? const {}, stills);
+  }
+
+  /// _prepareStills makes every still Background element in [document], at the
+  /// export's pixels grown by the most any camera zooms, as [_raster] does.
+  static Future<ProceduralCache?> _prepareStills(
+      CanvasDocument document, double scale, CanvasImageSource? images) async {
+    var s = scale.clamp(0.05, maxExportScale) *
+        _mostZoom(document) *
+        document.size.exportScale;
+    var stills = ProceduralCache.export(s, ProceduralDetail.export(s));
+    for (var e in [
+      for (var scene in document.allScenes) ...scene.elements,
+      ...?document.master?.elements,
+    ]) {
+      if (e is! BackgroundElement || e.isStage || e.isParallax) continue;
+      if (stills.held >= _mostKept) break;
+      await stills.prepare(e.spec, ui.Size(e.base.width, e.base.height),
+          images: images);
+    }
+    if (stills.held > 0) return stills;
+    stills.dispose();
+    return null;
+  }
+
+  /// _mostZoom is the most any scene's camera zooms: it blows a backdrop
+  /// up with the scene, so one is drawn larger by that (see SceneCamera) to
+  /// stay sharp. Without scenes, a Camera element's, which takes over (see
+  /// cameraMostZoom).
+  static double _mostZoom(CanvasDocument document) {
+    if (!document.hasScenes) return cameraMostZoom(document);
+    var zoom = 1.0;
+    for (var (i, scene) in document.allScenes.indexed) {
+      if (scene.camera case var c?) {
+        zoom = math.max(zoom, math.max(c.fromZoom, c.toZoom));
+      }
+      zoom = math.max(zoom, cameraMostZoom(document.goToScene(i)));
+    }
+    return zoom;
+  }
+
+  /// _backdrop rasterises [document]'s background, or is null where it
+  /// moves.
+  static Future<ExportBackdrop?> _backdrop(
+      CanvasDocument document, double scale, CanvasImageSource? images) async {
     // The canvas whose background is drawn: a scene, never the master that
     // happened to be open when the document was saved.
     var drawn = document.hasScenes
         ? document.goToScene(0).copyWith(onMaster: false)
         : document;
     var background = drawn.drawnBackground;
-    // A zooming camera blows the backdrop up with the scene, so it is drawn
-    // larger by the most any scene zooms (see SceneCamera) to stay sharp.
-    var zoom = 1.0;
+    var zoom = _mostZoom(document);
     var shared = true;
     if (document.hasScenes) {
       var first = jsonEncode(background.toJson());
@@ -97,14 +150,7 @@ class ExportBackdrop {
         if (jsonEncode(document.backgroundOf(i).toJson()) != first) {
           shared = false;
         }
-        if (scene.camera case var c?) {
-          zoom = math.max(zoom, math.max(c.fromZoom, c.toZoom));
-        }
-        zoom = math.max(zoom, cameraMostZoom(document.goToScene(i)));
       }
-    } else {
-      // A Camera element, which takes over: see cameraMostZoom.
-      zoom = cameraMostZoom(document);
     }
     if (shared) {
       if (!_still(background, drawn, document)) return null;
@@ -122,7 +168,7 @@ class ExportBackdrop {
       var key = jsonEncode(bg.toJson());
       var image = made[key];
       if (image == null) {
-        if (made.length >= mostKept) continue;
+        if (made.length >= _mostKept) continue;
         image = await _raster(scene, document, scale, zoom, images);
         made[key] = image;
       }
@@ -187,6 +233,7 @@ class ExportBackdrop {
     for (var i in _byScene.values.toSet()) {
       i.dispose();
     }
+    _stills?.dispose();
   }
 }
 
@@ -233,6 +280,7 @@ Future<ui.Image> renderFrame(
           videoShow: videoShow,
           backdrop: backdrop?.image,
           backdropOf: backdrop?.forScene,
+          backgrounds: backdrop?._stills,
           exporting: true);
     } else {
       paintCanvasDocument(canvas, document,
@@ -242,6 +290,7 @@ Future<ui.Image> renderFrame(
           camera: sceneFraming(document, frame),
           images: images,
           backdrop: backdrop?.image,
+          backgrounds: backdrop?._stills,
           videoShow: videoShow,
           exporting: true);
     }

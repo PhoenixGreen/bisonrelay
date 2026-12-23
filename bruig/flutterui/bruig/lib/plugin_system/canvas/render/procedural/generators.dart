@@ -138,6 +138,11 @@ T atDetail<T>(ProceduralDetail detail, T Function() draw) {
   }
 }
 
+/// proceduralPaints counts the backgrounds generated, for a test that an
+/// export generates a still one once rather than once a frame.
+@visibleForTesting
+int proceduralPaints = 0;
+
 /// paintProcedural draws [spec] into [rect] at [time] seconds; 0 is a still.
 /// [detail] is how finely its lit surfaces are worked out; by default the
 /// editor's, or that of the [atDetail] it is drawn in.
@@ -147,6 +152,7 @@ void paintProcedural(ui.Canvas canvas, Rect rect, ProceduralSpec input,
     CanvasImageSource? images,
     ProceduralDetail? detail}) {
   if (rect.width <= 0 || rect.height <= 0) return;
+  proceduralPaints++;
   var d = detail ?? ProceduralDetail.drawn;
   if (!input.seamless) {
     return _paintOnce(canvas, rect, input, time, frameRate, images, d);

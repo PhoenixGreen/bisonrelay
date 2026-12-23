@@ -525,6 +525,47 @@ void _network(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
 // Ledger
 // --------------------------------------------------------------------------
 
+/// _ledgerLines is each ledger line written out once: a line is many
+/// hashed characters, and building every line again each frame was most of
+/// a ledger's cost. Emptied wholesale when full, and with the renderer's
+/// other caches (clearLedgerLines).
+final _ledgerLines =
+    <(LedgerKind kind, int seed, int column, int id, int chars), String>{};
+
+const _mostLedgerLines = 4096;
+
+/// clearLedgerLines lets go of every ledger line kept.
+void clearLedgerLines() => _ledgerLines.clear();
+
+/// _ledgerLine is line [id] of column [column] in [kind], cut to [chars]:
+/// each line fits its column's width, so columns read as columns.
+String _ledgerLine(LedgerKind kind, int seed, int column, int id, int chars) {
+  var key = (kind, seed, column, id, chars);
+  if (_ledgerLines[key] case var line?) return line;
+  if (_ledgerLines.length >= _mostLedgerLines) _ledgerLines.clear();
+  String s;
+  var row = id * 7 + 3;
+  switch (kind) {
+    case LedgerKind.hashes:
+      s = _hex(seed, row, 2, chars);
+    case LedgerKind.blocks:
+      var tx = "${1 + (hash(seed, row, 3) * 240).floor()} tx".padLeft(7);
+      var height = "#${_withCommas(810000 + id + column * 100000)}";
+      var room = math.max(4, chars - height.length - tx.length - 4);
+      s = "$height  ${"0" * math.min(6, room ~/ 3)}"
+          "${_hex(seed, row, 4, room - math.min(6, room ~/ 3))}  $tx";
+    case LedgerKind.transactions:
+      var amount = (hash(seed, row, 5) * hash(seed, row, 6) * 400)
+          .toStringAsFixed(2)
+          .padLeft(7);
+      var each = math.max(4, (chars - amount.length - 5) ~/ 2);
+      s = "${_hex(seed, row, 7, each)} \u00bb ${_hex(seed, row, 9, each)}"
+          "  $amount";
+  }
+  if (s.length > chars) s = s.substring(0, chars);
+  return _ledgerLines[key] = s;
+}
+
 /// _ledger is columns of records scrolling up, the newest arriving at the
 /// bottom, still resolving.
 void _ledger(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
@@ -557,27 +598,7 @@ void _ledger(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       if (y < rect.top - lineH || y > rect.bottom + lineH) continue;
       var x = rect.left + c * colW + margin;
 
-      String s;
-      // Each line fits its column's width, so columns read as columns.
-      var row = id * 7 + 3;
-      switch (kind) {
-        case LedgerKind.hashes:
-          s = _hex(seed, row, 2, chars);
-        case LedgerKind.blocks:
-          var tx = "${1 + (hash(seed, row, 3) * 240).floor()} tx".padLeft(7);
-          var height = "#${_withCommas(810000 + id + c * 100000)}";
-          var room = math.max(4, chars - height.length - tx.length - 4);
-          s = "$height  ${"0" * math.min(6, room ~/ 3)}"
-              "${_hex(seed, row, 4, room - math.min(6, room ~/ 3))}  $tx";
-        case LedgerKind.transactions:
-          var amount = (hash(seed, row, 5) * hash(seed, row, 6) * 400)
-              .toStringAsFixed(2)
-              .padLeft(7);
-          var each = math.max(4, (chars - amount.length - 5) ~/ 2);
-          s = "${_hex(seed, row, 7, each)} \u00bb ${_hex(seed, row, 9, each)}"
-              "  $amount";
-      }
-      if (s.length > chars) s = s.substring(0, chars);
+      var s = _ledgerLine(kind, seed, c, id, chars);
 
       // The newest lines are still resolving: some characters change from
       // moment to moment.
@@ -726,6 +747,14 @@ void _field(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
   var across = (rect.width / halfW / 2).ceil() + 2;
   var rows = ((rect.height + rise) / halfH).ceil() + 4;
   var origin = Offset(rect.center.dx, rect.top - halfH * 2);
+  // One set of paths and paints for every stack: tens of thousands a frame
+  // at the smallest Size.
+  var topFace = Path(), leftFace = Path(), rightFace = Path();
+  var fill = Paint();
+  var edge = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = stroke
+    ..strokeJoin = StrokeJoin.round;
   for (var s = 0; s < rows; s++) {
     for (var d = -across * 2; d <= across * 2; d++) {
       if ((s + d).isOdd) continue;
@@ -746,20 +775,23 @@ void _field(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
       var colour = lit ? ac : fg;
       var shade = 0.6 + f * 0.6;
 
-      var topFace = Path()
+      topFace
+        ..reset()
         ..moveTo(top.dx, top.dy - halfH)
         ..lineTo(top.dx + halfW, top.dy)
         ..lineTo(top.dx, top.dy + halfH)
         ..lineTo(top.dx - halfW, top.dy)
         ..close();
       var h = z + e * 0.6;
-      var leftFace = Path()
+      leftFace
+        ..reset()
         ..moveTo(top.dx - halfW, top.dy)
         ..lineTo(top.dx, top.dy + halfH)
         ..lineTo(top.dx, top.dy + halfH + h)
         ..lineTo(top.dx - halfW, top.dy + h)
         ..close();
-      var rightFace = Path()
+      rightFace
+        ..reset()
         ..moveTo(top.dx + halfW, top.dy)
         ..lineTo(top.dx, top.dy + halfH)
         ..lineTo(top.dx, top.dy + halfH + h)
@@ -767,24 +799,20 @@ void _field(ui.Canvas canvas, Rect rect, ProceduralSpec spec, double t) {
         ..close();
       canvas.drawPath(
           leftFace,
-          Paint()
+          fill
             ..color = Color.lerp(spec.background, colour,
                 (0.22 * shade * bright).clamp(0.0, 1.0))!);
       canvas.drawPath(
           rightFace,
-          Paint()
+          fill
             ..color = Color.lerp(spec.background, colour,
                 (0.12 * shade * bright).clamp(0.0, 1.0))!);
       canvas.drawPath(
           topFace,
-          Paint()
+          fill
             ..color = Color.lerp(spec.background, colour,
                 ((lit ? 0.75 : 0.35) * shade * bright).clamp(0.0, 1.0))!);
-      var edge = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeJoin = StrokeJoin.round
-        ..color = faded(colour, bright * (lit ? 0.9 : 0.4));
+      edge.color = faded(colour, bright * (lit ? 0.9 : 0.4));
       canvas.drawPath(topFace, edge);
       canvas.drawLine(Offset(top.dx, top.dy + halfH),
           Offset(top.dx, top.dy + halfH + h), edge);
