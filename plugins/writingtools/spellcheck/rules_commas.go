@@ -159,7 +159,7 @@ var commaCheckRules = []GrammarRule{
 		},
 		Flags: []string{
 			"Hi Sarah thanks for the notes",
-			"we shipped it. Thanks the owner for the review",
+			"we shipped it. Thanks Tom for the review",
 		},
 		Leaves: []string{
 			"Hi Sarah, thanks for the notes",
@@ -189,7 +189,7 @@ var commaCheckRules = []GrammarRule{
 		},
 		Flags: []string{
 			"Hi Sarah",
-			"we shipped it. Thanks the owner",
+			"we shipped it. Thanks Tom",
 		},
 		Leaves: []string{
 			"Hi, Sarah",
