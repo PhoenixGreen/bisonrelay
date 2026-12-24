@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_params.dart'
+    show Amount;
 
 // stage_element.dart is a 3D stage's settings: a floor and a back wall seen
 // through a camera, carried by a background whose backdrop is a stage (see
@@ -47,10 +49,24 @@ class StageCamera {
   static const double minDistance = 1.5;
   static const double maxDistance = 40;
 
-  /// maxYaw is how far round it is held either way: ten turns, ten times
-  /// what its panel offers, so a camera swung round and round by dragging
-  /// keeps its turns while a received one cannot hold a turn without end.
-  static const double maxYaw = 3600;
+  /// The range each setting is held to, said once for what an edit or a
+  /// saved one is held to and what the stage's panel offers.
+  static const pitchRange = Amount(-10, 89);
+  static const distanceRange = Amount(minDistance, maxDistance);
+  static const lensRange = Amount(12, 200);
+
+  /// aimAcross and aimNearer are how far the aim moves across and nearer,
+  /// aimUp how far up: never far below the floor.
+  static const aimAcross = Amount(-50, 50);
+  static const aimUp = Amount(-10, 30);
+  static const aimNearer = Amount(-50, 50);
+
+  /// orbitRange is the turn either way the panel's Orbit offers; yawRange,
+  /// ten times it, is how far round the camera is held, so one swung round
+  /// and round by dragging keeps its turns while a received one cannot hold
+  /// a turn without end.
+  static const orbitRange = Amount(-360, 360);
+  static const yawRange = Amount(-3600, 3600);
 
   StageCamera copyWith(
           {double? yaw,
@@ -61,13 +77,13 @@ class StageCamera {
           double? ty,
           double? tz}) =>
       StageCamera(
-        yaw: (yaw ?? this.yaw).clamp(-maxYaw, maxYaw),
-        pitch: (pitch ?? this.pitch).clamp(-10.0, 89.0),
-        distance: (distance ?? this.distance).clamp(minDistance, maxDistance),
-        lens: (lens ?? this.lens).clamp(12.0, 200.0),
-        tx: (tx ?? this.tx).clamp(-50.0, 50.0),
-        ty: (ty ?? this.ty).clamp(-10.0, 30.0),
-        tz: (tz ?? this.tz).clamp(-50.0, 50.0),
+        yaw: yawRange.hold(yaw ?? this.yaw),
+        pitch: pitchRange.hold(pitch ?? this.pitch),
+        distance: distanceRange.hold(distance ?? this.distance),
+        lens: lensRange.hold(lens ?? this.lens),
+        tx: aimAcross.hold(tx ?? this.tx),
+        ty: aimUp.hold(ty ?? this.ty),
+        tz: aimNearer.hold(tz ?? this.tz),
       );
 
   /// _over is this camera with whatever [frame]'s keyframe pins.
@@ -105,13 +121,12 @@ class StageCamera {
       };
 
   factory StageCamera.fromJson(Object? json) {
-    if (json is! Map) return const StageCamera();
-    const d = StageCamera();
-    return d.copyWith(
-        yaw: jsonDouble(json["yaw"], d.yaw),
-        pitch: jsonDouble(json["pitch"], d.pitch),
-        distance: jsonDouble(json["distance"], d.distance),
-        lens: jsonDouble(json["lens"], d.lens),
+    if (json is! Map) return _defaults;
+    return _defaults.copyWith(
+        yaw: jsonDouble(json["yaw"], _defaults.yaw),
+        pitch: jsonDouble(json["pitch"], _defaults.pitch),
+        distance: jsonDouble(json["distance"], _defaults.distance),
+        lens: jsonDouble(json["lens"], _defaults.lens),
         tx: jsonDouble(json["tx"], _defaults.tx),
         ty: jsonDouble(json["ty"], _defaults.ty),
         tz: jsonDouble(json["tz"], _defaults.tz));
@@ -214,6 +229,14 @@ class StageElement extends CanvasElement {
     this.light = StageLight.studio,
   });
 
+  /// initial is a stage as first made, every setting its default: what a
+  /// background that becomes a stage starts from, and what one with none
+  /// set draws. Each carrier gives it its own base.
+  static const initial = StageElement(ElementBase(id: ""));
+
+  /// sizeRange is how far the floor may run each way, in metres.
+  static const sizeRange = Amount(1, 50);
+
   @override
   ElementKind get kind => ElementKind.stage;
 
@@ -268,7 +291,7 @@ class StageElement extends CanvasElement {
           camera: camera ?? this.camera,
           floor: floor ?? this.floor,
           pattern: pattern ?? this.pattern,
-          size: (size ?? this.size).clamp(1.0, 50.0),
+          size: sizeRange.hold(size ?? this.size),
           wall: wall ?? this.wall,
           wallColor: wallColor ?? this.wallColor,
           sky: sky ?? this.sky,
@@ -299,13 +322,13 @@ class StageElement extends CanvasElement {
       };
 
   factory StageElement.fromJson(Map<String, dynamic> json, ElementBase b) {
-    const d = StageElement(ElementBase(id: ""));
+    const d = initial;
     return StageElement(b,
         camera: StageCamera.fromJson(json["camera"]),
         floor: colorFromJson(json["floor"], d.floor),
         pattern: FloorPattern.fromName(jsonStr(json["pattern"])),
-        size: jsonDouble(json["size"], d.size).clamp(1.0, 50.0),
-        wall: jsonBool(json["wall"], true),
+        size: sizeRange.read(json["size"], d.size),
+        wall: jsonBool(json["wall"], d.wall),
         wallColor: colorFromJson(json["wallColor"], d.wallColor),
         sky: colorFromJson(json["sky"], d.sky),
         light: StageLight.fromName(jsonStr(json["light"])));

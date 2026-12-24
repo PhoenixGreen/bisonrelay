@@ -44,6 +44,8 @@ List<Widget> backgroundMediaSettings(
 
   ElementBase fresh(String name) => ElementBase(
       id: newElementId(), name: name, width: page.width, height: page.height);
+  ImageElement freshPicture(String id) =>
+      ImageElement(fresh("Background picture"), assetId: id);
 
   Widget remove(String what, VoidCallback onPressed) => CanvasIconButton(
         icon: Icons.delete_outline,
@@ -53,8 +55,7 @@ List<Widget> backgroundMediaSettings(
 
   // A drawing chosen in a dialog replaces the one there is when it answers,
   // keeping that one's settings.
-  void drawingPicked(String? id) {
-    if (id == null) return;
+  void drawingPicked(String id) {
     var was = current().drawing ??
         VectorElement(fresh("Background drawing"), fit: VectorFit.cover);
     now(current().copyWith(
@@ -83,31 +84,11 @@ List<Widget> backgroundMediaSettings(
                 label: "Picture",
                 hideCaption: true,
                 rule: false,
-                children: [
-                  CanvasIconButton(
-                    key: const ValueKey("backgroundAddPicture"),
-                    icon: Icons.add_photo_alternate,
-                    tooltip: "Put a picture behind everything",
-                    onPressed: () async {
-                      var id = await pickCanvasImage(context, vectors: false);
-                      if (id == null) return;
-                      now(current().copyWith(
-                          picture: ImageElement(fresh("Background picture"),
-                              assetId: id)));
-                    },
-                  ),
-                  CanvasIconButton(
-                    icon: Icons.photo_library_outlined,
-                    tooltip: "Use a picture you have already added",
-                    onPressed: () async {
-                      var id = await showRecentPictures(context);
-                      if (id == null) return;
-                      now(current().copyWith(
-                          picture: ImageElement(fresh("Background picture"),
-                              assetId: id)));
-                    },
-                  ),
-                ])
+                children: pictureChoosers(context,
+                    (id) => now(current().copyWith(picture: freshPicture(id))),
+                    fileKey: const ValueKey("backgroundAddPicture"),
+                    fileTooltip: "Put a picture behind everything",
+                    fromFile: () => pickCanvasImage(context, vectors: false)))
           else ...[
             remove(
                 "picture", () => now(current().copyWith(clearPicture: true))),
@@ -138,21 +119,14 @@ List<Widget> backgroundMediaSettings(
               hideCaption: true,
               rule: false,
               children: [
-                CanvasIconButton(
-                  key: const ValueKey("backgroundAddDrawing"),
-                  icon: drawing == null ? Icons.add : Icons.draw_outlined,
-                  tooltip: drawing == null
-                      ? "Put a drawing behind everything"
-                      : "Use another drawing",
-                  onPressed: () async =>
-                      drawingPicked(await pickCanvasVector(context)),
-                ),
-                CanvasIconButton(
-                  icon: Icons.photo_library_outlined,
-                  tooltip: "Use a drawing you have already added",
-                  onPressed: () async => drawingPicked(
-                      await showRecentPictures(context, drawings: true)),
-                ),
+                ...pictureChoosers(context, drawingPicked,
+                    fileKey: const ValueKey("backgroundAddDrawing"),
+                    fileIcon: drawing == null ? Icons.add : Icons.draw_outlined,
+                    fileTooltip: drawing == null
+                        ? "Put a drawing behind everything"
+                        : "Use another drawing",
+                    drawings: true,
+                    fromFile: () => pickCanvasVector(context)),
                 if (drawing != null) ...[
                   CanvasDropdown<VectorFit>(
                     key: const ValueKey("backgroundDrawingFit"),

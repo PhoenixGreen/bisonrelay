@@ -930,6 +930,98 @@ class _CanvasSectionState extends State<CanvasSection> {
   }
 }
 
+/// LayerRow is one row of a background's list of layers: a picture of the
+/// layer, its title, and, for a layer that can be hidden ([visible] given),
+/// its eye, its moves (each left disabled where null) and its removal.
+/// Pressed, it is the one [chosen] for editing. Its buttons are keyed
+/// [keyPrefix], then "Eye-", "Up-", "Down-" or "Delete-", then [index].
+class LayerRow extends StatelessWidget {
+  final Widget thumb;
+  final String title;
+  final bool chosen;
+  final VoidCallback onTap;
+  final String keyPrefix;
+  final int index;
+  final bool? visible;
+  final VoidCallback? onVisible;
+  final VoidCallback? onUp;
+  final VoidCallback? onDown;
+  final VoidCallback? onDelete;
+  final String upTooltip;
+  final String downTooltip;
+
+  const LayerRow({
+    required this.thumb,
+    required this.title,
+    required this.chosen,
+    required this.onTap,
+    required this.keyPrefix,
+    required this.index,
+    this.visible,
+    this.onVisible,
+    this.onUp,
+    this.onDown,
+    this.onDelete,
+    this.upTooltip = "Move up",
+    this.downTooltip = "Move down",
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    var theme = ThemeNotifier.of(context);
+    var visible = this.visible;
+    CanvasIconButton button(String name, IconData icon, String tooltip,
+            VoidCallback? onPressed) =>
+        CanvasIconButton(
+          key: ValueKey("$keyPrefix$name-$index"),
+          icon: icon,
+          tooltip: tooltip,
+          tight: true,
+          onPressed: onPressed,
+        );
+    return Material(
+      color: chosen ? theme.colors.surfaceContainerHighest : Colors.transparent,
+      borderRadius: BorderRadius.circular(4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(4),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: Row(children: [
+            Opacity(opacity: visible == false ? 0.35 : 1, child: thumb),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: chosen
+                        ? theme.colors.onSurface
+                        : theme.colors.onSurfaceVariant),
+              ),
+            ),
+            if (visible != null) ...[
+              button(
+                  "Eye",
+                  visible
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  visible ? "Hide" : "Show",
+                  onVisible),
+              button("Up", Icons.arrow_upward, upTooltip, onUp),
+              button("Down", Icons.arrow_downward, downTooltip, onDown),
+              button("Delete", Icons.delete_outline, "Remove", onDelete),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 /// percentStepper is a setting held from nought to one, shown as a
 /// percentage from [min] to [max]: stepped by fives, or by halves where it
 /// shows a decimal. [initial] is where it starts, for its reset; none where

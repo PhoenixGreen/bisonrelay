@@ -4,26 +4,31 @@ part of 'procedural_settings.dart';
 // lifecycle and build are in procedural_settings.dart.
 
 extension ProceduralGroups on ProceduralSettings {
-  List<Widget> _groups(BuildContext context) => [
-        _styleGroup(),
-        if (looksFor(spec.style).isNotEmpty) _looksGroup(),
-        _coloursGroup(context),
-        _amountGroup(),
-        ..._ownGroups(),
-        if (spec.style.usesGlyphs) _symbols(),
+  /// _groups is every group, each with the section it goes in.
+  List<(_PatternSection, Widget)> _groups(BuildContext context) => [
+        (_PatternSection.pattern, _styleGroup()),
+        if (looksFor(spec.style).isNotEmpty)
+          (_PatternSection.pattern, _looksGroup()),
+        (_PatternSection.colour, _coloursGroup(context)),
+        (_PatternSection.colour, _amountGroup()),
+        for (var g in _ownGroups()) (_PatternSection.pattern, g),
+        if (spec.style.usesGlyphs) (_PatternSection.pattern, _symbols()),
         // Metal's own settings: brushing and rust have no name among the five.
-        if (spec.style == ProceduralStyle.metal) _metalGroup(),
+        if (spec.style == ProceduralStyle.metal)
+          (_PatternSection.pattern, _metalGroup()),
         // Rings' own settings: where each ring starts and ends, and between.
-        if (spec.style == ProceduralStyle.rings) ..._ringsGroups(context),
-        _effects(),
-        if (layer && spec.moves) _layerMovementGroup(),
+        if (spec.style == ProceduralStyle.rings)
+          for (var g in _ringsGroups(context)) (_PatternSection.pattern, g),
+        (_PatternSection.effects, _effects()),
+        if (layer && spec.moves)
+          (_PatternSection.movement, _layerMovementGroup()),
         // Offered wherever something in it can move: its own pattern, a
         // layer's, or its film grain.
         if (!layer && (spec.canMove || spec.effects.grain > 0))
-          _movementGroup(),
+          (_PatternSection.movement, _movementGroup()),
         // The light, which every style has: shut until wanted, as most
         // backgrounds are unlit.
-        if (!layer) _lightsGroup(),
+        if (!layer) (_PatternSection.lights, _lightsGroup()),
       ];
 
   /// _styleGroup is the style, its seed and shuffle, the reset, and a pitch's
@@ -41,8 +46,8 @@ extension ProceduralGroups on ProceduralSettings {
         CanvasNumberField(
           label: "Seed",
           value: spec.seed.toDouble(),
-          min: 0,
-          max: 1000000,
+          min: Amounts.seed.least,
+          max: Amounts.seed.most,
           width: 62,
           onChanged: (v) => _set(spec.copyWith(seed: v.round())),
           onCommit: onCommit,
@@ -74,7 +79,7 @@ extension ProceduralGroups on ProceduralSettings {
   /// _looksGroup is the style's ready-made looks.
   Widget _looksGroup() => CanvasExpander(
         label: "Looks",
-        remember: "background.looks",
+        remember: "$rememberAs.looks",
         initiallyOpen: true,
         trailing: lookMatching(spec)?.name ?? "Custom",
         children: [
@@ -139,11 +144,7 @@ extension ProceduralGroups on ProceduralSettings {
         // from itself. Not for Rings, which has its own width and jitter.
         if (spec.style != ProceduralStyle.rings &&
             spec.style != ProceduralStyle.pitch)
-          _amount(
-              null,
-              "Size",
-              spec.scale,
-              const Amount(minProceduralScale, 0.25),
+          _amount(null, "Size", spec.scale, Amounts.scale,
               (v) => _set(spec.copyWith(scale: v)),
               decimals: 3),
         _amount(null, "Brightness", spec.intensity, Amounts.unit,
@@ -154,8 +155,8 @@ extension ProceduralGroups on ProceduralSettings {
         CanvasNumberField(
           label: "Rotation",
           value: spec.rotation,
-          min: -360,
-          max: 360,
+          min: Amounts.turn.least,
+          max: Amounts.turn.most,
           width: 54,
           suffix: "°",
           onChanged: (v) => _set(spec.copyWith(rotation: v)),
@@ -224,7 +225,7 @@ extension ProceduralGroups on ProceduralSettings {
   /// _ringsWhere is where the rings start and end, and which way they run.
   Widget _ringsWhere() => CanvasExpander(
           label: "Where they run",
-          remember: "rings.where",
+          remember: "$rememberAs.rings.where",
           children: [
             CanvasControlGroup(
                 label: "Where they run",
@@ -269,7 +270,7 @@ extension ProceduralGroups on ProceduralSettings {
   /// _ringsFading is how the rings arrive and leave.
   Widget _ringsFading() => CanvasExpander(
           label: "Arriving and leaving",
-          remember: "rings.fade",
+          remember: "$rememberAs.rings.fade",
           children: [
             CanvasControlGroup(
                 label: "Arriving and leaving",
@@ -305,7 +306,7 @@ extension ProceduralGroups on ProceduralSettings {
   /// _ringsJitter is how much the rings differ from one another.
   Widget _ringsJitter() => CanvasExpander(
           label: "How much they differ",
-          remember: "rings.jitter",
+          remember: "$rememberAs.rings.jitter",
           children: [
             CanvasControlGroup(
                 label: "How much they differ",
@@ -333,19 +334,21 @@ extension ProceduralGroups on ProceduralSettings {
           ]);
 
   /// _ringsTexture is the rings' noise, glitch, grunge and distortion.
-  Widget _ringsTexture() =>
-      CanvasExpander(label: "Texture", remember: "rings.texture", children: [
-        CanvasControlGroup(label: "Texture", hideCaption: true, children: [
-          _amount("ringNoise", "Noise", rings.noise, Amounts.unit,
-              (v) => _rings(rings.copyWith(noise: v))),
-          _amount("ringGlitch", "Glitch", rings.glitch, Amounts.unit,
-              (v) => _rings(rings.copyWith(glitch: v))),
-          _amount("ringDistortion", "Distortion", rings.distortion,
-              Amounts.unit, (v) => _rings(rings.copyWith(distortion: v))),
-          _amount("ringGrunge", "Grunge", rings.grunge, Amounts.unit,
-              (v) => _rings(rings.copyWith(grunge: v))),
-        ]),
-      ]);
+  Widget _ringsTexture() => CanvasExpander(
+          label: "Texture",
+          remember: "$rememberAs.rings.texture",
+          children: [
+            CanvasControlGroup(label: "Texture", hideCaption: true, children: [
+              _amount("ringNoise", "Noise", rings.noise, Amounts.unit,
+                  (v) => _rings(rings.copyWith(noise: v))),
+              _amount("ringGlitch", "Glitch", rings.glitch, Amounts.unit,
+                  (v) => _rings(rings.copyWith(glitch: v))),
+              _amount("ringDistortion", "Distortion", rings.distortion,
+                  Amounts.unit, (v) => _rings(rings.copyWith(distortion: v))),
+              _amount("ringGrunge", "Grunge", rings.grunge, Amounts.unit,
+                  (v) => _rings(rings.copyWith(grunge: v))),
+            ]),
+          ]);
 
   /// _ringsIcons is what the rings carry: its own heading, shut until
   /// wanted, with room under it so two headings do not read as one section.
@@ -353,7 +356,7 @@ extension ProceduralGroups on ProceduralSettings {
         padding: const EdgeInsets.only(bottom: 14),
         child: CanvasExpander(
           label: "Icons",
-          remember: "rings.icons",
+          remember: "$rememberAs.rings.icons",
           trailing: rings.icons.isEmpty ? null : "${rings.icons.length}",
           children: [
             // Two and no more: one in the middle, one set round a ring.
@@ -372,7 +375,7 @@ extension ProceduralGroups on ProceduralSettings {
   /// _layerMovementGroup is a layer's pace: it keeps the background's time.
   Widget _layerMovementGroup() =>
       CanvasControlGroup(label: "Movement", children: [
-        _amount("layerSpeed", "Speed", spec.speed, const Amount(0, 6),
+        _amount("layerSpeed", "Speed", spec.speed, Amounts.layerSpeed,
             (v) => _set(spec.copyWith(speed: v))),
       ]);
 
@@ -397,7 +400,7 @@ extension ProceduralGroups on ProceduralSettings {
               decimals: 0, width: 54),
         ],
         if (spec.animated && !spec.inRuns)
-          _amount("speed", "Speed", spec.speed, const Amount(0.05, 6),
+          _amount("speed", "Speed", spec.speed, Amounts.speed,
               (v) => _set(spec.copyWith(speed: v))),
         // A loop that comes back to where it began, for an export that
         // goes round without a jump. See paintProcedural.
@@ -476,7 +479,7 @@ extension ProceduralGroups on ProceduralSettings {
   /// has: shut until wanted, as most backgrounds are unlit.
   Widget _lightsGroup() => CanvasExpander(
         label: "Lights",
-        remember: "background.light",
+        remember: "$rememberAs.light",
         trailing: light.on ? "Spotlight" : "None",
         children: [
           CanvasControlGroup(label: "Lights", hideCaption: true, children: [
@@ -503,7 +506,7 @@ extension ProceduralGroups on ProceduralSettings {
                   light.brightness,
                   Amounts.brightness,
                   (v) => _light(light.copyWith(brightness: v))),
-              _amount("lightSize", "Size", light.size, const Amount(0.02, 3),
+              _amount("lightSize", "Size", light.size, Amounts.lightSize,
                   (v) => _light(light.copyWith(size: v))),
               _amount("lightFalloff", "Falloff", light.falloff, Amounts.unit,
                   (v) => _light(light.copyWith(falloff: v))),

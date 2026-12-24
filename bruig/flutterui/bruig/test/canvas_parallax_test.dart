@@ -145,6 +145,40 @@ void main() {
       expect(ParallaxLayer.fromJson(nudged.toJson()).offset, nudged.offset);
     });
 
+    test("two layers are the same exactly when every setting is", () {
+      const base = ParallaxLayer(
+          name: "Back", kind: SceneryKind.pattern, assetId: "pic1");
+      var again = ParallaxLayer.fromJson(base.toJson());
+      expect(again, base);
+      expect(again.hashCode, base.hashCode);
+      var changed = <ParallaxLayer>[
+        base.copyWith(name: "Front"),
+        base.copyWith(kind: SceneryKind.hills),
+        base.copyWith(color: const Color(0xFF000001)),
+        base.copyWith(color2: const Color(0xFF000001)),
+        base.copyWith(height: 0.5),
+        base.copyWith(amount: 0.25),
+        base.copyWith(seed: 2),
+        base.copyWith(assetId: "pic2"),
+        base.copyWith(spec: base.spec.shuffled()),
+        base.copyWith(scrollX: 0.75),
+        base.copyWith(scrollY: 0.75),
+        base.copyWith(repeatX: false),
+        base.copyWith(repeatY: true),
+        base.copyWith(autoX: 3),
+        base.copyWith(autoY: 3),
+        base.copyWith(loopDrift: false),
+        base.copyWith(offset: const Offset(1, 0)),
+        base.copyWith(size: 2),
+        base.copyWith(anchor: LayerAnchor.top),
+        base.copyWith(opacity: 0.5),
+        base.copyWith(visible: false),
+      ];
+      for (var (i, other) in changed.indexed) {
+        expect(other, isNot(base), reason: "change $i");
+      }
+    });
+
     test("a layer whose place is endless draws nothing of itself", () {
       var p = scenery(const [
         ParallaxLayer(kind: SceneryKind.hills, offset: Offset(double.infinity, 0)),
@@ -338,10 +372,18 @@ void main() {
       await tester.pumpAndSettle();
       ParallaxElement get() => c.document.background.parallax!;
 
+      String topTitle() => tester
+          .widget<CanvasSection>(
+              find.byKey(const ValueKey("backgroundSection-layers")))
+          .title;
+      expect(topTitle(), "Pattern layers");
       await tap(tester, "backdropKind-parallax");
       expect(c.document.background.isParallax, isTrue);
       expect(get().layers, parallaxLooks.first.layers,
           reason: "a whole scene to start from");
+      expect(c.document.background.stage, isNull,
+          reason: "no stage was asked for");
+      expect(topTitle(), "Scenery layers");
       expect(find.byKey(const ValueKey("addLayer")), findsNothing,
           reason: "the pattern's layers are not offered");
 
@@ -396,6 +438,7 @@ void main() {
           c.document.elementById("bg")! as BackgroundElement;
       await tap(tester, "backdropKind-parallax");
       expect(get().isParallax, isTrue);
+      expect(get().stage, isNull, reason: "no stage was asked for");
       c.frame = 10;
       await tester.pumpAndSettle();
       await tap(tester, "parallaxKey");

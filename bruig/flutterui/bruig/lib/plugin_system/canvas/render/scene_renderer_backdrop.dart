@@ -51,18 +51,14 @@ void _paintDocumentBackground(
       !picture.removal.active &&
       picture.frame == null &&
       picture.box.padding == 0;
-  if (bg.isStage) {
-    // The stage in the pattern's place, seen through its camera; whatever
-    // stands on it is drawn in front.
-    paintStage(canvas, rect, bg.stageOn(rect), (time * frameRate).round(),
-        images: images);
-  } else if (bg.isParallax) {
-    paintParallax(canvas, rect, bg.parallaxOn(rect), (time * frameRate).round(),
-        frameRate: frameRate,
-        images: images,
-        loopFrames: parallaxLoopFrames(doc));
-  } else if (!covered) {
-    _paintPattern(canvas, rect, bg, time, images, backgrounds, frameRate);
+  // The stage or scenery in the pattern's place; whatever stands on a stage
+  // is drawn in front.
+  var drawn = _paintStageOrScenery(canvas, rect, bg.backdrop,
+      () => bg.stageOn(rect), () => bg.parallaxOn(rect), time, frameRate,
+      images: images, loopFrames: parallaxLoopFrames(doc));
+  if (!drawn && !covered) {
+    _paintKeptPattern(
+        canvas, rect, bg.spec, time, frameRate, images, backgrounds);
   }
   if (picture != null && decoded != null) {
     _paintImage(canvas, rect, onPage(picture), images);
@@ -78,17 +74,50 @@ void _paintDocumentBackground(
   }
 }
 
-void _paintPattern(
+/// _paintStageOrScenery draws a background showing a stage or scenery
+/// ([kind]) on the frame [time] falls on, and says whether it did: false
+/// for a pattern, which its caller draws.
+bool _paintStageOrScenery(
     ui.Canvas canvas,
     Rect rect,
-    CanvasBackground bg,
+    BackdropKind kind,
+    StageElement Function() stage,
+    ParallaxElement Function() scenery,
     double time,
+    double frameRate,
+    {CanvasImageSource? images,
+    int? loopFrames}) {
+  if (kind == BackdropKind.flat) return false;
+  var frame = (time * frameRate).round();
+  if (kind == BackdropKind.stage) {
+    paintStage(canvas, rect, stage(), frame, images: images);
+  } else {
+    paintParallax(canvas, rect, scenery(), frame,
+        frameRate: frameRate, images: images, loopFrames: loopFrames);
+  }
+  return true;
+}
+
+/// _paintKeptPattern draws [spec] from the picture kept of it where there is
+/// one, else paints it. An [element]'s differs from the page's in two ways:
+/// it is never shown another pattern's picture of the same size while its
+/// own is made (two panels the same size would flash each other's), and
+/// while a gesture drafts (a panel resized) its latest picture is stretched
+/// rather than one made at every size it passes through. The page is never
+/// resized by a gesture, and has no other the same size to mistake.
+void _paintKeptPattern(
+    ui.Canvas canvas,
+    Rect rect,
+    ProceduralSpec spec,
+    double time,
+    double frameRate,
     CanvasImageSource? images,
     ProceduralCache? backgrounds,
-    double frameRate) {
-  // The cached one, for the same background at the same size.
-  var ready =
-      backgrounds?.imageFor(bg.spec, rect.size, images: images, on: canvas);
+    {bool element = false}) {
+  var drafting = element && RasterCache.drafting;
+  var ready = backgrounds?.imageFor(spec, rect.size,
+          images: images, make: !drafting, standIn: !element, on: canvas) ??
+      (drafting ? backgrounds?.latestFor(spec) : null);
   if (ready != null) {
     canvas.drawImageRect(
         ready,
@@ -99,7 +128,7 @@ void _paintPattern(
   }
   // The rate as well as the time: a movement that runs once is counted in
   // frames. See ProceduralSpec.passFrames.
-  paintProcedural(canvas, rect, bg.spec,
+  paintProcedural(canvas, rect, spec,
       time: time, frameRate: frameRate, images: images);
 }
 
@@ -124,34 +153,13 @@ void _paintBackgroundElement(
     canvas.clipRRect(
         RRect.fromRectAndRadius(bounds, Radius.circular(e.cornerRadius)));
   }
-  if (e.isStage || e.isParallax) {
-    var frame = (time * frameRate).round();
-    if (e.isStage) {
-      paintStage(canvas, bounds, e.staged, frame, images: images);
-    } else {
-      paintParallax(canvas, bounds, e.parallaxed, frame,
-          frameRate: frameRate, images: images, loopFrames: loopFrames);
-    }
-    if (e.cornerRadius > 0) canvas.restore();
-    return;
-  }
-  // From the editor's cache where it can be; during a gesture (a panel
-  // resize) the last one is stretched and a new one made when it ends.
-  var ready = backgrounds?.imageFor(e.spec, bounds.size,
-          images: images,
-          make: !RasterCache.drafting,
-          standIn: false,
-          on: canvas) ??
-      (RasterCache.drafting ? backgrounds?.latestFor(e.spec) : null);
-  if (ready != null) {
-    canvas.drawImageRect(
-        ready,
-        Rect.fromLTWH(0, 0, ready.width.toDouble(), ready.height.toDouble()),
-        bounds,
-        Paint()..filterQuality = FilterQuality.low);
-  } else {
-    paintProcedural(canvas, bounds, e.spec,
-        time: time, frameRate: frameRate, images: images);
+  var drawn = _paintStageOrScenery(canvas, bounds, e.backdrop, () => e.staged,
+      () => e.parallaxed, time, frameRate,
+      images: images, loopFrames: loopFrames);
+  if (!drawn) {
+    _paintKeptPattern(
+        canvas, bounds, e.spec, time, frameRate, images, backgrounds,
+        element: true);
   }
   if (e.cornerRadius > 0) canvas.restore();
 }

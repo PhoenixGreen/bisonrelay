@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -232,6 +233,64 @@ void main() {
       await tester.tap(find.byKey(const ValueKey("layerDelete-1")));
       await tester.pumpAndSettle();
       expect(spec().layers, hasLength(1));
+    });
+
+    // Each background keeps its own folds open or shut: the canvas's, a
+    // Background element's and a layer's.
+    testWidgets("two backgrounds remember their folds apart",
+        semanticsEnabled: false, (tester) async {
+      CanvasSection.openAll = true;
+      addTearDown(() => CanvasSection.openAll = false);
+      Set<String> folds(ProceduralSpec spec, String rememberAs) => {
+            for (var x in tester.widgetList<CanvasExpander>(find.descendant(
+                of: find.byKey(ValueKey(rememberAs)),
+                matching: find.byType(CanvasExpander))))
+              if (x.remember case var r?) r,
+          };
+      for (var spec in [
+        const ProceduralSpec(style: ProceduralStyle.rings, layers: [_grid]),
+        const ProceduralSpec(style: ProceduralStyle.pitch)
+            .withParam("perspective", 0.5),
+      ]) {
+        setTestScreen(tester, const Size(800, 6000));
+        await tester.pumpWidget(MaterialApp(
+          home: ChangeNotifierProvider(
+            create: (_) => ThemeNotifier(doLoad: false),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: CanvasControlScope(
+                  maxWidth: 300,
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var name in [
+                          "canvasBackground",
+                          "backgroundElement"
+                        ])
+                          SizedBox(
+                            key: ValueKey(name),
+                            width: 300,
+                            child: ProceduralSettings(
+                              sections: true,
+                              rememberAs: name,
+                              spec: spec,
+                              onChanged: (_) {},
+                              onBegin: () {},
+                              onCommit: () {},
+                            ),
+                          ),
+                      ]),
+                ),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        var a = folds(spec, "canvasBackground");
+        var b = folds(spec, "backgroundElement");
+        expect(a, isNotEmpty, reason: spec.style.name);
+        expect(a.intersection(b), isEmpty, reason: spec.style.name);
+      }
     });
 
     testWidgets("stops at three", semanticsEnabled: false, (tester) async {

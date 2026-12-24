@@ -46,6 +46,9 @@ import 'package:bruig/plugin_system/canvas/model/motion_devices.dart'
 import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/tile_map_painter.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/tile_map_element.dart';

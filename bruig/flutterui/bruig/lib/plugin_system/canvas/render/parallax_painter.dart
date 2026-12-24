@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -247,7 +246,7 @@ final Map<(String, int, int), List<(Path, Paint)>> _drawn = {};
 final Expando<String> _shapeKeys = Expando();
 
 List<(Path, Paint)> _sceneryOf(ParallaxLayer layer, Size tile) {
-  var shape = _shapeKeys[layer] ??= jsonEncode(layer
+  var shape = _shapeKeys[layer] ??= layer
       .copyWith(
           scrollX: 0,
           scrollY: 0,
@@ -255,7 +254,7 @@ List<(Path, Paint)> _sceneryOf(ParallaxLayer layer, Size tile) {
           autoY: 0,
           offset: Offset.zero,
           opacity: 1)
-      .toJson());
+      .identity;
   var key = (shape, tile.width.round(), tile.height.round());
   var hit = _drawn[key];
   if (hit != null) return hit;

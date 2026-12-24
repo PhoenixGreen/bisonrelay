@@ -27,7 +27,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sheet_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/synth_module_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/synth_task_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
@@ -42,7 +41,6 @@ import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/model/synth_patch.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/code_task_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
     show stageCameraOf;
@@ -335,14 +333,13 @@ CanvasElement newElement(
     // gives a Background element showing its stage over the whole page.
     case ElementKind.stage:
       return BackgroundElement(
-          base.copyWith(
-              name: "3D stage",
-              x: 0,
-              y: 0,
-              width: size.width,
-              height: size.height),
-          backdrop: BackdropKind.stage,
-          stage: const StageElement(ElementBase(id: "")));
+        base.copyWith(
+            name: "3D stage",
+            x: 0,
+            y: 0,
+            width: size.width,
+            height: size.height),
+      ).withBackdrop(BackdropKind.stage);
 
     // A score's first part if there is a score, else the first instrument;
     // with none, it says so in its settings.
@@ -438,14 +435,13 @@ CanvasElement newElement(
     // The same for parallax scenery: a Background element showing it.
     case ElementKind.parallax:
       return BackgroundElement(
-          base.copyWith(
-              name: "Parallax",
-              x: 0,
-              y: 0,
-              width: size.width,
-              height: size.height),
-          backdrop: BackdropKind.parallax,
-          parallax: parallaxLooks.first.scenery);
+        base.copyWith(
+            name: "Parallax",
+            x: 0,
+            y: 0,
+            width: size.width,
+            height: size.height),
+      ).withBackdrop(BackdropKind.parallax);
 
     // Only the box: the library places it with its design (see
     // CanvasController.placeCharacter3d).

@@ -73,8 +73,7 @@ class BackgroundElement extends CanvasElement {
   /// element's box, under this element's id (what a character standing on
   /// it names), on this element's track (where the camera's keys are).
   StageElement get staged =>
-      (stage ?? const StageElement(ElementBase(id: ""))).rebase(base)
-          as StageElement;
+      (stage ?? StageElement.initial).rebase(base) as StageElement;
 
   /// withStage is this element drawing [next]: its settings kept, and its
   /// camera keys taken onto this element's own track.
@@ -84,6 +83,15 @@ class BackgroundElement extends CanvasElement {
     return (self as BackgroundElement)
         .copyWith(backdrop: BackdropKind.stage, stage: kept);
   }
+
+  /// withBackdrop is this element drawing [kind]: a stage or scenery it has
+  /// kept is shown again, and one it never had starts as first made.
+  BackgroundElement withBackdrop(BackdropKind kind) => copyWith(
+      backdrop: kind,
+      stage: kind == BackdropKind.stage ? stage ?? StageElement.initial : null,
+      parallax: kind == BackdropKind.parallax
+          ? parallax ?? ParallaxElement.initial
+          : null);
 
   @override
   CanvasElement rebase(ElementBase base) => BackgroundElement(base,

@@ -748,7 +748,7 @@ CanvasDocument _showing(_State state, BackgroundElement shows) {
       background: CanvasBackground(
           backdrop: shows.backdrop,
           stage: shows.isStage
-              ? onPage(shows.stage ?? defaultBackgroundStage, backgroundStageId)
+              ? onPage(shows.stage ?? StageElement.initial, backgroundStageId)
               : null,
           parallax: shows.isParallax
               ? onPage(shows.parallax!, backgroundParallaxId)

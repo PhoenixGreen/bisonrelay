@@ -118,11 +118,6 @@ enum PitchSport {
       .firstWhere((s) => s.name == name, orElse: () => PitchSport.football);
 }
 
-/// minProceduralScale is the smallest a pattern's unit is, as a fraction of
-/// the shorter side: the panel's least. A pattern's cells grow with the
-/// inverse square of it, so a received one is held to it too.
-const double minProceduralScale = 0.004;
-
 /// defaultGlyphs is the rain's default characters: half-width katakana and
 /// digits, which read as rain rather than text.
 const String defaultGlyphs =
@@ -584,15 +579,13 @@ class ProceduralSpec {
         foregroundFade: jsonSpec(json["fgFade"], GradientSpec.fromJson, null),
         accentFade: jsonSpec(json["accentFade"], GradientSpec.fromJson, null),
         density: Amounts.unit.read(json["density"], _defaults.density),
-        scale: jsonDouble(json["scale"], _defaults.scale)
-            .clamp(minProceduralScale, 0.5),
+        scale: Amounts.keptScale.read(json["scale"], _defaults.scale),
         intensity: Amounts.unit.read(json["intensity"], _defaults.intensity),
         variation: Amounts.unit.read(json["variation"], _defaults.variation),
-        rotation: jsonDouble(json["rotation"], _defaults.rotation)
-            .clamp(-3600.0, 3600.0),
+        rotation: Amounts.keptTurn.read(json["rotation"], _defaults.rotation),
         glyphs: jsonString(json["glyphs"], _defaults.glyphs),
         animated: jsonBool(json["animated"], _defaults.animated),
-        speed: jsonDouble(json["speed"], _defaults.speed).clamp(-100.0, 100.0),
+        speed: Amounts.keptSpeed.read(json["speed"], _defaults.speed),
         passFrames:
             Amounts.runFrames.count(json["passFrames"], _defaults.passFrames),
         loopTimes: Amounts.frames.count(json["loopTimes"], _defaults.loopTimes),

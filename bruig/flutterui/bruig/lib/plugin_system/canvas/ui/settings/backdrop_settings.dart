@@ -79,6 +79,27 @@ List<Widget> backdropSettings(
   };
 }
 
+/// backdropTopSection is the first section of a background's panel: the
+/// choice of what it draws and what that is made of ([children]). Keyed and
+/// remembered alike whatever [kind] is, so it stays open or shut as it was
+/// across a change of kind, and titled by what it holds. Where nothing is
+/// remembered, a pattern's starts shut and a stage's or scenery's open.
+Widget backdropTopSection(BackdropKind kind, String rememberAs,
+        {required String summary, required List<Widget> children}) =>
+    CanvasSection(
+      key: const ValueKey("backgroundSection-layers"),
+      icon: Icons.layers_outlined,
+      title: switch (kind) {
+        BackdropKind.flat => "Pattern layers",
+        BackdropKind.stage => "3D stage",
+        BackdropKind.parallax => "Scenery layers",
+      },
+      summary: summary,
+      remember: "$rememberAs.layers",
+      initiallyOpen: kind != BackdropKind.flat,
+      children: children,
+    );
+
 /// _backdropKindPicker chooses what a background draws.
 Widget _backdropKindPicker(
         BackdropKind kind, ValueChanged<BackdropKind> onPick) =>
@@ -87,8 +108,10 @@ Widget _backdropKindPicker(
       help: "A 2D background is a generated pattern, with layers laid over "
           "it. A 3D stage is a floor and a wall seen through a camera, that "
           "characters stand on: the camera places them, sizes them for how "
-          "far away they are, and turns them as it swings round. Each keeps "
-          "its own settings, so trying the other loses nothing.",
+          "far away they are, and turns them as it swings round. Parallax "
+          "scenery is layers of sky, hills and ground, each moving its own "
+          "share of the camera's pan. Each keeps its own settings, so trying "
+          "another loses nothing.",
       children: [
         CanvasSegmented<BackdropKind>(
           key: const ValueKey("backdropKind"),
@@ -113,15 +136,8 @@ List<Widget> _stageBackdropSettings(
   required String rememberAs,
 }) =>
     [
-      CanvasSection(
-        key: const ValueKey("backgroundSection-layers"),
-        icon: Icons.layers_outlined,
-        title: "Pattern layers",
-        summary: BackdropKind.stage.label,
-        remember: "$rememberAs.layers",
-        initiallyOpen: true,
-        children: [picker],
-      ),
+      backdropTopSection(BackdropKind.stage, rememberAs,
+          summary: BackdropKind.stage.label, children: [picker]),
       ...stageSettings(context, controller, stage,
           (next) => write(next as StageElement), begin, commit),
     ];

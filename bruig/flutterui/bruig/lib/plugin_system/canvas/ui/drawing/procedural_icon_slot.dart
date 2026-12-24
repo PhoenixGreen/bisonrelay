@@ -18,27 +18,13 @@ extension ProceduralIconSlot on ProceduralSettings {
     if (icon == null) return _iconSlotEmpty(context, place, set);
 
     return [
-      CanvasIconButton(
-        key: ValueKey("ringIconPick-$at"),
-        icon: Icons.image_outlined,
-        tooltip: "Choose a different picture from a file",
-        onPressed: () async {
-          var id = await pickCanvasImage(context);
-          if (id == null) return;
-          set(icon.copyWith(asset: id));
-        },
-      ),
-      // Or from the pictures this canvas already has, the usual source.
-      CanvasIconButton(
-        key: ValueKey("ringIconLibrary-$at"),
-        icon: Icons.photo_library_outlined,
-        tooltip: "Use a picture you have already added",
-        onPressed: () async {
-          var id = await showRecentPictures(context);
-          if (id == null) return;
-          set(icon.copyWith(asset: id));
-        },
-      ),
+      // From a file, or from the pictures this canvas already has, the
+      // usual source.
+      ...pictureChoosers(context, (id) => set(icon.copyWith(asset: id)),
+          fileKey: ValueKey("ringIconPick-$at"),
+          libraryKey: ValueKey("ringIconLibrary-$at"),
+          fileIcon: Icons.image_outlined,
+          fileTooltip: "Choose a different picture from a file"),
       CanvasNumberField(
         key: ValueKey("ringIconRing-$at"),
         label: "On ring",
@@ -46,8 +32,8 @@ extension ProceduralIconSlot on ProceduralSettings {
         value: icon.ring.toDouble(),
         // Nought is no ring at all, for the one in the middle: a picture tied
         // to the movement, simply there while rings come and go.
-        min: around ? 1 : 0,
-        max: 200,
+        min: around ? Amounts.ringCount.least : 0,
+        max: Amounts.ringCount.most,
         onChanged: (v) => set(icon.copyWith(ring: v.round())),
         onCommit: onCommit,
       ),
@@ -128,26 +114,10 @@ extension ProceduralIconSlot on ProceduralSettings {
       BuildContext context, RingIconPlace place, void Function(RingIcon) set) {
     var at = place.name;
     return [
-      CanvasIconButton(
-        key: ValueKey("ringIconPick-$at"),
-        icon: Icons.add_photo_alternate,
-        tooltip: "Choose a picture from a file",
-        onPressed: () async {
-          var id = await pickCanvasImage(context);
-          if (id == null) return;
-          set(RingIcon(asset: id, place: place));
-        },
-      ),
-      CanvasIconButton(
-        key: ValueKey("ringIconLibrary-$at"),
-        icon: Icons.photo_library_outlined,
-        tooltip: "Use a picture you have already added",
-        onPressed: () async {
-          var id = await showRecentPictures(context);
-          if (id == null) return;
-          set(RingIcon(asset: id, place: place));
-        },
-      ),
+      ...pictureChoosers(
+          context, (id) => set(RingIcon(asset: id, place: place)),
+          fileKey: ValueKey("ringIconPick-$at"),
+          libraryKey: ValueKey("ringIconLibrary-$at")),
       CanvasHint(place == RingIconPlace.around
           ? "Pictures spaced around a ring like beads on it, each turned to "
               "face out of it. They inherit the ring: where it is, how big "
@@ -168,28 +138,14 @@ extension ProceduralIconSlot on ProceduralSettings {
       // round a ring is a pattern; a crest, a ball and a boot is a set.
       const CanvasLineBreak(),
       for (var (n, pick) in icon.also.indexed) ...[
-        CanvasIconButton(
-          key: ValueKey("ringIconAlsoPick-$at$n"),
-          icon: pick.asset.isEmpty
-              ? Icons.add_photo_alternate
-              : Icons.image_outlined,
-          tooltip: "Choose this picture from a file",
-          onPressed: () async {
-            var id = await pickCanvasImage(context);
-            if (id == null) return;
-            set(_withPick(icon, n, pick.copyWith(asset: id)));
-          },
-        ),
-        CanvasIconButton(
-          key: ValueKey("ringIconAlsoLibrary-$at$n"),
-          icon: Icons.photo_library_outlined,
-          tooltip: "Use a picture you have already added",
-          onPressed: () async {
-            var id = await showRecentPictures(context);
-            if (id == null) return;
-            set(_withPick(icon, n, pick.copyWith(asset: id)));
-          },
-        ),
+        ...pictureChoosers(
+            context, (id) => set(_withPick(icon, n, pick.copyWith(asset: id))),
+            fileKey: ValueKey("ringIconAlsoPick-$at$n"),
+            libraryKey: ValueKey("ringIconAlsoLibrary-$at$n"),
+            fileIcon: pick.asset.isEmpty
+                ? Icons.add_photo_alternate
+                : Icons.image_outlined,
+            fileTooltip: "Choose this picture from a file"),
         CanvasNumberField(
           key: ValueKey("ringIconAlsoWeight-$at$n"),
           label: "How often",
@@ -432,10 +388,10 @@ extension ProceduralIconSlot on ProceduralSettings {
 
   /// _sectioned is [groups] in sections. A section that is a single expander
   /// shows that expander's contents, the section itself being the fold.
-  List<Widget> _sectioned(List<Widget> groups) {
-    var by = <String, List<Widget>>{};
-    for (var g in groups) {
-      (by[ProceduralSettings._sectionOf(g)] ??= []).add(g);
+  List<Widget> _sectioned(List<(_PatternSection, Widget)> groups) {
+    var by = <_PatternSection, List<Widget>>{};
+    for (var (section, g) in groups) {
+      (by[section] ??= []).add(g);
     }
     List<Widget> unfolded(List<Widget> ws) {
       if (ws.length != 1) return ws;
@@ -450,34 +406,27 @@ extension ProceduralIconSlot on ProceduralSettings {
     }
 
     var look = lookMatching(spec)?.name;
-    Widget part(String name, IconData icon, String title, String summary,
-            {bool open = false}) =>
-        CanvasSection(
-          key: ValueKey("backgroundSection-$name"),
-          icon: icon,
-          title: title,
-          summary: summary,
-          remember: "$rememberAs.$name",
-          initiallyOpen: open,
-          children: unfolded(by[name]!),
-        );
     return [
-      if (by.containsKey("pattern"))
-        part("pattern", Icons.blur_on, "Pattern",
-            [spec.style.label, if (look != null) look].join(" · "),
-            open: true),
-      if (by.containsKey("colour"))
-        part("colour", Icons.palette_outlined, "Colour and amount",
-            "Density ${(spec.density * 100).round()}%"),
-      if (by.containsKey("movement"))
-        part("movement", Icons.animation, "Movement",
-            spec.animated || layer ? "Moves" : "Still"),
-      if (by.containsKey("effects"))
-        part("effects", Icons.auto_awesome_outlined, "Effects",
-            _fx.any ? "On" : "None"),
-      if (by.containsKey("lights"))
-        part("lights", Icons.light_mode_outlined, "Lights",
-            light.on ? "Spotlight" : "None"),
+      for (var section in _PatternSection.values)
+        if (by[section] case var ws?)
+          CanvasSection(
+            key: ValueKey("backgroundSection-${section.name}"),
+            icon: section.icon,
+            title: section.title,
+            summary: switch (section) {
+              _PatternSection.pattern =>
+                [spec.style.label, if (look != null) look].join(" · "),
+              _PatternSection.colour =>
+                "Density ${(spec.density * 100).round()}%",
+              _PatternSection.movement =>
+                spec.animated || layer ? "Moves" : "Still",
+              _PatternSection.effects => _fx.any ? "On" : "None",
+              _PatternSection.lights => light.on ? "Spotlight" : "None",
+            },
+            remember: "$rememberAs.${section.name}",
+            initiallyOpen: section == _PatternSection.pattern,
+            children: unfolded(ws),
+          ),
     ];
   }
 

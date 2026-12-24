@@ -17,55 +17,7 @@ class ParallaxLook {
 }
 
 const List<ParallaxLook> parallaxLooks = [
-  ParallaxLook("Green hills", [
-    ParallaxLayer(
-        kind: SceneryKind.sky,
-        color: Color(0xFF7FBCEB),
-        color2: Color(0xFFE2F3FB),
-        amount: 0.5,
-        scrollX: 0,
-        scrollY: 0,
-        anchor: LayerAnchor.fill),
-    ParallaxLayer(
-        kind: SceneryKind.clouds,
-        color: Color(0xFFFFFFFF),
-        color2: Color(0xFFDCE7EF),
-        amount: 0.4,
-        scrollX: 0.08,
-        scrollY: 0.05,
-        autoX: -6,
-        anchor: LayerAnchor.fill),
-    ParallaxLayer(
-        kind: SceneryKind.mountains,
-        color: Color(0xFF8CA7BF),
-        color2: Color(0xFFDDE8F0),
-        height: 0.5,
-        amount: 0.55,
-        seed: 3,
-        scrollX: 0.15),
-    ParallaxLayer(
-        kind: SceneryKind.hills,
-        color: Color(0xFF7DAE63),
-        color2: Color(0xFFA9CF8E),
-        height: 0.34,
-        seed: 5,
-        scrollX: 0.4),
-    ParallaxLayer(
-        kind: SceneryKind.hills,
-        color: Color(0xFF4F8A3C),
-        color2: Color(0xFF6EA552),
-        height: 0.22,
-        amount: 0.3,
-        seed: 8,
-        scrollX: 0.7),
-    ParallaxLayer(
-        kind: SceneryKind.ground,
-        color: Color(0xFF3A6A2C),
-        color2: Color(0xFF5A8F44),
-        height: 0.09,
-        scrollX: 1,
-        scrollY: 1),
-  ]),
+  ParallaxLook("Green hills", greenHills),
   ParallaxLook("Mountain dusk", [
     ParallaxLayer(
         kind: SceneryKind.sky,

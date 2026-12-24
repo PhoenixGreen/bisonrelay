@@ -3,9 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:bruig/components/text.dart';
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/backdrop_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/background_media_settings.dart';
@@ -93,15 +90,7 @@ List<Widget> _canvasBackdrop(
       kind: showing.backdrop,
       // The canvas's own stage and scenery, under the ids characters and
       // camera keys name them by.
-      pick: (kind) => controller.setBackground(showing.copyWith(
-          backdrop: kind,
-          stage: showing.stage ?? defaultBackgroundStage,
-          parallax: kind == BackdropKind.parallax
-              ? showing.parallax ??
-                  parallaxLooks.first.scenery
-                          .rebase(const ElementBase(id: backgroundParallaxId))
-                      as ParallaxElement
-              : null)),
+      pick: (kind) => controller.setBackground(showing.withBackdrop(kind)),
       stage: () => showing.stageOn(document.size.rect),
       scenery: () => showing.parallaxOn(document.size.rect),
       spec: showing.spec,

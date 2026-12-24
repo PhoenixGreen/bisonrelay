@@ -214,6 +214,20 @@ class ParallaxLayer {
   /// shown is whether it is drawn: not hidden, nor faded past seeing.
   bool get shown => visible && opacity > 0.002;
 
+  /// identity is the saved form written out: what makes two equal, and what
+  /// the drawn scenery is kept under. Worked out once a layer (layers never
+  /// change); a const one cannot hold it, so an Expando does.
+  String get identity => _identities[this] ??= "${toJson()}";
+  static final _identities = Expando<String>("parallaxLayerIdentity");
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ParallaxLayer && other.identity == identity;
+
+  @override
+  int get hashCode => identity.hashCode;
+
   ParallaxLayer copyWith({
     String? name,
     SceneryKind? kind,
@@ -334,6 +348,59 @@ class ParallaxLayer {
   }
 }
 
+/// greenHills is the scenery a background first becomes (see
+/// [ParallaxElement.initial]) and the first of the looks: green hills under
+/// a sky with drifting cloud.
+const List<ParallaxLayer> greenHills = [
+  ParallaxLayer(
+      kind: SceneryKind.sky,
+      color: Color(0xFF7FBCEB),
+      color2: Color(0xFFE2F3FB),
+      amount: 0.5,
+      scrollX: 0,
+      scrollY: 0,
+      anchor: LayerAnchor.fill),
+  ParallaxLayer(
+      kind: SceneryKind.clouds,
+      color: Color(0xFFFFFFFF),
+      color2: Color(0xFFDCE7EF),
+      amount: 0.4,
+      scrollX: 0.08,
+      scrollY: 0.05,
+      autoX: -6,
+      anchor: LayerAnchor.fill),
+  ParallaxLayer(
+      kind: SceneryKind.mountains,
+      color: Color(0xFF8CA7BF),
+      color2: Color(0xFFDDE8F0),
+      height: 0.5,
+      amount: 0.55,
+      seed: 3,
+      scrollX: 0.15),
+  ParallaxLayer(
+      kind: SceneryKind.hills,
+      color: Color(0xFF7DAE63),
+      color2: Color(0xFFA9CF8E),
+      height: 0.34,
+      seed: 5,
+      scrollX: 0.4),
+  ParallaxLayer(
+      kind: SceneryKind.hills,
+      color: Color(0xFF4F8A3C),
+      color2: Color(0xFF6EA552),
+      height: 0.22,
+      amount: 0.3,
+      seed: 8,
+      scrollX: 0.7),
+  ParallaxLayer(
+      kind: SceneryKind.ground,
+      color: Color(0xFF3A6A2C),
+      color2: Color(0xFF5A8F44),
+      height: 0.09,
+      scrollX: 1,
+      scrollY: 1),
+];
+
 /// maxParallaxLayers is as many layers as one parallax background has.
 const int maxParallaxLayers = 12;
 
@@ -344,6 +411,12 @@ class ParallaxElement extends CanvasElement {
 
   const ParallaxElement(super.base,
       {this.camera = const ParallaxCamera(), this.layers = const []});
+
+  /// initial is the scenery a background that becomes scenery starts from,
+  /// a whole scene; each carrier gives it its own base. A carrier showing
+  /// scenery with none set draws none.
+  static const initial =
+      ParallaxElement(ElementBase(id: ""), layers: greenHills);
 
   @override
   ElementKind get kind => ElementKind.parallax;

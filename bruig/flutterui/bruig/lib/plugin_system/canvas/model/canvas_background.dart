@@ -73,13 +73,33 @@ class CanvasBackground {
   /// stageOn is the stage stretched to a page of [rect], as the picture and
   /// video are.
   StageElement stageOn(Rect rect) {
-    var s = stage ?? defaultBackgroundStage;
-    return s.withBase(
+    return _stage.withBase(
         x: rect.left,
         y: rect.top,
         width: rect.width,
         height: rect.height) as StageElement;
   }
+
+  /// _stage is the stage, or one as first made under the id characters
+  /// standing on it name.
+  StageElement get _stage =>
+      stage ??
+      StageElement.initial.rebase(
+              const ElementBase(id: backgroundStageId, name: "3D stage"))
+          as StageElement;
+
+  /// withBackdrop is this background drawing [kind]: a stage or scenery it
+  /// has kept is shown again, and one it never had starts as first made,
+  /// under the id its camera's keys and the characters on it name.
+  CanvasBackground withBackdrop(BackdropKind kind) => copyWith(
+      backdrop: kind,
+      stage: kind == BackdropKind.stage ? _stage : null,
+      parallax: kind == BackdropKind.parallax
+          ? parallax ??
+              ParallaxElement.initial
+                      .rebase(const ElementBase(id: backgroundParallaxId))
+                  as ParallaxElement
+          : null);
 
   ImageElement? get shownPicture {
     if (picture case var p? when p.hasImage) return p;
@@ -203,7 +223,3 @@ class CanvasBackground {
     );
   }
 }
-
-/// defaultBackgroundStage is the stage a background first becomes.
-const StageElement defaultBackgroundStage =
-    StageElement(ElementBase(id: backgroundStageId, name: "3D stage"));

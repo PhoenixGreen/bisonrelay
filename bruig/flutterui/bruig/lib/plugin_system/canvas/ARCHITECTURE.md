@@ -1628,12 +1628,19 @@ without a tilt is the View's own (`pitchCameraParams`), so one left out as
 nought would come back tilted. The palettes a background takes in one go
 are `Palettes` (`procedural_palettes.dart`); `backgroundPalettes` is their
 order in the dropdown. A background's first choice, a pattern, a 3D stage
-or parallax scenery, is `BackdropKind` (`model/backdrop.dart`).
+or parallax scenery, is `BackdropKind` (`model/backdrop.dart`), made by
+`withBackdrop` on whichever carries it (`CanvasBackground`,
+`BackgroundElement`): a stage or scenery it has kept is shown again, and
+one it never had starts as `StageElement.initial` or
+`ParallaxElement.initial` (the first of the looks, `greenHills`) under the
+carrier's own base. A carrier showing scenery it has none of draws none.
 
 A recipe is told apart by its `identity`, its saved form written out once
 and remembered against it: its `==`, the kept pictures' keys
-(`ProceduralCache`, the scenery layers) and the lit surfaces' colour grids
-all use it. `toJson` writes only what differs from the default, a style's
+(`ProceduralCache`, the scenery layers, the panel's thumbnails) and the lit
+surfaces' colour grids all use it. A scenery layer is told apart the same
+way (`ParallaxLayer.identity`, its `==`), as the panel's looks and the
+drawn scenery's paths are kept. `toJson` writes only what differs from the default, a style's
 own sub-spec (`rings`, `metal`, `sport`) only under that style, and only
 the style's own `params`. The enums' `fromName` and the parts' `fromJson`
 are used only in their own files, as every saved enum and part in the
@@ -1663,10 +1670,17 @@ only those some style has (`styleParamIds`), looked up by name, so a map of
 any size costs no more. Every number is held to the panel's range: the
 ranges are one table, `Amounts` (`model/procedural_params.dart`), read by
 both the readers (`Amount.read`) and the panel's number fields, beside the
-unit's floor (`minProceduralScale`) and a Background element's corners
+unit's floor (the least of `Amounts.scale`) and a Background element's corners
 (`BackgroundElement.cornerRadiusMost`). The pattern's Size, rotation and
 speed, and a light's size, are read over a wider range than the panel
-offers, so a value typed elsewhere is kept.
+offers (`Amounts.keptScale` and the others beside each), so a value typed
+elsewhere is kept.
+
+A 3D stage's camera has its ranges on `StageCamera` (`pitchRange`,
+`distanceRange`, `lensRange`, the aim's three, and `yawRange`, ten times the
+turn its panel's Orbit offers, `orbitRange`) and its floor on `StageElement`
+(`sizeRange`), each held by `copyWith` and the reader and offered by the
+panel, whose resets are the camera and stage as made.
 
 Parallax scenery has its own table, `ParallaxAmounts`
 (`model/elements/parallax_element.dart`): the camera, its zoom and each
@@ -1719,6 +1733,14 @@ go through `_shadeLattice`. A lattice point's result is filled into one
 object the kind's method writes and the loop reads, not returned as a
 record, which costs about a tenth of the lattice's time.
 
+The canvas's background and a Background element are drawn alike: a stage
+or scenery on the frame the time falls on (`_paintStageOrScenery`), else
+the pattern from its kept picture where there is one
+(`_paintKeptPattern`, `render/scene_renderer_backdrop.dart`). An element is
+never shown another pattern's picture of its size while its own is made
+(two panels the same size would flash each other's), and while a gesture
+drafts it stretches its latest; the page is never resized by a gesture.
+
 `ProceduralDetail` is how finely the lit surfaces are worked out: the
 editor's by default, a thumbnail's coarser, an export's at its own pixels.
 An export draws the whole document through the renderer, which hands no
@@ -1758,16 +1780,29 @@ the camera, so the stage panel's Floor tiles each show their floor).
 first choice and the settings of whichever it is, for the canvas's
 background (`ui/settings/canvas_background_settings.dart`, shown with
 nothing selected) and a Background element
-(`ui/settings/background_element_settings.dart`) alike; each says how a new
-choice is written (its own stage and scenery ids) and where an edit goes.
+(`ui/settings/background_element_settings.dart`) alike; each picks a kind
+with its carrier's `withBackdrop` and says where an edit goes. Its first
+section, whatever the kind, is `backdropTopSection`: keyed and remembered
+alike so it stays open across a change of kind, titled by what it holds.
+The stage's and the scenery's panels (`stage_settings.dart`,
+`parallax_settings.dart`) share the camera's keying (`cameraKeyGroup`,
+`ui/settings/panel_parts.dart`); the scenery's and the pattern's layer
+lists share their rows (`LayerRow`, `ui/settings/panel_kit.dart`); a
+picture chosen for a ring icon, a scenery layer or the canvas's picture or
+drawing comes from `pictureChoosers` (`ui/picking/recent_pictures.dart`).
 A pattern's settings are `ProceduralSettings` (`ui/drawing/
 procedural_settings.dart`): the layer list over it (`_Layered`), and its
 groups in parts, one method a group (`procedural_groups.dart`: style,
 looks, colours, amount, the rings' sections, movement, lights; the style's
 own settings, the symbols and the metal, each control and the effects in
 `procedural_effects.dart`; a ring icon's slot and its drift in
-`procedural_icon_slot.dart`). A style's own settings are drawn from its
-`paramsOf` table, so a new setting needs no panel code. The looks are
+`procedural_icon_slot.dart`), each placed in its section where `_groups`
+lists it (`_PatternSection`). Every fold is remembered under the panel's
+own name (`rememberAs`), so the canvas's background, a Background element
+and a layer each keep theirs. A style's own settings are drawn from its
+`paramsOf` table, so a new setting needs no panel code; a camera's numbers
+for fine work fold away by a flag on the setting (`StyleParam.fine`), and
+a view's choice brings the camera's controls (`StyleParam.camera`). The looks are
 `presets/background_looks.dart`, drawn small by `procedural_thumb.dart`; a
 pitch camera's shots and saved views are `ui/settings/pitch_views.dart`.
 

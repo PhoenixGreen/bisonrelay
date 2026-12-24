@@ -1,3 +1,4 @@
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
@@ -6,15 +7,16 @@ import 'package:bruig/plugin_system/canvas/model/procedural_metal.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_palettes.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
+import 'package:bruig/plugin_system/canvas/media/speech_text.dart'
+    show cardinal;
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_thumb.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/recent_pictures.dart';
-import 'package:bruig/plugin_system/canvas/ui/picking/image_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/backdrop_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/pitch_orbit_pad.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/pitch_views.dart';
@@ -63,9 +65,9 @@ class ProceduralSettings extends StatelessWidget {
   final bool sections;
   final String rememberAs;
 
-  /// kindPicker chooses what the background draws (this pattern, or a stage),
-  /// put first in its Pattern layers; null for a layer or a fill. See
-  /// backdrop_settings.dart.
+  /// kindPicker chooses what the background draws (this pattern, a 3D stage
+  /// or parallax scenery), put first in its Pattern layers; null for a layer
+  /// or a fill. See backdrop_settings.dart.
   final Widget? kindPicker;
 
   const ProceduralSettings({
@@ -107,25 +109,6 @@ class ProceduralSettings extends StatelessWidget {
     ]));
   }
 
-  // ---- procedural_icon_slot.dart ------------------------------------------
-
-  /// _sectionOf is which section [w], one of [_groups], belongs in.
-  static String _sectionOf(Widget w) {
-    if (w is Padding && w.child is CanvasExpander) w = w.child!;
-    var label = switch (w) {
-      CanvasControlGroup g => g.label,
-      CanvasExpander x => x.label,
-      _ => "",
-    };
-    return switch (label) {
-      "Colours" || "Amount" => "colour",
-      "Movement" => "movement",
-      "Effects" => "effects",
-      "Lights" => "lights",
-      _ => "pattern",
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     if (fill) {
@@ -152,19 +135,23 @@ class ProceduralSettings extends StatelessWidget {
     return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
-        children: groups);
+        children: [for (var (_, g) in groups) g]);
   }
+}
 
-  // ---- procedural_effects.dart --------------------------------------------
+/// _PatternSection is a section of a pattern's settings, in the order they
+/// are shown; which section each group goes in is said beside it, in
+/// [ProceduralGroups._groups].
+enum _PatternSection {
+  pattern(Icons.blur_on, "Pattern"),
+  colour(Icons.palette_outlined, "Colour and amount"),
+  movement(Icons.animation, "Movement"),
+  effects(Icons.auto_awesome_outlined, "Effects"),
+  lights(Icons.light_mode_outlined, "Lights");
 
-  static const _fineTune = {
-    "perspective",
-    "tiltV",
-    "tiltH",
-    "turn",
-    "panX",
-    "panY"
-  };
+  final IconData icon;
+  final String title;
+  const _PatternSection(this.icon, this.title);
 }
 
 /// _Layered is a background's settings with its layers: a list of them over
@@ -222,111 +209,58 @@ class _LayeredState extends State<_Layered> {
 
   /// _layerRow is one row of the layer list: index nought is the
   /// background, the rest are layers; [at] is the one being edited.
-  Widget _layerRow(BuildContext context, int index, int at) {
+  Widget _layerRow(int index, int at) {
     var layers = spec.layers;
-    var theme = ThemeNotifier.of(context);
-    // Index nought is the background; the rest are layers, top first.
-    var isBase = index == 0;
-    var layer = isBase ? null : layers[index - 1];
-    var shown = isBase
-        ? spec.copyWith(layers: const [])
-        : layer!.spec.copyWith(
-            background: layer.spec.style == ProceduralStyle.plain
-                ? null
-                : spec.background,
-            vignette: 0);
-    var chosen = at == index;
-    return Material(
+    if (index == 0) {
+      return LayerRow(
+        key: const ValueKey("layerRow-0"),
+        keyPrefix: "layer",
+        index: 0,
+        thumb: ProceduralThumb(spec.copyWith(layers: const [])),
+        title: "Background · ${spec.style.label}",
+        chosen: at == 0,
+        onTap: () => setState(() => editing = 0),
+      );
+    }
+    var layer = layers[index - 1];
+    // A layer's base is the background's, unless it is plain: a wash.
+    var shown = layer.spec.copyWith(
+        background:
+            layer.spec.style == ProceduralStyle.plain ? null : spec.background,
+        vignette: 0);
+    void moved(int to) {
+      var next = [...layers];
+      next.insert(to - 1, next.removeAt(index - 1));
+      _layers(next, select: to);
+    }
+
+    return LayerRow(
       key: ValueKey("layerRow-$index"),
-      color: chosen ? theme.colors.surfaceContainerHighest : Colors.transparent,
-      borderRadius: BorderRadius.circular(4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(4),
-        onTap: () => setState(() => editing = index),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-          child: Row(children: [
-            Opacity(
-              opacity: layer?.visible == false ? 0.35 : 1,
-              child: ProceduralThumb(shown),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isBase
-                    ? "Background · ${spec.style.label}"
-                    : "${layer!.spec.style.label}"
-                        "${layer.blend == LayerBlend.normal ? "" : " · ${layer.blend.label}"}",
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: chosen
-                        ? theme.colors.onSurface
-                        : theme.colors.onSurfaceVariant),
-              ),
-            ),
-            if (!isBase) ...[
-              CanvasIconButton(
-                key: ValueKey("layerEye-$index"),
-                icon: layer!.visible
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                tooltip: layer.visible ? "Hide" : "Show",
-                tight: true,
-                onPressed: () =>
-                    _put(index - 1, layer.copyWith(visible: !layer.visible)),
-              ),
-              CanvasIconButton(
-                key: ValueKey("layerUp-$index"),
-                icon: Icons.arrow_upward,
-                tooltip: "Move up",
-                tight: true,
-                onPressed: index == layers.length
-                    ? null
-                    : () {
-                        var next = [...layers];
-                        next.insert(index, next.removeAt(index - 1));
-                        _layers(next, select: index + 1);
-                      },
-              ),
-              CanvasIconButton(
-                key: ValueKey("layerDown-$index"),
-                icon: Icons.arrow_downward,
-                tooltip: "Move down",
-                tight: true,
-                onPressed: index == 1
-                    ? null
-                    : () {
-                        var next = [...layers];
-                        next.insert(index - 2, next.removeAt(index - 1));
-                        _layers(next, select: index - 1);
-                      },
-              ),
-              CanvasIconButton(
-                key: ValueKey("layerDelete-$index"),
-                icon: Icons.delete_outline,
-                tooltip: "Remove",
-                tight: true,
-                onPressed: () =>
-                    _layers([...layers]..removeAt(index - 1), select: 0),
-              ),
-            ],
-          ]),
-        ),
-      ),
+      keyPrefix: "layer",
+      index: index,
+      thumb: ProceduralThumb(shown),
+      title: "${layer.spec.style.label}"
+          "${layer.blend == LayerBlend.normal ? "" : " · ${layer.blend.label}"}",
+      chosen: at == index,
+      onTap: () => setState(() => editing = index),
+      visible: layer.visible,
+      onVisible: () => _put(index - 1, layer.copyWith(visible: !layer.visible)),
+      onUp: index == layers.length ? null : () => moved(index + 1),
+      onDown: index == 1 ? null : () => moved(index - 1),
+      onDelete: () => _layers([...layers]..removeAt(index - 1), select: 0),
     );
   }
 
   /// _layerList is the layers, top first as a stack is seen from above,
   /// the background last, and the button that adds one.
-  Widget _layerList(BuildContext context, int at) {
+  Widget _layerList(int at) {
     var layers = spec.layers;
+    var most = cardinal(maxBackgroundLayers);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Top first, as a stack is seen from above: the background last.
-        for (var i = layers.length; i >= 0; i--) _layerRow(context, i, at),
+        for (var i = layers.length; i >= 0; i--) _layerRow(i, at),
         const SizedBox(height: 4),
         Align(
           alignment: Alignment.centerLeft,
@@ -338,7 +272,7 @@ class _LayeredState extends State<_Layered> {
                     _layers([...layers, _added()], select: layers.length + 1),
             icon: const Icon(Icons.add, size: 16),
             label: Text(layers.length >= maxBackgroundLayers
-                ? "Three layers at most"
+                ? "${most[0].toUpperCase()}${most.substring(1)} layers at most"
                 : "Add layer"),
           ),
         ),
@@ -352,7 +286,9 @@ class _LayeredState extends State<_Layered> {
   List<Widget> _layerBody(BuildContext context, int at) {
     if (at == 0) {
       var groups = owner._groups(context);
-      return owner.sections ? owner._sectioned(groups) : groups;
+      return owner.sections
+          ? owner._sectioned(groups)
+          : [for (var (_, g) in groups) g];
     }
     var layer = spec.layers[at - 1];
     return [
@@ -361,8 +297,8 @@ class _LayeredState extends State<_Layered> {
           key: const ValueKey("layerOpacity"),
           label: "Opacity",
           value: layer.opacity,
-          min: 0,
-          max: 1,
+          min: Amounts.unit.least,
+          max: Amounts.unit.most,
           decimals: 2,
           width: 62,
           onChanged: (v) {
@@ -397,7 +333,7 @@ class _LayeredState extends State<_Layered> {
   Widget build(BuildContext context) {
     var layers = spec.layers;
     var at = editing.clamp(0, layers.length);
-    var list = _layerList(context, at);
+    var list = _layerList(at);
     var body = _layerBody(context, at);
 
     if (owner.sections) {
@@ -408,17 +344,12 @@ class _LayeredState extends State<_Layered> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          CanvasSection(
-            key: const ValueKey("backgroundSection-layers"),
-            icon: Icons.layers_outlined,
-            title: "Pattern layers",
-            summary: layers.isEmpty
-                ? "One pattern"
-                : "${layers.length + 1} patterns · editing "
-                    "${at == 0 ? "the background" : "layer $at"}",
-            remember: "${owner.rememberAs}.layers",
-            children: [if (owner.kindPicker case var k?) k, list],
-          ),
+          backdropTopSection(BackdropKind.flat, owner.rememberAs,
+              summary: layers.isEmpty
+                  ? "One pattern"
+                  : "${layers.length + 1} patterns · editing "
+                      "${at == 0 ? "the background" : "layer $at"}",
+              children: [if (owner.kindPicker case var k?) k, list]),
           if (picked != null)
             CanvasSection(
               key: const ValueKey("backgroundSection-layer"),
@@ -442,7 +373,7 @@ class _LayeredState extends State<_Layered> {
         // of the sidebar's list of everything on the canvas.
         CanvasExpander(
           label: "Pattern layers",
-          remember: "background.layers",
+          remember: "${owner.rememberAs}.layers",
           initiallyOpen: true,
           trailing: layers.isEmpty ? "None" : "${layers.length}",
           children: [

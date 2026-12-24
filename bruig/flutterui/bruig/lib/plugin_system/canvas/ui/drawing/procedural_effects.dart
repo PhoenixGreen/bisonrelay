@@ -65,30 +65,35 @@ extension ProceduralEffects on ProceduralSettings {
     if (params.isEmpty) return const [];
     var groups = <String, List<Widget>>{};
     var fineTune = <Widget>[];
-    var pitch = spec.style == ProceduralStyle.pitch;
+    String? fineGroup;
     for (var p in params) {
       if (!spec.shows(p)) continue;
-      // A pitch's camera is moved with the orbit pad; its numbers are there
-      // for getting one exactly right, behind it.
-      if (pitch && ProceduralSettings._fineTune.contains(p.id)) {
+      var group = p.group ?? spec.style.label;
+      // A camera is moved with its pad; its numbers are there for getting
+      // one exactly right, behind it.
+      if (p.fine) {
         fineTune.add(_paramControl(p));
+        fineGroup = group;
         continue;
       }
-      (groups[p.group ?? spec.style.label] ??= []).add(_paramControl(p));
+      var into = groups[group] ??= [];
+      into.add(_paramControl(p));
       // A pitch's Size is how far in the camera is, so it is with the
       // camera, as a zoom: one fits the frame.
-      if (spec.style == ProceduralStyle.pitch && p.id == "view") {
-        groups["Camera"]!.add(_amount("pitchZoom", "Zoom", spec.relativeScale,
-            PitchCamera.zooms, (v) => _set(spec.withRelativeScale(v))));
-        groups["Camera"]!.add(pitchShotDropdown(spec, _setNow));
-        groups["Camera"]!.add(_orbitPad());
-        groups["Camera"]!.add(PitchSavedViews(spec: spec, onChanged: _setNow));
+      if (p.camera) {
+        into.addAll([
+          _amount("pitchZoom", "Zoom", spec.relativeScale, PitchCamera.zooms,
+              (v) => _set(spec.withRelativeScale(v))),
+          pitchShotDropdown(spec, _setNow),
+          _orbitPad(),
+          PitchSavedViews(spec: spec, onChanged: _setNow),
+        ]);
       }
     }
-    if (fineTune.isNotEmpty) {
-      groups["Camera"]!.add(CanvasExpander(
+    if (fineGroup != null) {
+      (groups[fineGroup] ??= []).add(CanvasExpander(
         label: "Fine tune",
-        remember: "pitch.fineTune",
+        remember: "$rememberAs.pitch.fineTune",
         children: [CanvasWrap(children: fineTune)],
       ));
     }
@@ -118,7 +123,7 @@ extension ProceduralEffects on ProceduralSettings {
         onChanged: (v) {
           var next = spec.withParam(p.id, v.toDouble());
           // A pitch's View starts on its first shot, framing and all.
-          if (spec.style == ProceduralStyle.pitch && p.id == "view") {
+          if (p.camera) {
             next = PitchView.values[v].shots.first.camera.on(next);
           }
           _setNow(next);
@@ -185,7 +190,7 @@ extension ProceduralEffects on ProceduralSettings {
         padding: const EdgeInsets.only(bottom: 14),
         child: CanvasExpander(
           label: "Effects",
-          remember: "background.effects",
+          remember: "$rememberAs.effects",
           trailing: _fx.any ? "On" : "None",
           children: [
             _finishGroup(),

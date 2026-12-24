@@ -39,6 +39,15 @@ class StyleParam {
   /// listed: a cube's depth means nothing when the blocks are flat.
   final Map<String, List<StyleChoice>> onlyWhen;
 
+  /// fine is whether it is for getting a camera exactly right once the pad
+  /// has moved it near: folded away under "Fine tune" in its group.
+  final bool fine;
+
+  /// camera is whether it chooses a camera's view: the camera's own
+  /// controls follow it in its group, and an answer chosen puts its view's
+  /// first shot in place.
+  final bool camera;
+
   const StyleParam(
     this.id,
     this.label, {
@@ -48,10 +57,12 @@ class StyleParam {
     this.decimals = 2,
     this.group,
     this.onlyWhen = const {},
+    this.fine = false,
   })  : _initial = initial,
         _answer = null,
         choices = const [],
-        toggle = false;
+        toggle = false,
+        camera = false;
 
   const StyleParam.choice(
     this.id,
@@ -60,12 +71,14 @@ class StyleParam {
     StyleChoice? initial,
     this.group,
     this.onlyWhen = const {},
+    this.camera = false,
   })  : min = 0,
         max = 1000,
         _initial = 0,
         _answer = initial,
         decimals = 0,
-        toggle = false;
+        toggle = false,
+        fine = false;
 
   const StyleParam.toggle(
     this.id,
@@ -79,7 +92,9 @@ class StyleParam {
         _answer = null,
         decimals = 0,
         choices = const [],
-        toggle = true;
+        toggle = true,
+        fine = false,
+        camera = false;
 
   bool get isChoice => choices.isNotEmpty;
 
@@ -90,6 +105,11 @@ class StyleParam {
     return v.clamp(min, max);
   }
 }
+
+/// _minProceduralScale is the smallest a pattern's unit is, as a fraction of
+/// the shorter side: the panel's least. A pattern's cells grow with the
+/// inverse square of it, so a received one is held to it too.
+const double _minProceduralScale = 0.004;
 
 /// Amount is the range one of a background's settings takes, said once for
 /// both what its panel field offers and what a saved one is held to.
@@ -170,4 +190,22 @@ abstract final class Amounts {
   /// life), and driftSize how far its size does.
   static const drift = Amount(-1, 1);
   static const driftSize = Amount(-4, 4);
+
+  /// seed is the span the panel offers a pattern's seed; a saved one is
+  /// read whole.
+  static const seed = Amount(0, 1000000);
+
+  /// scale is the Size the panel offers a pattern, a share of the shorter
+  /// side; speed its pace, and layerSpeed a layer's, which may stand still
+  /// on the background's clock; lightSize a light's size. Its rotation is
+  /// offered a turn either way ([turn]). Each is read over the wider range
+  /// beside it, so a value typed elsewhere is kept.
+  static const scale = Amount(_minProceduralScale, 0.25);
+  static const keptScale = Amount(_minProceduralScale, 0.5);
+  static const keptTurn = Amount(-3600, 3600);
+  static const speed = Amount(0.05, 6);
+  static const layerSpeed = Amount(0, 6);
+  static const keptSpeed = Amount(-100, 100);
+  static const lightSize = Amount(0.02, 3);
+  static const keptLightSize = Amount(0.01, 3);
 }

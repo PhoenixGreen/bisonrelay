@@ -28,8 +28,8 @@ List<Widget> stageSettings(
   }
 
   var camera = e.cameraAt(controller.frame);
-  var animated = controller.document.isAnimated;
-  var keyed = controller.hasCameraKey(e);
+  // What each number goes back to on a double click: the camera as made.
+  const start = StageCamera();
   // What the tiles draw from: the stage as drawn, not where it sits on the
   // page, so moving it does not render every shot, preset and light again.
   var drawn = (e.toJson()
@@ -50,7 +50,7 @@ List<Widget> stageSettings(
         icon: Icons.videocam_outlined,
         title: "Camera",
         summary: "${camera.lens.round()} mm · ${camera.distance.toStringAsFixed(1)} m"
-            "${keyed ? " · keyed here" : ""}",
+            "${cameraKeyedSaid(controller, e)}",
         initiallyOpen: true,
         children: [
           CanvasTiles<int>(
@@ -83,9 +83,9 @@ List<Widget> stageSettings(
                   key: const ValueKey("stageOrbitPad"),
                   turn: camera.yaw,
                   tilt: camera.pitch,
-                  minTilt: -10,
-                  maxTilt: 89,
-                  rest: (0, 12),
+                  minTilt: StageCamera.pitchRange.least,
+                  maxTilt: StageCamera.pitchRange.most,
+                  rest: (start.yaw, start.pitch),
                   tooltip: "Drag to orbit the camera: across to go round "
                       "the stage, down to look from higher. Double click "
                       "for the camera's start.",
@@ -98,11 +98,11 @@ List<Widget> stageSettings(
                   key: const ValueKey("stageYaw"),
                   label: "Orbit",
                   value: camera.yaw,
-                  min: -360,
-                  max: 360,
+                  min: StageCamera.orbitRange.least,
+                  max: StageCamera.orbitRange.most,
                   step: 15,
                   suffix: "°",
-                  defaultValue: 0,
+                  defaultValue: start.yaw,
                   onChanged: (v) => film(camera.copyWith(yaw: v), live: true),
                   onCommit: commit,
                 ),
@@ -110,11 +110,11 @@ List<Widget> stageSettings(
                   key: const ValueKey("stagePitch"),
                   label: "Height",
                   value: camera.pitch,
-                  min: -10,
-                  max: 89,
+                  min: StageCamera.pitchRange.least,
+                  max: StageCamera.pitchRange.most,
                   step: 5,
                   suffix: "°",
-                  defaultValue: 12,
+                  defaultValue: start.pitch,
                   onChanged: (v) => film(camera.copyWith(pitch: v), live: true),
                   onCommit: commit,
                 ),
@@ -122,12 +122,12 @@ List<Widget> stageSettings(
                   key: const ValueKey("stageDistance"),
                   label: "Distance",
                   value: camera.distance,
-                  min: StageCamera.minDistance,
-                  max: StageCamera.maxDistance,
+                  min: StageCamera.distanceRange.least,
+                  max: StageCamera.distanceRange.most,
                   step: 0.5,
                   decimals: 1,
                   suffix: " m",
-                  defaultValue: 7,
+                  defaultValue: start.distance,
                   onChanged: (v) =>
                       film(camera.copyWith(distance: v), live: true),
                   onCommit: commit,
@@ -136,11 +136,11 @@ List<Widget> stageSettings(
                   key: const ValueKey("stageLens"),
                   label: "Lens",
                   value: camera.lens,
-                  min: 12,
-                  max: 200,
+                  min: StageCamera.lensRange.least,
+                  max: StageCamera.lensRange.most,
                   step: 5,
                   suffix: " mm",
-                  defaultValue: 35,
+                  defaultValue: start.lens,
                   onChanged: (v) => film(camera.copyWith(lens: v), live: true),
                   onCommit: commit,
                 ),
@@ -154,72 +154,52 @@ List<Widget> stageSettings(
                   "Frame in the view controls at the stage's right move it; "
                   "Reset there puts it back in the middle.",
               children: [
-                for (var (key, label, value, set) in [
+                for (var (:key, :label, :value, :range, :rest, :set) in [
                   (
-                    "stageAimX",
-                    "Across",
-                    camera.tx,
-                    (double v) => camera.copyWith(tx: v)
+                    key: "stageAimX",
+                    label: "Across",
+                    value: camera.tx,
+                    range: StageCamera.aimAcross,
+                    rest: start.tx,
+                    set: (double v) => camera.copyWith(tx: v)
                   ),
                   (
-                    "stageAimY",
-                    "Up",
-                    camera.ty,
-                    (double v) => camera.copyWith(ty: v)
+                    key: "stageAimY",
+                    label: "Up",
+                    value: camera.ty,
+                    range: StageCamera.aimUp,
+                    rest: start.ty,
+                    set: (double v) => camera.copyWith(ty: v)
                   ),
                   (
-                    "stageAimZ",
-                    "Nearer",
-                    camera.tz,
-                    (double v) => camera.copyWith(tz: v)
+                    key: "stageAimZ",
+                    label: "Nearer",
+                    value: camera.tz,
+                    range: StageCamera.aimNearer,
+                    rest: start.tz,
+                    set: (double v) => camera.copyWith(tz: v)
                   ),
                 ])
                   CanvasStepper(
                     key: ValueKey(key),
                     label: label,
                     value: value,
-                    min: key == "stageAimY" ? -10 : -50,
-                    max: key == "stageAimY" ? 30 : 50,
+                    min: range.least,
+                    max: range.most,
                     step: 0.25,
                     decimals: 2,
                     suffix: " m",
-                    defaultValue: 0,
+                    defaultValue: rest,
                     onChanged: (v) => film(set(v), live: true),
                     onCommit: commit,
                   ),
               ]),
-          CanvasControlGroup(
-              label: "Camera moves",
+          cameraKeyGroup(controller, e,
+              keyPrefix: "stage",
               help: "Key the camera on one frame, change it on a later one, "
                   "and it moves between them -- a dolly in, a crane up, an "
                   "orbit round. Once it is keyed, every change of camera is "
-                  "made on the frame being looked at.",
-              children: [
-                if (keyed)
-                  CanvasTextButton(
-                    key: const ValueKey("stageUnkey"),
-                    icon: Icons.remove_circle_outline,
-                    label: "Remove this key",
-                    onPressed: () {
-                      controller.beginInteraction();
-                      controller.clearCameraKey(e);
-                      controller.endInteraction();
-                    },
-                  )
-                else
-                  CanvasTextButton(
-                    key: const ValueKey("stageKey"),
-                    icon: Icons.add_circle_outline,
-                    label: "Key the camera here",
-                    onPressed: animated
-                        ? () {
-                            controller.beginInteraction();
-                            controller.keyCamera(e);
-                            controller.endInteraction();
-                          }
-                        : null,
-                  ),
-              ]),
+                  "made on the frame being looked at."),
         ]),
     section(e, "set",
         icon: Icons.foundation_outlined,
@@ -272,10 +252,10 @@ List<Widget> stageSettings(
                   key: const ValueKey("stageSize"),
                   label: "Floor size",
                   value: e.size,
-                  min: 1,
-                  max: 50,
+                  min: StageElement.sizeRange.least,
+                  max: StageElement.sizeRange.most,
                   suffix: " m",
-                  defaultValue: 6,
+                  defaultValue: StageElement.initial.size,
                   onChanged: (v) => write(e.copyWith(size: v)),
                   onCommit: commit,
                 ),

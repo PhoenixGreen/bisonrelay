@@ -2,7 +2,6 @@ import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'dart:convert';
 
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:flutter/material.dart';
@@ -26,7 +25,7 @@ class ProceduralThumb extends StatelessWidget {
         width: width,
         height: height,
         child: TileSnapshot(
-          id: "pattern:${jsonEncode(spec.toJson())}",
+          id: "pattern:${spec.identity}",
           paint: _ThumbPainter(spec).paint,
           ground: const Color(0x00000000),
           radius: radius,

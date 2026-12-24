@@ -98,7 +98,8 @@ void main() {
     expect(spot?.stage.length ?? 0, lessThanOrEqualTo(maxIdLength));
     expect(spot?.x.abs() ?? 0, lessThanOrEqualTo(100));
     expect(spot?.z.abs() ?? 0, lessThanOrEqualTo(100));
-    expect(spot?.facing.abs() ?? 0, lessThanOrEqualTo(StageCamera.maxYaw));
+    expect(
+        spot?.facing.abs() ?? 0, lessThanOrEqualTo(StageCamera.yawRange.most));
   });
 
   const moved = "a spot moved or turned by hand is held as a read one is";
@@ -106,7 +107,7 @@ void main() {
     final spot = const StageSpot("st").copyWith(x: 1e6, z: -1e6, facing: 1e9);
     expect(spot.x.abs(), lessThanOrEqualTo(100));
     expect(spot.z.abs(), lessThanOrEqualTo(100));
-    expect(spot.facing.abs(), lessThanOrEqualTo(StageCamera.maxYaw));
+    expect(spot.facing.abs(), lessThanOrEqualTo(StageCamera.yawRange.most));
   });
 
   test("its spot is keyed like anything else", () {

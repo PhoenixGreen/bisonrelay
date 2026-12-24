@@ -897,6 +897,45 @@ Widget valueDot(CanvasController controller, CanvasElement e, String channel,
   );
 }
 
+/// cameraKeyGroup is "Key the camera here" on the frame being looked at, or
+/// "Remove this key" where the camera of [carrier] (a stage or scenery) is
+/// keyed there, keyed [keyPrefix] then "Key" or "Unkey", then [more]. A key needs a canvas with more than one frame.
+Widget cameraKeyGroup(CanvasController controller, CanvasElement carrier,
+    {required String help,
+    required String keyPrefix,
+    List<Widget> more = const []}) {
+  void step(void Function() edit) {
+    controller.beginInteraction();
+    edit();
+    controller.endInteraction();
+  }
+
+  return CanvasControlGroup(label: "Camera moves", help: help, children: [
+    if (controller.hasCameraKey(carrier))
+      CanvasTextButton(
+        key: ValueKey("${keyPrefix}Unkey"),
+        icon: Icons.remove_circle_outline,
+        label: "Remove this key",
+        onPressed: () => step(() => controller.clearCameraKey(carrier)),
+      )
+    else
+      CanvasTextButton(
+        key: ValueKey("${keyPrefix}Key"),
+        icon: Icons.add_circle_outline,
+        label: "Key the camera here",
+        onPressed: controller.document.isAnimated
+            ? () => step(() => controller.keyCamera(carrier))
+            : null,
+      ),
+    ...more,
+  ]);
+}
+
+/// cameraKeyedSaid is what a camera section's summary adds where the camera
+/// of [carrier] is keyed on the frame being looked at.
+String cameraKeyedSaid(CanvasController controller, CanvasElement carrier) =>
+    controller.hasCameraKey(carrier) ? " · keyed here" : "";
+
 /// boxed draws a rule and a gap round a section that is a panel (a table
 /// with scrollbars), giving it an edge among captioned groups.
 Widget boxed(BuildContext context, Widget child) => Builder(

@@ -255,7 +255,10 @@ void main() {
             frames: 48,
             background: CanvasBackground(
                 backdrop: BackdropKind.stage,
-                stage: defaultBackgroundStage.copyWith(camera: camera)));
+                stage: const CanvasBackground()
+                    .withBackdrop(BackdropKind.stage)
+                    .stage!
+                    .copyWith(camera: camera)));
 
     test("it is saved, and what stands on it is drawn first", () {
       var doc = staged(camera: const StageCamera(yaw: 20))
@@ -361,6 +364,13 @@ void main() {
       await tap(tester, "backdropKind-stage");
       expect(c.document.background.isStage, isTrue);
       expect(find.byKey(const ValueKey("addLayer")), findsNothing);
+      expect(
+          tester
+              .widget<CanvasSection>(
+                  find.byKey(const ValueKey("backgroundSection-layers")))
+              .title,
+          "3D stage",
+          reason: "the top section is named by what the background is");
       await tap(tester, "stageShot-Close-up");
       expect(c.document.background.stage!.camera.lens,
           cameraShots[2].camera.lens);
@@ -375,30 +385,6 @@ void main() {
       expect(c.document.background.stage!.pattern, FloorPattern.tiles,
           reason: "kept for coming back to");
       expect(find.byKey(const ValueKey("addLayer")), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets("a Background element turns into a stage", (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      var c = CanvasController(const CanvasDocument(frames: 48).addElement(
-          const BackgroundElement(
-              ElementBase(id: "bg", width: 640, height: 360))));
-      addTearDown(c.dispose);
-      c.selectOnly("bg");
-      tall(tester);
-      await tester.pumpWidget(host(designSidebar(c)));
-      await tester.pumpAndSettle();
-      BackgroundElement get() => c.document.elementById("bg")! as BackgroundElement;
-      await tap(tester, "backdropKind-stage");
-      expect(get().isStage, isTrue);
-      await tap(tester, "stageLight-night");
-      expect(get(), isA<BackgroundElement>());
-      expect(get().stage!.light, StageLight.night);
-      c.frame = 10;
-      await tester.pumpAndSettle();
-      await tap(tester, "stageKey");
-      expect(get().track!.keys.map((k) => k.frame), [0, 10],
-          reason: "the camera's keys are on the element's own track");
       expect(tester.takeException(), isNull);
     });
 

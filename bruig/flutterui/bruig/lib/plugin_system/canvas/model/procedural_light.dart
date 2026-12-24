@@ -104,7 +104,7 @@ class LightSpec {
         color: colorFromJson(json["color"], _defaults.color),
         brightness:
             Amounts.brightness.read(json["brightness"], _defaults.brightness),
-        size: jsonDouble(json["size"], _defaults.size).clamp(0.01, 3.0),
+        size: Amounts.keptLightSize.read(json["size"], _defaults.size),
         falloff: Amounts.unit.read(json["falloff"], _defaults.falloff),
         x: Amounts.lightPlace.read(json["x"], _defaults.x),
         y: Amounts.lightPlace.read(json["y"], _defaults.y),

@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
-import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/backdrop_settings.dart';
@@ -62,12 +59,7 @@ List<Widget> _backgroundElementBackdrop(
     backdropSettings(context, controller,
         kind: e.backdrop,
         // Its own stage and scenery: characters on them name the element.
-        pick: (kind) => write(e.copyWith(
-            backdrop: kind,
-            stage: e.stage ?? const StageElement(ElementBase(id: "")),
-            parallax: kind == BackdropKind.parallax
-                ? e.parallax ?? parallaxLooks.first.scenery
-                : null)),
+        pick: (kind) => write(e.withBackdrop(kind)),
         stage: () => e.staged,
         scenery: () => e.parallaxed,
         spec: e.spec,

@@ -238,9 +238,9 @@ void main() {
         var c = _read(_camera, {
           "view": [far, 0, 8, 35, 0, 0, 0],
         });
-        expect(c.view!.yaw.abs(), StageCamera.maxYaw, reason: "$far");
+        expect(c.view!.yaw.abs(), StageCamera.yawRange.most, reason: "$far");
         expect(const StageCamera().copyWith(yaw: far).yaw.abs(),
-            StageCamera.maxYaw);
+            StageCamera.yawRange.most);
       }
       expect(const StageCamera().copyWith(yaw: 725).yaw, 725,
           reason: "two turns and a bit, as a drag leaves it");

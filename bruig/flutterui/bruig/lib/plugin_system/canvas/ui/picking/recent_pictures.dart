@@ -1,5 +1,7 @@
 import 'package:bruig/components/text.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_library.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/picking/image_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/assets_panel.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +24,56 @@ Future<String?> showRecentPictures(BuildContext context,
       builder: (context) =>
           _RecentPicturesDialog(drawings: drawings, both: both),
     );
+
+/// libraryChooser is the button that chooses one of the pictures (or, with
+/// [drawings], the drawings) already added, handing its id to [onPicked];
+/// nothing happens when the dialog closes without one.
+Widget libraryChooser(BuildContext context, ValueChanged<String> onPicked,
+        {Key? key,
+        bool drawings = false,
+        IconData icon = Icons.photo_library_outlined}) =>
+    CanvasIconButton(
+      key: key,
+      icon: icon,
+      tooltip:
+          "Use a ${drawings ? "drawing" : "picture"} you have already added",
+      onPressed: () async {
+        var id = await showRecentPictures(context, drawings: drawings);
+        if (id != null) onPicked(id);
+      },
+    );
+
+/// pictureChoosers is a picture's two sources side by side: a file
+/// ([fromFile], any picture file where null), as an icon or, with
+/// [fileLabel], a labelled button; and those already added (see
+/// [libraryChooser]). Each hands the chosen id to [onPicked], which reads
+/// what it writes into afresh, since the dialog may have been open a while.
+List<Widget> pictureChoosers(
+  BuildContext context,
+  ValueChanged<String> onPicked, {
+  Key? fileKey,
+  Key? libraryKey,
+  IconData fileIcon = Icons.add_photo_alternate,
+  String fileTooltip = "Choose a picture from a file",
+  String? fileLabel,
+  bool drawings = false,
+  Future<String?> Function()? fromFile,
+}) {
+  Future<void> file() async {
+    var id = await (fromFile ?? () => pickCanvasImage(context))();
+    if (id != null) onPicked(id);
+  }
+
+  return [
+    if (fileLabel == null)
+      CanvasIconButton(
+          key: fileKey, icon: fileIcon, tooltip: fileTooltip, onPressed: file)
+    else
+      CanvasTextButton(
+          key: fileKey, icon: fileIcon, label: fileLabel, onPressed: file),
+    libraryChooser(context, onPicked, key: libraryKey, drawings: drawings),
+  ];
+}
 
 class _RecentPicturesDialog extends StatefulWidget {
   final bool drawings;
