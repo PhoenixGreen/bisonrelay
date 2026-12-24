@@ -240,7 +240,7 @@ extension CanvasViewSettings on CanvasController {
         : spot.height * e.height / math.max(1.0, math.max(e.width, e.height));
     var size = math.max(tall, spot.height);
     var middle = spot.stand == SpotStand.wall
-        ? (spot.x, spot.lift + tall / 2, -at.stage.size)
+        ? (spot.x, spot.lift + tall / 2, at.stage.wallZ)
         : (spot.x, spot.lift + tall / 2, spot.z);
     steer((c) => at.view.framing(middle.$1, middle.$2, middle.$3, size));
   }

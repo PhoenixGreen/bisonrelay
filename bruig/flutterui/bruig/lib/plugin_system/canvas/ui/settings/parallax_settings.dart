@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_params.dart'
+    show Amount;
 import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/parallax_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -286,8 +288,8 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               key: const ValueKey("parallaxCamX"),
               label: "Across",
               value: camera.x,
-              min: -100000,
-              max: 100000,
+              min: ParallaxAmounts.camera.least,
+              max: ParallaxAmounts.camera.most,
               step: 50,
               defaultValue: 0,
               onChanged: (v) => film(camera.copyWith(x: v)),
@@ -297,8 +299,8 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               key: const ValueKey("parallaxCamY"),
               label: "Down",
               value: camera.y,
-              min: -100000,
-              max: 100000,
+              min: ParallaxAmounts.camera.least,
+              max: ParallaxAmounts.camera.most,
               step: 25,
               defaultValue: 0,
               onChanged: (v) => film(camera.copyWith(y: v)),
@@ -308,8 +310,8 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               key: const ValueKey("parallaxCamZoom"),
               label: "Zoom",
               value: camera.zoom,
-              min: 0.25,
-              max: 8,
+              min: ParallaxAmounts.zoom.least,
+              max: ParallaxAmounts.zoom.most,
               step: 0.1,
               decimals: 2,
               suffix: "×",
@@ -369,25 +371,35 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
     void live(ParallaxLayer next) => widget.write(p.withLayer(i, next));
     void now(ParallaxLayer next) => _now(p.withLayer(i, next));
 
-    CanvasStepper stepper(String key, String label, double value, double min,
-            double max, double step, ParallaxLayer Function(double) set,
-            {int decimals = 0, String suffix = "", double? reset}) =>
-        CanvasStepper(
-          key: ValueKey("parallax-$key"),
-          label: label,
-          value: value,
-          min: min,
-          max: max,
-          step: step,
-          decimals: decimals,
-          suffix: suffix,
-          defaultValue: reset,
-          onChanged: (v) {
-            widget.begin();
-            live(set(v));
-          },
-          onCommit: widget.commit,
-        );
+    // After a dialog: the layer as it is now, so what changed while the
+    // dialog was open is kept; nothing where it has gone.
+    void picked(String? id) {
+      if (id == null || !mounted || i >= p.layers.length) return;
+      now(p.layers[i].copyWith(assetId: id));
+    }
+
+    // A number field over [range], shown a hundred times over where it is
+    // [percent].
+    CanvasStepper stepper(String key, String label, double value, Amount range,
+        double step, ParallaxLayer Function(double) set,
+        {bool percent = false, double? reset}) {
+      var k = percent ? 100.0 : 1.0;
+      return CanvasStepper(
+        key: ValueKey("parallax-$key"),
+        label: label,
+        value: value * k,
+        min: range.least * k,
+        max: range.most * k,
+        step: step,
+        suffix: percent ? "%" : "",
+        defaultValue: reset,
+        onChanged: (v) {
+          widget.begin();
+          live(set(v / k));
+        },
+        onCommit: widget.commit,
+      );
+    }
 
     var kind = layer.kind;
     return [
@@ -423,18 +435,17 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
                   onChanged: (c) => now(layer.copyWith(color2: c)),
                 ),
               if (kind.silhouette)
-                stepper("height", "Height", layer.height * 100, 2, 100, 2,
-                    (v) => layer.copyWith(height: v / 100),
-                    suffix: "%"),
+                stepper("height", "Height", layer.height,
+                    ParallaxAmounts.height, 2, (v) => layer.copyWith(height: v),
+                    percent: true),
               stepper(
                   "amount",
                   kind == SceneryKind.sky ? "Sun" : "Amount",
-                  layer.amount * 100,
-                  0,
-                  100,
+                  layer.amount,
+                  ParallaxAmounts.amount,
                   5,
-                  (v) => layer.copyWith(amount: v / 100),
-                  suffix: "%"),
+                  (v) => layer.copyWith(amount: v),
+                  percent: true),
               CanvasIconButton(
                 key: const ValueKey("parallaxShuffle"),
                 icon: Icons.casino_outlined,
@@ -454,32 +465,22 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
                 label: layer.assetId.isEmpty
                     ? "Choose a picture"
                     : "Change the picture",
-                onPressed: () async {
-                  var id = await pickCanvasImage(context);
-                  if (id == null) return;
-                  now(layer.copyWith(assetId: id));
-                },
+                onPressed: () async => picked(await pickCanvasImage(context)),
               ),
               // From the library: its pictures, or its drawings as pictures.
               CanvasIconButton(
                 key: const ValueKey("parallaxFromPictures"),
                 icon: Icons.photo_library_outlined,
                 tooltip: "Use a picture you have already added",
-                onPressed: () async {
-                  var id = await showRecentPictures(context);
-                  if (id == null) return;
-                  now(layer.copyWith(assetId: id));
-                },
+                onPressed: () async =>
+                    picked(await showRecentPictures(context)),
               ),
               CanvasIconButton(
                 key: const ValueKey("parallaxFromVectors"),
                 icon: Icons.gesture,
                 tooltip: "Use a drawing you have already added",
-                onPressed: () async {
-                  var id = await showRecentPictures(context, drawings: true);
-                  if (id == null) return;
-                  now(layer.copyWith(assetId: id));
-                },
+                onPressed: () async =>
+                    picked(await showRecentPictures(context, drawings: true)),
               ),
             ]),
       if (kind == SceneryKind.pattern)
@@ -505,17 +506,17 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               "the timeline loops, so a cloud comes back where it was "
               "instead of jumping.",
           children: [
-            stepper("scrollX", "Across", layer.scrollX * 100, -400, 400, 5,
-                (v) => layer.copyWith(scrollX: v / 100),
-                suffix: "%", reset: 50),
-            stepper("scrollY", "Down", layer.scrollY * 100, -400, 400, 5,
-                (v) => layer.copyWith(scrollY: v / 100),
-                suffix: "%", reset: 50),
-            stepper("autoX", "Drift across", layer.autoX, -2000, 2000, 5,
-                (v) => layer.copyWith(autoX: v),
+            stepper("scrollX", "Across", layer.scrollX, ParallaxAmounts.scroll,
+                5, (v) => layer.copyWith(scrollX: v),
+                percent: true, reset: 50),
+            stepper("scrollY", "Down", layer.scrollY, ParallaxAmounts.scroll, 5,
+                (v) => layer.copyWith(scrollY: v),
+                percent: true, reset: 50),
+            stepper("autoX", "Drift across", layer.autoX, ParallaxAmounts.drift,
+                5, (v) => layer.copyWith(autoX: v),
                 reset: 0),
-            stepper("autoY", "Drift down", layer.autoY, -2000, 2000, 5,
-                (v) => layer.copyWith(autoY: v),
+            stepper("autoY", "Drift down", layer.autoY, ParallaxAmounts.drift,
+                5, (v) => layer.copyWith(autoY: v),
                 reset: 0),
             if (layer.autoX != 0 || layer.autoY != 0)
               CanvasToggle(
@@ -538,13 +539,23 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               keyOf: (a) => "parallaxAnchor-${a.name}",
               onChanged: (a) => now(layer.copyWith(anchor: a)),
             ),
-            stepper("size", "Size", layer.size * 100, 10, 800, 10,
-                (v) => layer.copyWith(size: v / 100),
-                suffix: "%", reset: 100),
-            stepper("offsetX", "Nudge across", layer.offset.dx, -10000, 10000,
-                10, (v) => layer.copyWith(offset: Offset(v, layer.offset.dy)),
+            stepper("size", "Size", layer.size, ParallaxAmounts.size, 10,
+                (v) => layer.copyWith(size: v),
+                percent: true, reset: 100),
+            stepper(
+                "offsetX",
+                "Nudge across",
+                layer.offset.dx,
+                ParallaxAmounts.offset,
+                10,
+                (v) => layer.copyWith(offset: Offset(v, layer.offset.dy)),
                 reset: 0),
-            stepper("offsetY", "Nudge down", layer.offset.dy, -10000, 10000, 10,
+            stepper(
+                "offsetY",
+                "Nudge down",
+                layer.offset.dy,
+                ParallaxAmounts.offset,
+                10,
                 (v) => layer.copyWith(offset: Offset(layer.offset.dx, v)),
                 reset: 0),
             CanvasToggle(
@@ -559,9 +570,9 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               value: layer.repeatY,
               onChanged: (v) => now(layer.copyWith(repeatY: v)),
             ),
-            stepper("opacity", "Opacity", layer.opacity * 100, 0, 100, 5,
-                (v) => layer.copyWith(opacity: v / 100),
-                suffix: "%", reset: 100),
+            stepper("opacity", "Opacity", layer.opacity,
+                ParallaxAmounts.opacity, 5, (v) => layer.copyWith(opacity: v),
+                percent: true, reset: 100),
           ]),
     ];
   }

@@ -94,10 +94,6 @@ const samplesFailingYet = <String, Map<String, String>>{
     "a received list of a million good entries is cut":
         "a track's keyframes are read at any number (ElementTrack.fromJson)",
   },
-  "Shape, standing on a 3D stage": {
-    "a received file cannot make it huge":
-        "a spot's stage id is read at any length (StageSpot.fromJson)",
-  },
 };
 
 void main() {

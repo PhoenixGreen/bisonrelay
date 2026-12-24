@@ -15,13 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 // for is held to what the editor could have made, and a wrong type in one
 // place costs that one setting, not the whole canvas.
 
-/// _failingYet are tests of what is still wrong, by name, each with what
-/// is: skipped until it is put right.
-const _failingYet = <String, String>{
-  "a scenery layer's name is read as a name, and its picture as an id":
-      "both are read as text, up to two hundred thousand characters",
-};
-
 void main() {
   test("a chain of devices is read only so long", () {
     var many = [
@@ -48,7 +41,7 @@ void main() {
     });
     expect(layer.name.length, lessThanOrEqualTo(maxLabelLength));
     expect(layer.assetId.length, lessThanOrEqualTo(maxIdLength));
-  }, skip: _failingYet[sceneryNames]);
+  });
 
   test("a curve's points: on the square, in order, and only so many", () {
     var flat = <num>[];

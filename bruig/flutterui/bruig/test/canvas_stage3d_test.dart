@@ -60,14 +60,6 @@ Character3dElement who(String id,
         design: CharacterDesign(
             id: "d", name: id, body: "Vivi", updated: DateTime(2026)));
 
-/// _failingYet are tests of what is still wrong, by name, each with what
-/// is: skipped until it is put right.
-const _failingYet = <String, String>{
-  "the Floor tiles each draw their own floor":
-      "a tile is the sketch drawn where 3D is not, which never reads the "
-          "floor's pattern: all five are alike",
-};
-
 void near(Offset a, Offset b, [double within = 0.01]) =>
     expect((a - b).distance, lessThan(within), reason: "$a is not $b");
 
@@ -253,7 +245,7 @@ void main() {
         }
       });
       expect(drawn, hasLength(FloorPattern.values.length));
-    }, skip: _failingYet[floorTiles] != null);
+    });
 
   });
 

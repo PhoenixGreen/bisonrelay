@@ -217,6 +217,18 @@ class StageElement extends CanvasElement {
   @override
   ElementKind get kind => ElementKind.stage;
 
+  /// wallHeight is how high the back wall stands, in metres.
+  static const double wallHeight = 3;
+
+  /// wallZ is the plane a flat hung on the back wall is drawn on: a
+  /// centimetre in front of the wall, so the wall never shows through it.
+  double get wallZ => -size + 0.01;
+
+  /// moves is whether the stage itself is a different picture from frame to
+  /// frame: its camera keyed. A Camera element directing it is the
+  /// document's, not the stage's.
+  bool get moves => track?.keys.isNotEmpty ?? false;
+
   /// cameraAt is the camera on [frame], keys over its own, or while drawn
   /// through a Camera element that Camera's: see [director].
   StageCamera cameraAt(int frame) =>

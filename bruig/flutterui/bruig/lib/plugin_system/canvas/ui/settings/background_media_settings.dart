@@ -51,6 +51,17 @@ List<Widget> backgroundMediaSettings(
         onPressed: onPressed,
       );
 
+  // A drawing chosen in a dialog replaces the one there is when it answers,
+  // keeping that one's settings.
+  void drawingPicked(String? id) {
+    if (id == null) return;
+    var was = current().drawing ??
+        VectorElement(fresh("Background drawing"), fit: VectorFit.cover);
+    now(current().copyWith(
+        drawing:
+            was.copyWith(assetId: id, viewBox: Rect.zero, clearShapes: true)));
+  }
+
   var picture = bg.shownPicture;
   var drawing = bg.drawing;
   var video = bg.video;
@@ -133,34 +144,14 @@ List<Widget> backgroundMediaSettings(
                   tooltip: drawing == null
                       ? "Put a drawing behind everything"
                       : "Use another drawing",
-                  onPressed: () async {
-                    var id = await pickCanvasVector(context);
-                    if (id == null) return;
-                    now(current().copyWith(
-                        drawing: (drawing ??
-                                VectorElement(fresh("Background drawing"),
-                                    fit: VectorFit.cover))
-                            .copyWith(
-                                assetId: id,
-                                viewBox: Rect.zero,
-                                clearShapes: true)));
-                  },
+                  onPressed: () async =>
+                      drawingPicked(await pickCanvasVector(context)),
                 ),
                 CanvasIconButton(
                   icon: Icons.photo_library_outlined,
                   tooltip: "Use a drawing you have already added",
-                  onPressed: () async {
-                    var id = await showRecentPictures(context, drawings: true);
-                    if (id == null) return;
-                    now(current().copyWith(
-                        drawing: (drawing ??
-                                VectorElement(fresh("Background drawing"),
-                                    fit: VectorFit.cover))
-                            .copyWith(
-                                assetId: id,
-                                viewBox: Rect.zero,
-                                clearShapes: true)));
-                  },
+                  onPressed: () async => drawingPicked(
+                      await showRecentPictures(context, drawings: true)),
                 ),
                 if (drawing != null) ...[
                   CanvasDropdown<VectorFit>(
@@ -170,8 +161,9 @@ List<Widget> backgroundMediaSettings(
                     width: 86,
                     options: [for (var f in VectorFit.values) (f, f.label)],
                     onChanged: (v) {
-                      now(current()
-                          .copyWith(drawing: drawing.copyWith(fit: v)));
+                      var d = current().drawing;
+                      if (d == null) return;
+                      now(current().copyWith(drawing: d.copyWith(fit: v)));
                     },
                   ),
                   remove("drawing",

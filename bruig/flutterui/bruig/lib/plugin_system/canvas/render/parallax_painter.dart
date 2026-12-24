@@ -26,7 +26,7 @@ void paintParallax(ui.Canvas canvas, Rect box, ParallaxElement p, int frame,
   canvas.save();
   canvas.clipRect(box);
   for (var layer in p.layers) {
-    if (!layer.visible || layer.opacity <= 0.002) continue;
+    if (!layer.shown) continue;
     _paintLayer(
         canvas, box, layer, camera, time, frameRate, images, loopFrames);
   }
@@ -62,10 +62,15 @@ double loopedDrift(
 }
 
 /// layerShift is how far [layer] has moved from where it starts: the camera
-/// times its scroll scale, against the camera, and its own drift by [time].
-Offset layerShift(ParallaxLayer layer, ParallaxCamera camera, double time) =>
-    Offset(-camera.x * layer.scrollX + layer.autoX * time + layer.offset.dx,
-        -camera.y * layer.scrollY + layer.autoY * time + layer.offset.dy);
+/// times its scroll scale, against the camera, and its own drift (or
+/// [drift], design units a second) by [time].
+Offset layerShift(ParallaxLayer layer, ParallaxCamera camera, double time,
+    {Offset? drift}) {
+  var (ax, ay) =
+      drift == null ? (layer.autoX, layer.autoY) : (drift.dx, drift.dy);
+  return Offset(-camera.x * layer.scrollX + ax * time + layer.offset.dx,
+      -camera.y * layer.scrollY + ay * time + layer.offset.dy);
+}
 
 /// layerZoom is how much nearer [layer] looks for the camera's zoom: the
 /// sky not at all, the ground by all of it.
@@ -100,20 +105,19 @@ void _paintLayer(
   if (layer.kind == SceneryKind.picture && picture == null) return;
   var tile = _tileSize(layer, box, picture);
   if (tile.width < 1 || tile.height < 1) return;
-  // The look as set: the copy below is new every frame, and the scenery
-  // kept for a look does not depend on its drift.
-  var look = layer;
-  // A whole number of tiles per timeline loop, on the axes it repeats on.
+  // A whole number of tiles per timeline loop, on the axes it repeats on:
+  // not held to a drift's range, which a short loop of long tiles passes.
+  Offset? drift;
   if (layer.loopDrift && loopFrames != null) {
-    layer = layer.copyWith(
-        autoX: layer.repeatX
+    drift = Offset(
+        layer.repeatX
             ? loopedDrift(layer.autoX, tile.width, loopFrames, frameRate)
-            : null,
-        autoY: layer.repeatY
+            : layer.autoX,
+        layer.repeatY
             ? loopedDrift(layer.autoY, tile.height, loopFrames, frameRate)
-            : null);
+            : layer.autoY);
   }
-  var shift = layerShift(layer, camera, time);
+  var shift = layerShift(layer, camera, time, drift: drift);
   var zoom = layerZoom(layer, camera);
 
   // Where its first tile is, before anything moves it.
@@ -129,15 +133,20 @@ void _paintLayer(
   var seen = Rect.fromCenter(
       center: c, width: box.width / zoom, height: box.height / zoom);
 
-  (int, int) range(
-          double from, double to, double start, double step, bool repeat) =>
-      repeat
-          ? (((from - start) / step).floor() - 1, ((to - start) / step).ceil())
-          : (0, 0);
-  var (x0, x1) =
-      range(seen.left, seen.right, origin.dx, tile.width, layer.repeatX);
-  var (y0, y1) =
-      range(seen.top, seen.bottom, origin.dy, tile.height, layer.repeatY);
+  // Null where a number has overflowed, which would throw at the floor:
+  // the layer is then not drawn.
+  (int, int)? range(
+      double from, double to, double start, double step, bool repeat) {
+    if (!start.isFinite || !step.isFinite) return null;
+    return repeat
+        ? (((from - start) / step).floor() - 1, ((to - start) / step).ceil())
+        : (0, 0);
+  }
+
+  var xs = range(seen.left, seen.right, origin.dx, tile.width, layer.repeatX);
+  var ys = range(seen.top, seen.bottom, origin.dy, tile.height, layer.repeatY);
+  if (xs == null || ys == null) return;
+  var ((x0, x1), (y0, y1)) = (xs, ys);
   // A sky or fill that does not repeat down still covers the page above and
   // below rather than ending in a hard line. Never more than a few thousand
   // tiles a layer a frame, however small.
@@ -156,7 +165,7 @@ void _paintLayer(
   canvas.scale(zoom);
   canvas.translate(-c.dx, -c.dy);
 
-  var drawn = layer.kind.drawn ? _sceneryOf(look, tile) : null;
+  var drawn = layer.kind.drawn ? _sceneryOf(layer, tile) : null;
   for (var j = y0; j <= y1; j++) {
     for (var i = x0; i <= x1; i++) {
       var at = origin + Offset(i * tile.width, j * tile.height);
@@ -213,7 +222,10 @@ void _paintPattern(ui.Canvas canvas, Rect rect, ParallaxLayer layer,
     paintProcedural(ui.Canvas(rec),
         Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()), layer.spec,
         images: images);
-    image = rec.endRecording().toImageSync(w, h);
+    // The recording is let go of once the picture is made from it.
+    var recorded = rec.endRecording();
+    image = recorded.toImageSync(w, h);
+    recorded.dispose();
     if (_patterns.length >= 8) {
       _patterns.remove(_patterns.keys.first)?.dispose();
     }

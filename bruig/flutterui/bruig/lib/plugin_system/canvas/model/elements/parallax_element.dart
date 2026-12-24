@@ -5,6 +5,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 // cameraChannel: the same "cam." channels a stage's camera is keyed on.
 import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart'
     show cameraChannel;
+import 'package:bruig/plugin_system/canvas/model/procedural_params.dart'
+    show Amount;
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
@@ -14,6 +16,33 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 // background (backdrop.dart), carried by the canvas's background or a
 // Background element; its camera is keyed as "cam." channels on the
 // carrier's track, which stay keyframes when tracks become clips.
+
+/// ParallaxAmounts is the range of each of the scenery's numbers, said once
+/// for both what its panel offers and what an edit or a saved one is held
+/// to: a received camera or drift out past them would move a layer
+/// further than a number can say.
+abstract final class ParallaxAmounts {
+  /// camera is how far the camera travels across or down, in design units;
+  /// zoom how far it is zoomed in.
+  static const camera = Amount(-100000, 100000);
+  static const zoom = Amount(0.25, 8);
+
+  /// height and amount are a share of the page and of the most.
+  static const height = Amount(0.02, 1);
+  static const amount = Amount(0, 1);
+
+  /// scroll is a layer's share of the camera's move.
+  static const scroll = Amount(-4, 4);
+
+  /// drift is design units a second, offset design units.
+  static const drift = Amount(-2000, 2000);
+  static const offset = Amount(-10000, 10000);
+
+  /// size is a tile's width against the page's: a tiny one is thousands of
+  /// tiles.
+  static const size = Amount(0.1, 8);
+  static const opacity = Amount(0, 1);
+}
 
 /// ParallaxCamera is where the camera is looking: how far it has travelled
 /// across and down the scene, in design units, and how far it is zoomed in.
@@ -30,9 +59,9 @@ class ParallaxCamera {
 
   ParallaxCamera copyWith({double? x, double? y, double? zoom}) =>
       ParallaxCamera(
-          x: x ?? this.x,
-          y: y ?? this.y,
-          zoom: (zoom ?? this.zoom).clamp(0.25, 8.0));
+          x: ParallaxAmounts.camera.hold(x ?? this.x),
+          y: ParallaxAmounts.camera.hold(y ?? this.y),
+          zoom: ParallaxAmounts.zoom.hold(zoom ?? this.zoom));
 
   ParallaxCamera _over(Keyframe frame) {
     var v = frame.values;
@@ -52,8 +81,8 @@ class ParallaxCamera {
   Map<String, dynamic> toJson() => {"x": x, "y": y, "zoom": zoom};
 
   factory ParallaxCamera.fromJson(Object? json) {
-    if (json is! Map) return const ParallaxCamera();
-    return const ParallaxCamera().copyWith(
+    if (json is! Map) return _defaults;
+    return _defaults.copyWith(
         x: jsonDouble(json["x"], _defaults.x),
         y: jsonDouble(json["y"], _defaults.y),
         zoom: jsonDouble(json["zoom"], _defaults.zoom));
@@ -182,6 +211,9 @@ class ParallaxLayer {
 
   String get title => name.isNotEmpty ? name : kind.label;
 
+  /// shown is whether it is drawn: not hidden, nor faded past seeing.
+  bool get shown => visible && opacity > 0.002;
+
   ParallaxLayer copyWith({
     String? name,
     SceneryKind? kind,
@@ -210,22 +242,25 @@ class ParallaxLayer {
         kind: kind ?? this.kind,
         color: color ?? this.color,
         color2: color2 ?? this.color2,
-        height: (height ?? this.height).clamp(0.02, 1.0),
-        amount: (amount ?? this.amount).clamp(0.0, 1.0),
+        height: ParallaxAmounts.height.hold(height ?? this.height),
+        amount: ParallaxAmounts.amount.hold(amount ?? this.amount),
         seed: seed ?? this.seed,
         assetId: assetId ?? this.assetId,
         spec: spec ?? this.spec,
-        scrollX: (scrollX ?? this.scrollX).clamp(-4.0, 4.0),
-        scrollY: (scrollY ?? this.scrollY).clamp(-4.0, 4.0),
+        scrollX: ParallaxAmounts.scroll.hold(scrollX ?? this.scrollX),
+        scrollY: ParallaxAmounts.scroll.hold(scrollY ?? this.scrollY),
         repeatX: repeatX ?? this.repeatX,
         repeatY: repeatY ?? this.repeatY,
-        autoX: autoX ?? this.autoX,
-        autoY: autoY ?? this.autoY,
+        autoX: ParallaxAmounts.drift.hold(autoX ?? this.autoX),
+        autoY: ParallaxAmounts.drift.hold(autoY ?? this.autoY),
         loopDrift: loopDrift ?? this.loopDrift,
-        offset: offset ?? this.offset,
-        size: (size ?? this.size).clamp(0.1, 8.0),
+        offset: offset == null
+            ? this.offset
+            : Offset(ParallaxAmounts.offset.hold(offset.dx),
+                ParallaxAmounts.offset.hold(offset.dy)),
+        size: ParallaxAmounts.size.hold(size ?? this.size),
         anchor: anchor ?? this.anchor,
-        opacity: (opacity ?? this.opacity).clamp(0.0, 1.0),
+        opacity: ParallaxAmounts.opacity.hold(opacity ?? this.opacity),
         visible: visible ?? this.visible,
       );
 
@@ -244,62 +279,57 @@ class ParallaxLayer {
     return copyWith(color: color, color2: color2, spec: spec);
   }
 
-  Map<String, dynamic> toJson() {
-    const d = ParallaxLayer();
-    return {
-      if (name.isNotEmpty) "name": name,
-      "kind": kind.name,
-      "color": colorToJson(color),
-      "color2": colorToJson(color2),
-      "height": height,
-      "amount": amount,
-      "seed": seed,
-      if (assetId.isNotEmpty) "asset": assetId,
-      if (kind == SceneryKind.pattern) "spec": spec.toJson(),
-      "scrollX": scrollX,
-      "scrollY": scrollY,
-      if (repeatX != d.repeatX) "repeatX": repeatX,
-      if (repeatY != d.repeatY) "repeatY": repeatY,
-      if (autoX != _defaults.autoX) "autoX": autoX,
-      if (autoY != _defaults.autoY) "autoY": autoY,
-      if (!loopDrift) "freeDrift": true,
-      if (offset != _defaults.offset) "offset": [offset.dx, offset.dy],
-      if (size != _defaults.size) "size": size,
-      "anchor": anchor.name,
-      if (opacity != _defaults.opacity) "opacity": opacity,
-      if (!visible) "visible": false,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+        if (name.isNotEmpty) "name": name,
+        "kind": kind.name,
+        "color": colorToJson(color),
+        "color2": colorToJson(color2),
+        "height": height,
+        "amount": amount,
+        "seed": seed,
+        if (assetId.isNotEmpty) "asset": assetId,
+        if (kind == SceneryKind.pattern) "spec": spec.toJson(),
+        "scrollX": scrollX,
+        "scrollY": scrollY,
+        if (repeatX != _defaults.repeatX) "repeatX": repeatX,
+        if (repeatY != _defaults.repeatY) "repeatY": repeatY,
+        if (autoX != _defaults.autoX) "autoX": autoX,
+        if (autoY != _defaults.autoY) "autoY": autoY,
+        if (!loopDrift) "freeDrift": true,
+        if (offset != _defaults.offset) "offset": [offset.dx, offset.dy],
+        if (size != _defaults.size) "size": size,
+        "anchor": anchor.name,
+        if (opacity != _defaults.opacity) "opacity": opacity,
+        if (!visible) "visible": false,
+      };
 
   factory ParallaxLayer.fromJson(Object? json) {
-    if (json is! Map<String, dynamic>) return const ParallaxLayer();
-    const d = ParallaxLayer();
+    if (json is! Map<String, dynamic>) return _defaults;
     var off = json["offset"];
-    return d.copyWith(
-      name: jsonString(json["name"], _defaults.name),
+    var (dx, dy) =
+        off is List && off.length == 2 ? (off[0], off[1]) : (null, null);
+    return _defaults.copyWith(
+      name: jsonLabel(json["name"], _defaults.name),
       kind: SceneryKind.fromName(jsonStr(json["kind"])),
-      color: colorFromJson(json["color"], d.color),
-      color2: colorFromJson(json["color2"], d.color2),
-      height: jsonDouble(json["height"], d.height),
-      amount: jsonDouble(json["amount"], d.amount),
-      seed: jsonInt(json["seed"], d.seed),
-      assetId: jsonString(json["asset"], _defaults.assetId),
+      color: colorFromJson(json["color"], _defaults.color),
+      color2: colorFromJson(json["color2"], _defaults.color2),
+      height: jsonDouble(json["height"], _defaults.height),
+      amount: jsonDouble(json["amount"], _defaults.amount),
+      seed: jsonInt(json["seed"], _defaults.seed),
+      assetId: jsonId(json["asset"], _defaults.assetId),
       spec: jsonSpec(json["spec"], ProceduralSpec.fromJson, _defaults.spec),
-      scrollX: jsonDouble(json["scrollX"], d.scrollX),
-      scrollY: jsonDouble(json["scrollY"], d.scrollY),
-      repeatX: jsonBool(json["repeatX"], d.repeatX),
-      repeatY: jsonBool(json["repeatY"], d.repeatY),
+      scrollX: jsonDouble(json["scrollX"], _defaults.scrollX),
+      scrollY: jsonDouble(json["scrollY"], _defaults.scrollY),
+      repeatX: jsonBool(json["repeatX"], _defaults.repeatX),
+      repeatY: jsonBool(json["repeatY"], _defaults.repeatY),
       autoX: jsonDouble(json["autoX"], _defaults.autoX),
       autoY: jsonDouble(json["autoY"], _defaults.autoY),
       loopDrift: json["freeDrift"] != true,
-      offset: off is List && off.length == 2 && off[0] is num && off[1] is num
-          ? Offset((off[0] as num).toDouble(), (off[1] as num).toDouble())
-          : Offset.zero,
-      // As copyWith holds it: a tiny received size is thousands of tiles.
-      size: jsonDouble(json["size"], _defaults.size).clamp(0.1, 8).toDouble(),
+      offset: Offset(jsonDouble(dx, 0), jsonDouble(dy, 0)),
+      size: jsonDouble(json["size"], _defaults.size),
       anchor: LayerAnchor.fromName(jsonStr(json["anchor"])),
       opacity: jsonDouble(json["opacity"], _defaults.opacity),
-      visible: jsonBool(json["visible"], true),
+      visible: jsonBool(json["visible"], _defaults.visible),
     );
   }
 }
@@ -322,11 +352,12 @@ class ParallaxElement extends CanvasElement {
   ParallaxCamera cameraAt(int frame) => camera._over(poseAt(frame));
 
   /// moves is whether it is ever a different picture from one frame to the
-  /// next: a keyed camera, a layer drifting, a pattern that moves.
+  /// next: a keyed camera, a layer drifting, a pattern that moves; not a
+  /// layer that is not drawn.
   bool get moves =>
       (track?.keys.isNotEmpty ?? false) ||
       layers.any((l) =>
-          l.visible &&
+          l.shown &&
           (l.autoX != 0 ||
               l.autoY != 0 ||
               (l.kind == SceneryKind.pattern && l.spec.isMoving)));

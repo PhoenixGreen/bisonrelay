@@ -56,22 +56,15 @@ class StageGizmo {
   /// zoom. Null where the camera cannot see its foot.
   static StageGizmo? of(
       CanvasElement e, Staged at, StageTool tool, double pageScale) {
-    var (x, y, z) = _footOf(at);
+    var (x, y, z) = at.footOnStage;
     var depth = at.view.see(x, y, z).depth;
     if (depth <= StageView.nearest || pageScale <= 0) return null;
     var length = onScreen / pageScale / at.view.scaleAt(depth);
     return StageGizmo._(at, tool, length, e is Character3dElement);
   }
 
-  static (double, double, double) _footOf(Staged at) {
-    var spot = at.spot;
-    return spot.stand == SpotStand.wall
-        ? (spot.x, spot.lift, -at.stage.size + 0.01)
-        : (spot.x, spot.lift, spot.z);
-  }
-
   /// _foot is the point it stands on, in metres.
-  (double, double, double) get _foot => _footOf(at);
+  (double, double, double) get _foot => at.footOnStage;
 
   bool get _onWall => at.spot.stand == SpotStand.wall;
 

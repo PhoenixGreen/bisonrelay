@@ -1,4 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
+import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 
 // stage_spot.dart is where an element stands on a 3D stage: which stage,
 // where on its floor, how big in metres, which way round, and how it stands
@@ -22,7 +23,7 @@ enum SpotStand {
 /// spotChannel is the keyframe channel one spot setting is pinned on.
 String spotChannel(String setting) => "spot.$setting";
 
-/// StageSpot is immutable.
+/// StageSpot is where one element stands on a stage, and how.
 class StageSpot {
   /// stage is the stage's id: a Background element showing one, or the
   /// canvas background's.
@@ -54,6 +55,15 @@ class StageSpot {
   /// field out.
   static const _defaults = StageSpot("");
 
+  /// _maxPlace is how far across or nearer it is held either way, in
+  /// metres: twice the largest floor's reach, so one dragged off the floor
+  /// keeps its place while a received one cannot stand without end.
+  static const double _maxPlace = 100;
+
+  /// _maxFacing is how far round it is held either way: ten turns, as a
+  /// stage camera's yaw is, so a spot keyed round and round keeps its turns.
+  static const double _maxFacing = 3600;
+
   StageSpot copyWith(
           {String? stage,
           double? x,
@@ -63,11 +73,11 @@ class StageSpot {
           double? facing,
           SpotStand? stand}) =>
       StageSpot(stage ?? this.stage,
-          x: x ?? this.x,
-          z: z ?? this.z,
+          x: (x ?? this.x).clamp(-_maxPlace, _maxPlace),
+          z: (z ?? this.z).clamp(-_maxPlace, _maxPlace),
           lift: (lift ?? this.lift).clamp(-10.0, 30.0),
           height: (height ?? this.height).clamp(0.05, 30.0),
-          facing: facing ?? this.facing,
+          facing: (facing ?? this.facing).clamp(-_maxFacing, _maxFacing),
           stand: stand ?? this.stand);
 
   /// channels are the settings a keyframe pins, by their channels.
@@ -102,18 +112,15 @@ class StageSpot {
       };
 
   static StageSpot? fromJson(Object? json) {
-    if (json is! Map || json["stage"] is! String) return null;
-    final id = json["stage"] as String;
+    if (json is! Map) return null;
+    final id = jsonId(json["stage"], "");
     if (id.isEmpty) return null;
-    double n(String k, double d) => json[k] is num && (json[k] as num).isFinite
-        ? (json[k] as num).toDouble()
-        : d;
     return StageSpot(id, stand: SpotStand.fromName(json["stand"])).copyWith(
-        x: n("x", 0).clamp(-100.0, 100.0),
-        z: n("z", 0).clamp(-100.0, 100.0),
-        lift: n("lift", 0),
-        height: n("height", 1.6),
-        facing: n("facing", 0));
+        x: jsonDouble(json["x"], _defaults.x),
+        z: jsonDouble(json["z"], _defaults.z),
+        lift: jsonDouble(json["lift"], _defaults.lift),
+        height: jsonDouble(json["height"], _defaults.height),
+        facing: jsonDouble(json["facing"], _defaults.facing));
   }
 
   @override

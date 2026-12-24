@@ -50,16 +50,6 @@ Character3dElement body(String id, {StageSpot? spot}) =>
         design: CharacterDesign(
             id: "d", name: "Jess", body: "Vivi", updated: DateTime(2026)));
 
-/// _failingYet are tests of what is still wrong, by name, each with what
-/// is: skipped until it is put right.
-const _failingYet = <String, String>{
-  "a spot read from a received file is held to what the editor makes":
-      "its stage id is read at any length and its facing at any angle",
-  "a spot moved or turned by hand is held as a read one is":
-      "copyWith holds neither where it stands across and nearer nor which "
-          "way it faces",
-};
-
 void near(Offset a, Offset b, [double within = 0.01]) =>
     expect((a - b).distance, lessThan(within), reason: "$a is not $b");
 
@@ -109,7 +99,7 @@ void main() {
     expect(spot?.x.abs() ?? 0, lessThanOrEqualTo(100));
     expect(spot?.z.abs() ?? 0, lessThanOrEqualTo(100));
     expect(spot?.facing.abs() ?? 0, lessThanOrEqualTo(StageCamera.maxYaw));
-  }, skip: _failingYet[received]);
+  });
 
   const moved = "a spot moved or turned by hand is held as a read one is";
   test(moved, () {
@@ -117,7 +107,7 @@ void main() {
     expect(spot.x.abs(), lessThanOrEqualTo(100));
     expect(spot.z.abs(), lessThanOrEqualTo(100));
     expect(spot.facing.abs(), lessThanOrEqualTo(StageCamera.maxYaw));
-  }, skip: _failingYet[moved]);
+  });
 
   test("its spot is keyed like anything else", () {
     final e = flat("a", spot: const StageSpot("st")).withBase(

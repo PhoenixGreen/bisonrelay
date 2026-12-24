@@ -101,8 +101,10 @@ class Amount {
 
   /// read is the saved [v], or [fallback] where it is not a number, held to
   /// the range.
-  double read(Object? v, double fallback) =>
-      jsonDouble(v, fallback).clamp(least, most);
+  double read(Object? v, double fallback) => hold(jsonDouble(v, fallback));
+
+  /// hold is [v] held to the range: what an edit is held to.
+  double hold(double v) => v.clamp(least, most);
 
   /// count is [read] for a whole number.
   int count(Object? v, int fallback) =>

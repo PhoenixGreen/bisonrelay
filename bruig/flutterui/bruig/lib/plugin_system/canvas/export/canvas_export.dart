@@ -192,8 +192,7 @@ class ExportBackdrop {
     }
     // A stage whose camera moves differs every frame too.
     if (background.isStage &&
-        ((background.stage?.track?.keys.isNotEmpty ?? false) ||
-            cameraOf(drawn) != null)) {
+        ((background.stage?.moves ?? false) || cameraOf(drawn) != null)) {
       return false;
     }
     // A video on the timeline behind everything is a different picture every

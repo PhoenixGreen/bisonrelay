@@ -48,9 +48,8 @@ extension CanvasMovement on CanvasController {
             step > 0 ? (v / step).roundToDouble() * step : v;
         switch (spot.stand) {
           case SpotStand.wall:
-            var was = view.toWall(at.box.bottomCenter, -at.stage.size + 0.01);
-            var now = view.toWall(at.box.bottomCenter + by,
-                -at.stage.size + 0.01);
+            var was = view.toWall(at.box.bottomCenter, at.stage.wallZ);
+            var now = view.toWall(at.box.bottomCenter + by, at.stage.wallZ);
             if (was == null || now == null) return element;
             return spotted(
                 element,

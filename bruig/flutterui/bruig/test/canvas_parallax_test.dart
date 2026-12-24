@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
@@ -19,6 +20,7 @@ import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart'
     show paintProcedural, proceduralPaints;
 import 'package:bruig/plugin_system/canvas/render/parallax_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
@@ -29,15 +31,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// _failingYet are tests of what is still wrong, by name, each with what
 /// is: skipped until it is put right.
 const _failingYet = <String, String>{
-  "a layer received with an offset of 1e999 is drawn without throwing":
-      "a layer's offset is read unbounded, and an endless one makes the "
-          "tiles' range throw",
-  "a layer received with a camera at 1e308 moving it four times over is "
-          "drawn without throwing":
-      "the camera is read unbounded, and four times 1e308 is endless",
-  "a layer received with a drift of 1e308 is drawn without throwing":
-      "a layer's drift is read unbounded, and its move by a second is "
-          "endless",
   "12 still pattern layers, with their panel open, are made once and not "
           "again on the next frame":
       "the tiles kept are eight, first in first out: past eight every one "
@@ -49,8 +42,6 @@ const _failingYet = <String, String>{
           "drew":
       "a still pattern's tile is kept by its size alone, so an export takes "
           "the one the editor made at its own detail",
-  "scenery whose only drifting layer is faded out is still":
-      "a layer faded to nothing still counts as moving",
 };
 
 /// _apart is how many pixels differ between two pictures of one size.
@@ -137,6 +128,30 @@ void main() {
       expect(layerZoom(const ParallaxLayer(scrollX: 0, scrollY: 0),
               const ParallaxCamera(zoom: 2)),
           1, reason: "the sky does not come nearer");
+    });
+
+    test("a layer and its camera are held to the panel's ranges", () {
+      var layer = const ParallaxLayer().copyWith(
+          autoX: 1e9, autoY: -1e9, offset: const Offset(1e9, -1e9));
+      expect([layer.autoX, layer.autoY], [ParallaxAmounts.drift.most,
+          ParallaxAmounts.drift.least]);
+      expect(layer.offset, Offset(ParallaxAmounts.offset.most,
+          ParallaxAmounts.offset.least));
+      var camera = const ParallaxCamera().copyWith(x: 1e9, y: -1e9);
+      expect([camera.x, camera.y], [ParallaxAmounts.camera.most,
+          ParallaxAmounts.camera.least]);
+      // A nudge the panel offers comes back as it was set.
+      var nudged = const ParallaxLayer().copyWith(offset: const Offset(9000, -9000));
+      expect(ParallaxLayer.fromJson(nudged.toJson()).offset, nudged.offset);
+    });
+
+    test("a layer whose place is endless draws nothing of itself", () {
+      var p = scenery(const [
+        ParallaxLayer(kind: SceneryKind.hills, offset: Offset(double.infinity, 0)),
+      ]);
+      var rec = PictureRecorder();
+      paintParallax(Canvas(rec), page, p, 0);
+      rec.endRecording().dispose();
     });
 
     test("only a keyed camera, a drift or a moving pattern moves it", () {
@@ -387,6 +402,47 @@ void main() {
       expect(get(), isA<BackgroundElement>());
       expect(get().track!.keys.map((k) => k.frame), [0, 10]);
       expect(tester.takeException(), isNull);
+    });
+
+    // The picture is written into the layer as it is when the dialog
+    // answers, not as it was when the button was pressed.
+    testWidgets("a picture picked for a layer keeps what changed while it "
+        "was being chosen", semanticsEnabled: false, (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var root = Directory.systemTemp.createTempSync("canvas_parallax_pick");
+      CanvasStorage.rootOverride = root.path;
+      addTearDown(() {
+        CanvasStorage.rootOverride = null;
+        root.deleteSync(recursive: true);
+      });
+      var c = CanvasController(CanvasDocument(
+          frames: 48,
+          background: CanvasBackground(
+              backdrop: BackdropKind.parallax,
+              parallax: ParallaxElement(
+                  const ElementBase(id: backgroundParallaxId),
+                  layers: const [ParallaxLayer(kind: SceneryKind.picture)]))));
+      addTearDown(c.dispose);
+      setTestScreen(tester, const Size(900, 5000));
+      await tester.pumpWidget(host(c));
+      await tester.pumpAndSettle();
+      var pick = find.byKey(const ValueKey("parallaxFromPictures"));
+      await tester.ensureVisible(pick);
+      await tester.pumpAndSettle();
+      await tester.tap(pick);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      var bg = c.document.background;
+      c.setBackground(bg.copyWith(
+          parallax: bg.parallax!
+              .withLayer(0, bg.parallax!.layers[0].copyWith(scrollX: 2))));
+      await tester.pump();
+      Navigator.of(tester.element(find.byType(AlertDialog))).pop("pic1");
+      await tester.pump(const Duration(milliseconds: 300));
+
+      var layer = c.document.background.parallax!.layers[0];
+      expect(layer.assetId, "pic1");
+      expect(layer.scrollX, 2, reason: "set while the dialog was open");
     });
   });
 

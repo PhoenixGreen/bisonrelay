@@ -1668,6 +1668,16 @@ unit's floor (`minProceduralScale`) and a Background element's corners
 speed, and a light's size, are read over a wider range than the panel
 offers, so a value typed elsewhere is kept.
 
+Parallax scenery has its own table, `ParallaxAmounts`
+(`model/elements/parallax_element.dart`): the camera, its zoom and each
+layer's numbers, which its `copyWith` holds every edit and every read to
+and its panel offers; a layer's name is read as a label and its picture as
+an id. A layer whose place still overflows is not drawn rather than
+throwing (`range` in `render/parallax_painter.dart`). Where an element
+stands on a 3D stage (`StageSpot`, `model/stage_spot.dart`) is held in its
+`copyWith` too: across and nearer to a hundred metres, its facing to ten
+turns, its stage's id as an id.
+
 ### How it is drawn
 
 `paintProcedural` (`render/procedural/generators.dart`, one library in
@@ -1735,8 +1745,12 @@ frame, at the export's pixels and detail, as the document's background is.
 Kept across canvases, and let go of with the renderer's other caches
 (`clearRenderCaches`): the lit surfaces' colour grids (`clearLattices`, up
 to four, one up to 33 MB at an export's 4K), the laid-out texts
-(`clearLaidOutText`) and the ledger's written-out lines
-(`clearLedgerLines`).
+(`clearLaidOutText`), the ledger's written-out lines
+(`clearLedgerLines`), the scenery's still pattern tiles
+(`clearParallaxPatterns`) and a 3D stage's floor shadings drawn where 3D
+cannot be (`clearStageFloors`, up to six, by pattern and size: the floor's
+own texture without its colour, multiplied into it as it is laid through
+the camera, so the stage panel's Floor tiles each show their floor).
 
 ### Its panels
 

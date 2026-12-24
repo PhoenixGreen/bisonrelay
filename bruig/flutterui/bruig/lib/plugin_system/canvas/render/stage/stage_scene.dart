@@ -24,14 +24,14 @@ abstract interface class CanvasStageSource {
 }
 
 class StageScene {
-  final Scene scene = Scene();
+  final Scene _scene = Scene();
 
   bool _disposed = false;
 
   /// dispose lets go of the scene's GPU memory; it draws nothing after.
   void dispose() {
     _disposed = true;
-    scene.dispose();
+    _scene.dispose();
   }
 
   final PerspectiveCamera _camera =
@@ -40,15 +40,15 @@ class StageScene {
   StageScene() {
     // Every frame drawn, rather than the last held while the GPU catches
     // up: an export draws each once, and must have it.
-    scene.maxGpuFramesInFlight = 0;
+    _scene.maxGpuFramesInFlight = 0;
   }
 
   /// _built is what the set was last built from; _set holds it.
   String? _built;
   Node? _set;
 
-  /// show builds [stage]'s set, where it has changed.
-  void show(StageElement stage) {
+  /// _show builds [stage]'s set, where it has changed.
+  void _show(StageElement stage) {
     final key = [
       stage.floor.toARGB32(),
       stage.pattern.name,
@@ -58,7 +58,7 @@ class StageScene {
     ].join(";");
     if (key == _built) return;
     _built = key;
-    if (_set case final old?) scene.remove(old);
+    if (_set case final old?) _scene.remove(old);
     final s = stage.size;
     final set = Node(name: "set");
     // The floor, 2s across each way, its pattern a texture over the whole.
@@ -70,19 +70,20 @@ class StageScene {
         name: "floor",
         mesh: Mesh(PlaneGeometry(width: 2 * s, depth: 2 * s), floor)));
     if (stage.wall) {
-      // The back wall, three metres high at the far edge of the floor, stood
-      // up from a plane lying flat, its skirting board in its texture.
+      // The back wall at the far edge of the floor, stood up from a plane
+      // lying flat, its skirting board in its texture.
+      const h = StageElement.wallHeight;
       final (wallPx, ww, wh) = wallTexture(stage.wallColor.toARGB32());
       final wall =
           UnlitMaterial(colorTexture: Texture2D.fromPixels(wallPx, ww, wh))
             ..doubleSided = true;
       set.add(Node(
           name: "wall",
-          localTransform: vm.Matrix4.translationValues(0, 1.5, -s) *
+          localTransform: vm.Matrix4.translationValues(0, h / 2, -s) *
               vm.Matrix4.rotationX(math.pi / 2),
-          mesh: Mesh(PlaneGeometry(width: 2 * s, depth: 3), wall)));
+          mesh: Mesh(PlaneGeometry(width: 2 * s, depth: h), wall)));
     }
-    scene.add(set);
+    _scene.add(set);
     _set = set;
   }
 
@@ -92,7 +93,7 @@ class StageScene {
       {double pixelRatio = 1}) {
     if (_disposed) return;
     if (box.width < 1 || box.height < 1) return;
-    show(stage);
+    _show(stage);
     final view = StageView(box, stage.cameraAt(frame));
     // The stage's metres in the scene's: across mirrored, since the scene
     // sees its own left where the stage sees its right. See
@@ -107,21 +108,21 @@ class StageScene {
       ..save()
       ..clipRect(box)
       ..drawRect(box, ui.Paint()..color = stage.sky);
-    scene.update(0);
-    scene.render(_camera, canvas, viewport: box, pixelRatio: pixelRatio);
+    _scene.update(0);
+    _scene.render(_camera, canvas, viewport: box, pixelRatio: pixelRatio);
     canvas.restore();
   }
 }
 
 /// floorTexture is [stage]'s floor, its colour and what it is made of, as
 /// RGBA pixels and their width and height: the whole floor, from its far
-/// left corner.
-(Uint8List, int, int) floorTexture(StageElement stage) {
+/// left corner, at most [most] pixels across.
+(Uint8List, int, int) floorTexture(StageElement stage, {int most = 1024}) {
   final s = stage.size;
-  // As many pixels to a metre as keep it under 1024 across: quick enough
+  // As many pixels to a metre as keep it under [most] across: quick enough
   // to make again as its colour is dragged.
-  final perMetre = (1024 / (2 * s)).clamp(8.0, 64.0);
-  final n = (2 * s * perMetre).round().clamp(16, 1024);
+  final perMetre = (most / (2 * s)).clamp(most / 128, 64.0);
+  final n = (2 * s * perMetre).round().clamp(16, most);
   final px = Uint8List(n * n * 4);
   final c = stage.floor.toARGB32();
   final (r, g, b) = ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
@@ -173,11 +174,12 @@ class StageScene {
   return (px, n, n);
 }
 
-/// wallTexture is a wall of colour [argb], three metres high, with a
-/// skirting board along its bottom twelve centimetres: RGBA pixels and
-/// their width and height, top first, as the wall's plane is stood up.
+/// wallTexture is a wall of colour [argb], a pixel to each centimetre of
+/// its height, with a skirting board along its bottom twelve centimetres:
+/// RGBA pixels and their width and height, top first, as the wall's plane
+/// is stood up.
 (Uint8List, int, int) wallTexture(int argb) {
-  const w = 4, h = 300;
+  const w = 4, h = (StageElement.wallHeight * 100) ~/ 1;
   final px = Uint8List(w * h * 4);
   final (r, g, b) = ((argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff);
   for (var y = 0; y < h; y++) {
