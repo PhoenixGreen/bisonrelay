@@ -172,23 +172,22 @@ void paintSequenceFrame(
           if (!leaveOut.contains(e.id)) e
       ]);
     }
-    directedBy(
-        shown,
-        liveMotion,
-        () => paintCanvasDocument(canvas, shown,
-            frame: frame,
-            images: images,
-            backgrounds: backgrounds,
-            audioState: audioState,
-            videoShow: videoShow,
-            backdrop: backdropOf?.call(index) ?? backdrop,
-            liveMotion: liveMotion,
-            counterValue: counterValue,
-            metronomeShow: metronomeShow,
-            exporting: exporting,
-            part: only == null ? CanvasPaintPart.all : CanvasPaintPart.contents,
-            // Its Camera, which takes over, or its slow move.
-            camera: sceneFraming(shown, frame, live: liveMotion)));
+    paintCanvasDocument(canvas, shown,
+        frame: frame,
+        images: images,
+        backgrounds: backgrounds,
+        audioState: audioState,
+        videoShow: videoShow,
+        backdrop: backdropOf?.call(index) ?? backdrop,
+        liveMotion: liveMotion,
+        counterValue: counterValue,
+        metronomeShow: metronomeShow,
+        exporting: exporting,
+        part: only == null ? CanvasPaintPart.all : CanvasPaintPart.contents,
+        // Its Camera, which takes over, or its slow move; on a 3D stage the
+        // stage's camera.
+        camera: sceneFraming(shown, frame, live: liveMotion),
+        stageCamera: cameraDirecting(shown, live: liveMotion));
   }
 
   if (!place.changing) {

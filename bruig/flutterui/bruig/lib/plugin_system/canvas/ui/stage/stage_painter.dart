@@ -4,6 +4,8 @@ import 'package:bruig/plugin_system/canvas/render/canvas_perf.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart'
+    show Staging, ownCamera;
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart'
     show withVectorAtRest;
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter_inputs.dart';
@@ -71,14 +73,22 @@ class StagePainter extends CustomPainter {
   CanvasDocument get _document => inputs.shown.document;
   LiveMotion? get _liveMotion => inputs.live.liveMotion.value;
 
+  /// _staging is where what stands on a stage is on the frame shown, seen
+  /// as the page is: through its Camera while it is played or looked
+  /// through. The marks over the page ask it, as the page's own drawing
+  /// asks its own. Made at each paint: what plays live may have moved the
+  /// Camera since the last.
+  late Staging _staging;
+
   @override
-  void paint(Canvas canvas, Size size) => CanvasPerf.time(
-      "stagePaint",
-      () => inputs.shown.directed
-          ? directedBy(_document, _liveMotion, () => _paintStage(canvas, size))
-          : _paintStage(canvas, size));
+  void paint(Canvas canvas, Size size) =>
+      CanvasPerf.time("stagePaint", () => _paintStage(canvas, size));
 
   void _paintStage(Canvas canvas, Size size) {
+    _staging = Staging.of(_document, inputs.shown.frame,
+        camera: inputs.shown.directed
+            ? cameraDirecting(_document, live: _liveMotion)
+            : ownCamera);
     RasterCache.drafting = inputs.live.drafting;
     betweenFrames = inputs.live.between?.value ?? 0;
     try {
@@ -152,7 +162,8 @@ class StagePainter extends CustomPainter {
     paintCameras(canvas, inputs.elements.camerasShown, inputs.shown, motion,
         _scale, _origin);
     paintKeptBoxes(canvas, inputs.elements.showAllBounds, inputs.selection.ids,
-        inputs.shown, motion, _scale, _origin);
+        inputs.shown, motion, _scale, _origin,
+        staging: _staging);
     paintFlowLines(canvas, inputs.elements.flowLines);
     paintTouchAreas(canvas, inputs.elements.touchAreas, _scale, _origin);
 
@@ -184,12 +195,16 @@ class StagePainter extends CustomPainter {
     // Each element of a multi-selection outlined under the group's box,
     // without handles: the group is what is resized.
     paintChosenBoxes(
-        canvas, inputs.selection.ids, inputs.shown, motion, _scale, _origin);
-    paintWholeChain(canvas, inputs.shown, inputs.live, _scale, _origin);
+        canvas, inputs.selection.ids, inputs.shown, motion, _scale, _origin,
+        staging: _staging);
+    paintWholeChain(canvas, inputs.shown, inputs.live, _scale, _origin,
+        staging: _staging);
     paintTrail(
-        canvas, inputs.selection, inputs.shown, inputs.live, _scale, _origin);
+        canvas, inputs.selection, inputs.shown, inputs.live, _scale, _origin,
+        staging: _staging);
     paintCopies(
-        canvas, inputs.selection, inputs.shown, motion, _scale, _origin);
+        canvas, inputs.selection, inputs.shown, motion, _scale, _origin,
+        staging: _staging);
 
     paintSelectionBox(canvas, inputs.selection, bounds, _scale, _origin);
     // The outline alone for something placed by another element.

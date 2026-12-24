@@ -248,7 +248,7 @@ void main() {
         .addElement(body("who", spot: const StageSpot("st", z: 0)))
         .addElement(flat("page"));
     final order = [
-      for (final e in inStageOrder(doc.elements, 0, page: page)) e.id
+      for (final e in Staging(doc.elements, 0, page: page).inOrder) e.id
     ];
     expect(order, ["st", "far", "who", "near", "page"]);
   });

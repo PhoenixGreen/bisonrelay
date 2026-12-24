@@ -13,12 +13,18 @@ part of 'canvas_stage.dart';
 extension StageHitTesting on CanvasStageState {
   /// _hit is what is where on the page now. Made afresh each time, being a
   /// few reads: one kept would go stale as the frame or document changes.
+  /// What stands on a stage is found where it is drawn: through the scene's
+  /// Camera while the page is seen through it.
   StageHitTest get _hit => StageHitTest(
       document: document,
       frame: controller.frame,
       live: controller.liveMotion,
       scale: _scale,
-      cameras: _camerasShown);
+      cameras: _camerasShown,
+      staging: Staging.of(document, controller.frame,
+          camera: _directed
+              ? cameraDirecting(document, live: controller.liveMotion)
+              : ownCamera));
 
   /// _ownBoxPoint is document point [doc] taken into [e]'s resting box
   /// through where the painter lays it out on this frame: where a sprite's

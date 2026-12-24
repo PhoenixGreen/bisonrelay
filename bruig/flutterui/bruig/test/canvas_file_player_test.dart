@@ -4,10 +4,17 @@ import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
+import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/canvas_screen.dart';
@@ -253,6 +260,48 @@ void main() {
         });
       }
     }
+
+    testWidgets(
+        "on a stage its Camera directs, a button is pressed where it is seen",
+        semanticsEnabled: false, (tester) async {
+      var doc = CanvasDocument(frames: 60, elements: [
+        BackgroundElement(
+            const ElementBase(id: "st", x: 0, y: 0, width: 1280, height: 720),
+            backdrop: BackdropKind.stage,
+            stage: StageSet(camera: const StageCamera(yaw: -30, distance: 12))),
+        ShapeElement(const ElementBase(
+            id: "door", x: 1100, y: 600, width: 100, height: 100)),
+        ButtonElement(
+            const ElementBase(
+                id: "b",
+                x: 900,
+                y: 200,
+                width: 300,
+                height: 200,
+                spot: StageSpot("st", x: 3, z: -2)),
+            action: const ButtonAction(
+                kind: ButtonActionKind.toggleElement, elementId: "door")),
+        const CameraElement(ElementBase(id: "cam", width: 1280, height: 720),
+            view: StageCamera(yaw: 10, pitch: 15, distance: 8, lens: 35)),
+      ]);
+      var b = doc.elementById("b")!;
+      var seen =
+          Staging.of(doc, 0, camera: cameraDirecting(doc)).of(b)!.box.center;
+      expect(stagedIn(doc, b, 0)!.box.contains(seen), isFalse,
+          reason: "the Camera moves it");
+      await show(tester, await write(tester, doc));
+      var player = tester.state(find.byType(CanvasFilePlayer));
+      CanvasController c = (player as dynamic).controllerForTest;
+      c.pause();
+      c.frame = 0;
+      await tester.pump();
+      var view = tester.getRect(find.byKey(const ValueKey("canvasFileView")));
+      await tester.tapAt(
+          view.topLeft + seen * (view.width / c.document.size.size.width));
+      await tester.pump();
+      expect(c.document.elementById("door")!.visible, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets("a clip that starts on a click starts when it is clicked",
         semanticsEnabled: false, (tester) async {

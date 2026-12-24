@@ -97,13 +97,19 @@ class StageHitTest {
   /// be hit there (CanvasStageState._camerasShown).
   final bool cameras;
 
-  const StageHitTest({
+  /// staging is where what stands on a stage is on [frame], seen as the
+  /// page is drawn: through a Camera directing it where the page is played
+  /// (cameraDirecting), so a press lands where it looks to.
+  final Staging staging;
+
+  StageHitTest({
     required this.document,
     required this.frame,
     this.live,
     required this.scale,
     this.cameras = true,
-  });
+    Staging? staging,
+  }) : staging = staging ?? Staging.of(document, frame);
 
   /// posed is [e]'s resting box moved and sized by its motion, upright
   /// (movedBoundsAt): a camera's frame, and the box of what keeps an answer
@@ -149,7 +155,7 @@ class StageHitTest {
   /// (placesItsBox: a line or a path, text on a line, something on a 3D
   /// stage, a camera, a team on a pitch).
   List<List<Offset>>? outlines(CanvasElement e) {
-    if (!placesItsBox(e, document, frame)) return null;
+    if (!placesItsBox(e, document, frame, staging: staging)) return null;
     List<Offset> one(int? i) {
       var on = placed(e, instance: i);
       return on.place.corners(on.box);
@@ -273,7 +279,7 @@ class StageHitTest {
     if (e is TeamElement && e.linked) return playerOf(e, at) != null;
     // Something on a stage is inside the four corners the camera sees.
     if (e.base.spot != null) {
-      if (stagedIn(document, e, frame) case var staged?) {
+      if (staging.of(e) case var staged?) {
         return (Path()..addPolygon(staged.quad, true)).contains(at);
       }
     }

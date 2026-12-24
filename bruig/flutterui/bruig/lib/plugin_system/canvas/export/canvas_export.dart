@@ -287,8 +287,10 @@ Future<ui.Image> renderFrame(
       paintCanvasDocument(canvas, document,
           frame: frame,
           // A document of one scene moves its camera too: its Camera, or
-          // its slow move (see sceneFraming).
+          // its slow move (see sceneFraming); on a 3D stage the stage's
+          // camera (see camera_3d).
           camera: sceneFraming(document, frame),
+          stageCamera: cameraDirecting(document),
           images: images,
           backdrop: backdrop?.image,
           backgrounds: backdrop?._stills,
@@ -297,10 +299,9 @@ Future<ui.Image> renderFrame(
     }
   }
 
-  // In a scene on a 3D stage, its Camera is the stage's: see camera_3d.
   // The lit surfaces at the export's own pixels (see ProceduralDetail).
-  void draw(ui.Canvas canvas) => atDetail(ProceduralDetail.export(s),
-      () => directedBy(document, null, () => drawNow(canvas)));
+  void draw(ui.Canvas canvas) =>
+      atDetail(ProceduralDetail.export(s), () => drawNow(canvas));
 
   // Its pictures read, not their placeholders: see drawWhenLoaded.
   await drawWhenLoaded(images, draw);

@@ -462,24 +462,22 @@ Widget patternPaletteDropdown(
   double width = 150,
 }) {
   var theme = _themePalette(context);
-  var name = theme.matches(spec)
-      ? "theme"
-      : backgroundPalettes.where((p) => p.matches(spec)).firstOrNull?.name ??
-          "";
-  BackgroundPalette? named(String n) => n == "theme" ? theme : paletteNamed(n);
-  return CanvasDropdown<String>(
+  // None where the colours are no palette's: Custom, which picks nothing.
+  var shown = theme.matches(spec)
+      ? theme
+      : backgroundPalettes.where((p) => p.matches(spec)).firstOrNull;
+  return CanvasDropdown<BackgroundPalette?>(
     key: key,
     label: "Palette",
-    value: name,
+    value: shown,
     width: width,
     options: [
-      if (name == "") ("", "Custom"),
-      ("theme", "My theme"),
-      for (var p in backgroundPalettes) (p.name, p.name),
+      if (shown == null) (null, "Custom"),
+      (theme, theme.name),
+      for (var p in backgroundPalettes) (p, p.name),
     ],
-    leading: (n) => _paletteSwatch(named(n)),
-    onChanged: (n) {
-      var p = named(n);
+    leading: _paletteSwatch,
+    onChanged: (p) {
       if (p != null) onChanged(p.on(spec));
     },
   );

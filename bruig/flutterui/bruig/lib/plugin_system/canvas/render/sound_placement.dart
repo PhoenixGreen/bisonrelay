@@ -75,8 +75,7 @@ Heard heardAcross(CanvasDocument doc, double x, SoundPlacement place) {
 
 Heard? _onStage(CanvasDocument doc, String id, double x, double y, double z,
     SoundPlacement place, int frame) {
-  var stage = stageNamed(id, doc.elements,
-      backdrop: doc.drawnBackground, page: doc.size.rect);
+  var stage = stageNamed(doc, id);
   if (stage == null) return null;
   var view = stageView(stage, frame);
   var (angle, distance) = view.heardFrom(x, y, z);

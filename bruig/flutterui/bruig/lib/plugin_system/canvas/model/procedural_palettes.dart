@@ -117,10 +117,3 @@ const List<BackgroundPalette> backgroundPalettes = [
   Palettes.comic,
   Palettes.snow,
 ];
-
-BackgroundPalette? paletteNamed(String name) {
-  for (var p in backgroundPalettes) {
-    if (p.name == name) return p;
-  }
-  return null;
-}

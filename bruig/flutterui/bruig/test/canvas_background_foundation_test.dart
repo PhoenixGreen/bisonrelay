@@ -184,14 +184,14 @@ void main() {
 
   group("palettes", () {
     test("put all of the colours on at once, and are recognised after", () {
-      var p = paletteNamed("Neon")!;
+      var p = Palettes.neon;
       var s = p.on(_busy);
       expect(s.background, p.base);
       expect(s.gradient?.to, p.baseTo);
       expect(s.foreground, p.main);
       expect(s.accent, p.accent);
       expect(p.matches(s), isTrue);
-      expect(paletteNamed("Mono")!.on(s).gradient, isNull,
+      expect(Palettes.mono.on(s).gradient, isNull,
           reason: "a palette with a flat base takes a fade away");
     });
   });
@@ -280,7 +280,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text("Sunset").last);
       await tester.pumpAndSettle();
-      expect(paletteNamed("Sunset")!.matches(spec()), isTrue);
+      expect(Palettes.sunset.matches(spec()), isTrue);
     });
 
     testWidgets("the effects are behind a heading and set from there",

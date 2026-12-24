@@ -188,7 +188,7 @@ extension CanvasViewSettings on CanvasController {
         if (stageOf(spot.stage) case var s?) return s;
       }
     }
-    for (var (id, _)
+    for (var (:id, name: _)
         in stagesIn(_document.elements, backdrop: _document.drawnBackground)) {
       if (stageOf(id) case var s?) return s;
     }

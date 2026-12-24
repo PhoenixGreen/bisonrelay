@@ -89,12 +89,13 @@ Rect? _boundsOfPoints(List<Offset>? points) {
 
 /// hasOwnGeometry is whether an element's size and angle are its own: not
 /// for text riding a line, whose place, size and turn are the line's.
-bool hasOwnGeometry(CanvasElement element, CanvasDocument? doc, int frame) =>
+bool hasOwnGeometry(CanvasElement element, CanvasDocument? doc, int frame,
+        {Staging? staging}) =>
     !(element is TextElement && _curveFor(element, doc, frame) != null) &&
     // Nor for something standing on a stage: the camera sizes and turns it.
     !(element.base.spot != null &&
         doc != null &&
-        stagedIn(doc, element, frame) != null);
+        (staging ?? Staging.of(doc, frame)).of(element) != null);
 
 /// placesItsBox is whether [element] is drawn as its box laid on the page by
 /// its place (placeOnPage), so that its outline is that box's corners laid
@@ -103,11 +104,12 @@ bool hasOwnGeometry(CanvasElement element, CanvasDocument? doc, int frame) =>
 /// Not a line or a path (round its curve), text on a line or something
 /// standing on a 3D stage (see hasOwnGeometry), a camera (its frame) or a
 /// team on a pitch (the pitch places it), which keep answers of their own.
-bool placesItsBox(CanvasElement element, CanvasDocument? doc, int frame) =>
+bool placesItsBox(CanvasElement element, CanvasDocument? doc, int frame,
+        {Staging? staging}) =>
     element is! StrokedElement &&
     element is! CameraElement &&
     !(element is TeamElement && element.linked) &&
-    hasOwnGeometry(element, doc, frame);
+    hasOwnGeometry(element, doc, frame, staging: staging);
 
 /// reachOnPage is the upright box round [element] as it is drawn on
 /// [frame], round its box's corners laid on the page: for one reused, round

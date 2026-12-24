@@ -91,7 +91,12 @@ void main() {
 
     test("what is behind the lens is cut off", () {
       var view = StageView(page, const StageCamera(distance: 2));
-      var floor = view.polygon([(-6, 0, -6), (6, 0, -6), (6, 0, 6), (-6, 0, 6)]);
+      var floor = view.polygon([
+        (x: -6, y: 0, z: -6),
+        (x: 6, y: 0, z: -6),
+        (x: 6, y: 0, z: 6),
+        (x: -6, y: 0, z: 6)
+      ]);
       expect(floor.length, greaterThanOrEqualTo(3));
       for (var p in floor) {
         expect(p.dy.isFinite, isTrue);
@@ -114,14 +119,15 @@ void main() {
   group("standing on a stage", () {
     test("it stands where the camera sees its spot, sized by distance", () {
       var els = [stage(), who("near", z: 2), who("far", z: -3)];
-      var n = staged(els[1], els, 0)!;
-      var f = staged(els[2], els, 0)!;
+      var staging = Staging(els, 0);
+      var n = staging.of(els[1])!;
+      var f = staging.of(els[2])!;
       var view = StageView(page, const StageCamera());
       near(n.foot, view.see(0, 0, 2).page);
       expect(f.box.height, lessThan(n.box.height));
-      expect(inStageOrder(els, 0).map((e) => e.id), ["st", "far", "near"],
+      expect(staging.inOrder.map((e) => e.id), ["st", "far", "near"],
           reason: "the far one first, so the near one is in front");
-      expect(staged(who("lost", on: "gone"), els, 0), isNull);
+      expect(staging.of(who("lost", on: "gone")), isNull);
     });
 
     test("a camera move is keyed and eased, the rule a pose follows", () {
@@ -146,13 +152,13 @@ void main() {
       var c = CanvasController(const CanvasDocument().addElement(stage()).addElement(who("a")));
       addTearDown(c.dispose);
       var e = c.document.elementById("a")!;
-      var box = staged(e, c.document.elements, 0)!.box;
+      var box = Staging(c.document.elements, 0).of(e)!.box;
       var moved = c.movedTo(e, box.topLeft + const Offset(80, 30));
       expect(moved.base.spot!.x, greaterThan(0), reason: "to the right");
       expect(moved.base.spot!.z, greaterThan(0), reason: "down the page is nearer");
-      var after = staged(moved, [c.document.elementById("st")!, moved], 0)!;
+      var after = Staging([c.document.elementById("st")!, moved], 0).of(moved)!;
       expect(c.document.elementById("st"), isA<BackgroundElement>());
-      var before = staged(e, c.document.elements, 0)!.foot;
+      var before = Staging(c.document.elements, 0).of(e)!.foot;
       near(after.foot, before + const Offset(80, 30), 0.5);
       expect(visualBoundsOf(moved, c.document.withElement(moved), 0), after.box);
       expect(hasOwnGeometry(moved, c.document.withElement(moved), 0), isFalse);
@@ -276,9 +282,7 @@ void main() {
       var view = StageView(page, const StageCamera(yaw: 20));
       expect((at.foot - view.see(0, 0, 2).page).distance, lessThan(0.01));
       expect(
-          inStageOrder(back.elements, 0,
-                  backdrop: back.drawnBackground, page: back.size.rect)
-              .map((e) => e.id),
+          Staging.of(back, 0).inOrder.map((e) => e.id),
           ["far", "near", "panel"],
           reason: "behind everything, as the background is");
     });

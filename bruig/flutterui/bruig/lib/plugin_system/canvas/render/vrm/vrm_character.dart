@@ -15,6 +15,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/character_performance.
 import 'package:bruig/plugin_system/canvas/model/elements/character_sculpt.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_shape.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_look.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_mesh.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_pose.dart';
@@ -614,8 +615,8 @@ class CharacterScene extends ChangeNotifier {
   /// [fovY] radians vertical, all in stage metres (stage/stage_camera.dart).
   /// Its walks carry it across. [shadows] is whether the light casts any.
   void paintOnStage(ui.Canvas canvas, ui.Rect box,
-      {required (double, double, double) eye,
-      required (double, double, double) target,
+      {required StagePoint eye,
+      required StagePoint target,
       required double fovY,
       double x = 0,
       double z = 0,
@@ -633,20 +634,17 @@ class CharacterScene extends ChangeNotifier {
     final go = p != null && p.clips.any((c) => c.dir != 0)
         ? p.travelAt(_sceneTime!, _paceOf)
         : (x: 0.0, turn: 0.0);
-    // Stage metres to scene, mirrored across: the scene's left is its right.
-    vm.Vector3 toScene((double, double, double) v) =>
-        vm.Vector3(-v.$1, v.$2, v.$3);
     // The camera is moved into the character's frame rather than the
     // character in front of the camera: the same picture, and the body's own
     // placing left alone.
-    final at = toScene((x + go.x, lift, z));
+    final at = (x: x + go.x, y: lift, z: z).inScene;
     final turn = (facing + go.turn * 90) * math.pi / 180;
     final into = vm.Matrix4.rotationY(turn - math.pi);
     vm.Vector3 mine(vm.Vector3 w) => into.transformed3(w - at);
     final camera = _stageCamera
       ..fovRadiansY = fovY
-      ..position = mine(toScene(eye))
-      ..target = mine(toScene(target));
+      ..position = mine(eye.inScene)
+      ..target = mine(target.inScene);
     tick(dt, camera, lookAt: camera.position, pixelRatio: pixelRatio);
     scene.update(dt);
     _shadow(canvas, box, camera, shadows ? (p?.shadow ?? "Soft") : "None");

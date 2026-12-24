@@ -259,23 +259,10 @@ class StageSet {
   /// centimetre in front of the wall, so the wall never shows through it.
   double get wallZ => -size + 0.01;
 
-  /// cameraAt is the camera on [frame], [track]'s keys over its own, or
-  /// while drawn through a Camera element that Camera's, framing [box]: see
-  /// [director].
-  StageCamera cameraAt(ElementTrack? track, int frame, Rect box) {
-    var own = _ownCameraAt(track, frame);
-    return director?.call(own, box, frame) ?? own;
-  }
-
-  /// director is, while a frame is drawn through a Camera element, what it
-  /// makes of a stage's own camera framing a box: set round the drawing,
-  /// null otherwise (see directedBy in camera_3d.dart). While editing, the
-  /// stage is seen through its own camera.
-  static StageCamera? Function(StageCamera own, Rect box, int frame)? director;
-
-  /// _ownCameraAt is the stage's own camera on [frame] of [track], whoever
-  /// is directing.
-  StageCamera _ownCameraAt(ElementTrack? track, int frame) =>
+  /// cameraAt is the stage's own camera on [frame], [track]'s keys over its
+  /// settings. A Camera element directing it is the drawing's to work out
+  /// (StageCameraOf, render/stage/stage_painter.dart), not the stage's.
+  StageCamera cameraAt(ElementTrack? track, int frame) =>
       camera._over(track?.at(frame) ?? Keyframe.rest);
 
   StageSet copyWith({
@@ -351,12 +338,9 @@ class StageSet {
 }
 
 /// CarriedStage is a stage's camera as its carrier shows it: on the
-/// carrier's track, framing the carrier's box.
+/// carrier's track.
 extension CarriedStage on Carried<StageSet> {
-  StageCamera cameraAt(int frame) => value.cameraAt(track, frame, box);
-
-  /// ownCameraAt is the stage's own camera on [frame], whoever is directing.
-  StageCamera ownCameraAt(int frame) => value._ownCameraAt(track, frame);
+  StageCamera cameraAt(int frame) => value.cameraAt(track, frame);
 
   /// moves is whether the stage itself is a different picture from frame to
   /// frame: its camera keyed. A Camera element directing it is the

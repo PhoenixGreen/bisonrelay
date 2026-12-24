@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_gizmo.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -264,37 +265,31 @@ typedef _OrbitAxis = ({
 List<_OrbitAxis> _orbitAxes(StageCamera camera, double size) {
   var yaw = camera.yaw * math.pi / 180, pitch = camera.pitch * math.pi / 180;
   // Forward, right along the floor, and up, as StageView has them.
-  var f = (
-    -math.sin(yaw) * math.cos(pitch),
-    -math.sin(pitch),
-    -math.cos(yaw) * math.cos(pitch)
+  StagePoint f = (
+    x: -math.sin(yaw) * math.cos(pitch),
+    y: -math.sin(pitch),
+    z: -math.cos(yaw) * math.cos(pitch)
   );
-  var r = (-f.$3, 0.0, f.$1);
-  var rl = math.sqrt(r.$1 * r.$1 + r.$3 * r.$3);
-  r = rl == 0 ? (1.0, 0.0, 0.0) : (r.$1 / rl, 0.0, r.$3 / rl);
-  var u = (
-    r.$2 * f.$3 - r.$3 * f.$2,
-    r.$3 * f.$1 - r.$1 * f.$3,
-    r.$1 * f.$2 - r.$2 * f.$1
-  );
-  double dot((double, double, double) a, (double, double, double) b) =>
-      a.$1 * b.$1 + a.$2 * b.$2 + a.$3 * b.$3;
+  var rl = math.sqrt(f.z * f.z + f.x * f.x);
+  StagePoint r =
+      rl == 0 ? (x: 1, y: 0, z: 0) : (x: -f.z / rl, y: 0, z: f.x / rl);
+  var u = r.cross(f);
   var c = size / 2, reach = size * 0.34;
-  var ends = <(String, (double, double, double), Color, (double?, double))>[
-    ("X", (1, 0, 0), gizmoColours[GizmoPart.x]!, (90, 0)),
-    ("Y", (0, 1, 0), gizmoColours[GizmoPart.y]!, (null, 89)),
-    ("Z", (0, 0, 1), gizmoColours[GizmoPart.z]!, (0, 0)),
-    ("", (-1, 0, 0), gizmoColours[GizmoPart.x]!, (-90, 0)),
-    ("", (0, -1, 0), gizmoColours[GizmoPart.y]!, (null, -10)),
-    ("", (0, 0, -1), gizmoColours[GizmoPart.z]!, (180, 0)),
+  var ends = <(String, StagePoint, Color, (double?, double))>[
+    ("X", (x: 1, y: 0, z: 0), gizmoColours[GizmoPart.x]!, (90, 0)),
+    ("Y", (x: 0, y: 1, z: 0), gizmoColours[GizmoPart.y]!, (null, 89)),
+    ("Z", (x: 0, y: 0, z: 1), gizmoColours[GizmoPart.z]!, (0, 0)),
+    ("", (x: -1, y: 0, z: 0), gizmoColours[GizmoPart.x]!, (-90, 0)),
+    ("", (x: 0, y: -1, z: 0), gizmoColours[GizmoPart.y]!, (null, -10)),
+    ("", (x: 0, y: 0, z: -1), gizmoColours[GizmoPart.z]!, (180, 0)),
   ];
   var axes = <_OrbitAxis>[
     for (var (name, v, colour, look) in ends)
       (
-        at: Offset(c + dot(v, r) * reach, c - dot(v, u) * reach),
+        at: Offset(c + v.dot(r) * reach, c - v.dot(u) * reach),
         name: name,
         colour: colour,
-        depth: -dot(v, f),
+        depth: -v.dot(f),
         look: look,
       ),
   ];

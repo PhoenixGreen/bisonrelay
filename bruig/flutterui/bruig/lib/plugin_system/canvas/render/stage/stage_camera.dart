@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
+import 'package:vector_math/vector_math.dart' as vm;
 
 // stage_camera.dart is how a 3D stage is seen: where a camera stands, which
 // way it looks, and where a stage point lands on the page. The stage is in
@@ -14,32 +15,41 @@ import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 
 /// _target is the point a camera looks at: a metre above the middle of
 /// the floor.
-const _target = _P(0, 1, 0);
+const StagePoint _target = (x: 0, y: 1, z: 0);
 
-class _P {
-  final double x, y, z;
-  const _P(this.x, this.y, this.z);
-  _P operator -(_P o) => _P(x - o.x, y - o.y, z - o.z);
-  _P operator +(_P o) => _P(x + o.x, y + o.y, z + o.z);
-  _P operator *(double k) => _P(x * k, y * k, z * k);
-  double dot(_P o) => x * o.x + y * o.y + z * o.z;
-  _P cross(_P o) =>
-      _P(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x);
-  _P get unit {
+/// StagePoint is a point on a stage, in metres: [x] across, [y] up from
+/// the floor, [z] towards the camera's start.
+typedef StagePoint = ({double x, double y, double z});
+
+/// StageMetres is the arithmetic of points on a stage, taken as the way
+/// from the stage's middle to them.
+extension StageMetres on StagePoint {
+  StagePoint operator -(StagePoint o) => (x: x - o.x, y: y - o.y, z: z - o.z);
+  StagePoint operator +(StagePoint o) => (x: x + o.x, y: y + o.y, z: z + o.z);
+  StagePoint operator *(double k) => (x: x * k, y: y * k, z: z * k);
+  double dot(StagePoint o) => x * o.x + y * o.y + z * o.z;
+  StagePoint cross(StagePoint o) =>
+      (x: y * o.z - z * o.y, y: z * o.x - x * o.z, z: x * o.y - y * o.x);
+  StagePoint get unit {
     var l = math.sqrt(dot(this));
     return l == 0 ? this : this * (1 / l);
   }
+
+  /// inScene is the point in a 3D scene's coordinates, as a stage's set and
+  /// what stands on it are drawn: across mirrored, the scene's left being
+  /// the stage's right.
+  vm.Vector3 get inScene => vm.Vector3(-x, y, z);
 }
 
-/// StagePoint is where a point of the stage is seen: on the page, and how
+/// SeenPoint is where a point of the stage is seen: on the page, and how
 /// far in front of the camera -- nought or less is behind it.
-typedef StagePoint = ({Offset page, double depth});
+typedef SeenPoint = ({Offset page, double depth});
 
 /// StageView is a camera looking at a stage drawn in [box] on the page.
 class StageView {
   final Rect box;
   final StageCamera camera;
-  final _P _eye, _right, _up, _forward, _aim;
+  final StagePoint _eye, _right, _up, _forward, _aim;
   final double _focal;
 
   StageView._(this.box, this.camera, this._eye, this._right, this._up,
@@ -48,13 +58,15 @@ class StageView {
   factory StageView(Rect box, StageCamera camera) {
     var yaw = camera.yaw * math.pi / 180;
     var pitch = camera.pitch * math.pi / 180;
-    var aim = _target + _P(camera.tx, camera.ty, camera.tz);
-    var eye = aim +
-        _P(math.sin(yaw) * math.cos(pitch), math.sin(pitch),
-                math.cos(yaw) * math.cos(pitch)) *
-            camera.distance;
+    var aim = _target + (x: camera.tx, y: camera.ty, z: camera.tz);
+    StagePoint way = (
+      x: math.sin(yaw) * math.cos(pitch),
+      y: math.sin(pitch),
+      z: math.cos(yaw) * math.cos(pitch)
+    );
+    var eye = aim + way * camera.distance;
     var forward = (aim - eye).unit;
-    var right = forward.cross(const _P(0, 1, 0)).unit;
+    var right = forward.cross((x: 0, y: 1, z: 0)).unit;
     var up = right.cross(forward);
     // A lens's focal length against the 24 mm height of a full frame: how
     // much of the box's height one metre at one metre's distance takes.
@@ -69,33 +81,32 @@ class StageView {
   /// eye and target are where the camera stands and what it looks at, in
   /// stage metres; fovY is how much it sees top to bottom, in radians. For
   /// a 3D scene to be seen exactly as the stage is.
-  (double, double, double) get eye => (_eye.x, _eye.y, _eye.z);
-  (double, double, double) get target => (_aim.x, _aim.y, _aim.z);
+  StagePoint get eye => _eye;
+  StagePoint get target => _aim;
   double get fovY => 2 * math.atan(box.height / 2 / _focal);
 
   /// right is the camera's right, across the stage: what a flat turned to
   /// face the camera lies along.
-  (double, double, double) get right => (_right.x, _right.y, _right.z);
+  StagePoint get right => _right;
 
   /// perspective is the matrix that lays [rect], a box on the page, onto
   /// the stage with its corners at [topLeft], [topRight] and [bottomLeft]
   /// (stage metres), as the camera sees it: for Canvas.transform, so an
   /// element drawn as on the page is set into the stage. Null where any
   /// corner is behind the lens.
-  Float64List? perspective(Rect rect, (double, double, double) topLeft,
-      (double, double, double) topRight, (double, double, double) bottomLeft) {
-    _P p((double, double, double) v) => _P(v.$1, v.$2, v.$3);
-    var o = p(topLeft) - _eye;
-    var du = (p(topRight) - p(topLeft)) * (1 / rect.width);
-    var dv = (p(bottomLeft) - p(topLeft)) * (1 / rect.height);
-    var far = o + (p(topRight) - p(topLeft)) + (p(bottomLeft) - p(topLeft));
+  Float64List? perspective(Rect rect, StagePoint topLeft, StagePoint topRight,
+      StagePoint bottomLeft) {
+    var o = topLeft - _eye;
+    var du = (topRight - topLeft) * (1 / rect.width);
+    var dv = (bottomLeft - topLeft) * (1 / rect.height);
+    var far = o + (topRight - topLeft) + (bottomLeft - topLeft);
     for (var c in [o, o + du * rect.width, o + dv * rect.height, far]) {
       if (c.dot(_forward) <= nearest) return null;
     }
     // A point (u, v) of the page is o + du·(u − left) + dv·(v − top) from
     // the eye, so each of its distances along the camera's axes is linear
     // in u and v: (a, b, c) with a·u + b·v + c.
-    (double, double, double) along(_P axis) {
+    (double, double, double) along(StagePoint axis) {
       var a = du.dot(axis), b = dv.dot(axis);
       return (a, b, o.dot(axis) - a * rect.left - b * rect.top);
     }
@@ -127,8 +138,8 @@ class StageView {
   }
 
   /// see is where [x], [y], [z] -- metres on the stage -- is seen.
-  StagePoint see(double x, double y, double z) {
-    var v = _P(x, y, z) - _eye;
+  SeenPoint see(double x, double y, double z) {
+    var v = (x: x, y: y, z: z) - _eye;
     var depth = v.dot(_forward);
     var d = math.max(depth, 1e-6);
     return (
@@ -143,7 +154,7 @@ class StageView {
   /// positive to the right, a half turn behind -- and how far, in metres.
   /// See SoundPlacement.
   (double, double) heardFrom(double x, double y, double z) {
-    var v = _P(x, y, z) - _eye;
+    var v = (x: x, y: y, z: z) - _eye;
     var side = v.dot(_right), ahead = v.dot(_forward);
     var angle = math.atan2(side, ahead) * 180 / math.pi;
     return (angle, math.sqrt(v.dot(v)));
@@ -189,15 +200,13 @@ class StageView {
 
   /// polygon is [points] on the stage as the camera sees them, cut off
   /// where they go behind the lens: what a floor or a wall is drawn as.
-  List<Offset> polygon(List<(double, double, double)> points) {
+  List<Offset> polygon(List<StagePoint> points) {
     // Clipped against the plane just in front of the camera, so a floor the
     // camera stands on is drawn to the bottom of the box and not folded
     // back over the top of it.
-    var cam = [
-      for (var (x, y, z) in points) (_P(x, y, z) - _eye),
-    ];
-    double depthOf(_P v) => v.dot(_forward);
-    var kept = <_P>[];
+    var cam = [for (var p in points) p - _eye];
+    double depthOf(StagePoint v) => v.dot(_forward);
+    var kept = <StagePoint>[];
     for (var i = 0; i < cam.length; i++) {
       var a = cam[i], b = cam[(i + 1) % cam.length];
       var da = depthOf(a) - nearest, db = depthOf(b) - nearest;

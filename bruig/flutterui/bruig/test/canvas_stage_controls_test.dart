@@ -77,7 +77,7 @@ void main() {
       // An unpanned camera writes nothing new.
       expect(const StageCamera().toJson().containsKey("tx"), isFalse);
       final view = StageView(const Rect.fromLTWH(0, 0, 1280, 720), cam);
-      expect(view.target, (1.5, 0.5, 2));
+      expect(view.target, (x: 1.5, y: 0.5, z: 2));
       // What it looks at is in the middle of the picture.
       near(view.see(1.5, 0.5, 2).page, const Offset(640, 360));
     });
@@ -85,7 +85,7 @@ void main() {
     test("panned, the stage follows the pointer", () {
       final view =
           StageView(const Rect.fromLTWH(0, 0, 1280, 720), const StageCamera());
-      final (x, y, z) = view.target;
+      final (:x, :y, :z) = view.target;
       final was = view.see(x, y, z).page;
       final moved = StageView(view.box, view.panned(const Offset(60, -25)));
       near(moved.see(x, y, z).page, was + const Offset(60, -25), 0.5);

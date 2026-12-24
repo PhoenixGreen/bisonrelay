@@ -1486,7 +1486,7 @@ Carried<StageSet>? _sceneStageOf(CanvasDocument doc) {
 /// start: where a Camera put on the scene stands until it is given a place
 /// of its own. Null on the page.
 StageCamera? stageCameraOf(CanvasDocument doc) =>
-    _sceneStageOf(doc)?.ownCameraAt(0);
+    _sceneStageOf(doc)?.cameraAt(0);
 
 /// modelPlaysAt is which of [e]'s model's own animations its clips play on
 /// [frame], how far into each and how much each counts: see ModelScene.

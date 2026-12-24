@@ -95,15 +95,10 @@ class StageScene {
     if (box.width < 1 || box.height < 1) return;
     _show(stage);
     final view = StageView(box, camera);
-    // The stage's metres in the scene's: across mirrored, since the scene
-    // sees its own left where the stage sees its right. See
-    // CharacterScene.paintOnStage.
-    vm.Vector3 toScene((double, double, double) v) =>
-        vm.Vector3(-v.$1, v.$2, v.$3);
     _camera
       ..fovRadiansY = view.fovY
-      ..position = toScene(view.eye)
-      ..target = toScene(view.target);
+      ..position = view.eye.inScene
+      ..target = view.target.inScene;
     canvas
       ..save()
       ..clipRect(box)

@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_selection.dart';
@@ -23,7 +24,8 @@ import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter_inputs.dart';
 /// quieter than the selection and under it; [selected] are left to the
 /// selection's own box.
 void paintKeptBoxes(Canvas canvas, bool showAllBounds, Set<String> selected,
-    StageShown shown, LiveMotion? motion, double scale, Offset origin) {
+    StageShown shown, LiveMotion? motion, double scale, Offset origin,
+    {Staging? staging}) {
   if (!showAllBounds) return;
   var document = shown.document;
   var paint = Paint()
@@ -36,7 +38,8 @@ void paintKeptBoxes(Canvas canvas, bool showAllBounds, Set<String> selected,
     if (selected.contains(element.id)) continue;
 
     // Its box as laid on the page, turned and slanted as drawn.
-    for (var corners in outlinesOnPage(element, shown, motion)) {
+    for (var corners
+        in outlinesOnPage(element, shown, motion, staging: staging)) {
       canvas.drawPath(
           Path()..addPolygon([for (var p in corners) p * scale + origin], true),
           paint);

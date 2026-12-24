@@ -1237,8 +1237,7 @@ extension CanvasStaging on CanvasController {
 
   /// stageOf is the stage called [id] as it is drawn on this canvas: a
   /// Background element showing one, or the background behind the canvas.
-  Carried<StageSet>? stageOf(String id) => stageNamed(id, _document.elements,
-      backdrop: _document.drawnBackground, page: _document.size.rect);
+  Carried<StageSet>? stageOf(String id) => stageNamed(_document, id);
 
   /// putStage writes [stage] back where it lives (see putBackdrop), its
   /// settings and its camera's keys both.
@@ -1316,7 +1315,7 @@ extension CanvasStaging on CanvasController {
   /// _cameraNow and _cameraRest are a filmed backdrop's camera on this frame
   /// and its own setting, as keyframe channels.
   Map<String, double> _cameraNow(Carried<Object> e) => switch (e.value) {
-        StageSet s => s.cameraAt(e.track, _frame, e.box).channels,
+        StageSet s => s.cameraAt(e.track, _frame).channels,
         ParallaxScenery p => p.cameraAt(e.track, _frame).channels,
         _ => const {},
       };

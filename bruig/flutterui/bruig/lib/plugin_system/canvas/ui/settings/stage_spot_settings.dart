@@ -39,10 +39,7 @@ List<Widget> stageSpotSettings(
     write(controller.spotted(e, s));
   }
 
-  final stage = spot == null
-      ? null
-      : stageNamed(spot.stage, doc.elements,
-          backdrop: doc.drawnBackground, page: doc.size.rect);
+  final stage = spot == null ? null : stageNamed(doc, spot.stage);
   final size = stage?.value.size ?? StageSet.initial.size;
   final body = e is Character3dElement;
   return [
@@ -51,7 +48,7 @@ List<Widget> stageSpotSettings(
         title: "On a stage",
         summary: spot == null
             ? "On the page"
-            : stages.where((s) => s.$1 == spot.stage).firstOrNull?.$2 ??
+            : stages.where((s) => s.id == spot.stage).firstOrNull?.name ??
                 "A stage not here",
         changes: spot == null ? 0 : 1,
         onReset: spot == null ? null : () => now(e.withBase(clearSpot: true)),
@@ -70,7 +67,7 @@ List<Widget> stageSpotSettings(
                   value: spot?.stage ?? "",
                   options: [
                     ("", "The page"),
-                    for (final (id, name) in stages) (id, name),
+                    for (final s in stages) (s.id, s.name),
                     if (spot != null && stage == null)
                       (spot.stage, "A stage not here"),
                   ],

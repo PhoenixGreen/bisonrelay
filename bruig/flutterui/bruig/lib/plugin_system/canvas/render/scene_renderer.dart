@@ -248,8 +248,15 @@ void paintCanvasDocument(
   /// exporting is whether an export is drawing: it knows its pixels exactly,
   /// so a slow move is drawn at them, twice over (see _slowMovePicture).
   bool exporting = false,
+
+  /// stageCamera is what each 3D stage is seen through: its Camera's view
+  /// where the page is played, exported or looked through (cameraDirecting),
+  /// else its own.
+  StageCameraOf stageCamera = ownCamera,
 }) {
   var rect = doc.size.rect;
+  // Where everything on a stage stands this frame, worked out once.
+  var staging = Staging.of(doc, frame, camera: stageCamera);
   var time = frame / (doc.frameRate <= 0 ? 1 : doc.frameRate);
   // The Camera's lens where it is looked through: roll, depth of field,
   // parallax, vignette and motion blur. A slow move (SceneCamera) has none.
@@ -345,8 +352,17 @@ void paintCanvasDocument(
   }
 
   if (part != CanvasPaintPart.contents) {
-    framed((cv) => _paintDocumentBackground(cv, rect, doc, time, images,
-        backgrounds, doc.frameRate.toDouble(), backdrop, videoShow));
+    framed((cv) => _paintDocumentBackground(
+        cv,
+        rect,
+        doc,
+        time,
+        images,
+        backgrounds,
+        doc.frameRate.toDouble(),
+        backdrop,
+        videoShow,
+        stageCamera));
   }
   if (part == CanvasPaintPart.backdrop) return;
 
@@ -364,7 +380,7 @@ void paintCanvasDocument(
       ? doc.startOfScene(doc.at) + frame
       : frame;
   void scene(List<CanvasElement> elements, {ui.Canvas? on, _Lens? lens}) =>
-      _paintScene(on ?? canvas, doc, elements, frame,
+      _paintScene(on ?? canvas, doc, elements, staging,
           lens: lens,
           onMaster: onMaster,
           runFrame: runFrame,
@@ -407,7 +423,9 @@ void _paintScene(
   ui.Canvas canvas,
   CanvasDocument doc,
   List<CanvasElement> elements,
-  int frame, {
+
+  /// staging is [doc]'s on the frame drawn.
+  Staging staging, {
   /// onMaster are the shared canvas's elements, drawn at the run's [runFrame].
   Set<String> onMaster = const {},
   int? runFrame,
@@ -427,6 +445,7 @@ void _paintScene(
   /// lens is the Camera's, blurring by focus distance and moving by depth.
   _Lens? lens,
 }) {
+  var frame = staging.frame;
   // Lines that only carry a text and are set to stay out of the picture.
   // Collected first because the text that hides a line may be drawn after it.
   var hidden = <String>{
@@ -445,8 +464,7 @@ void _paintScene(
       onMaster.contains(e.id) ? runFrame ?? frame : frame;
 
   // Characters standing on a stage are drawn with it, nearest last.
-  for (var element in inStageOrder(elements, frame,
-      backdrop: doc.drawnBackground, page: doc.size.rect)) {
+  for (var element in staging.among(elements).inOrder) {
     if (!element.visible ||
         hidden.contains(element.id) ||
         onMaps.contains(element.id)) {
@@ -478,6 +496,7 @@ void _paintScene(
         audioState: audioState,
         videoShow: videoShow,
         backgrounds: backgrounds,
+        staging: staging.at(drawnAt),
         hovered: element.id == hoveredButton);
     if (cell != null) canvas.restore();
     for (var i = 0; i < lensed; i++) {
@@ -673,6 +692,10 @@ void paintElement(
 
   /// blended is set where the element's blend is already being laid on.
   bool blended = false,
+
+  /// staging is where what stands on a stage in [document] is on [frame],
+  /// for a caller drawing many; made here where it is not given.
+  Staging? staging,
 }) {
   // A camera frames the picture and is never in it: see cameraFrame.
   if (element is CameraElement) return;
@@ -697,7 +720,8 @@ void paintElement(
           poseOutside: poseOutside,
           backgrounds: backgrounds,
           instance: instance,
-          blended: blended);
+          blended: blended,
+          staging: staging);
   // A text's fields, filled by the page it is drawn on (text_fields.dart).
   if (element is TextElement && document != null) {
     element = textWithFields(element, document);
@@ -801,14 +825,11 @@ void paintElement(
   // the stage: a 3D model through the camera, else a flat in perspective.
   var spot = element.base.spot;
   if (spot != null && document != null && canStand(element)) {
-    var at = stagedIn(document, element, frame);
+    var stages = staging ?? Staging.of(document, frame);
+    var at = stages.of(element);
     if (at == null) {
       // Its stage is there, but the camera cannot see it: behind the lens.
-      if (stageNamed(spot.stage, document.elements,
-              backdrop: document.drawnBackground, page: document.size.rect) !=
-          null) {
-        return;
-      }
+      if (stages.stage(spot.stage) != null) return;
     } else {
       // Its shadow on the floor first, fainter the higher it is held.
       if (at.shadow case var shadow?) {
@@ -1167,7 +1188,8 @@ void paintElement(
             () => _paintBackgroundElement(canvas, bounds, e, time,
                 frameRate.toDouble(), images, backgrounds,
                 loopFrames:
-                    document == null ? null : parallaxLoopFrames(document)));
+                    document == null ? null : parallaxLoopFrames(document),
+                stageCamera: staging?.camera ?? ownCamera));
       case PathElement e:
         arriving(canvas, bounds, e.animation, pose,
             () => _paintStroked(canvas, e, editing, trimOf(pose.values)));
@@ -1225,7 +1247,8 @@ void paintElement(
                           counterRunning: counterRunning,
                           metronomeShow: metronomeShow,
                           audioState: audioState,
-                          videoShow: videoShow)
+                          videoShow: videoShow,
+                          staging: staging)
                     );
                   });
       case Character3dElement e:

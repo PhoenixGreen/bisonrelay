@@ -6,8 +6,11 @@ import 'package:flutter/painting.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
+import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart'
+    show StageCameraOf, ownCamera;
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart';
 import 'package:bruig/plugin_system/canvas/render/text_items.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_text_editor.dart';
@@ -45,19 +48,22 @@ String? _skippedWords(CanvasDocument document, StageTextEdit? text) {
 }
 
 /// _paintStageContents is [document] at [frame] as the editor shows it,
-/// without its backdrop unless [part] is all. [motion] is what plays from
-/// slots, the session's own unless given.
+/// without its backdrop unless [part] is all, its 3D stages seen through
+/// [stageCamera]. [motion] is what plays from slots, the session's own
+/// unless given.
 void _paintStageContents(Canvas canvas, CanvasDocument document, int frame,
     {required StageLive live,
     required StageTextEdit? text,
     CanvasPaintPart part = CanvasPaintPart.contents,
     (double, Offset)? camera,
-    LiveMotion? motion}) {
+    LiveMotion? motion,
+    StageCameraOf stageCamera = ownCamera}) {
   var hover = live.counterHover;
   paintCanvasDocument(canvas, document,
       frame: frame,
       part: part,
       camera: camera,
+      stageCamera: stageCamera,
       images: live.images,
       hoveredButton: live.hoveredButton,
       // Only words the editor shows itself (see editorDrawsWords): the
@@ -132,15 +138,26 @@ bool paintStagePage(Canvas canvas, StageTransform transform, StageShown shown,
     canvas.restore();
     return true;
   }
+  // Seen through its Camera, each page's 3D stages are seen through that
+  // page's own (see camera_3d.dart).
+  StageCameraOf seenBy(CanvasDocument page, [LiveMotion? motion]) =>
+      shown.directed
+          ? cameraDirecting(page, live: motion ?? live.liveMotion.value)
+          : ownCamera;
   void contents(CanvasDocument document, int frame,
           {CanvasPaintPart part = CanvasPaintPart.contents,
           (double, Offset)? camera,
           LiveMotion? motion}) =>
       _paintStageContents(canvas, document, frame,
-          live: live, text: text, part: part, camera: camera, motion: motion);
+          live: live,
+          text: text,
+          part: part,
+          camera: camera,
+          motion: motion,
+          stageCamera: seenBy(document, motion));
   if (over != null) {
-    _paintFacing(
-        canvas, shown, over, overFrame, aside, transform, live, contents);
+    _paintFacing(canvas, shown, over, overFrame, aside, transform, live,
+        contents, seenBy);
   }
   _paintEdited(canvas, shown, over, aside, contents);
 
@@ -201,7 +218,8 @@ void _paintFacing(
     double aside,
     StageTransform transform,
     StageLive live,
-    _Contents contents) {
+    _Contents contents,
+    StageCameraOf Function(CanvasDocument page) seenBy) {
   var document = shown.document;
   var docSize = document.size.size;
   // This page's paper goes down between the two: the neighbour's
@@ -214,13 +232,15 @@ void _paintFacing(
         frame: overFrame,
         part: CanvasPaintPart.backdrop,
         images: live.images,
-        backgrounds: live.backgrounds);
+        backgrounds: live.backgrounds,
+        stageCamera: seenBy(over));
     canvas.restore();
   }
   paintCanvasDocument(canvas, document,
       part: CanvasPaintPart.backdrop,
       images: live.images,
-      backgrounds: live.backgrounds);
+      backgrounds: live.backgrounds,
+      stageCamera: seenBy(document));
   // On the neighbour's leaf, its own elements go over whatever this page
   // hangs across the gutter, as in the book, whichever leaf is selected.
   canvas.save();
@@ -230,7 +250,10 @@ void _paintFacing(
   canvas.save();
   canvas.translate(aside, 0);
   paintCanvasDocument(canvas, over,
-      frame: overFrame, part: CanvasPaintPart.contents, images: live.images);
+      frame: overFrame,
+      part: CanvasPaintPart.contents,
+      images: live.images,
+      stageCamera: seenBy(over));
   canvas.restore();
 
   // The spine, so two pages edge to edge do not read as one canvas.

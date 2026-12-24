@@ -4,6 +4,7 @@ import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
@@ -13,10 +14,15 @@ import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/canvas_app.dart';
 
 // A Camera on a 3D stage lives in the scene: the stage's camera when
 // played, exported or looked through, from where it stands -- turned round
@@ -50,10 +56,16 @@ CanvasController make() {
 Carried<StageSet> staged(CanvasController c) =>
     (c.document.elementById("st") as BackgroundElement).staged;
 
+/// seenThrough is where [id] stands on the stage as the document's Camera
+/// shows it on [frame].
+Staged seenThrough(CanvasDocument doc, String id, {int frame = 0}) =>
+    Staging.of(doc, frame, camera: cameraDirecting(doc))
+        .of(doc.elementById(id)!)!;
+
 /// filmed is what [cam] makes of the stage's camera on [frame].
 StageCamera filmed(CanvasController c, CameraElement cam, int frame) {
   var s = staged(c);
-  return camera3dAt(cam, s.ownCameraAt(frame), s.box, frame, c.document);
+  return camera3dAt(cam, s.cameraAt(frame), s.box, frame, c.document);
 }
 
 void main() {
@@ -76,9 +88,11 @@ void main() {
     var c = make();
     var s = staged(c);
     expect(s.cameraAt(0).yaw, -30, reason: "editing: its own");
-    var seen = directedBy(c.document, null, () => s.cameraAt(0));
-    expect((seen.yaw, seen.distance, seen.pitch), (10, 8, 15));
-    expect(s.cameraAt(0).yaw, -30, reason: "and its own again after");
+    var seen = cameraDirecting(c.document)(s, 0);
+    expect((seen.yaw, seen.distance, seen.pitch, seen.lens), (10, 8, 15, 35),
+        reason: "its own view, whole");
+    var alone = c.document.removeElement("cam");
+    expect(cameraDirecting(alone)(s, 0).yaw, -30, reason: "no Camera");
   });
 
   test("a turn orbits; a size brings it closer", () {
@@ -129,13 +143,76 @@ void main() {
     expect((after.tx, after.tz), (0, 0));
   });
 
-  test("its settings in 3D are its own view", () {
+  testWidgets("played, a press finds what stands on it where it is seen",
+      semanticsEnabled: false, (tester) async {
     var c = make();
-    var cam = c.document.elementById("cam") as CameraElement;
-    c.replaceElement(cam.withView(view.copyWith(lens: 85)));
-    expect((c.document.elementById("cam") as CameraElement).view?.lens, 85);
-    var seen = directedBy(c.document, null, () => staged(c).cameraAt(0));
-    expect(seen.lens, 85);
+    var seen = seenThrough(c.document, "hero").box;
+    var own = stagedIn(c.document, c.document.elementById("hero")!, 0)!.box;
+    expect(seen.overlaps(own), isFalse, reason: "the Camera moves it");
+    var key = GlobalKey<CanvasStageState>();
+    setTestScreen(tester, const Size(1280, 800));
+    await tester.pumpWidget(canvasApp(SizedBox(
+        width: 1280,
+        height: 800,
+        child: CanvasStage(key: key, controller: c))));
+    await tester.pumpAndSettle();
+    c.play();
+    await tester.pump();
+    await tester.tapAt(key.currentState!.toStagePoint(seen.center));
+    await tester.pump();
+    c.pause();
+    expect(c.selection, {"hero"});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test("exported, what stands on it is drawn where the Camera sees it",
+      () async {
+    var c = make();
+    var hero = c.document.elementById("hero") as ShapeElement;
+    var doc =
+        c.document.withElement(hero.copyWith(fill: const Color(0xFFFF0000)));
+    var seen = seenThrough(doc, "hero").box.center;
+    var own = stagedIn(doc, hero, 0)!.box.center;
+    var image = await renderFrame(doc, scale: 0.25);
+    var bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    bool red(Offset p) {
+      var i = ((p.dy / 4).round() * image.width + (p.dx / 4).round()) * 4;
+      var px = bytes.buffer.asUint8List();
+      return px[i] > 200 && px[i + 1] < 60 && px[i + 2] < 60;
+    }
+
+    expect(red(seen), isTrue);
+    expect(red(own), isFalse);
+    image.dispose();
+  });
+
+  test("in a run of scenes, one with no Camera is seen through its own stage's",
+      () async {
+    var hero = ShapeElement(
+        const ElementBase(
+            id: "hero",
+            x: 900,
+            y: 200,
+            width: 100,
+            height: 300,
+            spot: StageSpot("st", x: 3, z: -2)),
+        fill: const Color(0xFFFF0000));
+    var doc = CanvasDocument(frameRate: 24, scenes: [
+      CanvasScene(id: "a", frames: 24, elements: [
+        stage(),
+        const CameraElement(ElementBase(id: "cam", width: 1280, height: 720),
+            view: view),
+      ]),
+      CanvasScene(id: "b", frames: 24, elements: [stage(), hero]),
+    ]);
+    var own = stagedIn(doc.goToScene(1), hero, 0)!.box.center;
+    var image = await renderFrame(doc, frame: 36, scale: 0.25);
+    var bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    var i = ((own.dy / 4).round() * image.width + (own.dx / 4).round()) * 4;
+    var px = bytes.buffer.asUint8List();
+    expect((px[i] > 200, px[i + 1] < 60), (true, true),
+        reason: "not through the other scene's Camera");
+    image.dispose();
   });
 
   test("exported, the stage is drawn through it", () async {

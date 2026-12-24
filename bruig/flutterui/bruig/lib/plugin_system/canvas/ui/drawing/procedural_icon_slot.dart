@@ -357,10 +357,11 @@ extension ProceduralIconSlot on ProceduralSettings {
     String suffix = "",
   }) =>
       [
-        for (var (which, end) in [("Least", value.least), ("Most", value.most)])
+        for (var (low, end) in [(true, value.least), (false, value.most)])
           CanvasNumberField(
-            key: ValueKey("ringIcon$name$which-${place.name}"),
-            label: which == "Least" ? "$label from" : "to",
+            key: ValueKey(
+                "ringIcon$name${low ? "Least" : "Most"}-${place.name}"),
+            label: low ? "$label from" : "to",
             decimals: decimals,
             width: 54,
             suffix: suffix,
@@ -372,7 +373,7 @@ extension ProceduralIconSlot on ProceduralSettings {
               _put(
                   spec.rings,
                   place,
-                  put(which == "Least"
+                  put(low
                       ? value.copyWith(least: v)
                       : value.copyWith(most: v)));
             },

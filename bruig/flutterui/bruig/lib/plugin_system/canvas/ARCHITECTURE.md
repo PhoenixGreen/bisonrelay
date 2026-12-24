@@ -833,7 +833,11 @@ frames the scene its card says so in place of the slow move's controls,
 which come back, as they were set, when the Camera is hidden or taken away.
 On a 3D stage the Camera is the stage's camera instead: `isStageScene` says
 whether a scene is one, and `stageCameraOf` beside it is where its
-stage's camera stands, which a new Camera starts from. What
+stage's camera stands, which a new Camera starts from. Played, exported
+or looked through, each scene drawn is seen through its own Camera
+(`cameraDirecting`, `render/camera_3d.dart`), handed to the drawing and to
+the press alike (see Backgrounds, How it is drawn); editing, the stage is
+seen through its own camera. What
 a Camera keys of its lens (focus, blur, vignette and how far it turns to its
 aim) are `KeyframeChannel`s, keyed through `ElementTrack.withValueKey`, the
 one way every panel's ◆ keys a value: a new key there pins nothing else.
@@ -1644,9 +1648,10 @@ own; its carrier lends all three as a `Carried` (`model/backdrop.dart`):
 track, `CanvasBackground.stageOn` and `parallaxOn` the page and the ids
 `backgroundStageId` (which a character standing on the canvas's stage
 names in its spot) and `backgroundParallaxId`. A camera on a frame is read
-from the carrier's track (`StageSet.cameraAt(track, frame, box)`,
+from the carrier's track (`StageSet.cameraAt(track, frame)`,
 `ParallaxScenery.cameraAt(track, frame)`, or `cameraAt(frame)` on a
-`Carried`), and the controller writes an edit back by the carrier's id,
+`Carried`): always the stage's own, a Camera element directing it being
+the drawing's to work out (below), and the controller writes an edit back by the carrier's id,
 settings and keys together (`putBackdrop`). A Background element keys both
 on its own track; the canvas's background keeps a track for each
 (`stageTrack`, `sceneryTrack`), so keys set on one never move the other. Both save their stage and scenery in one short form,
@@ -1762,6 +1767,26 @@ the pattern from its kept picture where there is one
 never shown another pattern's picture of its size while its own is made
 (two panels the same size would flash each other's), and while a gesture
 drafts it stretches its latest; the page is never resized by a gesture.
+
+A stage is seen through a `StageCameraOf` (`render/stage/stage_painter.dart`):
+its own camera (`ownCamera`), or, where the page is played, exported or
+looked through, what its scene's Camera makes of it (`cameraDirecting`,
+`render/camera_3d.dart`). Whoever draws a frame works that out from the
+document and hands it on: `paintCanvasDocument`'s `stageCamera`, which goes
+to `paintStage` for the stage and into the frame's `Staging`. A `Staging`
+is where everything standing on a stage is on one frame: the stages by id,
+made once (`stageNamed` asks the same rule once), and each element's
+`Staged` (its corners, box, depth, foot, shadow and the matrix a flat is
+drawn through), worked out once and asked again by the drawing, the order
+things are drawn in (`Staging.inOrder`: each stage's figures just after it,
+furthest first), the editor's marks over the page (the painter's own
+`Staging`) and a press (`StageHitTest.staging`), so a press lands where a
+figure is drawn whichever camera sees it. `stagedIn` is one answer asked
+away from a frame being drawn, through the stage's own camera. Stage
+metres are a `StagePoint` record (`x`, `y`, `z`), with the arithmetic on it
+(`StageMetres`, `render/stage/stage_camera.dart`) and `inScene`, the point
+in a 3D scene's mirrored coordinates; where one is seen on the page is a
+`SeenPoint`.
 
 `ProceduralDetail` is how finely the lit surfaces are worked out: the
 editor's by default, a thumbnail's coarser, an export's at its own pixels.

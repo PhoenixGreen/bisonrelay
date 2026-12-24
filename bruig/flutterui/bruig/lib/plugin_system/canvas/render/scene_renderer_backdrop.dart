@@ -12,7 +12,8 @@ void _paintDocumentBackground(
     ProceduralCache? backgrounds,
     double frameRate,
     [ui.Image? backdrop,
-    VideoShow Function(VideoElement)? videoShow]) {
+    VideoShow Function(VideoElement)? videoShow,
+    StageCameraOf stageCamera = ownCamera]) {
   // A backdrop handed in is the background rasterised once (ExportBackdrop).
   if (backdrop != null) {
     // Drawn unfiltered at one pixel to one, matching the slow road; scaled
@@ -55,7 +56,9 @@ void _paintDocumentBackground(
   // is drawn in front.
   var drawn = _paintStageOrScenery(canvas, rect, bg.backdrop,
       () => bg.stageOn(rect), () => bg.parallaxOn(rect), time, frameRate,
-      images: images, loopFrames: parallaxLoopFrames(doc));
+      images: images,
+      loopFrames: parallaxLoopFrames(doc),
+      stageCamera: stageCamera);
   if (!drawn && !covered) {
     _paintKeptPattern(
         canvas, rect, bg.spec, time, frameRate, images, backgrounds);
@@ -74,9 +77,9 @@ void _paintDocumentBackground(
   }
 }
 
-/// _paintStageOrScenery draws a background showing a stage or scenery
-/// ([kind]) on the frame [time] falls on, and says whether it did: false
-/// for a pattern, which its caller draws.
+/// _paintStageOrScenery draws a background showing a stage (seen through
+/// [stageCamera]) or scenery ([kind]) on the frame [time] falls on, and says
+/// whether it did: false for a pattern, which its caller draws.
 bool _paintStageOrScenery(
     ui.Canvas canvas,
     Rect rect,
@@ -86,11 +89,13 @@ bool _paintStageOrScenery(
     double time,
     double frameRate,
     {CanvasImageSource? images,
-    int? loopFrames}) {
+    int? loopFrames,
+    StageCameraOf stageCamera = ownCamera}) {
   if (kind == BackdropKind.flat) return false;
   var frame = (time * frameRate).round();
   if (kind == BackdropKind.stage) {
-    paintStage(canvas, rect, stage(), frame, images: images);
+    paintStage(canvas, rect, stage(), frame,
+        images: images, camera: stageCamera);
   } else {
     var s = scenery();
     paintParallax(canvas, rect, s.value, frame,
@@ -151,7 +156,8 @@ void _paintBackgroundElement(
     double frameRate,
     CanvasImageSource? images,
     ProceduralCache? backgrounds,
-    {int? loopFrames}) {
+    {int? loopFrames,
+    StageCameraOf stageCamera = ownCamera}) {
   if (e.cornerRadius > 0) {
     canvas.save();
     canvas.clipRRect(
@@ -159,7 +165,7 @@ void _paintBackgroundElement(
   }
   var drawn = _paintStageOrScenery(canvas, bounds, e.backdrop, () => e.staged,
       () => e.parallaxed, time, frameRate,
-      images: images, loopFrames: loopFrames);
+      images: images, loopFrames: loopFrames, stageCamera: stageCamera);
   if (!drawn) {
     _paintKeptPattern(
         canvas, bounds, e.spec, time, frameRate, images, backgrounds,

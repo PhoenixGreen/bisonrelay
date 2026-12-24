@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
@@ -119,8 +120,8 @@ class ModelScene extends ChangeNotifier {
   /// looking at [target] (the stage's metres): at [x], [z], [lift] off the
   /// floor, turned to [facing] degrees, [height] metres tall.
   void paintOnStage(ui.Canvas canvas, ui.Rect box,
-      {required (double, double, double) eye,
-      required (double, double, double) target,
+      {required StagePoint eye,
+      required StagePoint target,
       required double fovY,
       double x = 0,
       double z = 0,
@@ -132,23 +133,19 @@ class ModelScene extends ChangeNotifier {
     if (_disposed) return;
     var node = _node;
     if (node == null || box.width < 1 || box.height < 1) return;
-    // The stage's metres in the scene's: across mirrored, as for the stage
-    // and the characters (see StageScene.paint).
-    vm.Vector3 toScene((double, double, double) v) =>
-        vm.Vector3(-v.$1, v.$2, v.$3);
     var scale = height / math.max(0.001, _size.y);
     var feet = vm.Vector3(_centre.x, _centre.y - _size.y / 2, _centre.z);
     // Facing nought, towards the camera, as a glTF model already does;
     // turned the other way round, for the mirror.
-    node.localTransform = vm.Matrix4.translation(toScene((x, lift, z)))
+    node.localTransform = vm.Matrix4.translation((x: x, y: lift, z: z).inScene)
       ..rotateY(-facing * math.pi / 180)
       ..scaleByDouble(scale, scale, scale, 1)
       ..translateByVector3(-feet);
     _pose(plays);
     var camera = PerspectiveCamera(
         fovRadiansY: fovY,
-        position: toScene(eye),
-        target: toScene(target),
+        position: eye.inScene,
+        target: target.inScene,
         fovNear: 0.05,
         fovFar: 300);
     scene.render(camera, canvas, viewport: box, pixelRatio: pixelRatio);

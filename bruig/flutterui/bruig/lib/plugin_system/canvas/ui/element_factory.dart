@@ -424,7 +424,7 @@ CanvasElement newElement(
       var stage =
           stagesIn(document.elements, backdrop: document.drawnBackground)
               .firstOrNull
-              ?.$1;
+              ?.id;
       var already = stage == null
           ? 0
           : document.elements.where((e) => e.base.spot?.stage == stage).length;

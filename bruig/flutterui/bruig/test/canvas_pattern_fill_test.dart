@@ -78,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text("Ocean").last);
     await tester.pumpAndSettle();
-    expect(paletteNamed("Ocean")!.matches(fill().pattern), isTrue);
+    expect(Palettes.ocean.matches(fill().pattern), isTrue);
   });
 
   testWidgets("its own settings are behind a heading, and reach it",

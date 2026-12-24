@@ -56,7 +56,7 @@ Widget placementGroup(CanvasController controller, CanvasElement e,
           by: by,
           // A first stage, when it has none yet.
           stage: by == PlaceBy.stage && place.stage.isEmpty && stages.isNotEmpty
-              ? stages.first.$1
+              ? stages.first.id
               : null,
         )),
       ),
@@ -67,8 +67,8 @@ Widget placementGroup(CanvasController controller, CanvasElement e,
           value: place.stage,
           width: 150,
           options: [
-            for (var (id, name) in stages) (id, name),
-            if (!stages.any((s) => s.$1 == place.stage))
+            for (var s in stages) (s.id, s.name),
+            if (!stages.any((s) => s.id == place.stage))
               (place.stage, "Not here"),
           ],
           onChanged: (id) => set(place.copyWith(stage: id)),

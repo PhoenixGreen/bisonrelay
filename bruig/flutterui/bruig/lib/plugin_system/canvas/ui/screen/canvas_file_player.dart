@@ -16,6 +16,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart'
     show paintSequenceFrame;
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
@@ -201,7 +202,9 @@ class _CanvasFilePlayerState extends State<CanvasFilePlayer> {
         frame: c.frame,
         live: c.liveMotion,
         scale: size.width / page.width,
-        cameras: false);
+        cameras: false,
+        staging: Staging.of(doc, c.frame,
+            camera: cameraDirecting(doc, live: c.liveMotion)));
     bool on(CanvasElement e) => e is CameraElement
         ? e.movedBoundsAt(c.frame, doc, live: c.liveMotion).contains(p)
         : hits.contains(e, p);
@@ -322,18 +325,16 @@ class _PlayedPainter extends CustomPainter {
       canvas.restore();
       return;
     }
-    // On a 3D stage, its Camera is the stage's: see camera_3d.
-    directedBy(
-        doc,
-        c.liveMotion,
-        () => paintCanvasDocument(canvas, doc,
-            frame: c.frame,
-            images: c.images,
-            counterValue: c.counterValue,
-            liveMotion: c.liveMotion,
-            camera: c.gaming
-                ? c.gameFraming
-                : sceneFraming(doc, c.frame, live: c.liveMotion)));
+    paintCanvasDocument(canvas, doc,
+        frame: c.frame,
+        images: c.images,
+        counterValue: c.counterValue,
+        liveMotion: c.liveMotion,
+        camera: c.gaming
+            ? c.gameFraming
+            : sceneFraming(doc, c.frame, live: c.liveMotion),
+        // On a 3D stage, its Camera is the stage's: see camera_3d.
+        stageCamera: cameraDirecting(doc, live: c.liveMotion));
     // A marker's label while playback holds at it, as the editor shows it.
     if (c.holdingMarker case var note?) paintMarkerNote(canvas, page, note);
     canvas.restore();

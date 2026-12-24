@@ -56,15 +56,15 @@ class StageGizmo {
   /// zoom. Null where the camera cannot see its foot.
   static StageGizmo? of(
       CanvasElement e, Staged at, StageTool tool, double pageScale) {
-    var (x, y, z) = at.footOnStage;
-    var depth = at.view.see(x, y, z).depth;
+    var foot = at.footOnStage;
+    var depth = at.view.see(foot.x, foot.y, foot.z).depth;
     if (depth <= StageView.nearest || pageScale <= 0) return null;
     var length = onScreen / pageScale / at.view.scaleAt(depth);
     return StageGizmo._(at, tool, length, e is Character3dElement);
   }
 
   /// _foot is the point it stands on, in metres.
-  (double, double, double) get _foot => at.footOnStage;
+  StagePoint get _foot => at.footOnStage;
 
   bool get _onWall => at.spot.stand == SpotStand.wall;
 
@@ -82,26 +82,22 @@ class StageGizmo {
 
   Offset _see(double x, double y, double z) => at.view.see(x, y, z).page;
 
-  Offset get centre {
-    var (x, y, z) = _foot;
-    return _see(x, y, z);
-  }
+  Offset get centre => _see(_foot.x, _foot.y, _foot.z);
 
-  static (double, double, double) _way(GizmoPart axis) => switch (axis) {
-        GizmoPart.x => (1, 0, 0),
-        GizmoPart.y => (0, 1, 0),
-        _ => (0, 0, 1),
+  static StagePoint _way(GizmoPart axis) => switch (axis) {
+        GizmoPart.x => (x: 1, y: 0, z: 0),
+        GizmoPart.y => (x: 0, y: 1, z: 0),
+        _ => (x: 0, y: 0, z: 1),
       };
 
   Offset tip(GizmoPart axis) {
-    var (x, y, z) = _foot;
-    var (dx, dy, dz) = _way(axis);
-    return _see(x + dx * length, y + dy * length, z + dz * length);
+    var p = _foot + _way(axis) * length;
+    return _see(p.x, p.y, p.z);
   }
 
   /// square is the floor square's corners, between the x and z arrows.
   List<Offset> get square {
-    var (x, y, z) = _foot;
+    var (:x, :y, :z) = _foot;
     var a = length * 0.14, b = length * 0.5;
     return [
       _see(x + a, y, z + a),
@@ -112,7 +108,7 @@ class StageGizmo {
   }
 
   List<Offset> get _ring {
-    var (x, y, z) = _foot;
+    var (:x, :y, :z) = _foot;
     var r = length * 0.7;
     return [
       for (var k = 0; k < 48; k++)
@@ -123,14 +119,14 @@ class StageGizmo {
 
   /// _facingTick is the point on the ring it faces towards.
   Offset get _facingTick {
-    var (x, y, z) = _foot;
+    var (:x, :y, :z) = _foot;
     var t = at.spot.facing * math.pi / 180, r = length * 0.7;
     return _see(x + math.sin(t) * r, y, z + math.cos(t) * r);
   }
 
   /// scaleBox is the scale handle's middle, atop its stem.
   Offset get scaleBox {
-    var (x, y, z) = _foot;
+    var (:x, :y, :z) = _foot;
     return _see(x, y + length * 0.86, z);
   }
 
@@ -205,7 +201,7 @@ class StageGizmo {
         return spot.copyWith(
             x: snap(spot.x + b.dx - a.dx), z: snap(spot.z + b.dy - a.dy));
       case GizmoPart.turn:
-        var (x, y, z) = _foot;
+        var (:x, :y, :z) = _foot;
         var a = at.view.toFloor(from, y: y), b = at.view.toFloor(to, y: y);
         if (a == null || b == null) return spot;
         var a0 = math.atan2(a.dx - x, a.dy - z);

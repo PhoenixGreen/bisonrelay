@@ -9,6 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_kit.dart';
@@ -100,9 +101,12 @@ void paintSelectionBox(Canvas canvas, StageSelectionMarks selection,
   }
 }
 
-/// paintChosenBoxes outlines each element of a multi-selection.
+/// paintChosenBoxes outlines each element of a multi-selection. [staging],
+/// here and in the marks below, is the page's as drawn (see Staging); made
+/// afresh where it is not given.
 void paintChosenBoxes(Canvas canvas, Set<String> ids, StageShown shown,
-    LiveMotion? motion, double scale, Offset origin) {
+    LiveMotion? motion, double scale, Offset origin,
+    {Staging? staging}) {
   var document = shown.document;
   var paint = Paint()
     ..style = PaintingStyle.stroke
@@ -110,7 +114,8 @@ void paintChosenBoxes(Canvas canvas, Set<String> ids, StageShown shown,
     ..color = stageBlue.withAlpha(0x99);
 
   for (var element in chosenOutlines(document, ids)) {
-    for (var corners in outlinesOnPage(element, shown, motion)) {
+    for (var corners
+        in outlinesOnPage(element, shown, motion, staging: staging)) {
       canvas.drawPath(
           Path()..addPolygon([for (var p in corners) p * scale + origin], true),
           paint);
@@ -124,9 +129,14 @@ void paintChosenBoxes(Canvas canvas, Set<String> ids, StageShown shown,
 /// drawn. What keeps an answer of its own is its moved box turned and
 /// slanted as it rests.
 List<List<Offset>> outlinesOnPage(
-    CanvasElement element, StageShown shown, LiveMotion? motion) {
+    CanvasElement element, StageShown shown, LiveMotion? motion,
+    {Staging? staging}) {
   var hits = StageHitTest(
-      document: shown.document, frame: shown.frame, live: motion, scale: 1);
+      document: shown.document,
+      frame: shown.frame,
+      live: motion,
+      scale: 1,
+      staging: staging);
   if (hits.outlines(element) case var quads?) return quads;
   var box = element.movedBoundsAt(shown.frame, shown.document, live: motion);
   return [
@@ -138,7 +148,8 @@ List<List<Offset>> outlinesOnPage(
 /// paintWholeChain draws the element previewed from a chain join faintly
 /// as its whole chain has it, to compare with where the join leaves it.
 void paintWholeChain(Canvas canvas, StageShown shown, StageLive live,
-    double scale, Offset origin) {
+    double scale, Offset origin,
+    {Staging? staging}) {
   if (live.liveMotion.value case MotionPreview(:var element, :var playing)) {
     var document = shown.document;
     var e = document.elementById(element);
@@ -151,7 +162,8 @@ void paintWholeChain(Canvas canvas, StageShown shown, StageLive live,
         document: document,
         liveMotion: playing,
         backgrounds: live.backgrounds,
-        editing: true);
+        editing: true,
+        staging: staging);
     canvas.restore();
     canvas.restore();
   }
@@ -161,7 +173,8 @@ void paintWholeChain(Canvas canvas, StageShown shown, StageLive live,
 /// Chain: its middle's path three seconds either side of now, dashed, and
 /// faint copies where it was a moment before. Nothing if it stands still.
 void paintTrail(Canvas canvas, StageSelectionMarks selection, StageShown shown,
-    StageLive live, double scale, Offset origin) {
+    StageLive live, double scale, Offset origin,
+    {Staging? staging}) {
   if (!selection.trail || selection.ids.length != 1) return;
   var document = shown.document;
   var frame = shown.frame;
@@ -221,7 +234,8 @@ void paintTrail(Canvas canvas, StageSelectionMarks selection, StageShown shown,
         liveMotion:
             motion == null ? null : liveShifted(motion, (f - frame) / rate),
         backgrounds: live.backgrounds,
-        editing: true);
+        editing: true,
+        staging: staging?.at(f));
     canvas.restore();
   }
   canvas.restore();
@@ -230,7 +244,8 @@ void paintTrail(Canvas canvas, StageSelectionMarks selection, StageShown shown,
 /// paintCopies shows the selected reused element's copies: each outlined
 /// faintly, those picked (what its chain edits) ringed and numbered.
 void paintCopies(Canvas canvas, StageSelectionMarks selection, StageShown shown,
-    LiveMotion? motion, double scale, Offset origin) {
+    LiveMotion? motion, double scale, Offset origin,
+    {Staging? staging}) {
   if (selection.ids.length != 1) return;
   var document = shown.document;
   var e = document.elementById(selection.ids.first);
@@ -246,7 +261,7 @@ void paintCopies(Canvas canvas, StageSelectionMarks selection, StageShown shown,
     ..color = const Color(0xFFE2B04A);
   // Each copy where it is drawn, its box laid on the page by its own place,
   // so a turned copy is ringed turned. A line or a path keeps its box.
-  var placed = placesItsBox(e, document, shown.frame);
+  var placed = placesItsBox(e, document, shown.frame, staging: staging);
   (Rect, BoxFrame) copyBox(int i) {
     if (!placed) {
       return (
