@@ -1228,28 +1228,25 @@ extension CanvasStaging on CanvasController {
 
   /// stageFilmed is [stage] with its camera at [camera]: its own setting
   /// until the camera is keyed, then this frame's key.
-  StageElement stageFilmed(StageElement stage, StageCamera camera) {
-    var keyed = stage.track?.keys
-            .any((k) => k.values.keys.any((c) => c.startsWith("cam."))) ??
-        false;
-    if (!keyed) return stage.copyWith(camera: camera);
-    return stage.withBase(
-            track: _pinnedAt(stage.track!, _frame, camera.channels))
-        as StageElement;
+  Carried<StageSet> stageFilmed(Carried<StageSet> stage, StageCamera camera) {
+    if (!_cameraKeyed(stage)) {
+      return stage.withValue(stage.value.copyWith(camera: camera));
+    }
+    return stage.withTrack(_pinnedAt(stage.track!, _frame, camera.channels));
   }
 
   /// stageOf is the stage called [id] as it is drawn on this canvas: a
   /// Background element showing one, or the background behind the canvas.
-  StageElement? stageOf(String id) => stageNamed(id, _document.elements,
+  Carried<StageSet>? stageOf(String id) => stageNamed(id, _document.elements,
       backdrop: _document.drawnBackground, page: _document.size.rect);
 
   /// putStage writes [stage] back where it lives (see putBackdrop), its
   /// settings and its camera's keys both.
-  void putStage(StageElement stage, {bool transient = false}) =>
+  void putStage(Carried<StageSet> stage, {bool transient = false}) =>
       putBackdrop(stage, transient: transient);
 
   /// parallaxOf is the parallax scenery [id] as drawn, as [stageOf] is.
-  ParallaxElement? parallaxOf(String id) {
+  Carried<ParallaxScenery>? parallaxOf(String id) {
     if (id == backgroundParallaxId) {
       var bg = _document.drawnBackground;
       return bg.isParallax ? bg.parallaxOn(_document.size.rect) : null;
@@ -1262,81 +1259,85 @@ extension CanvasStaging on CanvasController {
   }
 
   /// parallaxFilmed is [p] with its camera at [camera], as [stageFilmed].
-  ParallaxElement parallaxFilmed(ParallaxElement p, ParallaxCamera camera) {
-    if (!_cameraKeyed(p)) return p.copyWith(camera: camera);
-    return p.withBase(track: _pinnedAt(p.track!, _frame, camera.channels))
-        as ParallaxElement;
+  Carried<ParallaxScenery> parallaxFilmed(
+      Carried<ParallaxScenery> p, ParallaxCamera camera) {
+    if (!_cameraKeyed(p)) return p.withValue(p.value.copyWith(camera: camera));
+    return p.withTrack(_pinnedAt(p.track!, _frame, camera.channels));
   }
 
-  /// putBackdrop writes a stage or a parallax back where it lives: its
-  /// Background element, or the background behind the canvas.
-  void putBackdrop(CanvasElement backdrop, {bool transient = false}) {
+  /// putBackdrop writes a stage or a parallax back where it lives, its
+  /// camera's keys with it: its Background element, or the background
+  /// behind the canvas.
+  void putBackdrop(Carried<Object> backdrop, {bool transient = false}) {
     var bg = _document.editedBackground;
-    switch (backdrop) {
-      case StageElement s when s.id == backgroundStageId:
-        setBackground(bg.copyWith(backdrop: BackdropKind.stage, stage: s),
+    var track = backdrop.track;
+    switch (backdrop.value) {
+      case StageSet s when backdrop.id == backgroundStageId:
+        setBackground(
+            bg.copyWith(
+                backdrop: BackdropKind.stage, stage: s, stageTrack: track),
             transient: transient);
         return;
-      case ParallaxElement p when p.id == backgroundParallaxId:
+      case ParallaxScenery p when backdrop.id == backgroundParallaxId:
         setBackground(
-            bg.copyWith(backdrop: BackdropKind.parallax, parallax: p),
+            bg.copyWith(
+                backdrop: BackdropKind.parallax,
+                parallax: p,
+                sceneryTrack: track),
             transient: transient);
         return;
     }
     if (_document.elementById(backdrop.id) case BackgroundElement b) {
-      switch (backdrop) {
-        case StageElement s:
-          replaceElement(b.withStage(s), transient: transient);
-          return;
-        case ParallaxElement p:
-          replaceElement(b.withParallax(p), transient: transient);
-          return;
+      switch (backdrop.value) {
+        case StageSet s:
+          replaceElement(b.withStage(s, track: track), transient: transient);
+        case ParallaxScenery p:
+          replaceElement(b.withParallax(p, track: track),
+              transient: transient);
       }
     }
-    replaceElement(backdrop, transient: transient);
   }
 
   /// panAcross keys [p]'s camera to travel [distance] design units across
   /// the scene, from the first frame to the last.
-  void panAcross(ParallaxElement p, double distance) {
+  void panAcross(Carried<ParallaxScenery> p, double distance) {
     var last = math.max(1, _document.frames - 1);
     var from = p.cameraAt(0);
     var track = _pinnedAt(p.track ?? ElementTrack.empty, 0, from.channels);
     track =
         _pinnedAt(track, last, from.copyWith(x: from.x + distance).channels);
-    putBackdrop(p.withBase(track: track));
+    putBackdrop(p.withTrack(track));
   }
 
-  bool _cameraKeyed(CanvasElement e) =>
+  bool _cameraKeyed(Carried<Object> e) =>
       e.track?.keys.any((k) => k.values.keys.any((c) => c.startsWith("cam."))) ??
       false;
 
   /// _cameraNow and _cameraRest are a filmed backdrop's camera on this frame
   /// and its own setting, as keyframe channels.
-  Map<String, double> _cameraNow(CanvasElement e) => switch (e) {
-        StageElement s => s.cameraAt(_frame).channels,
-        ParallaxElement p => p.cameraAt(_frame).channels,
+  Map<String, double> _cameraNow(Carried<Object> e) => switch (e.value) {
+        StageSet s => s.cameraAt(e.track, _frame, e.box).channels,
+        ParallaxScenery p => p.cameraAt(e.track, _frame).channels,
         _ => const {},
       };
 
-  Map<String, double> _cameraRest(CanvasElement e) => switch (e) {
-        StageElement s => s.camera.channels,
-        ParallaxElement p => p.camera.channels,
+  Map<String, double> _cameraRest(Carried<Object> e) => switch (e.value) {
+        StageSet s => s.camera.channels,
+        ParallaxScenery p => p.camera.channels,
         _ => const {},
       };
 
   /// keyCamera keys [stage]'s camera on this frame, and on the first frame
   /// the first time, so the move starts where the camera was.
-  void keyCamera(CanvasElement stage) {
+  void keyCamera(Carried<Object> stage) {
     var track = stage.track ?? ElementTrack.empty;
     if (!_cameraKeyed(stage) && _frame != 0) {
       track = _pinnedAt(track, 0, _cameraRest(stage));
     }
-    putBackdrop(
-        stage.withBase(track: _pinnedAt(track, _frame, _cameraNow(stage))));
+    putBackdrop(stage.withTrack(_pinnedAt(track, _frame, _cameraNow(stage))));
   }
 
-  bool hasCameraKey(CanvasElement stage) =>
+  bool hasCameraKey(Carried<Object> stage) =>
       stage.track
           ?.keyAt(_frame)
           ?.values
@@ -1344,7 +1345,7 @@ extension CanvasStaging on CanvasController {
           .any((c) => c.startsWith("cam.")) ??
       false;
 
-  void clearCameraKey(CanvasElement stage) {
+  void clearCameraKey(Carried<Object> stage) {
     var track = stage.track;
     var at = track?.keyAt(_frame);
     if (track == null || at == null) return;
@@ -1352,10 +1353,9 @@ extension CanvasStaging on CanvasController {
       for (var v in at.values.entries)
         if (!v.key.startsWith("cam.")) v.key: v.value,
     });
-    putBackdrop(stage.withBase(
-        track: without.isRest && without.frame != 0
-            ? track.withoutFrame(_frame)
-            : track.withKey(without)));
+    putBackdrop(stage.withTrack(without.isRest && without.frame != 0
+        ? track.withoutFrame(_frame)
+        : track.withKey(without)));
   }
 
   bool spotKeyed(CanvasElement e) =>

@@ -1,5 +1,6 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -42,7 +43,7 @@ List<Widget> stageSpotSettings(
       ? null
       : stageNamed(spot.stage, doc.elements,
           backdrop: doc.drawnBackground, page: doc.size.rect);
-  final size = stage?.size ?? 6;
+  final size = stage?.value.size ?? StageSet.initial.size;
   final body = e is Character3dElement;
   return [
     section(e, "stageSpot",

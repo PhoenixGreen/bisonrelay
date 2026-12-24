@@ -229,7 +229,6 @@ extension StagePress on CanvasStageState {
     if (HardwareKeyboard.instance.isAltPressed) {
       var hit = _hitElement(doc);
       var held = switch (hit) {
-        StageElement s => s,
         BackgroundElement b when b.isStage => b.staged,
         null => controller.stageOf(backgroundStageId),
         _ => null,

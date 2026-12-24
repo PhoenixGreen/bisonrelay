@@ -78,11 +78,6 @@ CanvasElement elementFromJson(Map<String, dynamic> json) {
       return CameraElement.fromJson(json, base);
     case ElementKind.object3d:
       return Object3dElement.fromJson(json, base);
-    // Never saved alone (a background carries them), so read as an unknown
-    // kind: a placeholder.
-    case ElementKind.stage:
-    case ElementKind.parallax:
-      return ShapeElement.fromJson(json, base);
     case ElementKind.sprite:
       return SpriteElement.fromJson(json, base);
     case ElementKind.tileMap:

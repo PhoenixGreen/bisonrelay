@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Rect;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/element_samples.dart';
@@ -97,6 +100,30 @@ const samplesFailingYet = <String, Map<String, String>>{
 };
 
 void main() {
+  // No build put a stage or scenery on the page by itself, but a file may
+  // still name one: it opens as a placeholder, as a kind from a newer build
+  // does, keeping its place and name.
+  test("a stage or scenery saved alone opens as a placeholder shape", () {
+    for (var kind in ["stage", "parallax"]) {
+      var read = elementFromJson({
+        "kind": kind,
+        "id": "old-$kind",
+        "name": "Old $kind",
+        "x": 10.0,
+        "y": 20.0,
+        "w": 300.0,
+        "h": 200.0,
+        "camera": {"yaw": 20.0, "x": 40.0},
+        "layers": <Object>[],
+      });
+      expect(read, isA<ShapeElement>(), reason: kind);
+      expect(read.kind, ElementKind.shape);
+      expect(read.id, "old-$kind");
+      expect(read.name, "Old $kind");
+      expect(read.bounds, const Rect.fromLTWH(10, 20, 300, 200));
+    }
+  });
+
   for (var (name, element) in [...elementSamples(), ...filledSamples()]) {
     String? failingYet(String test) => samplesFailingYet[name]?[test];
     group(name, () {

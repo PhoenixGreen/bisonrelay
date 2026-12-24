@@ -1631,9 +1631,31 @@ order in the dropdown. A background's first choice, a pattern, a 3D stage
 or parallax scenery, is `BackdropKind` (`model/backdrop.dart`), made by
 `withBackdrop` on whichever carries it (`CanvasBackground`,
 `BackgroundElement`): a stage or scenery it has kept is shown again, and
-one it never had starts as `StageElement.initial` or
-`ParallaxElement.initial` (the first of the looks, `greenHills`) under the
-carrier's own base. A carrier showing scenery it has none of draws none.
+one it never had starts as `StageSet.initial` or
+`ParallaxScenery.initial` (the first of the looks, `greenHills`). A carrier
+showing scenery it has none of draws none.
+
+The stage and the scenery are plain settings, not elements: `StageSet`
+(`model/stage_set.dart`: camera, floor, wall, sky, light) and
+`ParallaxScenery` (`model/parallax_scenery.dart`: camera and layers), each
+with its `==` over every field. Neither has a box, an id or a track of its
+own; its carrier lends all three as a `Carried` (`model/backdrop.dart`):
+`BackgroundElement.staged` and `parallaxed` lend the element's id, box and
+track, `CanvasBackground.stageOn` and `parallaxOn` the page and the ids
+`backgroundStageId` (which a character standing on the canvas's stage
+names in its spot) and `backgroundParallaxId`. A camera on a frame is read
+from the carrier's track (`StageSet.cameraAt(track, frame, box)`,
+`ParallaxScenery.cameraAt(track, frame)`, or `cameraAt(frame)` on a
+`Carried`), and the controller writes an edit back by the carrier's id,
+settings and keys together (`putBackdrop`). A Background element keys both
+on its own track; the canvas's background keeps a track for each
+(`stageTrack`, `sceneryTrack`), so keys set on one never move the other. Both save their stage and scenery in one short form,
+`StageSet.toJson` and `ParallaxScenery.toJson`, the canvas background's
+tracks beside them; its reader also reads an older file's stage or scenery
+written as a whole element, taking that element's track as the
+background's. A saved element of kind "stage" or "parallax", which no
+build put on the page, opens as a placeholder shape like any kind this
+build does not know.
 
 A recipe is told apart by its `identity`, its saved form written out once
 and remembered against it: its `==`, the kept pictures' keys
@@ -1678,12 +1700,12 @@ elsewhere is kept.
 
 A 3D stage's camera has its ranges on `StageCamera` (`pitchRange`,
 `distanceRange`, `lensRange`, the aim's three, and `yawRange`, ten times the
-turn its panel's Orbit offers, `orbitRange`) and its floor on `StageElement`
+turn its panel's Orbit offers, `orbitRange`) and its floor on `StageSet`
 (`sizeRange`), each held by `copyWith` and the reader and offered by the
 panel, whose resets are the camera and stage as made.
 
 Parallax scenery has its own table, `ParallaxAmounts`
-(`model/elements/parallax_element.dart`): the camera, its zoom and each
+(`model/parallax_scenery.dart`): the camera, its zoom and each
 layer's numbers, which its `copyWith` holds every edit and every read to
 and its panel offers; a layer's name is read as a label and its picture as
 an id. A layer whose place still overflows is not drawn rather than

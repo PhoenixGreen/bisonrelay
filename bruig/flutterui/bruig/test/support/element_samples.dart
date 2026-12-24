@@ -21,13 +21,13 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/metronome_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/play_task_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
@@ -1147,7 +1147,7 @@ BackgroundElement fullStage(CanvasDocument doc) {
   ])) as BackgroundElement;
   return keyed.copyWith(
     backdrop: BackdropKind.stage,
-    stage: const StageElement(ElementBase(id: ""),
+    stage: const StageSet(
         camera: camera,
         floor: Color(0xFF7A8C5E),
         pattern: FloorPattern.tiles,
@@ -1211,7 +1211,7 @@ BackgroundElement fullScenery(CanvasDocument doc) {
         visible: i != 3,
       ),
   ];
-  return e.withParallax(ParallaxElement(const ElementBase(id: ""),
+  return e.withParallax(ParallaxScenery(
       camera: const ParallaxCamera(x: 340, y: -60, zoom: 1.6), layers: layers));
 }
 

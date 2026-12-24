@@ -1,10 +1,11 @@
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/edge_mask.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 
 /// BackgroundElement is a generated pattern (see procedural_spec.dart) as
 /// an element, or, by [backdrop], a 3D stage ([staged]) or scenery
@@ -25,11 +26,11 @@ class BackgroundElement extends CanvasElement {
 
   /// stage is the stage's settings, or null for none made; kept while the
   /// pattern shows, so switching back keeps the set. See [staged].
-  final StageElement? stage;
+  final StageSet? stage;
 
   /// parallax is its parallax scenery, kept the same way, its camera's keys
   /// on this element's track. See [parallaxed].
-  final ParallaxElement? parallax;
+  final ParallaxScenery? parallax;
 
   const BackgroundElement(
     super.base, {
@@ -54,43 +55,40 @@ class BackgroundElement extends CanvasElement {
   @override
   Set<String> get assetIds => {...?parallax?.assetIds};
 
-  /// parallaxed is the scenery in this element's box, on its track: the
-  /// parallax counterpart of [staged].
-  ParallaxElement get parallaxed =>
-      (parallax ?? const ParallaxElement(ElementBase(id: ""))).rebase(base)
-          as ParallaxElement;
+  /// parallaxed is the scenery as this element draws it, as [staged] is the
+  /// stage.
+  Carried<ParallaxScenery> get parallaxed =>
+      _carried(parallax ?? const ParallaxScenery());
 
-  /// withParallax is this element drawing [next], its camera keys taken
-  /// onto this element's own track.
-  BackgroundElement withParallax(ParallaxElement next) {
-    var kept = next.rebase(const ElementBase(id: "")) as ParallaxElement;
-    var self = next.track == null ? this : withBase(track: next.track);
-    return (self as BackgroundElement)
-        .copyWith(backdrop: BackdropKind.parallax, parallax: kept);
-  }
+  /// staged is the stage as this element draws it: in this element's box,
+  /// under this element's id (what a character standing on it names), on
+  /// this element's track (where the camera's keys are).
+  Carried<StageSet> get staged => _carried(stage ?? StageSet.initial);
 
-  /// staged is the stage as this element draws it: its settings in this
-  /// element's box, under this element's id (what a character standing on
-  /// it names), on this element's track (where the camera's keys are).
-  StageElement get staged =>
-      (stage ?? StageElement.initial).rebase(base) as StageElement;
+  Carried<T> _carried<T>(T value) =>
+      Carried(id, value, box: bounds, track: track, locked: locked);
 
-  /// withStage is this element drawing [next]: its settings kept, and its
-  /// camera keys taken onto this element's own track.
-  BackgroundElement withStage(StageElement next) {
-    var kept = next.rebase(const ElementBase(id: "")) as StageElement;
-    var self = next.track == null ? this : withBase(track: next.track);
-    return (self as BackgroundElement)
-        .copyWith(backdrop: BackdropKind.stage, stage: kept);
-  }
+  /// withStage is this element drawing [next], and its camera's keys on
+  /// [track] where one is given.
+  BackgroundElement withStage(StageSet next, {ElementTrack? track}) =>
+      _onTrack(track).copyWith(backdrop: BackdropKind.stage, stage: next);
+
+  /// withParallax is this element drawing [next], as [withStage].
+  BackgroundElement withParallax(ParallaxScenery next,
+          {ElementTrack? track}) =>
+      (_onTrack(track))
+          .copyWith(backdrop: BackdropKind.parallax, parallax: next);
+
+  BackgroundElement _onTrack(ElementTrack? track) =>
+      track == null ? this : withBase(track: track) as BackgroundElement;
 
   /// withBackdrop is this element drawing [kind]: a stage or scenery it has
   /// kept is shown again, and one it never had starts as first made.
   BackgroundElement withBackdrop(BackdropKind kind) => copyWith(
       backdrop: kind,
-      stage: kind == BackdropKind.stage ? stage ?? StageElement.initial : null,
+      stage: kind == BackdropKind.stage ? stage ?? StageSet.initial : null,
       parallax: kind == BackdropKind.parallax
-          ? parallax ?? ParallaxElement.initial
+          ? parallax ?? ParallaxScenery.initial
           : null);
 
   @override
@@ -107,8 +105,8 @@ class BackgroundElement extends CanvasElement {
           double? cornerRadius,
           EdgeMask? mask,
           BackdropKind? backdrop,
-          StageElement? stage,
-          ParallaxElement? parallax}) =>
+          StageSet? stage,
+          ParallaxScenery? parallax}) =>
       BackgroundElement(base,
           spec: spec ?? this.spec,
           cornerRadius: cornerRadius ?? this.cornerRadius,
@@ -118,18 +116,16 @@ class BackgroundElement extends CanvasElement {
           parallax: parallax ?? this.parallax);
 
   /// mapOwnColours maps the pattern, the stage and the scenery, each shown
-  /// only while it is the one drawn. The stage and scenery are kept without
-  /// a base of their own (this element's stands for theirs), so only their
-  /// own colours are mapped.
+  /// only while it is the one drawn.
   @override
   BackgroundElement mapOwnColours(ColourMap f) {
     var p = ColourPass(f);
     var spec = p.part(this.spec,
         (s) => s.mapColours(f.shownOnlyIf(backdrop == BackdropKind.flat)));
-    var stage = p.partOrNone(
-        this.stage, (s) => s.mapOwnColours(f.shownOnlyIf(isStage)));
+    var stage =
+        p.partOrNone(this.stage, (s) => s.mapColours(f.shownOnlyIf(isStage)));
     var parallax = p.partOrNone(
-        this.parallax, (s) => s.mapOwnColours(f.shownOnlyIf(isParallax)));
+        this.parallax, (s) => s.mapColours(f.shownOnlyIf(isParallax)));
     if (!p.changed) return this;
     return copyWith(spec: spec, stage: stage, parallax: parallax);
   }
@@ -140,8 +136,8 @@ class BackgroundElement extends CanvasElement {
         if (cornerRadius > 0) "cr": cornerRadius,
         if (mask.on) "mask": mask.toJson(),
         if (backdrop != _defaults.backdrop) "backdrop": backdrop.name,
-        if (stage != null) "stage": stage!.props(),
-        if (parallax != null) "parallax": parallax!.props(),
+        if (stage != null) "stage": stage!.toJson(),
+        if (parallax != null) "parallax": parallax!.toJson(),
       };
 
   factory BackgroundElement.fromJson(
@@ -153,9 +149,6 @@ class BackgroundElement extends CanvasElement {
               .clamp(0.0, cornerRadiusMost),
           mask: jsonSpec(json["mask"], EdgeMask.fromJson, _defaults.mask),
           backdrop: BackdropKind.fromName(jsonStr(json["backdrop"])),
-          stage: jsonSpec(json["stage"],
-              (m) => StageElement.fromJson(m, const ElementBase(id: "")), null),
-          parallax: jsonSpec(json["parallax"],
-              (m) => ParallaxElement.fromJson(m, const ElementBase(id: "")),
-              null));
+          stage: jsonSpec(json["stage"], StageSet.fromJson, null),
+          parallax: jsonSpec(json["parallax"], ParallaxScenery.fromJson, null));
 }

@@ -174,7 +174,8 @@ List<_Subject> _builtIn() {
       for (var look in looksFor(style))
         _Subject.pattern("background ${style.name}: ${look.name}", look.spec),
     for (var look in parallaxLooks)
-      _Subject.element("scenery ${look.name}", look.scenery),
+      _Subject("scenery ${look.name}", () => look.scenery.toJson(),
+          (f) => look.scenery.mapColours(f).toJson()),
     for (var look in builtInLooks)
       _Subject.element(
           "picture look ${look.name}", withLookApplied(picture, look.action)),

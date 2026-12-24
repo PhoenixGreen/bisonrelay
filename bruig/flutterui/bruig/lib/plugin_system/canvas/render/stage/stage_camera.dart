@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 
 // stage_camera.dart is how a 3D stage is seen: where a camera stands, which
 // way it looks, and where a stage point lands on the page. The stage is in

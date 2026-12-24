@@ -17,7 +17,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/layout_geometry.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
@@ -446,7 +446,7 @@ void main() {
         BackgroundElement(
             const ElementBase(id: "st", x: 0, y: 0, width: 1280, height: 720),
             backdrop: BackdropKind.stage,
-            stage: StageElement(const ElementBase(id: ""))),
+            stage: StageSet()),
         cam,
       ]);
       var stage = await pump(tester, c);

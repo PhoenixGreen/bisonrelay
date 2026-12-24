@@ -1,8 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_pose.dart';
@@ -15,11 +16,12 @@ import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
 // clip has got; across and down without a place (a shake) pan it. Used while
 // playing, exporting and looking through it; editing uses the stage's own.
 
-/// camera3dAt is what [cam] makes of [stage]'s camera on [frame] of [doc].
+/// camera3dAt is what [cam] makes of a stage's [own] camera, framing [box],
+/// on [frame] of [doc].
 StageCamera camera3dAt(
-    CameraElement cam, StageElement stage, int frame, CanvasDocument doc,
+    CameraElement cam, StageCamera own, Rect box, int frame, CanvasDocument doc,
     {LiveMotion? live}) {
-  var base = cam.view ?? stage.ownCameraAt(frame);
+  var base = cam.view ?? own;
   var pose = poseWithMotion(cam, frame, doc, live: live);
   var yaw = base.yaw + pose.rotate;
   var distance = base.distance / math.max(0.05, pose.scale);
@@ -32,7 +34,7 @@ StageCamera camera3dAt(
     tz += (spot.$3 - tz) * f;
   } else if (pose.dx != 0 || pose.dy != 0) {
     // Panned in the picture's plane: across along the camera's right.
-    var view = StageView(stage.bounds, base.copyWith(yaw: yaw));
+    var view = StageView(box, base.copyWith(yaw: yaw));
     var hfov = 2 * math.atan(36 / (2 * base.lens));
     var metres =
         2 * distance * math.tan(hfov / 2) / math.max(1, doc.size.rect.width);
@@ -95,12 +97,12 @@ StageCamera camera3dAt(
 T directedBy<T>(CanvasDocument doc, LiveMotion? live, T Function() paint) {
   var cam = cameraOf(doc);
   if (cam == null || !isStageScene(doc)) return paint();
-  var was = StageElement.director;
-  StageElement.director =
-      (stage, frame) => camera3dAt(cam, stage, frame, doc, live: live);
+  var was = StageSet.director;
+  StageSet.director =
+      (own, box, frame) => camera3dAt(cam, own, box, frame, doc, live: live);
   try {
     return paint();
   } finally {
-    StageElement.director = was;
+    StageSet.director = was;
   }
 }

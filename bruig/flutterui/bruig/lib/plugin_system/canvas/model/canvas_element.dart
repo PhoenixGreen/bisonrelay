@@ -46,16 +46,8 @@ enum ElementKind {
   video("Video"),
   vector("Vector"),
   character3d("3D character"),
-
-  /// stage is the 3D set a background carries (BackdropKind.stage), never
-  /// added by itself.
-  stage("3D stage"),
   sprite("Sprite"),
   tileMap("Tile map"),
-
-  /// parallax is scenery a background carries (BackdropKind.parallax), never
-  /// added by itself.
-  parallax("Parallax"),
   sheet("Sheet music"),
   camera("Camera"),
   object3d("3D object"),

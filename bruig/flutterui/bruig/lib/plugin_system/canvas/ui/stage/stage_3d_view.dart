@@ -60,9 +60,7 @@ extension Stage3dView on CanvasStageState {
     var middle = event.buttons == kMiddleMouseButton;
     if (!middle) {
       var hit = _hitElement(doc);
-      var onStage = hit == null ||
-          hit is StageElement ||
-          (hit is BackgroundElement && hit.isStage);
+      var onStage = hit == null || (hit is BackgroundElement && hit.isStage);
       if (!onStage) return false;
     }
     var from = s.cameraAt(controller.frame);
@@ -440,7 +438,7 @@ class _StagePan extends _StageCameraDrag {
     var c = stage.controller;
     if (c.stageOf(stageId) case var s?) {
       var d = (at - start) / stage._scaleOrOne;
-      c.putStage(c.stageFilmed(s, StageView(s.bounds, from).panned(d)),
+      c.putStage(c.stageFilmed(s, StageView(s.box, from).panned(d)),
           transient: true);
     }
   }

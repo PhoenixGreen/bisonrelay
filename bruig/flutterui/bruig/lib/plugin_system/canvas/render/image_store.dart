@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/elements/object3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/render/edge_cleaning.dart';
 import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
 import 'package:bruig/plugin_system/canvas/render/model3d/model_scene.dart';
@@ -262,7 +261,7 @@ class CanvasImageStore extends ChangeNotifier
   bool get noModels3d => _scenes.noGpu;
 
   @override
-  StageScene? resolveStage(StageElement stage) => _scenes.stage(stage);
+  StageScene? resolveStage(String id) => _scenes.stage(id);
 
   @override
   ModelScene? resolveModel(Object3dElement e) => _scenes.model(e);

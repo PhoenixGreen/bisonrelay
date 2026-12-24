@@ -24,7 +24,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/metronome_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/play_task_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/synth_module_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/synth_task_element.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
@@ -334,7 +334,7 @@ void main() {
         .addElement(BackgroundElement(
             ElementBase(id: "st", x: 0, y: 0, width: 1280, height: 720),
             backdrop: BackdropKind.stage,
-            stage: StageElement(ElementBase(id: ""))))
+            stage: StageSet()))
         .addElement(const ShapeElement(ElementBase(
             id: "a",
             name: "a",

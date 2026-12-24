@@ -1,12 +1,13 @@
 import 'dart:ui';
 
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart'
     show Amount;
 
-// stage_element.dart is a 3D stage's settings: a floor and a back wall seen
+// stage_set.dart is a 3D stage's settings: a floor and a back wall seen
 // through a camera, carried by a background whose backdrop is a stage (see
 // BackgroundElement.staged, backdrop.dart); drawn by render/stage.
 // Characters stand at spots on its floor, so moving the camera moves them
@@ -86,6 +87,20 @@ class StageCamera {
         tz: aimNearer.hold(tz ?? this.tz),
       );
 
+  @override
+  bool operator ==(Object other) =>
+      other is StageCamera &&
+      other.yaw == yaw &&
+      other.pitch == pitch &&
+      other.distance == distance &&
+      other.lens == lens &&
+      other.tx == tx &&
+      other.ty == ty &&
+      other.tz == tz;
+
+  @override
+  int get hashCode => Object.hash(yaw, pitch, distance, lens, tx, ty, tz);
+
   /// _over is this camera with whatever [frame]'s keyframe pins.
   StageCamera _over(Keyframe frame) {
     var v = frame.values;
@@ -150,8 +165,8 @@ const List<CameraShot> cameraShots = [
   CameraShot("High angle", StageCamera(pitch: 40, distance: 9, lens: 35)),
   CameraShot("Top down", StageCamera(pitch: 85, distance: 12, lens: 35)),
   CameraShot("Side on", StageCamera(yaw: 90, pitch: 8, distance: 8, lens: 35)),
-  CameraShot("Three quarter",
-      StageCamera(yaw: 35, pitch: 12, distance: 7, lens: 35)),
+  CameraShot(
+      "Three quarter", StageCamera(yaw: 35, pitch: 12, distance: 7, lens: 35)),
 ];
 
 enum FloorPattern {
@@ -199,8 +214,9 @@ enum StageLight {
       };
 }
 
-/// StageElement is a stage's settings: its camera, floor, wall and light.
-class StageElement extends CanvasElement {
+/// StageSet is a stage's settings: its camera, floor, wall and light. Its
+/// carrier gives it a box to fill and a track for its camera's keys.
+class StageSet {
   final StageCamera camera;
   final Color floor;
   final FloorPattern pattern;
@@ -217,8 +233,7 @@ class StageElement extends CanvasElement {
   /// through mapColours.
   final StageLight light;
 
-  const StageElement(
-    super.base, {
+  const StageSet({
     this.camera = const StageCamera(),
     this.floor = const Color(0xFFC9B391),
     this.pattern = FloorPattern.grid,
@@ -231,14 +246,11 @@ class StageElement extends CanvasElement {
 
   /// initial is a stage as first made, every setting its default: what a
   /// background that becomes a stage starts from, and what one with none
-  /// set draws. Each carrier gives it its own base.
-  static const initial = StageElement(ElementBase(id: ""));
+  /// set draws.
+  static const initial = StageSet();
 
   /// sizeRange is how far the floor may run each way, in metres.
   static const sizeRange = Amount(1, 50);
-
-  @override
-  ElementKind get kind => ElementKind.stage;
 
   /// wallHeight is how high the back wall stands, in metres.
   static const double wallHeight = 3;
@@ -247,37 +259,26 @@ class StageElement extends CanvasElement {
   /// centimetre in front of the wall, so the wall never shows through it.
   double get wallZ => -size + 0.01;
 
-  /// moves is whether the stage itself is a different picture from frame to
-  /// frame: its camera keyed. A Camera element directing it is the
-  /// document's, not the stage's.
-  bool get moves => track?.keys.isNotEmpty ?? false;
-
-  /// cameraAt is the camera on [frame], keys over its own, or while drawn
-  /// through a Camera element that Camera's: see [director].
-  StageCamera cameraAt(int frame) =>
-      director?.call(this, frame) ?? camera._over(poseAt(frame));
+  /// cameraAt is the camera on [frame], [track]'s keys over its own, or
+  /// while drawn through a Camera element that Camera's, framing [box]: see
+  /// [director].
+  StageCamera cameraAt(ElementTrack? track, int frame, Rect box) {
+    var own = _ownCameraAt(track, frame);
+    return director?.call(own, box, frame) ?? own;
+  }
 
   /// director is, while a frame is drawn through a Camera element, what it
-  /// makes of a stage's camera: set round the drawing, null otherwise (see
-  /// directedBy in camera_3d.dart). While editing, the stage is seen through
-  /// its own camera.
-  static StageCamera? Function(StageElement stage, int frame)? director;
+  /// makes of a stage's own camera framing a box: set round the drawing,
+  /// null otherwise (see directedBy in camera_3d.dart). While editing, the
+  /// stage is seen through its own camera.
+  static StageCamera? Function(StageCamera own, Rect box, int frame)? director;
 
-  /// ownCameraAt is the stage's own camera on [frame], whoever is directing.
-  StageCamera ownCameraAt(int frame) => camera._over(poseAt(frame));
+  /// _ownCameraAt is the stage's own camera on [frame] of [track], whoever
+  /// is directing.
+  StageCamera _ownCameraAt(ElementTrack? track, int frame) =>
+      camera._over(track?.at(frame) ?? Keyframe.rest);
 
-  @override
-  CanvasElement rebase(ElementBase base) => StageElement(base,
-      camera: camera,
-      floor: floor,
-      pattern: pattern,
-      size: size,
-      wall: wall,
-      wallColor: wallColor,
-      sky: sky,
-      light: light);
-
-  StageElement copyWith({
+  StageSet copyWith({
     StageCamera? camera,
     Color? floor,
     FloorPattern? pattern,
@@ -287,7 +288,7 @@ class StageElement extends CanvasElement {
     Color? sky,
     StageLight? light,
   }) =>
-      StageElement(base,
+      StageSet(
           camera: camera ?? this.camera,
           floor: floor ?? this.floor,
           pattern: pattern ?? this.pattern,
@@ -297,10 +298,25 @@ class StageElement extends CanvasElement {
           sky: sky ?? this.sky,
           light: light ?? this.light);
 
-  /// mapOwnColours maps the floor, the wall (hidden with no wall) and the
-  /// sky. The light is a named one, and is left alone.
   @override
-  StageElement mapOwnColours(ColourMap f) {
+  bool operator ==(Object other) =>
+      other is StageSet &&
+      other.camera == camera &&
+      other.floor == floor &&
+      other.pattern == pattern &&
+      other.size == size &&
+      other.wall == wall &&
+      other.wallColor == wallColor &&
+      other.sky == sky &&
+      other.light == light;
+
+  @override
+  int get hashCode =>
+      Object.hash(camera, floor, pattern, size, wall, wallColor, sky, light);
+
+  /// mapColours maps the floor, the wall (hidden with no wall) and the sky.
+  /// The light is a named one, and is left alone.
+  StageSet mapColours(ColourMap f) {
     var p = ColourPass(f);
     var floor = p(this.floor);
     var wallColor = p(this.wallColor, shown: wall);
@@ -309,8 +325,7 @@ class StageElement extends CanvasElement {
     return copyWith(floor: floor, wallColor: wallColor, sky: sky);
   }
 
-  @override
-  Map<String, dynamic> props() => {
+  Map<String, dynamic> toJson() => {
         "camera": camera.toJson(),
         "floor": colorToJson(floor),
         "pattern": pattern.name,
@@ -321,9 +336,9 @@ class StageElement extends CanvasElement {
         "light": light.name,
       };
 
-  factory StageElement.fromJson(Map<String, dynamic> json, ElementBase b) {
+  factory StageSet.fromJson(Map<String, dynamic> json) {
     const d = initial;
-    return StageElement(b,
+    return StageSet(
         camera: StageCamera.fromJson(json["camera"]),
         floor: colorFromJson(json["floor"], d.floor),
         pattern: FloorPattern.fromName(jsonStr(json["pattern"])),
@@ -333,4 +348,18 @@ class StageElement extends CanvasElement {
         sky: colorFromJson(json["sky"], d.sky),
         light: StageLight.fromName(jsonStr(json["light"])));
   }
+}
+
+/// CarriedStage is a stage's camera as its carrier shows it: on the
+/// carrier's track, framing the carrier's box.
+extension CarriedStage on Carried<StageSet> {
+  StageCamera cameraAt(int frame) => value.cameraAt(track, frame, box);
+
+  /// ownCameraAt is the stage's own camera on [frame], whoever is directing.
+  StageCamera ownCameraAt(int frame) => value._ownCameraAt(track, frame);
+
+  /// moves is whether the stage itself is a different picture from frame to
+  /// frame: its camera keyed. A Camera element directing it is the
+  /// document's, not the stage's.
+  bool get moves => track?.keys.isNotEmpty ?? false;
 }

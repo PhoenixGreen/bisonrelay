@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/devices.dart' show DeviceParam;
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
@@ -900,7 +901,7 @@ Widget valueDot(CanvasController controller, CanvasElement e, String channel,
 /// cameraKeyGroup is "Key the camera here" on the frame being looked at, or
 /// "Remove this key" where the camera of [carrier] (a stage or scenery) is
 /// keyed there, keyed [keyPrefix] then "Key" or "Unkey", then [more]. A key needs a canvas with more than one frame.
-Widget cameraKeyGroup(CanvasController controller, CanvasElement carrier,
+Widget cameraKeyGroup(CanvasController controller, Carried<Object> carrier,
     {required String help,
     required String keyPrefix,
     List<Widget> more = const []}) {
@@ -933,7 +934,8 @@ Widget cameraKeyGroup(CanvasController controller, CanvasElement carrier,
 
 /// cameraKeyedSaid is what a camera section's summary adds where the camera
 /// of [carrier] is keyed on the frame being looked at.
-String cameraKeyedSaid(CanvasController controller, CanvasElement carrier) =>
+String cameraKeyedSaid(
+        CanvasController controller, Carried<Object> carrier) =>
     controller.hasCameraKey(carrier) ? " · keyed here" : "";
 
 /// boxed draws a rule and a gap round a section that is a panel (a table

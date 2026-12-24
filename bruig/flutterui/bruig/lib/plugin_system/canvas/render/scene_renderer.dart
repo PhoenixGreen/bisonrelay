@@ -45,8 +45,8 @@ import 'package:bruig/plugin_system/canvas/model/motion_devices.dart'
     show MotionDevice, MotionDeviceKind;
 import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/sprite_painter.dart';
@@ -1173,8 +1173,6 @@ void paintElement(
             () => _paintStroked(canvas, e, editing, trimOf(pose.values)));
       case TeamElement e:
         paintTeam(canvas, bounds, e, frame, document: document, images: images);
-      case StageElement e:
-        paintStage(canvas, bounds, e, frame, images: images);
       case SpriteElement e:
         paintSprite(canvas, bounds, e, frame,
             frameRate: frameRate,

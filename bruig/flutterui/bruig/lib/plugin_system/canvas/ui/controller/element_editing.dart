@@ -76,8 +76,7 @@ extension CanvasElementEditing on CanvasController {
     if (element is CounterElement) element = _withCountLaidOut(element);
     var next = _document.addElement(element);
     // A stage is the set everything else is played in front of.
-    if (element is StageElement ||
-        (element is BackgroundElement && element.isStage)) {
+    if (element is BackgroundElement && element.isStage) {
       next = next.reorder(next.elements.length - 1, 0);
     }
     apply(next);

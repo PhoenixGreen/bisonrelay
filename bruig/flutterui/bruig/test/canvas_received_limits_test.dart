@@ -6,7 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 import 'package:bruig/plugin_system/canvas/model/mix.dart';
 import 'package:flutter_test/flutter_test.dart';

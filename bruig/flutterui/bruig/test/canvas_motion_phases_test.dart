@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' show Color;
 
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/design_device.dart';
@@ -266,13 +267,13 @@ void main() {
           ElementKind.codeTask,
           ElementKind.playTask,
           ElementKind.layout,
-          ElementKind.stage,
-          ElementKind.parallax,
         }.contains(kind))
           newElement(kind, const CanvasDocument()),
-      // A stage and scenery are added as a background carrying them.
-      newElement(ElementKind.stage, const CanvasDocument()),
-      newElement(ElementKind.parallax, const CanvasDocument()),
+      // A stage and scenery are a background carrying them.
+      for (var kind in [BackdropKind.stage, BackdropKind.parallax])
+        (newElement(ElementKind.background, const CanvasDocument())
+                as BackgroundElement)
+            .withBackdrop(kind),
     ]) {
       test(
           "${e.kind.label}"

@@ -5,7 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
@@ -66,9 +66,21 @@ void main() {
     var e = BackgroundElement(
         const ElementBase(id: "bg", x: 40, y: 40, width: 600, height: 340),
         backdrop: BackdropKind.stage,
-        stage: const StageElement(ElementBase(id: "")));
+        stage: const StageSet());
     await keepPanelKeys(
         tester, "Background, a new 3D stage", _doc.addElement(e), e.id);
+  });
+  // Scenery as first picked, over the whole page, under the name its kept
+  // panel keys are filed by.
+  testWidgets("Parallax: what its settings show", semanticsEnabled: false,
+      (tester) async {
+    var e = BackgroundElement(ElementBase(
+            id: newElementId(),
+            name: "Parallax",
+            width: _doc.size.rect.width,
+            height: _doc.size.rect.height))
+        .withBackdrop(BackdropKind.parallax);
+    await keepPanelKeys(tester, "Parallax", _doc.addElement(e), e.id);
   });
   var scenery = fullScenery(_doc);
   for (var i = 0; i < scenery.parallax!.layers.length - 1; i++) {

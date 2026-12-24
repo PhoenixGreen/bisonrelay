@@ -7,8 +7,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_removal.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
@@ -107,7 +107,7 @@ typedef BackdropState = ({
 });
 
 BackgroundElement _backdrop(
-        {StageElement? stage, List<ParallaxLayer> layers = const []}) =>
+        {StageSet? stage, List<ParallaxLayer> layers = const []}) =>
     BackgroundElement(
         ElementBase(
             id: "bg",
@@ -116,7 +116,7 @@ BackgroundElement _backdrop(
         backdrop: stage == null ? BackdropKind.parallax : BackdropKind.stage,
         stage: stage,
         parallax: stage == null
-            ? ParallaxElement(const ElementBase(id: ""),
+            ? ParallaxScenery(
                 camera: const ParallaxCamera(x: 40, y: 6, zoom: 1.2),
                 layers: layers)
             : null);
@@ -131,8 +131,8 @@ const _sky = ParallaxLayer(kind: SceneryKind.sky, scrollX: 0, scrollY: 0);
 /// [backgroundTimes].
 List<BackdropState> backdropStates() {
   var shots = [cameraShots.first, cameraShots[4]];
-  const stage = StageElement(ElementBase(id: ""));
-  BackdropState still(String name, StageElement s) => (
+  const stage = StageSet();
+  BackdropState still(String name, StageSet s) => (
         name: name,
         element: _backdrop(stage: s),
         zoom: 1,

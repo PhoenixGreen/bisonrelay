@@ -1,8 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart'
     show Amount;
 import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
@@ -24,9 +23,9 @@ import 'package:flutter/material.dart';
 /// back where the scenery lives.
 class ParallaxSettings extends StatefulWidget {
   final CanvasController controller;
-  final ParallaxElement scenery;
+  final Carried<ParallaxScenery> scenery;
   final Widget picker;
-  final void Function(ParallaxElement) write;
+  final void Function(Carried<ParallaxScenery>) write;
   final VoidCallback begin;
   final VoidCallback commit;
   final String rememberAs;
@@ -51,12 +50,13 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
   /// document's. Null for the front one.
   int? picked;
 
-  ParallaxElement get p => widget.scenery;
+  Carried<ParallaxScenery> get carried => widget.scenery;
+  ParallaxScenery get p => carried.value;
   CanvasController get controller => widget.controller;
 
-  void _now(ParallaxElement next) {
+  void _now(ParallaxScenery next) {
     widget.begin();
-    widget.write(next);
+    widget.write(carried.withValue(next));
     widget.commit();
   }
 
@@ -71,7 +71,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
     var at = layers.isEmpty
         ? null
         : (picked ?? layers.length - 1).clamp(0, layers.length - 1);
-    var camera = p.cameraAt(controller.frame);
+    var camera = carried.cameraAt(controller.frame);
     var remember = widget.rememberAs;
 
     return Column(
@@ -103,12 +103,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
                 for (var (i, look) in parallaxLooks.indexed)
                   CanvasTile(i, look.name,
                       paint: (canvas, size) => paintParallax(
-                          canvas,
-                          Offset.zero & size,
-                          look.scenery.withBase(
-                              width: size.width,
-                              height: size.height) as ParallaxElement,
-                          0)),
+                          canvas, Offset.zero & size, look.scenery, 0)),
               ],
               selected: (i) => listEquals(parallaxLooks[i].layers, layers),
               keyOf: (i) => "parallaxLook-${parallaxLooks[i].name}",
@@ -123,7 +118,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
           title: "Camera",
           summary: "${camera.x.round()}, ${camera.y.round()}"
               "${camera.zoom == 1 ? "" : " · ×${camera.zoom.toStringAsFixed(2)}"}"
-              "${cameraKeyedSaid(controller, p)}",
+              "${cameraKeyedSaid(controller, carried)}",
           remember: "$remember.parallaxCamera",
           initiallyOpen: true,
           children: _camera(camera),
@@ -217,7 +212,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
   List<Widget> _camera(ParallaxCamera camera) {
     var animated = controller.document.isAnimated;
     void film(ParallaxCamera next) =>
-        widget.write(controller.parallaxFilmed(p, next));
+        widget.write(controller.parallaxFilmed(carried, next));
     // What each number goes back to on a double click: the camera as made.
     const start = ParallaxCamera();
     var across = controller.document.size.width * 1.5;
@@ -266,7 +261,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               onCommit: widget.commit,
             ),
           ]),
-      cameraKeyGroup(controller, p,
+      cameraKeyGroup(controller, carried,
           keyPrefix: "parallax",
           help: "Key the camera on one frame, move it on a later one, and "
               "it pans between them. Pan across keys the whole move at "
@@ -280,7 +275,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
               onPressed: animated
                   ? () {
                       controller.beginInteraction();
-                      controller.panAcross(p, across);
+                      controller.panAcross(carried, across);
                       controller.endInteraction();
                     }
                   : null,
@@ -290,7 +285,8 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
   }
 
   List<Widget> _layer(BuildContext context, int i, ParallaxLayer layer) {
-    void live(ParallaxLayer next) => widget.write(p.withLayer(i, next));
+    void live(ParallaxLayer next) =>
+        widget.write(carried.withValue(p.withLayer(i, next)));
     void now(ParallaxLayer next) => _now(p.withLayer(i, next));
 
     // After a dialog: the layer as it is now, so what changed while the
@@ -502,9 +498,7 @@ class _LayerThumb extends CustomPainter {
     paintParallax(
         canvas,
         Offset.zero & size,
-        ParallaxElement(
-            ElementBase(id: "", width: size.width, height: size.height),
-            layers: [layer.copyWith(visible: true, opacity: 1)]),
+        ParallaxScenery(layers: [layer.copyWith(visible: true, opacity: 1)]),
         0);
   }
 

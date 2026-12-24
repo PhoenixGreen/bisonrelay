@@ -7,7 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
@@ -28,8 +28,7 @@ const view = StageCamera(yaw: 10, pitch: 15, distance: 8, lens: 35);
 BackgroundElement stage() => BackgroundElement(
     const ElementBase(id: "st", x: 0, y: 0, width: 1280, height: 720),
     backdrop: BackdropKind.stage,
-    stage: StageElement(const ElementBase(id: ""),
-        camera: const StageCamera(yaw: -30, distance: 12)));
+    stage: StageSet(camera: const StageCamera(yaw: -30, distance: 12)));
 
 CanvasController make() {
   var c = CanvasController(CanvasDocument(frames: 96, frameRate: 24, elements: [
@@ -48,8 +47,14 @@ CanvasController make() {
   return c;
 }
 
-StageElement staged(CanvasController c) =>
+Carried<StageSet> staged(CanvasController c) =>
     (c.document.elementById("st") as BackgroundElement).staged;
+
+/// filmed is what [cam] makes of the stage's camera on [frame].
+StageCamera filmed(CanvasController c, CameraElement cam, int frame) {
+  var s = staged(c);
+  return camera3dAt(cam, s.ownCameraAt(frame), s.box, frame, c.document);
+}
 
 void main() {
   test("added on a stage, it stands where the stage's camera is", () {
@@ -92,7 +97,7 @@ void main() {
     c.setMotion("cam", ElementMotion(clips: [clip]));
     c.placeClip("cam", "m", seconds: 0);
     var cam = c.document.elementById("cam") as CameraElement;
-    var at = camera3dAt(cam, staged(c), 24, c.document);
+    var at = filmed(c, cam, 24);
     expect(at.yaw, closeTo(100, 1e-6));
     expect(at.distance, closeTo(4, 1e-6));
   });
@@ -103,13 +108,13 @@ void main() {
         c.newClip("cam", preset: presetNamed("Push in on…"), target: "hero");
     c.placeClip("cam", id, seconds: 0);
     var cam = c.document.elementById("cam") as CameraElement;
-    var start = camera3dAt(cam, staged(c), 0, c.document);
+    var start = filmed(c, cam, 0);
     expect((start.tx, start.tz), (0, 0), reason: "where it stood");
-    var end = camera3dAt(cam, staged(c), 48, c.document);
+    var end = filmed(c, cam, 48);
     expect(end.tx, closeTo(3, 1e-6));
     expect(end.tz, closeTo(-2, 1e-6));
     expect(end.distance, closeTo(8 / 1.7, 1e-6), reason: "and closer");
-    var half = camera3dAt(cam, staged(c), 18, c.document);
+    var half = filmed(c, cam, 18);
     expect(half.tx, inExclusiveRange(0.1, 2.9), reason: "on its way");
   });
 
@@ -118,9 +123,9 @@ void main() {
     var id = c.newClip("cam", preset: presetNamed("Camera shake"));
     c.placeClip("cam", id, seconds: 0);
     var cam = c.document.elementById("cam") as CameraElement;
-    var mid = camera3dAt(cam, staged(c), 2, c.document);
+    var mid = filmed(c, cam, 2);
     expect(mid.tx != 0 || mid.tz != 0, isTrue);
-    var after = camera3dAt(cam, staged(c), 30, c.document);
+    var after = filmed(c, cam, 30);
     expect((after.tx, after.tz), (0, 0));
   });
 

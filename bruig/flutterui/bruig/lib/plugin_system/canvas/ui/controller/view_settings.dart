@@ -181,7 +181,7 @@ extension CanvasViewSettings on CanvasController {
   /// steeredStage is the 3D stage the view controls steer: the selected
   /// element's, else the scene's first (background, then a Background
   /// element). Null where there is none, and the bar shows the page tools.
-  StageElement? get steeredStage {
+  Carried<StageSet>? get steeredStage {
     if (_selection.length == 1) {
       var spot = _document.elementById(_selection.first)?.base.spot;
       if (spot != null) {

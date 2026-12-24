@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'support/canvas_app.dart';
@@ -10,7 +11,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/background_element.dar
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_design.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/object3d_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
@@ -29,8 +31,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // with its shadow and depth.
 //
 // A stage is a kind of background: a Background element showing one, or
-// the canvas's own background. [stage] is the first, which is what a stage
-// saved as an element of its own opens as.
+// the canvas's own background. [stage] is the first.
 
 const page = Rect.fromLTWH(0, 0, 1280, 720);
 
@@ -40,10 +41,10 @@ BackgroundElement stage(
         ElementBase(
             id: "st", x: 0, y: 0, width: 1280, height: 720, track: track),
         backdrop: BackdropKind.stage,
-        stage: StageElement(const ElementBase(id: ""), camera: camera));
+        stage: StageSet(camera: camera));
 
 /// stageIn is the stage "st" in [c]'s document, as it is drawn.
-StageElement stageIn(CanvasController c) =>
+Carried<StageSet> stageIn(CanvasController c) =>
     (c.document.elementById("st")! as BackgroundElement).staged;
 
 Character3dElement who(String id,
@@ -102,7 +103,9 @@ void main() {
     test("a stage added goes in at the back", () {
       var c = CanvasController(const CanvasDocument().addElement(who("a", on: "")));
       addTearDown(c.dispose);
-      c.addElement(newElement(ElementKind.stage, c.document));
+      c.addElement((newElement(ElementKind.background, c.document)
+              as BackgroundElement)
+          .withBackdrop(BackdropKind.stage));
       expect(c.document.elements.first,
           isA<BackgroundElement>().having((b) => b.isStage, "isStage", true));
     });
@@ -124,13 +127,13 @@ void main() {
     test("a camera move is keyed and eased, the rule a pose follows", () {
       var c = CanvasController(CanvasDocument(frames: 48).addElement(stage()));
       addTearDown(c.dispose);
-      StageElement get() => stageIn(c);
+      Carried<StageSet> get() => stageIn(c);
       c.putStage(c.stageFilmed(get(), const StageCamera(distance: 5)));
-      expect(get().camera.distance, 5, reason: "not keyed yet: the setting");
+      expect(get().value.camera.distance, 5, reason: "not keyed yet: the setting");
       c.frame = 24;
       c.keyCamera(get());
       expect(c.document.elementById("st"), isA<BackgroundElement>(),
-          reason: "keyed where it lives, not swapped for a bare stage");
+          reason: "keyed where it lives, on the Background element");
       c.putStage(c.stageFilmed(get(), const StageCamera(distance: 15)));
       expect(get().track!.keys.map((k) => k.frame), [0, 24]);
       expect(get().cameraAt(0).distance, 5);
@@ -186,7 +189,7 @@ void main() {
       setTestScreen(tester, const Size(900, 3000));
       await tester.pumpWidget(host(c));
       await tester.pumpAndSettle();
-      StageElement get() => stageIn(c);
+      StageSet get() => stageIn(c).value;
       await tap(tester, "stageShot-Close-up");
       expect(get().camera.lens, cameraShots[2].camera.lens);
       await tap(tester, "stageYaw-more");
@@ -202,7 +205,7 @@ void main() {
       c.frame = 10;
       await tester.pumpAndSettle();
       await tap(tester, "stageKey");
-      expect(c.hasCameraKey(get()), isTrue);
+      expect(c.hasCameraKey(stageIn(c)), isTrue);
       expect(tester.takeException(), isNull);
     });
 
@@ -219,8 +222,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(pad, const Offset(60, 20));
       await tester.pumpAndSettle();
-      expect(stageIn(c).camera.yaw, greaterThan(10));
-      expect(stageIn(c).camera.pitch, greaterThan(const StageCamera().pitch));
+      expect(stageIn(c).value.camera.yaw, greaterThan(10));
+      expect(stageIn(c).value.camera.pitch, greaterThan(const StageCamera().pitch));
     });
 
     const floorTiles = "the Floor tiles each draw their own floor";
@@ -294,12 +297,12 @@ void main() {
       var c = CanvasController(
           staged().addElement(who("a", on: backgroundStageId)));
       addTearDown(c.dispose);
-      StageElement get() => c.stageOf(backgroundStageId)!;
+      Carried<StageSet> get() => c.stageOf(backgroundStageId)!;
       c.putStage(c.stageFilmed(get(), const StageCamera(distance: 5)));
       c.frame = 24;
       c.keyCamera(get());
       c.putStage(c.stageFilmed(get(), const StageCamera(distance: 15)));
-      expect(c.document.background.stage!.track!.keys.map((k) => k.frame),
+      expect(c.document.background.stageTrack!.keys.map((k) => k.frame),
           [0, 24]);
       expect(get().cameraAt(12).distance, closeTo(10, 1e-9));
       c.frame = 0;
@@ -307,6 +310,138 @@ void main() {
       var box = stagedIn(c.document, e, 0)!.box;
       var moved = c.movedTo(e, box.topLeft + const Offset(60, 0));
       expect(moved.base.spot!.x, greaterThan(0));
+    });
+
+    // A background as an older file holds it: its stage and its scenery
+    // each written as a whole element, its camera's keys on its own track.
+    Map<String, dynamic> oldForm() => {
+          "spec": {"style": "plain", "seed": 1},
+          "backdrop": "parallax",
+          "stage": {
+            "kind": "stage",
+            "id": "backgroundStage",
+            "name": "3D stage",
+            "x": 0.0,
+            "y": 0.0,
+            "w": 200.0,
+            "h": 100.0,
+            "aspect": false,
+            "track": {
+              "keys": [
+                {
+                  "f": 0,
+                  "v": const StageCamera(distance: 5).channels,
+                },
+                {
+                  "f": 24,
+                  "v": const StageCamera(distance: 15).channels,
+                },
+              ]
+            },
+            "camera": {"yaw": 20.0, "pitch": 12.0, "distance": 7.0, "lens": 50.0},
+            "floor": 4291408785,
+            "pattern": "tiles",
+            "size": 6.0,
+            "wall": true,
+            "wallColor": 4293516486,
+            "sky": 4290765044,
+            "light": "night"
+          },
+          "parallax": {
+            "kind": "parallax",
+            "id": "backgroundParallax",
+            "name": "",
+            "x": 0.0,
+            "y": 0.0,
+            "w": 200.0,
+            "h": 100.0,
+            "aspect": false,
+            "track": {
+              "keys": [
+                {
+                  "f": 0,
+                  "v": {"cam.x": 0.0, "cam.y": 0.0, "cam.zoom": 1.0}
+                },
+                {
+                  "f": 24,
+                  "v": {"cam.x": 400.0, "cam.y": 0.0, "cam.zoom": 1.0}
+                },
+              ]
+            },
+            "camera": {"x": 0.0, "y": 0.0, "zoom": 1.0},
+            "layers": [
+              {
+                "kind": "sky",
+                "color": 4286561515,
+                "color2": 4293063675,
+                "scrollX": 0.0,
+                "scrollY": 0.0,
+                "anchor": "fill"
+              },
+              {
+                "kind": "clouds",
+                "color": 4294967295,
+                "color2": 4292667375,
+                "amount": 0.4,
+                "scrollX": 0.08,
+                "scrollY": 0.05,
+                "autoX": -6.0,
+                "anchor": "fill"
+              },
+              {"kind": "picture", "asset": "pic-1", "anchor": "bottom"}
+            ]
+          }
+        };
+
+    Future<List<int>> drawn(CanvasBackground bg, int frame) async {
+      var rec = PictureRecorder();
+      paintCanvasDocument(
+          Canvas(rec), CanvasDocument(frames: 48, background: bg),
+          frame: frame);
+      var img = await rec.endRecording().toImage(320, 180);
+      return (await img.toByteData())!.buffer.asUint8List();
+    }
+
+    test("an old file's whole-element stage and scenery open the same",
+        () async {
+      var bg = CanvasBackground.fromJson(oldForm());
+      var stage = bg.stageOn(page), scenery = bg.parallaxOn(page);
+      expect(bg.isParallax, isTrue);
+      expect(stage.value.camera.yaw, 20);
+      expect(stage.value.pattern, FloorPattern.tiles);
+      expect(stage.value.light, StageLight.night);
+      expect(stage.cameraAt(12).distance, closeTo(10, 1e-9),
+          reason: "its camera's keys kept");
+      expect(scenery.value.layers.map((l) => l.kind), [
+        SceneryKind.sky,
+        SceneryKind.clouds,
+        SceneryKind.picture,
+      ]);
+      expect(bg.assetIds, {"pic-1"});
+      expect(scenery.cameraAt(12).x, closeTo(200, 1e-9));
+      // Saved again in today's form, and read back, it draws the same.
+      var again = CanvasBackground.fromJson(
+          jsonDecode(jsonEncode(bg.toJson())) as Map<String, dynamic>);
+      expect(again.toJson(), bg.toJson());
+      for (var shown in [bg, bg.withBackdrop(BackdropKind.stage)]) {
+        var back = shown == bg ? again : again.withBackdrop(BackdropKind.stage);
+        for (var frame in [0, 12]) {
+          expect(await drawn(back, frame), await drawn(shown, frame),
+              reason: "${shown.backdrop.name} on frame $frame");
+        }
+      }
+    });
+
+    test("it saves its stage and scenery as a Background element does",
+        () {
+      var bg = CanvasBackground.fromJson(oldForm());
+      var json = bg.toJson();
+      var element = BackgroundElement(const ElementBase(id: "b"),
+          stage: bg.stage, parallax: bg.parallax);
+      expect(json["stage"], element.props()["stage"]);
+      expect(json["parallax"], element.props()["parallax"]);
+      expect((json["stageTrack"]["keys"] as List).length, 2);
+      expect((json["sceneryTrack"]["keys"] as List).length, 2);
     });
 
     test("a new character stands on it", () {
@@ -386,17 +521,6 @@ void main() {
           reason: "kept for coming back to");
       expect(find.byKey(const ValueKey("addLayer")), findsOneWidget);
       expect(tester.takeException(), isNull);
-    });
-
-    testWidgets("Add no longer offers a 3D stage", (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      var c = CanvasController(const CanvasDocument());
-      addTearDown(c.dispose);
-      tall(tester);
-      await tester.pumpWidget(host(CanvasElementsPanel(controller: c)));
-      await tester.pumpAndSettle();
-      expect(find.text(ElementKind.tileMap.label), findsWidgets);
-      expect(find.text(ElementKind.stage.label), findsNothing);
     });
 
     testWidgets("Add offers a 3D character and a 3D object", (tester) async {

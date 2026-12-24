@@ -3,8 +3,6 @@ import 'dart:math' as math;
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 
 // motion_convert.dart turns an element's keyframe track into clips, frame
@@ -17,8 +15,9 @@ import 'package:bruig/plugin_system/canvas/model/motion.dart';
 // a clip for each stretch between two keyframes naming them, on a layer per
 // group, easing as the stretch did.
 //
-// Left as tracks, and still played: backgrounds, stages, scenery, players
-// (a team's runs), and any track keying something a clip cannot say.
+// Left as tracks, and still played: backgrounds (with their stage or
+// scenery), players (a team's runs), and any track keying something a
+// clip cannot say.
 
 /// _groups are the keyed values a clip can say; each group's stretches share
 /// one layer.
@@ -32,9 +31,7 @@ const _groups = [
 bool convertible(CanvasElement e) {
   var track = e.track;
   if (track == null || track.keys.isEmpty) return false;
-  if (e is BackgroundElement || e is StageElement || e is ParallaxElement) {
-    return false;
-  }
+  if (e is BackgroundElement) return false;
   if (e.kind == ElementKind.player) return false;
   var known = {for (var g in _groups) ...g};
   return track.keys.every((k) => k.values.keys.every(known.contains));

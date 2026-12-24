@@ -1,3 +1,4 @@
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/code_timing.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/code_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/code_run_element.dart';
@@ -16,7 +17,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/background_element.dar
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/audio_tools.dart'
     show channelLevelAt;
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
@@ -1471,7 +1472,7 @@ bool isStageScene(CanvasDocument doc) =>
 /// _sceneStageOf is the 3D stage [doc]'s scene is played on, where
 /// [isStageScene]: its background's, stretched to the page, or else the
 /// first Background element showing one. Null on the page.
-StageElement? _sceneStageOf(CanvasDocument doc) {
+Carried<StageSet>? _sceneStageOf(CanvasDocument doc) {
   var drawn = doc.drawnBackground;
   if (drawn.isStage) return drawn.stageOn(doc.size.rect);
   return doc.elements

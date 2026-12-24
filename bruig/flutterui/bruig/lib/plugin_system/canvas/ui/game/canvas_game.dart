@@ -7,7 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_performance.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/tile_map_element.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
@@ -820,7 +820,8 @@ class GameRun extends ChangeNotifier {
     // The parallax moves with the view, wherever the backdrop is kept: the
     // document's, this scene's own, or the master's.
     CanvasBackground? moved(CanvasBackground? b) => switch (b?.parallax) {
-          var p? => b!.copyWith(parallax: _parallaxAt(p)),
+          var p? =>
+            b!.copyWith(parallax: _parallaxAt(p), clearSceneryTrack: true),
           null => null,
         };
     var out = doc.copyWith(
@@ -845,9 +846,10 @@ class GameRun extends ChangeNotifier {
     return out;
   }
 
-  ParallaxElement _parallaxAt(ParallaxElement p) =>
-      (p.rebase(p.base.copyWith(clearTrack: true)) as ParallaxElement)
-          .copyWith(camera: p.camera.copyWith(x: camera.dx, y: camera.dy));
+  /// _parallaxAt is [p] looking where the game's view is: its carrier's
+  /// track is set aside too, so no key moves it.
+  ParallaxScenery _parallaxAt(ParallaxScenery p) =>
+      p.copyWith(camera: p.camera.copyWith(x: camera.dx, y: camera.dy));
 
   BackgroundElement _withCamera(BackgroundElement e) {
     var p = e.parallax;

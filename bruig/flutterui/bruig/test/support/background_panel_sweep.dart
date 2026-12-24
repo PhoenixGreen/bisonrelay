@@ -10,8 +10,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
@@ -108,9 +108,15 @@ class _State {
 
   /// backdropAt is where the stage or scenery is in the saved form, and
   /// trackAt where its camera's keys are: on the element's own track, or
-  /// on the canvas background's stage or scenery.
+  /// on the canvas background's track beside its stage or scenery.
   List<Object> get backdropAt => [isStage ? "stage" : "parallax"];
-  List<Object> get trackAt => [if (canvas) ...backdropAt, "track"];
+  List<Object> get trackAt => [
+        !canvas
+            ? "track"
+            : isStage
+                ? "stageTrack"
+                : "sceneryTrack"
+      ];
 
   /// keyed is whether its camera is keyed, so that a change of camera is
   /// a key at the frame shown.
@@ -214,8 +220,7 @@ final _plain = _styleStates(ProceduralStyle.plain).single;
 final BackgroundElement _stage = fullStage(_doc);
 final BackgroundElement _scenery = fullScenery(_doc);
 final BackgroundElement _newStage = BackgroundElement(const ElementBase(id: ""),
-    backdrop: BackdropKind.stage,
-    stage: const StageElement(ElementBase(id: "")));
+    backdrop: BackdropKind.stage, stage: const StageSet());
 final BackgroundElement _keyedScenery = BackgroundElement(
     ElementBase(
         id: "",
@@ -224,8 +229,8 @@ final BackgroundElement _keyedScenery = BackgroundElement(
           Keyframe(frame: 60, values: const ParallaxCamera(x: 900).channels),
         ])),
     backdrop: BackdropKind.parallax,
-    parallax: ParallaxElement(const ElementBase(id: ""),
-        layers: _scenery.parallax!.layers.take(3).toList()));
+    parallax:
+        ParallaxScenery(layers: _scenery.parallax!.layers.take(3).toList()));
 
 List<_Group> _groups() => [
       for (var style in ProceduralStyle.values)
@@ -735,24 +740,13 @@ CanvasDocument _showing(_State state, BackgroundElement shows) {
     return _doc.addElement(shows.rebase(ElementBase(
         id: "bg", x: 40, y: 40, width: 600, height: 340, track: shows.track)));
   }
-  var page = _doc.size.rect;
-  T onPage<T extends CanvasElement>(T e, String id) => e.rebase(ElementBase(
-      id: id,
-      name: e.name,
-      x: page.left,
-      y: page.top,
-      width: page.width,
-      height: page.height,
-      track: shows.track)) as T;
   return _doc.copyWith(
       background: CanvasBackground(
           backdrop: shows.backdrop,
-          stage: shows.isStage
-              ? onPage(shows.stage ?? StageElement.initial, backgroundStageId)
-              : null,
-          parallax: shows.isParallax
-              ? onPage(shows.parallax!, backgroundParallaxId)
-              : null));
+          stage: shows.isStage ? shows.stage ?? StageSet.initial : null,
+          stageTrack: shows.isStage ? shows.track : null,
+          parallax: shows.isParallax ? shows.parallax : null,
+          sceneryTrack: shows.isParallax ? shows.track : null));
 }
 
 /// _enter makes a fresh controller holding [state]'s background, picks its

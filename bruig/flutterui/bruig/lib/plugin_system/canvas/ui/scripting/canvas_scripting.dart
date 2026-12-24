@@ -126,10 +126,7 @@ class CanvasScripting {
 
   /// kinds are the elements that can be added, by name.
   static List<Map<String, String>> kinds() => [
-        for (var k in ElementKind.values)
-          // Carried by a background, never added alone.
-          if (k != ElementKind.stage && k != ElementKind.parallax)
-            {"kind": k.name, "label": k.label}
+        for (var k in ElementKind.values) {"kind": k.name, "label": k.label}
       ];
 
   static ElementKind? kindNamed(String name) => ElementKind.fromName(name);

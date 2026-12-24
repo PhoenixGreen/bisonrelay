@@ -14,7 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/tile_map_element.dart';
@@ -788,9 +788,8 @@ void main() {
         "a scene's own parallax backdrop moves with the view, and the "
         "master's", () {
       var g = GameRun();
-      ParallaxElement scenery() =>
-          ParallaxElement(const ElementBase(id: backgroundParallaxId),
-              layers: const [ParallaxLayer(kind: SceneryKind.hills)]);
+      ParallaxScenery scenery() => ParallaxScenery(
+          layers: const [ParallaxLayer(kind: SceneryKind.hills)]);
       var back = CanvasBackground(
           backdrop: BackdropKind.parallax, parallax: scenery());
       var doc = CanvasDocument(game: true, scenes: [

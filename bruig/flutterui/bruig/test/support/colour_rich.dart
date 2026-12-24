@@ -30,14 +30,14 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/metronome_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/play_task_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sheet_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
@@ -386,9 +386,9 @@ List<(String, CanvasElement)> colourRichElements() {
       hoverTextColor: c.next(),
       animation: c.arrival());
 
-  StageElement stageOf(StageElement s) => s.copyWith(
+  StageSet stageOf(StageSet s) => s.copyWith(
       floor: c.next(), wall: true, wallColor: c.next(), sky: c.next());
-  ParallaxElement parallaxOf(ParallaxElement p) => p.copyWith(layers: [
+  ParallaxScenery parallaxOf(ParallaxScenery p) => p.copyWith(layers: [
         ParallaxLayer(color: c.next(), color2: c.next()),
         ParallaxLayer(
             kind: SceneryKind.pattern,
@@ -400,8 +400,8 @@ List<(String, CanvasElement)> colourRichElements() {
   var background = (fresh(ElementKind.background) as BackgroundElement)
       .copyWith(
           spec: c.pattern(),
-          stage: stageOf(const StageElement(ElementBase(id: ""))),
-          parallax: parallaxOf(const ParallaxElement(ElementBase(id: ""))));
+          stage: stageOf(const StageSet()),
+          parallax: parallaxOf(const ParallaxScenery()));
 
   var path = (fresh(ElementKind.path) as PathElement)
       .copyWith(color: c.next(), fade: c.fade(), animation: c.arrival());
@@ -500,9 +500,6 @@ List<(String, CanvasElement)> colourRichElements() {
     animation: c.arrival(),
   );
 
-  // A stage or scenery is made on a background, so made here as itself.
-  var stage = stageOf(const StageElement(ElementBase(id: "stage")));
-
   var sprite =
       (fresh(ElementKind.sprite) as SpriteElement).copyWith(tint: c.next());
 
@@ -527,8 +524,6 @@ List<(String, CanvasElement)> colourRichElements() {
     light: c.next(),
     lightTo: c.next(),
   );
-
-  var parallax = parallaxOf(const ParallaxElement(ElementBase(id: "scenery")));
 
   var sheet = (fresh(ElementKind.sheet) as SheetElement)
       .copyWith(paper: c.next(), ink: c.next(), box: c.box());
@@ -569,10 +564,8 @@ List<(String, CanvasElement)> colourRichElements() {
     ("Video", video),
     ("Vector", vector),
     ("3D character", character),
-    ("3D stage", stage),
     ("Sprite", sprite),
     ("Tile map", tiles),
-    ("Parallax", parallax),
     ("Sheet music", sheet),
     ("Camera", fresh(ElementKind.camera)),
     ("3D object", fresh(ElementKind.object3d)),
@@ -657,6 +650,13 @@ CanvasDocument colourRichDocument() {
 Color _opaque(int rgb) => Color(0xFF000000 | rgb);
 Color _number(double v) => Color(v.toInt() & 0xFFFFFFFF);
 
+List<Color> _scenery(ParallaxScenery p) => [
+      for (var l in p.layers) ...[
+        l.color,
+        l.color2,
+        if (l.kind == SceneryKind.pattern) ..._plainPattern(l.spec),
+      ],
+    ];
 List<Color> _fade(GradientSpec? g) =>
     g == null ? const [] : [g.to, for (var s in g.more) s.color];
 List<Color> _paint(PaintSpec p) => [p.color, ..._fade(p.gradient)];
@@ -817,8 +817,8 @@ List<Color> _ownColours(CanvasElement e) => switch (e) {
         ],
       BackgroundElement b => [
           ..._pattern(b.spec),
-          if (b.stage case var s?) ..._ownColours(s),
-          if (b.parallax case var p?) ..._ownColours(p),
+          if (b.stage case var s?) ...[s.floor, s.wallColor, s.sky],
+          if (b.parallax case var p?) ..._scenery(p),
         ],
       PathElement p => [p.color, ..._fade(p.fade), ..._loop(p.animation.loop)],
       TeamElement t => [
@@ -878,20 +878,12 @@ List<Color> _ownColours(CanvasElement e) => switch (e) {
           for (var p in c.design.paint) _opaque(p.colour),
           ..._loop(c.animation.loop),
         ],
-      StageElement s => [s.floor, s.wallColor, s.sky],
       SpriteElement s => [if (s.tint case var x?) x],
       TileMapElement t => [
           for (var l in t.layers)
             if (l.tint case var x?) x,
           if (t.light case var x?) x,
           if (t.lightTo case var x?) x,
-        ],
-      ParallaxElement p => [
-          for (var l in p.layers) ...[
-            l.color,
-            l.color2,
-            if (l.kind == SceneryKind.pattern) ..._plainPattern(l.spec),
-          ],
         ],
       SheetElement s => [s.paper, s.ink, ..._box(s.box)],
       MetronomeElement m => [m.body, m.accent],

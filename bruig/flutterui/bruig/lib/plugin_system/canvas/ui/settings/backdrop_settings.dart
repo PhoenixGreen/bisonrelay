@@ -1,6 +1,6 @@
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
@@ -17,20 +17,20 @@ import 'package:flutter/material.dart';
 /// backdropSettings is a background's sections under the choice of what it
 /// draws: its pattern, its stage or its scenery, whichever [kind] is. What
 /// differs between the canvas's background and a Background element is
-/// passed in: how a new choice is written ([pick]: each gives a new stage or
-/// scenery its own id), where each edit goes, and the canvas's own extras
-/// for its pattern ([canvasFrames], [onReset]). [stage] and [scenery] are
-/// asked for only when shown.
+/// passed in: how a new choice is written ([pick]), the stage and scenery
+/// as the carrier lends them its id, box and track, where each edit goes,
+/// and the canvas's own extras for its pattern ([canvasFrames],
+/// [onReset]). [stage] and [scenery] are asked for only when shown.
 List<Widget> backdropSettings(
   BuildContext context,
   CanvasController controller, {
   required BackdropKind kind,
   required void Function(BackdropKind) pick,
-  required StageElement Function() stage,
-  required ParallaxElement Function() scenery,
+  required Carried<StageSet> Function() stage,
+  required Carried<ParallaxScenery> Function() scenery,
   required ProceduralSpec spec,
-  required void Function(StageElement) writeStage,
-  required void Function(ParallaxElement) writeScenery,
+  required void Function(Carried<StageSet>) writeStage,
+  required void Function(Carried<ParallaxScenery>) writeScenery,
   required void Function(ProceduralSpec) writeSpec,
   required VoidCallback begin,
   required VoidCallback commit,
@@ -128,9 +128,9 @@ Widget _backdropKindPicker(
 List<Widget> _stageBackdropSettings(
   BuildContext context,
   CanvasController controller,
-  StageElement stage, {
+  Carried<StageSet> stage, {
   required Widget picker,
-  required void Function(StageElement) write,
+  required void Function(Carried<StageSet>) write,
   required VoidCallback begin,
   required VoidCallback commit,
   required String rememberAs,
@@ -138,6 +138,5 @@ List<Widget> _stageBackdropSettings(
     [
       backdropTopSection(BackdropKind.stage, rememberAs,
           summary: BackdropKind.stage.label, children: [picker]),
-      ...stageSettings(context, controller, stage,
-          (next) => write(next as StageElement), begin, commit),
+      ...stageSettings(context, controller, stage, write, begin, commit),
     ];

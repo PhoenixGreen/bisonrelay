@@ -11,7 +11,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/background_element.dar
 import 'package:bruig/plugin_system/canvas/model/elements/code_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/tile_map_element.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
@@ -332,7 +333,7 @@ void main() {
         .addElement(BackgroundElement(
             ElementBase(id: "st", x: 0, y: 0, width: 1280, height: 720),
             backdrop: BackdropKind.stage,
-            stage: StageElement(ElementBase(id: ""))))
+            stage: StageSet()))
         .addElement(const ShapeElement(ElementBase(
             id: "a",
             name: "a",

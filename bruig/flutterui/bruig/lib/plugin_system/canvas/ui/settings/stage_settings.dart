@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
@@ -16,41 +17,46 @@ import 'package:flutter/material.dart';
 List<Widget> stageSettings(
   BuildContext context,
   CanvasController controller,
-  StageElement e,
-  SettingsWrite write,
+  Carried<StageSet> stage,
+  void Function(Carried<StageSet>) write,
   VoidCallback begin,
   VoidCallback commit,
 ) {
-  void now(StageElement next) {
+  var e = stage.value;
+  void put(Carried<StageSet> next) {
     begin();
     write(next);
     commit();
   }
 
-  var camera = e.cameraAt(controller.frame);
+  void now(StageSet next) => put(stage.withValue(next));
+  // A tile drawn from the stage as [next] would make it: on its own track,
+  // so a keyed camera is drawn as keyed on the first frame.
+  void tile(ui.Canvas canvas, Size size, StageSet next) =>
+      paintStage(canvas, Offset.zero & size, stage.withValue(next), 0);
+
+  var camera = stage.cameraAt(controller.frame);
   // What each number goes back to on a double click: the camera as made.
   const start = StageCamera();
-  // What the tiles draw from: the stage as drawn, not where it sits on the
-  // page, so moving it does not render every shot, preset and light again.
-  var drawn = (e.toJson()
-        ..remove("x")
-        ..remove("y"))
-      .toString();
+  // What the tiles draw from: the stage and its keys, not where it sits on
+  // the page, so moving it does not render every shot, preset and light
+  // again.
+  var drawn = "${e.toJson()}|${stage.track?.toJson()}";
   void film(StageCamera next, {bool live = false}) {
-    var filmed = controller.stageFilmed(e, next);
+    var filmed = controller.stageFilmed(stage, next);
     if (live) {
       write(filmed);
     } else {
-      now(filmed);
+      put(filmed);
     }
   }
 
   return [
-    section(e, "camera",
+    kindSection("stage", "camera",
         icon: Icons.videocam_outlined,
         title: "Camera",
         summary: "${camera.lens.round()} mm · ${camera.distance.toStringAsFixed(1)} m"
-            "${cameraKeyedSaid(controller, e)}",
+            "${cameraKeyedSaid(controller, stage)}",
         initiallyOpen: true,
         children: [
           CanvasTiles<int>(
@@ -63,8 +69,8 @@ List<Widget> stageSettings(
               for (var (i, shot) in cameraShots.indexed)
                 CanvasTile(i, shot.name,
                     drawnFrom: "$drawn|$i",
-                    paint: (canvas, size) => _stageTile(
-                        canvas, size, e.copyWith(camera: shot.camera))),
+                    paint: (canvas, size) =>
+                        tile(canvas, size, e.copyWith(camera: shot.camera))),
             ],
             selected: (i) => _sameCamera(cameraShots[i].camera, camera),
             keyOf: (i) => "stageShot-${cameraShots[i].name}",
@@ -194,14 +200,14 @@ List<Widget> stageSettings(
                     onCommit: commit,
                   ),
               ]),
-          cameraKeyGroup(controller, e,
+          cameraKeyGroup(controller, stage,
               keyPrefix: "stage",
               help: "Key the camera on one frame, change it on a later one, "
                   "and it moves between them -- a dolly in, a crane up, an "
                   "orbit round. Once it is keyed, every change of camera is "
                   "made on the frame being looked at."),
         ]),
-    section(e, "set",
+    kindSection("stage", "set",
         icon: Icons.foundation_outlined,
         title: "Set",
         summary: "${e.pattern.label} floor${e.wall ? " · back wall" : ""}",
@@ -216,7 +222,7 @@ List<Widget> stageSettings(
                 CanvasTile(p, p.label,
                     drawnFrom: "$drawn|${p.name}",
                     paint: (canvas, size) =>
-                        _stageTile(canvas, size, e.copyWith(pattern: p))),
+                        tile(canvas, size, e.copyWith(pattern: p))),
             ],
             selected: (p) => e.pattern == p,
             keyOf: (p) => "stageFloor-${p.name}",
@@ -252,16 +258,16 @@ List<Widget> stageSettings(
                   key: const ValueKey("stageSize"),
                   label: "Floor size",
                   value: e.size,
-                  min: StageElement.sizeRange.least,
-                  max: StageElement.sizeRange.most,
+                  min: StageSet.sizeRange.least,
+                  max: StageSet.sizeRange.most,
                   suffix: " m",
-                  defaultValue: StageElement.initial.size,
-                  onChanged: (v) => write(e.copyWith(size: v)),
+                  defaultValue: StageSet.initial.size,
+                  onChanged: (v) => write(stage.withValue(e.copyWith(size: v))),
                   onCommit: commit,
                 ),
               ]),
         ]),
-    section(e, "light",
+    kindSection("stage", "light",
         icon: Icons.wb_sunny_outlined,
         title: "Light",
         summary: e.light.label,
@@ -277,7 +283,7 @@ List<Widget> stageSettings(
                 CanvasTile(l, l.label,
                     drawnFrom: "$drawn|${l.name}",
                     paint: (canvas, size) =>
-                        _stageTile(canvas, size, e.copyWith(light: l))),
+                        tile(canvas, size, e.copyWith(light: l))),
             ],
             selected: (l) => e.light == l,
             keyOf: (l) => "stageLight-${l.name}",
@@ -295,8 +301,3 @@ bool _sameCamera(StageCamera a, StageCamera b) =>
     (a.tx - b.tx).abs() < 0.01 &&
     (a.ty - b.ty).abs() < 0.01 &&
     (a.tz - b.tz).abs() < 0.01;
-
-/// _stageTile draws [stage] filling the tile, at its first frame.
-void _stageTile(ui.Canvas canvas, Size size, StageElement stage) {
-  paintStage(canvas, Offset.zero & size, stage, 0);
-}

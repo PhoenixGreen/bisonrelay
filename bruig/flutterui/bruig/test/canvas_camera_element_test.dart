@@ -2,10 +2,12 @@ import 'dart:ui' as ui;
 
 import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
@@ -82,7 +84,9 @@ void main() {
     expect(stageCameraOf(flat), isNull);
     expect(
         (newElement(ElementKind.camera, flat) as CameraElement).view, isNull);
-    var staged = flat.addElement(newElement(ElementKind.stage, flat));
+    var staged = flat.addElement(
+        (newElement(ElementKind.background, flat) as BackgroundElement)
+            .withBackdrop(BackdropKind.stage));
     expect(isStageScene(staged), isTrue);
     var view = stageCameraOf(staged);
     expect(view, isNotNull);

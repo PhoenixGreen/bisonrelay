@@ -14,7 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/character_design.dart'
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/model/surround.dart';
@@ -40,7 +40,7 @@ BackgroundElement stage({StageCamera camera = const StageCamera()}) =>
     BackgroundElement(
         const ElementBase(id: "st", x: 0, y: 0, width: 1280, height: 720),
         backdrop: BackdropKind.stage,
-        stage: StageElement(const ElementBase(id: ""), camera: camera));
+        stage: StageSet(camera: camera));
 
 ShapeElement flat(String id, {StageSpot? spot}) => ShapeElement(ElementBase(
     id: id, name: id, x: 100, y: 50, width: 200, height: 400, spot: spot));

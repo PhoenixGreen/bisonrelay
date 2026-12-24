@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
@@ -17,10 +17,10 @@ import 'package:vector_math/vector_math.dart' as vm;
 /// CanvasStageSource keeps the stages drawn on a canvas in 3D, one scene for
 /// each, as CanvasCharacterSource keeps the characters.
 abstract interface class CanvasStageSource {
-  /// resolveStage is [stage]'s set, or null while 3D is being found out or
-  /// where it cannot be drawn. The source tells its listeners when there
-  /// is more to draw.
-  StageScene? resolveStage(StageElement stage);
+  /// resolveStage is the set of the stage carried as [id], or null while 3D
+  /// is being found out or where it cannot be drawn. The source tells its
+  /// listeners when there is more to draw.
+  StageScene? resolveStage(String id);
 }
 
 class StageScene {
@@ -48,7 +48,7 @@ class StageScene {
   Node? _set;
 
   /// _show builds [stage]'s set, where it has changed.
-  void _show(StageElement stage) {
+  void _show(StageSet stage) {
     final key = [
       stage.floor.toARGB32(),
       stage.pattern.name,
@@ -72,7 +72,7 @@ class StageScene {
     if (stage.wall) {
       // The back wall at the far edge of the floor, stood up from a plane
       // lying flat, its skirting board in its texture.
-      const h = StageElement.wallHeight;
+      const h = StageSet.wallHeight;
       final (wallPx, ww, wh) = wallTexture(stage.wallColor.toARGB32());
       final wall =
           UnlitMaterial(colorTexture: Texture2D.fromPixels(wallPx, ww, wh))
@@ -87,14 +87,14 @@ class StageScene {
     _set = set;
   }
 
-  /// paint draws [stage]'s set as its camera sees it on [frame], filling
-  /// [box], with [pixelRatio] pixels to each of the canvas's points.
-  void paint(ui.Canvas canvas, ui.Rect box, StageElement stage, int frame,
+  /// paint draws [stage]'s set as [camera] sees it, filling [box], with
+  /// [pixelRatio] pixels to each of the canvas's points.
+  void paint(ui.Canvas canvas, ui.Rect box, StageSet stage, StageCamera camera,
       {double pixelRatio = 1}) {
     if (_disposed) return;
     if (box.width < 1 || box.height < 1) return;
     _show(stage);
-    final view = StageView(box, stage.cameraAt(frame));
+    final view = StageView(box, camera);
     // The stage's metres in the scene's: across mirrored, since the scene
     // sees its own left where the stage sees its right. See
     // CharacterScene.paintOnStage.
@@ -117,7 +117,7 @@ class StageScene {
 /// floorTexture is [stage]'s floor, its colour and what it is made of, as
 /// RGBA pixels and their width and height: the whole floor, from its far
 /// left corner, at most [most] pixels across.
-(Uint8List, int, int) floorTexture(StageElement stage, {int most = 1024}) {
+(Uint8List, int, int) floorTexture(StageSet stage, {int most = 1024}) {
   final s = stage.size;
   // As many pixels to a metre as keep it under [most] across: quick enough
   // to make again as its colour is dragged.
@@ -179,7 +179,7 @@ class StageScene {
 /// RGBA pixels and their width and height, top first, as the wall's plane
 /// is stood up.
 (Uint8List, int, int) wallTexture(int argb) {
-  const w = 4, h = (StageElement.wallHeight * 100) ~/ 1;
+  const w = 4, h = (StageSet.wallHeight * 100) ~/ 1;
   final px = Uint8List(w * h * 4);
   final (r, g, b) = ((argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff);
   for (var y = 0; y < h; y++) {

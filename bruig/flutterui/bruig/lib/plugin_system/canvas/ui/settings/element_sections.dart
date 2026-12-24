@@ -81,6 +81,30 @@ Widget section(CanvasElement e, String name,
         bool forceOpen = false,
         SectionGlyph? glyph,
         required List<Widget> children}) =>
+    kindSection(elementKindKey(e), name,
+        icon: icon,
+        title: title,
+        summary: summary,
+        changes: changes,
+        onReset: onReset,
+        initiallyOpen: initiallyOpen,
+        forceOpen: forceOpen,
+        glyph: glyph,
+        children: children);
+
+/// kindSection is [section] for settings remembered under [kind] that are
+/// not an element's own: a stage's, which a background carries, so its
+/// sections stay open or shut as a person left them in saved preferences.
+Widget kindSection(String kind, String name,
+        {required IconData icon,
+        required String title,
+        String summary = "",
+        int changes = 0,
+        VoidCallback? onReset,
+        bool initiallyOpen = false,
+        bool forceOpen = false,
+        SectionGlyph? glyph,
+        required List<Widget> children}) =>
     CanvasSection(
       key: ValueKey("elementSection-$name"),
       icon: icon,
@@ -89,7 +113,7 @@ Widget section(CanvasElement e, String name,
       summary: summary,
       changes: changes,
       onReset: onReset,
-      remember: "${elementKindKey(e)}.$name",
+      remember: "$kind.$name",
       initiallyOpen: initiallyOpen,
       forceOpen: forceOpen,
       // Where the element is, on the page or on a stage: built on each step

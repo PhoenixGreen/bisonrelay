@@ -1,16 +1,19 @@
 import 'dart:ui';
 
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-// cameraChannel: the same "cam." channels a stage's camera is keyed on.
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart'
-    show cameraChannel;
+import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart'
     show Amount;
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
-// parallax_element.dart is a parallax background: layers of scenery each
+// cameraChannel: the same "cam." channels a stage's camera is keyed on.
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart'
+    show cameraChannel;
+import 'package:flutter/foundation.dart' show listEquals;
+
+// parallax_scenery.dart is a parallax background: layers of scenery each
 // moving a different amount with the camera, after Godot's Parallax2D (a
 // scroll scale, a repeat, an autoscroll). Like a stage it is a kind of
 // background (backdrop.dart), carried by the canvas's background or a
@@ -62,6 +65,16 @@ class ParallaxCamera {
           x: ParallaxAmounts.camera.hold(x ?? this.x),
           y: ParallaxAmounts.camera.hold(y ?? this.y),
           zoom: ParallaxAmounts.zoom.hold(zoom ?? this.zoom));
+
+  @override
+  bool operator ==(Object other) =>
+      other is ParallaxCamera &&
+      other.x == x &&
+      other.y == y &&
+      other.zoom == zoom;
+
+  @override
+  int get hashCode => Object.hash(x, y, zoom);
 
   ParallaxCamera _over(Keyframe frame) {
     var v = frame.values;
@@ -349,7 +362,7 @@ class ParallaxLayer {
 }
 
 /// greenHills is the scenery a background first becomes (see
-/// [ParallaxElement.initial]) and the first of the looks: green hills under
+/// [ParallaxScenery.initial]) and the first of the looks: green hills under
 /// a sky with drifting cloud.
 const List<ParallaxLayer> greenHills = [
   ParallaxLayer(
@@ -404,30 +417,27 @@ const List<ParallaxLayer> greenHills = [
 /// maxParallaxLayers is as many layers as one parallax background has.
 const int maxParallaxLayers = 12;
 
-/// ParallaxElement is a parallax background: camera and layers.
-class ParallaxElement extends CanvasElement {
+/// ParallaxScenery is a parallax background's camera and layers. Its
+/// carrier gives it a box to fill and a track for its camera's keys.
+class ParallaxScenery {
   final ParallaxCamera camera;
   final List<ParallaxLayer> layers;
 
-  const ParallaxElement(super.base,
+  const ParallaxScenery(
       {this.camera = const ParallaxCamera(), this.layers = const []});
 
   /// initial is the scenery a background that becomes scenery starts from,
-  /// a whole scene; each carrier gives it its own base. A carrier showing
-  /// scenery with none set draws none.
-  static const initial =
-      ParallaxElement(ElementBase(id: ""), layers: greenHills);
+  /// a whole scene. A carrier showing scenery with none set draws none.
+  static const initial = ParallaxScenery(layers: greenHills);
 
-  @override
-  ElementKind get kind => ElementKind.parallax;
-
-  /// cameraAt is the camera on [frame], with what the track keys over it.
-  ParallaxCamera cameraAt(int frame) => camera._over(poseAt(frame));
+  /// cameraAt is the camera on [frame], with what [track] keys over it.
+  ParallaxCamera cameraAt(ElementTrack? track, int frame) =>
+      camera._over(track?.at(frame) ?? Keyframe.rest);
 
   /// moves is whether it is ever a different picture from one frame to the
-  /// next: a keyed camera, a layer drifting, a pattern that moves; not a
-  /// layer that is not drawn.
-  bool get moves =>
+  /// next on its carrier's [track]: a keyed camera, a layer drifting, a
+  /// pattern that moves; not a layer that is not drawn.
+  bool moves(ElementTrack? track) =>
       (track?.keys.isNotEmpty ?? false) ||
       layers.any((l) =>
           l.shown &&
@@ -435,42 +445,48 @@ class ParallaxElement extends CanvasElement {
               l.autoY != 0 ||
               (l.kind == SceneryKind.pattern && l.spec.isMoving)));
 
-  @override
   Set<String> get assetIds => {
         for (var l in layers)
           if (l.kind == SceneryKind.picture && l.assetId.isNotEmpty) l.assetId,
       };
 
-  @override
-  CanvasElement rebase(ElementBase base) =>
-      ParallaxElement(base, camera: camera, layers: layers);
-
-  ParallaxElement copyWith(
+  ParallaxScenery copyWith(
           {ParallaxCamera? camera, List<ParallaxLayer>? layers}) =>
-      ParallaxElement(base,
+      ParallaxScenery(
           camera: camera ?? this.camera, layers: layers ?? this.layers);
 
+  ParallaxScenery withLayer(int i, ParallaxLayer layer) =>
+      copyWith(layers: [...layers]..[i] = layer);
+
   @override
-  ParallaxElement mapOwnColours(ColourMap f) {
+  bool operator ==(Object other) =>
+      other is ParallaxScenery &&
+      other.camera == camera &&
+      listEquals(other.layers, layers);
+
+  @override
+  int get hashCode => Object.hash(camera, Object.hashAll(layers));
+
+  ParallaxScenery mapColours(ColourMap f) {
     var next = mappedList(layers, (l) => l.mapColours(f));
     return identical(next, layers) ? this : copyWith(layers: next);
   }
 
-  ParallaxElement withLayer(int i, ParallaxLayer layer) =>
-      copyWith(layers: [...layers]..[i] = layer);
-
-  @override
-  Map<String, dynamic> props() => {
+  Map<String, dynamic> toJson() => {
         "camera": camera.toJson(),
         "layers": [for (var l in layers) l.toJson()],
       };
 
-  factory ParallaxElement.fromJson(Map<String, dynamic> json, ElementBase b) =>
-      ParallaxElement(b,
-          camera: ParallaxCamera.fromJson(json["camera"]),
-          layers: [
-            if (json["layers"] case List list)
-              for (var l in list.take(maxParallaxLayers))
-                ParallaxLayer.fromJson(l),
-          ]);
+  factory ParallaxScenery.fromJson(Map<String, dynamic> json) =>
+      ParallaxScenery(camera: ParallaxCamera.fromJson(json["camera"]), layers: [
+        if (json["layers"] case List list)
+          for (var l in list.take(maxParallaxLayers)) ParallaxLayer.fromJson(l),
+      ]);
+}
+
+/// CarriedScenery is scenery's camera as its carrier shows it: on the
+/// carrier's track.
+extension CarriedScenery on Carried<ParallaxScenery> {
+  ParallaxCamera cameraAt(int frame) => value.cameraAt(track, frame);
+  bool get moves => value.moves(track);
 }

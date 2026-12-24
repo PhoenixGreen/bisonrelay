@@ -86,9 +86,6 @@ List<AddOffer> addOffersFor(ElementKind kind) => switch (kind) {
         ],
       // A chart is the Data element switched to a chart in its settings.
       ElementKind.chart => const [],
-      // A 3D stage and parallax scenery are a background's backdrop, chosen
-      // in the background's settings.
-      ElementKind.stage || ElementKind.parallax => const [],
       // A synth task is put beside its rack from a module's settings.
       ElementKind.synthTask => const [],
       // A Run panel comes with its Code panel, from the Code chip.

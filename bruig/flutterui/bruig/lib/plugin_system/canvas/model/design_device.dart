@@ -12,11 +12,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/background_element.dar
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/object3d_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sheet_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/tile_map_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
@@ -636,8 +636,8 @@ List<DesignSetting> _pattern() {
 
 /// _stage is a background's 3D stage.
 List<DesignSetting> _stage() {
-  StageElement of(CanvasElement e) => (e as BackgroundElement).stage!;
-  CanvasElement put(CanvasElement e, StageElement s) =>
+  StageSet of(CanvasElement e) => (e as BackgroundElement).stage!;
+  CanvasElement put(CanvasElement e, StageSet s) =>
       (e as BackgroundElement).copyWith(stage: s);
   return [
     DesignSetting("floor", "Stage", (e) => _argb(of(e).floor),
@@ -653,8 +653,8 @@ List<DesignSetting> _stage() {
 
 /// _scenery is where a background's parallax scenery looks.
 List<DesignSetting> _scenery() {
-  ParallaxElement of(CanvasElement e) => (e as BackgroundElement).parallax!;
-  CanvasElement put(CanvasElement e, ParallaxElement p) =>
+  ParallaxScenery of(CanvasElement e) => (e as BackgroundElement).parallax!;
+  CanvasElement put(CanvasElement e, ParallaxScenery p) =>
       (e as BackgroundElement).copyWith(parallax: p);
   return [
     DesignSetting("viewX", "Scenery", (e) => of(e).camera.x,

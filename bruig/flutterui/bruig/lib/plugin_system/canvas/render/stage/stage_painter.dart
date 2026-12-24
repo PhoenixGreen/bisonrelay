@@ -9,8 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/background_element.dar
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
@@ -23,43 +22,45 @@ import 'package:bruig/plugin_system/canvas/render/stage/stage_scene.dart';
 // cannot be drawn, the floor is still its own texture, laid through the
 // camera as the 3D set lays it.
 
-StageView stageView(StageElement stage, int frame) =>
-    StageView(stage.bounds, stage.cameraAt(frame));
+/// stageView is [stage]'s camera on [frame], framing the box its carrier
+/// gives it.
+StageView stageView(Carried<StageSet> stage, int frame) =>
+    StageView(stage.box, stage.cameraAt(frame));
 
 /// paintStage draws [stage] as seen on [frame], filling [box]: its set in
 /// 3D by [images] where it keeps stages (stage_scene.dart), and a plain
 /// sketch of sky, floor and wall where 3D cannot be drawn, or not yet.
-void paintStage(Canvas canvas, Rect box, StageElement stage, int frame,
+void paintStage(Canvas canvas, Rect box, Carried<StageSet> stage, int frame,
     {CanvasImageSource? images}) {
   var source = images is CanvasStageSource ? images as CanvasStageSource : null;
-  var scene = source?.resolveStage(stage);
+  var scene = source?.resolveStage(stage.id);
   if (scene != null) {
     // As many pixels as the box covers, at the canvas's own scale.
     var m = canvas.getTransform();
     var scale = math.sqrt(m[0] * m[0] + m[1] * m[1]);
     var most = 4096 / math.max(box.width, box.height);
-    scene.paint(canvas, box, stage, frame,
+    scene.paint(canvas, box, stage.value, stage.cameraAt(frame),
         pixelRatio: scale.clamp(0.25, math.max(0.25, most)));
   } else {
     _sketch(canvas, box, stage, frame);
   }
   canvas.save();
   canvas.clipRect(box);
-  _light(canvas, box, stage.light);
+  _light(canvas, box, stage.value.light);
   canvas.restore();
 }
 
 /// _sketch is [stage] where 3D cannot be drawn: its sky and its wall in
 /// their colours and its floor's texture, through its camera, so what
 /// stands on it is where it will be.
-void _sketch(Canvas canvas, Rect box, StageElement stage, int frame) {
-  var view = StageView(box, stage.cameraAt(frame));
-  var s = stage.size;
+void _sketch(Canvas canvas, Rect box, Carried<StageSet> carried, int frame) {
+  var view = StageView(box, carried.cameraAt(frame));
+  var stage = carried.value, s = stage.size;
   canvas.save();
   canvas.clipRect(box);
   canvas.drawRect(box, Paint()..color = stage.sky);
   if (stage.wall) {
-    const h = StageElement.wallHeight;
+    const h = StageSet.wallHeight;
     var wall = view.polygon([(-s, 0, -s), (s, 0, -s), (s, h, -s), (-s, h, -s)]);
     if (wall.length >= 3) {
       canvas.drawPath(Path()..addPolygon(wall, true), Paint()..color = stage.wallColor);
@@ -79,7 +80,7 @@ void _sketch(Canvas canvas, Rect box, StageElement stage, int frame) {
 /// whole where all of the floor is in front of the lens, else in pieces,
 /// each laid where all of it is, the plain floor showing where none is.
 /// The texture is its shading alone, multiplied into the floor's colour.
-void _layFloor(Canvas canvas, StageView view, StageElement stage) {
+void _layFloor(Canvas canvas, StageView view, StageSet stage) {
   if (stage.pattern == FloorPattern.plain) return;
   var image = _floorShading(stage);
   var s = stage.size, w = image.width.toDouble(), h = image.height.toDouble();
@@ -123,7 +124,7 @@ const _sketchFloorPixels = 512;
 /// with nothing of its colour.
 const _white = Color(0xFFFFFFFF);
 
-Image _floorShading(StageElement stage) {
+Image _floorShading(StageSet stage) {
   var key = (stage.pattern, stage.size);
   var kept = _floors[key];
   if (kept != null) return kept;
@@ -190,7 +191,7 @@ ColorFilter? lightFilter(StageLight light) => light.strength <= 0
 /// showing one, or the canvas's own background where [backdrop] is one,
 /// stretched to [page]. Null where there is no such stage, or it shows its
 /// pattern instead.
-StageElement? stageNamed(String id, Iterable<CanvasElement> elements,
+Carried<StageSet>? stageNamed(String id, Iterable<CanvasElement> elements,
     {CanvasBackground? backdrop, Rect? page}) {
   if (id == backgroundStageId) {
     if (backdrop == null || page == null || !backdrop.isStage) return null;
@@ -199,9 +200,6 @@ StageElement? stageNamed(String id, Iterable<CanvasElement> elements,
   for (var el in elements) {
     if (el.id != id) continue;
     if (el is BackgroundElement && el.isStage) return el.staged;
-  // A stage made in code, as tests make one; a saved stage is read as a
-  // Background element.
-    if (el is StageElement) return el;
   }
   return null;
 }
@@ -213,7 +211,7 @@ List<(String, String)> stagesIn(Iterable<CanvasElement> elements,
     [
       if (backdrop?.isStage == true) (backgroundStageId, "Canvas background"),
       for (var el in elements)
-        if ((el is BackgroundElement && el.isStage) || el is StageElement)
+        if (el is BackgroundElement && el.isStage)
           (el.id, el.name),
     ];
 
@@ -221,17 +219,15 @@ List<(String, String)> stagesIn(Iterable<CanvasElement> elements,
 /// but a stage itself and scenery behind everything (a sound on the
 /// timeline is not on the canvas at all).
 bool canStand(CanvasElement e) =>
-    e is! StageElement &&
-    e is! ParallaxElement &&
     !(e is BackgroundElement && (e.isStage || e.isParallax)) &&
     !isTimelineSound(e);
 
 /// Staged is an element standing on a stage, as the camera sees it: the
 /// four corners of where it is on the page and the box round them, how far
-/// from the camera, and the stage and its view.
+/// from the camera, and the stage's settings and its view.
 class Staged {
   final StageSpot spot;
-  final StageElement stage;
+  final StageSet stage;
   final StageView view;
 
   /// quad is its corners on the page: top-left, top-right, bottom-right,
@@ -281,6 +277,7 @@ Staged? staged(CanvasElement e, Iterable<CanvasElement> elements, int frame,
   var stage = stageNamed(spot.stage, elements, backdrop: backdrop, page: page);
   if (stage == null) return null;
   var view = stageView(stage, frame);
+  var set = stage.value;
   var turn = spot.facing * math.pi / 180;
   if (e is Character3dElement) {
     // A card as big as a person with their arms out a little, standing on
@@ -300,8 +297,8 @@ Staged? staged(CanvasElement e, Iterable<CanvasElement> elements, int frame,
     if (corners.any((p) => p.depth <= StageView.nearest)) return null;
     var quad = [for (var p in corners) p.page];
     var feet = view.see(spot.x, spot.lift, spot.z);
-    return Staged(
-        spot, stage, view, quad, _around(quad), feet.depth, null, feet.page);
+    return Staged(spot, stage.value, view, quad, _around(quad), feet.depth,
+        null, feet.page);
   }
   // A flat: its own box, longer side as long as the spot says, stood up,
   // turned to the camera, laid down or hung on the wall. A straight line's
@@ -326,7 +323,7 @@ Staged? staged(CanvasElement e, Iterable<CanvasElement> elements, int frame,
   };
   // Its foot in the middle of its bottom edge, and which way is up it.
   var (fx, fy, fz) = spot.stand == SpotStand.wall
-      ? (spot.x, spot.lift, stage.wallZ)
+      ? (spot.x, spot.lift, set.wallZ)
       : (spot.x, spot.lift + (spot.stand == SpotStand.floor ? 0.005 : 0), spot.z);
   var (upx, upy, upz) = spot.stand == SpotStand.floor
       ? (-math.sin(turn), 0.0, -math.cos(turn))
@@ -351,10 +348,10 @@ Staged? staged(CanvasElement e, Iterable<CanvasElement> elements, int frame,
   // Standing, it throws a shadow on the floor under it: as wide as it is,
   // a little deep, pushed the way the light throws it.
   Path? shadow;
-  if (stage.light.shadows &&
+  if (set.light.shadows &&
       (spot.stand == SpotStand.upright || spot.stand == SpotStand.camera)) {
     var deep = math.max(0.12, math.min(wide, tall) * 0.14);
-    var push = tall * stage.light.shadowSlant * 0.25;
+    var push = tall * set.light.shadowSlant * 0.25;
     var points = <Offset>[];
     for (var k = 0; k < 24; k++) {
       var a = k / 24 * 2 * math.pi;
@@ -366,7 +363,7 @@ Staged? staged(CanvasElement e, Iterable<CanvasElement> elements, int frame,
     }
     if (points.length == 24) shadow = Path()..addPolygon(points, true);
   }
-  return Staged(spot, stage, view, quad, _around(quad), middle.depth, matrix,
+  return Staged(spot, set, view, quad, _around(quad), middle.depth, matrix,
       foot, shadow);
 }
 

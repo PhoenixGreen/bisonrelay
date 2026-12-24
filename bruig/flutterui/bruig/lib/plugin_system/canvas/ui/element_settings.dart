@@ -22,7 +22,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sheet_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/sprite_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/synth_module_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/synth_task_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
@@ -51,7 +50,6 @@ import 'package:bruig/plugin_system/canvas/ui/settings/play_task_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/shape_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sheet_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/sprite_settings.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/stage_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/synth_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/table_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/team_settings.dart';
@@ -176,8 +174,6 @@ List<Widget> elementSettings(
         context, controller, element as TeamElement, write, begin, commit)),
     ElementKind.character3d => shared(character3dSettings(context, controller,
         element as Character3dElement, write, begin, commit)),
-    ElementKind.stage => shared(stageSettings(
-        context, controller, element as StageElement, write, begin, commit)),
     ElementKind.sprite => spriteSettings(
         context, controller, element as SpriteElement, write, begin, commit),
     ElementKind.tileMap => shared(tileMapSettings(
@@ -188,8 +184,6 @@ List<Widget> elementSettings(
         cameraPanel(
             context, controller, element as CameraElement, write, begin, commit)
       ],
-    // Scenery is never selected alone: it is set in its background's panel.
-    ElementKind.parallax => shared(const []),
   };
 }
 

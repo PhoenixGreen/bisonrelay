@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/object3d_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/render/model3d/model_scene.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_scene.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/character3d_painter.dart';
@@ -78,15 +77,15 @@ class SceneStore3d {
   final Map<String, StageScene> _stages = {};
   static const int _mostStages = 8;
 
-  /// stage is [stage]'s set, or null while 3D is being found out or where
-  /// it cannot be drawn.
-  StageScene? stage(StageElement stage) {
+  /// stage is the set of the stage carried as [id], or null while 3D is
+  /// being found out or where it cannot be drawn.
+  StageScene? stage(String id) {
     if (!_gpuKnown()) return null;
-    var held = _stages.remove(stage.id);
+    var held = _stages.remove(id);
     if (held == null && _stages.length >= _mostStages) {
       _stages.remove(_stages.keys.first)!.dispose();
     }
-    return _stages[stage.id] = held ?? StageScene();
+    return _stages[id] = held ?? StageScene();
   }
 
   /// model is [e]'s object, read once this frame is done; null where it

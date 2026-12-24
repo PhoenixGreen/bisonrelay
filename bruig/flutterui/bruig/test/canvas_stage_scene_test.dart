@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/stage/stage_scene.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,9 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 // scene itself is drawn in the app; here, where there is no GPU, a sketch
 // of the set stands in for it.
 
-StageElement set({FloorPattern pattern = FloorPattern.grid, double size = 6}) =>
-    StageElement(const ElementBase(id: "st"),
-        pattern: pattern, size: size, floor: const Color(0xFFC9B391));
+StageSet set({FloorPattern pattern = FloorPattern.grid, double size = 6}) =>
+    StageSet(pattern: pattern, size: size, floor: const Color(0xFFC9B391));
 
 /// colour is pixel [x], [y] of RGBA [px], [n] wide, as 0xRRGGBB.
 int colour(Uint8List px, int n, int x, int y) {
@@ -65,7 +64,8 @@ void main() {
 
   test("where 3D cannot be drawn, a sketch of the set stands in", () async {
     final rec = PictureRecorder();
-    paintStage(Canvas(rec), const Rect.fromLTWH(0, 0, 320, 180), set(), 0);
+    paintStage(Canvas(rec), const Rect.fromLTWH(0, 0, 320, 180),
+        Carried("st", set()), 0);
     final img = await rec.endRecording().toImage(320, 180);
     final data = (await img.toByteData())!;
     int at(int x, int y) => data.getUint32((y * 320 + x) * 4);

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
@@ -85,9 +84,6 @@ Size defaultSizeFor(ElementKind kind, CanvasDocument document) {
     ElementKind.path => Size(wide * 0.5, short * 0.4),
     // Standing, most of the page's height, arms a little out.
     ElementKind.character3d => Size(short * 0.34, short * 0.7),
-    // The whole page: a stage is the set the scene is played on.
-    ElementKind.stage => Size(wide, short),
-    ElementKind.parallax => Size(wide, short),
     // Two systems of a grand staff, across most of the canvas.
     ElementKind.sheet => Size(wide * 0.7, short * 0.5),
     // A square: a sprite's frames are mostly as wide as they are tall, and
@@ -329,18 +325,6 @@ CanvasElement newElement(
     case ElementKind.tileMap:
       return TileMapElement(base.copyWith(name: "Tile map"));
 
-    // Not offered by Add: a stage is a kind of background. Asking for one
-    // gives a Background element showing its stage over the whole page.
-    case ElementKind.stage:
-      return BackgroundElement(
-        base.copyWith(
-            name: "3D stage",
-            x: 0,
-            y: 0,
-            width: size.width,
-            height: size.height),
-      ).withBackdrop(BackdropKind.stage);
-
     // A score's first part if there is a score, else the first instrument;
     // with none, it says so in its settings.
     case ElementKind.sheet:
@@ -431,17 +415,6 @@ CanvasElement newElement(
               width: size.width,
               height: size.height),
           view: stageCameraOf(document));
-
-    // The same for parallax scenery: a Background element showing it.
-    case ElementKind.parallax:
-      return BackgroundElement(
-        base.copyWith(
-            name: "Parallax",
-            x: 0,
-            y: 0,
-            width: size.width,
-            height: size.height),
-      ).withBackdrop(BackdropKind.parallax);
 
     // Only the box: the library places it with its design (see
     // CanvasController.placeCharacter3d).
@@ -554,10 +527,8 @@ IconData iconForKind(ElementKind kind) => switch (kind) {
       ElementKind.player => Icons.person_pin_circle_outlined,
       ElementKind.path => Icons.gesture,
       ElementKind.character3d => Icons.view_in_ar_outlined,
-      ElementKind.stage => Icons.view_in_ar_outlined,
       ElementKind.sprite => Icons.directions_run,
       ElementKind.tileMap => Icons.grid_view,
-      ElementKind.parallax => Icons.landscape_outlined,
       ElementKind.sheet => Icons.queue_music,
       ElementKind.camera => Icons.videocam_outlined,
       ElementKind.object3d => Icons.view_in_ar,

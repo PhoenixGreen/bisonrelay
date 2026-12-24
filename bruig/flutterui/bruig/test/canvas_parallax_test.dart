@@ -10,8 +10,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart'
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart'
     show cameraChannel;
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
@@ -65,12 +65,11 @@ int _apart(Uint8List a, Uint8List b) {
 
 const page = Rect.fromLTWH(0, 0, 640, 360);
 
-ParallaxElement scenery(List<ParallaxLayer> layers,
-        {ParallaxCamera camera = const ParallaxCamera(), String id = ""}) =>
-    ParallaxElement(ElementBase(id: id, width: 640, height: 360),
-        camera: camera, layers: layers);
+ParallaxScenery scenery(List<ParallaxLayer> layers,
+        {ParallaxCamera camera = const ParallaxCamera()}) =>
+    ParallaxScenery(camera: camera, layers: layers);
 
-Future<Uint8List> draw(ParallaxElement p, {int frame = 0}) async {
+Future<Uint8List> draw(ParallaxScenery p, {int frame = 0}) async {
   var rec = PictureRecorder();
   paintParallax(Canvas(rec), page, p, frame);
   var img = await rec.endRecording().toImage(640, 360);
@@ -96,8 +95,7 @@ void main() {
       var doc = CanvasDocument(
           background: CanvasBackground(
               backdrop: BackdropKind.parallax,
-              parallax: p.rebase(const ElementBase(id: backgroundParallaxId))
-                  as ParallaxElement));
+              parallax: p));
       var docBack = CanvasDocument.fromJson(doc.toJson());
       expect(docBack.background.isParallax, isTrue);
       expect(docBack.background.toJson(), doc.background.toJson());
@@ -189,14 +187,13 @@ void main() {
     });
 
     test("only a keyed camera, a drift or a moving pattern moves it", () {
-      expect(parallaxLooks[1].scenery.moves, isFalse);
-      expect(parallaxLooks[0].scenery.moves, isTrue,
+      expect(parallaxLooks[1].scenery.moves(null), isFalse);
+      expect(parallaxLooks[0].scenery.moves(null), isTrue,
           reason: "its clouds drift");
-      var keyed = parallaxLooks[1].scenery.withBase(
-          track: ElementTrack([
+      var keyed = ElementTrack([
         Keyframe(frame: 0).withValue(cameraChannel("x"), 0),
-      ])) as ParallaxElement;
-      expect(keyed.moves, isTrue);
+      ]);
+      expect(parallaxLooks[1].scenery.moves(keyed), isTrue);
     });
   });
 
@@ -313,15 +310,13 @@ void main() {
           frames: 48,
           background: CanvasBackground(
               backdrop: BackdropKind.parallax,
-              parallax: parallaxLooks[1].scenery.rebase(
-                      const ElementBase(id: backgroundParallaxId))
-                  as ParallaxElement)));
+              parallax: parallaxLooks[1].scenery)));
       addTearDown(c.dispose);
-      ParallaxElement get() => c.parallaxOf(backgroundParallaxId)!;
+      Carried<ParallaxScenery> get() => c.parallaxOf(backgroundParallaxId)!;
       c.putBackdrop(c.parallaxFilmed(get(), const ParallaxCamera(x: 50)));
-      expect(get().camera.x, 50, reason: "not keyed yet: the setting");
+      expect(get().value.camera.x, 50, reason: "not keyed yet: the setting");
       c.panAcross(get(), 900);
-      expect(c.document.background.parallax!.track!.keys.map((k) => k.frame),
+      expect(c.document.background.sceneryTrack!.keys.map((k) => k.frame),
           [0, 47]);
       expect(get().cameraAt(0).x, 50);
       expect(get().cameraAt(47).x, 950);
@@ -370,7 +365,7 @@ void main() {
       setTestScreen(tester, const Size(900, 5000));
       await tester.pumpWidget(host(c));
       await tester.pumpAndSettle();
-      ParallaxElement get() => c.document.background.parallax!;
+      ParallaxScenery get() => c.document.background.parallax!;
 
       String topTitle() => tester
           .widget<CanvasSection>(
@@ -415,7 +410,7 @@ void main() {
       await tap(tester, "parallaxCamX-more");
       expect(get().camera.x, 50);
       await tap(tester, "parallaxPanAcross");
-      expect(get().track!.keys.length, 2);
+      expect(c.document.background.sceneryTrack!.keys.length, 2);
 
       await tap(tester, "backdropKind-flat");
       expect(c.document.background.isParallax, isFalse);
@@ -462,9 +457,7 @@ void main() {
           frames: 48,
           background: CanvasBackground(
               backdrop: BackdropKind.parallax,
-              parallax: ParallaxElement(
-                  const ElementBase(id: backgroundParallaxId),
-                  layers: const [ParallaxLayer(kind: SceneryKind.picture)]))));
+              parallax: ParallaxScenery(layers: const [ParallaxLayer(kind: SceneryKind.picture)]))));
       addTearDown(c.dispose);
       setTestScreen(tester, const Size(900, 5000));
       await tester.pumpWidget(host(c));
@@ -558,8 +551,7 @@ void main() {
         var e = BackgroundElement(
             const ElementBase(id: "bg", width: 640, height: 360),
             backdrop: BackdropKind.parallax,
-            parallax: ParallaxElement(const ElementBase(id: ""),
-                layers: patterns(count)));
+            parallax: ParallaxScenery(layers: patterns(count)));
         var c = CanvasController(
             const CanvasDocument(frames: 48).addElement(e));
         addTearDown(c.dispose);
@@ -601,7 +593,7 @@ void main() {
       var e = BackgroundElement(
           const ElementBase(id: "bg", width: 160, height: 90),
           backdrop: BackdropKind.parallax,
-          parallax: ParallaxElement(const ElementBase(id: ""), layers: [
+          parallax: ParallaxScenery(layers: [
             ParallaxLayer(
                 kind: SceneryKind.pattern,
                 spec: spec,
@@ -634,9 +626,7 @@ void main() {
           frames: 48,
           background: CanvasBackground(
               backdrop: BackdropKind.parallax,
-              parallax: ParallaxElement(
-                  const ElementBase(id: backgroundParallaxId),
-                  layers: [
+              parallax: ParallaxScenery(layers: [
                     const ParallaxLayer(
                         kind: SceneryKind.pattern,
                         spec: ProceduralSpec(style: ProceduralStyle.metal),
@@ -675,14 +665,12 @@ void main() {
         frames: 48,
         background: CanvasBackground(
             backdrop: BackdropKind.parallax,
-            parallax: ParallaxElement(
-                const ElementBase(id: backgroundParallaxId),
-                layers: [
+            parallax: ParallaxScenery(layers: [
                   ...parallaxLooks[1].layers,
                   const ParallaxLayer(
                       kind: SceneryKind.clouds, autoX: 40, opacity: 0),
                 ])));
-    expect(parallaxLooks[1].scenery.moves, isFalse,
+    expect(parallaxLooks[1].scenery.moves(null), isFalse,
         reason: "the scene under it is still");
     ExportBackdrop? kept;
     await tester.runAsync(() async {

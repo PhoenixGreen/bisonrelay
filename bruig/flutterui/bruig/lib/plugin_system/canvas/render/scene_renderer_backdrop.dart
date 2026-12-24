@@ -81,8 +81,8 @@ bool _paintStageOrScenery(
     ui.Canvas canvas,
     Rect rect,
     BackdropKind kind,
-    StageElement Function() stage,
-    ParallaxElement Function() scenery,
+    Carried<StageSet> Function() stage,
+    Carried<ParallaxScenery> Function() scenery,
     double time,
     double frameRate,
     {CanvasImageSource? images,
@@ -92,8 +92,12 @@ bool _paintStageOrScenery(
   if (kind == BackdropKind.stage) {
     paintStage(canvas, rect, stage(), frame, images: images);
   } else {
-    paintParallax(canvas, rect, scenery(), frame,
-        frameRate: frameRate, images: images, loopFrames: loopFrames);
+    var s = scenery();
+    paintParallax(canvas, rect, s.value, frame,
+        track: s.track,
+        frameRate: frameRate,
+        images: images,
+        loopFrames: loopFrames);
   }
   return true;
 }

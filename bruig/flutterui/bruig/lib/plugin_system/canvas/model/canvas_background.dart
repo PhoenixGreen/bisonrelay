@@ -1,16 +1,17 @@
 import 'dart:ui' show Rect;
 
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 
 /// CanvasBackground is what is behind the whole document: a pattern, a
 /// stage or parallax scenery (see [backdrop]), with any picture, drawing and
@@ -32,14 +33,17 @@ class CanvasBackground {
   /// backdrop is whether the pattern, [stage] or [parallax] is drawn.
   final BackdropKind backdrop;
 
-  /// stage is the 3D stage, where [backdrop] says so; its camera's keys are
-  /// on their own track. Its id is [backgroundStageId], which a character
+  /// stage is the 3D stage, where [backdrop] says so, its camera's keys on
+  /// [stageTrack]. Shown, it goes by [backgroundStageId], which a character
   /// standing on it names.
-  final StageElement? stage;
+  final StageSet? stage;
+  final ElementTrack? stageTrack;
 
-  /// parallax is the scenery, where [backdrop] says so; its camera's keys are
-  /// on their own track under [backgroundParallaxId].
-  final ParallaxElement? parallax;
+  /// parallax is the scenery, where [backdrop] says so, its camera's keys on
+  /// [sceneryTrack]. Each keeps a track of its own, so keys set on one never
+  /// move the other, and a file holding keys for both opens with both.
+  final ParallaxScenery? parallax;
+  final ElementTrack? sceneryTrack;
 
   const CanvasBackground({
     this.spec = const ProceduralSpec(),
@@ -49,7 +53,9 @@ class CanvasBackground {
     this.drawing,
     this.backdrop = BackdropKind.flat,
     this.stage,
+    this.stageTrack,
     this.parallax,
+    this.sceneryTrack,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -59,46 +65,25 @@ class CanvasBackground {
   bool get isStage => backdrop == BackdropKind.stage;
   bool get isParallax => backdrop == BackdropKind.parallax;
 
-  /// parallaxOn is the scenery stretched to a page of [rect].
-  ParallaxElement parallaxOn(Rect rect) {
-    var p = parallax ??
-        const ParallaxElement(ElementBase(id: backgroundParallaxId));
-    return p.withBase(
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height) as ParallaxElement;
-  }
+  /// parallaxOn is the scenery filling a page of [rect]: none where none is
+  /// set.
+  Carried<ParallaxScenery> parallaxOn(Rect rect) =>
+      Carried(backgroundParallaxId, parallax ?? const ParallaxScenery(),
+          box: rect, track: sceneryTrack);
 
-  /// stageOn is the stage stretched to a page of [rect], as the picture and
-  /// video are.
-  StageElement stageOn(Rect rect) {
-    return _stage.withBase(
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height) as StageElement;
-  }
-
-  /// _stage is the stage, or one as first made under the id characters
-  /// standing on it name.
-  StageElement get _stage =>
-      stage ??
-      StageElement.initial.rebase(
-              const ElementBase(id: backgroundStageId, name: "3D stage"))
-          as StageElement;
+  /// stageOn is the stage filling a page of [rect], as the picture and
+  /// video are: one as first made where none is set.
+  Carried<StageSet> stageOn(Rect rect) =>
+      Carried(backgroundStageId, stage ?? StageSet.initial,
+          box: rect, track: stageTrack);
 
   /// withBackdrop is this background drawing [kind]: a stage or scenery it
-  /// has kept is shown again, and one it never had starts as first made,
-  /// under the id its camera's keys and the characters on it name.
+  /// has kept is shown again, and one it never had starts as first made.
   CanvasBackground withBackdrop(BackdropKind kind) => copyWith(
       backdrop: kind,
-      stage: kind == BackdropKind.stage ? _stage : null,
+      stage: kind == BackdropKind.stage ? stage ?? StageSet.initial : null,
       parallax: kind == BackdropKind.parallax
-          ? parallax ??
-              ParallaxElement.initial
-                      .rebase(const ElementBase(id: backgroundParallaxId))
-                  as ParallaxElement
+          ? parallax ?? ParallaxScenery.initial
           : null);
 
   ImageElement? get shownPicture {
@@ -137,13 +122,19 @@ class CanvasBackground {
     bool clearSound = false,
     bool clearDrawing = false,
     BackdropKind? backdrop,
-    StageElement? stage,
-    ParallaxElement? parallax,
+    StageSet? stage,
+    ElementTrack? stageTrack,
+    ParallaxScenery? parallax,
+    ElementTrack? sceneryTrack,
+    bool clearSceneryTrack = false,
   }) =>
       CanvasBackground(
         backdrop: backdrop ?? this.backdrop,
         stage: stage ?? this.stage,
+        stageTrack: stageTrack ?? this.stageTrack,
         parallax: parallax ?? this.parallax,
+        sceneryTrack:
+            clearSceneryTrack ? null : sceneryTrack ?? this.sceneryTrack,
         spec: spec ?? this.spec,
         picture: clearPicture ? null : picture ?? this.picture,
         video: clearVideo ? null : video ?? this.video,
@@ -167,10 +158,10 @@ class CanvasBackground {
         this.sound, (e) => e.mapColours(f.shownOnlyIf(false)) as AudioElement);
     var drawing =
         p.partOrNone(this.drawing, (e) => e.mapColours(f) as VectorElement);
-    var stage = p.partOrNone(this.stage,
-        (e) => e.mapColours(f.shownOnlyIf(isStage)) as StageElement);
-    var parallax = p.partOrNone(this.parallax,
-        (e) => e.mapColours(f.shownOnlyIf(isParallax)) as ParallaxElement);
+    var stage =
+        p.partOrNone(this.stage, (s) => s.mapColours(f.shownOnlyIf(isStage)));
+    var parallax = p.partOrNone(
+        this.parallax, (s) => s.mapColours(f.shownOnlyIf(isParallax)));
     if (!p.changed) return this;
     return copyWith(
       spec: spec,
@@ -190,8 +181,12 @@ class CanvasBackground {
         if (sound != null) "sound": sound!.toJson(),
         if (drawing != null) "drawing": drawing!.toJson(),
         if (backdrop != _defaults.backdrop) "backdrop": backdrop.name,
+        // As a Background element saves them, each track beside its own.
         if (stage != null) "stage": stage!.toJson(),
+        if (stageTrack case var t? when !t.isEmpty) "stageTrack": t.toJson(),
         if (parallax != null) "parallax": parallax!.toJson(),
+        if (sceneryTrack case var t? when !t.isEmpty)
+          "sceneryTrack": t.toJson(),
       };
 
   factory CanvasBackground.fromJson(Map<String, dynamic> json) {
@@ -208,18 +203,20 @@ class CanvasBackground {
       sound: element<AudioElement>(json["sound"]),
       drawing: element<VectorElement>(json["drawing"]),
       backdrop: BackdropKind.fromName(jsonStr(json["backdrop"])),
-      // Read as a stage directly: elementFromJson reads no stage of its own,
-      // only one inside a Background element.
-      stage: jsonSpec(
-          json["stage"],
-          (j) => StageElement.fromJson(
-              j, ElementBase.fromJson(j, ElementKind.stage.label)),
-          null),
-      parallax: jsonSpec(
-          json["parallax"],
-          (j) => ParallaxElement.fromJson(
-              j, ElementBase.fromJson(j, ElementKind.parallax.label)),
-          null),
+      // An older file wrote each as a whole element, its settings among
+      // the element's own fields and its keys on the element's track: read
+      // alike, the track taken as this background's.
+      stage: jsonSpec(json["stage"], StageSet.fromJson, null),
+      stageTrack: _trackOf(json["stageTrack"], json["stage"]),
+      parallax: jsonSpec(json["parallax"], ParallaxScenery.fromJson, null),
+      sceneryTrack: _trackOf(json["sceneryTrack"], json["parallax"]),
     );
+  }
+
+  /// _trackOf reads a track saved beside its stage or scenery, or else one
+  /// inside it, where an older file kept it.
+  static ElementTrack? _trackOf(Object? beside, Object? old) {
+    var json = beside ?? (old is Map ? old["track"] : null);
+    return json is Map<String, dynamic> ? ElementTrack.fromJson(json) : null;
   }
 }

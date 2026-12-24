@@ -88,8 +88,8 @@ List<Widget> _canvasBackdrop(
 
   return backdropSettings(context, controller,
       kind: showing.backdrop,
-      // The canvas's own stage and scenery, under the ids characters and
-      // camera keys name them by.
+      // The canvas's own stage and scenery, under the ids characters name
+      // and edits are written back by.
       pick: (kind) => controller.setBackground(showing.withBackdrop(kind)),
       stage: () => showing.stageOn(document.size.rect),
       scenery: () => showing.parallaxOn(document.size.rect),
@@ -110,5 +110,6 @@ List<Widget> _canvasBackdrop(
           picture: showing.picture,
           video: showing.video,
           sound: showing.sound,
-          stage: showing.stage)));
+          stage: showing.stage,
+          stageTrack: showing.stageTrack)));
 }

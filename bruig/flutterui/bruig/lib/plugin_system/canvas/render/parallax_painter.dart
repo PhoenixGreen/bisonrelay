@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:flutter/painting.dart';
@@ -15,12 +15,16 @@ import 'package:flutter/painting.dart';
 // waves per tile, and trees, buildings and clouds are drawn again a tile
 // along, so one over the edge is completed by the next tile's copy.
 
-/// paintParallax draws [p] as it is on [frame], filling [box]. [loopFrames]
-/// (see parallaxLoopFrames) lets a layer's drift loop with the timeline.
-void paintParallax(ui.Canvas canvas, Rect box, ParallaxElement p, int frame,
-    {double frameRate = 30, CanvasImageSource? images, int? loopFrames}) {
+/// paintParallax draws [p] as it is on [frame] of its carrier's [track],
+/// filling [box]. [loopFrames] (see parallaxLoopFrames) lets a layer's
+/// drift loop with the timeline.
+void paintParallax(ui.Canvas canvas, Rect box, ParallaxScenery p, int frame,
+    {ElementTrack? track,
+    double frameRate = 30,
+    CanvasImageSource? images,
+    int? loopFrames}) {
   if (box.isEmpty) return;
-  var camera = p.cameraAt(frame);
+  var camera = p.cameraAt(track, frame);
   var time = frame / (frameRate <= 0 ? 1 : frameRate);
   canvas.save();
   canvas.clipRect(box);

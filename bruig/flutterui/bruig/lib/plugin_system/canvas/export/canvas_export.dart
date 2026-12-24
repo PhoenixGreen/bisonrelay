@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/export/audio_export.dart'
     show estimateAudioBytes;
@@ -192,7 +194,7 @@ class ExportBackdrop {
     }
     // A stage whose camera moves differs every frame too.
     if (background.isStage &&
-        ((background.stage?.moves ?? false) || cameraOf(drawn) != null)) {
+        (background.stageOn(doc.size.rect).moves || cameraOf(drawn) != null)) {
       return false;
     }
     // A video on the timeline behind everything is a different picture every

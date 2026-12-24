@@ -1,7 +1,6 @@
 import 'dart:ui';
 
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 
 // parallax_looks.dart is the parallax scenery a background starts from:
 // whole scenes, back to front, each layer's scroll a step faster than the
@@ -12,8 +11,7 @@ class ParallaxLook {
   final List<ParallaxLayer> layers;
   const ParallaxLook(this.name, this.layers);
 
-  ParallaxElement get scenery =>
-      ParallaxElement(const ElementBase(id: ""), layers: layers);
+  ParallaxScenery get scenery => ParallaxScenery(layers: layers);
 }
 
 const List<ParallaxLook> parallaxLooks = [
