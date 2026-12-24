@@ -50,6 +50,16 @@ Character3dElement body(String id, {StageSpot? spot}) =>
         design: CharacterDesign(
             id: "d", name: "Jess", body: "Vivi", updated: DateTime(2026)));
 
+/// _failingYet are tests of what is still wrong, by name, each with what
+/// is: skipped until it is put right.
+const _failingYet = <String, String>{
+  "a spot read from a received file is held to what the editor makes":
+      "its stage id is read at any length and its facing at any angle",
+  "a spot moved or turned by hand is held as a read one is":
+      "copyWith holds neither where it stands across and nearer nor which "
+          "way it faces",
+};
+
 void near(Offset a, Offset b, [double within = 0.01]) =>
     expect((a - b).distance, lessThan(within), reason: "$a is not $b");
 
@@ -85,6 +95,29 @@ void main() {
         const StageSpot("st", height: 0.05));
     expect(e.withBase(clearSpot: true).base.spot, isNull);
   });
+
+  // What a received file holds is held to what the editor could have
+  // made, and what the editor makes to what it would read back.
+  const received = "a spot read from a received file is held to what the "
+      "editor makes";
+  test(received, () {
+    final spot = ElementBase.fromJson({
+      "spot": {"stage": "s" * 100000, "x": 1e6, "z": -1e6, "facing": 1e9}
+    }, "Shape")
+        .spot;
+    expect(spot?.stage.length ?? 0, lessThanOrEqualTo(maxIdLength));
+    expect(spot?.x.abs() ?? 0, lessThanOrEqualTo(100));
+    expect(spot?.z.abs() ?? 0, lessThanOrEqualTo(100));
+    expect(spot?.facing.abs() ?? 0, lessThanOrEqualTo(StageCamera.maxYaw));
+  }, skip: _failingYet[received]);
+
+  const moved = "a spot moved or turned by hand is held as a read one is";
+  test(moved, () {
+    final spot = const StageSpot("st").copyWith(x: 1e6, z: -1e6, facing: 1e9);
+    expect(spot.x.abs(), lessThanOrEqualTo(100));
+    expect(spot.z.abs(), lessThanOrEqualTo(100));
+    expect(spot.facing.abs(), lessThanOrEqualTo(StageCamera.maxYaw));
+  }, skip: _failingYet[moved]);
 
   test("its spot is keyed like anything else", () {
     final e = flat("a", spot: const StageSpot("st")).withBase(

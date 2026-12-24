@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
@@ -11,7 +12,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/background_element.dar
 import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart'
     show cameraChannel;
+import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
+import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
+import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart'
+    show paintProcedural, proceduralPaints;
 import 'package:bruig/plugin_system/canvas/render/parallax_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -20,6 +25,47 @@ import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// _failingYet are tests of what is still wrong, by name, each with what
+/// is: skipped until it is put right.
+const _failingYet = <String, String>{
+  "a layer received with an offset of 1e999 is drawn without throwing":
+      "a layer's offset is read unbounded, and an endless one makes the "
+          "tiles' range throw",
+  "a layer received with a camera at 1e308 moving it four times over is "
+          "drawn without throwing":
+      "the camera is read unbounded, and four times 1e308 is endless",
+  "a layer received with a drift of 1e308 is drawn without throwing":
+      "a layer's drift is read unbounded, and its move by a second is "
+          "endless",
+  "12 still pattern layers, with their panel open, are made once and not "
+          "again on the next frame":
+      "the tiles kept are eight, first in first out: past eight every one "
+          "is made again every frame",
+  "a pattern layer seen at twice the size is as sharp as the pattern":
+      "a still pattern's tile is made at its size on the page, not at the "
+          "pixels it is seen at",
+  "an export draws a pattern layer at its own detail, whatever the editor "
+          "drew":
+      "a still pattern's tile is kept by its size alone, so an export takes "
+          "the one the editor made at its own detail",
+  "scenery whose only drifting layer is faded out is still":
+      "a layer faded to nothing still counts as moving",
+};
+
+/// _apart is how many pixels differ between two pictures of one size.
+int _apart(Uint8List a, Uint8List b) {
+  var n = 0;
+  for (var i = 0; i + 3 < a.length; i += 4) {
+    if (a[i] != b[i] ||
+        a[i + 1] != b[i + 1] ||
+        a[i + 2] != b[i + 2] ||
+        a[i + 3] != b[i + 3]) {
+      n++;
+    }
+  }
+  return n;
+}
 
 // canvas_parallax_test.dart is the parallax background: layers of scenery
 // moving by their share of the camera's move, drifting by themselves, going
@@ -45,25 +91,6 @@ int alpha(Uint8List rgba, int x, int y) => rgba[(y * 640 + x) * 4 + 3];
 
 void main() {
   group("the model", () {
-    test("scenery is saved whole", () {
-      var p = scenery([
-        ...parallaxLooks[1].layers,
-        const ParallaxLayer(
-            kind: SceneryKind.picture,
-            assetId: "pic1",
-            autoX: 12,
-            offset: Offset(5, -3),
-            repeatY: true,
-            anchor: LayerAnchor.top,
-            opacity: 0.5,
-            visible: false),
-      ], camera: const ParallaxCamera(x: 120, y: -4, zoom: 1.5));
-      var back = ParallaxElement.fromJson(
-          p.props(), const ElementBase(id: ""));
-      expect(back.props(), p.props());
-      expect(back.assetIds, {"pic1"});
-    });
-
     test("both kinds of background carry it, and own its pictures", () {
       var p = scenery([
         const ParallaxLayer(kind: SceneryKind.picture, assetId: "pic2"),
@@ -362,4 +389,208 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  // Received scenery is drawn whatever it holds: one bad number must not
+  // make every paint of the canvas throw.
+  group("received scenery", () {
+    /// received is a Background element read from a file whose scenery
+    /// has one hills layer with [layer]'s fields and a camera of [camera],
+    /// a number written there as 1e999 arriving as Infinity.
+    BackgroundElement received(Map<String, Object> layer,
+        {Map<String, Object> camera = const {}}) {
+      var text = jsonEncode({
+        "kind": ElementKind.background.name,
+        "id": "bg",
+        "w": 320,
+        "h": 180,
+        "backdrop": "parallax",
+        "parallax": {
+          "camera": camera,
+          "layers": [
+            {"kind": "hills", ...layer}
+          ],
+        },
+      }).replaceAll('"1e999"', "1e999");
+      return elementFromJson(jsonDecode(text) as Map<String, dynamic>)
+          as BackgroundElement;
+    }
+
+    for (var (what, layer, camera) in <(String, Map<String, Object>,
+        Map<String, Object>)>[
+      ("an offset of 1e999", {"offset": ["1e999", 0]}, {}),
+      ("a camera at 1e308 moving it four times over", {"scrollX": 4},
+          {"x": 1e308}),
+      ("a drift of 1e308", {"autoX": 1e308}, {}),
+    ]) {
+      var name = "a layer received with $what is drawn without throwing";
+      test(name, () async {
+        var e = received(layer, camera: camera);
+        var doc = CanvasDocument(frames: 48).addElement(e);
+        for (var frame in const [0, 24]) {
+          var rec = PictureRecorder();
+          paintCanvasDocument(Canvas(rec), doc, frame: frame);
+          rec.endRecording().dispose();
+        }
+      }, skip: _failingYet[name]);
+    }
+  });
+
+  group("still pattern tiles", () {
+    /// patterns are [count] still pattern layers, each its own.
+    List<ParallaxLayer> patterns(int count) => [
+          for (var i = 0; i < count; i++)
+            ParallaxLayer(
+                kind: SceneryKind.pattern,
+                spec: ProceduralSpec(style: ProceduralStyle.dotGrid, seed: i),
+                anchor: LayerAnchor.fill,
+                scrollX: 0.2 * i),
+        ];
+
+    setUp(clearParallaxPatterns);
+    tearDown(clearParallaxPatterns);
+
+    for (var count in const [5, maxParallaxLayers]) {
+      var name = "$count still pattern layers, with their panel open, are "
+          "made once and not again on the next frame";
+      testWidgets(name, semanticsEnabled: false, (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        CanvasSection.openAll = true;
+        addTearDown(() => CanvasSection.openAll = false);
+        var e = BackgroundElement(
+            const ElementBase(id: "bg", width: 640, height: 360),
+            backdrop: BackdropKind.parallax,
+            parallax: ParallaxElement(const ElementBase(id: ""),
+                layers: patterns(count)));
+        var c = CanvasController(
+            const CanvasDocument(frames: 48).addElement(e));
+        addTearDown(c.dispose);
+        c.selectOnly("bg");
+        setTestScreen(tester, const Size(420, 5000));
+        await tester.pumpWidget(
+            canvasApp(SizedBox(width: 420, child: designSidebar(c))));
+        await tester.pumpAndSettle();
+        // What one frame makes as it plays, the panel built again for it
+        // and the page drawn, less the page's own pattern behind.
+        int paints(CanvasDocument doc, int at) {
+          var before = proceduralPaints;
+          var rec = PictureRecorder();
+          paintCanvasDocument(Canvas(rec), doc, frame: at);
+          rec.endRecording().dispose();
+          return proceduralPaints - before;
+        }
+
+        Future<int> frame(int at) async {
+          var before = proceduralPaints;
+          c.frame = at;
+          await tester.pump();
+          paints(c.document, at);
+          return proceduralPaints -
+              before -
+              paints(const CanvasDocument(frames: 48), at);
+        }
+
+        await frame(1);
+        expect(await frame(2), 0,
+            reason: "every tile was made on the frame before");
+      }, skip: _failingYet[name] != null);
+    }
+
+    test("a pattern layer seen at twice the size is as sharp as the pattern",
+        () async {
+      const box = Rect.fromLTWH(0, 0, 160, 90);
+      var spec = const ProceduralSpec(style: ProceduralStyle.dotGrid, seed: 3);
+      var e = BackgroundElement(
+          const ElementBase(id: "bg", width: 160, height: 90),
+          backdrop: BackdropKind.parallax,
+          parallax: ParallaxElement(const ElementBase(id: ""), layers: [
+            ParallaxLayer(
+                kind: SceneryKind.pattern,
+                spec: spec,
+                anchor: LayerAnchor.fill,
+                scrollX: 0,
+                scrollY: 0,
+                repeatX: false),
+          ]));
+      Future<Uint8List> twice(void Function(Canvas) paint) async {
+        var rec = PictureRecorder();
+        paint(Canvas(rec)..scale(2));
+        var img = await rec.endRecording().toImage(320, 180);
+        return (await img.toByteData())!.buffer.asUint8List();
+      }
+
+      var layer = await twice((canvas) => paintCanvasDocument(
+          canvas, const CanvasDocument(frames: 48).addElement(e)));
+      var pattern = await twice((canvas) => paintProcedural(canvas, box, spec));
+      expect(_apart(layer, pattern), 0,
+          reason: "pixels apart from the pattern drawn at that size");
+    }, skip: _failingYet["a pattern layer seen at twice the size is as "
+        "sharp as the pattern"]);
+
+    testWidgets(
+        "an export draws a pattern layer at its own detail, whatever the "
+        "editor drew", semanticsEnabled: false, (tester) async {
+      // Wider than the editor works a lit surface out across, so its
+      // detail and an export's differ.
+      var doc = CanvasDocument(
+          frames: 48,
+          background: CanvasBackground(
+              backdrop: BackdropKind.parallax,
+              parallax: ParallaxElement(
+                  const ElementBase(id: backgroundParallaxId),
+                  layers: [
+                    const ParallaxLayer(
+                        kind: SceneryKind.pattern,
+                        spec: ProceduralSpec(style: ProceduralStyle.metal),
+                        anchor: LayerAnchor.fill,
+                        scrollX: 0,
+                        scrollY: 0),
+                  ])));
+      late List<int> afterEditor, fresh;
+      await tester.runAsync(() async {
+        Future<List<int>> export() async {
+          var img = await renderFrame(doc);
+          var bytes = (await img.toByteData())!.buffer.asUint8List();
+          img.dispose();
+          return bytes;
+        }
+
+        var rec = PictureRecorder();
+        paintCanvasDocument(Canvas(rec), doc);
+        rec.endRecording().dispose();
+        afterEditor = await export();
+        clearParallaxPatterns();
+        fresh = await export();
+      });
+      expect(_apart(Uint8List.fromList(afterEditor), Uint8List.fromList(fresh)),
+          0,
+          reason: "pixels apart from an export with nothing drawn before");
+    }, skip: _failingYet["an export draws a pattern layer at its own detail, "
+        "whatever the editor drew"] != null);
+  });
+
+  // A faded-out layer is not drawn, so its drift changes nothing: the
+  // export draws the background once, as for any still one.
+  testWidgets("scenery whose only drifting layer is faded out is still",
+      semanticsEnabled: false, (tester) async {
+    var doc = CanvasDocument(
+        frames: 48,
+        background: CanvasBackground(
+            backdrop: BackdropKind.parallax,
+            parallax: ParallaxElement(
+                const ElementBase(id: backgroundParallaxId),
+                layers: [
+                  ...parallaxLooks[1].layers,
+                  const ParallaxLayer(
+                      kind: SceneryKind.clouds, autoX: 40, opacity: 0),
+                ])));
+    expect(parallaxLooks[1].scenery.moves, isFalse,
+        reason: "the scene under it is still");
+    ExportBackdrop? kept;
+    await tester.runAsync(() async {
+      kept = await ExportBackdrop.prepare(doc);
+    });
+    expect(kept, isNotNull, reason: "drawn once for the whole run");
+    kept?.dispose();
+  }, skip: _failingYet["scenery whose only drifting layer is faded out is "
+      "still"] != null);
 }

@@ -87,7 +87,18 @@ const unboundedYet = {
 
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
-const samplesFailingYet = <String, Map<String, String>>{};
+const samplesFailingYet = <String, Map<String, String>>{
+  "Background, a 3D stage with every setting": {
+    "a received file cannot make it huge":
+        "a track's keyframes are read at any number (ElementTrack.fromJson)",
+    "a received list of a million good entries is cut":
+        "a track's keyframes are read at any number (ElementTrack.fromJson)",
+  },
+  "Shape, standing on a 3D stage": {
+    "a received file cannot make it huge":
+        "a spot's stage id is read at any length (StageSpot.fromJson)",
+  },
+};
 
 void main() {
   for (var (name, element) in [...elementSamples(), ...filledSamples()]) {

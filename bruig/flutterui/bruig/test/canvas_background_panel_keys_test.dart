@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
@@ -19,7 +21,9 @@ import 'support/panel_keys_keep.dart';
 // (element_samples' fullBackground) with each of its layers picked, kept and
 // compared in the PANEL_KEYS folder as canvas_panel_keys_test.dart keeps
 // every other kind's (and the filled background as it opens, being one of
-// filledSamples): a file of its own so neither runs long.
+// filledSamples); a new 3D stage, the filled scenery with each of its
+// layers picked, and a shape standing on the filled stage: a file of its
+// own so neither runs long.
 
 const _doc = CanvasDocument(frames: 96, frameRate: 24);
 
@@ -50,14 +54,46 @@ void main() {
     testWidgets("$name: what its settings show", semanticsEnabled: false,
         (tester) async {
       await keepPanelKeys(tester, name, _doc.addElement(full), full.id,
-          pressed: (tester) => tester
-              .widget<InkWell>(find
-                  .descendant(
-                      of: find.byKey(ValueKey("layerRow-$layer"),
-                          skipOffstage: false),
-                      matching: find.byType(InkWell, skipOffstage: false))
-                  .first)
-              .onTap!());
+          pressed: (tester) => _pick(tester, "layerRow-$layer"));
     });
   }
+
+  // A stage as first picked, and the filled scenery with each layer
+  // picked (the filled stage and scenery as they open are among
+  // filledSamples, in canvas_panel_keys_test.dart).
+  testWidgets("Background, a new 3D stage: what its settings show",
+      semanticsEnabled: false, (tester) async {
+    var e = BackgroundElement(
+        const ElementBase(id: "bg", x: 40, y: 40, width: 600, height: 340),
+        backdrop: BackdropKind.stage,
+        stage: const StageElement(ElementBase(id: "")));
+    await keepPanelKeys(
+        tester, "Background, a new 3D stage", _doc.addElement(e), e.id);
+  });
+  var scenery = fullScenery(_doc);
+  for (var i = 0; i < scenery.parallax!.layers.length - 1; i++) {
+    var name = "Background, scenery with every layer, layer ${i + 1} picked";
+    testWidgets("$name: what its settings show", semanticsEnabled: false,
+        (tester) async {
+      await keepPanelKeys(tester, name, _doc.addElement(scenery), scenery.id,
+          pressed: (tester) => _pick(tester, "parallaxLayer-$i"));
+    });
+  }
+  // Standing on a stage, an element's panel offers the stage's spot.
+  testWidgets("Shape, standing on a 3D stage: what its settings show",
+      semanticsEnabled: false, (tester) async {
+    var stage = fullStage(_doc);
+    var shape = fullSpot(_doc, stage);
+    await keepPanelKeys(tester, "Shape, standing on a 3D stage, beside it",
+        _doc.addElement(stage).addElement(shape), shape.id);
+  });
 }
+
+/// _pick taps the row keyed [key] to pick what it lists.
+void _pick(WidgetTester tester, String key) => tester
+    .widget<InkWell>(find
+        .descendant(
+            of: find.byKey(ValueKey(key), skipOffstage: false),
+            matching: find.byType(InkWell, skipOffstage: false))
+        .first)
+    .onTap!();

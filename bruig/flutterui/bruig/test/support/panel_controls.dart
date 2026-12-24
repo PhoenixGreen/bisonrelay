@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/orbit_pad.dart';
 
 // panel_controls.dart is how a panel sweep finds the controls a panel shows,
 // section by section, and presses one as a person would. Shared by the
@@ -190,14 +191,22 @@ Future<bool> pressControl(WidgetTester tester, Element el) async {
     case GestureDetector g:
       // A pad: dragged a little way, as a hand does.
       if (g.onPanStart == null) return false;
-      var box = el.renderObject! as RenderBox;
-      var middle = box.localToGlobal(box.size.center(Offset.zero));
-      var gesture = await tester.startGesture(middle);
-      await gesture.moveTo(middle + const Offset(20, 0));
-      await gesture.moveTo(middle + const Offset(30, 10));
-      await gesture.up();
+      await _drag(tester, el);
+    case CanvasOrbitPad _:
+      await _drag(tester, el);
     default:
       return false;
   }
   return true;
+}
+
+/// _drag drags what is at [el] from its middle a little way, as a hand
+/// does.
+Future<void> _drag(WidgetTester tester, Element el) async {
+  var box = el.renderObject! as RenderBox;
+  var middle = box.localToGlobal(box.size.center(Offset.zero));
+  var gesture = await tester.startGesture(middle);
+  await gesture.moveTo(middle + const Offset(20, 0));
+  await gesture.moveTo(middle + const Offset(30, 10));
+  await gesture.up();
 }

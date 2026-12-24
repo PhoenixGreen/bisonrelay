@@ -1762,17 +1762,22 @@ pitch camera's shots and saved views are `ui/settings/pitch_views.dart`.
 - **Read back.** `fullBackground` in `test/support/element_samples.dart`
   is a Background with every part in use (rings with icons and picks,
   three layers, light, effects, params, fades), among `filledSamples`, so
-  the reading sweep holds it to coming back bounded.
+  the reading sweep holds it to coming back bounded; `fullStage` and
+  `fullScenery` beside it are a 3D stage and scenery with every setting
+  (a keyed camera; a layer of every kind), and `fullSpot` a shape standing
+  on that stage.
 - **What it draws.** `test/support/background_states.dart` is every style
-  once for each answer to each of its choices.
-  `canvas_background_sweep_drawn_test.dart` draws each (something over its
-  base, quickly) and holds it to moving exactly when `moves` says;
+  once for each answer to each of its choices, and (`backdropStates`) a
+  stage on each floor and in each light and scenery of each kind.
+  `canvas_background_sweep_drawn_test.dart` draws each style's (something
+  over its base, quickly) and holds it to moving exactly when `moves` says;
   `canvas_background_pictures_test.dart` keeps each picture to the byte in
   the folder `BACKGROUND_PICTURES` names.
 - **Its panel.** `test/support/background_panel_sweep.dart` presses every
   control of a Background element in every style (and every answer that
   shows a setting hidden by another), `fullBackground` with each layer
-  picked, and the canvas's own background: where each control writes is
+  picked, the canvas's own background, and a stage's and scenery's
+  controls on both (each scenery layer picked): where each control writes is
   said by its key, as places in the saved form, so a control added to a
   background's panel fails it until `_landsOf` knows it; each state also
   checks that every setting its style should show is shown. It runs a few

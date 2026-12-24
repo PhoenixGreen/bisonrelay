@@ -60,6 +60,14 @@ Character3dElement who(String id,
         design: CharacterDesign(
             id: "d", name: id, body: "Vivi", updated: DateTime(2026)));
 
+/// _failingYet are tests of what is still wrong, by name, each with what
+/// is: skipped until it is put right.
+const _failingYet = <String, String>{
+  "the Floor tiles each draw their own floor":
+      "a tile is the sketch drawn where 3D is not, which never reads the "
+          "floor's pattern: all five are alike",
+};
+
 void near(Offset a, Offset b, [double within = 0.01]) =>
     expect((a - b).distance, lessThan(within), reason: "$a is not $b");
 
@@ -97,12 +105,9 @@ void main() {
       }
     });
 
-    test("a stage is saved whole and goes in at the back", () {
-      var s = stage().withStage(stage(camera: cameraShots[2].camera).staged.copyWith(
-          pattern: FloorPattern.grass, light: StageLight.night, wall: false));
-      var back = elementFromJson(s.toJson()) as BackgroundElement;
-      expect(back.toJson(), s.toJson());
-      expect(back.isStage, isTrue);
+    // Read back whole: canvas_element_reading_test.dart, on the filled
+    // stage (element_samples' fullStage).
+    test("a stage added goes in at the back", () {
       var c = CanvasController(const CanvasDocument().addElement(who("a", on: "")));
       addTearDown(c.dispose);
       c.addElement(newElement(ElementKind.stage, c.document));
@@ -225,6 +230,30 @@ void main() {
       expect(stageIn(c).camera.yaw, greaterThan(10));
       expect(stageIn(c).camera.pitch, greaterThan(const StageCamera().pitch));
     });
+
+    const floorTiles = "the Floor tiles each draw their own floor";
+    testWidgets(floorTiles, semanticsEnabled: false, (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var c = CanvasController(CanvasDocument(frames: 48).addElement(stage()));
+      addTearDown(c.dispose);
+      c.selectOnly("st");
+      setTestScreen(tester, const Size(900, 3000));
+      await tester.pumpWidget(host(c));
+      await tester.pumpAndSettle();
+      var floors = tester.widget<CanvasTiles<FloorPattern>>(
+          find.byWidgetPredicate((w) => w is CanvasTiles<FloorPattern>));
+      var drawn = <String>{};
+      await tester.runAsync(() async {
+        for (var tile in floors.tiles) {
+          var rec = PictureRecorder();
+          tile.paint!(Canvas(rec), const Size(64, 40));
+          var image = await rec.endRecording().toImage(64, 40);
+          drawn.add((await image.toByteData())!.buffer.asUint8List().join(","));
+          image.dispose();
+        }
+      });
+      expect(drawn, hasLength(FloorPattern.values.length));
+    }, skip: _failingYet[floorTiles] != null);
 
   });
 

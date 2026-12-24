@@ -7,12 +7,20 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_mask.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 import 'package:bruig/plugin_system/canvas/model/mix.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // A canvas received from somebody else is read within limits: what it asks
 // for is held to what the editor could have made, and a wrong type in one
 // place costs that one setting, not the whole canvas.
+
+/// _failingYet are tests of what is still wrong, by name, each with what
+/// is: skipped until it is put right.
+const _failingYet = <String, String>{
+  "a scenery layer's name is read as a name, and its picture as an id":
+      "both are read as text, up to two hundred thousand characters",
+};
 
 void main() {
   test("a chain of devices is read only so long", () {
@@ -29,6 +37,18 @@ void main() {
     var layer = ParallaxLayer.fromJson({"size": 0.002});
     expect(layer.size, greaterThanOrEqualTo(0.1));
   });
+
+  const sceneryNames = "a scenery layer's name is read as a name, and its "
+      "picture as an id";
+  test(sceneryNames, () {
+    var layer = ParallaxLayer.fromJson({
+      "kind": "picture",
+      "name": "n" * 100000,
+      "asset": "a" * 100000,
+    });
+    expect(layer.name.length, lessThanOrEqualTo(maxLabelLength));
+    expect(layer.assetId.length, lessThanOrEqualTo(maxIdLength));
+  }, skip: _failingYet[sceneryNames]);
 
   test("a curve's points: on the square, in order, and only so many", () {
     var flat = <num>[];

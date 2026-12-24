@@ -49,6 +49,14 @@ CanvasDocument onStage({StageSpot spot = const StageSpot("st")}) =>
         .addElement(stage())
         .addElement(flat("a", spot: spot));
 
+/// _failingYet are tests of what is still wrong, by name, each with what
+/// is: skipped until it is put right.
+const _failingYet = <String, String>{
+  "framing a flat on the wall aims at the plane it is drawn on":
+      "framing aims at the wall itself, where a flat is drawn a centimetre "
+          "in front of it",
+};
+
 void near(Offset a, Offset b, [double within = 0.01]) =>
     expect((a - b).distance, lessThan(within), reason: "$a is not $b");
 
@@ -156,6 +164,24 @@ void main() {
       final tall = 2 * 400 / 400;
       near(at.view.see(x, tall / 2, z).page, const Offset(640, 360), 0.5);
     });
+
+    // Framing turns the camera on the flat's middle, so that middle is as
+    // far from the camera as what it looks at.
+    for (var stand in const [SpotStand.upright, SpotStand.wall]) {
+      var name =
+          "framing a flat ${stand == SpotStand.wall ? "on the wall" : "standing"} "
+          "aims at the plane it is drawn on";
+      test(name, () {
+        final c = CanvasController(onStage(
+            spot: StageSpot("st",
+                x: 1, z: -1, lift: 0.5, height: 2, stand: stand)));
+        addTearDown(c.dispose);
+        c.selectOnly("a");
+        c.frameSelected();
+        final at = stagedIn(c.document, c.document.elementById("a")!, 0)!;
+        expect(at.depth, closeTo(at.view.camera.distance, 1e-6));
+      }, skip: _failingYet[name]);
+    }
 
     test("the page lock, the 3D tool and the view controls are the view's", () {
       final c = CanvasController(onStage());

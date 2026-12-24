@@ -5,9 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/stage_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
@@ -18,6 +22,7 @@ import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/orbit_pad.dart';
 
 import 'canvas_app.dart';
 import 'canvas_panel_helpers.dart';
@@ -38,6 +43,11 @@ import 'panel_controls.dart';
 // control shown that _landsOf does not know fails, so a control added to the
 // panel must be added there. Each state also checks that every setting of
 // its style that should show (StyleParam.onlyWhen) is shown.
+//
+// A background showing a 3D stage or scenery is swept the same way, its
+// stage's camera, set and light, and its scenery's layers, scenes, camera
+// and each kind of layer picked in turn; a camera keyed writes its keys on
+// the track rather than the camera.
 //
 // The states are swept a few to a test (_Group), each only for what it
 // shows that those before it did not, every style's beside Plain's, so a
@@ -72,8 +82,45 @@ class _State {
   /// the same wiring that one's presses.
   final bool pressed;
 
+  /// shows is a background showing a 3D stage or scenery, its settings and
+  /// its camera's keys, or null for one showing [spec].
+  final BackgroundElement? shows;
+
+  /// scenery is which of [shows]'s scenery layers is picked, or null for
+  /// the panel's own choice (the front one).
+  final int? scenery;
+
   const _State(this.name, this.spec,
-      {this.layer = 0, this.canvas = false, this.pressed = true});
+      {this.layer = 0, this.canvas = false, this.pressed = true})
+      : shows = null,
+        scenery = null;
+
+  /// _State.showing is [shows] on show, with the scenery layer [scenery]
+  /// picked.
+  _State.showing(this.name, BackgroundElement this.shows,
+      {this.canvas = false, this.scenery})
+      : spec = shows.spec,
+        layer = 0,
+        pressed = true;
+
+  bool get isStage => shows?.isStage ?? false;
+  bool get isScenery => shows?.isParallax ?? false;
+
+  /// backdropAt is where the stage or scenery is in the saved form, and
+  /// trackAt where its camera's keys are: on the element's own track, or
+  /// on the canvas background's stage or scenery.
+  List<Object> get backdropAt => [isStage ? "stage" : "parallax"];
+  List<Object> get trackAt => [if (canvas) ...backdropAt, "track"];
+
+  /// keyed is whether its camera is keyed, so that a change of camera is
+  /// a key at the frame shown.
+  bool get keyed =>
+      shows?.track?.keys
+          .any((k) => k.values.keys.any((c) => c.startsWith("cam."))) ??
+      false;
+
+  /// picked is the scenery layer edited: [scenery], or the front one.
+  int get picked => scenery ?? (shows!.parallax!.layers.length - 1);
 
   /// target is where in the saved form the pattern being edited is.
   List<Object> get target => [
@@ -161,6 +208,25 @@ final ProceduralSpec _full = fullBackground(_doc).spec;
 /// _plain is Plain's panel, which every other style's is swept beside.
 final _plain = _styleStates(ProceduralStyle.plain).single;
 
+/// _stage and _scenery are the filled samples' stage and scenery; _newStage
+/// a stage as first picked, its camera not keyed; _keyedScenery a scene
+/// whose camera is keyed on the frame shown.
+final BackgroundElement _stage = fullStage(_doc);
+final BackgroundElement _scenery = fullScenery(_doc);
+final BackgroundElement _newStage = BackgroundElement(const ElementBase(id: ""),
+    backdrop: BackdropKind.stage,
+    stage: const StageElement(ElementBase(id: "")));
+final BackgroundElement _keyedScenery = BackgroundElement(
+    ElementBase(
+        id: "",
+        track: ElementTrack([
+          Keyframe(frame: 0, values: const ParallaxCamera(x: 50).channels),
+          Keyframe(frame: 60, values: const ParallaxCamera(x: 900).channels),
+        ])),
+    backdrop: BackdropKind.parallax,
+    parallax: ParallaxElement(const ElementBase(id: ""),
+        layers: _scenery.parallax!.layers.take(3).toList()));
+
 List<_Group> _groups() => [
       for (var style in ProceduralStyle.values)
         _Group(
@@ -183,6 +249,36 @@ List<_Group> _groups() => [
                     backgroundPanelSpec(style)
                         .copyWith(loopTimes: 2, loopGap: 6)),
             ]),
+      for (var canvas in const [false, true]) ...[
+        _Group(
+            canvas ? "canvas stage" : "stage",
+            beside: canvas ? null : _plain,
+            [
+              _State.showing(
+                  "${canvas ? "canvas background" : "Background"}, a 3D stage with every setting",
+                  _stage,
+                  canvas: canvas),
+              _State.showing(
+                  "${canvas ? "canvas background" : "Background"}, a new 3D stage",
+                  _newStage,
+                  canvas: canvas),
+            ]),
+        _Group(
+            canvas ? "canvas scenery" : "scenery",
+            beside: canvas ? null : _plain,
+            [
+              for (var i = 0; i < _scenery.parallax!.layers.length; i++)
+                _State.showing(
+                    "${canvas ? "canvas background" : "Background"}, scenery with every layer, layer ${i + 1} picked",
+                    _scenery,
+                    canvas: canvas,
+                    scenery: i),
+              _State.showing(
+                  "${canvas ? "canvas background" : "Background"}, scenery with its camera keyed",
+                  _keyedScenery,
+                  canvas: canvas),
+            ]),
+      ],
       _Group("canvas", [
         ..._styleStates(_canvasPressed, canvas: true),
         _State(
@@ -226,8 +322,12 @@ class _Lands {
   final String what;
   final List<List<Object>> places;
   final bool whole;
+
+  /// afresh is a press that may pick another scenery layer, after which
+  /// the panel is built again, its first layer picked as it was.
+  final bool afresh;
   const _Lands(this.at, this.what,
-      [this.places = const [], this.whole = false]);
+      [this.places = const [], this.whole = false, this.afresh = false]);
 }
 
 _Lands _spec(String what, List<List<Object>> places) =>
@@ -241,6 +341,14 @@ _Lands _in(String part, String key) => _spec("$part $key", [
 _Lands _wholeOf(String what, List<List<Object>> places) =>
     _Lands(_At.saved, what, places, true);
 _Lands _anything(String what) => _Lands(_At.anything, what);
+_Lands _layers(List<Object> at) => _Lands(
+    _At.saved,
+    "layers",
+    [
+      [...at, "layers"]
+    ],
+    true,
+    true);
 _Lands _shownOnly(String what) => _Lands(_At.shown, "shows $what");
 _Lands _off(String why) => _Lands(_At.off, "off: $why");
 _Lands _asks(String what) => _Lands(_At.asks, "asks $what");
@@ -289,6 +397,12 @@ const _colours = ["bg", "fg", "accent", "gradient", "fgFade", "accentFade"];
 /// _landsOf is where the control [id] writes in [state], or null for one
 /// not known.
 _Lands? _landsOf(String id, _State state) {
+  if (state.isStage) {
+    if (_stageLands(id, state) case var lands?) return lands;
+  }
+  if (state.isScenery) {
+    if (_sceneryLands(id, state) case var lands?) return lands;
+  }
   // The bottom layer goes no further down, nor the top one further up.
   if (id == "layerDown-1" || id == "layerUp-${state.spec.layers.length}") {
     return _off("it is already at that end");
@@ -399,6 +513,108 @@ _Lands? _landsOf(String id, _State state) {
   };
 }
 
+/// _stageLands is where a stage's control [id] writes in [state], or null
+/// for one that is not the stage's.
+_Lands? _stageLands(String id, _State state) {
+  var at = state.backdropAt;
+  _Lands field(String what, String key) => _wholeOf(what, [
+        [...at, key]
+      ]);
+  var camera = state.keyed
+      ? _wholeOf("the camera's key", [state.trackAt])
+      : field("the camera", "camera");
+  return switch (id) {
+    "~CanvasTiles:Shot" ||
+    "stageOrbitPad" ||
+    "stageYaw" ||
+    "stagePitch" ||
+    "stageDistance" ||
+    "stageLens" ||
+    "stageAimX" ||
+    "stageAimY" ||
+    "stageAimZ" =>
+      camera,
+    "stageKey" || "stageUnkey" => _wholeOf("the camera's key", [state.trackAt]),
+    "~CanvasTiles:Floor" => field("the floor", "pattern"),
+    "~CanvasColorButton:Floor" => field("the floor's colour", "floor"),
+    "~CanvasColorButton:Wall" => field("the wall's colour", "wallColor"),
+    "~CanvasColorButton:Sky" => field("the sky", "sky"),
+    "stageWall" => field("the wall", "wall"),
+    "stageSize" => field("the floor's size", "size"),
+    "~CanvasTiles:Light" => field("the light", "light"),
+    _ => null,
+  };
+}
+
+/// _sceneryKeys are the picked layer's steppers and what each is saved as.
+const _sceneryKeys = {
+  "parallax-height": "height",
+  "parallax-amount": "amount",
+  "parallax-scrollX": "scrollX",
+  "parallax-scrollY": "scrollY",
+  "parallax-autoX": "autoX",
+  "parallax-autoY": "autoY",
+  "parallax-size": "size",
+  "parallax-offsetX": "offset",
+  "parallax-offsetY": "offset",
+  "parallax-opacity": "opacity",
+  "parallaxLoopDrift": "freeDrift",
+  "parallaxAnchor": "anchor",
+  "parallaxRepeatX": "repeatX",
+  "parallaxRepeatY": "repeatY",
+  "parallaxShuffle": "seed",
+  "parallaxPatternStyle": "spec",
+  "~CanvasDropdown:Look": "spec",
+  "~CanvasColorButton:Colour": "color",
+  "~CanvasColorButton:Top": "color",
+  "~CanvasColorButton:Horizon": "color2",
+  "~CanvasColorButton:Windows": "color2",
+  "~CanvasColorButton:Shade": "color2",
+  "~CanvasColorButton:Haze": "color2",
+};
+
+/// _sceneryLands is where a scenery control [id] writes in [state], or
+/// null for one that is not the scenery's.
+_Lands? _sceneryLands(String id, _State state) {
+  var at = state.backdropAt;
+  var count = state.shows!.parallax!.layers.length;
+  if (id == "parallaxDown-0" || id == "parallaxUp-${count - 1}") {
+    return _off("it is already at that end");
+  }
+  if (RegExp(r"^parallax(Up|Down|Delete)-").hasMatch(id) ||
+      id == "parallaxAdd" ||
+      id == "~CanvasTiles:Start from") {
+    return _layers(at);
+  }
+  if (RegExp(r"^parallaxEye-(\d+)$").firstMatch(id) case var m?) {
+    return _wholeOf("that layer", [
+      [...at, "layers", int.parse(m[1]!)]
+    ]);
+  }
+  var layer = [...at, "layers", state.picked];
+  if (_sceneryKeys[id] case var key?) {
+    return _wholeOf("the layer's $key", [
+      [...layer, key]
+    ]);
+  }
+  return switch (id) {
+    "parallaxCamX" || "parallaxCamY" || "parallaxCamZoom" => state.keyed
+        ? _wholeOf("the camera's key", [state.trackAt])
+        : _wholeOf("the camera", [
+            [...at, "camera"]
+          ]),
+    "parallaxKey" ||
+    "parallaxUnkey" ||
+    "parallaxPanAcross" =>
+      _wholeOf("the camera's keys", [state.trackAt]),
+    "parallaxPicture" ||
+    "parallaxFromPictures" ||
+    "parallaxFromVectors" =>
+      _asks("a picture"),
+    _ => null,
+  };
+}
+
 /// _failingYet are controls known to go wrong, by "state|control", each
 /// with what is wrong: left out until it is put right.
 const _failingYet = <String, String>{};
@@ -416,17 +632,30 @@ const _sectionNames = {
   "backgroundSection-effects": "effects",
   "backgroundSection-lights": "lights",
   "elementSection-panel": "panel",
+  "elementSection-camera": "stage camera",
+  "elementSection-set": "stage set",
+  "elementSection-light": "stage light",
+  "parallaxSection-looks": "scenes",
+  "parallaxSection-camera": "scenery camera",
+  "parallaxSection-layer": "scenery layer",
 };
 
 Map<String, Map<String, FoundControl>> _controls() =>
-    controlsShown(_sectionNames, alsoKeyed: (w) => w is GestureDetector);
+    controlsShown(_sectionNames,
+        alsoKeyed: (w) => w is GestureDetector || w is CanvasOrbitPad);
 
 /// _saved is what of [c]'s document [state] edits, as saved.
 Map<String, dynamic> _saved(CanvasController c, _State state) {
   var doc = c.document;
+  var e = doc.elementById("bg");
   var json = state.canvas
       ? doc.editedBackground.toJson()
-      : (doc.elementById("bg")! as BackgroundElement).props();
+      : {
+          ...(e! as BackgroundElement).props(),
+          // Where a Background element's camera is keyed.
+          if (e.track case var track? when !track.isEmpty)
+            "track": track.toJson(),
+        };
   return jsonDecode(jsonEncode(json)) as Map<String, dynamic>;
 }
 
@@ -488,12 +717,42 @@ Object? _ordered(Object? v) => switch (v) {
     };
 
 CanvasDocument _documentOf(_State state) {
+  if (state.shows case var shows?) return _showing(state, shows);
   if (state.canvas) {
     return _doc.copyWith(background: CanvasBackground(spec: state.spec));
   }
   return _doc.addElement(BackgroundElement(
       const ElementBase(id: "bg", x: 40, y: 40, width: 600, height: 340),
       spec: state.spec));
+}
+
+/// _showing is the document of [state], whose background shows [shows]:
+/// the element in the box every state's has, or the canvas's own
+/// background, its stage or scenery filling the page and its camera keyed
+/// on it as on the element.
+CanvasDocument _showing(_State state, BackgroundElement shows) {
+  if (!state.canvas) {
+    return _doc.addElement(shows.rebase(ElementBase(
+        id: "bg", x: 40, y: 40, width: 600, height: 340, track: shows.track)));
+  }
+  var page = _doc.size.rect;
+  T onPage<T extends CanvasElement>(T e, String id) => e.rebase(ElementBase(
+      id: id,
+      name: e.name,
+      x: page.left,
+      y: page.top,
+      width: page.width,
+      height: page.height,
+      track: shows.track)) as T;
+  return _doc.copyWith(
+      background: CanvasBackground(
+          backdrop: shows.backdrop,
+          stage: shows.isStage
+              ? onPage(shows.stage ?? defaultBackgroundStage, backgroundStageId)
+              : null,
+          parallax: shows.isParallax
+              ? onPage(shows.parallax!, backgroundParallaxId)
+              : null));
 }
 
 /// _enter makes a fresh controller holding [state]'s background, picks its
@@ -512,6 +771,16 @@ Future<CanvasController> _enter(WidgetTester tester, _State state,
   if (!state.canvas) c.selectOnly("bg");
   await tester.pumpWidget(canvasApp(settingsSidebar(c)));
   await _settle(tester);
+  if (fresh && state.scenery != null) {
+    tester
+        .widget<InkWell>(find
+            .descendant(
+                of: find.byKey(ValueKey("parallaxLayer-${state.scenery}")),
+                matching: find.byType(InkWell))
+            .first)
+        .onTap!();
+    await _settle(tester);
+  }
   if (fresh && state.layer > 0) {
     tester
         .widget<InkWell>(find
@@ -617,13 +886,16 @@ final Set<String> backgroundSweepKeys = {};
 final Set<String> backgroundSweepPressed = {};
 
 /// backgroundSweepPart is which test file sweeps the group [group] (each
-/// style by its name, and "canvas", the canvas's own background in every
-/// style): "light", "rings", "tech", "graphic", "pitch" or "canvas", each
+/// style by its name, "canvas", the canvas's own background in every
+/// style, and a stage and scenery on each): "light", "rings", "tech",
+/// "graphic", "pitch", "canvas", "stage" or "scenery", each
 /// canvas_background_sweep_panel_light_test.dart and so on, so that none
 /// runs long.
 /// Every group falls in one.
 String backgroundSweepPart(String group) {
   if (group == "canvas") return "canvas";
+  if (group.endsWith("stage")) return "stage";
+  if (group.endsWith("scenery")) return "scenery";
   var style = ProceduralStyle.values.byName(group);
   if (style == ProceduralStyle.rings || style == ProceduralStyle.starfield) {
     return "rings";
@@ -676,7 +948,7 @@ List<BackgroundSweep> setUpBackgroundSweeps(bool Function(String group) which) {
       backgroundSweepKeys.addAll(built.map((s) => s.split("|").last));
       // Every setting of the style that its other answers let show.
       var ids = {for (var s in built) s.split("|").last};
-      for (var p in state.edited.style.params) {
+      for (var p in state.shows == null ? state.edited.style.params : []) {
         if (state.edited.shows(p) && !ids.contains("param-${p.id}")) {
           problems.add("${state.name}: param-${p.id} should show but does not");
         }
@@ -701,7 +973,9 @@ List<BackgroundSweep> setUpBackgroundSweeps(bool Function(String group) which) {
           problem =
               await _tryRow(tester, state, section, control, fresh: again);
         }
-        if (problem != null ||
+        if (lands.afresh) {
+          c = await _enter(tester, state);
+        } else if (problem != null ||
             lands.at == _At.shown ||
             lands.at == _At.anything) {
           c = await _enter(tester, state, fresh: false);

@@ -1,4 +1,6 @@
 import 'package:bruig/components/paint_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/edge_mask.dart';
@@ -19,6 +21,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/metronome_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/parallax_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/play_task_element.dart';
@@ -39,6 +42,7 @@ import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
 import 'package:bruig/plugin_system/canvas/model/text_document.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/synth_module_element.dart';
@@ -94,6 +98,7 @@ List<(String, CanvasElement)> filledSamples() {
   var code = newElement(ElementKind.code, doc) as CodeElement;
   var text = newElement(ElementKind.text, doc) as TextElement;
   var task = newElement(ElementKind.playTask, doc) as PlayTaskElement;
+  var stage = fullStage(doc);
   return [
     ("Team, filled", team.copyWith(players: players)),
     (
@@ -135,6 +140,9 @@ List<(String, CanvasElement)> filledSamples() {
     ("Image, every part used", fullPicture(doc)),
     ("Vector, every part used", fullDrawing(doc)),
     ("Background, every part used", fullBackground(doc)),
+    ("Background, a 3D stage with every setting", stage),
+    ("Background, scenery with every layer", fullScenery(doc)),
+    ("Shape, standing on a 3D stage", fullSpot(doc, stage)),
     (
       "Play task, filled",
       task.copyWith(text: "$long " * 4, checks: [
@@ -1117,4 +1125,107 @@ BackgroundElement fullBackground(CanvasDocument doc) {
       ],
     ),
   );
+}
+
+/// fullStage is a Background element showing a 3D stage with every setting
+/// away from a new one's: its camera swung round, raised, nearer, on a
+/// longer lens and aimed off the middle, and keyed from the Wide shot to
+/// the Close-up; a tiled floor of its own size and colour, no back wall
+/// (its colour kept for when one is put back), its own sky, and a light
+/// that throws long shadows. No Camera element directs it. A received file
+/// may hold any of it, and a panel must open on all of it.
+BackgroundElement fullStage(CanvasDocument doc) {
+  var e = newElement(ElementKind.background, doc) as BackgroundElement;
+  const camera = StageCamera(
+      yaw: 35, pitch: 22, distance: 9, lens: 50, tx: 1.5, ty: 0.5, tz: -2);
+  var keyed = e.withBase(
+      track: ElementTrack([
+    Keyframe(frame: 0, values: cameraShots.first.camera.channels),
+    Keyframe(
+        frame: 48,
+        values: cameraShots[2].camera.copyWith(tx: -1, tz: 1).channels),
+  ])) as BackgroundElement;
+  return keyed.copyWith(
+    backdrop: BackdropKind.stage,
+    stage: const StageElement(ElementBase(id: ""),
+        camera: camera,
+        floor: Color(0xFF7A8C5E),
+        pattern: FloorPattern.tiles,
+        size: 9,
+        wall: false,
+        wallColor: Color(0xFF8D6E63),
+        sky: Color(0xFF1B2A6B),
+        light: StageLight.goldenHour),
+  );
+}
+
+/// fullScenery is a Background element showing parallax scenery with one
+/// layer of every kind, a second picture and a second pattern (one still,
+/// one moving), each with every setting away from a new layer's: a long
+/// name, its own colours, height, amount and seed, scroll, drift (free on
+/// some), repeat, offset, size, anchor and fade, one of them hidden; its
+/// camera moved and zoomed. A received file may hold any of it, and a
+/// panel must open on all of it.
+BackgroundElement fullScenery(CanvasDocument doc) {
+  var e = newElement(ElementKind.background, doc) as BackgroundElement;
+  const long = "Wolverhampton Wanderers Reserves";
+  // A picture, a pattern and the hidden one first: a reading sweep looks
+  // into the first few entries of a list.
+  var kinds = [
+    SceneryKind.picture,
+    SceneryKind.pattern,
+    for (var k in SceneryKind.values)
+      if (k.drawn) k,
+    SceneryKind.picture,
+    SceneryKind.pattern,
+  ];
+  var layers = [
+    for (var (i, kind) in kinds.indexed)
+      ParallaxLayer(
+        name: "$long ${kind.label} $i",
+        kind: kind,
+        color: Color(0xFF203040 + i * 0x0B0907),
+        color2: Color(0xFFF0E0C0 - i * 0x070B09),
+        height: 0.2 + i * 0.05,
+        amount: 0.15 + i * 0.07,
+        seed: 3 + i,
+        assetId: kind == SceneryKind.picture ? "scenery-picture-$i" : "",
+        // The last a moving pattern, the one before a still one.
+        spec: kind != SceneryKind.pattern
+            ? const ProceduralSpec()
+            : i == kinds.length - 1
+                ? const ProceduralSpec(
+                    style: ProceduralStyle.starfield, seed: 5, animated: true)
+                : const ProceduralSpec(style: ProceduralStyle.dotGrid, seed: 5),
+        scrollX: 0.1 + i * 0.12,
+        scrollY: -0.2 + i * 0.05,
+        repeatX: i % 3 != 1,
+        repeatY: i.isOdd,
+        autoX: 6.0 * (i - 4) + 3,
+        autoY: i.isEven ? 2.5 : -1.5,
+        loopDrift: i % 4 != 2,
+        offset: Offset(i * 11.0, -i * 3.0),
+        size: 0.6 + i * 0.15,
+        anchor: LayerAnchor.values[i % LayerAnchor.values.length],
+        opacity: 0.55 + i * 0.04,
+        visible: i != 3,
+      ),
+  ];
+  return e.withParallax(ParallaxElement(const ElementBase(id: ""),
+      camera: const ParallaxCamera(x: 340, y: -60, zoom: 1.6), layers: layers));
+}
+
+/// fullSpot is a shape standing on [stage] (fullStage's) with every
+/// setting of its spot away from a new one's: across, nearer, lifted,
+/// taller, turned, and hung on the back wall.
+ShapeElement fullSpot(CanvasDocument doc, BackgroundElement stage) {
+  var shape = newElement(ElementKind.shape, doc) as ShapeElement;
+  return shape.withBase(
+      spot: StageSpot(stage.id,
+          x: 1.5,
+          z: -2,
+          lift: 0.4,
+          height: 2.2,
+          facing: 30,
+          stand: SpotStand.wall)) as ShapeElement;
 }
