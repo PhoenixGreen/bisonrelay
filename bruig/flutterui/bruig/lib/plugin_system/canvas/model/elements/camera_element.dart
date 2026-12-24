@@ -1,6 +1,6 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
 
 // camera_element.dart is a Camera: the part of the page shown, played and
 // exported, moved by clips. Its box is the frame, in the page's shape; a

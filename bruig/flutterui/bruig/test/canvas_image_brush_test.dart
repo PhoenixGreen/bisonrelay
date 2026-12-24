@@ -1,9 +1,12 @@
-import 'dart:math' as math;
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -14,24 +17,22 @@ import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_strokes.dart';
-import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/render_caches.dart';
-import 'package:bruig/plugin_system/canvas/render/image_silhouette.dart';
+import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
-import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
-import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/storage/saved_preset_store.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/controller/image_tools.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage_painter.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_panel_helpers.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_image_brush_test.dart is brushwork: paint on a paint layer, and the
 // retouching done to a picture -- drawn, and drawn with on the stage.

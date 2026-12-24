@@ -9,7 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/procedural_params.dart'
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 
 // cameraChannel: the same "cam." channels a stage's camera is keyed on.
-import 'package:bruig/plugin_system/canvas/model/stage_set.dart'
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart'
     show cameraChannel;
 import 'package:flutter/foundation.dart' show listEquals;
 

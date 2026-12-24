@@ -1,10 +1,233 @@
-part of 'procedural_settings.dart';
+part of 'background_settings.dart';
 
-// The look's icon slot, its drift and the sectioned layout. Part of
-// ProceduralSettings: its fields, lifecycle and build are in
-// procedural_settings.dart.
+// background_rings.dart is the Rings style's own settings: where the rings
+// run, how they arrive and differ, and the icons they carry, each icon's
+// slot with its other pictures and its drift.
 
-extension ProceduralIconSlot on ProceduralSettings {
+extension _Rings on ProceduralSettings {
+  /// _put replaces or removes the icon for one of the two placings. A document
+  /// holding more than one of a placing is collapsed to the first when touched.
+  void _put(RingSpec rings, RingIconPlace place, RingIcon? next) {
+    var kept = {
+      for (var p in RingIconPlace.values)
+        p: p == place
+            ? next
+            : rings.icons.where((icon) => icon.place == p).firstOrNull,
+    };
+    _ringsNow(rings.copyWith(icons: [
+      for (var p in RingIconPlace.values)
+        if (kept[p] != null) kept[p]!,
+    ]));
+  }
+
+  /// _ringsGroups is the Rings style's own settings: where each ring starts
+  /// and ends, and between, and the icons they carry.
+  List<Widget> _ringsGroups(BuildContext context) => [
+        // Later sections stay shut until wanted: seventeen number fields,
+        // each with state, focus node and controller, cost 40 ms a build.
+        _ringsMain(),
+        _ringsWhere(),
+        _ringsFading(),
+        _ringsJitter(),
+        _ringsTexture(),
+        _ringsIcons(context),
+      ];
+
+  /// _ringsMain is how many rings, how wide, which in the accent, and their
+  /// spacing.
+  Widget _ringsMain() => CanvasControlGroup(label: "Rings", children: [
+        CanvasNumberField(
+          key: const ValueKey("ringCount"),
+          label: "How many",
+          value: rings.count.toDouble(),
+          min: Amounts.ringCount.least,
+          max: Amounts.ringCount.most,
+          width: 54,
+          onChanged: (v) => _rings(rings.copyWith(count: v.round())),
+          onCommit: onCommit,
+        ),
+        CanvasNumberField(
+          key: const ValueKey("ringWidth"),
+          label: "Width",
+          decimals: 4,
+          width: 66,
+          // A thousandth a pixel, not the ten-thousandth the digits imply:
+          // across a fifth of the page the last digit is two thousand
+          // pixels of drag. Shift gives ten-thousandths.
+          step: 0.001,
+          value: rings.width,
+          min: Amounts.ringWidth.least,
+          max: Amounts.ringWidth.most,
+          onChanged: (v) {
+            onBegin();
+            _rings(rings.copyWith(width: v));
+          },
+          onCommit: onCommit,
+        ),
+        CanvasNumberField(
+          key: const ValueKey("ringAccentEvery"),
+          label: "Accent every",
+          value: rings.accentEvery.toDouble(),
+          min: Amounts.accentEvery.least,
+          max: Amounts.accentEvery.most,
+          width: 54,
+          onChanged: (v) => _rings(rings.copyWith(accentEvery: v.round())),
+          onCommit: onCommit,
+        ),
+        _amount("ringSpacing", "Spacing", rings.spacing, Amounts.ringSpacing,
+            (v) => _rings(rings.copyWith(spacing: v))),
+      ]);
+
+  /// _ringsWhere is where the rings start and end, and which way they run.
+  Widget _ringsWhere() => CanvasExpander(
+          label: "Where they run",
+          remember: "$rememberAs.rings.where",
+          children: [
+            CanvasControlGroup(
+                label: "Where they run",
+                hideCaption: true,
+                children: [
+                  // Each end captioned by where a ring sets off:
+                  // shrinking runs backwards, so the near end is where
+                  // it arrives. Captioned the other way, sets get built
+                  // that begin off the page.
+                  for (var near in [!rings.inward, rings.inward])
+                    if (near)
+                      _amount(
+                          "ringFrom",
+                          rings.inward ? "Ends at" : "Starts at",
+                          rings.from,
+                          Amounts.ringReach,
+                          (v) => _rings(rings.copyWith(from: v)))
+                    else
+                      _amount(
+                          "ringTo",
+                          rings.inward ? "Starts at" : "Ends at",
+                          rings.to,
+                          Amounts.ringReach,
+                          (v) => _rings(rings.copyWith(to: v))),
+                  _amount("ringCentreX", "From across", rings.centreX,
+                      Amounts.place, (v) => _rings(rings.copyWith(centreX: v))),
+                  _amount("ringCentreY", "From down", rings.centreY,
+                      Amounts.place, (v) => _rings(rings.copyWith(centreY: v))),
+                  CanvasToggle(
+                    key: const ValueKey("ringInward"),
+                    label: "Shrink",
+                    value: rings.inward,
+                    onChanged: (v) => _ringsNow(rings.copyWith(inward: v)),
+                  ),
+                  const CanvasHint(
+                      "Nought is the middle of the page and one is its furthest "
+                      "corner, so a ring that ends at one has left the picture. "
+                      "Shrink runs the same journey backwards."),
+                ]),
+          ]);
+
+  /// _ringsFading is how the rings arrive and leave.
+  Widget _ringsFading() => CanvasExpander(
+          label: "Arriving and leaving",
+          remember: "$rememberAs.rings.fade",
+          children: [
+            CanvasControlGroup(
+                label: "Arriving and leaving",
+                hideCaption: true,
+                children: [
+                  CanvasToggle(
+                    key: const ValueKey("ringBuildUp"),
+                    label: "Build up",
+                    value: rings.buildUp,
+                    onChanged: (v) => _ringsNow(rings.copyWith(buildUp: v)),
+                  ),
+                  _amount("ringFadeIn", "Fade in", rings.fadeIn, Amounts.unit,
+                      (v) => _rings(rings.copyWith(fadeIn: v))),
+                  _amount("ringFadeOut", "Fade out", rings.fadeOut,
+                      Amounts.unit, (v) => _rings(rings.copyWith(fadeOut: v))),
+                  CanvasDropdown<RingEdge>(
+                    key: const ValueKey("ringEdge"),
+                    label: "Edge",
+                    value: rings.edge,
+                    width: 92,
+                    options: [for (var e in RingEdge.values) (e, e.label)],
+                    onChanged: (v) => _ringsNow(rings.copyWith(edge: v)),
+                  ),
+                  const CanvasHint(
+                      "Fade in and out are what happens at the two ends "
+                      "of one ring's life. Build up is what happens at "
+                      "the start of the animation: the page begins empty "
+                      "and the rings arrive one at a time, rather than "
+                      "opening on a set that is already there."),
+                ]),
+          ]);
+
+  /// _ringsJitter is how much the rings differ from one another.
+  Widget _ringsJitter() => CanvasExpander(
+          label: "How much they differ",
+          remember: "$rememberAs.rings.jitter",
+          children: [
+            CanvasControlGroup(
+                label: "How much they differ",
+                hideCaption: true,
+                children: [
+                  _amount(
+                      "ringSpacingJitter",
+                      "Spacing",
+                      rings.spacingJitter,
+                      Amounts.unit,
+                      (v) => _rings(rings.copyWith(spacingJitter: v))),
+                  _amount(
+                      "ringWidthJitter",
+                      "Width",
+                      rings.widthJitter,
+                      Amounts.unit,
+                      (v) => _rings(rings.copyWith(widthJitter: v))),
+                  _amount(
+                      "ringColorJitter",
+                      "Colour",
+                      rings.colorJitter,
+                      Amounts.unit,
+                      (v) => _rings(rings.copyWith(colorJitter: v))),
+                ]),
+          ]);
+
+  /// _ringsTexture is the rings' noise, glitch, grunge and distortion.
+  Widget _ringsTexture() => CanvasExpander(
+          label: "Texture",
+          remember: "$rememberAs.rings.texture",
+          children: [
+            CanvasControlGroup(label: "Texture", hideCaption: true, children: [
+              _amount("ringNoise", "Noise", rings.noise, Amounts.unit,
+                  (v) => _rings(rings.copyWith(noise: v))),
+              _amount("ringGlitch", "Glitch", rings.glitch, Amounts.unit,
+                  (v) => _rings(rings.copyWith(glitch: v))),
+              _amount("ringDistortion", "Distortion", rings.distortion,
+                  Amounts.unit, (v) => _rings(rings.copyWith(distortion: v))),
+              _amount("ringGrunge", "Grunge", rings.grunge, Amounts.unit,
+                  (v) => _rings(rings.copyWith(grunge: v))),
+            ]),
+          ]);
+
+  /// _ringsIcons is what the rings carry: its own heading, shut until
+  /// wanted, with room under it so two headings do not read as one section.
+  Widget _ringsIcons(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: CanvasExpander(
+          label: "Icons",
+          remember: "$rememberAs.rings.icons",
+          trailing: rings.icons.isEmpty ? null : "${rings.icons.length}",
+          children: [
+            // Two and no more: one in the middle, one set round a ring.
+            // More pictures join that set; they make no more sets.
+            for (var place in RingIconPlace.values) ...[
+              if (place != RingIconPlace.values.first) const CanvasSeparator(),
+              CanvasControlGroup(
+                label: place.label,
+                children: _iconSlot(context, rings, place),
+              ),
+            ],
+          ],
+        ),
+      );
+
   /// _iconSlot is one placing: the picture, what it is drawn like, and, round
   /// a ring, the others it may be drawn as and how far each may differ.
   List<Widget> _iconSlot(
@@ -380,68 +603,4 @@ extension ProceduralIconSlot on ProceduralSettings {
             onCommit: onCommit,
           ),
       ];
-
-  void _setNow(ProceduralSpec next) {
-    onBegin();
-    onChanged(next);
-    onCommit();
-  }
-
-  /// _sectioned is [groups] in sections. A section that is a single expander
-  /// shows that expander's contents, the section itself being the fold.
-  List<Widget> _sectioned(List<(_PatternSection, Widget)> groups) {
-    var by = <_PatternSection, List<Widget>>{};
-    for (var (section, g) in groups) {
-      (by[section] ??= []).add(g);
-    }
-    List<Widget> unfolded(List<Widget> ws) {
-      if (ws.length != 1) return ws;
-      var w = ws.single;
-      if (w is Padding && w.child is CanvasExpander) w = w.child!;
-      if (w is! CanvasExpander) return ws;
-      return [
-        if (w.action != null)
-          Align(alignment: Alignment.centerRight, child: w.action!),
-        ...w.children,
-      ];
-    }
-
-    var look = lookMatching(spec)?.name;
-    return [
-      for (var section in _PatternSection.values)
-        if (by[section] case var ws?)
-          CanvasSection(
-            key: ValueKey("backgroundSection-${section.name}"),
-            icon: section.icon,
-            title: section.title,
-            summary: switch (section) {
-              _PatternSection.pattern =>
-                [spec.style.label, if (look != null) look].join(" · "),
-              _PatternSection.colour =>
-                "Density ${(spec.density * 100).round()}%",
-              _PatternSection.movement =>
-                spec.animated || layer ? "Moves" : "Still",
-              _PatternSection.effects => _fx.any ? "On" : "None",
-              _PatternSection.lights => light.on ? "Spotlight" : "None",
-            },
-            remember: "$rememberAs.${section.name}",
-            initiallyOpen: section == _PatternSection.pattern,
-            children: unfolded(ws),
-          ),
-    ];
-  }
-
-  RingSpec get rings => spec.rings;
-
-  LightSpec get light => spec.light;
-
-  MetalSpec get _metal => spec.metal;
-
-  /// _light, _lightNow and _metalSet are _set and _setNow for the two specs
-  /// of their own, the way _rings is for the rings.
-  void _light(LightSpec next) => _set(spec.copyWith(light: next));
-
-  void _lightNow(LightSpec next) => _setNow(spec.copyWith(light: next));
-
-  void _metalSet(MetalSpec next) => _set(spec.copyWith(metal: next));
 }

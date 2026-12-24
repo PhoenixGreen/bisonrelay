@@ -1,17 +1,20 @@
 import 'dart:ui' as ui;
 
-import 'support/canvas_app.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_panel_helpers.dart';
 
 // canvas_background_blockchain_test.dart is the Blockchain background: its
 // five ways of drawing, the settings it has of its own, and that each of
@@ -209,13 +212,7 @@ void main() {
 
     testWidgets("a number typed in reaches the spec", (tester) async {
       var spec = await pump(tester, _base);
-      await tester.enterText(
-          find.descendant(
-              of: find.byKey(const ValueKey("param-rows")),
-              matching: find.byType(EditableText)),
-          "5");
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
+      await typeNumber(tester, "param-rows", "5");
       expect(spec().p("rows"), 5);
     });
 

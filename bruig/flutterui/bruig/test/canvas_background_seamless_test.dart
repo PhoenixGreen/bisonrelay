@@ -1,14 +1,17 @@
 import 'dart:ui' as ui;
 
-import 'support/canvas_app.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
-import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
+import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_settings.dart';
+import 'package:bruig/theming_system/theme_manager.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_panel_helpers.dart';
 
 // canvas_background_seamless_test.dart is a moving background made to loop:
 // the same picture every loop, and the last frame running into the first
@@ -130,6 +133,8 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    await openSection(tester, "background.movement");
+    expect(find.byKey(const ValueKey("seamlessFit")), findsOneWidget);
     expect(find.byKey(const ValueKey("seamlessBlend")), findsNothing);
     await tester.tap(find.byKey(const ValueKey("seamlessFit")));
     await tester.pumpAndSettle();

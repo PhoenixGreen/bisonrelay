@@ -2,13 +2,14 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
+
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/render/image_store.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_character.dart';
-import 'package:flutter/painting.dart';
 
 // character3d_painter.dart draws a 3D character on the canvas: its scene,
 // kept by scene_store_3d.dart and handed over by the picture store as

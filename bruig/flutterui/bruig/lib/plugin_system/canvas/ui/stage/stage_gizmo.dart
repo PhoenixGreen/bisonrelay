@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:flutter/material.dart';
 
 // stage_gizmo.dart is the handle on a selected element on a 3D stage: axis
 // arrows and a floor square to move it, a floor ring to turn it, and a box on

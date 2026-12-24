@@ -1,7 +1,9 @@
 import 'dart:typed_data';
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
 import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
@@ -11,23 +13,24 @@ import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_design.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_spot.dart';
-import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
 import 'package:bruig/plugin_system/canvas/model/surround.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/sound_placement.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // Any element standing on a 3D stage: kept with it, seen where the stage's
 // camera puts it -- a flat set into the stage in perspective, a 3D
@@ -112,8 +115,8 @@ void main() {
 
   test("its spot is keyed like anything else", () {
     final e = flat("a", spot: const StageSpot("st")).withBase(
-        track: ElementTrack.empty.withKey(Keyframe.rest
-            .copyWith(frame: 10, values: {spotChannel("x"): 2.0})));
+        track: ElementTrack.empty.withKey(
+            Keyframe.rest.copyWith(frame: 10, values: {"spot.x": 2.0})));
     expect(e.spotAt(10)!.x, 2);
     expect(e.spotAt(10)!.stage, "st");
   });

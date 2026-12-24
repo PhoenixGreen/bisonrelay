@@ -27,11 +27,11 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_align.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_elements.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_selection.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
 
 import 'support/canvas_app.dart';
 

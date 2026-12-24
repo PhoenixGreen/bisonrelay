@@ -1,17 +1,20 @@
 import 'dart:ui' as ui;
 
-import 'support/canvas_app.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_palettes.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_panel_helpers.dart';
 
 // canvas_background_foundation_test.dart is what every background style
 // shares: the effects laid over the pattern, the palettes, and the looks.
@@ -276,6 +279,7 @@ void main() {
 
     testWidgets("a palette recolours the background in one go", (tester) async {
       var spec = await pump(tester, const ProceduralSpec());
+      await openSection(tester, "background.colour");
       await tester.tap(find.byKey(const ValueKey("backgroundPalette")));
       await tester.pumpAndSettle();
       await tester.tap(find.text("Sunset").last);
@@ -287,15 +291,8 @@ void main() {
         (tester) async {
       var spec = await pump(tester, const ProceduralSpec());
       expect(find.byKey(const ValueKey("fx-grain")), findsNothing);
-      await tester.tap(find.text("EFFECTS"));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-          find.descendant(
-              of: find.byKey(const ValueKey("fx-grain")),
-              matching: find.byType(EditableText)),
-          "0.5");
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
+      await openSection(tester, "background.effects");
+      await typeNumber(tester, "fx-grain", "0.5");
       expect(spec().effects.grain, 0.5);
       // And the size only once there is grain to size.
       expect(find.byKey(const ValueKey("fx-grainSize")), findsOneWidget);

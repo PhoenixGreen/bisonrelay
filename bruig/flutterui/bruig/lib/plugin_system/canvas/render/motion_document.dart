@@ -1,38 +1,39 @@
-import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
-import 'package:bruig/plugin_system/canvas/model/code_timing.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/code_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/code_run_element.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:bruig/plugin_system/canvas/render/model3d/model_scene.dart'
-    show ModelPlay;
+import 'package:bruig/plugin_system/canvas/model/audio_tools.dart'
+    show channelLevelAt;
+import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/render/camera_aim.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/code_timing.dart';
+import 'package:bruig/plugin_system/canvas/model/cubic_segment.dart';
+import 'package:bruig/plugin_system/canvas/model/design_device.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
-import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
-import 'package:bruig/plugin_system/canvas/model/audio_tools.dart'
-    show channelLevelAt;
-import 'package:bruig/plugin_system/canvas/model/instances.dart';
-import 'package:bruig/plugin_system/canvas/model/motion.dart';
-import 'package:bruig/plugin_system/canvas/model/cubic_segment.dart';
-import 'package:bruig/plugin_system/canvas/model/modulation.dart';
-import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
-import 'package:bruig/plugin_system/canvas/model/design_device.dart';
-import 'package:bruig/plugin_system/canvas/model/own_motion.dart'
-    show ownEnd, ownSpan;
-import 'package:bruig/plugin_system/canvas/render/motion_pose.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_animation.dart'
     show ChartEase;
+import 'package:bruig/plugin_system/canvas/model/elements/code_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/code_run_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/layout_element.dart';
 import 'package:bruig/plugin_system/canvas/model/emphasis.dart';
+import 'package:bruig/plugin_system/canvas/model/instances.dart';
+import 'package:bruig/plugin_system/canvas/model/modulation.dart';
+import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/model/motion_devices.dart';
+import 'package:bruig/plugin_system/canvas/model/own_motion.dart'
+    show ownEnd, ownSpan;
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
+import 'package:bruig/plugin_system/canvas/render/camera_aim.dart';
+import 'package:bruig/plugin_system/canvas/render/model3d/model_scene.dart'
+    show ModelPlay;
+import 'package:bruig/plugin_system/canvas/render/motion_pose.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart'
     show travelPathOf, wholeLoopOf;
 

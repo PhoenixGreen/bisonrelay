@@ -26,7 +26,7 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/controller/view_types.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_tools.dart' show BoneMark;
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_transform.dart';
 
 // canvas_stage_painter_inputs_test.dart holds the stage painter to its

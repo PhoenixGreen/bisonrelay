@@ -38,8 +38,7 @@ import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/instrument_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/score_sheet.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_gizmo.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_nav_controls.dart';
@@ -121,7 +120,7 @@ import 'package:bruig/plugin_system/canvas/ui/stage/counter_input.dart';
 import 'package:bruig/plugin_system/canvas/ui/picking/image_picking.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/render/counter_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_parts.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_rulers.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/carried_synth_cable.dart';
@@ -136,6 +135,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/services.dart';
 import 'package:bruig/plugin_system/canvas/model/bones.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_tools.dart' show BoneMark;
 
 part 'stage_coordinates.dart';
@@ -163,8 +164,9 @@ part 'stage_layouts.dart';
 
 // canvas_stage.dart is the canvas you can touch: the document drawn through
 // the export's scene_renderer.dart, with handles over it and every gesture
-// that moves something. stage_painter.dart draws; stage_parts.dart answers
-// drags on a piece inside an element; stage_geometry.dart holds shared sizes.
+// that moves something. canvas_stage_painter.dart draws; stage_parts.dart
+// answers drags on a piece inside an element; stage_geometry.dart holds
+// shared sizes.
 // Pointer positions arrive in stage (screen) space and are turned into
 // document space (_toDocument) where a handler needs them, in some handlers
 // more than once; handles stay in stage space, one size at any zoom.

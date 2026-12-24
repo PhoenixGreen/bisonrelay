@@ -1,18 +1,21 @@
 import 'dart:ui' as ui;
 
-import 'support/canvas_app.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_panel_helpers.dart';
 
 // canvas_background_layers_test.dart is the patterns laid over a
 // background: how they are saved, how they are drawn, and the list in the
@@ -177,6 +180,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
+      await openSection(tester, "background.layers");
       return () => current;
     }
 
@@ -188,14 +192,20 @@ void main() {
       expect(spec().layers, hasLength(1));
       expect(find.byKey(const ValueKey("layerOpacity")), findsOneWidget);
       // A layer's settings, not the background's: no light, no base.
-      expect(find.text("LIGHTS"), findsNothing);
+      expect(find.byKey(const ValueKey("section-background.layer.lights")),
+          findsNothing);
+      await openSection(tester, "background.layer.colour");
+      expect(find.text("Main"), findsOneWidget);
       expect(find.text("Base"), findsNothing);
     });
 
     testWidgets("edits a layer's blend and its own pattern",
         semanticsEnabled: false, (tester) async {
       var spec = await pump(tester, _base.copyWith(layers: [_grid]));
-      await tester.tap(find.byKey(const ValueKey("layerRow-1")));
+      // By its title: the middle of a row in a narrow panel is its eye.
+      await tester.tap(find.descendant(
+          of: find.byKey(const ValueKey("layerRow-1")),
+          matching: find.byType(Text)));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey("layerBlend")));
       await tester.pumpAndSettle();
@@ -203,13 +213,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(spec().layers.single.blend, LayerBlend.overlay);
 
-      await tester.enterText(
-          find.descendant(
-              of: find.byKey(const ValueKey("param-major")),
-              matching: find.byType(EditableText)),
-          "7");
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
+      await typeNumber(tester, "param-major", "7");
       expect(spec().layers.single.spec.p("major"), 7);
       expect(spec().style, ProceduralStyle.dotGrid,
           reason: "the background itself is untouched");
@@ -271,7 +275,6 @@ void main() {
                             key: ValueKey(name),
                             width: 300,
                             child: ProceduralSettings(
-                              sections: true,
                               rememberAs: name,
                               spec: spec,
                               onChanged: (_) {},

@@ -5,7 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 // where on its floor, how big in metres, which way round, and how it stands
 // (upright, turned to the camera, laid flat, or hung on the back wall). A 3D
 // character stands there as itself; any other element is drawn flat and set
-// into the stage in perspective. See render/stage/stage_painter.dart.
+// into the stage in perspective. See render/stage3d/stage3d_staging.dart.
 
 enum SpotStand {
   upright("Stands upright"),
@@ -20,8 +20,8 @@ enum SpotStand {
       values.firstWhere((s) => s.name == name, orElse: () => upright);
 }
 
-/// spotChannel is the keyframe channel one spot setting is pinned on.
-String spotChannel(String setting) => "spot.$setting";
+/// _spotChannel is the keyframe channel one spot setting is pinned on.
+String _spotChannel(String setting) => "spot.$setting";
 
 /// StageSpot is where one element stands on a stage, and how.
 class StageSpot {
@@ -82,11 +82,11 @@ class StageSpot {
 
   /// channels are the settings a keyframe pins, by their channels.
   Map<String, double> get channels => {
-        spotChannel("x"): x,
-        spotChannel("z"): z,
-        spotChannel("lift"): lift,
-        spotChannel("height"): height,
-        spotChannel("facing"): facing,
+        _spotChannel("x"): x,
+        _spotChannel("z"): z,
+        _spotChannel("lift"): lift,
+        _spotChannel("height"): height,
+        _spotChannel("facing"): facing,
       };
 
   /// over is this spot with whatever [frame]'s keyframe pins.
@@ -94,11 +94,11 @@ class StageSpot {
     final v = frame.values;
     if (v.isEmpty) return this;
     return copyWith(
-        x: v[spotChannel("x")],
-        z: v[spotChannel("z")],
-        lift: v[spotChannel("lift")],
-        height: v[spotChannel("height")],
-        facing: v[spotChannel("facing")]);
+        x: v[_spotChannel("x")],
+        z: v[_spotChannel("z")],
+        lift: v[_spotChannel("lift")],
+        height: v[_spotChannel("height")],
+        facing: v[_spotChannel("facing")]);
   }
 
   Map<String, dynamic> toJson() => {

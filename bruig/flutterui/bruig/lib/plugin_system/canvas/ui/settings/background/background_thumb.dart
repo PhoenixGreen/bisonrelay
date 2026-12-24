@@ -1,12 +1,12 @@
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 
-import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter/material.dart';
-
-// procedural_thumb.dart is a background drawn small: what a style or a look
+// background_thumb.dart is a background drawn small: what a style or a look
 // looks like, shown rather than named.
 
 /// ProceduralThumb draws [spec] at the size it is given, once, and keeps it
@@ -16,9 +16,8 @@ class ProceduralThumb extends StatelessWidget {
   final ProceduralSpec spec;
   final double width;
   final double height;
-  final double radius;
   const ProceduralThumb(this.spec,
-      {this.width = 36, this.height = 20, this.radius = 3, super.key});
+      {this.width = 36, this.height = 20, super.key});
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -28,7 +27,7 @@ class ProceduralThumb extends StatelessWidget {
           id: "pattern:${spec.identity}",
           paint: _ThumbPainter(spec).paint,
           ground: const Color(0x00000000),
-          radius: radius,
+          radius: 3,
         ),
       );
 }

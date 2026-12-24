@@ -2,10 +2,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
-// stage_camera.dart is how a 3D stage is seen: where a camera stands, which
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
+
+// stage3d_view.dart is how a 3D stage is seen: where a camera stands, which
 // way it looks, and where a stage point lands on the page. The stage is in
 // metres: x across, y up from the floor, z towards the camera's start. The
 // camera always looks at a point a metre above the floor's middle (unless
@@ -30,7 +31,7 @@ extension StageMetres on StagePoint {
   double dot(StagePoint o) => x * o.x + y * o.y + z * o.z;
   StagePoint cross(StagePoint o) =>
       (x: y * o.z - z * o.y, y: z * o.x - x * o.z, z: x * o.y - y * o.x);
-  StagePoint get unit {
+  StagePoint get _unit {
     var l = math.sqrt(dot(this));
     return l == 0 ? this : this * (1 / l);
   }
@@ -65,8 +66,8 @@ class StageView {
       z: math.cos(yaw) * math.cos(pitch)
     );
     var eye = aim + way * camera.distance;
-    var forward = (aim - eye).unit;
-    var right = forward.cross((x: 0, y: 1, z: 0)).unit;
+    var forward = (aim - eye)._unit;
+    var right = forward.cross((x: 0, y: 1, z: 0))._unit;
     var up = right.cross(forward);
     // A lens's focal length against the 24 mm height of a full frame: how
     // much of the box's height one metre at one metre's distance takes.

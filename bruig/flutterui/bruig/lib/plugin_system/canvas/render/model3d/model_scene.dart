@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
+
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_view.dart';
 
 // model_scene.dart is a 3D object drawn on Flutter GPU: its .glb read once
 // into a scene of its own, posed by its animations at the times its clips

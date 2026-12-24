@@ -44,7 +44,7 @@ import 'package:bruig/plugin_system/canvas/render/code_task_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
     show stageCameraOf;
 import 'package:bruig/plugin_system/canvas/render/play_task_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
 import 'package:bruig/plugin_system/canvas/render/synth_module_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/team_painter.dart';
 

@@ -1,37 +1,38 @@
 import 'dart:io';
 
-import 'package:bruig/plugin_system/canvas/ui/timeline/marker_note.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as path;
+import 'package:provider/provider.dart';
+
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/export/canvas_bundle.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
-import 'package:bruig/plugin_system/canvas/model/motion.dart'
-    show ClipTriggerKind;
-import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
-    show MovedElement, sceneFraming;
-import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
+import 'package:bruig/plugin_system/canvas/model/motion.dart'
+    show ClipTriggerKind;
+import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart'
+    show MovedElement, sceneFraming;
+import 'package:bruig/plugin_system/canvas/render/panel_reading.dart'
+    show hasPanels;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart'
     show paintSequenceFrame;
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/motion/motion_player.dart'
+    show motionKeyName;
 import 'package:bruig/plugin_system/canvas/ui/screen/canvas_screen.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/panel_reader.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
-import 'package:bruig/plugin_system/canvas/render/panel_reading.dart'
-    show hasPanels;
-import 'package:bruig/plugin_system/canvas/ui/motion/motion_player.dart'
-    show motionKeyName;
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:path/path.dart' as path;
-import 'package:provider/provider.dart';
+import 'package:bruig/plugin_system/canvas/ui/timeline/marker_note.dart';
 
 // canvas_file_player.dart plays a .bcanvas file where Files previews a PDF
 // or video: every scene in turn, with play, pause and restart. Its pictures

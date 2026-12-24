@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'support/canvas_app.dart';
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
@@ -13,9 +15,10 @@ import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_settings.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_panel_helpers.dart';
 
 // canvas_rings_test.dart is the Rings background: where a ring is at a given
 // moment, and what the settings do to it.
@@ -615,10 +618,7 @@ void main() {
                     onChanged: (next) => setState(() => spec = next)))))));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(const ValueKey("ringCount")));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey("ringCount")), "24");
-    await tester.pumpAndSettle();
+    await typeNumber(tester, "ringCount", "24");
     expect(spec.rings.count, 24);
 
     // The four sections after the first are shut until they are wanted, and
@@ -628,14 +628,9 @@ void main() {
     expect(find.byKey(const ValueKey("ringTo")), findsNothing);
     expect(find.byKey(const ValueKey("ringGrunge")), findsNothing);
 
-    await tester.ensureVisible(find.text("WHERE THEY RUN"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("WHERE THEY RUN"));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey("ringTo")));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey("ringTo")), "1.5");
-    await tester.pumpAndSettle();
+    await openFold(tester, "background.rings.where",
+        shows: find.byKey(const ValueKey("ringTo")));
+    await typeNumber(tester, "ringTo", "1.5");
     expect(spec.rings.to, 1.5);
 
     await tester.ensureVisible(find.byKey(const ValueKey("ringInward")));
@@ -645,51 +640,37 @@ void main() {
     expect(spec.rings.inward, isTrue);
 
     // The build-up switch is in the fade section, and reaches the rings.
-    await tester.ensureVisible(find.text("ARRIVING AND LEAVING"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("ARRIVING AND LEAVING"));
-    await tester.pumpAndSettle();
+    await openFold(tester, "background.rings.fade",
+        shows: find.byKey(const ValueKey("ringBuildUp")));
     await tester.ensureVisible(find.byKey(const ValueKey("ringBuildUp")));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey("ringBuildUp")));
     await tester.pumpAndSettle();
     expect(spec.rings.buildUp, isFalse);
 
-    await tester.ensureVisible(find.text("TEXTURE"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("TEXTURE"));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey("ringGrunge")));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey("ringGrunge")), "0.6");
-    await tester.pumpAndSettle();
+    await openFold(tester, "background.rings.texture",
+        shows: find.byKey(const ValueKey("ringGrunge")));
+    await typeNumber(tester, "ringGrunge", "0.6");
     expect(spec.rings.grunge, 0.6);
 
     // Asking for a number of runs swaps Speed for the number of frames one
     // run takes: a movement that goes round for ever has a speed, and one
     // that is counted is timed against whatever it is under. There is no
     // separate Loop switch -- nought runs is for ever.
+    await openSection(tester, "background.movement");
     expect(find.byKey(const ValueKey("loop")), findsNothing);
     expect(find.byKey(const ValueKey("speed")), findsOneWidget);
     expect(find.byKey(const ValueKey("passFrames")), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey("loopTimes")));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey("loopTimes")));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey("loopTimes")), "1");
-    await tester.pumpAndSettle();
+    await typeNumber(tester, "loopTimes", "1");
     expect(spec.loopTimes, 1);
     expect(find.byKey(const ValueKey("speed")), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey("passFrames")));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey("passFrames")));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey("passFrames")), "90");
-    await tester.pumpAndSettle();
+    await typeNumber(tester, "passFrames", "90");
     expect(spec.passFrames, 90);
 
     // And the two shared controls the rings say in their own words are not
     // offered twice: Size and Variation did nothing at all on this style.
+    await openSection(tester, "background.colour");
+    expect(find.text("Density"), findsOneWidget);
     expect(find.text("Size"), findsNothing);
     expect(find.text("Variation"), findsNothing);
 
@@ -1021,12 +1002,10 @@ void main() {
                     onCommit: () {},
                     onChanged: (next) => setState(() => spec = next)))))));
     await tester.pumpAndSettle();
+    await openSection(tester, "background.movement");
 
     expect(find.byKey(const ValueKey("speed")), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const ValueKey("loopGap")));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey("loopGap")), "15");
-    await tester.pumpAndSettle();
+    await typeNumber(tester, "loopGap", "15");
     expect(spec.loopGap, 15);
     expect(find.byKey(const ValueKey("speed")), findsNothing,
         reason: "speed still asked for, on a movement that is counted");
@@ -1114,14 +1093,17 @@ void main() {
     await tester.pumpAndSettle();
 
     // A width is shown in ten-thousandths, but it runs to a fifth of the
-    // page: at the last digit a pixel, dragging the caption across the whole
+    // page: at the last digit a pixel, dragging the number across the whole
     // range is two thousand pixels of travel.
-    var caption = find.descendant(
+    var number = find.descendant(
         of: find.byKey(const ValueKey("ringWidth")),
-        matching: find.text("Width"));
-    await tester.ensureVisible(caption);
+        matching: find.byWidgetPredicate(
+            (w) => w is GestureDetector && w.onDoubleTap != null));
+    await tester.ensureVisible(number);
     await tester.pumpAndSettle();
-    await tester.drag(caption, const Offset(50, 0));
+    var press = await tester.startGesture(tester.getCenter(number));
+    await press.moveBy(const Offset(50, 0));
+    await press.up();
     await tester.pumpAndSettle();
     expect(spec.rings.width, closeTo(0.1, 0.0005),
         reason: "fifty pixels should be fifty thousandths");
@@ -1130,13 +1112,8 @@ void main() {
     // sets off from, which shrinking swaps: a field that says "starts at"
     // and is in fact where the ring stops is how a set nobody can see gets
     // built.
-    // Opened only if it is shut: the sections remember whether they were,
-    // so a test that always taps closes one another test left open.
-    if (find.byKey(const ValueKey("ringTo")).evaluate().isEmpty) {
-      await tester.ensureVisible(find.text("WHERE THEY RUN"));
-      await tester.tap(find.text("WHERE THEY RUN"));
-      await tester.pumpAndSettle();
-    }
+    await openFold(tester, "background.rings.where",
+        shows: find.byKey(const ValueKey("ringTo")));
     Finder captionOf(String key, String text) => find.descendant(
         of: find.byKey(ValueKey(key)), matching: find.text(text));
     expect(captionOf("ringFrom", "Starts at"), findsOneWidget);
@@ -1174,11 +1151,8 @@ void main() {
                     onCommit: () {},
                     onChanged: (next) => setState(() => spec = next)))))));
     await tester.pumpAndSettle();
-    if (find.byKey(const ValueKey("ringIconRing-middle")).evaluate().isEmpty) {
-      await tester.ensureVisible(find.text("ICONS"));
-      await tester.tap(find.text("ICONS"));
-      await tester.pumpAndSettle();
-    }
+    await openFold(tester, "background.rings.icons",
+        shows: find.byKey(const ValueKey("ringIconRing-middle")));
 
     // No way to ask for a third.
     expect(find.byKey(const ValueKey("ringIconAdd")), findsNothing);

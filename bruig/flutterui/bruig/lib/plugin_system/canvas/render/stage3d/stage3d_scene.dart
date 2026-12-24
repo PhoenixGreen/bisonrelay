@@ -2,12 +2,15 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
-// stage_scene.dart is a 3D stage's set drawn by Flutter GPU: its floor and
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_view.dart';
+
+// stage3d_scene.dart is a 3D stage's set drawn by Flutter GPU: its floor and
 // its back wall with a skirting board, in a scene of their own seen through
 // the stage's camera. The sky and the light's colour are laid on the
 // canvas, as over the flats and characters on the stage, so all of it is
@@ -172,7 +175,8 @@ class StageScene {
 /// wallTexture is a wall of colour [argb], a pixel to each centimetre of
 /// its height, with a skirting board along its bottom twelve centimetres:
 /// RGBA pixels and their width and height, top first, as the wall's plane
-/// is stood up.
+/// is stood up. Public for its tests, which cannot draw the 3D set.
+@visibleForTesting
 (Uint8List, int, int) wallTexture(int argb) {
   const w = 4, h = (StageSet.wallHeight * 100) ~/ 1;
   final px = Uint8List(w * h * 4);

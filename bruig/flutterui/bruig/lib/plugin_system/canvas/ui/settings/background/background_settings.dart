@@ -1,33 +1,36 @@
+import 'package:flutter/material.dart';
+
+import 'package:bruig/plugin_system/canvas/media/speech_text.dart'
+    show cardinal;
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
+import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_effects.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_metal.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_palettes.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_params.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
-import 'package:bruig/plugin_system/canvas/media/speech_text.dart'
-    show cardinal;
-import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_thumb.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_rings.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
-import 'package:bruig/plugin_system/canvas/ui/picking/recent_pictures.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_style_params.dart';
+import 'package:bruig/plugin_system/canvas/presets/background_looks.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/picking/recent_pictures.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/backdrop_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_thumb.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/pitch_orbit_pad.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/pitch_views.dart';
-import 'package:bruig/plugin_system/canvas/model/pitch_camera.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_choices.dart';
 
-part 'procedural_icon_slot.dart';
-part 'procedural_groups.dart';
-part 'procedural_effects.dart';
+part 'background_panel_kit.dart';
+part 'background_sections.dart';
+part 'background_groups.dart';
+part 'background_rings.dart';
+part 'background_effects.dart';
 
-// procedural_settings.dart is the one panel for a generated background, on the
+// background_settings.dart is the one panel for a generated background, on the
 // canvas or in an element. The five shared amounts (density, scale, intensity,
 // variation, seed) and the colours show for every style, so every generator
 // must give all five a meaning; see render/procedural/generators.dart.
@@ -47,10 +50,6 @@ class ProceduralSettings extends StatelessWidget {
   /// run of the movement fit it; null where there is none to offer.
   final int? canvasFrames;
 
-  /// label names the group. Empty by default: the panel's own header already
-  /// says whose background this is.
-  final String label;
-
   /// layer is whether this is a layer over a background: only its pattern is
   /// drawn, so the light, lens, film and the movement's run are not offered.
   final bool layer;
@@ -60,9 +59,8 @@ class ProceduralSettings extends StatelessWidget {
   /// settings and the effects are left.
   final bool fill;
 
-  /// sections lays the settings out in the sections every element's panel has,
-  /// each remembered open or shut under [rememberAs]. See panel_kit.dart.
-  final bool sections;
+  /// rememberAs is the name each of its sections is remembered open or
+  /// shut under. See panel_kit.dart.
   final String rememberAs;
 
   /// kindPicker chooses what the background draws (this pattern, a 3D stage
@@ -72,7 +70,6 @@ class ProceduralSettings extends StatelessWidget {
 
   const ProceduralSettings({
     this.kindPicker,
-    this.sections = false,
     this.rememberAs = "background",
     required this.spec,
     required this.onChanged,
@@ -80,34 +77,10 @@ class ProceduralSettings extends StatelessWidget {
     required this.onCommit,
     this.onReset,
     this.canvasFrames,
-    this.label = "",
     this.layer = false,
     this.fill = false,
     super.key,
   });
-
-  void _set(ProceduralSpec next) => onChanged(next);
-
-  /// _rings and _ringsNow are _set and _setNow for the Rings style's own
-  /// settings, which live in a spec of their own. See RingSpec.
-  void _rings(RingSpec next) => _set(spec.copyWith(rings: next));
-
-  void _ringsNow(RingSpec next) => _setNow(spec.copyWith(rings: next));
-
-  /// _put replaces or removes the icon for one of the two placings. A document
-  /// holding more than one of a placing is collapsed to the first when touched.
-  void _put(RingSpec rings, RingIconPlace place, RingIcon? next) {
-    var kept = {
-      for (var p in RingIconPlace.values)
-        p: p == place
-            ? next
-            : rings.icons.where((icon) => icon.place == p).firstOrNull,
-    };
-    _ringsNow(rings.copyWith(icons: [
-      for (var p in RingIconPlace.values)
-        if (kept[p] != null) kept[p]!,
-    ]));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -123,35 +96,11 @@ class ProceduralSettings extends StatelessWidget {
           ]);
     }
     if (!layer) return _Layered(owner: this);
-    var groups = _groups(context);
-    if (sections) {
-      return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: _sectioned(groups));
-    }
-    // Down the column like every other element's settings: a Row of five
-    // groups in a narrow sidebar overflows, and does not shrink.
     return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: [for (var (_, g) in groups) g]);
+        children: _sectioned(_groups(context)));
   }
-}
-
-/// _PatternSection is a section of a pattern's settings, in the order they
-/// are shown; which section each group goes in is said beside it, in
-/// [ProceduralGroups._groups].
-enum _PatternSection {
-  pattern(Icons.blur_on, "Pattern"),
-  colour(Icons.palette_outlined, "Colour and amount"),
-  movement(Icons.animation, "Movement"),
-  effects(Icons.auto_awesome_outlined, "Effects"),
-  lights(Icons.light_mode_outlined, "Lights");
-
-  final IconData icon;
-  final String title;
-  const _PatternSection(this.icon, this.title);
 }
 
 /// _Layered is a background's settings with its layers: a list of them over
@@ -284,12 +233,7 @@ class _LayeredState extends State<_Layered> {
   /// background's own groups, or a layer's opacity and blend and then its
   /// pattern's settings.
   List<Widget> _layerBody(BuildContext context, int at) {
-    if (at == 0) {
-      var groups = owner._groups(context);
-      return owner.sections
-          ? owner._sectioned(groups)
-          : [for (var (_, g) in groups) g];
-    }
+    if (at == 0) return owner._sectioned(owner._groups(context));
     var layer = spec.layers[at - 1];
     return [
       CanvasControlGroup(label: "Layer", children: [
@@ -319,7 +263,6 @@ class _LayeredState extends State<_Layered> {
       ProceduralSettings(
         key: ValueKey("layerSettings-$at"),
         layer: true,
-        sections: owner.sections,
         rememberAs: "${owner.rememberAs}.layer",
         spec: layer.spec,
         onBegin: owner.onBegin,
@@ -333,177 +276,33 @@ class _LayeredState extends State<_Layered> {
   Widget build(BuildContext context) {
     var layers = spec.layers;
     var at = editing.clamp(0, layers.length);
-    var list = _layerList(at);
     var body = _layerBody(context, at);
-
-    if (owner.sections) {
-      // The layers as a section of their own, and the picked one's
-      // settings under them, its opacity and blend in their own section.
-      var picked = at == 0 ? null : layers[at - 1];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          backdropTopSection(BackdropKind.flat, owner.rememberAs,
-              summary: layers.isEmpty
-                  ? "One pattern"
-                  : "${layers.length + 1} patterns · editing "
-                      "${at == 0 ? "the background" : "layer $at"}",
-              children: [if (owner.kindPicker case var k?) k, list]),
-          if (picked != null)
-            CanvasSection(
-              key: const ValueKey("backgroundSection-layer"),
-              icon: Icons.tune,
-              title: "Layer $at",
-              summary: "${(picked.opacity * 100).round()}% · "
-                  "${picked.blend.label}",
-              remember: "${owner.rememberAs}.layer",
-              initiallyOpen: true,
-              children: [body.first],
-            ),
-          ...(picked == null ? body : body.skip(1)),
-        ],
-      );
-    }
+    // The layers as a section of their own, and the picked one's settings
+    // under them, its opacity and blend in their own section.
+    var picked = at == 0 ? null : layers[at - 1];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // "Pattern layers" rather than "Layers", which is already the name
-        // of the sidebar's list of everything on the canvas.
-        CanvasExpander(
-          label: "Pattern layers",
-          remember: "${owner.rememberAs}.layers",
-          initiallyOpen: true,
-          trailing: layers.isEmpty ? "None" : "${layers.length}",
-          children: [
-            if (owner.kindPicker case var k?) k,
-            Padding(
-              padding: const EdgeInsets.only(bottom: canvasGroupGap - 10),
-              child: list,
-            ),
-          ],
-        ),
-        ...body,
+        backdropTopSection(BackdropKind.flat, owner.rememberAs,
+            summary: layers.isEmpty
+                ? "One pattern"
+                : "${layers.length + 1} patterns · editing "
+                    "${at == 0 ? "the background" : "layer $at"}",
+            children: [if (owner.kindPicker case var k?) k, _layerList(at)]),
+        if (picked != null)
+          CanvasSection(
+            key: const ValueKey("backgroundSection-layer"),
+            icon: Icons.tune,
+            title: "Layer $at",
+            summary: "${(picked.opacity * 100).round()}% · "
+                "${picked.blend.label}",
+            remember: "${owner.rememberAs}.layer",
+            initiallyOpen: true,
+            children: [body.first],
+          ),
+        ...(picked == null ? body : body.skip(1)),
       ],
     );
   }
 }
-
-/// patternStyleDropdown chooses a pattern's style, shown rather than named,
-/// under the kind each one is. Choosing one starts from its first look: a style
-/// in the last one's colours and numbers is rarely a good picture of it.
-Widget patternStyleDropdown({
-  Key? key,
-  required ProceduralSpec spec,
-  required ValueChanged<ProceduralSpec> onChanged,
-  String label = "Style",
-  double width = 150,
-}) =>
-    CanvasDropdown<ProceduralStyle>(
-      key: key,
-      label: label,
-      value: spec.style,
-      width: width,
-      options: [
-        for (var f in StyleFamily.values)
-          for (var s in ProceduralStyle.values)
-            if (s.family == f) (s, s.label),
-      ],
-      groupOf: (s) => s.family.label,
-      leading: (s) => ProceduralThumb(styleThumbSpec(s)),
-      onChanged: (v) {
-        if (v == spec.style) return;
-        var first = looksFor(v).firstOrNull;
-        onChanged(first == null
-            ? spec.copyWith(style: v, params: const {})
-            : withLook(spec, first));
-      },
-    );
-
-/// patternLookDropdown chooses one of a style's looks, each shown.
-Widget patternLookDropdown({
-  Key? key,
-  required ProceduralSpec spec,
-  required ValueChanged<ProceduralSpec> onChanged,
-  double width = 150,
-}) {
-  var looks = looksFor(spec.style);
-  var chosen = lookMatching(spec)?.name ?? "";
-  return CanvasDropdown<String>(
-    key: key,
-    label: "Look",
-    value: chosen,
-    width: width,
-    options: [
-      if (chosen.isEmpty) ("", "Custom"),
-      for (var l in looks) (l.name, l.name),
-    ],
-    leading: (name) {
-      var look = looks.where((l) => l.name == name).firstOrNull;
-      return look == null
-          ? const SizedBox(width: 36, height: 20)
-          : ProceduralThumb(look.spec);
-    },
-    onChanged: (name) {
-      for (var l in looks) {
-        if (l.name == name) onChanged(withLook(spec, l));
-      }
-    },
-  );
-}
-
-/// patternPaletteDropdown recolours a pattern with a palette or the app's own.
-Widget patternPaletteDropdown(
-  BuildContext context, {
-  Key? key,
-  required ProceduralSpec spec,
-  required ValueChanged<ProceduralSpec> onChanged,
-  double width = 150,
-}) {
-  var theme = _themePalette(context);
-  // None where the colours are no palette's: Custom, which picks nothing.
-  var shown = theme.matches(spec)
-      ? theme
-      : backgroundPalettes.where((p) => p.matches(spec)).firstOrNull;
-  return CanvasDropdown<BackgroundPalette?>(
-    key: key,
-    label: "Palette",
-    value: shown,
-    width: width,
-    options: [
-      if (shown == null) (null, "Custom"),
-      (theme, theme.name),
-      for (var p in backgroundPalettes) (p, p.name),
-    ],
-    leading: _paletteSwatch,
-    onChanged: (p) {
-      if (p != null) onChanged(p.on(spec));
-    },
-  );
-}
-
-/// _themePalette is the colours the app is wearing, as a palette.
-BackgroundPalette _themePalette(BuildContext context) {
-  var c = Theme.of(context).colorScheme;
-  return BackgroundPalette("My theme", c.surface, c.primary, c.secondary,
-      baseTo: c.surfaceContainerHighest);
-}
-
-/// _paletteSwatch is a palette's colours side by side, or a blank the same
-/// size for none.
-Widget _paletteSwatch(BackgroundPalette? p) => SizedBox(
-      width: 36,
-      height: 16,
-      child: p == null
-          ? null
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var c in p.colours)
-                      Expanded(child: ColoredBox(color: c)),
-                  ]),
-            ),
-    );

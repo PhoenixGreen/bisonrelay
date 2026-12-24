@@ -1,11 +1,12 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_scene.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_scene.dart';
 
 // A 3D stage's set as Flutter GPU draws it: the floor's texture, made from
 // its colour and what it is made of, and the wall's with its skirting. The

@@ -52,4 +52,42 @@ void main() {
     await drag.cancel();
     expect(seen.commits, [seen.changes.length]);
   });
+
+  testWidgets("the number held and dragged runs, though its owner rebuilds",
+      (tester) async {
+    // Held still, then dragged, the digits scrub the number while the panel
+    // round it rebuilds on every change and commit: the hold drops the
+    // focus, the focus calls onCommit, and a rebuild then that took the
+    // field's state away would end the drag.
+    var value = 0.3;
+    await tester.pumpWidget(canvasApp(Center(
+        child: StatefulBuilder(
+            builder: (context, setState) => CanvasNumberField(
+                label: "Density",
+                value: value,
+                min: 0,
+                max: 1,
+                decimals: 2,
+                onChanged: (v) => setState(() => value = v),
+                onCommit: () => setState(() {}))))));
+    await tester.pumpAndSettle();
+    var press =
+        await tester.startGesture(tester.getCenter(find.byType(TextField)));
+    await tester.pump(const Duration(milliseconds: 500));
+    await press.moveBy(const Offset(20, 0));
+    await tester.pump();
+    await press.up();
+    await tester.pumpAndSettle();
+    // Two decimals, so twenty pixels is two tenths.
+    expect(value, closeTo(0.5, 1e-9));
+  });
+
+  testWidgets("a number typed in is held to the field's range, then commits",
+      (tester) async {
+    var seen = await field(tester);
+    await tester.enterText(find.byType(TextField), "250");
+    expect(seen.changes.last, 100);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    expect(seen.commits, isNotEmpty);
+  });
 }

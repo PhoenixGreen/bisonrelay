@@ -1,7 +1,6 @@
-import 'package:bruig/plugin_system/canvas/render/code_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/code_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_mask_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/layer_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
@@ -11,7 +10,8 @@ import 'package:bruig/plugin_system/canvas/render/procedural/blockchain.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/procedural_kit.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/retouch_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/video_key.dart';
 
 // render_caches.dart clears every cache the renderer keeps across frames in

@@ -1,15 +1,18 @@
 import 'dart:ui' as ui;
 
-import 'support/canvas_app.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/plugin_system/canvas/model/procedural_light.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_panel_helpers.dart';
 
 // canvas_background_light_test.dart is the light thrown over a generated
 // background.
@@ -242,40 +245,31 @@ void main() {
       return current;
     }
 
-    /// openLights opens the section if it is shut. Only if: an expander
-    /// remembers whether it was open, and that memory outlives one test, so
-    /// tapping the heading blindly shuts it for the test after.
-    Future<void> openLights(WidgetTester tester) async {
-      if (find.byKey(const ValueKey("lightOn")).evaluate().isNotEmpty) return;
-      var heading = find.text("LIGHTS");
-      await tester.ensureVisible(heading);
-      await tester.pumpAndSettle();
-      await tester.tap(heading);
-      await tester.pumpAndSettle();
-    }
+    /// openLights opens the Lights section, if it is shut: a section
+    /// remembers whether it was open past one test.
+    Future<void> openLights(WidgetTester tester) =>
+        openSection(tester, "background.lights");
 
     testWidgets("its numbers are dragged as well as typed", (tester) async {
-      // Every number on this panel is the shared field, so holding one and
-      // dragging it runs the value up and down -- the same gesture the
-      // caption above it has, for the rows that have a caption. Checked on a
-      // real panel rather than on the field alone, because what used to break
-      // it was the panel: the hold dropped the focus, the focus called
-      // onCommit, and the rebuild that followed took the field's state away
-      // in the middle of the drag.
+      // Every number on this panel is a stepper in its section, so pressing
+      // one and dragging it runs the value up and down. Checked on a real
+      // panel rather than on the stepper alone, because the panel is what
+      // could break it: a rebuild after each change that took the control's
+      // state away would end the drag.
       late ProceduralSpec changed;
       await show(tester, const ProceduralSpec(density: 0.3),
           onChanged: (s) => changed = s);
+      await openSection(tester, "background.colour");
 
-      var field = find.descendant(
+      var number = find.descendant(
           of: find.ancestor(
-              of: find.text("Density"),
-              matching: find.byType(CanvasNumberField)),
-          matching: find.byType(TextField));
-      await tester.ensureVisible(field);
+              of: find.text("Density"), matching: find.byType(CanvasStepper)),
+          matching: find.byWidgetPredicate(
+              (w) => w is GestureDetector && w.onDoubleTap != null));
+      await tester.ensureVisible(number);
       await tester.pumpAndSettle();
 
-      var press = await tester.startGesture(tester.getCenter(field));
-      await tester.pump(const Duration(milliseconds: 500));
+      var press = await tester.startGesture(tester.getCenter(number));
       await press.moveBy(const Offset(20, 0));
       await tester.pump();
       await press.up();
@@ -296,7 +290,9 @@ void main() {
         ProceduralStyle.metal,
       ]) {
         await show(tester, ProceduralSpec(style: style));
-        expect(find.text("LIGHTS"), findsOneWidget, reason: style.name);
+        expect(find.byKey(const ValueKey("section-background.lights")),
+            findsOneWidget,
+            reason: style.name);
       }
     });
 

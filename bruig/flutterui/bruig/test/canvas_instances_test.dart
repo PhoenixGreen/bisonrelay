@@ -1,6 +1,10 @@
 import 'dart:typed_data';
-import 'support/canvas_app.dart';
 import 'dart:ui';
+
+import 'package:flutter/material.dart' hide Canvas, Paint;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -15,24 +19,21 @@ import 'package:bruig/plugin_system/canvas/model/surround.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/sound_placement.dart';
-import 'package:bruig/plugin_system/canvas/ui/motion/animation_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/game/canvas_game.dart';
-import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
+import 'package:bruig/plugin_system/canvas/ui/motion/animation_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_cards.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart'
-    show StageHandle;
+import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_lanes.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_player.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart'
+    show StageHandle;
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_hit_test.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart' hide Canvas, Paint;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 
 // canvas_instances_test.dart is an element reused: one element drawn many

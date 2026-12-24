@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
+import 'package:flutter/material.dart';
+
+import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
+import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_view.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_gizmo.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
 
 // stage_nav_controls.dart is the 3D view controls at the right of a scene
 // showing a 3D stage: an orbit ball, zoom and pan pads, and frame and reset

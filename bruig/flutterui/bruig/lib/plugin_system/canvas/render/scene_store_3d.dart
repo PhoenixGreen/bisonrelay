@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/object3d_element.dart';
 import 'package:bruig/plugin_system/canvas/render/model3d/model_scene.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_scene.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_scene.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/character3d_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_character.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_gpu.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_media.dart';
-import 'package:flutter/foundation.dart';
 
 // scene_store_3d.dart keeps the 3D scenes a canvas draws: a character's, an
 // object's and a stage's, one for each element, each drawn by Flutter GPU.

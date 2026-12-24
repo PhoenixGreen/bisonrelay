@@ -1,14 +1,15 @@
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
-import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/drawing/procedural_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/background/background_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/parallax_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/stage_settings.dart';
-import 'package:flutter/material.dart';
 
 // backdrop_settings.dart is a background's first choice (a pattern, a 3D
 // stage or parallax scenery) and the settings of whichever it is, for the
@@ -66,7 +67,6 @@ List<Widget> backdropSettings(
     BackdropKind.flat => [
         ProceduralSettings(
           kindPicker: picker,
-          sections: true,
           rememberAs: rememberAs,
           canvasFrames: canvasFrames,
           spec: spec,

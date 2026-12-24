@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
 import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
 // parallax_painter.dart draws parallax scenery: each layer moved by the
@@ -52,7 +53,9 @@ int parallaxLoopFrames(CanvasDocument doc) {
 
 /// loopedDrift is [speed] (design units a second) rounded to the nearest
 /// whole number of [tile]s per [loopFrames] at [frameRate], and never to
-/// none where it drifts at all.
+/// none where it drifts at all. Public for its tests, as are layerShift,
+/// layerZoom and ridge: the scenery's arithmetic, checked without drawing.
+@visibleForTesting
 double loopedDrift(
     double speed, double tile, int loopFrames, double frameRate) {
   if (speed == 0 || tile <= 0 || loopFrames <= 0 || frameRate <= 0) {
@@ -67,6 +70,7 @@ double loopedDrift(
 /// layerShift is how far [layer] has moved from where it starts: the camera
 /// times its scroll scale, against the camera, and its own drift (or
 /// [drift], design units a second) by [time].
+@visibleForTesting
 Offset layerShift(ParallaxLayer layer, ParallaxCamera camera, double time,
     {Offset? drift}) {
   var (ax, ay) =
@@ -77,6 +81,7 @@ Offset layerShift(ParallaxLayer layer, ParallaxCamera camera, double time,
 
 /// layerZoom is how much nearer [layer] looks for the camera's zoom: the
 /// sky not at all, the ground by all of it.
+@visibleForTesting
 double layerZoom(ParallaxLayer layer, ParallaxCamera camera) => math.max(
     0.05,
     1 +
@@ -282,6 +287,7 @@ double _rand(int seed, int i) {
 /// ridge is a silhouette's height at [u] across one tile, from 0 to 1, for
 /// [layer]: sharp peaks for mountains, rolls for hills. It comes back to
 /// where it started at u = 1, which is what makes the tiles join.
+@visibleForTesting
 double ridge(ParallaxLayer layer, double u) {
   var sharp = layer.kind == SceneryKind.mountains;
   var waves = sharp ? 7 : 4;

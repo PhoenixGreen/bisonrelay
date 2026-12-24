@@ -3,6 +3,11 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_scene/scene.dart';
+import 'package:flutter_vrm/flutter_vrm.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character3d_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_decal.dart';
@@ -15,17 +20,13 @@ import 'package:bruig/plugin_system/canvas/model/elements/character_performance.
 import 'package:bruig/plugin_system/canvas/model/elements/character_sculpt.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/character_shape.dart';
 import 'package:bruig/plugin_system/canvas/model/lip_sync.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_camera.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_view.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_look.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_mesh.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_pose.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_scene.dart';
 import 'package:bruig/plugin_system/canvas/render/vrm/vrm_shape.dart';
 import 'package:bruig/plugin_system/canvas/storage/vroid_assets.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter_scene/scene.dart';
-import 'package:flutter_vrm/flutter_vrm.dart';
-import 'package:vector_math/vector_math.dart' as vm;
 
 // vrm_character.dart is one 3D character in a scene of its own, as the
 // Character Studio and the canvas both draw it: the shaped VRoid body, hair
@@ -612,7 +613,7 @@ class CharacterScene extends ChangeNotifier {
   /// paintOnStage draws the character on a 3D stage in [box], at [frame] of
   /// a canvas at [frameRate]: on spot [x], [z] of the floor and [lift] off
   /// it, turned [facing] degrees, seen from [eye] looking at [target] with
-  /// [fovY] radians vertical, all in stage metres (stage/stage_camera.dart).
+  /// [fovY] radians vertical, all in stage metres (stage3d_view.dart).
   /// Its walks carry it across. [shadows] is whether the light casts any.
   void paintOnStage(ui.Canvas canvas, ui.Rect box,
       {required StagePoint eye,

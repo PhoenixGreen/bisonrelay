@@ -9,9 +9,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
 import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart'
-    show StageCameraOf, ownCamera;
 import 'package:bruig/plugin_system/canvas/render/scene_sequence.dart';
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
 import 'package:bruig/plugin_system/canvas/render/text_items.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_text_editor.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_kit.dart';

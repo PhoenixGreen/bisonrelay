@@ -1,36 +1,36 @@
-import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
-import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
-import 'package:bruig/plugin_system/canvas/render/canvas_perf.dart';
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/render/camera_3d.dart';
+import 'package:bruig/plugin_system/canvas/render/canvas_perf.dart';
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/raster_cache.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
-import 'package:bruig/plugin_system/canvas/render/stage/stage_painter.dart'
-    show Staging, ownCamera;
+import 'package:bruig/plugin_system/canvas/render/stage3d/stage3d_staging.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_painter.dart'
     show withVectorAtRest;
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter_inputs.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_rulers.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_elements.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_guides.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_page.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_marks.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_page.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_selection.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_tools.dart';
-import 'package:flutter/material.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_painter_inputs.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_rulers.dart';
 
 export 'package:bruig/plugin_system/canvas/ui/stage/stage_painter_inputs.dart';
 export 'package:bruig/plugin_system/canvas/ui/stage/stage_paint_selection.dart'
     show chosenOutlines;
 
-// stage_painter.dart is everything the stage draws: the document, the sheet
-// it sits on, and the marks for what is selected and what can be taken hold
-// of. It is handed values the stage has already decided (the selection's box
-// and frame, what a held stroke looks like), grouped by subject in
-// stage_painter_inputs.dart, and only draws them. Here is the order things
-// are drawn in; how each subject is drawn is in a library of its own, given
-// the values it reads: stage_paint_page.dart (the page and what is on it),
-// stage_paint_selection.dart, stage_paint_elements.dart (marks on
-// elements), stage_paint_tools.dart, stage_paint_marks.dart,
+// canvas_stage_painter.dart is everything the stage draws: the document, the
+// sheet it sits on, and the marks for what is selected and what can be taken
+// hold of. It is handed values the stage has already decided (the
+// selection's box and frame, what a held stroke looks like), grouped by
+// subject in stage_painter_inputs.dart, and only draws them. Here is the
+// order things are drawn in; how each subject is drawn is in a library of
+// its own, given the values it reads: stage_paint_page.dart (the page and
+// what is on it), stage_paint_selection.dart, stage_paint_elements.dart
+// (marks on elements), stage_paint_tools.dart, stage_paint_marks.dart,
 // stage_paint_guides.dart and stage_rulers.dart, all drawn with the pieces
 // in stage_paint_kit.dart.
 
@@ -143,7 +143,8 @@ class StagePainter extends CustomPainter {
       paintAnchors(canvas, inputs.selection.anchors, _scale, _origin);
     });
     paintKnife(canvas, inputs.tools.knife, _scale, _origin);
-    paintBones(canvas, inputs.tools.bones.$1, inputs.tools.bones.$2, _scale, _origin);
+    paintBones(
+        canvas, inputs.tools.bones.$1, inputs.tools.bones.$2, _scale, _origin);
     paintCaret(canvas, inputs.tools.caret, _scale, _origin);
     paintMarquee(canvas, inputs.tools.marquee, _scale, _origin);
     // What a held stroke would do, then the stroke being drawn, inside the
@@ -202,8 +203,7 @@ class StagePainter extends CustomPainter {
     paintTrail(
         canvas, inputs.selection, inputs.shown, inputs.live, _scale, _origin,
         staging: _staging);
-    paintCopies(
-        canvas, inputs.selection, inputs.shown, motion, _scale, _origin,
+    paintCopies(canvas, inputs.selection, inputs.shown, motion, _scale, _origin,
         staging: _staging);
 
     paintSelectionBox(canvas, inputs.selection, bounds, _scale, _origin);
