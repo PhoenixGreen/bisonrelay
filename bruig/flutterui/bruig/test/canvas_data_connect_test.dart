@@ -22,8 +22,7 @@ import 'support/canvas_audio_fake.dart';
 
 // canvas_data_connect_test.dart is Connect data (the owner, 2026-11-15: "how do
 // you ... import or use an API?"; the prototype's steps chosen 2026-11-16):
-// a sheet owns its connection. A table's old source moves onto its sheet on
-// opening; a refresh fills the sheet from A1 keeping the sheet's own columns
+// a sheet owns its connection. A refresh fills the sheet from A1 keeping the sheet's own columns
 // with their rows, grows the views that showed it whole, and says which
 // cells changed; the studio's steps and the connected sheet's card.
 
@@ -97,22 +96,35 @@ void main() {
   });
 
   group("the sheet owns the connection", () {
-    test("a table's source moves onto its sheet on opening", () {
-      var json = CanvasDocument(elements: [
+    test("a refresh puts a sorted table's rows back in its order, one step",
+        () {
+      var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
         TableElement(const ElementBase(id: "t"),
             rows: league,
-            source: footballData.applyTo(const DataSource(), "PL")),
-      ]).toJson();
-      var doc = CanvasDocument.fromJson(
-          jsonDecode(jsonEncode(json)) as Map<String, dynamic>);
-      var sheet = doc.sheets.single;
-      expect(sheet.source.preset, footballData.id);
-      expect((doc.elements.single as TableElement).source.on, isFalse);
-      // And saved and opened again, still there.
-      var back = CanvasDocument.fromJson(
-          jsonDecode(jsonEncode(doc.toJson())) as Map<String, dynamic>);
-      expect(back.sheets.single.source.preset, footballData.id);
-      expect(back.sheets.single.source.host, "api.football-data.org");
+            sort: const TableSort(
+                levels: [TableSortLevel(column: 1)], pinFirstColumn: false)),
+      ]).toJson());
+      var c = CanvasController(doc, audioEngine: FakeEngine({}));
+      addTearDown(c.dispose);
+      var id = c.document.sheets.single.id;
+      c.receiveSheet(
+          id,
+          [
+            ["Team", "Pts"],
+            ["Arsenal", "9"],
+            ["Chelsea", "12"],
+          ],
+          source);
+      var t = c.document.elementById("t") as TableElement;
+      expect(t.rows, [
+        ["Team", "Pts"],
+        ["Chelsea", "12"],
+        ["Arsenal", "9"],
+      ]);
+      expect(c.sheetById(id)!.cells[1][0], "Chelsea",
+          reason: "the sheet holds the order, so the next sync keeps it");
+      c.undo();
+      expect((c.document.elementById("t") as TableElement).rows, league);
     });
 
     test("a refresh grows the tables that showed the sheet whole, one step",

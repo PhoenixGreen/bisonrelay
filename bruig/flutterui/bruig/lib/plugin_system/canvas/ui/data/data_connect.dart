@@ -29,22 +29,27 @@ import 'package:provider/provider.dart';
 // unless the reader turns it on, and never through a proxy it cannot use.
 
 /// SheetFetched is what a refresh of a sheet brought, header first, or why
-/// nothing came; and any rows asked for by name that did not come back.
+/// nothing came; any rows asked for by name that did not come back; and
+/// [all] the rows before the source kept some (DataSource.kept), so how
+/// many are kept can change without asking again.
 class SheetFetched {
   final List<List<String>>? rows;
   final String? problem;
   final List<String> missing;
-  const SheetFetched(this.rows, {this.missing = const []}) : problem = null;
+  final FetchedRows? all;
+  const SheetFetched(this.rows, {this.missing = const [], this.all})
+      : problem = null;
   const SheetFetched.failed(this.problem)
       : rows = null,
-        missing = const [];
+        missing = const [],
+        all = null;
   bool get worked => rows != null;
 }
 
-/// askingFor is [source] as it is asked: for a preset whose choice is the
+/// _askingFor is [source] as it is asked: for a preset whose choice is the
 /// sheet's own rows (the coins in its first column), the address built
 /// from [current]'s rows now, never saved, since the rows change.
-(DataSource, List<String>) askingFor(
+(DataSource, List<String>) _askingFor(
     DataSource source, List<List<String>> current) {
   var preset = presetById(source.preset);
   if (!source.fromRows || preset == null || !preset.choiceFromRows) {
@@ -62,11 +67,12 @@ class SheetFetched {
 
 /// fetchSheetRows reads [source] for a sheet now holding [current]: the
 /// rows mapped, the preset's second look (the form guide) taken, rows asked
-/// for and not sent kept from [current], and pictures collected.
+/// for and not sent kept from [current], pictures collected, and as many
+/// rows kept as the source says.
 Future<SheetFetched> fetchSheetRows(
     DataSource source, List<List<String>> current,
     {required bool allowed, required bool proxied}) async {
-  var (asking, wanted) = askingFor(source, current);
+  var (asking, wanted) = _askingFor(source, current);
   var preset = presetById(source.preset);
   var result = await loadData(asking, allowFetching: allowed, proxied: proxied);
   if (!result.worked) return SheetFetched.failed(result.problem);
@@ -91,7 +97,8 @@ Future<SheetFetched> fetchSheetRows(
   }
   rows =
       await collectPictures(rows, asking, allowFetching: allowed && !proxied);
-  return SheetFetched(rows, missing: missing);
+  return SheetFetched(asking.kept(rows, result.raw),
+      missing: missing, all: FetchedRows(result.fields, rows, result.raw));
 }
 
 /// sourceSays names where a sheet's numbers come from, shortly: the preset,
@@ -106,11 +113,11 @@ String sourceSays(DataSource s) {
   return s.where.split(RegExp(r"[\\/]")).last;
 }
 
-/// confirmSource is whether [source] may be read: a file or a host already
+/// _confirmSource is whether [source] may be read: a file or a host already
 /// allowed may; another is asked about first, and remembered when agreed
 /// to. A canvas's source came from somebody else: their path would read
 /// whatever file it names, their address tell their server who opened it.
-Future<bool> confirmSource(BuildContext context, DataSource source) async {
+Future<bool> _confirmSource(BuildContext context, DataSource source) async {
   switch (source.kind) {
     case DataKind.file when !await dataFiles.allowed(source.where):
       if (!context.mounted) return false;
@@ -136,16 +143,17 @@ Future<bool> confirmSource(BuildContext context, DataSource source) async {
   }
 }
 
-/// refreshSheet fetches sheet [id]'s source into it, asking before an
-/// unallowed file; the cells changed, or null when nothing came.
-Future<Set<(int, int)>?> refreshSheet(
+/// _refreshSheet fetches sheet [id]'s source into it, asking before an
+/// unallowed file or host, and keeps what came in [CanvasController
+/// .lastFetched]; the cells changed, or null when nothing came. Every
+/// refresh of a sheet, from the Data Studio or an element's panel, is this.
+Future<Set<(int, int)>?> _refreshSheet(
     BuildContext context, CanvasController c, String id) async {
   var sheet = c.sheetById(id);
   if (sheet == null || !sheet.source.on) return null;
   var source = sheet.source;
   var snackbar = SnackBarModel.of(context);
-  if (!await confirmSource(context, source) || !context.mounted) return null;
-  if (!context.mounted) return null;
+  if (!await _confirmSource(context, source) || !context.mounted) return null;
   var allowed = context.read<CanvasPreferences>().allowFetching;
   var proxied = allowed && await networkIsProxied();
   var got = await fetchSheetRows(source, sheet.cells,
@@ -155,6 +163,7 @@ Future<Set<(int, int)>?> refreshSheet(
     snackbar.error(got.problem!);
     return null;
   }
+  c.lastFetched[id] = got.all!;
   var changed =
       c.receiveSheet(id, got.rows!, source.copyWith(fetchedAt: DateTime.now()));
   snackbar.success("${got.rows!.length - 1} rows, ${changed.length} cells "
@@ -218,7 +227,7 @@ class _SheetSourceCardState extends State<SheetSourceCard> {
                   : () async {
                       setState(() => _busy = true);
                       try {
-                        var changed = await refreshSheet(
+                        var changed = await _refreshSheet(
                             context, widget.controller, widget.sheet.id);
                         if (changed != null) widget.onRefreshed(changed);
                       } finally {
@@ -281,7 +290,7 @@ class _ConnectDataState extends State<ConnectData> {
   String _arrived = "";
 
   /// _mayRead is whether the file or address named may be read: one named
-  /// here is; the sheet's own only once agreed (see [confirmSource]).
+  /// here is; the sheet's own only once agreed (see [_confirmSource]).
   Future<bool> _mayRead() async {
     if (_src.where.isEmpty) return true;
     if (_src.where != _arrived) {
@@ -290,7 +299,7 @@ class _ConnectDataState extends State<ConnectData> {
       return true;
     }
     if (!mounted) return false;
-    return confirmSource(context, _src);
+    return _confirmSource(context, _src);
   }
 
   final TextEditingController _key = TextEditingController();
@@ -385,7 +394,7 @@ class _ConnectDataState extends State<ConnectData> {
       if (!await _mayRead() || !mounted) return;
       var allowed = context.read<CanvasPreferences>().allowFetching;
       var proxied = allowed && await networkIsProxied();
-      var (asking, _) = askingFor(_src, _sheet?.cells ?? const []);
+      var (asking, _) = _askingFor(_src, _sheet?.cells ?? const []);
       var got =
           await loadJson(asking, allowFetching: allowed, proxied: proxied);
       if (!mounted) return;
@@ -1033,12 +1042,17 @@ class _Choices extends StatelessWidget {
   }
 }
 
-/// SheetRefreshButton is a sheet's Refresh icon, for a table's panel.
+/// SheetRefreshButton is a sheet's Refresh icon, for the panel of a table
+/// or chart of it: [noun] is what its tooltip calls the element filled.
 class SheetRefreshButton extends StatefulWidget {
   final CanvasController controller;
   final String sheetId;
+  final String noun;
   const SheetRefreshButton(
-      {required this.controller, required this.sheetId, super.key});
+      {required this.controller,
+      required this.sheetId,
+      required this.noun,
+      super.key});
 
   @override
   State<SheetRefreshButton> createState() => _SheetRefreshButtonState();
@@ -1048,20 +1062,28 @@ class _SheetRefreshButtonState extends State<SheetRefreshButton> {
   bool _busy = false;
 
   @override
-  Widget build(BuildContext context) => CanvasIconButton(
-        tight: true,
-        icon: _busy ? Icons.hourglass_empty : Icons.refresh,
-        tooltip: "Fetch the sheet's data again",
-        onPressed: _busy
-            ? null
-            : () async {
-                setState(() => _busy = true);
-                try {
-                  await refreshSheet(
-                      context, widget.controller, widget.sheetId);
-                } finally {
-                  if (mounted) setState(() => _busy = false);
-                }
-              },
-      );
+  Widget build(BuildContext context) {
+    var source = widget.controller.sheetById(widget.sheetId)?.source ??
+        const DataSource();
+    return CanvasIconButton(
+      tight: true,
+      icon: _busy ? Icons.hourglass_empty : Icons.refresh,
+      tooltip: !source.on
+          ? "Choose where the data comes from first"
+          : source.fetchedAt == null
+              ? "Read the data and put it in the ${widget.noun}"
+              : "Read the data again — last updated "
+                  "${DateFormat("d MMM y, HH:mm").format(source.fetchedAt!.toLocal())}",
+      onPressed: _busy || !source.on
+          ? null
+          : () async {
+              setState(() => _busy = true);
+              try {
+                await _refreshSheet(context, widget.controller, widget.sheetId);
+              } finally {
+                if (mounted) setState(() => _busy = false);
+              }
+            },
+    );
+  }
 }

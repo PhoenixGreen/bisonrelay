@@ -216,18 +216,17 @@ List<PanelBit> _chartBits(
     ));
   }
 
+  var source = viewSource(controller, e);
   return [
     // Which rows of its sheet it draws, and how ordered (Data element).
     PanelBit(PanelSection.content, children: [dataRowsGroup(controller, e)]),
     // Where the numbers come from, a fold with its Refresh on its heading.
-    PanelBit(PanelSection.content, summary: e.source.kind.label, children: [
+    PanelBit(PanelSection.content, summary: source.kind.label, children: [
       CanvasExpander(
         label: "Data source",
         remember: "chartSource",
-        trailing: e.source.kind.label,
-        action: sourceRefreshButton(
-            context, controller, e, write, begin, commit,
-            whenOff: true),
+        trailing: source.kind.label,
+        action: sourceRefreshButton(controller, e, whenOff: true),
         children: [
           chartSourceSection(context, controller, e, write, begin, commit),
         ],
@@ -249,8 +248,7 @@ List<PanelBit> _chartBits(
                   "${e.data.series.length} series",
               // The Data source section's Refresh, also here where someone
               // looking at the numbers wants them again.
-              action: sourceRefreshButton(
-                  context, controller, e, write, begin, commit),
+              action: sourceRefreshButton(controller, e),
               initiallyOpen: true,
               children: [
                 ChartDataEditor(
@@ -271,21 +269,23 @@ List<PanelBit> _chartBits(
                   // Each series' source, against the series: only mapped
                   // columns (new fields belong with the mapping). Typing a coin
                   // offers the coins where rows are what is asked.
-                  names: e.source.fromRows
-                      ? CanvasRowNames.suggestionsFor(
-                          presetById(e.source.preset))
+                  names: source.fromRows
+                      ? CanvasRowNames.suggestionsFor(presetById(source.preset))
                       : const [],
-                  sourceColumns: e.source.on ? e.source.columns : const [],
-                  boundTo: e.fromSource.valueColumns,
+                  sourceColumns: source.on ? source.columns : const [],
+                  boundTo: [
+                    for (var s in e.sheet?.series ?? const <int>[])
+                      s + (e.sheet?.range.c0 ?? 0),
+                  ],
                   // The preset's record fields too, so the list is all the
                   // source has, not only what is mapped (see _fieldNames).
-                  sourceFields: e.source.on
-                      ? presetById(e.source.preset)?.fields ?? const []
+                  sourceFields: source.on
+                      ? presetById(source.preset)?.fields ?? const []
                       : const [],
                   onBind: (series, column) {
                     begin();
-                    write(boundSeries(e, series, column,
-                        presetById(e.source.preset)?.fields ?? const []));
+                    bindSeries(controller, e, write, series, column,
+                        presetById(source.preset)?.fields ?? const []);
                     commit();
                   },
                 ),

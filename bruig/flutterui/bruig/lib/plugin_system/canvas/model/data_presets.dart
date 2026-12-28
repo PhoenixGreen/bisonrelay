@@ -1,3 +1,4 @@
+import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_data.dart';
@@ -73,7 +74,8 @@ class DataPreset {
   /// chartType is the drawing it wants (candlesticks for OHLC), or null.
   final ChartType? chartType;
 
-  /// chartPoints thins years of daily figures to this many; zero keeps all.
+  /// chartPoints thins years of daily figures to this many (the source's
+  /// DataSource.most); zero keeps all.
   final int chartPoints;
 
   /// fields is what a record carries, offered before anything is fetched.
@@ -142,6 +144,8 @@ class DataPreset {
         matchColumn: matchColumn,
         shape: shape,
         preset: id,
+        most: chartPoints,
+        interval: const ChartInterval(),
       );
 }
 

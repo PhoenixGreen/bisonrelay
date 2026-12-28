@@ -73,6 +73,17 @@ extension CanvasDataSheets on CanvasController {
     return id;
   }
 
+  /// sheetFor is the id of the sheet element [id] views, one made from its
+  /// own data (see dataAdopted) when it views none; null with no element.
+  String? sheetFor(String id) {
+    var e = _document.elementById(id);
+    if (e == null) return null;
+    if (sheetById(linkOf(e)?.sheet ?? "") == null) {
+      apply(dataAdopted(_document));
+    }
+    return linkOf(_document.elementById(id) ?? e)?.sheet;
+  }
+
   /// setSheetSource connects sheet [id] to [source] (or, typed, disconnects
   /// it, keeping the numbers it has), fetching nothing.
   void setSheetSource(String id, DataSource source) {
@@ -82,7 +93,8 @@ extension CanvasDataSheets on CanvasController {
 
   /// receiveSheet puts what a refresh of [source] brought ([rows], header
   /// first) into sheet [id] as one undo step, every table and chart that
-  /// showed it whole resized to fit, and returns the cells that changed.
+  /// showed it whole resized to fit and every table kept in an order put
+  /// back in it, and returns the cells that changed.
   Set<(int, int)> receiveSheet(
       String id, List<List<String>> rows, DataSource source) {
     var s = sheetById(id);
@@ -91,8 +103,18 @@ extension CanvasDataSheets on CanvasController {
     var doc = _document.copyWith(sheets: [
       for (var x in _document.sheets) x.id == id ? next : x,
     ]);
+    var mine = _interaction == null;
+    if (mine) beginInteraction();
     apply(viewsRegrown(doc, id, s.used, next.used));
-    return changedCells(s.cells, next.cells);
+    // What came is in the source's order; a sorted view writes its order
+    // back into the sheet, so the next refresh starts from it too.
+    for (var e in _document.elements) {
+      if (e is! TableElement || e.sheet?.sheet != id) continue;
+      var sorted = e.sorted();
+      if (!identical(sorted, e)) apply(_document.withElement(sorted));
+    }
+    if (mine) endInteraction();
+    return changedCells(s.cells, sheetById(id)?.cells ?? next.cells);
   }
 
   /// addReadSheets puts sheets read from a file (sheet_files.dart) in the
@@ -135,6 +157,8 @@ extension CanvasDataSheets on CanvasController {
       apply(columnsInserted(_document, id, at, n));
   void deleteSheetColumns(String id, int at, [int n = 1]) =>
       apply(columnsDeleted(_document, id, at, n));
+  void moveSheetColumn(String id, int from, int to) =>
+      apply(columnMoved(_document, id, from, to));
   /// resizeSheet gives sheet [id] [rows] by [columns]; what is typed past
   /// a new edge goes.
   void resizeSheet(String id, int rows, int columns) =>

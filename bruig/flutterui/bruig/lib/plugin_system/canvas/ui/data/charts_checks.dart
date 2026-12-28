@@ -95,7 +95,7 @@ extension ChartsChecks on ChartsDesignState {
   }
 
   void _setLinkAndType(SheetLink link, ChartType type) =>
-      _set(withLink(e.copyWith(type: type), link) as ChartElement);
+      _set(e.copyWith(type: type).withLink(link));
 
   List<Widget> _checkRows(BuildContext context) {
     var checks = _checks();

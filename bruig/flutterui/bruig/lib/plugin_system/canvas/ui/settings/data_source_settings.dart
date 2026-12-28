@@ -25,8 +25,14 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 // data_source_settings.dart is the "where do these numbers come from" panel
-// for tables and charts: preset, competition, Refresh. The preset's
-// address, rows path and columns stay visible for whatever it misses.
+// for tables and charts: preset, competition, Refresh. It edits the source
+// of the sheet the element views, so every view of that sheet follows it,
+// and a refresh is the sheet's (SheetRefreshButton). The preset's address,
+// rows path and columns stay visible for whatever it misses.
+
+/// viewSource is the source of the sheet [e] views, or none.
+DataSource viewSource(CanvasController controller, CanvasElement e) =>
+    controller.sheetById(linkOf(e)?.sheet ?? "")?.source ?? const DataSource();
 
 /// dataSourceSection is a table's Data section, whole, as its heading's
 /// Refresh works shut and must know whether one is running.
@@ -42,67 +48,21 @@ Widget dataSourceSection(
       key: ValueKey("source-${e.id}"),
     );
 
-/// sourceRefreshButton is the same Refresh for the Table section, or null.
-Widget? sourceRefreshButton(
-    BuildContext context,
-    CanvasController controller,
-    CanvasElement e,
-    SettingsWrite write,
-    VoidCallback begin,
-    VoidCallback commit,
+/// sourceRefreshButton is the Refresh of the sheet [e] views, for a heading
+/// of its panel; null while the sheet has no source, unless [whenOff].
+Widget? sourceRefreshButton(CanvasController controller, CanvasElement e,
     {bool whenOff = false}) {
-  var target = switch (e) {
-    TableElement table => _TableTarget(table, controller, write, begin, commit),
-    ChartElement chart => _ChartTarget(chart, controller, write, begin, commit),
-    _ => null,
-  };
-  if (target == null || (!target.source.on && !whenOff)) return null;
-  return _RefreshButton(target: target, key: ValueKey("refresh-${e.id}"));
-}
-
-class _RefreshButton extends StatefulWidget {
-  final _Target target;
-
-  const _RefreshButton({required this.target, super.key});
-
-  @override
-  State<_RefreshButton> createState() => _RefreshButtonState();
-}
-
-class _RefreshButtonState extends State<_RefreshButton> {
-  /// _busy is a refresh running: a second would race it into the document.
-  bool _busy = false;
-
-  @override
-  Widget build(BuildContext context) {
-    var source = widget.target.source;
-    return CanvasIconButton(
-      // It hangs off a section's heading, not a row of controls.
-      tight: true,
-      icon: _busy ? Icons.hourglass_empty : Icons.refresh,
-      tooltip: !source.on
-          ? "Choose where the data comes from first"
-          : source.fetchedAt == null
-              ? "Read the data and put it in the ${widget.target.noun}"
-              : "Read the data again — last updated "
-                  "${DateFormat("d MMM y, HH:mm").format(source.fetchedAt!.toLocal())}",
-      onPressed: _busy || !source.on
-          ? null
-          : () async {
-              var allowed = context.read<CanvasPreferences>().allowFetching;
-              setState(() => _busy = true);
-              try {
-                await _runRefresh(context, widget.target, allowed);
-              } finally {
-                if (mounted) setState(() => _busy = false);
-              }
-            },
-    );
-  }
+  if (!viewSource(controller, e).on && !whenOff) return null;
+  return SheetRefreshButton(
+      key: ValueKey("refresh-${e.id}"),
+      controller: controller,
+      sheetId: linkOf(e)?.sheet ?? "",
+      noun: e is ChartElement ? "chart" : "table");
 }
 
 /// chartSourceSection is the same panel on a chart, deliberately, as two
-/// copies would drift; only what becomes of the rows differs ([_Target]).
+/// copies would drift; only what the element reads of it differs
+/// ([_Target]).
 Widget chartSourceSection(
         BuildContext context,
         CanvasController controller,
@@ -115,8 +75,9 @@ Widget chartSourceSection(
       key: ValueKey("source-${e.id}"),
     );
 
-/// _Target is the element being filled: a table keeps the reader's columns
-/// and re-sorts; a chart picks columns and thins thousands of points.
+/// _Target is the element whose sheet's source is edited: a table shows
+/// the source's columns as they come; a chart picks columns and thins
+/// thousands of points.
 abstract class _Target {
   final CanvasController controller;
   final SettingsWrite write;
@@ -126,7 +87,11 @@ abstract class _Target {
   _Target(this.controller, this.write, this.begin, this.commit);
 
   CanvasElement get element;
-  DataSource get source;
+
+  /// sheetId is the sheet the element views, which holds the source.
+  String? get sheetId => linkOf(element)?.sheet;
+
+  DataSource get source => viewSource(controller, element);
 
   /// chart is which presets are offered and which extra controls shown.
   bool get chart;
@@ -143,52 +108,60 @@ abstract class _Target {
   /// setSource writes the recipe back, fetching nothing.
   void setSource(DataSource next) {
     begin();
-    write(withSource(next));
+    putSource(next);
     commit();
   }
 
   /// typeSource writes while typing, one change closed by [commit].
   void typeSource(DataSource next) {
     begin();
-    write(withSource(next));
+    putSource(next);
   }
 
-  CanvasElement withSource(DataSource next);
+  /// putSource writes the source onto the element's sheet, making it one
+  /// first when it has none, in the change already begun.
+  void putSource(DataSource next) {
+    if (sheetId ?? controller.sheetFor(element.id) case var id?) {
+      controller.setSheetSource(id, next);
+    }
+  }
 
   /// choosePreset applies a recipe and what it implies, with [fromRows] in
-  /// the same change, as a second write would read the old element.
+  /// the same change.
   void choosePreset(DataPreset preset, String choice, {bool? fromRows});
-
-  /// receive takes the rows in; async, as a table fetches its badges.
-  Future<String> receive(List<List<String>> rows, DataSource next,
-      {required bool allowed,
-      required bool proxied,
-      List<List<String>> raw = const []});
-
-  /// rowKeys is what the element has rows for, in order (DataSource
-  /// .fromRows): a table's match cells, a chart's axis labels.
-  List<String> get rowKeys => const [];
-
-  /// rowsFor is the current rows for [keys], kept when the source omits one.
-  List<List<String>> rowsFor(List<String> keys) => const [];
 
   /// picturesMatter is whether a column can hold a picture kept across a
   /// refresh: a table's badge, yes; on a chart the switches do nothing.
   bool get picturesMatter => true;
 
-  /// moveColumn shifts a column, carrying references by number.
-  void moveColumn(int from, int to);
+  /// moveColumn shifts a column of the source and of its sheet, and all
+  /// that names it by number with it.
+  void moveColumn(int from, int to) =>
+      _columns((id) => controller.moveSheetColumn(id, from, to),
+          (c) => movedIndex(c, from, to));
 
   /// removeColumn removes one, likewise.
-  void removeColumn(int at);
+  void removeColumn(int at) => _columns(
+      (id) => controller.deleteSheetColumns(id, at),
+      (c) => indexAfterRemoval(c, at));
+
+  void _columns(void Function(String id) change, int? Function(int c) to) {
+    var id = sheetId;
+    if (id == null) return;
+    begin();
+    change(id);
+    columnsFollowed(to);
+    commit();
+  }
+
+  /// columnsFollowed writes what of the element itself names a column by
+  /// number, once the sheet's columns moved as [to] says.
+  void columnsFollowed(int? Function(int c) to) {}
 
   /// extras are the element's own controls (a chart's drawn columns and
-  /// point count). [lastRows] is passed in, not saved: thousands of rows in
-  /// every canvas are not worth it.
-  List<Widget> extras(List<List<String>> lastRows,
-          [List<List<String>> lastRaw = const [],
-          List<String> fields = const []]) =>
-      const [];
+  /// point count). [lastAll] is the sheet's last refresh, not saved:
+  /// thousands of rows in every canvas are not worth it.
+  List<Widget> extras(FetchedRows? lastAll, List<String> fields) => const [];
 }
 
 /// _TableTarget is a table filling itself in.
@@ -198,9 +171,6 @@ class _TableTarget extends _Target {
 
   _TableTarget(
       this.element, super.controller, super.write, super.begin, super.commit);
-
-  @override
-  DataSource get source => element.source;
 
   @override
   bool get chart => false;
@@ -215,120 +185,29 @@ class _TableTarget extends _Target {
   String get label => "Data";
 
   @override
-  CanvasElement withSource(DataSource next) => element.copyWith(source: next);
-
-  @override
-  List<String> get rowKeys {
-    var at = source.matchColumn < 0 ? 0 : source.matchColumn;
-    return [
-      for (var (i, row) in element.rows.indexed)
-        if (!(element.headerRow && i == 0) && at < row.length)
-          if (row[at].trim().isNotEmpty) row[at],
-    ];
-  }
-
-  @override
-  List<List<String>> rowsFor(List<String> keys) {
-    var at = source.matchColumn < 0 ? 0 : source.matchColumn;
-    var want = keys.toSet();
-    return [
-      for (var (i, row) in element.rows.indexed)
-        if (!(element.headerRow && i == 0) && at < row.length)
-          if (want.contains(_keyOf(source, row[at]))) row,
-    ];
-  }
-
-  @override
   void choosePreset(DataPreset preset, String choice, {bool? fromRows}) {
     // A preset brings its hidden badge and position columns.
     begin();
-    write(element.copyWith(
-      source: preset.applyTo(source, choice).copyWith(fromRows: fromRows),
-      hiddenHeaders: preset.hiddenHeaders,
-    ));
+    putSource(preset.applyTo(source, choice).copyWith(fromRows: fromRows));
+    write((freshOf(controller, element) ?? element)
+        .copyWith(hiddenHeaders: preset.hiddenHeaders));
     commit();
   }
 
   @override
-  void moveColumn(int from, int to) {
-    // The cells move with the mapping now, not on the next refresh.
-    begin();
-    write(element.copyWith(
-      source: source.withColumnMoved(from, to),
-      rows: [
-        for (var row in element.rows) _cellsMoved(row, from, to),
-      ],
-      hiddenHeaders: [
-        for (var h in element.hiddenHeaders) movedIndex(h, from, to),
-      ],
-    ));
-    commit();
-  }
-
-  @override
-  void removeColumn(int at) {
-    begin();
-    write(element.copyWith(
-      source: source.withoutColumn(at),
-      rows: [
-        for (var row in element.rows)
-          [
-            for (var i = 0; i < row.length; i++)
-              if (i != at) row[i],
-          ],
-      ],
-      hiddenHeaders: [
-        for (var h in element.hiddenHeaders)
-          if (indexAfterRemoval(h, at) case var moved?) moved,
-      ],
-    ));
-    commit();
-  }
-
-  /// _cellsMoved shifts a cell along a row; a short row is being typed.
-  static List<String> _cellsMoved(List<String> row, int from, int to) {
-    if (from >= row.length || to >= row.length) return row;
-    var next = [...row];
-    next.insert(to, next.removeAt(from));
-    return next;
-  }
-
-  @override
-  Future<String> receive(List<List<String>> rows, DataSource next,
-      {required bool allowed,
-      required bool proxied,
-      List<List<String>> raw = const []}) async {
-    rows =
-        await collectPictures(rows, next, allowFetching: allowed && !proxied);
-    // The table as it is now, keeping edits made during the fetch.
-    var element = freshOf(controller, this.element);
-    if (element == null) return "The table has gone.";
-
-    // The reader's own columns, put back by name so a badge follows its team.
-    rows = keepColumns(element.rows, rows, next, headerRow: element.headerRow);
-    // And the reader's column names, which rules pick cells by.
-    rows = keepHeaders(element.rows, rows, headerRow: element.headerRow);
-
-    // Sorted on the way in, keeping the table's order, not the source's.
-    begin();
-    var table = element.copyWith(rows: rows, source: next).sorted();
-    write(table);
-
-    // The sheet's charts follow in the same step (see data_sync.dart).
-    var followers = element.sheet == null
-        ? 0
-        : viewsOf(controller.document, element.sheet!.sheet)
-            .whereType<ChartElement>()
-            .length;
-    commit();
-    return followers == 0
-        ? "${rows.length - 1} rows."
-        : "${rows.length - 1} rows, and $followers chart"
-            "${followers == 1 ? "" : "s"}.";
+  void columnsFollowed(int? Function(int c) to) {
+    var e = freshOf(controller, element);
+    if (e == null) return;
+    var c0 = e.sheet?.range.c0 ?? 0;
+    write(e.copyWith(hiddenHeaders: [
+      for (var h in e.hiddenHeaders)
+        if (to(h + c0) case var m?) m - c0,
+    ]));
   }
 }
 
-/// _ChartTarget is a chart fetching its own numbers.
+/// _ChartTarget is a chart drawing its sheet's fetched numbers: which of the
+/// source's columns are its labels and series is its link's.
 class _ChartTarget extends _Target {
   @override
   final ChartElement element;
@@ -337,29 +216,7 @@ class _ChartTarget extends _Target {
       this.element, super.controller, super.write, super.begin, super.commit);
 
   @override
-  DataSource get source => element.source;
-
-  @override
   bool get chart => true;
-
-  @override
-  List<String> get rowKeys => [
-        for (var name in element.data.categories)
-          if (name.trim().isNotEmpty) name,
-      ];
-
-  @override
-  List<List<String>> rowsFor(List<String> keys) {
-    // A chart row put back is its label alone: a gap, which is the truth.
-    var want = keys.toSet();
-    var at = source.matchColumn < 0 ? 0 : source.matchColumn;
-    var width = source.columns.isEmpty ? at + 1 : source.columns.length;
-    return [
-      for (var name in element.data.categories)
-        if (want.contains(_keyOf(source, name)))
-          [for (var c = 0; c < width; c++) c == at ? name : ""],
-    ];
-  }
 
   @override
   String get remember => "chartSource";
@@ -371,74 +228,32 @@ class _ChartTarget extends _Target {
   String get label => "Data source";
 
   @override
-  CanvasElement withSource(DataSource next) => element.copyWith(source: next);
-
-  @override
   bool get picturesMatter => false;
 
-  @override
-  void moveColumn(int from, int to) {
-    begin();
-    write(element.copyWith(
-      source: source.withColumnMoved(from, to),
-      fromSource: element.fromSource.afterMove(from, to),
-    ));
-    commit();
-  }
-
-  @override
-  void removeColumn(int at) {
-    begin();
-    write(element.copyWith(
-      source: source.withoutColumn(at),
-      fromSource: element.fromSource.afterRemoval(at),
-    ));
-    commit();
-  }
+  /// _c0 is the sheet column the chart's range starts at: a source's column
+  /// c is the sheet's, and the link's c - _c0.
+  int get _c0 => element.sheet?.range.c0 ?? 0;
 
   @override
   void choosePreset(DataPreset preset, String choice, {bool? fromRows}) {
-    // A chart preset brings its axis, series and point count.
+    // A chart preset brings its axis, series and point count, and its
+    // drawing: open, high, low and close are candlesticks.
     begin();
-    write(element.copyWith(
-      source: preset.applyTo(source, choice).copyWith(fromRows: fromRows),
-      fromSource: ChartSourceMap(
-        categoryColumn: preset.chartCategory,
-        valueColumns: preset.chartValues,
-        maxPoints: preset.chartPoints,
-      ),
-      // And its drawing: open, high, low and close are candlesticks.
+    putSource(preset.applyTo(source, choice).copyWith(fromRows: fromRows));
+    var e = freshOf(controller, element) ?? element;
+    var c0 = e.sheet?.range.c0 ?? 0;
+    write(e.copyWith(
+      sheet: e.sheet?.copyWith(
+          labels: preset.chartCategory - c0,
+          series: [for (var v in preset.chartValues) v - c0]),
       type: preset.chartType,
     ));
     commit();
   }
 
   @override
-  Future<String> receive(List<List<String>> rows, DataSource next,
-      {required bool allowed,
-      required bool proxied,
-      List<List<String>> raw = const []}) async {
-    // The chart as it is now: see the table's.
-    var element = freshOf(controller, this.element);
-    if (element == null) return "The chart has gone.";
-    // Series looks are kept: a refresh brings values, not colours.
-    var data = chartDataFromRows(rows, element.fromSource,
-        when: datesIn(raw, element.fromSource.categoryColumn),
-        keeping: element.data.series);
-    begin();
-    // Into the chart's own data, so fetched numbers edit like typed ones.
-    write(element.copyWith(data: data, source: next));
-    commit();
-    return data.isEmpty
-        ? "Nothing to draw — check which columns the chart is using."
-        : "${data.categories.length} points"
-            "${data.series.length > 1 ? " in ${data.series.length} series" : ""}.";
-  }
-
-  @override
-  List<Widget> extras(List<List<String>> lastRows,
-      [List<List<String>> lastRaw = const [], List<String> fields = const []]) {
-    var columns = element.source.columns;
+  List<Widget> extras(FetchedRows? lastAll, List<String> fields) {
+    var columns = source.columns;
     var sheetLink = element.sheet;
     void setSheetLink(SheetLink next) {
       begin();
@@ -446,14 +261,16 @@ class _ChartTarget extends _Target {
       commit();
     }
 
-    var map = element.fromSource;
+    var axis = (sheetLink?.labels ?? 0) + _c0;
+    var drawn = [for (var s in sheetLink?.series ?? const <int>[]) s + _c0];
+    var interval = source.interval;
+    void keep(DataSource next) => _keep(next, lastAll);
     (int, String) named(int c) =>
         (c, columns[c].header.isEmpty ? "Column ${c + 1}" : columns[c].header);
 
     // A date axis, from the column's format, gives an interval meaning.
-    var axisIsDate = map.categoryColumn >= 0 &&
-        map.categoryColumn < columns.length &&
-        columns[map.categoryColumn].date.isNotEmpty;
+    var axisIsDate =
+        axis >= 0 && axis < columns.length && columns[axis].date.isNotEmpty;
 
     return [
       // The sheet columns it draws (data_sheet.dart), live.
@@ -498,21 +315,23 @@ class _ChartTarget extends _Target {
         CanvasDropdown<int>(
           key: const ValueKey("chartAxisColumn"),
           label: _axisLabel(element.type),
-          value: map.categoryColumn,
+          value: axis,
           width: 168,
           options: [for (var c = 0; c < columns.length; c++) named(c)],
-          onChanged: (v) =>
-              _setMap(map.copyWith(categoryColumn: v), lastRows, lastRaw),
+          onChanged: (v) {
+            if (sheetLink != null) {
+              setSheetLink(sheetLink.copyWith(labels: v - _c0));
+            }
+          },
         ),
-        for (var (i, c) in map.valueColumns.indexed) ...[
+        for (var (i, c) in drawn.indexed) ...[
           const CanvasLineBreak(),
           _seriesPicker(
             index: i,
             column: c,
             columns: columns,
             fields: fields,
-            onChanged: (next) =>
-                _bindSeries(i, next, lastRows, lastRaw, fields),
+            onChanged: (next) => _bindSeries(i, next, fields),
           ),
           // This series' figure style, on its source row.
           CanvasDropdown<NumberStyle?>(
@@ -533,15 +352,12 @@ class _ChartTarget extends _Target {
             key: ValueKey("chartSeriesRemove$i"),
             icon: Icons.close,
             tooltip: "Take this series off the chart",
-            onPressed: map.valueColumns.length <= 1
+            onPressed: drawn.length <= 1 || sheetLink == null
                 ? null
-                : () => _setMap(
-                    map.copyWith(valueColumns: [
-                      for (var (j, v) in map.valueColumns.indexed)
+                : () => setSheetLink(sheetLink.copyWith(series: [
+                      for (var (j, v) in sheetLink.series.indexed)
                         if (j != i) v,
-                    ]),
-                    lastRows,
-                    lastRaw),
+                    ])),
           ),
         ],
         const CanvasLineBreak(),
@@ -549,8 +365,8 @@ class _ChartTarget extends _Target {
           key: const ValueKey("chartSeriesAdd"),
           icon: Icons.add,
           tooltip: "Draw another of the source's columns as a second series",
-          onPressed: () => _bindSeries(map.valueColumns.length,
-              _nextFree(map, columns), lastRows, lastRaw, fields),
+          onPressed: () => _bindSeries(
+              drawn.length, _nextFree(axis, drawn, columns), fields),
         ),
         const CanvasHint("One row per series. Each says which of the source's "
             "columns it is drawn from, and the column's name is the series' "
@@ -563,65 +379,55 @@ class _ChartTarget extends _Target {
         if (axisIsDate) ...[
           CanvasDropdown<IntervalUnit>(
             label: "A reading",
-            value: map.interval.unit,
+            value: interval.unit,
             width: 132,
             options: [for (var u in IntervalUnit.values) (u, u.label)],
-            onChanged: (u) => _setMap(
-                map.copyWith(interval: map.interval.copyWith(unit: u)),
-                lastRows,
-                lastRaw),
+            onChanged: (u) => keep(
+                source.copyWith(interval: interval.copyWith(unit: u))),
           ),
-          if (map.interval.on) ...[
+          if (interval.on) ...[
             CanvasNumberField(
               label: "Every",
               // The unit, so it reads "A reading — Yearly. Every — 2 years."
-              suffix: _unitWords(map.interval.unit, map.interval.every),
-              value: map.interval.every.toDouble(),
+              suffix: _unitWords(interval.unit, interval.every),
+              value: interval.every.toDouble(),
               min: 1,
               max: 99,
               decimals: 0,
               width: 52,
-              onChanged: (v) => _setMap(
-                  map.copyWith(
-                      interval: map.interval.copyWith(every: v.round())),
-                  lastRows,
-                  lastRaw),
+              onChanged: (v) => keep(source.copyWith(
+                  interval: interval.copyWith(every: v.round()))),
               onCommit: commit,
             ),
             // The anchor: a yearly reading on 7 February compares with last
             // year's; one from wherever the data begins does not.
-            if (map.interval.unit.hasMonth)
+            if (interval.unit.hasMonth)
               CanvasDropdown<int>(
                 label: "In",
-                value: map.interval.month,
+                value: interval.month,
                 width: 112,
                 options: [
                   for (var (i, m) in monthNames.indexed) (i + 1, m),
                 ],
-                onChanged: (v) => _setMap(
-                    map.copyWith(interval: map.interval.copyWith(month: v)),
-                    lastRows,
-                    lastRaw),
+                onChanged: (v) => keep(
+                    source.copyWith(interval: interval.copyWith(month: v))),
               ),
-            if (map.interval.unit.hasDay)
+            if (interval.unit.hasDay)
               CanvasNumberField(
                 label: "On the",
-                value: map.interval.day.toDouble(),
+                value: interval.day.toDouble(),
                 min: 1,
                 max: 31,
                 decimals: 0,
                 width: 52,
-                onChanged: (v) => _setMap(
-                    map.copyWith(
-                        interval: map.interval.copyWith(day: v.round())),
-                    lastRows,
-                    lastRaw),
+                onChanged: (v) => keep(source.copyWith(
+                    interval: interval.copyWith(day: v.round()))),
                 onCommit: commit,
               ),
-            if (map.interval.unit.hasWeekday)
+            if (interval.unit.hasWeekday)
               CanvasDropdown<int>(
                 label: "On",
-                value: map.interval.weekday,
+                value: interval.weekday,
                 width: 112,
                 options: const [
                   (DateTime.monday, "Monday"),
@@ -632,24 +438,20 @@ class _ChartTarget extends _Target {
                   (DateTime.saturday, "Saturday"),
                   (DateTime.sunday, "Sunday"),
                 ],
-                onChanged: (v) => _setMap(
-                    map.copyWith(interval: map.interval.copyWith(weekday: v)),
-                    lastRows,
-                    lastRaw),
+                onChanged: (v) => keep(
+                    source.copyWith(interval: interval.copyWith(weekday: v))),
               ),
             // Sum or not: daily transactions add up; block times do not.
             CanvasDropdown<IntervalPick>(
               label: "Each one is",
-              value: map.interval.how,
+              value: interval.how,
               width: 168,
               options: [for (var p in IntervalPick.values) (p, p.label)],
-              onChanged: (p) => _setMap(
-                  map.copyWith(interval: map.interval.copyWith(how: p)),
-                  lastRows,
-                  lastRaw),
+              onChanged: (p) =>
+                  keep(source.copyWith(interval: interval.copyWith(how: p))),
             ),
-            CanvasHint("${_intervalWords(map.interval)}. "
-                "${map.interval.how.combines ? "Every row in the period goes "
+            CanvasHint("${_intervalWords(interval)}. "
+                "${interval.how.combines ? "Every row in the period goes "
                     "into it — added up suits a count, like transactions in a "
                     "day; averaged suits a rate or a level, like the time "
                     "between blocks or a price, where adding them up would "
@@ -661,19 +463,18 @@ class _ChartTarget extends _Target {
                 "Every point draws them all, thinned to Most points below if "
                 "there are more of them than a canvas can show."),
         ],
-        if (!map.interval.on)
+        if (!interval.on)
           CanvasNumberField(
             label: "Most points",
-            value: map.maxPoints.toDouble(),
+            value: source.most.toDouble(),
             min: 0,
             max: 2000,
             decimals: 0,
             width: 66,
-            onChanged: (v) =>
-                _setMap(map.copyWith(maxPoints: v.round()), lastRows, lastRaw),
+            onChanged: (v) => keep(source.copyWith(most: v.round())),
             onCommit: commit,
           ),
-        if (!map.interval.on)
+        if (!interval.on)
           const CanvasHint(
               "A daily series going back years is thousands of points, and a "
               "canvas is a few inches wide: drawn in full it is a grey smear. "
@@ -685,17 +486,10 @@ class _ChartTarget extends _Target {
   }
 
   /// _bindSeries points series [index] at [column], adding it if missing;
-  /// [column] past the mapping is a new field's column (see _seriesPicker).
-  void _bindSeries(int index, int column, List<List<String>> rows,
-      [List<List<String>> raw = const [], List<String> fields = const []]) {
-    var next = boundSeries(element, index, column, fields);
+  /// see [bindSeries].
+  void _bindSeries(int index, int column, List<String> fields) {
     begin();
-    write(rows.isEmpty
-        ? next
-        : next.copyWith(
-            data: chartDataFromRows(rows, next.fromSource,
-                when: datesIn(raw, next.fromSource.categoryColumn),
-                keeping: element.data.series)));
+    bindSeries(controller, element, write, index, column, fields);
     commit();
   }
 
@@ -713,25 +507,26 @@ class _ChartTarget extends _Target {
     commit();
   }
 
-  /// _nextFree is an undrawn column for a new series, else the first.
-  int _nextFree(ChartSourceMap map, List<SourceColumn> columns) {
+  /// _nextFree is an undrawn column for a new series, else the last.
+  int _nextFree(int axis, List<int> drawn, List<SourceColumn> columns) {
     for (var c = 0; c < columns.length; c++) {
-      if (c != map.categoryColumn && !map.valueColumns.contains(c)) return c;
+      if (c != axis && !drawn.contains(c)) return c;
     }
     return columns.isEmpty ? 0 : columns.length - 1;
   }
 
-  /// _setMap changes what is drawn, redrawn now or on the next Refresh.
-  void _setMap(ChartSourceMap next, List<List<String>> rows,
-      [List<List<String>> raw = const []]) {
+  /// _keep changes how many of the rows the source keeps, the sheet kept
+  /// again from [lastAll] at once where there is a last refresh, else on
+  /// the next.
+  void _keep(DataSource next, FetchedRows? lastAll) {
+    var id = sheetId;
+    if (id == null) return;
     begin();
-    write(rows.isEmpty
-        ? element.copyWith(fromSource: next)
-        : element.copyWith(
-            fromSource: next,
-            data: chartDataFromRows(rows, next,
-                when: datesIn(raw, next.categoryColumn),
-                keeping: element.data.series)));
+    if (lastAll == null) {
+      putSource(next);
+    } else {
+      controller.receiveSheet(id, next.kept(lastAll.rows, lastAll.raw), next);
+    }
     commit();
   }
 }
@@ -742,74 +537,6 @@ String _summary(DataSource source) {
   var name = preset?.label ?? source.kind.label;
   if (source.fetchedAt == null) return name;
   return "$name · ${DateFormat("d MMM, HH:mm").format(source.fetchedAt!.toLocal())}";
-}
-
-/// _runRefresh fetches, maps and hands the rows over, shared by both
-/// sections' buttons so the coin list and form guide are never lost. Null
-/// where nothing came back, having said why.
-Future<FetchedRows?> _runRefresh(
-    BuildContext context, _Target target, bool allowed) async {
-  var snackbar = SnackBarModel.of(context);
-  var source = target.source;
-
-  // Worked out now, not saved into the address, as the rows change.
-  var asking = source;
-  var wanted = <String>[];
-  var preset = presetById(source.preset);
-  if (source.fromRows && preset != null && preset.choiceFromRows) {
-    // What the source files each row under: XRP is ripple (idFor).
-    wanted = [
-      for (var cell in target.rowKeys)
-        if (CanvasRowNames.idFor(preset, cell).isNotEmpty)
-          CanvasRowNames.idFor(preset, cell),
-    ];
-    if (wanted.isEmpty) {
-      snackbar.error("There are no rows to ask about. Put a "
-          "${preset.choiceLabel.toLowerCase()} in the first column first, "
-          "one per row.");
-      return null;
-    }
-    asking = source.copyWith(where: preset.address(wanted.join(",")));
-  }
-
-  if (!await confirmSource(context, source) || !context.mounted) return null;
-
-  // Asked whatever the source: a file's rows can still name pictures.
-  var proxied = allowed && await networkIsProxied();
-  var result = await loadData(asking, allowFetching: allowed, proxied: proxied);
-  if (!context.mounted) return null;
-  if (!result.worked) {
-    snackbar.error(result.problem!);
-    return null;
-  }
-
-  var rows = result.rows!;
-
-  // A second look where needed: the form guide is derived from fixtures.
-  if (preset?.derive != null) {
-    rows = await preset!.derive!(rows, asking,
-        (url) => fetchJsonAt(url, allowFetching: allowed, proxied: proxied));
-    if (!context.mounted) return null;
-  }
-
-  // A row not returned is kept: nearly always a different spelling (BNB is
-  // binancecoin), corrected on the row. Matched by the request's mapping.
-  var missing = rowsMissingFrom(wanted, rows, asking.matchColumn,
-      idOf:
-          preset == null ? null : (cell) => CanvasRowNames.idFor(preset, cell));
-  if (missing.isNotEmpty) {
-    rows = [...rows, ...target.rowsFor(missing)];
-  }
-
-  var said = await target.receive(
-      rows, asking.copyWith(fetchedAt: DateTime.now()),
-      allowed: allowed, proxied: proxied, raw: result.raw);
-  if (!context.mounted) return null;
-  snackbar.success(
-      missing.isEmpty ? said : "$said Not found: ${missing.join(", ")}.");
-  var got = FetchedRows(result.fields, rows, result.raw);
-  target.controller.lastFetched[target.element.id] = got;
-  return got;
 }
 
 class _DataSourcePanel extends StatefulWidget {
@@ -825,12 +552,8 @@ class _DataSourcePanel extends StatefulWidget {
 }
 
 class _DataSourcePanelState extends State<_DataSourcePanel> {
-  /// _busy is a refresh in progress, as in _RefreshButtonState.
-  bool _busy = false;
-
-  /// _fields is the paths in the last refresh's first record, not saved.
-  List<String> get _fields =>
-      target.controller.lastFetched[target.element.id]?.fields ?? const [];
+  /// _last is the sheet's last refresh this sitting, not saved.
+  FetchedRows? get _last => target.controller.lastFetched[target.sheetId];
 
   /// _hasKey is whether a key is saved for this host; it is never shown.
   bool _hasKey = false;
@@ -838,14 +561,6 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
 
   _Target get target => widget.target;
   DataSource get source => target.source;
-
-  /// _rawRows is the rows with dates intact, for date-chosen points.
-  List<List<String>> get _rawRows =>
-      target.controller.lastFetched[target.element.id]?.raw ?? const [];
-
-  /// _rows is this sitting's last refresh, from the controller.
-  List<List<String>> get _rows =>
-      target.controller.lastFetched[target.element.id]?.rows ?? const [];
 
   @override
   void initState() {
@@ -871,20 +586,6 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
   }
 
   void _set(DataSource next) => target.setSource(next);
-
-  /// _refresh reads the source and remembers what it held.
-  Future<void> _refresh() async {
-    var allowed = context.read<CanvasPreferences>().allowFetching;
-    setState(() => _busy = true);
-    try {
-      await _runRefresh(context, target, allowed);
-      if (!mounted) return;
-      // _runRefresh put the rows on the controller; just redraw.
-      setState(() {});
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   Future<void> _pickFile() async {
     var chosen = await FilePicker.platform.pickFiles(
@@ -913,17 +614,11 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
         flat: flat,
         trailing: _summary(source),
         // On the heading: one press refreshes, and shows the last update.
-        action: CanvasIconButton(
-          tight: true,
-          icon: _busy ? Icons.hourglass_empty : Icons.refresh,
-          tooltip: !source.on
-              ? "Choose where the data comes from first"
-              : source.fetchedAt == null
-                  ? "Read the data and put it in the ${target.noun}"
-                  : "Read the data again — last updated "
-                      "${DateFormat("d MMM y, HH:mm").format(source.fetchedAt!.toLocal())}",
-          onPressed: source.on && !_busy ? _refresh : null,
-        ),
+        // Unkeyed: the section holding this panel has the keyed one.
+        action: SheetRefreshButton(
+            controller: target.controller,
+            sheetId: target.sheetId ?? "",
+            noun: target.noun),
         children: [
           ..._sourceControls(context, preset, allowed),
         ],
@@ -955,7 +650,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
   /// _fieldNames is the refresh's fields plus the preset's.
   List<String> _fieldNames(DataPreset? preset) => <String>{
         ...?preset?.fields,
-        ..._fields,
+        ...?_last?.fields,
       }.toList()
         ..sort();
 
@@ -1039,7 +734,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
       if (preset != null) CanvasHint(preset.note),
 
       // What this element does with arriving rows; empty for a table.
-      ...target.extras(_rows, _rawRows, _fieldNames(preset)),
+      ...target.extras(_last, _fieldNames(preset)),
 
       if (source.kind == DataKind.file)
         CanvasControlGroup(label: "File", children: [
@@ -1402,12 +1097,6 @@ List<String> rowsMissingFrom(
   ];
 }
 
-/// _keyOf is what the source files a cell under, for matching.
-String _keyOf(DataSource source, String cell) {
-  var preset = presetById(source.preset);
-  return preset == null ? asRowKey(cell) : CanvasRowNames.idFor(preset, cell);
-}
-
 /// _fromRows is the "ask for the element's rows" choice; no real code.
 const String _fromRows = "\u0000rows";
 
@@ -1500,31 +1189,36 @@ bool _isCustom(SourceColumn column, DataPreset? preset) =>
     column.spread > 0 ||
     (preset?.derived.contains(column.path) ?? false);
 
-/// boundSeries is [element] with series [index] from [column]. Past the
-/// mapping it is a new field's column, named after it; below zero is typed,
-/// the series no longer filled from the source.
-ChartElement boundSeries(
-    ChartElement element, int index, int column, List<String> fields) {
-  var map = element.fromSource;
-  var source = element.source;
-
+/// bindSeries draws series [index] of [chart] from its sheet's source
+/// column [column], through [write]. Past the source's columns it is a new
+/// field's column, added to the source and named after it; below zero is
+/// typed, the series no longer drawn from the source.
+void bindSeries(CanvasController c, ChartElement chart, SettingsWrite write,
+    int index, int column, List<String> fields) {
+  var link = chart.sheet;
+  var sheet = link == null ? null : c.sheetById(link.sheet);
+  if (link == null || sheet == null) return;
+  var source = sheet.source;
   var at = column;
   if (at >= source.columns.length) {
     var spare = spareFields(source.columns, fields);
     var which = at - source.columns.length;
-    if (which < 0 || which >= spare.length) return element;
+    if (which < 0 || which >= spare.length) return;
     var path = spare[which];
     at = source.columns.length;
-    source = source.copyWith(
-        columns: [...source.columns, SourceColumn(header: path, path: path)]);
+    c.setSheetSource(
+        sheet.id,
+        source.copyWith(columns: [
+          ...source.columns,
+          SourceColumn(header: path, path: path)
+        ]));
   }
-
+  var p = at < 0 ? -1 : at - link.range.c0;
   var next = <int>[
-    for (var (i, c) in map.valueColumns.indexed) i == index ? at : c,
-    if (index >= map.valueColumns.length) at,
-  ]..removeWhere((c) => c < 0);
-  return element.copyWith(
-      source: source, fromSource: map.copyWith(valueColumns: next));
+    for (var (i, s) in link.series.indexed) i == index ? p : s,
+    if (index >= link.series.length) p,
+  ]..removeWhere((s) => s < 0);
+  write((freshOf(c, chart) ?? chart).copyWith(sheet: link.copyWith(series: next)));
 }
 
 /// spareFields are the refresh's paths with no column, in offer order, so

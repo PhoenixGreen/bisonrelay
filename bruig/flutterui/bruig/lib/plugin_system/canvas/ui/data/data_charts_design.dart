@@ -367,7 +367,7 @@ class ChartsDesignState extends State<ChartsDesign>
     c.endInteraction();
   }
 
-  void _setLink(SheetLink next) => _set(withLink(e, next) as ChartElement);
+  void _setLink(SheetLink next) => _set(e.withLink(next));
 
   void _pick(ChartPick p) => setState(() {
         _picked = p;

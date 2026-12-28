@@ -1,6 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chart_interval_test.dart is a chart taking a reading on the dates it
@@ -12,6 +11,21 @@ import 'package:flutter_test/flutter_test.dart';
 // axis that says 2017, 2018, 2019 and readings that can be compared with each
 // other -- which is the whole of what this is for, and all of it is in where
 // the marks fall.
+
+/// _kept is the rows [source] keeps of header-first [rows], read on the
+/// dates in [raw]: what a refresh puts in the sheet a chart draws.
+List<List<String>> _kept(DataSource source, List<List<String>> rows,
+        [List<List<String>> raw = const []]) =>
+    source.kept(rows, raw).skip(1).toList();
+
+/// _dated is a source of a date column and a number column, keeping its
+/// rows at [interval] or thinned to [most].
+DataSource _dated(
+        {ChartInterval interval = const ChartInterval(), int most = 0}) =>
+    DataSource(columns: const [
+      SourceColumn(header: "Date", path: "t", date: "d/M/y"),
+      SourceColumn(header: "Value", path: "v"),
+    ], interval: interval, most: most);
 
 void main() {
   /// daily is a date for every day between two years, which is the shape of
@@ -185,15 +199,15 @@ void main() {
 
     test("one reading a year, on the day asked for", () {
       var (rows, raw) = series();
-      var map = const ChartSourceMap(
-        valueColumns: [1],
-        interval: ChartInterval(
-            unit: IntervalUnit.year, month: DateTime.february, day: 7),
-      );
-
-      var data = chartDataFromRows(rows, map, when: datesIn(raw, 0));
-      expect(data.categories, ["7/2/2020", "7/2/2021", "7/2/2022", "7/2/2023"]);
-      expect(data.series.single.values, [2020, 2021, 2022, 2023]);
+      var kept = _kept(
+          _dated(
+              interval: const ChartInterval(
+                  unit: IntervalUnit.year, month: DateTime.february, day: 7)),
+          rows,
+          raw);
+      expect([for (var r in kept) r[0]],
+          ["7/2/2020", "7/2/2021", "7/2/2022", "7/2/2023"]);
+      expect([for (var r in kept) r[1]], ["2020", "2021", "2022", "2023"]);
     });
 
     test("and it replaces the thinning rather than joining it", () {
@@ -201,14 +215,11 @@ void main() {
       // readings would be thinned to every third year and still labelled as
       // though it were yearly.
       var (rows, raw) = series();
-      var map = const ChartSourceMap(
-        valueColumns: [1],
-        maxPoints: 2,
-        interval: ChartInterval(unit: IntervalUnit.year, month: 2, day: 7),
-      );
-      expect(
-          chartDataFromRows(rows, map, when: datesIn(raw, 0)).categories.length,
-          4);
+      var source = _dated(
+          most: 2,
+          interval:
+              const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7));
+      expect(_kept(source, rows, raw).length, 4);
     });
 
     test("without the dates it thins instead", () {
@@ -216,12 +227,11 @@ void main() {
       // are this sitting's, so a chart that has not been refreshed falls back
       // rather than drawing nothing.
       var (rows, _) = series();
-      var map = const ChartSourceMap(
-        valueColumns: [1],
-        maxPoints: 12,
-        interval: ChartInterval(unit: IntervalUnit.year, month: 2, day: 7),
-      );
-      expect(chartDataFromRows(rows, map).categories.length, 12);
+      var source = _dated(
+          most: 12,
+          interval:
+              const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7));
+      expect(_kept(source, rows).length, 12);
     });
 
     test("dates are read out of the unformatted rows", () {
@@ -244,23 +254,20 @@ void main() {
       expect(dates.last!.toUtc().day, 7);
     });
 
-    test("the mapping survives being saved and read back", () {
-      var map = const ChartSourceMap(
-        valueColumns: [1],
-        interval:
-            ChartInterval(unit: IntervalUnit.year, every: 2, month: 2, day: 7),
-      );
-      var back = ChartSourceMap.fromJson(map.toJson());
+    test("the source's keeping survives being saved and read back", () {
+      var source = _dated(
+          most: 120,
+          interval: const ChartInterval(
+              unit: IntervalUnit.year, every: 2, month: 2, day: 7));
+      var back = DataSource.fromJson(source.toJson());
+      expect(back.most, 120);
       expect(back.interval.unit, IntervalUnit.year);
       expect(back.interval.every, 2);
       expect(back.interval.month, 2);
       expect(back.interval.day, 7);
-      // An older chart, saved before intervals existed, takes every point.
+      // One saved before readings existed takes every point.
       expect(
-          ChartSourceMap.fromJson(const {
-            "cat": 0,
-            "vals": [1]
-          }).interval.on,
+          DataSource.fromJson(const {"kind": "url", "where": "x"}).interval.on,
           isFalse);
     });
   });
@@ -314,35 +321,29 @@ void main() {
       // The case this exists for. One a day, so the total is the number of
       // days in the year.
       var (rows, raw) = perDay();
-      var data = chartDataFromRows(
-        rows,
-        const ChartSourceMap(
-          valueColumns: [1],
-          interval:
-              ChartInterval(unit: IntervalUnit.year, how: IntervalPick.total),
-        ),
-        when: datesIn(raw, 0),
-      );
+      var kept = _kept(
+          _dated(
+              interval: const ChartInterval(
+                  unit: IntervalUnit.year, how: IntervalPick.total)),
+          rows,
+          raw);
 
-      expect(data.series.single.values, [366, 365],
+      expect([for (var r in kept) r[1]], ["366", "365"],
           reason: "2020 was a leap year");
-      expect(data.categories, ["1/1/2020", "1/1/2021"]);
+      expect([for (var r in kept) r[0]], ["1/1/2020", "1/1/2021"]);
     });
 
     test("and the same series averaged is one a day", () {
       // Which is what the seconds between blocks would want: adding those up
       // over a year is a number that means nothing.
       var (rows, raw) = perDay();
-      var data = chartDataFromRows(
-        rows,
-        const ChartSourceMap(
-          valueColumns: [1],
-          interval:
-              ChartInterval(unit: IntervalUnit.year, how: IntervalPick.mean),
-        ),
-        when: datesIn(raw, 0),
-      );
-      expect(data.series.single.values, [1, 1]);
+      var kept = _kept(
+          _dated(
+              interval: const ChartInterval(
+                  unit: IntervalUnit.year, how: IntervalPick.mean)),
+          rows,
+          raw);
+      expect([for (var r in kept) r[1]], ["1", "1"]);
     });
 
     test("the highest and the lowest are the period's own", () {
@@ -352,22 +353,20 @@ void main() {
         ["2 Jan", "9"],
         ["3 Jan", "1"],
       ];
-      var when = <DateTime?>[
-        DateTime(2020, 1, 1),
-        DateTime(2020, 1, 2),
-        DateTime(2020, 1, 3),
+      var raw = [
+        rows.first,
+        for (var d = 1; d <= 3; d++) [DateTime(2020, 1, d).toIso8601String()],
       ];
-      ChartData at(IntervalPick how) => chartDataFromRows(
-            rows,
-            ChartSourceMap(
-                valueColumns: const [1],
-                interval: ChartInterval(unit: IntervalUnit.year, how: how)),
-            when: when,
-          );
+      String at(IntervalPick how) => _kept(
+              _dated(
+                  interval: ChartInterval(unit: IntervalUnit.year, how: how)),
+              rows,
+              raw)
+          .single[1];
 
-      expect(at(IntervalPick.high).series.single.values, [9]);
-      expect(at(IntervalPick.low).series.single.values, [1]);
-      expect(at(IntervalPick.total).series.single.values, [15]);
+      expect(at(IntervalPick.high), "9");
+      expect(at(IntervalPick.low), "1");
+      expect(at(IntervalPick.total), "15");
     });
 
     test("a period runs from its own mark, not around it", () {

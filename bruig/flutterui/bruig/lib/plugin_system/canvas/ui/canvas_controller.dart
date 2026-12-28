@@ -290,8 +290,9 @@ ElementTrack _pinnedAt(
   return track.withKey(at.copyWith(values: {...at.values, ...channels}));
 }
 
-/// FetchedRows is an element's last refresh this sitting, kept so the
-/// mapping controls can change column without asking the source again.
+/// FetchedRows is a sheet's last refresh this sitting, kept so the mapping
+/// controls can offer its fields and keep more or fewer of its rows without
+/// asking the source again.
 class FetchedRows {
   /// fields is every path that led to a value in the first record.
   final List<String> fields;
@@ -351,8 +352,8 @@ class CanvasController extends ChangeNotifier {
   CanvasDocument _document;
   CanvasDocument get document => _document;
 
-  /// lastFetched is what each element's last refresh returned, by element id.
-  /// Held here because two panel sections run a refresh; not a global, which
+  /// lastFetched is what each sheet's last refresh returned, by sheet id.
+  /// Held here because several panels run a refresh; not a global, which
   /// would outlive its canvas and mix up ids. Not saved: it is about this
   /// sitting, and forgotten when another canvas is opened.
   final Map<String, FetchedRows> lastFetched = {};

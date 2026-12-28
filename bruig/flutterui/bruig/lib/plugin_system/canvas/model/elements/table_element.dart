@@ -11,7 +11,6 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 export 'package:bruig/plugin_system/canvas/model/elements/table_sort.dart';
 
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_sort.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
@@ -635,7 +634,7 @@ class TableCellLook {
 /// TableElement is a grid of strings, painted (render/table_painter.dart)
 /// rather than laid out as widgets, so it exports, rotates and animates like
 /// the rest of the canvas. No formulas or column types.
-class TableElement extends CanvasElement {
+class TableElement extends CanvasElement implements SheetView {
   /// rows is the whole grid including any header; ragged rows are padded.
   final List<List<String>> rows;
 
@@ -662,8 +661,6 @@ class TableElement extends CanvasElement {
 
   final bool zebra;
   final Color zebraFill;
-
-  final DataSource source;
 
   /// sort is the order last applied, kept to reapply after the data changes.
   final TableSort sort;
@@ -722,6 +719,7 @@ class TableElement extends CanvasElement {
 
   /// sheet is the canvas sheet range this table shows (data_sheet.dart), kept
   /// in step both ways (data_sync.dart). Null only until it gets a sheet.
+  @override
   final SheetLink? sheet;
 
   /// sheetLooks is what its sheet's colour rules make of each cell, row by
@@ -778,7 +776,6 @@ class TableElement extends CanvasElement {
     this.headerHeightRatio = 1.15,
     this.rules = const [],
     this.sort = const TableSort(),
-    this.source = const DataSource(),
     this.hiddenHeaders = const [],
     this.animation = const ElementAnimation(),
     this.turn = TableTurn.together,
@@ -937,6 +934,9 @@ class TableElement extends CanvasElement {
   CanvasElement rebase(ElementBase base) => _copy(base);
 
   @override
+  TableElement withLink(SheetLink link) => copyWith(sheet: link);
+
+  @override
   bool get scalesInside => true;
 
   /// scaledBy scales the type, padding and rules. Columns and rows are
@@ -988,7 +988,6 @@ class TableElement extends CanvasElement {
     double? headerHeightRatio,
     List<TableRule>? rules,
     TableSort? sort,
-    DataSource? source,
     List<int>? hiddenHeaders,
     ElementAnimation? animation,
     TableTurn? turn,
@@ -1031,7 +1030,6 @@ class TableElement extends CanvasElement {
           headerHeightRatio: headerHeightRatio,
           rules: rules,
           sort: sort,
-          source: source,
           hiddenHeaders: hiddenHeaders,
           animation: animation,
           turn: turn,
@@ -1110,7 +1108,6 @@ class TableElement extends CanvasElement {
     double? headerHeightRatio,
     List<TableRule>? rules,
     TableSort? sort,
-    DataSource? source,
     List<int>? hiddenHeaders,
     ElementAnimation? animation,
     TableTurn? turn,
@@ -1150,7 +1147,6 @@ class TableElement extends CanvasElement {
           headerHeightRatio: headerHeightRatio ?? this.headerHeightRatio,
           rules: rules ?? this.rules,
           sort: sort ?? this.sort,
-          source: source ?? this.source,
           hiddenHeaders: hiddenHeaders ?? this.hiddenHeaders,
           animation: animation ?? this.animation,
           turn: turn ?? this.turn,
@@ -1191,7 +1187,6 @@ class TableElement extends CanvasElement {
         "headerRatio": headerHeightRatio,
         if (rules.isNotEmpty) "rules": [for (var rule in rules) rule.toJson()],
         if (sort.on || !sort.pinFirstColumn) "sort": sort.toJson(),
-        if (source.on) "source": source.toJson(),
         if (hiddenHeaders.isNotEmpty) "hiddenHeaders": hiddenHeaders,
         if (animation.any) "anim": animation.toJson(),
         if (turn != _defaults.turn) "turn": turn.name,
@@ -1265,7 +1260,6 @@ class TableElement extends CanvasElement {
               if (rule is Map<String, dynamic>) TableRule.fromJson(rule),
         ],
         sort: jsonSpec(json["sort"], TableSort.fromJson, _defaults.sort),
-        source: jsonSpec(json["source"], DataSource.fromJson, _defaults.source),
         hiddenHeaders: [
           if (json["hiddenHeaders"] case List raw)
             for (var c in raw)

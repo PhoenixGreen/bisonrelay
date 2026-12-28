@@ -72,7 +72,7 @@ class ChartDataEditor extends StatefulWidget {
   final List<int> boundTo;
 
   /// sourceFields is all the source carries, mapped or not, offered beside
-  /// the columns; choosing one adds it (see boundSeries).
+  /// the columns; choosing one adds it (see bindSeries).
   final List<String> sourceFields;
 
   /// names are likely category names, offered while typing, where the rows

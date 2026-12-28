@@ -15,6 +15,7 @@ import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/table_data_editor.dart';
 import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/layers_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/own_style.dart'
@@ -34,6 +35,18 @@ import 'package:bruig/plugin_system/canvas/model/motion.dart';
 // Built as widgets and used, rather than tested through the controller: a
 // control drawn but wired to nothing passes every model test there is. So
 // these tap the thing and look at the document.
+
+/// _connect gives [c]'s one element a sheet if it has none, and connects
+/// that sheet to [source]: a table's or chart's source is its sheet's.
+void _connect(CanvasController c, DataSource source) {
+  c.apply(dataAdopted(c.document));
+  c.setSheetSource(linkOf(c.document.elements.single)!.sheet, source);
+}
+
+/// _sourceIn is the source of the sheet [c]'s one element views.
+DataSource _sourceIn(CanvasController c) => c.document.sheets
+    .singleWhere((s) => s.id == linkOf(c.document.elements.single)!.sheet)
+    .source;
 
 void main() {
   // What the controls do, not where they are folded: every section open.
@@ -164,9 +177,10 @@ void main() {
       // could never do anything.
       expect(byTip("Read the data and put it in the table"), findsNothing);
 
-      controller.replaceElement(tableIn(controller).copyWith(
-          source: const DataSource(kind: DataKind.file)
-              .copyWith(where: "/nowhere/none.json")));
+      _connect(
+          controller,
+          const DataSource(kind: DataKind.file)
+              .copyWith(where: "/nowhere/none.json"));
       await tester.pumpAndSettle();
 
       // One on the Table section and one on the Data section, both saying
@@ -185,10 +199,12 @@ void main() {
           ["Coin", "Price"],
           ["", "0"],
         ],
-        source: coinGeckoMarkets
-            .applyTo(const DataSource(), coinGeckoMarkets.choices.first.$1)
-            .copyWith(fromRows: true),
       ));
+      _connect(
+          controller,
+          coinGeckoMarkets
+              .applyTo(const DataSource(), coinGeckoMarkets.choices.first.$1)
+              .copyWith(fromRows: true));
       await tester.pumpAndSettle();
 
       var toGrid = byTip("Edit the cells in a grid");
@@ -375,11 +391,11 @@ void main() {
           ["Team", "Points"],
           ["Hull City", "6"],
         ],
-        source: footballData.applyTo(const DataSource(), "PL"),
       );
       var controller =
           CanvasController(const CanvasDocument().addElement(element));
       addTearDown(controller.dispose);
+      _connect(controller, footballData.applyTo(const DataSource(), "PL"));
       controller.selectOnly("t");
 
       // Constrained here rather than by shrinking the view, which the pump
@@ -1264,16 +1280,18 @@ void main() {
     }
 
     Future<CanvasController> panel(WidgetTester tester,
-        {DataSource source = const DataSource(),
-        ChartSourceMap map = const ChartSourceMap()}) async {
-      var element = ChartElement(
-        const ElementBase(id: "c", width: 400, height: 300),
-        source: source,
-        fromSource: map,
-      );
+        {DataSource source = const DataSource(), List<int>? series}) async {
+      var element =
+          ChartElement(const ElementBase(id: "c", width: 400, height: 300));
       var controller =
           CanvasController(const CanvasDocument().addElement(element));
       addTearDown(controller.dispose);
+      _connect(controller, source);
+      if (series case var drawn?) {
+        var chart = controller.document.elements.single as ChartElement;
+        controller.replaceElement(
+            chart.copyWith(sheet: chart.sheet!.copyWith(series: drawn)));
+      }
       controller.selectOnly("c");
       await pump(tester, designSidebar(controller));
       // In its Content, a fold of its own (batch 3 of the rebuild).
@@ -1384,7 +1402,7 @@ void main() {
       var controller = await panel(
         tester,
         source: dcrdataChart.applyTo(const DataSource(), "coin-supply"),
-        map: const ChartSourceMap(categoryColumn: 0, valueColumns: [1]),
+        series: const [1],
       );
       await open(tester, "COLUMNS", "Path to the list");
       await openColumn(tester, "Coin supply (DCR)");
@@ -1396,11 +1414,11 @@ void main() {
       await tester.pumpAndSettle();
 
       var chart = controller.document.elements.single as ChartElement;
-      expect([for (var c in chart.source.columns) c.header],
+      expect([for (var c in _sourceIn(controller).columns) c.header],
           ["Coin supply (DCR)", "Date"]);
-      expect(chart.fromSource.categoryColumn, 1,
+      expect(chart.sheet!.labels, 1,
           reason: "the date is still the axis, at its new number");
-      expect(chart.fromSource.valueColumns, [0],
+      expect(chart.sheet!.series, [0],
           reason: "and the supply is still the series");
     });
 
@@ -1442,8 +1460,7 @@ void main() {
       await tester.tap(find.text("Yearly").last);
       await tester.pumpAndSettle();
 
-      var chart = controller.document.elements.single as ChartElement;
-      expect(chart.fromSource.interval.unit, IntervalUnit.year);
+      expect(_sourceIn(controller).interval.unit, IntervalUnit.year);
       expect(find.text("On the"), findsOneWidget,
           reason: "a yearly reading is on a day of a month");
       expect(find.text("In"), findsOneWidget);
@@ -1493,13 +1510,13 @@ void main() {
       await tester.tap(find.text(dcrdataChart.label).last);
       await tester.pumpAndSettle();
 
-      var source = chartIn(controller).source;
+      var source = _sourceIn(controller);
       expect(source.preset, dcrdataChart.id);
       expect(source.shape, DataShape.columns);
       expect(source.where, contains("dcrdata.decred.org"));
       expect(source.columns.length, 2);
-      expect(chartIn(controller).fromSource.valueColumns, [1]);
-      expect(chartIn(controller).fromSource.maxPoints, greaterThan(0),
+      expect(chartIn(controller).sheet!.series, [1]);
+      expect(source.most, greaterThan(0),
           reason: "a daily series since 2016 has to be thinned to be drawn");
     });
 
@@ -1539,7 +1556,7 @@ void main() {
         source: dcrdataChart
             .applyTo(const DataSource(), "coin-supply")
             .copyWith(kind: DataKind.file, where: file.path),
-        map: const ChartSourceMap(valueColumns: [1]),
+        series: const [1],
       );
       expect(chartIn(controller).data.isEmpty, isTrue);
 
@@ -1561,7 +1578,7 @@ void main() {
       expect(data.series.single.name, "Coin supply (DCR)");
       // In DCR rather than in atoms, which is what the chain counts in.
       expect(data.series.single.values.first, closeTo(1687206.2, 0.1));
-      expect(chartIn(controller).source.fetchedAt, isNotNull,
+      expect(_sourceIn(controller).fetchedAt, isNotNull,
           reason: "so the heading can say how old the numbers are");
     });
 
@@ -1587,7 +1604,7 @@ void main() {
           ],
           shape: DataShape.columns,
         ).copyWith(where: file.path),
-        map: const ChartSourceMap(valueColumns: [1]),
+        series: const [1],
       );
 
       // Two of them now: the Data source section's and the one on the Table
@@ -1615,7 +1632,7 @@ void main() {
       var data = chartIn(controller).data;
       expect([for (var s in data.series) s.name], ["Supply", "Transactions"]);
       expect(data.series[1].values, [7, 9]);
-      expect(chartIn(controller).fromSource.valueColumns, [1, 2]);
+      expect(chartIn(controller).sheet!.series, [1, 2]);
     });
   });
 }

@@ -6,7 +6,6 @@ import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/table_data_editor.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/data_view_settings.dart';
 import 'package:flutter/material.dart';
@@ -85,512 +84,506 @@ Widget tablePanel(
 
 /// _tableBits are what of [e] goes in which of its panel's sections.
 List<PanelBit> _tableBits(
-        BuildContext context,
-        CanvasController controller,
-        TableElement e,
-        SettingsWrite write,
-        VoidCallback begin,
-        VoidCallback commit) =>
-    [
-      // Which rows of its sheet it shows, and how ordered (Data element).
-      PanelBit(PanelSection.content, children: [dataRowsGroup(controller, e)]),
-      // Its own section, as long cells would push the rest down. Each fold
-      // is keyed: Order comes and goes with the sheet, and an unkeyed fold
-      // after it would take its neighbour's state.
+    BuildContext context,
+    CanvasController controller,
+    TableElement e,
+    SettingsWrite write,
+    VoidCallback begin,
+    VoidCallback commit) {
+  var source = viewSource(controller, e);
+  return [
+    // Which rows of its sheet it shows, and how ordered (Data element).
+    PanelBit(PanelSection.content, children: [dataRowsGroup(controller, e)]),
+    // Its own section, as long cells would push the rest down. Each fold
+    // is keyed: Order comes and goes with the sheet, and an unkeyed fold
+    // after it would take its neighbour's state.
+    PanelBit(PanelSection.content, children: [
+      CanvasExpander(
+        key: const ValueKey("fold-tableCells"),
+        label: "Table",
+        remember: "tableCells",
+        trailing: "${e.rows.length} rows, ${e.columnCount} columns",
+        // The Data section's Refresh, also here where someone looking at
+        // the cells wants the numbers again.
+        action: sourceRefreshButton(controller, e),
+        initiallyOpen: true,
+        children: [
+          TableDataEditor(
+            rows: e.rows,
+            elementId: e.base.id,
+            // What the source has, where its rows are what it is asked:
+            // typing a coin offers the coins. See DataPreset.rowNames.
+            names: source.fromRows
+                ? CanvasRowNames.suggestionsFor(presetById(source.preset))
+                : const [],
+            namesColumn: source.matchColumn < 0 ? 0 : source.matchColumn,
+            onChanged: (rows) {
+              begin();
+              write(e.copyWith(rows: rows));
+            },
+            onCommit: commit,
+          ),
+        ],
+      )
+    ]),
+    // Where its sheet's cells come from, with Refresh on the heading; a
+    // typed sheet is connected in the Data Studio. With no sheet yet, a
+    // source chosen here makes it one.
+    if (source.on || e.sheet == null)
+      PanelBit(PanelSection.content, summary: source.kind.label, children: [
+        CanvasExpander(
+          key: const ValueKey("fold-tableSource"),
+          label: "Data source",
+          remember: "tableSource",
+          trailing: source.kind.label,
+          action: sourceRefreshButton(controller, e, whenOff: true),
+          children: [
+            dataSourceSection(context, controller, e, write, begin, commit),
+          ],
+        ),
+      ])
+    else
+      PanelBit(PanelSection.content, children: [
+        _sheetSource(context, controller, e),
+      ]),
+    // Sorting, about the data not the look. Only with no sheet: a sheet's
+    // table takes its order from Rows shown.
+    if (e.sheet == null)
       PanelBit(PanelSection.content, children: [
         CanvasExpander(
-          key: const ValueKey("fold-tableCells"),
-          label: "Table",
-          remember: "tableCells",
-          trailing: "${e.rows.length} rows, ${e.columnCount} columns",
-          // The Data section's Refresh, also here where someone looking at
-          // the cells wants the numbers again.
-          action: sourceRefreshButton(
-                  context, controller, e, write, begin, commit) ??
-              _sheetRefresh(controller, e),
-          initiallyOpen: true,
-          children: [
-            TableDataEditor(
-              rows: e.rows,
-              elementId: e.base.id,
-              // What the source has, where its rows are what it is asked:
-              // typing a coin offers the coins. See DataPreset.rowNames.
-              names: e.source.fromRows
-                  ? CanvasRowNames.suggestionsFor(presetById(e.source.preset))
-                  : const [],
-              namesColumn: e.source.matchColumn < 0 ? 0 : e.source.matchColumn,
-              onChanged: (rows) {
-                begin();
-                write(e.copyWith(rows: rows));
-              },
-              onCommit: commit,
-            ),
-          ],
-        )
-      ]),
-      // Where the cells come from, with Refresh on the heading. A table on a
-      // sheet uses the sheet's connection (Data Studio); only one with its
-      // own source has this section.
-      if (e.source.on || e.sheet == null)
-        PanelBit(PanelSection.content, summary: e.source.kind.label, children: [
-          CanvasExpander(
-            key: const ValueKey("fold-tableSource"),
-            label: "Data source",
-            remember: "tableSource",
-            trailing: e.source.kind.label,
-            action: sourceRefreshButton(
-                context, controller, e, write, begin, commit,
-                whenOff: true),
-            children: [
-              dataSourceSection(context, controller, e, write, begin, commit),
-            ],
+          key: const ValueKey("fold-tableSort"),
+          label: "Order",
+          remember: "tableSort",
+          trailing: _sortSummary(e),
+          // In the heading, so re-sorting a table is one press.
+          action: CanvasIconButton(
+            key: const ValueKey("tableSortApply"),
+            // On the section's heading, level with its arrow.
+            tight: true,
+            icon: Icons.refresh,
+            tooltip: e.sort.on
+                ? "Put the rows back in this order"
+                : "Choose a column to order by first",
+            onPressed: e.sort.on
+                ? () {
+                    begin();
+                    write(e.sorted());
+                    commit();
+                  }
+                : null,
           ),
-        ])
-      else
-        PanelBit(PanelSection.content, children: [
-          _sheetSource(context, controller, e),
-        ]),
-      // Sorting, about the data not the look. Only with no sheet: a sheet's
-      // table takes its order from Rows shown.
-      if (e.sheet == null)
-        PanelBit(PanelSection.content, children: [
-          CanvasExpander(
-            key: const ValueKey("fold-tableSort"),
-            label: "Order",
-            remember: "tableSort",
-            trailing: _sortSummary(e),
-            // In the heading, so re-sorting a table is one press.
-            action: CanvasIconButton(
-              key: const ValueKey("tableSortApply"),
-              // On the section's heading, level with its arrow.
-              tight: true,
-              icon: Icons.refresh,
-              tooltip: e.sort.on
-                  ? "Put the rows back in this order"
-                  : "Choose a column to order by first",
-              onPressed: e.sort.on
-                  ? () {
-                      begin();
-                      write(e.sorted());
-                      commit();
-                    }
-                  : null,
-            ),
-            children: [
-              for (var level = 0; level < 3; level++)
-                CanvasControlGroup(
-                  label: level == 0 ? "Order by" : "Then by",
-                  // Beside the first heading, not the section's: it is about
-                  // these three, not the numbering under them.
-                  help: level == 0
-                      ? "Choose a column to order the rows by. The second and "
-                          "third only decide the rows the one before them left "
-                          "equal — for a league table that is points, then goal "
-                          "difference, then goals scored. The rows are put in "
-                          "order when you press the refresh button on this "
-                          "section's heading, not as you type."
-                      : null,
-                  children: [
-                    CanvasDropdown<int>(
-                      label: "Column",
-                      value: e.sort.at(level).column,
-                      width: 132,
-                      options: [
-                        (-1, "—"),
-                        for (var c = 0; c < e.columnCount; c++)
-                          (c, e.columnName(c)),
+          children: [
+            for (var level = 0; level < 3; level++)
+              CanvasControlGroup(
+                label: level == 0 ? "Order by" : "Then by",
+                // Beside the first heading, not the section's: it is about
+                // these three, not the numbering under them.
+                help: level == 0
+                    ? "Choose a column to order the rows by. The second and "
+                        "third only decide the rows the one before them left "
+                        "equal — for a league table that is points, then goal "
+                        "difference, then goals scored. The rows are put in "
+                        "order when you press the refresh button on this "
+                        "section's heading, not as you type."
+                    : null,
+                children: [
+                  CanvasDropdown<int>(
+                    label: "Column",
+                    value: e.sort.at(level).column,
+                    width: 132,
+                    options: [
+                      (-1, "—"),
+                      for (var c = 0; c < e.columnCount; c++)
+                        (c, e.columnName(c)),
+                    ],
+                    onChanged: (v) => _setLevel(e, write, begin, commit, level,
+                        e.sort.at(level).copyWith(column: v)),
+                  ),
+                  if (e.sort.at(level).on)
+                    CanvasDropdown<bool>(
+                      label: "Direction",
+                      value: e.sort.at(level).descending,
+                      width: 116,
+                      options: const [
+                        (true, "Highest first"),
+                        (false, "Lowest first"),
                       ],
                       onChanged: (v) => _setLevel(e, write, begin, commit,
-                          level, e.sort.at(level).copyWith(column: v)),
+                          level, e.sort.at(level).copyWith(descending: v)),
                     ),
-                    if (e.sort.at(level).on)
-                      CanvasDropdown<bool>(
-                        label: "Direction",
-                        value: e.sort.at(level).descending,
-                        width: 116,
-                        options: const [
-                          (true, "Highest first"),
-                          (false, "Lowest first"),
-                        ],
-                        onChanged: (v) => _setLevel(e, write, begin, commit,
-                            level, e.sort.at(level).copyWith(descending: v)),
-                      ),
-                  ],
-                ),
-              CanvasControlGroup(label: "First column", children: [
-                CanvasToggle(
-                  label: "Keep the numbering",
-                  value: e.sort.pinFirstColumn,
-                  onChanged: (v) {
-                    begin();
-                    write(e.copyWith(sort: e.sort.copyWith(pinFirstColumn: v)));
-                    commit();
-                  },
-                ),
-                const CanvasHint(
-                    "A league table's first column is the position, "
-                    "which belongs to the place rather than to the team in it — "
-                    "so it stays reading 1, 2, 3 while everything else moves."),
-              ]),
-            ],
-          )
-        ]),
-      // One mechanism for three asks: a chip where a column says W, a
-      // highlighted row, a larger points column.
-      PanelBit(PanelSection.content, children: [
-        CanvasExpander(
-          key: const ValueKey("fold-tableRules"),
-          label: "Special cells",
-          remember: "tableRules",
-          trailing: e.rules.isEmpty ? null : "${e.rules.length}",
-          children: [
-            for (var i = 0; i < e.rules.length; i++)
-              _tableRuleSettings(e, i, write, begin, commit),
-            CanvasControlGroup(label: "Add", hideCaption: true, children: [
-              CanvasIconButton(
-                icon: Icons.add_box_outlined,
-                tooltip: "Add a rule",
-                onPressed: () {
+                ],
+              ),
+            CanvasControlGroup(label: "First column", children: [
+              CanvasToggle(
+                label: "Keep the numbering",
+                value: e.sort.pinFirstColumn,
+                onChanged: (v) {
                   begin();
-                  write(e.copyWith(rules: [
-                    ...e.rules,
-                    const TableRule(
-                        style: TableCellStyle(background: Color(0xFF2E7D32))),
-                  ]));
+                  write(e.copyWith(sort: e.sort.copyWith(pinFirstColumn: v)));
                   commit();
                 },
               ),
-              const CanvasHint(
-                  "A rule says which cells look different and how. Leave the "
-                  "column, the row or the text blank to mean any of them -- "
-                  "so a column and a word is a chip wherever that word "
-                  "appears, a row on its own is a highlighted row, and a "
-                  "column on its own restyles the whole column."),
+              const CanvasHint("A league table's first column is the position, "
+                  "which belongs to the place rather than to the team in it — "
+                  "so it stays reading 1, 2, 3 while everything else moves."),
             ]),
           ],
         )
       ]),
-      // How its arrival brings it in: whole, or a row or column at a time
-      // (for rows read in turn).
-      PanelBit(PanelSection.motion,
-          summary: e.turn == TableTurn.together ? "" : e.turn.label,
-          children: [
-            CanvasControlGroup(
-                key: const ValueKey("tableTurnGroup"),
-                label: "Arrives",
-                hideCaption: true,
-                rule: false,
-                children: [
-                  panelRow([
-                    cell(CanvasDropdown<TableTurn>(
-                      key: const ValueKey("tableTurn"),
-                      label: "Arrives",
-                      value: e.turn,
-                      options: [for (var t in TableTurn.values) (t, t.label)],
-                      onChanged: (v) {
-                        begin();
-                        write(e.copyWith(turn: v));
-                        commit();
-                      },
-                    )),
-                  ]),
-                ]),
-          ]),
-      // Everything about the look, below the content: setting a table up
-      // starts with the data and the order.
-      PanelBit(PanelSection.look, children: [
-        CanvasControlGroup(label: "Headers", children: [
-          CanvasToggle(
-            label: "Header row",
-            value: e.headerRow,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(headerRow: v));
-              commit();
-            },
-          ),
-          CanvasToggle(
-            label: "Header column",
-            value: e.headerColumn,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(headerColumn: v));
-              commit();
-            },
-          ),
-          for (var c = 0; c < e.columnCount; c++)
-            CanvasToggle(
-              label: e.columnName(c),
-              value: !e.hiddenHeaders.contains(c),
-              onChanged: (v) {
+    // One mechanism for three asks: a chip where a column says W, a
+    // highlighted row, a larger points column.
+    PanelBit(PanelSection.content, children: [
+      CanvasExpander(
+        key: const ValueKey("fold-tableRules"),
+        label: "Special cells",
+        remember: "tableRules",
+        trailing: e.rules.isEmpty ? null : "${e.rules.length}",
+        children: [
+          for (var i = 0; i < e.rules.length; i++)
+            _tableRuleSettings(e, i, write, begin, commit),
+          CanvasControlGroup(label: "Add", hideCaption: true, children: [
+            CanvasIconButton(
+              icon: Icons.add_box_outlined,
+              tooltip: "Add a rule",
+              onPressed: () {
                 begin();
-                write(e.copyWith(hiddenHeaders: [
-                  for (var i = 0; i < e.columnCount; i++)
-                    if (i == c ? !v : e.hiddenHeaders.contains(i)) i,
+                write(e.copyWith(rules: [
+                  ...e.rules,
+                  const TableRule(
+                      style: TableCellStyle(background: Color(0xFF2E7D32))),
                 ]));
                 commit();
               },
             ),
-          const CanvasHint(
-              "Switch a heading off to keep its name without showing it. "
-              "A column of badges wants a name so the data mapping and "
-              "the order can refer to it, and wants nothing written over "
-              "the badges — the name is still there in the Table section "
-              "above, it is simply not drawn or measured."),
+            const CanvasHint(
+                "A rule says which cells look different and how. Leave the "
+                "column, the row or the text blank to mean any of them -- "
+                "so a column and a word is a chip wherever that word "
+                "appears, a row on its own is a highlighted row, and a "
+                "column on its own restyles the whole column."),
+          ]),
+        ],
+      )
+    ]),
+    // How its arrival brings it in: whole, or a row or column at a time
+    // (for rows read in turn).
+    PanelBit(PanelSection.motion,
+        summary: e.turn == TableTurn.together ? "" : e.turn.label,
+        children: [
+          CanvasControlGroup(
+              key: const ValueKey("tableTurnGroup"),
+              label: "Arrives",
+              hideCaption: true,
+              rule: false,
+              children: [
+                panelRow([
+                  cell(CanvasDropdown<TableTurn>(
+                    key: const ValueKey("tableTurn"),
+                    label: "Arrives",
+                    value: e.turn,
+                    options: [for (var t in TableTurn.values) (t, t.label)],
+                    onChanged: (v) {
+                      begin();
+                      write(e.copyWith(turn: v));
+                      commit();
+                    },
+                  )),
+                ]),
+              ]),
         ]),
-        CanvasControlGroup(label: "Look", children: [
-          CanvasTextButton(
-            key: const ValueKey("tableMatchCanvas"),
-            icon: Icons.format_paint_outlined,
-            label: "Match the canvas",
-            onPressed: () {
-              begin();
-              write(tableInColours(
-                  e, canvasColoursOf(controller.document, except: e.id)));
-              commit();
-            },
-          ),
-          CanvasDropdown<TableGrid>(
-            label: "Rules",
-            value: e.grid,
-            width: 108,
-            options: [for (var g in TableGrid.values) (g, g.label)],
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(grid: v));
-              commit();
-            },
-          ),
-          CanvasColorButton(
-            label: "Rules",
-            color: e.gridColor,
-            onChanged: (c) {
-              begin();
-              write(e.copyWith(gridColor: c));
-              commit();
-            },
-          ),
-          CanvasColorButton(
-            label: "Header",
-            color: e.headerFill,
-            gradient: e.headerFade,
-            onChanged: (c) {
-              begin();
-              write(e.copyWith(headerFill: c));
-              commit();
-            },
-            onGradientChanged: (g) {
-              begin();
-              write(g == null
-                  ? e.copyWith(flatHeader: true)
-                  : e.copyWith(headerFade: g));
-              commit();
-            },
-          ),
-          CanvasColorButton(
-            label: "Cells",
-            color: e.cellFill,
-            gradient: e.cellFade,
-            onChanged: (c) {
-              begin();
-              write(e.copyWith(cellFill: c));
-              commit();
-            },
-            onGradientChanged: (g) {
-              begin();
-              write(g == null
-                  ? e.copyWith(flatCells: true)
-                  : e.copyWith(cellFade: g));
-              commit();
-            },
-          ),
-          CanvasToggle(
-            label: "Outline",
-            value: e.showOutline,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(showOutline: v));
-              commit();
-            },
-          ),
-          CanvasToggle(
-            label: "Zebra",
-            value: e.zebra,
-            onChanged: (v) {
-              begin();
-              write(e.copyWith(zebra: v));
-              commit();
-            },
-          ),
-          CanvasColorButton(
-            label: "Zebra",
-            color: e.zebraFill,
-            onChanged: (c) {
-              begin();
-              write(e.copyWith(zebraFill: c));
-              commit();
-            },
-          ),
-          CanvasNumberField(
-            key: const ValueKey("tablePadding"),
-            label: "Padding",
-            value: e.cellPadding,
-            min: 0,
-            max: 120,
-            width: 54,
-            onChanged: (v) => write(e.copyWith(cellPadding: v)),
-            onCommit: commit,
-          ),
-          // One figure until four are wanted: most tables want equal room
-          // all round, but a title row often wants more above and below.
-          CanvasToggle(
-            key: const ValueKey("tableSidedPadding"),
-            label: "Sides",
-            value: !e.evenPadding,
-            onChanged: (v) {
-              begin();
-              // On: each side starts at the one figure, changing nothing. Off:
-              // back to one figure, the four forgotten, not hidden.
-              write(v
-                  ? e.copyWith(
-                      padTop: e.topPad,
-                      padRight: e.rightPad,
-                      padBottom: e.bottomPad,
-                      padLeft: e.leftPad)
-                  : e.copyWith(evenPadding: true));
-              commit();
-            },
-          ),
-          if (!e.evenPadding) ...[
-            CanvasNumberField(
-              key: const ValueKey("tablePadTop"),
-              label: "Top",
-              value: e.topPad,
-              min: 0,
-              max: 120,
-              width: 50,
-              onChanged: (v) => write(e.copyWith(padTop: v)),
-              onCommit: commit,
-            ),
-            CanvasNumberField(
-              key: const ValueKey("tablePadRight"),
-              label: "Right",
-              value: e.rightPad,
-              min: 0,
-              max: 120,
-              width: 50,
-              onChanged: (v) => write(e.copyWith(padRight: v)),
-              onCommit: commit,
-            ),
-            CanvasNumberField(
-              key: const ValueKey("tablePadBottom"),
-              label: "Bottom",
-              value: e.bottomPad,
-              min: 0,
-              max: 120,
-              width: 50,
-              onChanged: (v) => write(e.copyWith(padBottom: v)),
-              onCommit: commit,
-            ),
-            CanvasNumberField(
-              key: const ValueKey("tablePadLeft"),
-              label: "Left",
-              value: e.leftPad,
-              min: 0,
-              max: 120,
-              width: 50,
-              onChanged: (v) => write(e.copyWith(padLeft: v)),
-              onCommit: commit,
-            ),
-          ],
-          // Column sizing as a state: dragging an edge writes every width,
-          // and this is the way back. Content-sized differs from even, which
-          // a button would hide.
-          CanvasDropdown<String>(
-            key: const ValueKey("tableColumnSizing"),
-            label: "Columns",
-            value: _columnSizing(e),
-            width: 128,
-            options: [
-              ("fit", "Fit to contents"),
-              ("even", "All the same"),
-              if (_columnSizing(e) == "dragged") ("dragged", "Dragged"),
-            ],
-            onChanged: (v) {
-              if (v == _columnSizing(e)) return;
-              begin();
-              write(e.copyWith(
-                  columnWidths: v == "fit"
-                      ? const []
-                      : List.filled(
-                          e.columnCount, 1 / math.max(1, e.columnCount))));
-              commit();
-            },
-          ),
-          CanvasNumberField(
-            label: "Radius",
-            value: e.cornerRadius,
-            min: 0,
-            max: 120,
-            width: 54,
-            onChanged: (v) => write(e.copyWith(cornerRadius: v)),
-            onCommit: commit,
-          ),
-          CanvasNumberField(
-            label: "Picture size",
-            value: e.pictureScale,
-            min: 0.05,
-            max: 1,
-            decimals: 2,
-            width: 62,
-            onChanged: (v) => write(e.copyWith(pictureScale: v)),
-            onCommit: commit,
-          ),
-          const CanvasHint(
-              "Picture size is how much of its cell a picture fills, on top of "
-              "the cell padding. Less than one leaves room round the outside, "
-              "which the padding cannot do on its own -- that is the words' "
-              "margin as well."),
-        ]),
-        boxed(
-          context,
-          CanvasExpander(
-            label: "Header type",
-            remember: "tableHeaderType",
-            trailing: "${e.headerSpec.fontSize.round()}",
-            children: [
-              labelType(
-                  TypeEdit(
-                      e.headerSpec,
-                      (spec) => write(e.copyWith(headerSpec: spec)),
-                      begin,
-                      commit),
-                  label: "Header type",
-                  remember: "tableHeader"),
-            ],
-          ),
+    // Everything about the look, below the content: setting a table up
+    // starts with the data and the order.
+    PanelBit(PanelSection.look, children: [
+      CanvasControlGroup(label: "Headers", children: [
+        CanvasToggle(
+          label: "Header row",
+          value: e.headerRow,
+          onChanged: (v) {
+            begin();
+            write(e.copyWith(headerRow: v));
+            commit();
+          },
         ),
-        boxed(
-          context,
-          CanvasExpander(
-            label: "Cell type",
-            remember: "tableCellType",
-            trailing: "${e.cellSpec.fontSize.round()}",
-            children: [
-              labelType(
-                  TypeEdit(
-                      e.cellSpec,
-                      (spec) => write(e.copyWith(cellSpec: spec)),
-                      begin,
-                      commit),
-                  label: "Cell type",
-                  remember: "tableCell"),
-            ],
-          ),
+        CanvasToggle(
+          label: "Header column",
+          value: e.headerColumn,
+          onChanged: (v) {
+            begin();
+            write(e.copyWith(headerColumn: v));
+            commit();
+          },
         ),
+        for (var c = 0; c < e.columnCount; c++)
+          CanvasToggle(
+            label: e.columnName(c),
+            value: !e.hiddenHeaders.contains(c),
+            onChanged: (v) {
+              begin();
+              write(e.copyWith(hiddenHeaders: [
+                for (var i = 0; i < e.columnCount; i++)
+                  if (i == c ? !v : e.hiddenHeaders.contains(i)) i,
+              ]));
+              commit();
+            },
+          ),
+        const CanvasHint(
+            "Switch a heading off to keep its name without showing it. "
+            "A column of badges wants a name so the data mapping and "
+            "the order can refer to it, and wants nothing written over "
+            "the badges — the name is still there in the Table section "
+            "above, it is simply not drawn or measured."),
       ]),
-      // Its animation is the Chain's Motion view.
-    ];
+      CanvasControlGroup(label: "Look", children: [
+        CanvasTextButton(
+          key: const ValueKey("tableMatchCanvas"),
+          icon: Icons.format_paint_outlined,
+          label: "Match the canvas",
+          onPressed: () {
+            begin();
+            write(tableInColours(
+                e, canvasColoursOf(controller.document, except: e.id)));
+            commit();
+          },
+        ),
+        CanvasDropdown<TableGrid>(
+          label: "Rules",
+          value: e.grid,
+          width: 108,
+          options: [for (var g in TableGrid.values) (g, g.label)],
+          onChanged: (v) {
+            begin();
+            write(e.copyWith(grid: v));
+            commit();
+          },
+        ),
+        CanvasColorButton(
+          label: "Rules",
+          color: e.gridColor,
+          onChanged: (c) {
+            begin();
+            write(e.copyWith(gridColor: c));
+            commit();
+          },
+        ),
+        CanvasColorButton(
+          label: "Header",
+          color: e.headerFill,
+          gradient: e.headerFade,
+          onChanged: (c) {
+            begin();
+            write(e.copyWith(headerFill: c));
+            commit();
+          },
+          onGradientChanged: (g) {
+            begin();
+            write(g == null
+                ? e.copyWith(flatHeader: true)
+                : e.copyWith(headerFade: g));
+            commit();
+          },
+        ),
+        CanvasColorButton(
+          label: "Cells",
+          color: e.cellFill,
+          gradient: e.cellFade,
+          onChanged: (c) {
+            begin();
+            write(e.copyWith(cellFill: c));
+            commit();
+          },
+          onGradientChanged: (g) {
+            begin();
+            write(g == null
+                ? e.copyWith(flatCells: true)
+                : e.copyWith(cellFade: g));
+            commit();
+          },
+        ),
+        CanvasToggle(
+          label: "Outline",
+          value: e.showOutline,
+          onChanged: (v) {
+            begin();
+            write(e.copyWith(showOutline: v));
+            commit();
+          },
+        ),
+        CanvasToggle(
+          label: "Zebra",
+          value: e.zebra,
+          onChanged: (v) {
+            begin();
+            write(e.copyWith(zebra: v));
+            commit();
+          },
+        ),
+        CanvasColorButton(
+          label: "Zebra",
+          color: e.zebraFill,
+          onChanged: (c) {
+            begin();
+            write(e.copyWith(zebraFill: c));
+            commit();
+          },
+        ),
+        CanvasNumberField(
+          key: const ValueKey("tablePadding"),
+          label: "Padding",
+          value: e.cellPadding,
+          min: 0,
+          max: 120,
+          width: 54,
+          onChanged: (v) => write(e.copyWith(cellPadding: v)),
+          onCommit: commit,
+        ),
+        // One figure until four are wanted: most tables want equal room
+        // all round, but a title row often wants more above and below.
+        CanvasToggle(
+          key: const ValueKey("tableSidedPadding"),
+          label: "Sides",
+          value: !e.evenPadding,
+          onChanged: (v) {
+            begin();
+            // On: each side starts at the one figure, changing nothing. Off:
+            // back to one figure, the four forgotten, not hidden.
+            write(v
+                ? e.copyWith(
+                    padTop: e.topPad,
+                    padRight: e.rightPad,
+                    padBottom: e.bottomPad,
+                    padLeft: e.leftPad)
+                : e.copyWith(evenPadding: true));
+            commit();
+          },
+        ),
+        if (!e.evenPadding) ...[
+          CanvasNumberField(
+            key: const ValueKey("tablePadTop"),
+            label: "Top",
+            value: e.topPad,
+            min: 0,
+            max: 120,
+            width: 50,
+            onChanged: (v) => write(e.copyWith(padTop: v)),
+            onCommit: commit,
+          ),
+          CanvasNumberField(
+            key: const ValueKey("tablePadRight"),
+            label: "Right",
+            value: e.rightPad,
+            min: 0,
+            max: 120,
+            width: 50,
+            onChanged: (v) => write(e.copyWith(padRight: v)),
+            onCommit: commit,
+          ),
+          CanvasNumberField(
+            key: const ValueKey("tablePadBottom"),
+            label: "Bottom",
+            value: e.bottomPad,
+            min: 0,
+            max: 120,
+            width: 50,
+            onChanged: (v) => write(e.copyWith(padBottom: v)),
+            onCommit: commit,
+          ),
+          CanvasNumberField(
+            key: const ValueKey("tablePadLeft"),
+            label: "Left",
+            value: e.leftPad,
+            min: 0,
+            max: 120,
+            width: 50,
+            onChanged: (v) => write(e.copyWith(padLeft: v)),
+            onCommit: commit,
+          ),
+        ],
+        // Column sizing as a state: dragging an edge writes every width,
+        // and this is the way back. Content-sized differs from even, which
+        // a button would hide.
+        CanvasDropdown<String>(
+          key: const ValueKey("tableColumnSizing"),
+          label: "Columns",
+          value: _columnSizing(e),
+          width: 128,
+          options: [
+            ("fit", "Fit to contents"),
+            ("even", "All the same"),
+            if (_columnSizing(e) == "dragged") ("dragged", "Dragged"),
+          ],
+          onChanged: (v) {
+            if (v == _columnSizing(e)) return;
+            begin();
+            write(e.copyWith(
+                columnWidths: v == "fit"
+                    ? const []
+                    : List.filled(
+                        e.columnCount, 1 / math.max(1, e.columnCount))));
+            commit();
+          },
+        ),
+        CanvasNumberField(
+          label: "Radius",
+          value: e.cornerRadius,
+          min: 0,
+          max: 120,
+          width: 54,
+          onChanged: (v) => write(e.copyWith(cornerRadius: v)),
+          onCommit: commit,
+        ),
+        CanvasNumberField(
+          label: "Picture size",
+          value: e.pictureScale,
+          min: 0.05,
+          max: 1,
+          decimals: 2,
+          width: 62,
+          onChanged: (v) => write(e.copyWith(pictureScale: v)),
+          onCommit: commit,
+        ),
+        const CanvasHint(
+            "Picture size is how much of its cell a picture fills, on top of "
+            "the cell padding. Less than one leaves room round the outside, "
+            "which the padding cannot do on its own -- that is the words' "
+            "margin as well."),
+      ]),
+      boxed(
+        context,
+        CanvasExpander(
+          label: "Header type",
+          remember: "tableHeaderType",
+          trailing: "${e.headerSpec.fontSize.round()}",
+          children: [
+            labelType(
+                TypeEdit(
+                    e.headerSpec,
+                    (spec) => write(e.copyWith(headerSpec: spec)),
+                    begin,
+                    commit),
+                label: "Header type",
+                remember: "tableHeader"),
+          ],
+        ),
+      ),
+      boxed(
+        context,
+        CanvasExpander(
+          label: "Cell type",
+          remember: "tableCellType",
+          trailing: "${e.cellSpec.fontSize.round()}",
+          children: [
+            labelType(
+                TypeEdit(e.cellSpec,
+                    (spec) => write(e.copyWith(cellSpec: spec)), begin, commit),
+                label: "Cell type",
+                remember: "tableCell"),
+          ],
+        ),
+      ),
+    ]),
+    // Its animation is the Chain's Motion view.
+  ];
+}
 
 /// _columnSizing is the table's column state: sized by content, all the
 /// same, or dragged.
@@ -957,38 +950,20 @@ void _setLevel(TableElement e, SettingsWrite write, VoidCallback begin,
   commit();
 }
 
-/// _sheetRefresh is the sheet's Refresh on the Table section's heading, for
-/// a table with a connected sheet.
-Widget? _sheetRefresh(CanvasController controller, TableElement e) {
-  var id = e.sheet?.sheet;
-  var sheet = id == null ? null : controller.sheetById(id);
-  if (sheet == null || !sheet.source.on) return null;
-  return SheetRefreshButton(
-      key: ValueKey("sheetRefresh-${e.id}"),
-      controller: controller,
-      sheetId: sheet.id);
-}
-
-/// _sheetSource is where a table's numbers come from when that is its
-/// sheet, with the way to change it.
+/// _sheetSource is where a table's numbers come from while its sheet is
+/// typed in, with the way to connect it.
 Widget _sheetSource(
     BuildContext context, CanvasController controller, TableElement e) {
-  var sheet = controller.sheetById(e.sheet!.sheet);
-  var on = sheet != null && sheet.source.on;
+  var sheet = controller.sheetById(e.sheet?.sheet ?? "");
   return CanvasExpander(
     key: const ValueKey("tableSheetSource"),
     label: "Data source",
     remember: "tableSource",
-    trailing: on ? sourceSays(sheet.source) : "Typed in",
-    action: _sheetRefresh(controller, e),
+    trailing: "Typed in",
     children: [
       Text(
-          on
-              ? "From ${sourceSays(sheet.source)}, through its sheet "
-                  "“${sheet.name}”: every table and chart of the sheet "
-                  "follows a refresh."
-              : "Typed into its sheet “${sheet?.name ?? ""}”. Connect it to "
-                  "a web address or a file in the Data Studio.",
+          "Typed into its sheet “${sheet?.name ?? ""}”. Connect it to a web "
+          "address or a file in the Data Studio.",
           style: const TextStyle(fontSize: 12)),
       const SizedBox(height: 6),
       dataStudioButton(controller, e),

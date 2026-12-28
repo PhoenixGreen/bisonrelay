@@ -1,6 +1,8 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
+import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -22,16 +24,14 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 /// linkOf is [e]'s view of a sheet, if it is a Data element with one.
 SheetLink? linkOf(CanvasElement e) => switch (e) {
-      TableElement t => t.sheet,
-      ChartElement c => c.sheet,
+      SheetView v => v.sheet,
       _ => null,
     };
 
-bool isDataView(CanvasElement e) => e is TableElement || e is ChartElement;
+bool isDataView(CanvasElement e) => e is SheetView;
 
 CanvasElement withLink(CanvasElement e, SheetLink link) => switch (e) {
-      TableElement t => t.copyWith(sheet: link),
-      ChartElement c => c.copyWith(sheet: link),
+      SheetView v => v.withLink(link),
       _ => e,
     };
 
@@ -761,26 +761,31 @@ CanvasDocument _withSheet(
         column);
     return next == link ? e : withLink(e, next);
   });
-  return _mapViews(out, (e) {
-    var v = e as VectorElement;
-    var shapes = v.shapes!;
-    List<VectorShape>? moved;
-    for (var (i, shape) in shapes.indexed) {
-      var bind = shape.bind;
-      if (bind == null || (bind.sheet != s.id && bind.sheet != s.name)) {
-        continue;
-      }
-      // As a formula's reference moves: "#REF!" where its cell went.
-      var cell =
-          movedFormula("=${bind.cell}", at, n, columns: columns).substring(1);
-      if (cell != bind.cell) {
-        (moved ??= [...shapes])[i] =
-            shape.copyWith(bind: bind.copyWith(cell: cell));
-      }
-    }
-    return moved == null ? e : v.copyWith(shapes: moved);
-  }, which: _boundShapes);
+  // As a formula's reference moves: "#REF!" where its cell went.
+  return _bindsMoved(out, s, (f) => movedFormula(f, at, n, columns: columns));
 }
+
+/// _bindsMoved is [doc] with every shape bound to a cell of [s] bound to
+/// where [move] puts a formula of that one cell, as a reference moves.
+CanvasDocument _bindsMoved(
+        CanvasDocument doc, DataSheet s, String Function(String f) move) =>
+    _mapViews(doc, (e) {
+      var v = e as VectorElement;
+      var shapes = v.shapes!;
+      List<VectorShape>? moved;
+      for (var (i, shape) in shapes.indexed) {
+        var bind = shape.bind;
+        if (bind == null || (bind.sheet != s.id && bind.sheet != s.name)) {
+          continue;
+        }
+        var cell = move("=${bind.cell}").substring(1);
+        if (cell != bind.cell) {
+          (moved ??= [...shapes])[i] =
+              shape.copyWith(bind: bind.copyWith(cell: cell));
+        }
+      }
+      return moved == null ? e : v.copyWith(shapes: moved);
+    }, which: _boundShapes);
 
 DataSheet? _sheetIn(CanvasDocument doc, String id) =>
     doc.sheets.where((s) => s.id == id).firstOrNull;
@@ -946,6 +951,48 @@ CanvasDocument columnsDeleted(CanvasDocument doc, String id, int at, int n) {
   return _withSheet(doc, s, cells, at, -n, columns: true);
 }
 
+/// columnMoved is [doc] with column [from] of sheet [id] moved to [to], as
+/// a source's columns are put in another order: its cells (formulas
+/// following), formats and source's columns with it, and every view, made
+/// sheet and bound shape naming a column of it following its column.
+CanvasDocument columnMoved(CanvasDocument doc, String id, int from, int to) {
+  var s = _sheetIn(doc, id);
+  if (s == null || from == to || from < 0 || to < 0) return doc;
+  int map(int c) => movedIndex(c, from, to);
+  var reach = math.max(from, to);
+  List<String> moved(List<String> row) {
+    if (row.length <= math.min(from, to)) return row;
+    var out = [...row, for (var c = row.length; c <= reach; c++) ""];
+    out.insert(to, out.removeAt(from));
+    return [for (var v in out) columnsMovedFormula(v, map)];
+  }
+
+  var sheet = s.copyWith(cells: [
+    for (var row in s.cells) moved(row)
+  ], formats: {
+    for (var MapEntry(:key, :value) in s.formats.entries)
+      if (cellAt(key) case (var r, var c)) cellName(r, map(c)): value,
+  }, columnFormats: {
+    for (var MapEntry(:key, :value) in s.columnFormats.entries) map(key): value,
+  }, source: s.source.withColumnMoved(from, to));
+  var out = doc.copyWith(sheets: [
+    for (var x in doc.sheets)
+      if (x.id == id)
+        sheet
+      else if (x.made case var m?)
+        x.copyWith(made: m.mapColumns(id, map))
+      else
+        x,
+  ]);
+  out = _mapViews(out, (e) {
+    var link = linkOf(e);
+    if (link == null || link.sheet != id) return e;
+    var next = link.mapColumns(link.range, map);
+    return next == link ? e : withLink(e, next);
+  });
+  return _bindsMoved(out, s, (f) => columnsMovedFormula(f, map));
+}
+
 /// rowsSorted is [doc] with rows [rows] of sheet [id] ordered by column
 /// [by] (numbers by value, then words; errors, then blanks, last),
 /// ascending unless [descending]. Only columns [rows].c0 to c1 move, formats
@@ -1086,35 +1133,135 @@ DataSheet sheetFilled(DataSheet sheet, CellRange from, CellRange to) {
   return sheet.withBlock(to.r0, to.c0, block).copyWith(formats: formats);
 }
 
-/// sourcesAdopted moves each table's data source onto its sheet, which owns
-/// the connection so every view follows one refresh. Only where the table
-/// shows its sheet whole from A1 and the sheet has none; the table's is
-/// cleared so it is kept in one place. [doc] itself when nothing moves.
-CanvasDocument sourcesAdopted(CanvasDocument doc) {
-  var moved = <String, DataSource>{};
-  var from = <String>{};
-  for (var e in _allViews(doc)) {
-    if (e is! TableElement || !e.source.on) continue;
-    var link = e.sheet;
-    if (link == null || !link.plain) continue;
-    if (link.range.r0 != 0 || link.range.c0 != 0) continue;
-    var sheet = doc.sheets.where((s) => s.id == link.sheet).firstOrNull;
-    if (sheet == null || sheet.source.on || moved.containsKey(sheet.id)) {
+/// OwnSource is a source an element saved of its own, from before a source
+/// lived on a sheet only, and for a chart its "fromSource": which of the
+/// source's columns it drew and how many of the rows it kept.
+typedef OwnSource = (DataSource, Map<String, dynamic>?);
+
+/// ownSourcesIn is, by element id, the source each element of saved canvas
+/// [json] kept of its own, wherever it is (each scene, the master, the
+/// Cast): read only for [sourcesAdopted] to move, never written again.
+Map<String, OwnSource> ownSourcesIn(Map<String, dynamic> json) {
+  var lists = [
+    json["elements"],
+    if (json["scenes"] case List scenes)
+      for (var s in scenes.take(maxScenes)) jsonMap(s)?["elements"],
+    jsonMap(json["master"])?["elements"],
+    json["cast"],
+  ];
+  return {
+    for (var list in lists)
+      if (list is List)
+        for (var e in list.take(maxSceneElements))
+          if (jsonMap(e) case var e?)
+            if (jsonSpec(e["source"], DataSource.fromJson, null)
+                case var source? when source.on)
+              jsonString(e["id"], ""): (source, jsonMap(e["fromSource"])),
+  };
+}
+
+/// sourcesAdopted is [doc] with each element's own source ([own], by id)
+/// on the sheet it views, which owns the connection so every view follows
+/// one refresh; the source's columns arranged to arrive where the element
+/// reads them. Where that sheet is connected to another source (or a view
+/// before it put a different one there), or is made from another, or the
+/// element's range does not start at its top (where a refresh writes), the
+/// element is given a copy of the sheet of its own, from its range's first
+/// row: its own source is what each of its refreshes read. [doc] itself
+/// when nothing moves.
+CanvasDocument sourcesAdopted(CanvasDocument doc, Map<String, OwnSource> own) {
+  if (own.isEmpty) return doc;
+  var sheets = {for (var s in doc.sheets) s.id: s};
+  var names = {for (var s in doc.sheets) s.name};
+  var relinked = <String, SheetLink>{};
+  for (var e in doc.everyElement()) {
+    var link = linkOf(e);
+    var sheet = sheets[link?.sheet];
+    var mine = own[e.id];
+    if (link == null || sheet == null || mine == null) continue;
+    var (source, from) = _arranged(e, link, mine);
+    var free = sheet.made == null &&
+        (!sheet.source.on ||
+            jsonEncode(sheet.source.toJson()) == jsonEncode(source.toJson()));
+    if (free && link.range.r0 == 0) {
+      sheets[sheet.id] = sheet.copyWith(source: source);
       continue;
     }
-    moved[sheet.id] = e.source;
-    from.add(e.id);
+    var id = unusedName("${sheet.id}-${e.id}", sheets.keys.toSet(), join: "-");
+    var name = unusedName(sheet.name, names);
+    names.add(name);
+    sheets[id] = DataSheet.fromJson({
+      ...sheet.toJson(),
+      "id": id,
+      "name": name,
+      "cells": sheet.cells.sublist(math.min(from, sheet.cells.length)),
+      if (from > 0) ...{"formats": const {}, "rules": const []},
+      "made": null,
+      "source": source.toJson(),
+    })!;
+    relinked[e.id] = link.copyWith(
+        sheet: id,
+        range: CellRange(link.range.r0 - from, link.range.c0,
+            link.range.r1 - from, link.range.c1));
   }
-  if (moved.isEmpty) return doc;
-  var next = doc.copyWith(sheets: [
-    for (var s in doc.sheets)
-      if (moved[s.id] case var src?) s.copyWith(source: src) else s,
-  ]);
-  return _mapViews(
-      next,
-      (e) => e is TableElement && from.contains(e.id)
-          ? e.copyWith(source: const DataSource())
-          : e);
+  var next = doc.copyWith(sheets: [...sheets.values]);
+  return relinked.isEmpty
+      ? next
+      : _mapViews(
+          next,
+          (e) => switch (relinked[e.id]) {
+                var link? => withLink(e, link),
+                null => e,
+              });
+}
+
+/// _arranged is [own] as the sheet [e] views through [link] is to hold it,
+/// and the row its copy of the sheet starts from if it needs one: a
+/// table's columns are the source's in order from its range's first; a
+/// chart's labels and series are the columns it drew ("cat" and "vals"),
+/// the rest after them, and what it kept of the rows the source's. A
+/// column of the sheet the element reads that the source did not fill is
+/// kept as it is (SourceColumn.keep).
+(DataSource, int) _arranged(CanvasElement e, SheetLink link, OwnSource own) {
+  var (source, drew) = own;
+  var c0 = link.range.c0;
+  var columns = source.columns;
+  var at = <int, int>{
+    if (e is TableElement)
+      for (var i = 0; i < columns.length; i++) c0 + i: i,
+  };
+  if (e is ChartElement) {
+    var cat = jsonInt(drew?["cat"], 0);
+    var vals = drew == null
+        ? const [1]
+        : [
+            if (drew["vals"] case List raw)
+              for (var v in raw)
+                if (v is num) v.toInt(),
+          ];
+    at[c0 + link.labels] = cat;
+    for (var (i, p) in link.series.indexed) {
+      if (i < vals.length) at.putIfAbsent(c0 + p, () => vals[i]);
+    }
+    at.removeWhere((_, c) => c < 0 || c >= columns.length);
+    source = source.copyWith(
+        most: jsonInt(drew?["max"], 0).clamp(0, DataSheet.maxCells),
+        interval: jsonSpec(
+            drew?["interval"], ChartInterval.fromJson, const ChartInterval()));
+  }
+  var width = at.keys.fold(0, (n, p) => math.max(n, p + 1));
+  var order = [
+    for (var p = 0; p < width; p++) at[p] ?? -1,
+    for (var c = 0; c < columns.length; c++)
+      if (!at.containsValue(c)) c,
+  ];
+  var match = source.matchColumn;
+  return (
+    source.copyWith(columns: [
+      for (var c in order) c < 0 ? const SourceColumn(keep: true) : columns[c]
+    ], matchColumn: match < 0 ? -1 : order.indexOf(match)),
+    link.range.r0
+  );
 }
 
 /// sheetFromSource is [sheet] filled with [rows] (a refresh's, header first)

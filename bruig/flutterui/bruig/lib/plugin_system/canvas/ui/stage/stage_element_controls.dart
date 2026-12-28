@@ -35,7 +35,8 @@ extension StageElementControls on CanvasStageState {
   /// the table whose column rules, are shown (see _labelledChart and
   /// _columnedTable): their marks are drawn on the page by it, so they sit
   /// on the parts as drawn. Null when neither is.
-  ElementPlace? get _partsPlace => switch (_labelledChart ?? _columnedTable) {
+  ElementPlace? get _partsPlace =>
+      switch (_labelledChart ?? _columnedTable as CanvasElement?) {
         var e? => _hit.placed(e).place,
         null => null,
       };

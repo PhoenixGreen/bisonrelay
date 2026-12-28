@@ -1006,6 +1006,19 @@ String shiftedFormula(String raw, int dr, int dc) {
   });
 }
 
+/// columnsMovedFormula is [raw] after its sheet's columns were rearranged,
+/// the one at c now at [to](c): every reference follows its cell, and a
+/// range its two ends.
+String columnsMovedFormula(String raw, int Function(int c) to) {
+  if (!raw.startsWith("=")) return raw;
+  return _rewrite(raw, (a, b) {
+    var na = a.at(a.r, to(a.c));
+    if (b == null) return "$na";
+    var nb = b.at(b.r, to(b.c));
+    return na.c <= nb.c ? "$na:$nb" : "${b.at(a.r, nb.c)}:${a.at(b.r, na.c)}";
+  });
+}
+
 /// movedFormula is [raw] after [n] rows (or [columns]) were put in before
 /// [at] (n > 0) or taken out from [at] (n < 0): every reference to a moved
 /// cell follows it, $ or not; a range shrinks or grows; a reference to a

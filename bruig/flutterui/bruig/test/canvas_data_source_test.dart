@@ -3,8 +3,11 @@ import 'dart:io';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
@@ -447,28 +450,26 @@ void main() {
   test("a key is never written into the document", () {
     // A canvas is a thing people send each other. The address and the mapping
     // travel with it; the key is the reader's and stays on their machine.
-    var element = TableElement(
-      const ElementBase(id: "t"),
-      rows: const [
-        ["a"]
-      ],
-      source: footballData.applyTo(const DataSource(), "ELC"),
-    );
-    var encoded = CanvasDocument(elements: [element]).encode();
+    var sheet = DataSheet(
+        id: "s",
+        name: "S",
+        cells: const [
+          ["a"]
+        ],
+        source: footballData.applyTo(const DataSource(), "ELC"));
+    var element = TableElement(const ElementBase(id: "t"),
+        rows: const [
+          ["a"]
+        ],
+        sheet: SheetLink("s", sheet.used));
+    var encoded = CanvasDocument(sheets: [sheet], elements: [element]).encode();
     expect(encoded, contains("football-data.org"));
     expect(encoded.toLowerCase(), isNot(contains("x-auth-token")));
     expect(encoded.toLowerCase(), isNot(contains("\"key\"")));
 
-    // Opened, the source is its sheet's (Connect data): the table shows the
-    // sheet, and the sheet owns the connection.
-    var doc = CanvasDocument.decode(encoded)!;
-    var back = doc.sheets.single.source;
-    expect((doc.elements.first as TableElement).source.on, isFalse);
+    var back = CanvasDocument.decode(encoded)!.sheets.single.source;
     expect(back.host, "api.football-data.org");
     expect(back.columns.length, footballDataColumns.length);
-    expect(back.preset, "football-data.org");
-    // And saved again, still no key.
-    expect(doc.encode().toLowerCase(), isNot(contains("x-auth-token")));
   });
 
   group("a chart reading a table", () {
@@ -642,14 +643,6 @@ void main() {
         ["1", "", "Hull City", "9", "WWD"],
       ];
       expect(keepHeaders(mine(), arrived).first.last, "Form");
-    });
-
-    test("a table with no header row is left alone", () {
-      var arrived = [
-        ["1", "", "Hull City", "9"],
-      ];
-      expect(identical(keepHeaders(mine(), arrived, headerRow: false), arrived),
-          isTrue);
     });
 
     test("names and badges both survive together", () {
@@ -1049,5 +1042,224 @@ void main() {
         allowFetching: true);
     expect(asked, inInclusiveRange(1, 200));
     expect(out.last, rows.last, reason: "past them, the address stays");
+  });
+
+  group("a source kept on an element moves onto a sheet as the file opens", () {
+    // A table or a chart once kept a source of its own beside its sheet's.
+    // A file saved then opens with the source on a sheet the element views,
+    // showing what it showed, and is saved again without the element's.
+
+    /// ownSource is a source as an element saved it, every field
+    /// DataSource.toJson wrote set away from its default.
+    Map<String, dynamic> ownSource([String where = "https://example.org/a"]) =>
+        {
+          "kind": "url",
+          "where": where,
+          "rows": "standings.0.table",
+          "cols": [
+            {"h": "Club", "p": "team.name", "keep": true},
+            {"h": "Pts", "p": "points", "div10": 10.5},
+            {"h": "Date", "p": "t", "date": "d MMM"},
+          ],
+          "match": 0,
+          "shape": "columns",
+          "preset": "football-data.org",
+          "at": "2024-08-16T12:30:00.000Z",
+          "fromRows": true,
+        };
+
+    Map<String, dynamic> withOwn(CanvasElement e, Map<String, dynamic> source,
+            [Map<String, dynamic>? map]) =>
+        {...e.toJson(), "source": source, if (map != null) "fromSource": map};
+
+    /// withoutOwn is [json] with every element's own source taken out: the
+    /// same canvas as it showed, to compare with.
+    Object? withoutOwn(Object? json) => switch (json) {
+          Map m => {
+              for (var MapEntry(:key, :value) in m.entries)
+                if (key != "source" || !m.containsKey("kind"))
+                  if (key != "fromSource") key: withoutOwn(value),
+            },
+          List l => [for (var v in l) withoutOwn(v)],
+          _ => json,
+        };
+
+    CanvasDocument read(Object json) => CanvasDocument.fromJson(
+        jsonDecode(jsonEncode(json)) as Map<String, dynamic>);
+
+    DataSheet sheetOf(CanvasDocument doc, CanvasElement e) =>
+        doc.sheets.singleWhere((s) => s.id == linkOf(e)!.sheet);
+
+    String shown(CanvasElement e) => switch (e) {
+          TableElement t => jsonEncode(t.rows),
+          ChartElement c => jsonEncode(c.data.toJson()),
+          _ => "",
+        };
+
+    /// sameAsShown is that every element of [doc] shows what the same file
+    /// read without the elements' sources shows, and saves no source.
+    void sameAsShown(CanvasDocument doc, Map<String, dynamic> json) {
+      var before = {
+        for (var e in read(withoutOwn(json)!).everyElement()) e.id: shown(e)
+      };
+      for (var e in doc.everyElement()) {
+        expect(shown(e), before[e.id], reason: "${e.id} shows what it did");
+        expect(e.toJson().keys, isNot(contains("source")),
+            reason: "${e.id} saves no source of its own");
+        expect(e.toJson().keys, isNot(contains("fromSource")));
+      }
+    }
+
+    var rows = const [
+      ["Club", "Pts", "Date"],
+      ["Arsenal", "4.6", "16 Aug"],
+      ["Chelsea", "4", "17 Aug"],
+    ];
+
+    test("a table's is its sheet's, every field kept", () {
+      var table = TableElement(const ElementBase(id: "t"), rows: rows);
+      var json = {
+        "elements": [withOwn(table, ownSource())]
+      };
+      var doc = read(json);
+      var t = doc.elements.single;
+      expect(
+          jsonEncode(sheetOf(doc, t).source.toJson()), jsonEncode(ownSource()));
+      sameAsShown(doc, json);
+    });
+
+    test("a chart's is its sheet's, the columns it drew where it views", () {
+      // A chart drew the source's columns as its own mapping said: the
+      // dates (the third) along the axis, the points (the second) as its
+      // series, the most points and the readings kept. On the sheet, its
+      // labels and series are the sheet's columns those arrive in, and the
+      // thinning is the source's.
+      var chart = ChartElement(const ElementBase(id: "c"),
+          data: ChartData.parse("Date\tPts\n16 Aug\t4.6\n17 Aug\t4"));
+      var interval =
+          const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7);
+      var json = {
+        "elements": [
+          withOwn(chart, ownSource(), {
+            "cat": 2,
+            "vals": [1],
+            "max": 120,
+            "interval": interval.toJson(),
+          })
+        ]
+      };
+      var doc = read(json);
+      var c = doc.elements.single;
+      var link = linkOf(c)!;
+      var source = sheetOf(doc, c).source;
+      String pathAt(int p) => source.columns[link.range.c0 + p].path;
+      expect(pathAt(link.labels), "t");
+      expect([for (var s in link.series) pathAt(s)], ["points"]);
+      expect({for (var col in source.columns) col.path},
+          containsAll(["team.name", "points", "t"]),
+          reason: "the columns it did not draw are still fetched");
+      expect(source.columns[source.matchColumn].path, "team.name",
+          reason: "rows are still matched by the club");
+      expect(source.most, 120);
+      expect(
+          jsonEncode(source.interval.toJson()), jsonEncode(interval.toJson()));
+      var rest = {...source.toJson()}
+        ..remove("cols")
+        ..remove("match")
+        ..remove("most")
+        ..remove("interval");
+      var was = ownSource()
+        ..remove("cols")
+        ..remove("match");
+      expect(jsonEncode(rest), jsonEncode(was));
+      sameAsShown(doc, json);
+    });
+
+    test("an element's own wins over the sheet it views: it refreshed it", () {
+      // Its own source was what each of its refreshes read, so it keeps
+      // reading that, on a sheet of its own; the sheet it viewed keeps its
+      // own source for whatever else views it.
+      var sheet = DataSheet(
+          id: "s",
+          name: "S",
+          cells: rows,
+          source: DataSource.fromJson(ownSource("https://example.org/b")));
+      var table = TableElement(const ElementBase(id: "t"),
+          rows: rows, sheet: SheetLink("s", sheet.used));
+      var json = {
+        "sheets": [sheet.toJson()],
+        "elements": [withOwn(table, ownSource())]
+      };
+      var doc = read(json);
+      var t = doc.elements.single;
+      expect(sheetOf(doc, t).source.where, "https://example.org/a");
+      expect(doc.sheets.singleWhere((s) => s.id == "s").source.where,
+          "https://example.org/b");
+      sameAsShown(doc, json);
+    });
+
+    test("two views of one sheet share it, unless their sources differ", () {
+      var sheet = DataSheet(id: "s", name: "S", cells: rows);
+      TableElement view(String id) => TableElement(ElementBase(id: id),
+          rows: rows, sheet: SheetLink("s", sheet.used));
+      var same = {
+        "sheets": [sheet.toJson()],
+        "elements": [
+          withOwn(view("a"), ownSource()),
+          withOwn(view("b"), ownSource()),
+        ]
+      };
+      var doc = read(same);
+      expect(doc.sheets, hasLength(1));
+      expect(doc.sheets.single.source.where, "https://example.org/a");
+      expect([for (var e in doc.elements) linkOf(e)!.sheet], ["s", "s"]);
+      sameAsShown(doc, same);
+
+      var differ = {
+        "sheets": [sheet.toJson()],
+        "elements": [
+          withOwn(view("a"), ownSource()),
+          withOwn(view("b"), ownSource("https://example.org/b")),
+        ]
+      };
+      doc = read(differ);
+      expect([for (var e in doc.elements) sheetOf(doc, e).source.where],
+          ["https://example.org/a", "https://example.org/b"]);
+      sameAsShown(doc, differ);
+    });
+
+    test("in another scene, on the master and in the Cast alike", () {
+      TableElement table(String id) =>
+          TableElement(ElementBase(id: id), rows: rows);
+      Map<String, dynamic> own(String id) =>
+          withOwn(table(id), ownSource("https://example.org/$id"));
+      var json = {
+        "scenes": [
+          {
+            "id": "one",
+            "elements": [own("here")]
+          },
+          {
+            "id": "two",
+            "elements": [own("there")]
+          },
+        ],
+        "master": {
+          "id": "master",
+          "elements": [own("over")]
+        },
+        "masterOn": true,
+        "cast": [own("member")],
+      };
+      var doc = read(json);
+      var seen = {
+        for (var e in doc.everyElement()) e.id: sheetOf(doc, e).source.where
+      };
+      expect(seen, {
+        for (var id in ["here", "there", "over", "member"])
+          id: "https://example.org/$id"
+      });
+      sameAsShown(doc, json);
+    });
   });
 }

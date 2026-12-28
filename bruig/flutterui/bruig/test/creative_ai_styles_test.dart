@@ -152,7 +152,7 @@ void main() {
       // Each alone on a canvas, so none is crowded out of the twelve kept.
       var d = emptyCanvas();
       CanvasElement fresh(ElementKind k) => newElement(k, d);
-      var cases = [
+      var cases = <(String, CanvasElement, int)>[
         (
           "a chart's slice colours",
           (fresh(ElementKind.chart) as ChartElement).copyWith(

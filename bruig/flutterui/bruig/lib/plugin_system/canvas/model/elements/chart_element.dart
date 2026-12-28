@@ -3,10 +3,8 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 
 // The chart's data, animation and key live in their own files, exported so
 // that importing chart_element.dart still brings a whole chart.
@@ -167,21 +165,13 @@ ChartLabel defaultDescriptionPlacement(ChartLabel title, bool hasTitle) {
       height: 0.1);
 }
 
-class ChartElement extends CanvasElement {
+class ChartElement extends CanvasElement implements SheetView {
   final ChartType type;
   final ChartData data;
 
   /// fromTable is the canvas table the numbers came from, if any, so a
   /// table refresh brings the chart along; [data] is still its own copy.
   final TableLink fromTable;
-
-  /// source is where the chart fetches its own numbers, when it does, so
-  /// Refresh can get them again. [data] is still the chart's own copy.
-  final DataSource source;
-
-  /// fromSource is which of the fetched columns are the axis and the series,
-  /// and how many points to keep. See [ChartSourceMap].
-  final ChartSourceMap fromSource;
 
   final String title;
   final String description;
@@ -327,6 +317,7 @@ class ChartElement extends CanvasElement {
   /// sheet is the canvas sheet range this chart draws (data_sheet.dart) and
   /// its label and series columns, kept in step both ways (data_sync.dart).
   /// Null only until it is given a sheet.
+  @override
   final SheetLink? sheet;
 
   /// highlights are marks picked out in colours of their own (see
@@ -366,8 +357,6 @@ class ChartElement extends CanvasElement {
     this.type = ChartType.bar,
     this.data = const ChartData(),
     this.fromTable = const TableLink(),
-    this.source = const DataSource(),
-    this.fromSource = const ChartSourceMap(),
     this.title = "",
     this.description = "",
     this.titleBox = const ChartLabel(),
@@ -506,12 +495,13 @@ class ChartElement extends CanvasElement {
   @override
   CanvasElement rebase(ElementBase base) => _copy(base);
 
+  @override
+  ChartElement withLink(SheetLink link) => copyWith(sheet: link);
+
   ChartElement copyWith({
     ChartType? type,
     ChartData? data,
     TableLink? fromTable,
-    DataSource? source,
-    ChartSourceMap? fromSource,
     String? title,
     String? description,
     ChartLabel? titleBox,
@@ -582,8 +572,6 @@ class ChartElement extends CanvasElement {
           type: type,
           data: data,
           fromTable: fromTable,
-          source: source,
-          fromSource: fromSource,
           title: title,
           description: description,
           titleBox: titleBox,
@@ -711,8 +699,6 @@ class ChartElement extends CanvasElement {
     ChartType? type,
     ChartData? data,
     TableLink? fromTable,
-    DataSource? source,
-    ChartSourceMap? fromSource,
     String? title,
     String? description,
     ChartLabel? titleBox,
@@ -783,8 +769,6 @@ class ChartElement extends CanvasElement {
           type: type ?? this.type,
           data: data ?? this.data,
           fromTable: fromTable ?? this.fromTable,
-          source: source ?? this.source,
-          fromSource: fromSource ?? this.fromSource,
           title: title ?? this.title,
           description: description ?? this.description,
           titleBox: titleBox ?? this.titleBox,
@@ -857,8 +841,6 @@ class ChartElement extends CanvasElement {
         "type": type.name,
         "data": data.toJson(),
         if (fromTable.on) "fromTable": fromTable.toJson(),
-        if (source.on) "source": source.toJson(),
-        if (source.on) "fromSource": fromSource.toJson(),
         if (title.isNotEmpty) "title": title,
         if (description.isNotEmpty) "desc": description,
         if (titleBox.toJson().isNotEmpty) "titleBox": titleBox.toJson(),
@@ -932,299 +914,125 @@ class ChartElement extends CanvasElement {
         if (design.any) "design": design.toJson(),
       };
 
-  factory ChartElement.fromJson(Map<String, dynamic> json, ElementBase b) => ChartElement(
-      b,
-      type: ChartType.fromName(jsonStr(json["type"])),
-      data: jsonSpec(json["data"], ChartData.fromJson, _defaults.data),
-      fromTable:
-          jsonSpec(json["fromTable"], TableLink.fromJson, _defaults.fromTable),
-      source: jsonSpec(json["source"], DataSource.fromJson, _defaults.source),
-      fromSource: jsonSpec(
-          json["fromSource"], ChartSourceMap.fromJson, _defaults.fromSource),
-      title: jsonLabel(json["title"], _defaults.title),
-      description: jsonString(json["desc"], _defaults.description),
-      titleBox:
-          jsonSpec(json["titleBox"], ChartLabel.fromJson, _defaults.titleBox),
-      descriptionBox: jsonSpec(
-          json["descBox"], ChartLabel.fromJson, _defaults.descriptionBox),
-      body: jsonSpec(json["body"], ChartBody.fromJson, _defaults.body),
-      animation:
-          jsonSpec(json["anim"], ChartAnimation.fromJson, _defaults.animation),
-      legend:
-          jsonSpec(json["legendSpec"], ChartLegend.fromJson, _defaults.legend),
-      floatingLabels: jsonBool(json["floatLabels"], false),
-      descriptionSpec: json["descSpec"] is Map<String, dynamic>
-          ? TextSpec.fromJson(json["descSpec"] as Map<String, dynamic>)
-          : null,
-      xAxisLabel: jsonLabel(json["xlabel"], _defaults.xAxisLabel),
-      yAxisLabel: jsonLabel(json["ylabel"], _defaults.yAxisLabel),
-      showGrid: jsonBool(json["grid"], true),
-      showAxes: jsonBool(json["axes"], true),
-      showXLabels: !jsonBool(json["noAxisLabels"], false) &&
-          !jsonBool(json["noXLabels"], false),
-      showYLabels: !jsonBool(json["noAxisLabels"], false) &&
-          !jsonBool(json["noYLabels"], false),
-      xLabelSize: json["xLabelSize"] is num
-          ? (json["xLabelSize"] as num).toDouble()
-          : null,
-      xLabelColor: json["xLabelColor"] == null
-          ? null
-          : colorFromJson(json["xLabelColor"]),
-      yLabelSize: json["yLabelSize"] is num
-          ? (json["yLabelSize"] as num).toDouble()
-          : null,
-      yLabelColor: json["yLabelColor"] == null
-          ? null
-          : colorFromJson(json["yLabelColor"]),
-      xLabelGap:
-          json["xLabelGap"] is num ? (json["xLabelGap"] as num).toDouble() : 0,
-      yLabelGap:
-          json["yLabelGap"] is num ? (json["yLabelGap"] as num).toDouble() : 0,
-      showXTitle: !jsonBool(json["noXTitle"], false),
-      showYTitle: !jsonBool(json["noYTitle"], false),
-      showLegend: jsonBool(json["legend"], false),
-      showValues: jsonBool(json["values"], false),
-      gridColor: colorFromJson(json["gridColor"], _defaults.gridColor),
-      axisSteps: jsonInt(json["axisSteps"], _defaults.axisSteps).clamp(0, 40),
-      logScale: jsonBool(json["log"], false),
-      numbers:
-          jsonSpec(json["numbers"], ChartNumbers.fromJson, _defaults.numbers),
-      // Null when nothing is saved: the axis follows the values.
-      axisNumbers: json["axisNumbers"] is Map<String, dynamic>
-          ? ChartNumbers.fromJson(json["axisNumbers"] as Map<String, dynamic>)
-          : null,
-      axisSpec: json["axisSpec"] is Map<String, dynamic>
-          ? TextSpec.fromJson(json["axisSpec"] as Map<String, dynamic>)
-          : null,
-      axisGap: jsonDouble(json["axisGap"], _defaults.axisGap),
-      riseColor: colorFromJson(json["riseColor"], _defaults.riseColor),
-      sliceColors: json["sliceColors"] is List
-          ? [
-              for (var c in json["sliceColors"] as List)
-                if (c is num) colorFromJson(c),
-            ]
-          : const [],
-      fallColor: colorFromJson(json["fallColor"], _defaults.fallColor),
-      axisColor: colorFromJson(json["axisColor"], _defaults.axisColor),
-      box: jsonSpec(json["box"], BoxSpec.fromJson, _defaults.box),
-      titleSpec:
-          jsonSpec(json["titleSpec"], TextSpec.fromJson, _defaults.titleSpec),
-      labelSpec:
-          jsonSpec(json["labelSpec"], TextSpec.fromJson, _defaults.labelSpec),
-      valueSpec:
-          jsonSpec(json["valueSpec"], TextSpec.fromJson, _defaults.valueSpec),
-      yMin: jsonDouble(json["ymin"], _defaults.yMin),
-      yMax: jsonDouble(json["ymax"], _defaults.yMax),
-      barGap: jsonDouble(json["barGap"], _defaults.barGap),
-      barRadius: jsonDouble(json["barRadius"], _defaults.barRadius),
-      barFloor: jsonDouble(json["barFloor"], _defaults.barFloor),
-      innerRadius: jsonDouble(json["inner"], _defaults.innerRadius),
-      centreLabel: jsonString(json["centre"], _defaults.centreLabel),
-      pictoShape: PictoShape.fromName(json["picto"]),
-      pictoCount: json["pictoN"] is num
-          ? (json["pictoN"] as num).toInt().clamp(1, 200)
-          : 10,
-      strokeWidth: jsonDouble(json["sw"], _defaults.strokeWidth),
-      showPoints: jsonBool(json["points"], false),
-      pointSize:
-          jsonDouble(json["pointSize"], _defaults.pointSize).clamp(0, 200),
-      pointColor: colorFromJson(json["pointColor"], _defaults.pointColor),
-      smooth: jsonBool(json["smooth"], false),
-      sheet: SheetLink.fromJson(json["sheet"]),
-      highlights: [
-        if (json["highlights"] case List hs)
-          for (var h in hs)
-            if (ChartHighlight.fromJson(h) case var hl?) hl,
-      ],
-      notes: [
-        if (json["notes"] case List ns)
-          for (var n in ns)
-            if (ChartNote.fromJson(n) case var note?) note,
-      ],
-      play: jsonDouble(json["play"], _defaults.play).clamp(0, 600).toDouble(),
-      steps: [
-        if (json["steps"] case List ss)
-          for (var st in ss)
-            if (ChartStep.fromJson(st) case var step?) step,
-      ],
-      stepAt: jsonInt(json["stepAt"], _defaults.stepAt),
-      follow: jsonString(json["follow"], _defaults.follow),
-      panel: colorFromJson(json["panel"], _defaults.panel),
-      style: jsonString(json["style"], _defaults.style),
-      design: ChartDesign.fromJson(json["design"]));
-}
-
-/// ChartSourceMap is which of a fetched source's columns the chart draws:
-/// the [TableLink] choice, for a DataSource.
-class ChartSourceMap {
-  /// categoryColumn is the axis labels' column, usually the date.
-  final int categoryColumn;
-
-  /// valueColumns are the columns that become series, in order.
-  final List<int> valueColumns;
-
-  /// maxPoints is how many to keep, or zero for all: real points, evenly
-  /// spaced, the most recent always among them. See [thinTo].
-  final int maxPoints;
-
-  /// interval takes a reading on the dates asked for rather than one point in
-  /// every so many (see [ChartInterval]); when on, it replaces [maxPoints].
-  final ChartInterval interval;
-
-  const ChartSourceMap({
-    this.categoryColumn = 0,
-    this.valueColumns = const [1],
-    this.maxPoints = 0,
-    this.interval = const ChartInterval(),
-  });
-
-  /// _defaults is one as made: what a saved one means by leaving a
-  /// field out.
-  static const _defaults = ChartSourceMap();
-
-  ChartSourceMap copyWith({
-    int? categoryColumn,
-    List<int>? valueColumns,
-    int? maxPoints,
-    ChartInterval? interval,
-  }) =>
-      ChartSourceMap(
-        categoryColumn: categoryColumn ?? this.categoryColumn,
-        valueColumns: valueColumns ?? this.valueColumns,
-        maxPoints: maxPoints ?? this.maxPoints,
-        interval: interval ?? this.interval,
-      );
-
-  /// afterMove and afterRemoval keep the drawing on the same columns when the
-  /// columns are rearranged: the map holds indices.
-  ChartSourceMap afterMove(int from, int to) => copyWith(
-        categoryColumn: movedIndex(categoryColumn, from, to),
-        valueColumns: [
-          for (var c in valueColumns) movedIndex(c, from, to),
-        ]..sort(),
-      );
-
-  ChartSourceMap afterRemoval(int at) => copyWith(
-        categoryColumn: indexAfterRemoval(categoryColumn, at) ?? 0,
-        valueColumns: [
-          for (var c in valueColumns)
-            if (indexAfterRemoval(c, at) case var moved?) moved,
-        ],
-      );
-
-  Map<String, dynamic> toJson() => {
-        "cat": categoryColumn,
-        "vals": valueColumns,
-        if (maxPoints > 0) "max": maxPoints,
-        if (interval.on) "interval": interval.toJson(),
-      };
-
-  factory ChartSourceMap.fromJson(Map<String, dynamic> json) => ChartSourceMap(
-        categoryColumn: jsonInt(json["cat"], _defaults.categoryColumn),
-        valueColumns: [
-          if (json["vals"] case List raw)
-            for (var v in raw)
-              if (v is num) v.toInt(),
-        ],
-        maxPoints: jsonInt(json["max"], _defaults.maxPoints),
-        interval: jsonSpec(
-            json["interval"], ChartInterval.fromJson, _defaults.interval),
-      );
-}
-
-/// chartDataFromRows turns mapped rows, the first naming the columns, into a
-/// chart's numbers. A non-number
-/// counts as zero, so a wrong column gives an obviously wrong chart. [when]
-/// is each row's date, for [ChartSourceMap.interval]; else it thins.
-ChartData chartDataFromRows(
-  List<List<String>> rows,
-  ChartSourceMap map, {
-  List<DateTime?>? when,
-
-  /// keeping is the series as they stand, so how each looks survives a
-  /// refresh. Carried by position; the name comes from the column.
-  List<ChartSeries> keeping = const [],
-}) {
-  if (map.valueColumns.isEmpty || rows.isEmpty) return const ChartData();
-  var body = rows.skip(1).toList();
-
-  // Each point is a label and the rows that make it: one row for most charts,
-  // a whole period where a reading combines them.
-  var points = <(String, List<List<String>>)>[];
-  String labelOf(List<String> row) =>
-      map.categoryColumn < row.length ? row[map.categoryColumn] : "";
-
-  var dated = map.interval.on && when != null && when.length >= body.length;
-  if (dated && map.interval.how.combines) {
-    for (var group
-        in groupAtIntervals(when.sublist(0, body.length), map.interval)) {
-      // Labelled by the period's first row rather than the mark, so the date
-      // is in the column's own format.
-      points.add((
-        labelOf(body[group.rows.first]),
-        [
-          for (var i in group.rows) body[i],
-        ]
-      ));
-    }
-  } else if (dated) {
-    for (var i in pickAtIntervals(when.sublist(0, body.length), map.interval)) {
-      points.add((labelOf(body[i]), [body[i]]));
-    }
-  }
-  if (points.isEmpty) {
-    for (var row in thinTo(body, map.maxPoints)) {
-      points.add((labelOf(row), [row]));
-    }
-  }
-
-  String header(int column) =>
-      column < rows.first.length ? rows.first[column] : "";
-
-  double valueIn(List<List<String>> made, int column) => map.interval.how.of([
-        for (var row in made)
-          if (column < row.length) cellNumber(row[column]) ?? 0 else 0,
-      ]);
-
-  return ChartData(
-    categories: [for (var (label, _) in points) label],
-    series: [
-      for (var (i, column) in map.valueColumns.indexed)
-        if (i < keeping.length)
-          keeping[i].copyWith(
-              name: header(column),
-              values: [for (var (_, made) in points) valueIn(made, column)])
-        else
-          ChartSeries(
-            name: header(column),
-            color: chartPalette[i % chartPalette.length],
-            values: [for (var (_, made) in points) valueIn(made, column)],
-          ),
-    ],
-  );
-}
-
-/// datesIn reads the date of each body row out of the unformatted,
-/// header-first rows [raw], or null when there are none.
-List<DateTime?>? datesIn(List<List<String>> raw, int column) {
-  if (raw.length < 2 || column < 0) return null;
-  var out = <DateTime?>[];
-  var any = false;
-  for (var row in raw.skip(1)) {
-    var at = column < row.length ? asDate(row[column]) : null;
-    if (at != null) any = true;
-    out.add(at);
-  }
-  return any ? out : null;
-}
-
-/// thinTo keeps at most [most] rows spread evenly, always ending on the
-/// last, or a price chart can be quietly weeks out of date.
-List<List<String>> thinTo(List<List<String>> rows, int most) {
-  if (most <= 0 || rows.length <= most) return rows;
-  if (most == 1) return [rows.last];
-  var step = (rows.length - 1) / (most - 1);
-  return [
-    for (var i = 0; i < most; i++) rows[(i * step).round()],
-  ];
+  factory ChartElement.fromJson(Map<String, dynamic> json, ElementBase b) =>
+      ChartElement(b,
+          type: ChartType.fromName(jsonStr(json["type"])),
+          data: jsonSpec(json["data"], ChartData.fromJson, _defaults.data),
+          fromTable: jsonSpec(
+              json["fromTable"], TableLink.fromJson, _defaults.fromTable),
+          title: jsonLabel(json["title"], _defaults.title),
+          description: jsonString(json["desc"], _defaults.description),
+          titleBox: jsonSpec(
+              json["titleBox"], ChartLabel.fromJson, _defaults.titleBox),
+          descriptionBox: jsonSpec(
+              json["descBox"], ChartLabel.fromJson, _defaults.descriptionBox),
+          body: jsonSpec(json["body"], ChartBody.fromJson, _defaults.body),
+          animation: jsonSpec(
+              json["anim"], ChartAnimation.fromJson, _defaults.animation),
+          legend: jsonSpec(
+              json["legendSpec"], ChartLegend.fromJson, _defaults.legend),
+          floatingLabels: jsonBool(json["floatLabels"], false),
+          descriptionSpec: json["descSpec"] is Map<String, dynamic>
+              ? TextSpec.fromJson(json["descSpec"] as Map<String, dynamic>)
+              : null,
+          xAxisLabel: jsonLabel(json["xlabel"], _defaults.xAxisLabel),
+          yAxisLabel: jsonLabel(json["ylabel"], _defaults.yAxisLabel),
+          showGrid: jsonBool(json["grid"], true),
+          showAxes: jsonBool(json["axes"], true),
+          showXLabels: !jsonBool(json["noAxisLabels"], false) &&
+              !jsonBool(json["noXLabels"], false),
+          showYLabels: !jsonBool(json["noAxisLabels"], false) &&
+              !jsonBool(json["noYLabels"], false),
+          xLabelSize: json["xLabelSize"] is num
+              ? (json["xLabelSize"] as num).toDouble()
+              : null,
+          xLabelColor: json["xLabelColor"] == null
+              ? null
+              : colorFromJson(json["xLabelColor"]),
+          yLabelSize: json["yLabelSize"] is num
+              ? (json["yLabelSize"] as num).toDouble()
+              : null,
+          yLabelColor: json["yLabelColor"] == null
+              ? null
+              : colorFromJson(json["yLabelColor"]),
+          xLabelGap: json["xLabelGap"] is num
+              ? (json["xLabelGap"] as num).toDouble()
+              : 0,
+          yLabelGap: json["yLabelGap"] is num
+              ? (json["yLabelGap"] as num).toDouble()
+              : 0,
+          showXTitle: !jsonBool(json["noXTitle"], false),
+          showYTitle: !jsonBool(json["noYTitle"], false),
+          showLegend: jsonBool(json["legend"], false),
+          showValues: jsonBool(json["values"], false),
+          gridColor: colorFromJson(json["gridColor"], _defaults.gridColor),
+          axisSteps:
+              jsonInt(json["axisSteps"], _defaults.axisSteps).clamp(0, 40),
+          logScale: jsonBool(json["log"], false),
+          numbers: jsonSpec(
+              json["numbers"], ChartNumbers.fromJson, _defaults.numbers),
+          // Null when nothing is saved: the axis follows the values.
+          axisNumbers: json["axisNumbers"] is Map<String, dynamic>
+              ? ChartNumbers.fromJson(
+                  json["axisNumbers"] as Map<String, dynamic>)
+              : null,
+          axisSpec: json["axisSpec"] is Map<String, dynamic>
+              ? TextSpec.fromJson(json["axisSpec"] as Map<String, dynamic>)
+              : null,
+          axisGap: jsonDouble(json["axisGap"], _defaults.axisGap),
+          riseColor: colorFromJson(json["riseColor"], _defaults.riseColor),
+          sliceColors: json["sliceColors"] is List
+              ? [
+                  for (var c in json["sliceColors"] as List)
+                    if (c is num) colorFromJson(c),
+                ]
+              : const [],
+          fallColor: colorFromJson(json["fallColor"], _defaults.fallColor),
+          axisColor: colorFromJson(json["axisColor"], _defaults.axisColor),
+          box: jsonSpec(json["box"], BoxSpec.fromJson, _defaults.box),
+          titleSpec: jsonSpec(
+              json["titleSpec"], TextSpec.fromJson, _defaults.titleSpec),
+          labelSpec: jsonSpec(
+              json["labelSpec"], TextSpec.fromJson, _defaults.labelSpec),
+          valueSpec:
+              jsonSpec(json["valueSpec"], TextSpec.fromJson,
+                  _defaults.valueSpec),
+          yMin: jsonDouble(json["ymin"], _defaults.yMin),
+          yMax: jsonDouble(json["ymax"], _defaults.yMax),
+          barGap: jsonDouble(json["barGap"], _defaults.barGap),
+          barRadius: jsonDouble(json["barRadius"], _defaults.barRadius),
+          barFloor: jsonDouble(json["barFloor"], _defaults.barFloor),
+          innerRadius: jsonDouble(json["inner"], _defaults.innerRadius),
+          centreLabel: jsonString(json["centre"], _defaults.centreLabel),
+          pictoShape: PictoShape.fromName(json["picto"]),
+          pictoCount: json["pictoN"] is num
+              ? (json["pictoN"] as num).toInt().clamp(1, 200)
+              : 10,
+          strokeWidth: jsonDouble(json["sw"], _defaults.strokeWidth),
+          showPoints: jsonBool(json["points"], false),
+          pointSize: jsonDouble(json["pointSize"], _defaults.pointSize).clamp(0, 200),
+          pointColor: colorFromJson(json["pointColor"], _defaults.pointColor),
+          smooth: jsonBool(json["smooth"], false),
+          sheet: SheetLink.fromJson(json["sheet"]),
+          highlights: [
+            if (json["highlights"] case List hs)
+              for (var h in hs)
+                if (ChartHighlight.fromJson(h) case var hl?) hl,
+          ],
+          notes: [
+            if (json["notes"] case List ns)
+              for (var n in ns)
+                if (ChartNote.fromJson(n) case var note?) note,
+          ],
+          play: jsonDouble(json["play"], _defaults.play).clamp(0, 600).toDouble(),
+          steps: [
+            if (json["steps"] case List ss)
+              for (var st in ss)
+                if (ChartStep.fromJson(st) case var step?) step,
+          ],
+          stepAt: jsonInt(json["stepAt"], _defaults.stepAt),
+          follow: jsonString(json["follow"], _defaults.follow),
+          panel: colorFromJson(json["panel"], _defaults.panel),
+          style: jsonString(json["style"], _defaults.style),
+          design: ChartDesign.fromJson(json["design"]));
 }

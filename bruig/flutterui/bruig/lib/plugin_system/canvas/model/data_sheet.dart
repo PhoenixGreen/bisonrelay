@@ -109,6 +109,18 @@ const _maxRules = 1000;
   return (r - 1, c - 1);
 }
 
+/// SheetView is an element that shows a range of a sheet through a
+/// [SheetLink] (a table, a chart), so what follows a sheet finds its views
+/// and moves their links one way whatever their kind. How each kind is made
+/// from the cells stays with the sheet's keeping in step (data_sync.dart).
+abstract interface class SheetView {
+  /// sheet is its link, null only until it is given one.
+  SheetLink? get sheet;
+
+  /// withLink is it viewing [link] instead.
+  CanvasElement withLink(SheetLink link);
+}
+
 /// SheetLink is a Data element's view of a sheet: which sheet, the range it
 /// shows (its first row the headings), and for a chart which of its
 /// columns label the axis and which are its series, counted from the
@@ -216,7 +228,8 @@ class SheetLink {
       split >= 0;
 
   SheetLink copyWith(
-          {CellRange? range,
+          {String? sheet,
+          CellRange? range,
           int? labels,
           List<int>? series,
           int? sortBy,
@@ -236,7 +249,7 @@ class SheetLink {
           bool? others,
           int? bins,
           int? pointNames}) =>
-      SheetLink(sheet, range ?? this.range,
+      SheetLink(sheet ?? this.sheet, range ?? this.range,
           labels: labels ?? this.labels,
           series: series ?? this.series,
           sortBy: sortBy ?? this.sortBy,

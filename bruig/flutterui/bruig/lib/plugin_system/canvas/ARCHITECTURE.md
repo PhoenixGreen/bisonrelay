@@ -69,8 +69,12 @@ every element shares (`canvas_element.dart`). It holds:
   each with an `ElementBase` (place, size, turn, name, motion) and its own
   fields;
 - **sheets** (`DataSheet`) that tables and charts are views of
-  (`SheetLink`), vector shapes bind cells of (`VectorBind`), and other
-  sheets are made from (`SheetMade`);
+  (`SheetLink`, through `SheetView`), vector shapes bind cells of
+  (`VectorBind`), and other sheets are made from (`SheetMade`). A sheet
+  holds where its numbers come from (`DataSource`), the one home of a
+  source, so every view of it follows one refresh (`_refreshSheet`); a
+  source an older file kept on a table or chart moves onto its sheet as
+  the file opens (`ownSourcesIn`, `sourcesAdopted`);
 - the **session** (clip slots), cast, cues, scores and audio settings.
 
 Every change makes a new document. The controller applies it and keeps the
@@ -81,8 +85,9 @@ every element at once: `everyElement` reads them (the canvas edited, the
 other scenes, the master and the Cast) and `withEveryList` changes them,
 keeping each list it leaves alone. A walk of its own passes one over: a
 view of a sheet left in the Cast would bring the sheet back on opening.
-Rows and columns put in or taken out of a sheet move, in one pass
-(`model/data_sync.dart`), every view's range and the columns it names
+Rows and columns put in or taken out of a sheet, or a column moved
+(`columnMoved`, as a source's columns are reordered), move in one pass
+(`model/data_sync.dart`) every view's range and the columns it names
 (`SheetLink.mapColumns`), each bound shape's cell, each made sheet's columns
 (`SheetMade.mapColumns`) and the sheet's source's
 (`DataSource.withColumnsShifted`); a new field naming a column joins one of
@@ -2500,7 +2505,8 @@ somebody hostile. The rules below and where they are kept:
   - Nothing is fetched while the fetching switch is off, and nothing while a
     proxy is set, since the fetch would not go through it.
   - A data source's host is asked about before the first fetch from it
-    (`dataHosts`, asked by `confirmSource` in the Data Studio). The pictures
+    (`dataHosts`, asked by `_confirmSource` in `_refreshSheet`, which every
+    refresh of a sheet goes through, and in the Data Studio's Connect). The pictures
     a response names come from whatever hosts it names, unasked, at most
     200 a refresh (`collectPictures`).
   - A spreadsheet file (XLSX, ODS) is unpacked against a byte budget, as a

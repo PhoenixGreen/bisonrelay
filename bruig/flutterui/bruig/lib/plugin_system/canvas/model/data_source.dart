@@ -1,11 +1,12 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:intl/intl.dart';
 
-// data_source.dart is where a table's or a chart's numbers came from, when
-// they were not typed: a general mapping from JSON to rows, filled in by the
-// presets in data_presets.dart. No credential is kept here: a canvas is
+// data_source.dart is where a sheet's numbers come from, when they are not
+// typed: a general mapping from JSON to rows, filled in by the presets in
+// data_presets.dart, and how many of the rows are kept. No credential is kept here: a canvas is
 // shared, so an API key stays on the reader's machine
 // (storage/canvas_api_keys.dart) and the document holds only URL and paths.
 
@@ -150,7 +151,7 @@ class SourceColumn {
       );
 }
 
-/// DataSource is the whole recipe for filling a table from JSON.
+/// DataSource is the whole recipe for filling a sheet from JSON.
 class DataSource {
   final DataKind kind;
 
@@ -186,6 +187,15 @@ class DataSource {
   /// whose choice is a list of rows; see DataPreset.choiceFromRows.
   final bool fromRows;
 
+  /// most and interval are how many of the rows are kept (see [kept]): a
+  /// daily series going back years is thousands, and drawn in full on a
+  /// canvas a few inches wide it is a grey smear. most thins them evenly to
+  /// that many (zero keeps all); an interval that is on takes a reading on
+  /// the dates it names instead, read from the first column with a date
+  /// pattern.
+  final int most;
+  final ChartInterval interval;
+
   const DataSource({
     this.kind = DataKind.typed,
     this.where = "",
@@ -196,6 +206,8 @@ class DataSource {
     this.preset = "",
     this.fetchedAt,
     this.fromRows = false,
+    this.most = 0,
+    this.interval = const ChartInterval(),
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -218,6 +230,8 @@ class DataSource {
     String? preset,
     DateTime? fetchedAt,
     bool? fromRows,
+    int? most,
+    ChartInterval? interval,
   }) =>
       DataSource(
         kind: kind ?? this.kind,
@@ -229,6 +243,8 @@ class DataSource {
         preset: preset ?? this.preset,
         fetchedAt: fetchedAt ?? this.fetchedAt,
         fromRows: fromRows ?? this.fromRows,
+        most: most ?? this.most,
+        interval: interval ?? this.interval,
       );
 
   /// withColumnMoved is this source with one column shifted along the row;
@@ -293,6 +309,8 @@ class DataSource {
         if (preset.isNotEmpty) "preset": preset,
         if (fetchedAt != null) "at": fetchedAt!.toIso8601String(),
         if (fromRows) "fromRows": true,
+        if (most > 0) "most": most,
+        if (interval.on) "interval": interval.toJson(),
       };
 
   factory DataSource.fromJson(Map<String, dynamic> json) => DataSource(
@@ -307,7 +325,76 @@ class DataSource {
         preset: jsonString(json["preset"], _defaults.preset),
         fetchedAt: DateTime.tryParse(jsonString(json["at"], "")),
         fromRows: jsonBool(json["fromRows"], false),
+        most:
+            jsonInt(json["most"], _defaults.most).clamp(0, DataSheet.maxCells),
+        interval: jsonSpec(
+            json["interval"], ChartInterval.fromJson, _defaults.interval),
       );
+
+  /// kept is [rows] (header first) as this source keeps them (see [most]
+  /// and [interval]): each reading the row nearest its date, or its
+  /// period's rows combined (numbers as [ChartInterval.how] says, words the
+  /// first row's), the dates read from [raw], the same rows as they came.
+  /// Without dates for every row, it thins.
+  List<List<String>> kept(List<List<String>> rows, List<List<String>> raw) {
+    if (rows.length < 2 || (most <= 0 && !interval.on)) return rows;
+    var body = rows.sublist(1);
+    var dated = columns.indexWhere((c) => c.date.isNotEmpty);
+    var when = interval.on ? datesIn(raw, dated) : null;
+    if (when != null && when.length >= body.length) {
+      when = when.sublist(0, body.length);
+      var readings = interval.how.combines
+          ? [
+              for (var g in groupAtIntervals(when, interval))
+                _combined([for (var i in g.rows) body[i]], dated),
+            ]
+          : [for (var i in pickAtIntervals(when, interval)) body[i]];
+      if (readings.isNotEmpty) return [rows.first, ...readings];
+    }
+    return [rows.first, ...thinTo(body, most)];
+  }
+
+  /// _combined is one reading of a period's [rows]: in each column but the
+  /// [dated] one holding a number, the numbers combined (a word counting as
+  /// zero); elsewhere the first row's.
+  List<String> _combined(List<List<String>> rows, int dated) {
+    var width = rows.fold(0, (n, r) => n > r.length ? n : r.length);
+    return [
+      for (var c = 0; c < width; c++)
+        if (c != dated &&
+            rows.any((r) => c < r.length && cellNumber(r[c]) != null))
+          numText(interval.how.of([
+            for (var r in rows) c < r.length ? cellNumber(r[c]) ?? 0 : 0,
+          ]))
+        else
+          c < rows.first.length ? rows.first[c] : "",
+    ];
+  }
+}
+
+/// datesIn reads the date of each body row out of the unformatted,
+/// header-first rows [raw], or null when there are none.
+List<DateTime?>? datesIn(List<List<String>> raw, int column) {
+  if (raw.length < 2 || column < 0) return null;
+  var out = <DateTime?>[];
+  var any = false;
+  for (var row in raw.skip(1)) {
+    var at = column < row.length ? asDate(row[column]) : null;
+    if (at != null) any = true;
+    out.add(at);
+  }
+  return any ? out : null;
+}
+
+/// thinTo keeps at most [most] rows spread evenly, always ending on the
+/// last, or a price chart can be quietly weeks out of date.
+List<List<String>> thinTo(List<List<String>> rows, int most) {
+  if (most <= 0 || rows.length <= most) return rows;
+  if (most == 1) return [rows.last];
+  var step = (rows.length - 1) / (most - 1);
+  return [
+    for (var i = 0; i < most; i++) rows[(i * step).round()],
+  ];
 }
 
 /// asRowKey turns a cell into something an address can ask for: lower case,
@@ -550,16 +637,14 @@ class TableLink {
 List<List<String>> keepColumns(
   List<List<String>> before,
   List<List<String>> after,
-  DataSource source, {
-  bool headerRow = true,
-}) {
+  DataSource source,
+) {
   var kept = <int>[
     for (var i = 0; i < source.columns.length; i++)
       if (source.columns[i].keep) i,
   ];
   if (kept.isEmpty || before.length < 2 || after.length < 2) return after;
 
-  var skip = headerRow ? 1 : 0;
   var match = source.matchColumn;
   var out = [
     for (var row in after) [...row]
@@ -567,17 +652,17 @@ List<List<String>> keepColumns(
 
   // What was there, by whatever identifies a row.
   var was = <String, List<String>>{};
-  for (var i = skip; i < before.length; i++) {
+  for (var i = 1; i < before.length; i++) {
     var key = match >= 0 && match < before[i].length
         ? before[i][match].trim().toLowerCase()
-        : "#${i - skip}";
+        : "#${i - 1}";
     if (key.isNotEmpty) was[key] = before[i];
   }
 
-  for (var i = skip; i < out.length; i++) {
+  for (var i = 1; i < out.length; i++) {
     var key = match >= 0 && match < out[i].length
         ? out[i][match].trim().toLowerCase()
-        : "#${i - skip}";
+        : "#${i - 1}";
     var old = was[key];
     if (old == null) continue;
     for (var c in kept) {
@@ -592,10 +677,9 @@ List<List<String>> keepColumns(
 /// would switch them off. New columns take the source's name.
 List<List<String>> keepHeaders(
   List<List<String>> before,
-  List<List<String>> after, {
-  bool headerRow = true,
-}) {
-  if (!headerRow || before.isEmpty || after.isEmpty) return after;
+  List<List<String>> after,
+) {
+  if (before.isEmpty || after.isEmpty) return after;
   var was = before.first;
   var out = [
     for (var row in after) [...row]

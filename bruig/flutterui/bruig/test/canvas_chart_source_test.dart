@@ -3,13 +3,16 @@ import 'dart:convert';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_source_test.dart is a chart fetching its own numbers.
+// canvas_chart_source_test.dart is a chart drawing numbers its sheet
+// fetched.
 //
 // The fixtures are cut down from the real responses -- dcrdata's chart
 // endpoint and CoinGecko's market chart -- rather than invented, because the
@@ -17,6 +20,18 @@ import 'package:flutter_test/flutter_test.dart';
 // the live APIs while this was written; what is pinned here is what they
 // actually send, so a preset that stops matching one of them fails here
 // rather than on somebody's canvas.
+
+/// _drawn is the chart a sheet of [rows] draws, labelled by column
+/// [labels] with a series from each of [series], looking as [was].
+ChartData _drawn(List<List<String>> rows, List<int> series,
+    {int labels = 0, List<ChartSeries> was = const []}) {
+  var width = rows.fold(1, (n, r) => n > r.length ? n : r.length);
+  return chartDataOf(
+      DataSheet(id: "s", name: "S", cells: rows),
+      SheetLink("s", CellRange.of(rows.length, width),
+          labels: labels, series: series),
+      ChartData(series: was));
+}
 
 void main() {
   // dcrdata answers with parallel arrays: an array of timestamps and an array
@@ -152,7 +167,7 @@ void main() {
           })),
           source);
 
-      var data = chartDataFromRows(rows, const ChartSourceMap());
+      var data = _drawn(rows, const [1]);
       expect(data.series.single.name, "Ticket price (DCR)");
       expect(data.series.single.values, [2, 2.1]);
       expect(data.categories.length, 2);
@@ -164,20 +179,19 @@ void main() {
         ["Decred", "16", "230"],
         ["Bitcoin", "79477", "1595937"],
       ];
-      var data =
-          chartDataFromRows(rows, const ChartSourceMap(valueColumns: [1, 2]));
+      var data = _drawn(rows, const [1, 2]);
       expect([for (var s in data.series) s.name], ["Price", "Market cap"]);
       expect(data.categories, ["Decred", "Bitcoin"]);
       expect(data.series[1].values, [230, 1595937]);
     });
 
-    test("a column of words charts as zeroes rather than failing", () {
+    test("a column of words charts as gaps rather than failing", () {
       var rows = [
         ["Coin", "Symbol"],
         ["Decred", "dcr"],
       ];
-      var data = chartDataFromRows(rows, const ChartSourceMap());
-      expect(data.series.single.values, [0]);
+      var data = _drawn(rows, const [1]);
+      expect(data.series.single.values.single.isNaN, isTrue);
     });
 
     test("a refresh keeps what was decided about how a series looks", () {
@@ -200,9 +214,7 @@ void main() {
             numbers: ChartNumbers(style: NumberStyle.millions)),
       ];
 
-      var data = chartDataFromRows(
-          rows, const ChartSourceMap(valueColumns: [1, 2]),
-          keeping: was);
+      var data = _drawn(rows, const [1, 2], was: was);
 
       expect(data.series[0].color, const Color(0xFFAA0000));
       expect(data.series[1].type, ChartType.line,
@@ -219,12 +231,12 @@ void main() {
         ["Coin", "Price", "Market cap"],
         ["Decred", "16", "230"],
       ];
-      var data = chartDataFromRows(
-          rows, const ChartSourceMap(valueColumns: [1, 2]),
-          keeping: [
-            const ChartSeries(
-                name: "Price", color: Color(0xFFAA0000), values: [1]),
-          ]);
+      var data = _drawn(rows, const [
+        1,
+        2
+      ], was: [
+        const ChartSeries(name: "Price", color: Color(0xFFAA0000), values: [1]),
+      ]);
       expect(data.series[0].color, const Color(0xFFAA0000));
       expect(data.series[1].color, chartPalette[1]);
       expect(data.series[1].type, isNull);
@@ -232,10 +244,10 @@ void main() {
 
     test("nothing chosen is no chart, not an empty one with axes", () {
       expect(
-          chartDataFromRows([
+          _drawn([
             ["a"],
             ["1"]
-          ], const ChartSourceMap(valueColumns: [])).isEmpty,
+          ], const []).isEmpty,
           isTrue);
     });
   });
@@ -274,19 +286,16 @@ void main() {
       }
     });
 
-    test("a chart's source survives being saved and read back", () {
-      var chart = ChartElement(
-        const ElementBase(id: "c", x: 0, y: 0, width: 400, height: 300),
-        source: dcrdataChart.applyTo(const DataSource(), "ticket-price"),
-        fromSource: const ChartSourceMap(valueColumns: [1], maxPoints: 120),
-      );
-      var back = elementFromJson(chart.toJson()) as ChartElement;
+    test("a chart preset's source survives being saved and read back", () {
+      var back = DataSource.fromJson(
+          dcrdataChart.applyTo(const DataSource(), "ticket-price").toJson());
 
-      expect(back.source.preset, dcrdataChart.id);
-      expect(back.source.shape, DataShape.columns);
-      expect(back.source.columns[1].divide, 1e8);
-      expect(back.source.columns[0].date, isNotEmpty);
-      expect(back.fromSource.maxPoints, 120);
+      expect(back.preset, dcrdataChart.id);
+      expect(back.shape, DataShape.columns);
+      expect(back.columns[1].divide, 1e8);
+      expect(back.columns[0].date, isNotEmpty);
+      expect(back.most, dcrdataChart.chartPoints,
+          reason: "a daily series since 2016 is thinned to be drawn");
     });
   });
 
@@ -338,21 +347,47 @@ void main() {
     });
 
     test("a chart goes on drawing the columns it was drawing", () {
-      var map = const ChartSourceMap(categoryColumn: 0, valueColumns: [1, 3]);
+      // A source's column moved or taken out moves or takes out its sheet's
+      // column, and the chart's labels and series follow theirs.
+      var sheet = DataSheet(
+          id: "s",
+          name: "S",
+          cells: const [
+            ["Date", "A", "B", "C"],
+            ["1 Jan", "1", "2", "3"],
+          ],
+          source: const DataSource(kind: DataKind.url, where: "x", columns: [
+            SourceColumn(header: "Date"),
+            SourceColumn(header: "A"),
+            SourceColumn(header: "B"),
+            SourceColumn(header: "C"),
+          ]));
+      CanvasDocument drawing(int labels, List<int> series) =>
+          CanvasDocument(sheets: [
+            sheet
+          ], elements: [
+            ChartElement(const ElementBase(id: "c"),
+                sheet:
+                    SheetLink("s", sheet.used, labels: labels, series: series)),
+          ]);
+      SheetLink linkIn(CanvasDocument doc) => linkOf(doc.elements.single)!;
 
-      var moved = map.afterMove(3, 1);
-      expect(moved.categoryColumn, 0);
-      expect(moved.valueColumns, [1, 2],
+      var moved = columnMoved(drawing(0, [1, 3]), "s", 3, 1);
+      expect(linkIn(moved).labels, 0);
+      expect(linkIn(moved).series, [2, 1],
           reason: "the same two columns, at their new numbers");
+      expect([for (var c in moved.sheets.single.source.columns) c.header],
+          ["Date", "C", "A", "B"]);
+      expect(moved.sheets.single.cells.first, ["Date", "C", "A", "B"]);
 
-      var gone = map.afterRemoval(1);
-      expect(gone.valueColumns, [2], reason: "one series went with its column");
+      var gone = columnsDeleted(drawing(0, [1, 3]), "s", 1, 1);
+      expect(linkIn(gone).series, [2],
+          reason: "one series went with its column");
 
-      var axisGone = const ChartSourceMap(categoryColumn: 2, valueColumns: [3])
-          .afterRemoval(2);
-      expect(axisGone.categoryColumn, 0,
+      var axisGone = columnsDeleted(drawing(2, [3]), "s", 2, 1);
+      expect(linkIn(axisGone).labels, 0,
           reason: "the axis fell back rather than pointing past the end");
-      expect(axisGone.valueColumns, [2]);
+      expect(linkIn(axisGone).series, [2]);
     });
 
     test("moving nothing anywhere silly is left alone", () {

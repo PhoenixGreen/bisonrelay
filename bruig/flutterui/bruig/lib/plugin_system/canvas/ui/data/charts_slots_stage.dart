@@ -172,8 +172,8 @@ extension ChartsSlotsStage on ChartsDesignState {
                       key: const ValueKey("chartsPlaces"),
                       text: l.places,
                       hint: "1-3, 16-19",
-                      onChanged: (v) => _live(
-                          withLink(e, l.copyWith(places: v)) as ChartElement)),
+                      onChanged: (v) =>
+                          _live(e.withLink(l.copyWith(places: v)))),
                 ),
                 _Menu<bool>(
                     key: const ValueKey("chartsGap"),

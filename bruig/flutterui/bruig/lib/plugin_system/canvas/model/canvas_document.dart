@@ -1317,7 +1317,8 @@ class CanvasDocument {
       }
     }
 
-    // Tables and charts saved without sheets are given sheets of their own.
+    // Tables and charts saved without sheets are given sheets of their own,
+    // and a source one kept of its own goes onto its sheet.
     return dataRefreshed(sourcesAdopted(dataAdopted(CanvasDocument(
       title: jsonString(json["title"], _defaults.title),
       size: jsonSpec(json["size"], CanvasSize.fromJson, _defaults.size),
@@ -1375,7 +1376,7 @@ class CanvasDocument {
       textStyles: jsonList(json["textStyles"], NamedTextStyle.fromJson),
       scores: jsonObjects(json["scores"], MusicScore.fromJson),
       sheets: DataSheet.listFromJson(json["sheets"]),
-    ))));
+    )), ownSourcesIn(json)));
   }
 
   /// decode returns null rather than throwing, so a file that will not parse

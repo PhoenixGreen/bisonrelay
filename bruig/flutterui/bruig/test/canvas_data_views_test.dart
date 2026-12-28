@@ -299,7 +299,7 @@ void main() {
     test(name, () {
       var s = DataSheet(id: "s", name: "League", cells: league);
       var far = CellRange.parse("A1:XFD100000")!;
-      for (var view in [
+      for (var view in <CanvasElement>[
         TableElement(const ElementBase(id: "v"), sheet: SheetLink("s", far)),
         ChartElement(const ElementBase(id: "v"),
             sheet: SheetLink("s", far, series: const [3])),

@@ -2,6 +2,8 @@ import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
@@ -70,6 +72,47 @@ void main() {
       expect(
           at(tester, refresh).left, greaterThanOrEqualTo(heading.right - 0.5));
     });
+
+    for (var kind in [ElementKind.table, ElementKind.chart]) {
+      testWidgets(
+          "a ${kind.name} with no sheet is given one by choosing its source, "
+          "in one step", (tester) async {
+        var controller = await panel(tester, kind);
+        var id = controller.selected!.id;
+        expect(linkOf(controller.document.elementById(id)!), isNull);
+        var refresh = find.byKey(ValueKey("refresh-$id"));
+        // Once there is a source, the Table or Data section carries one too.
+        var button = find
+            .descendant(of: refresh, matching: find.byType(CanvasIconButton))
+            .first;
+        expect(tester.widget<CanvasIconButton>(button).onPressed, isNull);
+        expect(tester.widget<CanvasIconButton>(button).tooltip,
+            "Choose where the data comes from first");
+
+        await openFold(tester, "${kind.name}Source",
+            shows: find.byKey(ValueKey("source-$id")));
+        var preset = find.descendant(
+            of: find.byKey(ValueKey("source-$id")),
+            matching: find.byWidgetPredicate(
+                (w) => w is CanvasDropdown<String> && w.label == "Preset"));
+        var dataPreset =
+            kind == ElementKind.table ? footballData : coinGeckoCandles;
+        tester.widget<CanvasDropdown<String>>(preset).onChanged(dataPreset.id);
+        await tester.pumpAndSettle();
+
+        var link = linkOf(controller.document.elementById(id)!);
+        expect(link, isNotNull, reason: "it views a sheet made for it");
+        var sheet = controller.sheetById(link!.sheet)!;
+        expect(sheet.source.preset, dataPreset.id);
+        expect(tester.widget<CanvasIconButton>(button).onPressed, isNotNull,
+            reason: "its Refresh is now the sheet's, with a source to read");
+
+        controller.undo();
+        await tester.pumpAndSettle();
+        expect(linkOf(controller.document.elementById(id)!), isNull);
+        expect(controller.document.sheets, isEmpty);
+      });
+    }
 
     testWidgets("an Order's help is beside Order by, not on the heading",
         (tester) async {
