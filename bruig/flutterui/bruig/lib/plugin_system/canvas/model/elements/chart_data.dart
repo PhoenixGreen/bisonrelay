@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
@@ -22,11 +23,6 @@ enum ChartLineStyle {
 
   final String label;
   const ChartLineStyle(this.label);
-
-  static ChartLineStyle fromName(String? name) => values.firstWhere(
-        (s) => s.name == name,
-        orElse: () => ChartLineStyle.solid,
-      );
 
   /// pattern is the on and off lengths, in multiples of the line's weight, or
   /// null for solid. A dot is a near-zero dash with a round cap.
@@ -49,11 +45,6 @@ enum ChartBackdropGrow {
 
   final String label;
   const ChartBackdropGrow(this.label);
-
-  static ChartBackdropGrow fromName(String? name) => values.firstWhere(
-        (s) => s.name == name,
-        orElse: () => ChartBackdropGrow.centre,
-      );
 }
 
 /// maxBackdropHeight is the tallest a bar's background, of chart height.
@@ -130,20 +121,16 @@ class ChartBackdrop {
         "grow": grow.name,
       };
 
-  factory ChartBackdrop.fromJson(Map<String, dynamic> json) {
-    double num_(String k, double or, double lo, double hi) =>
-        json[k] is num ? (json[k] as num).toDouble().clamp(lo, hi) : or;
-    return ChartBackdrop(
-      on: json["on"] == true,
-      height: num_("height", 1, 0, maxBackdropHeight),
-      width: num_("width", 1, 0.1, 4),
-      fill: colorFromJson(json["fill"], _defaults.fill),
-      border: colorFromJson(json["border"], _defaults.border),
-      radius: num_("radius", 0, 0, 200),
-      borderWidth: num_("borderWidth", 0, 0, 40),
-      grow: ChartBackdropGrow.fromName(jsonStr(json["grow"])),
-    );
-  }
+  factory ChartBackdrop.fromJson(Map<String, dynamic> json) => ChartBackdrop(
+        on: json["on"] == true,
+        height: jsonIn(json["height"], 1, 0, maxBackdropHeight),
+        width: jsonIn(json["width"], 1, 0.1, 4),
+        fill: colorFromJson(json["fill"], _defaults.fill),
+        border: colorFromJson(json["border"], _defaults.border),
+        radius: jsonIn(json["radius"], 0, 0, 200),
+        borderWidth: jsonIn(json["borderWidth"], 0, 0, 40),
+        grow: jsonEnum(ChartBackdropGrow.values, json["grow"], _defaults.grow),
+      );
 }
 
 /// missingValue is an empty cell: NaN, so a series stays a plain list of
@@ -461,12 +448,11 @@ class ChartSeries {
   factory ChartSeries.fromJson(Map<String, dynamic> json, int index) {
     var raw = json["values"];
     return ChartSeries(
-      name: jsonString(json["name"], "Series ${index + 1}"),
+      name: jsonLabel(json["name"], "Series ${index + 1}"),
       color: colorFromJson(
           json["color"], chartPalette[index % chartPalette.length]),
-      type: json["type"] is String
-          ? ChartType.fromName(jsonStr(json["type"]))
-          : null,
+      // A type from a newer build is drawn as the chart's own.
+      type: jsonEnum(ChartType.values, json["type"], null),
       numbers: json["numbers"] is Map<String, dynamic>
           ? ChartNumbers.fromJson(json["numbers"] as Map<String, dynamic>)
           : null,
@@ -474,20 +460,23 @@ class ChartSeries {
           ? GradientSpec.fromJson(json["gradient"] as Map<String, dynamic>)
           : null,
       hidden: json["off"] == true,
-      lineStyle: ChartLineStyle.fromName(jsonStr(json["line"])),
+      lineStyle:
+          jsonEnum(ChartLineStyle.values, json["line"], ChartLineStyle.solid),
       band: json["band"] == true,
-      width: json["width"] is num ? (json["width"] as num).toDouble() : 0,
+      width: jsonLength(json["width"], 0),
       delay: json["delay"] is num
           ? (json["delay"] as num)
               .toDouble()
               .clamp(-maxSeriesDelay, maxSeriesDelay)
           : 0,
-      corner: json["corner"] is num ? (json["corner"] as num).toDouble() : null,
+      corner: jsonNum(json["corner"]) == null
+          ? null
+          : jsonLength(json["corner"], 0),
       smooth: json["smooth"] is bool ? json["smooth"] as bool : null,
       points: json["points"] is bool ? json["points"] as bool : null,
-      pointSize: json["pointSize"] is num
-          ? (json["pointSize"] as num).toDouble()
-          : null,
+      pointSize: jsonNum(json["pointSize"]) == null
+          ? null
+          : jsonLength(json["pointSize"], 0),
       pointColor:
           json["pointColor"] == null ? null : colorFromJson(json["pointColor"]),
       backdrop: json["backdrop"] is Map<String, dynamic>
@@ -496,7 +485,7 @@ class ChartSeries {
       // A null is a cell nobody filled in; anything else not a number is 0.
       values: raw is List
           ? [
-              for (var v in raw.take(ChartData._maxChartPoints))
+              for (var v in raw.take(ChartData.maxChartPoints))
                 v == null
                     ? missingValue
                     : v is num
@@ -614,8 +603,6 @@ class ChartData {
   double slotAt(int i) => i >= 0 && i < slots.length ? slots[i] : i.toDouble();
 
   Color? markAt(int i) => i >= 0 && i < marks.length ? marks[i] : null;
-
-  bool get isEmpty => series.isEmpty || categories.isEmpty;
 
   ChartData copyWith({
     List<String>? categories,
@@ -818,28 +805,37 @@ class ChartData {
         if (estimated.contains(true)) "est": estimated,
       };
 
-  /// _maxChartPoints and _maxChartSeries bound what a received chart is read
+  /// maxChartPoints and _maxChartSeries bound what a received chart is read
   /// with: more than could be drawn each frame, and a sent list of millions
   /// would be laid out on every one.
-  static const _maxChartPoints = 100000, _maxChartSeries = 1000;
+  static const maxChartPoints = 100000, _maxChartSeries = 1000;
+
+  /// _maxChartValues is the most numbers a received chart is read with across
+  /// its series: as many as a sheet holds, so a chart showing any sheet reads
+  /// whole, while a thousand series at the longest would be fifty times that.
+  static const _maxChartValues = DataSheet.maxCells;
 
   factory ChartData.fromJson(Map<String, dynamic> json) {
     var cats = json["categories"];
     var ser = json["series"];
+    var series = <ChartSeries>[];
+    var left = _maxChartValues;
+    // Whole series only, as a sheet keeps whole rows (DataSheet.capped).
+    for (var i = 0; ser is List && i < ser.length && i < _maxChartSeries; i++) {
+      if (ser[i] case Map<String, dynamic> s) {
+        var values = s["values"];
+        var n = values is List ? math.min(values.length, maxChartPoints) : 0;
+        if (n > left) break;
+        left -= n;
+        series.add(ChartSeries.fromJson(s, i));
+      }
+    }
     return ChartData(
       categories: cats is List
-          ? [for (var c in cats.take(_maxChartPoints)) jsonLabel("$c", "")]
+          ? [for (var c in cats.take(maxChartPoints)) jsonLabel("$c", "")]
           : const [],
-      series: ser is List
-          ? [
-              for (var i = 0; i < ser.length && i < _maxChartSeries; i++)
-                if (ser[i] is Map<String, dynamic>)
-                  ChartSeries.fromJson(ser[i] as Map<String, dynamic>, i),
-            ]
-          : const [],
-      estimated: json["est"] is List
-          ? [for (var v in json["est"] as List) v == true]
-          : const [],
+      series: series,
+      estimated: jsonList(json["est"], (v) => v == true, most: maxChartPoints),
     );
   }
 }

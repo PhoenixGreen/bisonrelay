@@ -44,10 +44,6 @@ ChartData read(SheetLink link) => chartDataOf(sheet, link, const ChartData());
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
 const _failingYet = <String, String>{
-  "the last of two tied at the bottom is the first, as the sheet has them":
-      "a tie goes to the later row (_wordFor's last by), as \"worked out "
-          "from the numbers drawn\" expects of Arsenal and Chelsea on 4: "
-          "stage 1 settles which",
   "a chart taken out while gliding leaves no glide behind":
       "a glide is let go only when its chart is next drawn (chartGlides): "
           "stage 4",
@@ -69,20 +65,6 @@ void main() {
       expect(liveWords(data, "No braces"), "No braces");
       expect(liveWords(data, "{who knows}"), "{?who knows}");
     });
-
-    var name =
-        "the last of two tied at the bottom is the first, as the sheet has them";
-    test(name, () {
-      var tied = ChartData(categories: const [
-        "Arsenal",
-        "Chelsea",
-        "Spurs"
-      ], series: [
-        ChartSeries(
-            name: "Points", color: Colors.blue, values: const [3, 1, 1]),
-      ]);
-      expect(liveWords(tied, "{last by Points}"), "Chelsea");
-    }, skip: _failingYet[name]);
 
     test("words to offer", () {
       expect([for (var (n, _) in wordChoices(data)) n],

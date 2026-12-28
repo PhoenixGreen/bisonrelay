@@ -95,8 +95,11 @@ void main() {
   });
 
   test("nothing in, nothing out", () {
-    expect(ChartData.parse("").isEmpty, isTrue);
-    expect(ChartData.parse("   \n  ").isEmpty, isTrue);
+    for (var text in ["", "   \n  "]) {
+      var data = ChartData.parse(text);
+      expect(data.categories, isEmpty);
+      expect(data.series, isEmpty);
+    }
   });
 
   test("asText and parse round trip", () {

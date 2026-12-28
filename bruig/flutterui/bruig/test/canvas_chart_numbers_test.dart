@@ -16,13 +16,6 @@ import 'package:flutter_test/flutter_test.dart';
 // somebody who asks for 1.0M and gets 1M has not been given what they asked
 // for, and neither has somebody who asks for 1M and gets 1.0M.
 
-/// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "its example in the list is what it writes":
-      "the example says 1000000, which it writes 1.0M (NumberStyle): stage 1",
-};
-
 void main() {
   String at(ChartNumbers numbers, double v) => numbers.format(v);
 
@@ -146,14 +139,13 @@ void main() {
     });
 
     // The style list shows each style with an example beside its name.
-    var name = "its example in the list is what it writes";
-    test(name, () {
+    test("its example in the list is what it writes", () {
       const values = <double>[0.5, 12.5, 1234, 12000, 1e6, 1.5e6, 13.8e9];
       var written = {for (var v in values) at(const ChartNumbers(), v)};
       for (var example in NumberStyle.automatic.example.split(", ")) {
         expect(written, contains(example));
       }
-    }, skip: _failingYet[name]);
+    });
 
     test("and it is what a chart with nothing saved gets", () {
       var chart =

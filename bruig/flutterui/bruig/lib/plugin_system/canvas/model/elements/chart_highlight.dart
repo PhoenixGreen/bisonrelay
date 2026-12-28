@@ -8,6 +8,12 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 /// until another colour is picked: amber.
 const highlightColour = Color(0xFFF2B33D);
 
+/// maxChartMarkings is the most highlights, notes or steps a chart, or one
+/// of its steps, is read with: each is a row in the Charts tab and a person
+/// makes a handful, while each highlight is worked out over every row
+/// whenever the numbers change.
+const maxChartMarkings = 100;
+
 // chart_highlight.dart is a chart's highlights: marks lit in their own
 // colour, made as a table's styles are. They follow the numbers: "top 4 by
 // Points" picks out whoever is top four after a refresh.
@@ -25,9 +31,6 @@ enum ChartReach {
 
   final String label;
   const ChartReach(this.label);
-
-  static ChartReach fromName(String? name) =>
-      values.firstWhere((r) => r.name == name, orElse: () => one);
 }
 
 /// ChartHighlight is marks picked out in a colour, the rest faded or not.
@@ -135,9 +138,9 @@ class ChartHighlight {
     if (j is! Map) return null;
     var op = j["op"];
     return ChartHighlight(
-      name: jsonString(j["name"], ""),
-      reach: ChartReach.fromName(jsonStr(j["reach"])),
-      who: jsonString(j["who"], ""),
+      name: jsonLabel(j["name"], ""),
+      reach: jsonEnum(ChartReach.values, j["reach"], ChartReach.one),
+      who: jsonLabel(j["who"], ""),
       n: j["n"] is num ? (j["n"] as num).toInt().clamp(1, 1000) : 3,
       by: j["by"] is num ? (j["by"] as num).toInt() : -1,
       op: const [">=", "<=", ">", "<", "="].contains(op) ? op as String : ">=",
@@ -177,14 +180,12 @@ List<Color?> marksOf(List<ChartHighlight> highlights, List<String> labels,
   var out = List<Color?>.filled(labels.length, null);
   var lit = List<bool>.filled(labels.length, false);
   var fades = false;
+  var reached = _Reach(labels, valuesOf);
   for (var h in highlights) {
     if (h.off) continue;
-    var hit = _reached(h, labels, valuesOf);
-    for (var i = 0; i < labels.length; i++) {
-      if (hit.contains(i)) {
-        out[i] = h.colour;
-        lit[i] = true;
-      }
+    for (var i in reached(h)) {
+      out[i] = h.colour;
+      lit[i] = true;
     }
     fades = fades || h.fade;
   }
@@ -198,44 +199,67 @@ List<Color?> marksOf(List<ChartHighlight> highlights, List<String> labels,
 
 /// litOf is which of [labels] [highlights] light, all together.
 Set<int> litOf(List<ChartHighlight> highlights, List<String> labels,
-        List<double> Function(int by) valuesOf) =>
-    {
-      for (var h in highlights)
-        if (!h.off) ..._reached(h, labels, valuesOf)
-    };
-
-Set<int> _reached(ChartHighlight h, List<String> labels,
     List<double> Function(int by) valuesOf) {
-  switch (h.reach) {
-    case ChartReach.one:
-      var who = h.who.trim().toLowerCase();
-      return {
-        for (var (i, l) in labels.indexed)
-          if (l.trim().toLowerCase() == who) i
-      };
-    case ChartReach.top:
-    case ChartReach.bottom:
-      var v = valuesOf(h.by);
-      var order = [
-        for (var i = 0; i < labels.length; i++)
-          if (i < v.length && !v[i].isNaN) i
-      ];
-      // Ties keep the sheet's order (Dart's sort is not stable).
-      order.sort((a, b) {
-        var c = v[b].compareTo(v[a]);
-        return c != 0 ? c : a.compareTo(b);
-      });
-      var n = h.n.clamp(0, order.length);
-      return (h.reach == ChartReach.top
-              ? order.take(n)
-              : order.skip(order.length - n))
-          .toSet();
-    case ChartReach.when:
-      var v = valuesOf(h.by);
-      return {
-        for (var i = 0; i < labels.length && i < v.length; i++)
-          if (!v[i].isNaN && h._holds(v[i])) i
-      };
+  var reached = _Reach(labels, valuesOf);
+  return {
+    for (var h in highlights)
+      if (!h.off) ...reached(h)
+  };
+}
+
+/// _Reach is which of [labels] each highlight picks out. What highlights
+/// share is worked out once for them all: the labels looked up by name,
+/// and each column's numbers and their ranking, so many highlights over
+/// many rows cost little more than one.
+class _Reach {
+  final List<String> labels;
+  final List<double> Function(int by) valuesOf;
+
+  _Reach(this.labels, this.valuesOf);
+
+  late final Map<String, List<int>> _byName = () {
+    var index = <String, List<int>>{};
+    for (var (i, l) in labels.indexed) {
+      (index[l.trim().toLowerCase()] ??= []).add(i);
+    }
+    return index;
+  }();
+  final _values = <int, List<double>>{};
+  final _ranked = <int, List<int>>{};
+
+  List<double> _column(int by) => _values[by] ??= valuesOf(by);
+
+  /// _rank is the rows with a number in column [by], largest first; ties
+  /// keep the sheet's order (Dart's sort is not stable).
+  List<int> _rank(int by) => _ranked[by] ??= () {
+        var v = _column(by);
+        return [
+          for (var i = 0; i < labels.length; i++)
+            if (i < v.length && !v[i].isNaN) i
+        ]..sort((a, b) {
+            var c = v[b].compareTo(v[a]);
+            return c != 0 ? c : a.compareTo(b);
+          });
+      }();
+
+  Iterable<int> call(ChartHighlight h) {
+    switch (h.reach) {
+      case ChartReach.one:
+        return _byName[h.who.trim().toLowerCase()] ?? const [];
+      case ChartReach.top:
+      case ChartReach.bottom:
+        var order = _rank(h.by);
+        var n = h.n.clamp(0, order.length);
+        return h.reach == ChartReach.top
+            ? order.take(n)
+            : order.skip(order.length - n);
+      case ChartReach.when:
+        var v = _column(h.by);
+        return [
+          for (var i = 0; i < labels.length && i < v.length; i++)
+            if (!v[i].isNaN && h._holds(v[i])) i
+        ];
+    }
   }
 }
 
@@ -327,12 +351,12 @@ class ChartNote {
       kind:
           ChartNoteKind.values.where((k) => k.name == j["kind"]).firstOrNull ??
               ChartNoteKind.line,
-      text: jsonString(j["text"], ""),
+      text: jsonLabel(j["text"], ""),
       value: j["value"] is num ? (j["value"] as num).toDouble() : double.nan,
       from: n("from", 1),
       to: n("to", 1),
-      who: jsonString(j["who"], ""),
-      whom: jsonString(j["whom"], ""),
+      who: jsonLabel(j["who"], ""),
+      whom: jsonLabel(j["whom"], ""),
       colour: j["colour"] is int ? Color(j["colour"] as int) : highlightColour,
       off: j["off"] == true,
     );
@@ -409,19 +433,12 @@ class ChartStep {
   static ChartStep? fromJson(Object? j) {
     if (j is! Map) return null;
     return ChartStep(
-      name: jsonString(j["name"], ""),
-      title: jsonString(j["title"], ""),
-      highlights: [
-        if (j["highlights"] case List hs)
-          for (var h in hs)
-            if (ChartHighlight.fromJson(h) case var hl?) hl,
-      ],
-      notes: [
-        if (j["notes"] case List ns)
-          for (var n in ns)
-            if (ChartNote.fromJson(n) case var note?) note,
-      ],
-      at: jsonString(j["at"], ""),
+      name: jsonLabel(j["name"], ""),
+      title: jsonLabel(j["title"], ""),
+      highlights: jsonList(j["highlights"], ChartHighlight.fromJson,
+          most: maxChartMarkings),
+      notes: jsonList(j["notes"], ChartNote.fromJson, most: maxChartMarkings),
+      at: jsonLabel(j["at"], ""),
     );
   }
 

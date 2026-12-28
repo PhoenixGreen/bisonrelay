@@ -37,6 +37,12 @@ double jsonLength(Object? v, double fallback, {bool signed = false}) =>
     jsonDouble(v, fallback)
         .clamp(signed ? -maxDesignLength : 0.0, maxDesignLength);
 
+/// jsonIn is [v] as a finite number from [lo] to [hi], or [fallback]: for
+/// a fraction or a place, whose fallback may be NaN for "not set", which a
+/// clamp would turn into [hi].
+double jsonIn(Object? v, double fallback, double lo, double hi) =>
+    v is num && v.isFinite ? v.toDouble().clamp(lo, hi) : fallback;
+
 /// jsonDouble and jsonInt are [v] as a finite number, or [fallback]. JSON
 /// reads 1e999 as infinity, which would throw at the first round().
 double jsonDouble(Object? v, double fallback) =>

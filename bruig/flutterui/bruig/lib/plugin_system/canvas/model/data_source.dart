@@ -639,11 +639,8 @@ class TableLink {
   factory TableLink.fromJson(Map<String, dynamic> json) => TableLink(
         tableId: jsonString(json["id"], _defaults.tableId),
         categoryColumn: jsonInt(json["cat"], _defaults.categoryColumn),
-        valueColumns: [
-          if (json["vals"] case List raw)
-            for (var v in raw)
-              if (v is num) v.toInt(),
-        ],
+        valueColumns: jsonList(json["vals"], (v) => v is num ? v.toInt() : null,
+            most: DataSheet.maxColumns),
       );
 }
 

@@ -57,15 +57,6 @@ const hugeOnlyIn = {ElementKind.chart: "Chart, every part used"};
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
 const samplesFailingYet = <String, Map<String, String>>{
-  "Chart, every part used": {
-    "a received file cannot make it huge":
-        "a chart's highlights, notes and steps, and a step's, are read at "
-            "any number (ChartElement.fromJson): stage 1",
-    "a received list of a million good entries is cut":
-        "a chart's highlights, notes, steps, slice colours and estimates, "
-            "and its old table link's columns, are read at any number: "
-            "stage 1",
-  },
   "Background, a 3D stage with every setting": {
     "a received file cannot make it huge":
         "a track's keyframes are read at any number (ElementTrack.fromJson)",

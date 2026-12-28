@@ -261,8 +261,8 @@ void main() {
           _drawn([
             ["a"],
             ["1"]
-          ], const []).isEmpty,
-          isTrue);
+          ], const []).series,
+          isEmpty);
     });
   });
 

@@ -24,9 +24,6 @@ enum TextCase {
   final String label;
   const TextCase(this.label);
 
-  static TextCase fromName(String? name) =>
-      values.firstWhere((c) => c.name == name, orElse: () => TextCase.none);
-
   String apply(String s) {
     switch (this) {
       case TextCase.none:
@@ -140,9 +137,6 @@ enum TextFillKind {
 
   final String label;
   const TextFillKind(this.label);
-
-  static TextFillKind fromName(String? name) =>
-      values.firstWhere((k) => k.name == name, orElse: () => color);
 }
 
 /// TextFill is a picture or pattern showing through the letters. The fill is
@@ -289,7 +283,7 @@ class TextFill {
       };
 
   factory TextFill.fromJson(Map<String, dynamic> json) => TextFill(
-        kind: TextFillKind.fromName(jsonStr(json["kind"])),
+        kind: jsonEnum(TextFillKind.values, json["kind"], TextFillKind.color),
         assetId: jsonString(json["assetId"], _defaults.assetId),
         pattern: json["pattern"] is Map<String, dynamic>
             ? ProceduralSpec.fromJson(json["pattern"] as Map<String, dynamic>)
@@ -550,10 +544,14 @@ class TextSpec {
         if (glowBlur > 0) "gc": colorToJson(glowColor),
       };
 
+  /// fontSizeOf is [v] as a saved type size, from a point to the longest
+  /// design length, or [fallback].
+  static double fontSizeOf(Object? v, double fallback) =>
+      jsonDouble(v, fallback).clamp(1.0, maxDesignLength);
+
   factory TextSpec.fromJson(Map<String, dynamic> json) => TextSpec(
         fontFamily: jsonLabel(json["font"], _defaults.fontFamily),
-        fontSize: jsonDouble(json["size"], _defaults.fontSize)
-            .clamp(1.0, maxDesignLength),
+        fontSize: fontSizeOf(json["size"], _defaults.fontSize),
         weight: jsonInt(json["weight"], _defaults.weight).clamp(1, 1000),
         italic: jsonBool(json["italic"], false),
         underline: jsonBool(json["underline"], false),
@@ -563,7 +561,7 @@ class TextSpec {
         lineHeight: jsonDouble(json["lh"], _defaults.lineHeight).clamp(0, 50),
         align: TextAlignSpec.fromName(jsonStr(json["align"])),
         verticalAlign: VerticalAlignSpec.fromName(jsonStr(json["valign"])),
-        textCase: TextCase.fromName(jsonStr(json["case"])),
+        textCase: jsonEnum(TextCase.values, json["case"], TextCase.none),
         color: colorFromJson(json["color"]),
         fade: json["fade"] is Map
             ? GradientSpec.fromJson(

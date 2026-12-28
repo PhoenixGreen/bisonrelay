@@ -212,7 +212,7 @@ void _gauge(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// _pictogram is a row, or rows of ten, of drawn icons, shared out among
 /// the values as a waffle's squares are.
 void _pictogram(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var n = e.pictoCount.clamp(1, 200);
+  var n = e.pictoCount;
   var values = _values(e);
   var shares = waffleCells(values, cells: n);
   // With Values on, each share's name and value along the foot.

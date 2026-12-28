@@ -40,15 +40,6 @@ CanvasDocument opened() => CanvasDocument.fromJson(CanvasDocument(elements: [
               tableId: "t1", categoryColumn: 0, valueColumns: [3])),
     ]).toJson());
 
-/// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a chart received working on a step past its last: a step added and one "
-          "deleted":
-      "the step worked on is read unchecked (ChartElement.fromJson), and "
-          "adding or deleting one indexes past the steps: stage 1",
-};
-
 void main() {
   // The sidebar's sections open, as these tests are of what each control
   // does; where they are folded is the sidebar's own test.
@@ -461,9 +452,10 @@ void main() {
 
   // A received file may name any step as the one worked on; the Studio
   // adds a step after it and deletes it, among the steps there are.
-  var name = "a chart received working on a step past its last: a step "
-      "added and one deleted";
-  testWidgets(name, semanticsEnabled: false, (tester) async {
+  testWidgets(
+      "a chart received working on a step past its last: a step "
+      "added and one deleted",
+      semanticsEnabled: false, (tester) async {
     var json = opened().toJson();
     for (var e in json["elements"] as List) {
       if (e["id"] == "c1") {
@@ -483,7 +475,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(chart().steps, hasLength(3));
-  }, skip: _failingYet[name] != null);
+  });
 
   // The six styles.
   testWidgets("a style; a check with its fix; the board laid out",

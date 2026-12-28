@@ -82,7 +82,8 @@ String? _wordFor(ChartData data, String word) {
     for (var i in shown) {
       var v = data.valueAt(s, i);
       if (v.isNaN) continue;
-      // Ties go to the first, as the sheet has them.
+      // A tie for the leader goes to the first, as the sheet has them; a
+      // tie for last to the later, the one shown last.
       if (best == null ||
           (m[1] == "leader"
               ? v > data.valueAt(s, best)

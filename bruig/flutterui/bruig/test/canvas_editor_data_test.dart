@@ -739,7 +739,7 @@ void main() {
       await grid(tester);
       expect(find.text("Decimal places"), findsNothing);
 
-      await press(tester, find.text("Automatic — 1000000, 12.5"));
+      await press(tester, find.text("Automatic — 12k, 1.5M, 12.5"));
       await tester.tap(find.text("Millions — 1.0M").last);
       await tester.pumpAndSettle();
 
@@ -769,7 +769,7 @@ void main() {
       // Automatic keeps its own, because what it does is vary: one example
       // would be a promise it does not make.
       await press(tester, find.text("Millions — 1.00M"));
-      expect(find.text("Automatic — 1000000, 12.5"), findsWidgets);
+      expect(find.text("Automatic — 12k, 1.5M, 12.5"), findsWidgets);
       expect(find.text("In full — 1,000,000.00"), findsWidgets,
           reason: "the same two places, in the style beside it");
     });
@@ -1558,7 +1558,7 @@ void main() {
             .copyWith(kind: DataKind.file, path: file.path),
         series: const [1],
       );
-      expect(chartIn(controller).data.isEmpty, isTrue);
+      expect(chartIn(controller).data.categories, isEmpty);
 
       // Two of them now: the Data source section's and the one on the Table
       // section, which is where somebody looking at the numbers is standing.
@@ -1569,9 +1569,9 @@ void main() {
       await idle(tester, () => find.text("Read it").evaluate().isNotEmpty);
       // A path not chosen here is asked about first: the canvas may be
       // someone else's.
-      expect(chartIn(controller).data.isEmpty, isTrue);
+      expect(chartIn(controller).data.categories, isEmpty);
       await tester.tap(find.text("Read it"));
-      await idle(tester, () => !chartIn(controller).data.isEmpty);
+      await idle(tester, () => chartIn(controller).data.categories.isNotEmpty);
 
       var data = chartIn(controller).data;
       expect(data.categories.length, 3);
@@ -1616,7 +1616,7 @@ void main() {
       await tester.ensureVisible(refresh);
       await tester.pumpAndSettle();
       await tester.tap(refresh);
-      await idle(tester, () => !chartIn(controller).data.isEmpty);
+      await idle(tester, () => chartIn(controller).data.categories.isNotEmpty);
       expect(chartIn(controller).data.series.single.name, "Supply");
 
       // Adding a second series redraws from the rows already in hand. It is a

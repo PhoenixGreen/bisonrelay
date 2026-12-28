@@ -18,25 +18,6 @@ import 'support/chart_samples.dart';
 // read bounded rather than refused, since a canvas can come from anyone
 // (ARCHITECTURE.md, "Saved form").
 
-/// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a chart with ten thousand highlights over ten thousand rows opens "
-          "within a second":
-      "highlights are read at any number, and each goes through every "
-          "row, a top or bottom one sorting them (marksOf): stage 1",
-  "a chart's numbers are held to a total across its series":
-      "each series is cut to its own length but not the whole "
-          "(ChartData.fromJson): stage 1",
-  "sizes, gaps and places from a file come back within the page":
-      "lengths, fractions and axis label sizes are read raw "
-          "(ChartElement.fromJson, ChartSeries.fromJson): stage 1",
-  "a key's separator from a file is one of those offered":
-      "any string is kept (ChartLegend.fromJson): stage 1",
-  "a series type this build does not know is drawn as the chart's own":
-      "an unknown name reads as bars (ChartType.fromName): stage 1",
-};
-
 Map<String, dynamic> _saved(ChartElement e) =>
     jsonDecode(jsonEncode(e.toJson())) as Map<String, dynamic>;
 
@@ -215,9 +196,9 @@ void main() {
   // marksOf goes through every row for every highlight, and is worked out
   // as the canvas opens: ten thousand of each must not hold the opening
   // up. Every tenth ranks the rows, as a top or bottom one does.
-  var name = "a chart with ten thousand highlights over ten thousand rows "
-      "opens within a second";
-  test(name, () {
+  test(
+      "a chart with ten thousand highlights over ten thousand rows "
+      "opens within a second", () {
     const rows = 10000;
     var json = CanvasDocument(sheets: [
       DataSheet(id: "s", name: "Clubs", cells: [
@@ -238,13 +219,12 @@ void main() {
     var chart = CanvasDocument.fromJson(json).elementById("c") as ChartElement;
     expect(chart.data.categories, hasLength(rows));
     expect(clock.elapsed, lessThan(const Duration(seconds: 1)));
-  }, skip: _failingYet[name]);
+  });
 
   // Each series is cut to as many numbers as can be drawn, but a thousand
   // of them at that length would be laid out on every frame. A tenth of
   // that is sent here, the same list each time.
-  name = "a chart's numbers are held to a total across its series";
-  test(name, () {
+  test("a chart's numbers are held to a total across its series", () {
     var values = List<double>.filled(100000, 1);
     var data = ChartData.fromJson({
       "categories": const ["A"],
@@ -254,13 +234,12 @@ void main() {
     });
     var kept = data.series.fold(0, (n, s) => n + s.values.length);
     expect(kept, lessThanOrEqualTo(2000000), reason: "of 10,000,000 sent");
-  }, skip: _failingYet[name]);
+  });
 
   // A length beyond any page, or below nothing where nothing is the least,
   // and a place far outside the chart's box, each come back where a person
   // could have put them.
-  name = "sizes, gaps and places from a file come back within the page";
-  test(name, () {
+  test("sizes, gaps and places from a file come back within the page", () {
     var json = _saved(full);
     var failures = <String>[];
     void within(String what, double v, double lo, double hi) {
@@ -328,17 +307,74 @@ void main() {
       within("series point size", s.pointSize!, 0, 4000);
     }
     expect(failures, isEmpty);
-  }, skip: _failingYet[name]);
+  });
 
-  name = "a key's separator from a file is one of those offered";
-  test(name, () {
+  // Every name and word a chart keeps is a label's length at most, however
+  // long the file's: they are laid out and compared wherever they show.
+  test("names and words from a file come back a label's length at most", () {
+    var json = _saved(full);
+    var long = "x" * (maxLabelLength * 5);
+    Map<String, dynamic> lengthen(Object? m) => {
+          for (var MapEntry(:key, :value)
+              in (m as Map<String, dynamic>).entries)
+            key: switch (key) {
+              "name" || "who" || "whom" || "text" || "title" || "at" => long,
+              "highlights" || "notes" => [for (var e in value) lengthen(e)],
+              _ => value,
+            },
+        };
+    var c = _read({
+      ...json,
+      "data": {
+        ...json["data"],
+        "series": [for (var s in json["data"]["series"]) lengthen(s)],
+      },
+      "highlights": [for (var h in json["highlights"]) lengthen(h)],
+      "notes": [for (var n in json["notes"]) lengthen(n)],
+      "steps": [for (var st in json["steps"]) lengthen(st)],
+    });
+    var words = [
+      for (var s in c.data.series) s.name,
+      for (var h in [
+        ...c.highlights,
+        for (var st in c.steps) ...st.highlights
+      ]) ...[h.name, h.who],
+      for (var n in [...c.notes, for (var st in c.steps) ...st.notes]) ...[
+        n.text,
+        n.who,
+        n.whom
+      ],
+      for (var st in c.steps) ...[st.name, st.title, st.at],
+    ];
+    expect(words, contains(long.substring(0, maxLabelLength)));
+    expect([for (var w in words) w.length],
+        everyElement(lessThanOrEqualTo(maxLabelLength)));
+  });
+
+  // Read within what the panels offer once, so neither the painter nor the
+  // writing of a number has to hold them again.
+  test(
+      "a pictogram's count and a number's places from a file are within "
+      "what the panels offer", () {
+    for (var (sent, count, places) in [(-5, 1, 0), (5000, 200, 6)]) {
+      var c = _read({
+        ..._saved(full),
+        "pictoN": sent,
+        "numbers": {"style": "plain", "decimals": sent},
+      });
+      expect(c.pictoCount, count);
+      expect(c.numbers.decimals, places);
+    }
+  });
+
+  test("a key's separator from a file is one of those offered", () {
     var sep = ChartLegend.fromJson({"sep": "x" * 5000}).separator;
     expect([for (var (s, _) in ChartLegend.separators) s], contains(sep));
-  }, skip: _failingYet[name]);
+  });
 
   // A newer build may draw one series as a kind this one has no name for.
-  name = "a series type this build does not know is drawn as the chart's own";
-  test(name, () {
+  test("a series type this build does not know is drawn as the chart's own",
+      () {
     var s = ChartSeries.fromJson(const {
       "name": "Points",
       "values": [1, 2],
@@ -346,5 +382,5 @@ void main() {
     }, 0);
     expect(s.type, isNull);
     expect(s.typeIn(ChartType.line), ChartType.line);
-  }, skip: _failingYet[name]);
+  });
 }

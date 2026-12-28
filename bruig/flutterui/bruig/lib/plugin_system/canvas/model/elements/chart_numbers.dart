@@ -5,7 +5,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 
 enum NumberStyle {
   /// automatic is the default; see [_automaticNumber].
-  automatic("Automatic", "1000000, 12.5"),
+  automatic("Automatic", "12k, 1.5M, 12.5"),
 
   /// compact picks the unit per number (1.0K and 1.0T on one axis); the
   /// fixed styles scale by one amount, for numbers of one size.
@@ -21,9 +21,6 @@ enum NumberStyle {
   final String example;
 
   const NumberStyle(this.label, this.example);
-
-  static NumberStyle fromName(String? name) =>
-      values.firstWhere((s) => s.name == name, orElse: () => automatic);
 
   /// _by is what a number is divided by before it is written; meaningless for
   /// [compact], which picks per number.
@@ -100,9 +97,7 @@ class ChartNumbers {
     var (by, suffix) = style == NumberStyle.compact
         ? _compactUnit(v)
         : (style._by, style._suffix);
-    var scaled = v / by;
-    var places = decimals.clamp(0, 6);
-    var text = scaled.toStringAsFixed(places);
+    var text = (v / by).toStringAsFixed(decimals);
     // Trailing noughts are kept: two places gives "1.50M".
     return "${separators ? _grouped(text) : text}$suffix";
   }
@@ -132,7 +127,7 @@ class ChartNumbers {
       };
 
   factory ChartNumbers.fromJson(Map<String, dynamic> json) => ChartNumbers(
-        style: NumberStyle.fromName(jsonStr(json["style"])),
+        style: jsonEnum(NumberStyle.values, json["style"], _defaults.style),
         decimals: jsonInt(json["decimals"], _defaults.decimals).clamp(0, 6),
         separators: !jsonBool(json["plain"], false),
         before: jsonString(json["pre"], _defaults.before),

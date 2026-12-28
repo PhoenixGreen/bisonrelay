@@ -13,11 +13,6 @@ enum LegendPlacement {
   const LegendPlacement(this.label);
 
   bool get isSide => this == left || this == right;
-
-  static LegendPlacement fromName(String? name) => values.firstWhere(
-        (p) => p.name == name,
-        orElse: () => LegendPlacement.top,
-      );
 }
 
 /// ChartLegend is everything about the key but whether it is shown, which
@@ -109,13 +104,16 @@ class ChartLegend {
       };
 
   factory ChartLegend.fromJson(Map<String, dynamic> json) => ChartLegend(
-        placement: LegendPlacement.fromName(jsonStr(json["at"])),
+        placement:
+            jsonEnum(LegendPlacement.values, json["at"], _defaults.placement),
         vertical: jsonBool(json["vertical"], false),
         scale: jsonDouble(json["scale"], _defaults.scale).clamp(0.3, 4.0),
         spacing: jsonDouble(json["spacing"], _defaults.spacing).clamp(0.0, 6.0),
         values: jsonBool(json["values"], false),
-        separator: jsonString(json["sep"], _defaults.separator),
-        x: jsonDouble(json["x"], _defaults.x),
-        y: jsonDouble(json["y"], _defaults.y),
+        separator: separators.any((s) => s.$1 == json["sep"])
+            ? json["sep"] as String
+            : _defaults.separator,
+        x: jsonIn(json["x"], _defaults.x, -1, 2),
+        y: jsonIn(json["y"], _defaults.y, -1, 2),
       );
 }

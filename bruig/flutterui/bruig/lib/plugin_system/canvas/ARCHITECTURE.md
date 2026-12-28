@@ -102,7 +102,14 @@ Data). Strings are cut as they are read: any to
 `maxTextLength`, an id (`jsonId`) to 200 characters, a name, label, title or
 font (`jsonLabel`) to 1,000; lists to a count of their own (a chart's
 points, a tile map's layers, a sheet's colour rules, a list of a sheet's
-columns, `jsonColumns`). Add a limit like these to any new field a received file could make
+columns, `jsonColumns`). A length in design units goes through
+`jsonLength` (to `maxDesignLength` either way), and a fraction or a place
+through `jsonIn`, which keeps a NaN fallback ("not placed yet") that a
+clamp would turn into its top. A chart holds at most
+`ChartData.maxChartPoints` points to a series, as many numbers across its
+series as a sheet has cells (whole series only), and `maxChartMarkings`
+highlights, notes and steps (each step's too); its step worked on is
+clamped to its steps. Add a limit like these to any new field a received file could make
 huge, and read it through these helpers, never with a cast that throws.
 
 The readers and the limits on one field are in `model/json_read.dart`
@@ -1687,8 +1694,10 @@ own sub-spec (`rings`, `metal`, `sport`) only under that style, and only
 the style's own `params`. The enums' `fromName` and the parts' `fromJson`
 are used only in their own files, as every saved enum and part in the
 Canvas is read but the Data enums (`ReshapeKind`, `Aggregate`,
-`CellFormatKind`, `SheetRuleKind`, `DataKind`, `DataShape`), which have
-no `fromName` and are read through `jsonEnum`.
+`CellFormatKind`, `SheetRuleKind`, `DataKind`, `DataShape`) and some of
+the chart's and the type's (`ChartLineStyle`, `ChartBackdropGrow`,
+`ChartReach`, `LegendPlacement`, `NumberStyle`, `TextCase`,
+`TextFillKind`), which have no `fromName` and are read through `jsonEnum`.
 
 Whether a pattern moves is said by its style and, where its kinds differ,
 its kind (`ProceduralSpec.moves`, an exhaustive switch): crosshatch, evenly
