@@ -14,15 +14,7 @@ import 'package:flutter/foundation.dart';
 // A made sheet keeps its recipe (DataSheet.made) and is remade whenever
 // its source changes, before the views follow their sheets (sheetsMade).
 
-enum ReshapeKind {
-  long,
-  wide,
-  group,
-  join;
-
-  /// _fromName is the kind named [n] (any saved value), or null for none.
-  static ReshapeKind? _fromName(Object? n) => values.asNameMap()[n];
-}
+enum ReshapeKind { long, wide, group, join }
 
 /// SheetMade is how a sheet is made from sheet [from]. Columns are counted
 /// from the source's first; -1 is none.
@@ -42,10 +34,10 @@ class SheetMade {
   final int rows, columns, value;
   final List<int> values;
 
-  /// by and how are, for group, the column grouped by and what is made of
-  /// each number column: "total", "average", "count", "most", "least".
+  /// by and how are, for group (and a pivot's cells with several numbers),
+  /// the column grouped by and what is made of each number column.
   final int by;
-  final String how;
+  final Aggregate how;
 
   /// other, on and otherOn are, for join, the other sheet and the columns
   /// matched in each.
@@ -61,7 +53,7 @@ class SheetMade {
       this.value = 2,
       this.values = const [],
       this.by = 0,
-      this.how = "total",
+      this.how = Aggregate.total,
       this.other = "",
       this.on = 0,
       this.otherOn = 0});
@@ -79,9 +71,9 @@ class SheetMade {
           "columns": columns,
           "value": value,
           if (values.length > 1) "values": values,
-          "how": how,
+          "how": how.name,
         },
-        if (kind == ReshapeKind.group) ...{"by": by, "how": how},
+        if (kind == ReshapeKind.group) ...{"by": by, "how": how.name},
         if (kind == ReshapeKind.join) ...{
           "other": other,
           "on": on,
@@ -95,7 +87,7 @@ class SheetMade {
   /// some other way.
   static SheetMade? fromJson(Object? j) {
     if (j is! Map || j["from"] is! String) return null;
-    var kind = ReshapeKind._fromName(j["kind"]);
+    var kind = jsonEnum(ReshapeKind.values, j["kind"], null);
     if (kind == null) return null;
     int n(String k, int or) => jsonInt(j[k], or);
     String s(String k, String or) => jsonLabel(j[k], or);
@@ -108,7 +100,7 @@ class SheetMade {
         value: n("value", 2),
         values: jsonColumns(j["values"]),
         by: n("by", 0),
-        how: s("how", "total"),
+        how: jsonEnum(Aggregate.values, j["how"], Aggregate.total),
         other: jsonId(j["other"], ""),
         on: n("on", 0),
         otherOn: n("otherOn", 0));
@@ -151,15 +143,16 @@ class SheetMade {
         otherOn: one(otherOn, theirs));
   }
 
-  /// says is what it is, in a few words, for the Studio.
-  String says(DataSheet source, DataSheet? with_) => switch (kind) {
+  /// says is what it is, in a few words, for the Studio; [joined] is a
+  /// join's other sheet.
+  String says(DataSheet source, DataSheet? joined) => switch (kind) {
         ReshapeKind.long => "${source.name}, a row a value",
         ReshapeKind.wide => "${source.name}, a column a "
             "${_head(source, columns).toLowerCase()}",
         ReshapeKind.group =>
-          "${source.name}, ${how == "count" ? "counted" : how} "
+          "${source.name}, ${how == Aggregate.count ? "counted" : how.name} "
               "by ${_head(source, by).toLowerCase()}",
-        ReshapeKind.join => "${source.name} with ${with_?.name ?? "another"}",
+        ReshapeKind.join => "${source.name} with ${joined?.name ?? "another"}",
       };
 }
 
@@ -178,11 +171,10 @@ List<List<String>> _grid(DataSheet s) {
   ];
 }
 
-/// _made is what [m] makes of [numbers] (a total where its word is one this
-/// build does not know), as a cell holds it, to two decimals.
+/// _made is what [m] makes of [numbers], as a cell holds it, to two
+/// decimals.
 String _made(SheetMade m, List<double> numbers) =>
-    numText((Aggregate.named(m.how) ?? Aggregate.total).apply(numbers),
-        places: 2);
+    numText(m.how.apply(numbers), places: 2);
 
 /// reshaped is the cells [m] makes from [from] (and [other] for a join),
 /// header first, held to what a sheet holds (DataSheet.capped) as they are
@@ -263,12 +255,14 @@ Iterable<List<String>> _reshaped(SheetMade m, DataSheet from,
       }
       yield [
         at(head, m.by),
-        if (m.how == "count") "Count" else ...[for (var c in numbers) head[c]],
+        if (m.how == Aggregate.count)
+          "Count"
+        else ...[for (var c in numbers) head[c]],
       ];
       for (var MapEntry(key: k, value: rows) in groups.entries) {
         yield [
           k,
-          if (m.how == "count")
+          if (m.how == Aggregate.count)
             "${rows.length}"
           else
             for (var c in numbers)

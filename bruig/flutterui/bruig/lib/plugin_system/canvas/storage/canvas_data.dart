@@ -42,7 +42,9 @@ class DataResult {
   bool get worked => rows != null;
 }
 
-const int maxDataFileBytes = 20 * 1024 * 1024;
+/// _maxDataFileBytes is the most a data file or a fetched answer is read
+/// to: far more than any table's JSON.
+const int _maxDataFileBytes = 20 * 1024 * 1024;
 
 /// SavedSet is a set of words this machine's owner has agreed to, kept
 /// under [_key], each as [_entry] makes it from what is asked about (empty,
@@ -83,9 +85,9 @@ const dataFiles = SavedSet("canvasDataFiles");
 /// as its rows refreshed.
 const dataHosts = SavedSet("canvasDataHosts", hostOf);
 
-/// hostOf is [where]'s host, or empty where it names none.
-String hostOf(String where) =>
-    (Uri.tryParse(where.trim())?.host ?? "").toLowerCase();
+/// hostOf is [address]'s host, or empty where it names none.
+String hostOf(String address) =>
+    (Uri.tryParse(address.trim())?.host ?? "").toLowerCase();
 
 /// JsonResult is a source's answer read and decoded, or why not: what
 /// [loadData] maps, kept whole by Connect data so its columns can be chosen
@@ -114,22 +116,22 @@ Future<JsonResult> loadJson(
     case DataKind.file:
       // Only a file picked here or agreed to when asked: a path inside somebody
       // else's canvas reads nothing on its own, whoever calls this.
-      if (!await dataFiles.allowed(source.where)) {
+      if (!await dataFiles.allowed(source.path)) {
         return JsonResult.failed(
-            "This canvas asks to read ${source.where}, which has not been "
+            "This canvas asks to read ${source.path}, which has not been "
             "allowed here.");
       }
       try {
-        var file = File(source.where);
-        var type = await FileSystemEntity.type(source.where);
+        var file = File(source.path);
+        var type = await FileSystemEntity.type(source.path);
         if (type == FileSystemEntityType.notFound) {
-          return JsonResult.failed("There is no file at ${source.where}.");
+          return JsonResult.failed("There is no file at ${source.path}.");
         }
         // Not a device, pipe or folder, and no bigger than a table holds.
         if (type != FileSystemEntityType.file) {
           return const JsonResult.failed("That is not a file.");
         }
-        if (await file.length() > maxDataFileBytes) {
+        if (await file.length() > _maxDataFileBytes) {
           return const JsonResult.failed("That file is too big to be data.");
         }
         text = await file.readAsString();
@@ -262,7 +264,7 @@ Future<String?> _fetch(DataSource source) async {
   try {
     // https only (see canvasGet): a key sent in a header over http is sent to
     // whoever is between the two machines.
-    var address = Uri.tryParse(source.where);
+    var address = Uri.tryParse(source.path);
     if (address == null) return null;
     var key = await CanvasApiKeys.read(address.host);
     // football-data.org's header, also the commonest spelling among the APIs
@@ -273,7 +275,7 @@ Future<String?> _fetch(DataSource source) async {
       debugPrint("The data source answered ${response?.statusCode}");
       return null;
     }
-    var bytes = await readCapped(response!, maxDataFileBytes);
+    var bytes = await readCapped(response!, _maxDataFileBytes);
     return bytes == null ? null : utf8.decode(bytes);
   } catch (exception) {
     debugPrint("Unable to fetch the canvas data: ${exception.runtimeType}");
@@ -292,7 +294,7 @@ Future<dynamic> fetchJsonAt(
   bool proxied = false,
 }) async {
   if (!allowFetching || proxied) return null;
-  var text = await _fetch(DataSource(kind: DataKind.url, where: url));
+  var text = await _fetch(DataSource(kind: DataKind.url, path: url));
   if (text == null) return null;
   try {
     return jsonDecode(text);

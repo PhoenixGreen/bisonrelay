@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
@@ -96,7 +96,7 @@ void main() {
       // still to work.
       var source = const DataSource(
         kind: DataKind.url,
-        where: "https://example.test/x",
+        path: "https://example.test/x",
         rowsPath: "teams",
         columns: [SourceColumn(header: "Team", path: "name")],
       );
@@ -113,11 +113,23 @@ void main() {
 
   group("timestamps", () {
     test("seconds and milliseconds are told apart by size", () {
-      expect(asDate(1454889600)!.toUtc().year, 2016);
-      expect(asDate(1786233600000)!.toUtc().year, 2026);
-      expect(asDate("2026-02-08T00:00:00Z")!.toUtc().year, 2026);
-      expect(asDate("nonsense"), isNull);
-      expect(asDate(null), isNull);
+      const year = DataSource(
+          columns: [SourceColumn(header: "Year", path: "t", date: "yyyy")]);
+      var rows = rowsFromJson([
+        for (var t in [1454889600, 1786233600000, "2026-06-08T00:00:00Z"])
+          {"t": t},
+        {"t": "nonsense"},
+        {"t": null},
+      ], year);
+      expect([
+        for (var r in rows.skip(1)) r.single
+      ], [
+        "2016",
+        "2026",
+        "2026",
+        "nonsense",
+        ""
+      ], reason: "what is no date is left as it came");
     });
 
     test("a date column is written out rather than left as a number", () {
@@ -131,27 +143,29 @@ void main() {
   });
 
   group("thinning", () {
-    List<List<String>> rows(int n) => [
+    // The rows a source keeping [most] of [n] keeps, under its header.
+    List<List<String>> thinTo(int n, int most) => DataSource(most: most).kept([
+          ["N"],
           for (var i = 0; i < n; i++) ["$i"]
-        ];
+        ], const []).sublist(1);
 
     test("leaves a short series alone", () {
-      expect(thinTo(rows(50), 120).length, 50);
-      expect(thinTo(rows(50), 0).length, 50);
+      expect(thinTo(50, 120).length, 50);
+      expect(thinTo(50, 0).length, 50);
     });
 
     test("keeps the ends", () {
       // The last point especially: a price chart that stops three weeks ago
       // because the arithmetic happened to land there is quietly wrong about
       // today.
-      var thinned = thinTo(rows(3864), 120);
+      var thinned = thinTo(3864, 120);
       expect(thinned.length, 120);
       expect(thinned.first.first, "0");
       expect(thinned.last.first, "3863");
     });
 
     test("and spreads the rest evenly", () {
-      var thinned = thinTo(rows(1000), 10);
+      var thinned = thinTo(1000, 10);
       expect([for (var r in thinned) int.parse(r.first)],
           [0, 111, 222, 333, 444, 555, 666, 777, 888, 999]);
     });
@@ -262,7 +276,7 @@ void main() {
       expect(supply.columns[1].path, "supply");
       expect(price.columns[1].path, "price");
       expect(supply.shape, DataShape.columns);
-      expect(supply.where, contains("coin-supply"));
+      expect(supply.path, contains("coin-supply"));
       expect(price.columns[1].divide, 1e8, reason: "the chain counts atoms");
     });
 
@@ -356,7 +370,7 @@ void main() {
             ["Date", "A", "B", "C"],
             ["1 Jan", "1", "2", "3"],
           ],
-          source: const DataSource(kind: DataKind.url, where: "x", columns: [
+          source: const DataSource(kind: DataKind.url, path: "x", columns: [
             SourceColumn(header: "Date"),
             SourceColumn(header: "A"),
             SourceColumn(header: "B"),

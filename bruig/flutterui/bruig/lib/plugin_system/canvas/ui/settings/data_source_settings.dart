@@ -4,7 +4,7 @@ import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
-import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -136,9 +136,9 @@ abstract class _Target {
 
   /// moveColumn shifts a column of the source and of its sheet, and all
   /// that names it by number with it.
-  void moveColumn(int from, int to) =>
-      _columns((id) => controller.moveSheetColumn(id, from, to),
-          (c) => movedIndex(c, from, to));
+  void moveColumn(int from, int to) => _columns(
+      (id) => controller.moveSheetColumn(id, from, to),
+      (c) => movedIndex(c, from, to));
 
   /// removeColumn removes one, likewise.
   void removeColumn(int at) => _columns(
@@ -382,8 +382,8 @@ class _ChartTarget extends _Target {
             value: interval.unit,
             width: 132,
             options: [for (var u in IntervalUnit.values) (u, u.label)],
-            onChanged: (u) => keep(
-                source.copyWith(interval: interval.copyWith(unit: u))),
+            onChanged: (u) =>
+                keep(source.copyWith(interval: interval.copyWith(unit: u))),
           ),
           if (interval.on) ...[
             CanvasNumberField(
@@ -596,7 +596,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
     var path = chosen?.files.firstOrNull?.path;
     if (path == null) return;
     await dataFiles.allow(path);
-    _set(source.copyWith(kind: DataKind.file, where: path));
+    _set(source.copyWith(kind: DataKind.file, path: path));
   }
 
   @override
@@ -740,9 +740,9 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
         CanvasControlGroup(label: "File", children: [
           CanvasTextField(
             label: "Path",
-            value: source.where,
+            value: source.path,
             width: 240,
-            onChanged: (v) => target.typeSource(source.copyWith(where: v)),
+            onChanged: (v) => target.typeSource(source.copyWith(path: v)),
             onCommit: target.commit,
           ),
           CanvasIconButton(
@@ -760,9 +760,9 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
         CanvasControlGroup(label: "Address", children: [
           CanvasTextField(
             label: "URL",
-            value: source.where,
+            value: source.path,
             width: 240,
-            onChanged: (v) => target.typeSource(source.copyWith(where: v)),
+            onChanged: (v) => target.typeSource(source.copyWith(path: v)),
             onCommit: target.commit,
           ),
         ]),
@@ -776,8 +776,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
               : "Kept on this machine, never written into the canvas."),
         ]),
         if (!allowed)
-          const CanvasHint(
-              "Fetching is switched off. Turn on "
+          const CanvasHint("Fetching is switched off. Turn on "
               "\"${CanvasPreferences.allowFetchingLabel}\" in Settings > "
               "Plugins > Canvas. It is off to begin with because a fetch "
               "from here does not go through the proxy in Settings."),
@@ -1066,7 +1065,8 @@ String _intervalWords(ChartInterval interval) {
       ? "a ${_unitWords(interval.unit, 1)}"
       : "every ${interval.every} ${_unitWords(interval.unit, interval.every)}";
   var on = switch (interval.unit) {
-    IntervalUnit.year => ", on ${interval.day} ${monthNames[interval.month - 1]}",
+    IntervalUnit.year =>
+      ", on ${interval.day} ${monthNames[interval.month - 1]}",
     IntervalUnit.month ||
     IntervalUnit.quarter =>
       ", on the ${_ordinal(interval.day)}",
@@ -1103,7 +1103,7 @@ const String _fromRows = "\u0000rows";
 /// _choiceOf is which preset choice the current address is.
 String _choiceOf(DataPreset preset, DataSource source) {
   for (var (code, _) in preset.choices) {
-    if (source.where == preset.address(code)) return code;
+    if (source.path == preset.address(code)) return code;
   }
   return preset.choices.first.$1;
 }
@@ -1218,7 +1218,8 @@ void bindSeries(CanvasController c, ChartElement chart, SettingsWrite write,
     for (var (i, s) in link.series.indexed) i == index ? p : s,
     if (index >= link.series.length) p,
   ]..removeWhere((s) => s < 0);
-  write((freshOf(c, chart) ?? chart).copyWith(sheet: link.copyWith(series: next)));
+  write((freshOf(c, chart) ?? chart)
+      .copyWith(sheet: link.copyWith(series: next)));
 }
 
 /// spareFields are the refresh's paths with no column, in offer order, so

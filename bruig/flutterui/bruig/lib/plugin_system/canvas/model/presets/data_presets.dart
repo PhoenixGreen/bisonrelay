@@ -1,6 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_data.dart';
 import 'package:bruig/plugin_system/canvas/model/football_form.dart';
 
@@ -138,7 +137,7 @@ class DataPreset {
 
   DataSource applyTo(DataSource source, String choice) => source.copyWith(
         kind: DataKind.url,
-        where: address(choice),
+        path: address(choice),
         rowsPath: rowsPath,
         columns: _columnsIn(choice),
         matchColumn: matchColumn,
@@ -149,9 +148,9 @@ class DataPreset {
       );
 }
 
-/// footballDataColumns is the league table in the usual published order.
+/// _footballDataColumns is the league table in the usual published order.
 /// Position comes first, so a refreshed table reads 1, 2, 3 unsorted.
-const List<SourceColumn> footballDataColumns = [
+const List<SourceColumn> _footballDataColumns = [
   SourceColumn(header: "Pos", path: "position"),
   // Named for the mapping but hidden on the canvas (hiddenHeaders), and kept
   // so badges chosen by hand survive a refresh.
@@ -226,7 +225,7 @@ final DataPreset footballData = DataPreset(
   fields: _footballDataFields,
   derived: const ["form"],
   derive: footballFormFromResults,
-  columns: footballDataColumns,
+  columns: _footballDataColumns,
 );
 
 // ---------------------------------------------------------------------------
@@ -431,10 +430,6 @@ const List<(String, String)> _geckoCoins = [
   ("bitcoin-cash-sv", "Bitcoin SV"),
   ("bitcoin-gold", "Bitcoin Gold"),
 ];
-
-/// geckoCoinsForTest lets a test check every name maps to a listed id.
-@visibleForTesting
-List<(String, String)> get geckoCoinsForTest => _geckoCoins;
 
 /// _geckoCoinNames is the names alone, for a row's cell (rowNames).
 final List<String> _geckoCoinNames = [for (var (_, name) in _geckoCoins) name];

@@ -782,6 +782,10 @@ class CanvasDocument {
 
   int indexOf(String id) => elements.indexWhere((e) => e.id == id);
 
+  /// sheetById is its sheet [id], or null where it has none.
+  DataSheet? sheetById(String id) =>
+      sheets.where((s) => s.id == id).firstOrNull;
+
   /// elementInAnyScene is the element with [id] in whichever scene holds
   /// it, where [elementById] looks only in the one being edited.
   CanvasElement? elementInAnyScene(String id) {
@@ -1209,7 +1213,8 @@ class CanvasDocument {
       if (targets.isNotEmpty) "targets": targets,
       if (cues.isNotEmpty) "cues": [for (var c in cues) c.toJson()],
       if (words.isNotEmpty) "words": [for (var w in words) w.toJson()],
-      if (dialogue case var d? when !d.isEmpty || d.voices.isNotEmpty) "dialogue": d.toJson(),
+      if (dialogue case var d? when !d.isEmpty || d.voices.isNotEmpty)
+        "dialogue": d.toJson(),
       if (textStyles.isNotEmpty)
         "textStyles": [for (var t in textStyles) t.toJson()],
       if (scores.isNotEmpty) "scores": [for (var s in scores) s.toJson()],
@@ -1319,64 +1324,69 @@ class CanvasDocument {
 
     // Tables and charts saved without sheets are given sheets of their own,
     // and a source one kept of its own goes onto its sheet.
-    return dataRefreshed(sourcesAdopted(dataAdopted(CanvasDocument(
-      title: jsonString(json["title"], _defaults.title),
-      size: jsonSpec(json["size"], CanvasSize.fromJson, _defaults.size),
-      background: jsonSpec(
-          json["background"], CanvasBackground.fromJson, _defaults.background),
-      guides: jsonSpec(json["guides"], CanvasGuides.fromJson, _defaults.guides),
-      elements: elements,
-      estimate: jsonSpec(
-          json["estimate"], CanvasEstimate.fromJson, _defaults.estimate),
-      frames: frames,
-      frameRate: jsonInt(json["frameRate"], _defaults.frameRate)
-          .clamp(minFrameRate, maxFrameRate),
-      actions: actions,
-      scenes: scenes,
-      sceneAt: jsonInt(json["sceneAt"], _defaults.sceneAt),
-      kind: CanvasKind.fromName(jsonStr(json["kind"])),
-      pages: jsonSpec(json["pages"], PagesSpec.fromJson, _defaults.pages),
-      masterMix:
-          jsonSpec(json["masterMix"], MasterMix.fromJson, _defaults.masterMix),
-      scenesBus: jsonSpec(json["scenesBus"], ChannelMix.fromJson, null) ??
-          _olderScenesBus(json) ??
-          _defaults.scenesBus,
-      audio: AudioSettings.fromJson(json["audio"]),
-      hasCanvas: json["noCanvas"] != true,
-      returns: json["returns"] is List
-          ? jsonList(json["returns"], ReturnChannel.fromJson, most: maxReturns)
-          : defaultReturns,
-      session: SessionGrid.fromJson(json["session"]),
-      game: json["game"] == true,
-      gameStart: jsonString(json["gameStart"], _defaults.gameStart),
-      masterOver: json["masterOver"] == true,
-      playerControls: {
-        if (json["playerControls"] case Map raw)
-          for (var MapEntry(key: p, value: list) in raw.entries)
-            if (int.tryParse("$p") case var n? when n >= 2 && n <= 4)
-              if (list is List) n: jsonList(list, ControlAction.fromJson),
-      },
-      counts: jsonList(json["counts"], GameCount.fromJson),
-      controls: json["controls"] is List
-          ? jsonList(json["controls"], ControlAction.fromJson)
-          : null,
-      master: jsonSpec(json["master"], CanvasScene.fromJson, null),
-      masterOn: jsonBool(json["masterOn"], false),
-      cast: jsonObjects(json["cast"], elementFromJson, most: maxSceneElements),
-      // Only where there is a master, switched on, to be on.
-      onMaster: jsonBool(json["onMaster"], false) &&
-          jsonBool(json["masterOn"], false) &&
-          json["master"] is Map<String, dynamic>,
-      targets: jsonList(json["targets"], jsonStr),
-      cues: jsonList(json["cues"], TimelineCue.fromJson)
-        ..sort((a, b) => a.frame.compareTo(b.frame)),
-      words: jsonList(json["words"], SpokenWord.fromJson)
-        ..sort((a, b) => a.frame.compareTo(b.frame)),
-      dialogue: DialogueSpec.fromJson(json["dialogue"]),
-      textStyles: jsonList(json["textStyles"], NamedTextStyle.fromJson),
-      scores: jsonObjects(json["scores"], MusicScore.fromJson),
-      sheets: DataSheet.listFromJson(json["sheets"]),
-    )), ownSourcesIn(json)));
+    return dataRefreshed(sourcesAdopted(
+        dataAdopted(CanvasDocument(
+          title: jsonString(json["title"], _defaults.title),
+          size: jsonSpec(json["size"], CanvasSize.fromJson, _defaults.size),
+          background: jsonSpec(json["background"], CanvasBackground.fromJson,
+              _defaults.background),
+          guides:
+              jsonSpec(json["guides"], CanvasGuides.fromJson, _defaults.guides),
+          elements: elements,
+          estimate: jsonSpec(
+              json["estimate"], CanvasEstimate.fromJson, _defaults.estimate),
+          frames: frames,
+          frameRate: jsonInt(json["frameRate"], _defaults.frameRate)
+              .clamp(minFrameRate, maxFrameRate),
+          actions: actions,
+          scenes: scenes,
+          sceneAt: jsonInt(json["sceneAt"], _defaults.sceneAt),
+          kind: CanvasKind.fromName(jsonStr(json["kind"])),
+          pages: jsonSpec(json["pages"], PagesSpec.fromJson, _defaults.pages),
+          masterMix: jsonSpec(
+              json["masterMix"], MasterMix.fromJson, _defaults.masterMix),
+          scenesBus: jsonSpec(json["scenesBus"], ChannelMix.fromJson, null) ??
+              _olderScenesBus(json) ??
+              _defaults.scenesBus,
+          audio: AudioSettings.fromJson(json["audio"]),
+          hasCanvas: json["noCanvas"] != true,
+          returns: json["returns"] is List
+              ? jsonList(json["returns"], ReturnChannel.fromJson,
+                  most: maxReturns)
+              : defaultReturns,
+          session: SessionGrid.fromJson(json["session"]),
+          game: json["game"] == true,
+          gameStart: jsonString(json["gameStart"], _defaults.gameStart),
+          masterOver: json["masterOver"] == true,
+          playerControls: {
+            if (json["playerControls"] case Map raw)
+              for (var MapEntry(key: p, value: list) in raw.entries)
+                if (int.tryParse("$p") case var n? when n >= 2 && n <= 4)
+                  if (list is List) n: jsonList(list, ControlAction.fromJson),
+          },
+          counts: jsonList(json["counts"], GameCount.fromJson),
+          controls: json["controls"] is List
+              ? jsonList(json["controls"], ControlAction.fromJson)
+              : null,
+          master: jsonSpec(json["master"], CanvasScene.fromJson, null),
+          masterOn: jsonBool(json["masterOn"], false),
+          cast: jsonObjects(json["cast"], elementFromJson,
+              most: maxSceneElements),
+          // Only where there is a master, switched on, to be on.
+          onMaster: jsonBool(json["onMaster"], false) &&
+              jsonBool(json["masterOn"], false) &&
+              json["master"] is Map<String, dynamic>,
+          targets: jsonList(json["targets"], jsonStr),
+          cues: jsonList(json["cues"], TimelineCue.fromJson)
+            ..sort((a, b) => a.frame.compareTo(b.frame)),
+          words: jsonList(json["words"], SpokenWord.fromJson)
+            ..sort((a, b) => a.frame.compareTo(b.frame)),
+          dialogue: DialogueSpec.fromJson(json["dialogue"]),
+          textStyles: jsonList(json["textStyles"], NamedTextStyle.fromJson),
+          scores: jsonObjects(json["scores"], MusicScore.fromJson),
+          sheets: DataSheet.listFromJson(json["sheets"]),
+        )),
+        ownSourcesIn(json)));
   }
 
   /// decode returns null rather than throwing, so a file that will not parse

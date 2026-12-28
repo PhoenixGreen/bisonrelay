@@ -1,4 +1,4 @@
-import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/football_form.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -129,7 +129,7 @@ void main() {
   group("writing it into the table", () {
     var source = const DataSource(
       kind: DataKind.url,
-      where: "https://api.football-data.org/v4/competitions/PL/standings",
+      path: "https://api.football-data.org/v4/competitions/PL/standings",
       matchColumn: 0,
       preset: "football-data.org",
       columns: [
@@ -220,7 +220,7 @@ void main() {
     // should be believed about.
     var source = const DataSource(
       kind: DataKind.url,
-      where: "https://api.football-data.org/v4/competitions/PL/standings",
+      path: "https://api.football-data.org/v4/competitions/PL/standings",
       matchColumn: 0,
       columns: [
         SourceColumn(header: "Team", path: "team.shortName"),

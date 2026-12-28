@@ -121,10 +121,10 @@ Future<List<List<String>>> footballFormFromResults(
   Future<dynamic> Function(String url) get,
 ) async {
   var wanted = source.columns.any((c) => c.path == "form");
-  if (!wanted || !source.where.contains("/standings")) return rows;
+  if (!wanted || !source.path.contains("/standings")) return rows;
 
   var results = await get(
-      source.where.replaceFirst("/standings", "/matches?status=FINISHED"));
+      source.path.replaceFirst("/standings", "/matches?status=FINISHED"));
   if (results == null) return rows;
 
   // As many games as the column has room for.

@@ -1,6 +1,7 @@
 import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -485,7 +486,7 @@ void main() {
     expect(find.byKey(const ValueKey("chartsChecks")), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey("chartsFix-0-0")));
     await tester.pumpAndSettle();
-    expect(chart().sheet!.group, "total");
+    expect(chart().sheet!.group, Aggregate.total);
     expect(chart().data.categories, ["W", "D", "L"]);
     expect(chart().data.series.single.values, [79, 44, 40]);
     expect(find.byKey(const ValueKey("chartsChecks")), findsNothing);

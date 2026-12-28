@@ -71,8 +71,9 @@ every element shares (`canvas_element.dart`). It holds:
 - **sheets** (`DataSheet`) that tables and charts are views of
   (`SheetLink`, through `SheetView`), vector shapes bind cells of
   (`VectorBind`), and other sheets are made from (`SheetMade`). A sheet
-  holds where its numbers come from (`DataSource`), the one home of a
-  source, so every view of it follows one refresh (`_refreshSheet`); a
+  holds where its numbers come from (`DataSource`, filled in by a preset
+  in `model/presets/data_presets.dart`), the one home of a source, so
+  every view of it follows one refresh (`_refreshSheet`); a
   source an older file kept on a table or chart moves onto its sheet as
   the file opens (`ownSourcesIn`, `sourcesAdopted`);
 - the **session** (clip slots), cast, cues, scores and audio settings.
@@ -86,20 +87,21 @@ other scenes, the master and the Cast) and `withEveryList` changes them,
 keeping each list it leaves alone. A walk of its own passes one over: a
 view of a sheet left in the Cast would bring the sheet back on opening.
 Rows and columns put in or taken out of a sheet, or a column moved
-(`columnMoved`, as a source's columns are reordered), move in one pass
-(`model/data_sync.dart`) every view's range and the columns it names
-(`SheetLink.mapColumns`), each bound shape's cell, each made sheet's columns
-(`SheetMade.mapColumns`) and the sheet's source's
-(`DataSource.withColumnsShifted`); a new field naming a column joins one of
-these.
+(`columnMoved`, as a source's columns are reordered), are one change
+(`_Change`, in `model/data_sync.dart`) that moves in one pass every view's
+range and the columns it names (`SheetLink.mapColumns`), each bound shape's
+cell, each made sheet's columns (`SheetMade.mapColumns`), the sheet's own
+formulas, formats and colour rules, and its source's columns
+(`DataSource.withColumnsShifted`, `DataSource.withColumnMoved`); a new field
+naming a column joins one of these.
 
 ### Saved form
 
 A document is JSON (`toJson`, `CanvasDocument.fromJson`, `elementFromJson`).
 Reading never refuses a document. Every field has a fallback for a missing
-or mistyped value (`jsonString`, `jsonInt`, `jsonSpec`...), so an older
-build reads a newer file as well as it can and a newer build reads an older
-one. `canvasFormatVersion` is written but is never used to refuse a file.
+or mistyped value (`jsonString`, `jsonInt`, `jsonSpec`, `jsonEnum`...),
+so an older build reads a newer file as well as it can and a newer build
+reads an older one. `canvasFormatVersion` is written but is never used to refuse a file.
 
 A document can come from somebody else, so reading also bounds it: numbers
 must be finite (`finiteJson`); sizes, counts and lengths are clamped; a scene

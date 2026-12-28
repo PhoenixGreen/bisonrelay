@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
-import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
@@ -130,14 +130,14 @@ void main() {
       // worse than replacing nothing.
       var source = const DataSource(
           kind: DataKind.file,
-          where: "x",
+          path: "x",
           rowsPath: "nothing.here",
           columns: [SourceColumn(header: "A", path: "a")]);
       expect(rowsFromJson(standings(), source), isEmpty);
     });
 
     test("a plain list of records needs no path", () {
-      var source = const DataSource(kind: DataKind.file, where: "x", columns: [
+      var source = const DataSource(kind: DataKind.file, path: "x", columns: [
         SourceColumn(header: "Name", path: "name"),
         SourceColumn(header: "Score", path: "score"),
       ]);
@@ -273,12 +273,15 @@ void main() {
       // keys to *something* was not enough: XRP keyed to xrp, which
       // CoinGecko has never heard of -- it files that coin as ripple. So
       // every suggested name must map to an id the source actually has.
-      var known = {for (var (id, _) in geckoCoinsForTest) id};
+      // Two names keying to one id would ask for one coin twice and the
+      // other never.
+      var asked = <String, String>{};
       for (var name in coinGeckoMarkets.rowNames) {
         var id = coinGeckoMarkets.idFor(name);
         expect(id, isNotEmpty, reason: name);
-        expect(known, contains(id),
-            reason: "$name would be asked for as \"$id\"");
+        expect(asked[id], isNull,
+            reason: "$name would be asked for as \"$id\", as ${asked[id]} is");
+        asked[id] = name;
       }
     });
 
@@ -347,7 +350,7 @@ void main() {
 
       var source = footballData
           .applyTo(const DataSource(), "PL")
-          .copyWith(kind: DataKind.file, where: file.path);
+          .copyWith(kind: DataKind.file, path: file.path);
       // allowFetching stays false throughout: a file must never need it.
       var result = await loadData(source);
       expect(result.worked, isTrue, reason: result.problem);
@@ -358,7 +361,7 @@ void main() {
       await dataFiles.allow("/nowhere/at/all.json");
       var result = await loadData(const DataSource(
           kind: DataKind.file,
-          where: "/nowhere/at/all.json",
+          path: "/nowhere/at/all.json",
           columns: [SourceColumn(header: "A", path: "a")]));
       expect(result.worked, isFalse);
       expect(result.problem, contains("no file"));
@@ -368,7 +371,7 @@ void main() {
       await dataFiles.allow(dir.path);
       var result = await loadData(DataSource(
           kind: DataKind.file,
-          where: dir.path,
+          path: dir.path,
           columns: const [SourceColumn(header: "A", path: "a")]));
       expect(result.problem, contains("not a file"));
     });
@@ -378,7 +381,7 @@ void main() {
     test("a file not allowed is not read, by anything", () async {
       var file = File("${dir.path}/secret.json")..writeAsStringSync("[]");
       var result =
-          await loadJson(DataSource(kind: DataKind.file, where: file.path));
+          await loadJson(DataSource(kind: DataKind.file, path: file.path));
       expect(result.worked, isFalse);
       expect(result.problem, contains("not been allowed"));
     });
@@ -405,7 +408,7 @@ void main() {
       await dataFiles.allow(file.path);
       var result = await loadData(DataSource(
           kind: DataKind.file,
-          where: file.path,
+          path: file.path,
           columns: const [SourceColumn(header: "A", path: "a")]));
       expect(result.worked, isFalse);
       expect(result.problem, contains("not JSON"));
@@ -469,7 +472,7 @@ void main() {
 
     var back = CanvasDocument.decode(encoded)!.sheets.single.source;
     expect(back.host, "api.football-data.org");
-    expect(back.columns.length, footballDataColumns.length);
+    expect(back.columns.length, footballData.columns.length);
   });
 
   group("a chart reading a table", () {
@@ -495,7 +498,7 @@ void main() {
     // hand-made column wiped twice a week.
     var source = const DataSource(
       kind: DataKind.file,
-      where: "x",
+      path: "x",
       matchColumn: 1,
       columns: [
         SourceColumn(header: "Pos", path: "position"),
@@ -595,11 +598,11 @@ void main() {
 
   test("the football preset names its badge column and hides it", () {
     expect(footballData.hiddenHeaders, [0, 1]);
-    expect(footballDataColumns[1].header, "Badge");
-    expect(footballDataColumns[1].keep, isTrue,
+    expect(footballData.columns[1].header, "Badge");
+    expect(footballData.columns[1].keep, isTrue,
         reason: "badges chosen by hand survive a refresh");
     expect(footballData.matchColumn, 2);
-    expect(footballDataColumns[footballData.matchColumn].header, "Team",
+    expect(footballData.columns[footballData.matchColumn].header, "Team",
         reason: "rows are matched by the club, not by their position");
   });
 
@@ -614,7 +617,7 @@ void main() {
 
     var source = const DataSource(
       kind: DataKind.file,
-      where: "x",
+      path: "x",
       matchColumn: 2,
       columns: [
         SourceColumn(header: "Position", path: "position"),
@@ -669,12 +672,9 @@ void main() {
     const column =
         SourceColumn(header: "Form", path: "form", spread: 5, divider: "|");
 
-    List<List<String>> rowsFor(String form) => rowsFromJson(
-            [
-              {"form": form},
-            ],
-            const DataSource(
-                kind: DataKind.file, where: "x", columns: [column]));
+    List<List<String>> rowsFor(String form) => rowsFromJson([
+          {"form": form},
+        ], const DataSource(kind: DataKind.file, path: "x", columns: [column]));
 
     test("five results are laid out with the last marked off", () {
       expect(rowsFor("D,W,W,W,W")[1].single, "D W W W | W");
@@ -696,23 +696,23 @@ void main() {
           [
             {"form": "D,W,W"},
           ],
-          const DataSource(kind: DataKind.file, where: "x", columns: [
+          const DataSource(kind: DataKind.file, path: "x", columns: [
             SourceColumn(header: "Form", path: "form"),
           ]));
       expect(plain[1].single, "D,W,W");
     });
 
     test("the preset asks for one, and knows what else the API sends", () {
-      expect(footballDataColumns.last.path, "form");
-      expect(footballDataColumns.last.spread, 6);
-      expect(footballDataColumns.last.divider, "|");
+      expect(footballData.columns.last.path, "form");
+      expect(footballData.columns.last.spread, 6);
+      expect(footballData.columns.last.divider, "|");
 
       // Every field a standings record carries, so the mapping is a list
       // before anything has been fetched. Taken from the published response.
       for (var field in ["form", "team.tla", "team.name", "goalDifference"]) {
         expect(footballData.fields, contains(field), reason: field);
       }
-      for (var column in footballDataColumns) {
+      for (var column in footballData.columns) {
         expect(footballData.fields, contains(column.path),
             reason: "the preset maps ${column.path}");
       }
@@ -850,7 +850,7 @@ void main() {
       await dataFiles.allow(file.path);
       return loadData(DataSource(
           kind: DataKind.file,
-          where: file.path,
+          path: file.path,
           columns: const [SourceColumn(header: "A", path: "position")]));
     }
 
@@ -883,7 +883,7 @@ void main() {
           [
             {"form": null},
           ],
-          const DataSource(kind: DataKind.file, where: "x", columns: [
+          const DataSource(kind: DataKind.file, path: "x", columns: [
             SourceColumn(header: "Form", path: "form", spread: 5, divider: "|"),
           ]));
       expect(rows[1].single, "— — — — | —");
@@ -904,7 +904,7 @@ void main() {
                 "team": {"tla": "MCI", "shortName": "Man City"},
               },
             ],
-            DataSource(kind: DataKind.file, where: "x", columns: [
+            DataSource(kind: DataKind.file, path: "x", columns: [
               SourceColumn(header: "Custom", template: template),
             ]));
 
@@ -931,7 +931,7 @@ void main() {
           [
             {"a": "from the path", "b": "from the template"},
           ],
-          const DataSource(kind: DataKind.file, where: "x", columns: [
+          const DataSource(kind: DataKind.file, path: "x", columns: [
             SourceColumn(header: "C", path: "a", template: "{b}"),
           ]));
       expect(rows[1].single, "from the template");
@@ -960,9 +960,9 @@ void main() {
     });
 
     test("the preset asks for six of them", () {
-      expect(footballDataColumns.last.header, "Custom form");
-      expect(footballDataColumns.last.spread, 6);
-      expect(footballDataColumns.last.divider, "|");
+      expect(footballData.columns.last.header, "Custom form");
+      expect(footballData.columns.last.spread, 6);
+      expect(footballData.columns.last.divider, "|");
     });
   });
 
@@ -1000,7 +1000,8 @@ void main() {
         name.toLowerCase().replaceAll(RegExp(r" (network|token)$"), "").trim();
     var seen = <String, String>{};
     var twice = <String>[];
-    for (var (id, name) in geckoCoinsForTest) {
+    for (var name in coinGeckoMarkets.rowNames) {
+      var id = coinGeckoMarkets.idFor(name);
       if (seen[coin(name)] case var other?) twice.add("$other and $id");
       seen[coin(name)] = id;
     }
@@ -1192,8 +1193,8 @@ void main() {
       };
       var doc = read(json);
       var t = doc.elements.single;
-      expect(sheetOf(doc, t).source.where, "https://example.org/a");
-      expect(doc.sheets.singleWhere((s) => s.id == "s").source.where,
+      expect(sheetOf(doc, t).source.path, "https://example.org/a");
+      expect(doc.sheets.singleWhere((s) => s.id == "s").source.path,
           "https://example.org/b");
       sameAsShown(doc, json);
     });
@@ -1211,7 +1212,7 @@ void main() {
       };
       var doc = read(same);
       expect(doc.sheets, hasLength(1));
-      expect(doc.sheets.single.source.where, "https://example.org/a");
+      expect(doc.sheets.single.source.path, "https://example.org/a");
       expect([for (var e in doc.elements) linkOf(e)!.sheet], ["s", "s"]);
       sameAsShown(doc, same);
 
@@ -1223,7 +1224,7 @@ void main() {
         ]
       };
       doc = read(differ);
-      expect([for (var e in doc.elements) sheetOf(doc, e).source.where],
+      expect([for (var e in doc.elements) sheetOf(doc, e).source.path],
           ["https://example.org/a", "https://example.org/b"]);
       sameAsShown(doc, differ);
     });
@@ -1253,7 +1254,7 @@ void main() {
       };
       var doc = read(json);
       var seen = {
-        for (var e in doc.everyElement()) e.id: sheetOf(doc, e).source.where
+        for (var e in doc.everyElement()) e.id: sheetOf(doc, e).source.path
       };
       expect(seen, {
         for (var id in ["here", "there", "over", "member"])

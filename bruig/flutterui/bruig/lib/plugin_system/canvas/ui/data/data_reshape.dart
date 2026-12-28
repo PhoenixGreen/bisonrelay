@@ -34,7 +34,7 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
   Set<int> _keep = {0};
   Set<int> _values = {2};
   int _rows = 0, _columns = 1, _value = 2, _by = 0, _on = 0, _otherOn = 0;
-  String _how = "total";
+  Aggregate _how = Aggregate.total;
   String _other = "";
 
   CanvasController get c => widget.controller;
@@ -213,16 +213,16 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
                   studioRow([
                     _drop("dataStudioReshapeBy", "Rows with the same", _by,
                         cols, (v) => setState(() => _by = v)),
-                    studioDrop<String>(
+                    studioDrop<Aggregate>(
                         key: const ValueKey("dataStudioReshapeHow"),
                         label: "Their numbers",
                         value: _how,
                         options: const [
-                          ("total", "Added up"),
-                          ("average", "Averaged"),
-                          ("count", "Counted"),
-                          ("most", "The most"),
-                          ("least", "The least"),
+                          (Aggregate.total, "Added up"),
+                          (Aggregate.average, "Averaged"),
+                          (Aggregate.count, "Counted"),
+                          (Aggregate.most, "The most"),
+                          (Aggregate.least, "The least"),
                         ],
                         onChanged: (v) => setState(() => _how = v)),
                   ]),

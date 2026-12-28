@@ -237,21 +237,27 @@ void main() {
     test("dates are read out of the unformatted rows", () {
       // The formatted cell has lost them: "Feb 26" has no day in it, and a
       // two-digit year does not parse back to anything anybody means.
-      expect(datesIn(const [], 0), isNull);
-      expect(
-          datesIn(const [
-            ["Date"],
-            ["not a date"],
-          ], 0),
-          isNull);
-      var dates = datesIn(const [
-        ["Date"],
-        ["1454889600"],
-        ["2026-02-07T00:00:00Z"],
-      ], 0);
-      expect(dates!.length, 2);
-      expect(dates.first!.toUtc().year, 2016);
-      expect(dates.last!.toUtc().day, 7);
+      // Kept to one where it thins, so the first row kept says the dates
+      // were read.
+      var yearly = _dated(
+          most: 1,
+          interval:
+              const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7));
+      const rows = [
+        ["Date", "Value"],
+        ["Feb 16", "1"],
+        ["Feb 26", "2"],
+      ];
+      List<List<String>> raw(String a, String b) => [
+            ["Date", "Value"],
+            [a, "1"],
+            [b, "2"],
+          ];
+      expect(_kept(yearly, rows, raw("not a date", "nor this")), [rows.last],
+          reason: "no date to read: thinned");
+      expect(_kept(yearly, rows, raw("1454889600", "2026-02-07T00:00:00Z")),
+          rows.skip(1),
+          reason: "seconds and a written date both read");
     });
 
     test("the source's keeping survives being saved and read back", () {

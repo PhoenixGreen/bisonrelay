@@ -269,6 +269,7 @@ part 'controller/play_tasks.dart';
 part 'controller/layouts.dart';
 part 'controller/data_views.dart';
 part 'controller/data_sheets.dart';
+part 'controller/page_style.dart';
 
 // canvas_controller.dart holds everything about the canvas being edited
 // that is not the document itself: the selection, the playhead, the zoom,

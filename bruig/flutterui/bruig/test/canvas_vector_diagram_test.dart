@@ -335,19 +335,19 @@ void main() {
           reason: "by name, any case");
       var doc = const CanvasDocument()
           .copyWith(sheets: [sheet]).addElement(drawingOf([bar("B3")]));
-      var bound = vectorsBound(doc);
+      var bound = dataRefreshed(doc);
       var v = bound.elementById("v") as VectorElement;
       expect(v.shapes!.first.bind!.value, 107);
       expect(vectorShown(v.shapes!).first.path.getBounds(),
           const Rect.fromLTWH(0, 0, 100, 20));
-      expect(identical(vectorsBound(bound), bound), isTrue,
+      expect(identical(dataRefreshed(bound), bound), isTrue,
           reason: "nothing to do the second time");
     });
 
     test("a sheet changed re-reads every bound shape", () {
       var was = const CanvasDocument()
           .copyWith(sheets: [sheet]).addElement(drawingOf([bar("B2")]));
-      was = vectorsBound(was);
+      was = dataRefreshed(was);
       var next = was.copyWith(sheets: [
         DataSheet(id: "s1", name: "Bench", cells: [
           ...sheet.cells.take(1),
@@ -361,13 +361,14 @@ void main() {
     });
 
     test("with its sheet gone, a bound shape keeps its last value", () {
-      var doc = const CanvasDocument().addElement(drawingOf([
+      var doc = const CanvasDocument()
+          .copyWith(sheets: [sheet]).addElement(drawingOf([
         VectorShape(
             paths: [box(0, 0, 200, 20)],
             bind: const VectorBind(
                 sheet: "gone", cell: "B2", max: 214, value: 29)),
       ]));
-      var v = vectorsBound(doc).elementById("v") as VectorElement;
+      var v = dataRefreshed(doc).elementById("v") as VectorElement;
       expect(v.shapes!.first.bind!.value, 29);
     });
   });

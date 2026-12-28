@@ -145,9 +145,9 @@ class SheetLink {
 
   // How a chart reads its rows (the Data Studio's Charts tab):
 
-  /// group brings rows with the same label together: "" each row, or
-  /// "total", "average", "count", "most", "least" of their numbers.
-  final String group;
+  /// group brings rows with the same label together, made one by how it
+  /// names (null, each row its own).
+  final Aggregate? group;
 
   /// bottom takes the last [top] rows rather than the first.
   final bool bottom;
@@ -195,7 +195,7 @@ class SheetLink {
       this.top = 0,
       this.whereColumn = -1,
       this.where = "",
-      this.group = "",
+      this.group,
       this.bottom = false,
       this.places = "",
       this.gap = true,
@@ -218,7 +218,7 @@ class SheetLink {
   /// charted is whether it reads its rows as only a chart can: grouped, one
   /// date at a time, coloured by a column, or by places or from the bottom.
   bool get charted =>
-      group.isNotEmpty ||
+      group != null ||
       through >= 0 ||
       colourBy >= 0 ||
       places.trim().isNotEmpty ||
@@ -227,6 +227,8 @@ class SheetLink {
       bins > 0 ||
       split >= 0;
 
+  /// copyWith is it with each field given changed; [ungrouped] is it with
+  /// its [group] let go.
   SheetLink copyWith(
           {String? sheet,
           CellRange? range,
@@ -237,7 +239,8 @@ class SheetLink {
           int? top,
           int? whereColumn,
           String? where,
-          String? group,
+          Aggregate? group,
+          bool ungrouped = false,
           bool? bottom,
           String? places,
           bool? gap,
@@ -257,7 +260,7 @@ class SheetLink {
           top: top ?? this.top,
           whereColumn: whereColumn ?? this.whereColumn,
           where: where ?? this.where,
-          group: group ?? this.group,
+          group: ungrouped ? null : group ?? this.group,
           bottom: bottom ?? this.bottom,
           places: places ?? this.places,
           gap: gap ?? this.gap,
@@ -305,7 +308,7 @@ class SheetLink {
         if (top > 0) "top": top,
         if (whereColumn >= 0 && where.isNotEmpty) "whereColumn": whereColumn,
         if (whereColumn >= 0 && where.isNotEmpty) "where": where,
-        if (group.isNotEmpty) "group": group,
+        if (group != null) "group": group!.name,
         if (bottom) "bottom": true,
         if (places.isNotEmpty) "places": places,
         if (!gap) "gap": false,
@@ -333,7 +336,7 @@ class SheetLink {
         top: n("top", 0),
         whereColumn: n("whereColumn", -1),
         where: jsonString(j["where"], ""),
-        group: jsonString(j["group"], ""),
+        group: jsonEnum(Aggregate.values, j["group"], null),
         bottom: j["bottom"] == true,
         places: jsonString(j["places"], ""),
         gap: j["gap"] != false,
@@ -406,10 +409,6 @@ enum Aggregate {
   count,
   most,
   least;
-
-  /// named is the one called [how], or null for none or one this build
-  /// does not know.
-  static Aggregate? named(String how) => values.asNameMap()[how];
 
   /// apply is it of [values]: count is how many there are, gaps too (a row
   /// each); the rest leave gaps (NaN) out and come to NaN where none is
@@ -827,7 +826,7 @@ class CellFormat {
 
   static CellFormat? fromJson(Object? j) {
     if (j is! Map) return null;
-    var kind = CellFormatKind.values.asNameMap()[j["kind"]];
+    var kind = jsonEnum(CellFormatKind.values, j["kind"], null);
     if (kind == null) return null;
     return CellFormat(kind,
         decimals: jsonNum(j["decimals"])?.toInt().clamp(0, maxDecimals),
@@ -1065,7 +1064,7 @@ class SheetRule {
   static SheetRule? fromJson(Object? j) {
     if (j is! Map) return null;
     var range = CellRange.parse(jsonId(j["range"], ""));
-    var kind = SheetRuleKind.values.asNameMap()[j["kind"]];
+    var kind = jsonEnum(SheetRuleKind.values, j["kind"], null);
     if (range == null || kind == null) return null;
     Color c(String k, Color or) => j[k] is int ? Color(j[k] as int) : or;
     const plain = SheetRule(CellRange(0, 0, 0, 0), SheetRuleKind.bars);

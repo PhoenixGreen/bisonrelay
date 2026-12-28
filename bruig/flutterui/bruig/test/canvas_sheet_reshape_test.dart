@@ -77,12 +77,16 @@ void main() {
       ["Rest", "4"],
     ]);
     expect(
-        reshaped(const SheetMade("g", ReshapeKind.group, by: 1, how: "average"),
+        reshaped(
+            const SheetMade("g", ReshapeKind.group,
+                by: 1, how: Aggregate.average),
             s)[1],
         ["Top", "8"]);
     expect(
         reshaped(
-            const SheetMade("g", ReshapeKind.group, by: 1, how: "count"), s),
+            const SheetMade("g", ReshapeKind.group,
+                by: 1, how: Aggregate.count),
+            s),
         [
           ["Group", "Count"],
           ["Top", "2"],
@@ -95,7 +99,12 @@ void main() {
   test("a group with no numbers in a column comes to a blank", () {
     var s = DataSheet(
         id: "g", cells: cellsOf("Club\tGroup\tPts\nA\tTop\t\nB\tLow\t3"));
-    for (var how in ["total", "average", "most", "least"]) {
+    for (var how in [
+      Aggregate.total,
+      Aggregate.average,
+      Aggregate.most,
+      Aggregate.least
+    ]) {
       expect(
           reshaped(SheetMade("g", ReshapeKind.group, by: 1, how: how), s),
           [
@@ -103,7 +112,7 @@ void main() {
             ["Top", ""],
             ["Low", "3"],
           ],
-          reason: how);
+          reason: how.name);
     }
   });
 

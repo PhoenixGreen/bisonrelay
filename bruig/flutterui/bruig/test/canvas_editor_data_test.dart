@@ -13,7 +13,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/table_data_editor.dart';
-import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
@@ -180,7 +180,7 @@ void main() {
       _connect(
           controller,
           const DataSource(kind: DataKind.file)
-              .copyWith(where: "/nowhere/none.json"));
+              .copyWith(path: "/nowhere/none.json"));
       await tester.pumpAndSettle();
 
       // One on the Table section and one on the Data section, both saying
@@ -1513,7 +1513,7 @@ void main() {
       var source = _sourceIn(controller);
       expect(source.preset, dcrdataChart.id);
       expect(source.shape, DataShape.columns);
-      expect(source.where, contains("dcrdata.decred.org"));
+      expect(source.path, contains("dcrdata.decred.org"));
       expect(source.columns.length, 2);
       expect(chartIn(controller).sheet!.series, [1]);
       expect(source.most, greaterThan(0),
@@ -1555,7 +1555,7 @@ void main() {
         tester,
         source: dcrdataChart
             .applyTo(const DataSource(), "coin-supply")
-            .copyWith(kind: DataKind.file, where: file.path),
+            .copyWith(kind: DataKind.file, path: file.path),
         series: const [1],
       );
       expect(chartIn(controller).data.isEmpty, isTrue);
@@ -1603,7 +1603,7 @@ void main() {
             SourceColumn(header: "Transactions", path: "count"),
           ],
           shape: DataShape.columns,
-        ).copyWith(where: file.path),
+        ).copyWith(path: file.path),
         series: const [1],
       );
 

@@ -32,7 +32,7 @@ extension ChartsChecks on ChartsDesignState {
       ));
     }
     // Labels repeated and nothing gathering them: only each last shows.
-    if (l.group.isEmpty && l.through < 0 && !(l.colourBy >= 0 && n > 0)) {
+    if (l.group == null && l.through < 0 && !(l.colourBy >= 0 && n > 0)) {
       var g = l.range, seen = <String>{}, twice = false;
       for (var r = g.r0 + 1; r <= g.r1; r++) {
         if (!seen.add(sheetShown(s, r, g.c0 + l.labels))) twice = true;
@@ -48,7 +48,10 @@ extension ChartsChecks on ChartsDesignState {
                 "Play through ${_columnName(date)}",
                 () => _setLink(l.copyWith(through: date))
               ),
-            ("Total for each", () => _setLink(l.copyWith(group: "total"))),
+            (
+              "Total for each",
+              () => _setLink(l.copyWith(group: Aggregate.total))
+            ),
           ]
         ));
       }

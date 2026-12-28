@@ -117,7 +117,7 @@ ChartElement storySteps(ChartElement e, List<String> lines) {
 /// its dates.
 ChartElement chartShownAt(ChartElement e, CanvasDocument? doc, int frame,
     {double between = 0}) {
-  var sheet = doc?.sheets.where((s) => s.id == e.sheet?.sheet).firstOrNull;
+  var sheet = doc?.sheetById(e.sheet?.sheet ?? "");
   if (sheet == null || doc == null) return e;
   var rate = doc.frameRate;
   var at = frame + between;

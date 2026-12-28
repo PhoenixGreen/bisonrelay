@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
@@ -34,7 +34,7 @@ const league = [
 
 const source = DataSource(
   kind: DataKind.file,
-  where: "/nowhere.json",
+  path: "/nowhere.json",
   columns: [
     SourceColumn(header: "Team", path: "name"),
     SourceColumn(header: "Pts", path: "points"),
@@ -192,7 +192,7 @@ void main() {
           answer,
           const DataSource(
               kind: DataKind.file,
-              where: "x",
+              path: "x",
               rowsPath: "standings.0.table",
               columns: [
                 SourceColumn(header: "Team", path: "team.name"),
@@ -216,7 +216,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await dataFiles.allow(file.path);
       await dataFiles.allow("${dir.path}/gone.json");
-      var got = await fetchSheetRows(source.copyWith(where: file.path), league,
+      var got = await fetchSheetRows(source.copyWith(path: file.path), league,
           allowed: false, proxied: false);
       expect(got.worked, isTrue);
       expect(got.rows, [
@@ -225,11 +225,11 @@ void main() {
         ["Spurs", "4"],
       ]);
       var missing = await fetchSheetRows(
-          source.copyWith(where: "${dir.path}/gone.json"), league,
+          source.copyWith(path: "${dir.path}/gone.json"), league,
           allowed: false, proxied: false);
       expect(missing.problem, contains("no file"));
       var web = await fetchSheetRows(
-          source.copyWith(kind: DataKind.url, where: "https://example.com/x"),
+          source.copyWith(kind: DataKind.url, path: "https://example.com/x"),
           league,
           allowed: false,
           proxied: false);

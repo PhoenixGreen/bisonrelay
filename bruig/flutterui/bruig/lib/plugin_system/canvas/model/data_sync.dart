@@ -35,8 +35,8 @@ CanvasElement withLink(CanvasElement e, SheetLink link) => switch (e) {
       _ => e,
     };
 
-/// viewFromSheet is [e] made from its sheet; [e] itself if it already agrees.
-CanvasElement viewFromSheet(CanvasElement e, DataSheet sheet) {
+/// _viewFromSheet is [e] made from its sheet; [e] itself if it already agrees.
+CanvasElement _viewFromSheet(CanvasElement e, DataSheet sheet) {
   var link = linkOf(e);
   if (link == null) return e;
   if (e is TableElement) {
@@ -104,17 +104,10 @@ ChartData chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
       ? _chartedData(sheet, link, was, type)
       : (
           _plainData(sheet, link, was),
-          (int col) {
-            var g = link.range;
-            return [
-              for (var r in viewRows(sheet, link))
-                switch (sheetValue(sheet, r, g.c0 + col)) {
-                  double v => v,
-                  String t when isoDateYear(t) != null => isoDateYear(t)!,
-                  _ => double.nan,
-                }
-            ];
-          }
+          (int col) => [
+                for (var r in viewRows(sheet, link))
+                  _chartNumber(sheet, r, link.range.c0 + col)
+              ]
         );
   // A scatter's points named from their own column, row for row.
   if (link.pointNames >= 0 &&
@@ -167,6 +160,16 @@ ChartData chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
   ]);
 }
 
+/// _chartNumber is cell [r], [c] of [sheet] as a chart draws it: its
+/// number, a date ("2026-06-15") as a year and how far through it, and
+/// anything else a gap (NaN).
+double _chartNumber(DataSheet sheet, int r, int c) =>
+    switch (sheetValue(sheet, r, c)) {
+      double v => v,
+      String t when isoDateYear(t) != null => isoDateYear(t)!,
+      _ => double.nan,
+    };
+
 ChartData _plainData(DataSheet sheet, SheetLink link, ChartData was) {
   var g = link.range;
   var rows = viewRows(sheet, link);
@@ -175,14 +178,7 @@ ChartData _plainData(DataSheet sheet, SheetLink link, ChartData was) {
       () {
         var c = g.c0 + p;
         var name = sheetShown(sheet, g.r0, c);
-        var values = [
-          for (var r in rows)
-            switch (sheetValue(sheet, r, c)) {
-              double v => v,
-              String t when isoDateYear(t) != null => isoDateYear(t)!,
-              _ => double.nan,
-            }
-        ];
+        var values = [for (var r in rows) _chartNumber(sheet, r, c)];
         return i < was.series.length
             ? was.series[i].copyWith(name: name, values: values)
             : ChartSeries(
@@ -295,15 +291,9 @@ bool sameData(ChartData a, ChartData b) {
         [for (var c = 0; c < width; c++) sheet.raw(range.r0 + r, range.c0 + c)],
     ];
     void want(int r, int c, String text, {double? number}) {
-      var sr = range.r0 + r, sc = range.c0 + c;
-      var same = number != null
-          ? switch (sheetValue(sheet, sr, sc)) {
-              double v => v == number,
-              null => number.isNaN,
-              _ => false,
-            }
-          : sheetShown(sheet, sr, sc) == text;
-      if (!same) block[r][c] = text;
+      if (!_readsAs(sheet, range.r0 + r, range.c0 + c, text, number)) {
+        block[r][c] = text;
+      }
     }
 
     for (var (i, s) in data.series.indexed) {
@@ -325,6 +315,17 @@ bool sameData(ChartData a, ChartData b) {
   return (sheet, link);
 }
 
+/// _readsAs is whether cell [r], [c] of [sheet] already reads as a view
+/// shows it: as [number] where it is one (a gap, blank), else as [text].
+bool _readsAs(DataSheet sheet, int r, int c, String text, double? number) =>
+    number != null
+        ? switch (sheetValue(sheet, r, c)) {
+            double v => v == number,
+            null => number.isNaN,
+            _ => false,
+          }
+        : sheetShown(sheet, r, c) == text;
+
 /// _mappedBack is [sheet] with what view [e] changed written into the rows
 /// each of its rows shows (it may sort, filter or cut them to its top). Its
 /// range stays: rows it gained or lost can't be placed from here.
@@ -333,14 +334,7 @@ DataSheet _mappedBack(DataSheet sheet, CanvasElement e, SheetLink link) {
   var order = [g.r0, ...viewRows(sheet, link)];
   var out = sheet;
   void put(int r, int c, String text, {double? number}) {
-    var same = number != null
-        ? switch (sheetValue(sheet, r, c)) {
-            double v => v == number,
-            null => number.isNaN,
-            _ => false,
-          }
-        : sheetShown(sheet, r, c) == text;
-    if (!same) out = out.withCell(r, c, text);
+    if (!_readsAs(sheet, r, c, text, number)) out = out.withCell(r, c, text);
   }
 
   if (e is TableElement) {
@@ -487,7 +481,7 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
     if (linked is ChartElement && linked.fromTable.tableId.isNotEmpty) {
       linked = linked.copyWith(fromTable: const TableLink());
     }
-    return viewFromSheet(linked, byId[link.sheet]!);
+    return _viewFromSheet(linked, byId[link.sheet]!);
   });
 }
 
@@ -495,11 +489,11 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
 /// remaking what the file doesn't keep (a table's colour-rule looks).
 CanvasDocument dataRefreshed(CanvasDocument doc) {
   if (doc.sheets.isEmpty) return doc;
-  doc = vectorsBound(doc);
+  doc = _vectorsBound(doc);
   var sheets = {for (var s in doc.sheets) s.id: s};
   return _mapViews(doc, (e) {
     var sheet = sheets[linkOf(e)?.sheet];
-    return sheet == null ? e : viewFromSheet(e, sheet);
+    return sheet == null ? e : _viewFromSheet(e, sheet);
   });
 }
 
@@ -522,9 +516,9 @@ double? boundValue(List<DataSheet> sheets, VectorBind bind) {
   return v is num && v.isFinite ? v.toDouble() : null;
 }
 
-/// vectorsBound is [doc] with every bound shape (VectorBind) holding its
+/// _vectorsBound is [doc] with every bound shape (VectorBind) holding its
 /// cell's number as the sheets have it now; [doc] itself when none changed.
-CanvasDocument vectorsBound(CanvasDocument doc) => _mapViews(doc, (e) {
+CanvasDocument _vectorsBound(CanvasDocument doc) => _mapViews(doc, (e) {
       var v = e as VectorElement;
       var shapes = v.shapes!;
       List<VectorShape>? out;
@@ -541,11 +535,11 @@ CanvasDocument vectorsBound(CanvasDocument doc) => _mapViews(doc, (e) {
     }, which: _boundShapes);
 
 /// dataSynced is [next], a change from [was], with its sheets and every
-/// view of them in step, and every bound shape (see vectorsBound) holding
+/// view of them in step, and every bound shape (see _vectorsBound) holding
 /// its number; [next] itself when it changed no data.
 CanvasDocument dataSynced(CanvasDocument was, CanvasDocument next) {
   var out = _dataSynced(was, next);
-  return identical(was.sheets, out.sheets) ? out : vectorsBound(out);
+  return identical(was.sheets, out.sheets) ? out : _vectorsBound(out);
 }
 
 CanvasDocument _dataSynced(CanvasDocument was, CanvasDocument next) {
@@ -615,7 +609,7 @@ CanvasDocument _dataSynced(CanvasDocument was, CanvasDocument next) {
     if (link.charted) continue;
     var sheet = sheets[link.sheet]!;
     if (changed.contains(link.sheet)) continue;
-    if (identical(viewFromSheet(e, sheet), e)) continue;
+    if (identical(_viewFromSheet(e, sheet), e)) continue;
     var (written, now) = _sheetWithView(sheet, e);
     sheets[link.sheet] = written;
     changed.add(link.sheet);
@@ -640,7 +634,7 @@ CanvasDocument _dataSynced(CanvasDocument was, CanvasDocument next) {
     var sheet = sheets[link.sheet];
     if (sheet == null) return e;
     var linked = relinked.containsKey(e.id) ? withLink(e, link) : e;
-    return viewFromSheet(linked, sheet);
+    return _viewFromSheet(linked, sheet);
   });
 }
 
@@ -666,9 +660,9 @@ double namingScore(DataSheet sheet, CellRange range, int col) {
   return words.toSet().length == words.length ? score : score / 2;
 }
 
-/// namingColumn is the column that best names its rows, or -1 for none.
-int namingColumn(DataSheet sheet, CellRange range) {
-  var best = -1;
+/// namingColumn is the column that best names its rows, or null for none.
+int? namingColumn(DataSheet sheet, CellRange range) {
+  int? best;
   var most = 0.0;
   for (var c = 0; c < range.clippedTo(sheet.used).cols; c++) {
     var score = namingScore(sheet, range, c);
@@ -716,32 +710,73 @@ int namingColumn(DataSheet sheet, CellRange range) {
 // As in Calc: a view's range moves with the cells it shows, grows when rows
 // or columns go in inside it and shrinks when they come out, and every
 // column anything names follows its column: a chart's labels and series,
-// a bound shape's cell, a made sheet's columns and the sheet's source's.
+// a bound shape's cell, a made sheet's columns, the sheet's colour rules
+// and formats, and its source's.
 
-/// _shift is where [n] rows or columns put in before [at] (n > 0), or the
-/// -n from [at] taken out (n < 0), move the one at [x] to; null where it
-/// was taken out.
-int? Function(int x) _shift(int at, int n) => (x) {
-      if (n > 0) return x >= at ? x + n : x;
-      if (x >= at && x < at - n) return null;
-      return x >= at - n ? x + n : x;
-    };
+/// _Change is one change to a sheet's rows or [columns], as everything
+/// naming a place in it follows: [to] is where row or column x goes (null
+/// where it was taken out), [block] where rows or columns a..b go (null
+/// where all of them were), [view] where a view's go, [formula] is a
+/// formula with its references moved, and [source] the sheet's source.
+typedef _Change = ({
+  bool columns,
+  int? Function(int x) to,
+  (int, int)? Function(int a, int b) block,
+  (int, int) Function(int a, int b) view,
+  String Function(String raw) formula,
+  DataSource Function(DataSource s) source,
+});
 
-/// _withSheet is [doc] with sheet [s] as [cells] after [n] rows (or
-/// [columns]) were put in before [at] or taken out from it: its formulas,
-/// formats and source following, and everything reading it in step in the
-/// same pass -- the views of it, the shapes bound to its cells and the
-/// sheets made from it.
+/// _shifted is [n] rows (or [columns]) put in before [at] (n > 0), or the
+/// -n from [at] taken out (n < 0). One put in among a source's columns is
+/// kept as typed; a view all of whose rows went keeps an empty one at [at].
+_Change _shifted(int at, int n, {bool columns = false}) => (
+      columns: columns,
+      to: (x) {
+        if (n > 0) return x >= at ? x + n : x;
+        if (x >= at && x < at - n) return null;
+        return x >= at - n ? x + n : x;
+      },
+      block: (a, b) => _spanAfter(a, b, at, n),
+      view: (a, b) => _spanAfter(a, b, at, n) ?? (at, at),
+      formula: (f) => movedFormula(f, at, n, columns: columns),
+      source: (s) => columns ? s.withColumnsShifted(at, n) : s,
+    );
+
+/// _columnMoved is column [from] moved to [to], as a source's columns are
+/// put in another order: a block of columns covers those its own went to,
+/// and a view keeps its columns, which go on being the source's.
+_Change _columnMoved(int from, int to) {
+  int map(int c) => movedIndex(c, from, to);
+  return (
+    columns: true,
+    to: map,
+    block: (a, b) {
+      var lo = map(a), hi = lo;
+      for (var c = a + 1; c <= b; c++) {
+        lo = math.min(lo, map(c));
+        hi = math.max(hi, map(c));
+      }
+      return (lo, hi);
+    },
+    view: (a, b) => (a, b),
+    formula: (f) => columnsMovedFormula(f, map),
+    source: (s) => s.withColumnMoved(from, to),
+  );
+}
+
+/// _withSheet is [doc] with sheet [s] as [cells] after [change]: its
+/// formulas, formats, colour rules and source following, and everything
+/// reading it in step in the same pass -- the views of it, the shapes
+/// bound to its cells and the sheets made from it.
 CanvasDocument _withSheet(
-    CanvasDocument doc, DataSheet s, List<List<String>> cells, int at, int n,
-    {bool columns = false}) {
-  var sheet = _moved(s, cells, at, n, columns: columns);
-  var to = _shift(at, n);
+    CanvasDocument doc, DataSheet s, List<List<String>> cells, _Change change) {
+  var columns = change.columns, to = change.to;
   int? column(int c) => columns ? to(c) : c;
   var out = doc.copyWith(sheets: [
     for (var x in doc.sheets)
       if (x.id == s.id)
-        sheet
+        _moved(s, cells, change)
       else if (x.made case var m? when columns)
         x.copyWith(made: m.mapColumns(s.id, to))
       else
@@ -751,18 +786,19 @@ CanvasDocument _withSheet(
     var link = linkOf(e);
     if (link == null || link.sheet != s.id) return e;
     var g = link.range;
-    var span = columns
-        ? _spanAfter(g.c0, g.c1, at, n) ?? (at, at)
-        : _spanAfter(g.r0, g.r1, at, n) ?? (at, at);
     var next = link.mapColumns(
         columns
-            ? CellRange(g.r0, span.$1, g.r1, span.$2)
-            : CellRange(span.$1, g.c0, span.$2, g.c1),
+            ? switch (change.view(g.c0, g.c1)) {
+                (var a, var b) => CellRange(g.r0, a, g.r1, b)
+              }
+            : switch (change.view(g.r0, g.r1)) {
+                (var a, var b) => CellRange(a, g.c0, b, g.c1)
+              },
         column);
     return next == link ? e : withLink(e, next);
   });
   // As a formula's reference moves: "#REF!" where its cell went.
-  return _bindsMoved(out, s, (f) => movedFormula(f, at, n, columns: columns));
+  return _bindsMoved(out, s, change.formula);
 }
 
 /// _bindsMoved is [doc] with every shape bound to a cell of [s] bound to
@@ -787,23 +823,15 @@ CanvasDocument _bindsMoved(
       return moved == null ? e : v.copyWith(shapes: moved);
     }, which: _boundShapes);
 
-DataSheet? _sheetIn(CanvasDocument doc, String id) =>
-    doc.sheets.where((s) => s.id == id).firstOrNull;
-
 /// _moved is [s] -- its cells already moved into [cells] -- with every
-/// formula's references and every cell's format following the [n] rows
-/// (or [columns]) put in before [at] or taken out from it, and its
-/// source's columns following its columns.
-DataSheet _moved(DataSheet s, List<List<String>> cells, int at, int n,
-    {bool columns = false}) {
+/// formula's references, every cell's and column's format and every colour
+/// rule following [change], and its source's columns following its columns.
+DataSheet _moved(DataSheet s, List<List<String>> cells, _Change change) {
+  var columns = change.columns, to = change.to;
   var fixed = [
     for (var row in cells)
-      [
-        for (var v in row)
-          v.startsWith("=") ? movedFormula(v, at, n, columns: columns) : v
-      ],
+      [for (var v in row) v.startsWith("=") ? change.formula(v) : v],
   ];
-  var to = _shift(at, n);
   var formats = <String, CellFormat>{
     for (var MapEntry(:key, :value) in s.formats.entries)
       if (cellAt(key) case (var r, var c))
@@ -820,8 +848,8 @@ DataSheet _moved(DataSheet s, List<List<String>> cells, int at, int n,
   var rules = [
     for (var rule in s.rules)
       if (columns
-              ? _spanAfter(rule.range.c0, rule.range.c1, at, n)
-              : _spanAfter(rule.range.r0, rule.range.r1, at, n)
+              ? change.block(rule.range.c0, rule.range.c1)
+              : change.block(rule.range.r0, rule.range.r1)
           case (var a, var b))
         rule.copyWith(
             range: columns
@@ -833,7 +861,7 @@ DataSheet _moved(DataSheet s, List<List<String>> cells, int at, int n,
       formats: formats,
       columnFormats: columnFormats,
       rules: rules,
-      source: columns ? s.source.withColumnsShifted(at, n) : s.source);
+      source: change.source(s.source));
 }
 
 /// _spanAfter is span [a]..[b] with [n] put in before [at] (n > 0) or the
@@ -853,24 +881,24 @@ DataSheet _moved(DataSheet s, List<List<String>> cells, int at, int n,
 
 /// rowsInserted is [doc] with [n] empty rows put in sheet [id] before [at].
 CanvasDocument rowsInserted(CanvasDocument doc, String id, int at, int n) {
-  var s = _sheetIn(doc, id);
+  var s = doc.sheetById(id);
   if (s == null || n <= 0) return doc;
   var cells = [...s.cells];
   if (at < cells.length) {
     cells.insertAll(at, [for (var i = 0; i < n; i++) <String>[]]);
   }
-  return _withSheet(doc, s, cells, at, n);
+  return _withSheet(doc, s, cells, _shifted(at, n));
 }
 
 /// rowsDeleted is [doc] without rows [at] to [at] + [n] - 1 of sheet [id].
 CanvasDocument rowsDeleted(CanvasDocument doc, String id, int at, int n) {
-  var s = _sheetIn(doc, id);
+  var s = doc.sheetById(id);
   if (s == null || n <= 0) return doc;
   var cells = [
     for (var (r, row) in s.cells.indexed)
       if (r < at || r >= at + n) row,
   ];
-  return _withSheet(doc, s, cells, at, -n);
+  return _withSheet(doc, s, cells, _shifted(at, -n));
 }
 
 /// sheetResized is [doc] with sheet [id]'s grid [rows] by [columns] (at
@@ -878,7 +906,7 @@ CanvasDocument rowsDeleted(CanvasDocument doc, String id, int at, int n) {
 /// it following as when rows or columns are taken out.
 CanvasDocument sheetResized(
     CanvasDocument doc, String id, int rows, int columns) {
-  var s = _sheetIn(doc, id);
+  var s = doc.sheetById(id);
   if (s == null) return doc;
   rows = math.max(1, rows);
   columns = math.max(1, columns);
@@ -887,7 +915,7 @@ CanvasDocument sheetResized(
   if (s.columnCount > columns) {
     out = columnsDeleted(out, id, columns, s.columnCount - columns);
   }
-  var now = _sheetIn(out, id)!;
+  var now = out.sheetById(id)!;
   return out.copyWith(sheets: [
     for (var x in out.sheets)
       x.id == id ? now.copyWith(gridRows: rows, gridColumns: columns) : x,
@@ -920,7 +948,7 @@ CanvasDocument viewRemoved(CanvasDocument doc, String id) =>
 
 /// columnsInserted is [doc] with [n] empty columns in sheet [id] before [at].
 CanvasDocument columnsInserted(CanvasDocument doc, String id, int at, int n) {
-  var s = _sheetIn(doc, id);
+  var s = doc.sheetById(id);
   if (s == null || n <= 0) return doc;
   var cells = [
     for (var row in s.cells)
@@ -932,14 +960,14 @@ CanvasDocument columnsInserted(CanvasDocument doc, String id, int at, int n) {
             ]
           : row,
   ];
-  return _withSheet(doc, s, cells, at, n, columns: true);
+  return _withSheet(doc, s, cells, _shifted(at, n, columns: true));
 }
 
 /// columnsDeleted is [doc] with columns [at] to [at] + [n] - 1 of sheet
 /// [id] taken out; a chart's series of them let go, its labels on the
 /// first column left if those went.
 CanvasDocument columnsDeleted(CanvasDocument doc, String id, int at, int n) {
-  var s = _sheetIn(doc, id);
+  var s = doc.sheetById(id);
   if (s == null || n <= 0) return doc;
   var cells = [
     for (var row in s.cells)
@@ -948,49 +976,24 @@ CanvasDocument columnsDeleted(CanvasDocument doc, String id, int at, int n) {
           if (c < at || c >= at + n) v
       ],
   ];
-  return _withSheet(doc, s, cells, at, -n, columns: true);
+  return _withSheet(doc, s, cells, _shifted(at, -n, columns: true));
 }
 
 /// columnMoved is [doc] with column [from] of sheet [id] moved to [to], as
-/// a source's columns are put in another order: its cells (formulas
-/// following), formats and source's columns with it, and every view, made
-/// sheet and bound shape naming a column of it following its column.
+/// a source's columns are put in another order: its cells, and everything
+/// naming a column of it, following as [_columnMoved] says.
 CanvasDocument columnMoved(CanvasDocument doc, String id, int from, int to) {
-  var s = _sheetIn(doc, id);
+  var s = doc.sheetById(id);
   if (s == null || from == to || from < 0 || to < 0) return doc;
-  int map(int c) => movedIndex(c, from, to);
   var reach = math.max(from, to);
   List<String> moved(List<String> row) {
     if (row.length <= math.min(from, to)) return row;
     var out = [...row, for (var c = row.length; c <= reach; c++) ""];
-    out.insert(to, out.removeAt(from));
-    return [for (var v in out) columnsMovedFormula(v, map)];
+    return out..insert(to, out.removeAt(from));
   }
 
-  var sheet = s.copyWith(cells: [
-    for (var row in s.cells) moved(row)
-  ], formats: {
-    for (var MapEntry(:key, :value) in s.formats.entries)
-      if (cellAt(key) case (var r, var c)) cellName(r, map(c)): value,
-  }, columnFormats: {
-    for (var MapEntry(:key, :value) in s.columnFormats.entries) map(key): value,
-  }, source: s.source.withColumnMoved(from, to));
-  var out = doc.copyWith(sheets: [
-    for (var x in doc.sheets)
-      if (x.id == id)
-        sheet
-      else if (x.made case var m?)
-        x.copyWith(made: m.mapColumns(id, map))
-      else
-        x,
-  ]);
-  out = _mapViews(out, (e) {
-    var link = linkOf(e);
-    if (link == null || link.sheet != id) return e;
-    var next = link.mapColumns(link.range, map);
-    return next == link ? e : withLink(e, next);
-  });
-  return _bindsMoved(out, s, (f) => columnsMovedFormula(f, map));
+  return _withSheet(
+      doc, s, [for (var row in s.cells) moved(row)], _columnMoved(from, to));
 }
 
 /// rowsSorted is [doc] with rows [rows] of sheet [id] ordered by column
@@ -1000,7 +1003,7 @@ CanvasDocument columnMoved(CanvasDocument doc, String id, int from, int to) {
 /// sorts).
 CanvasDocument rowsSorted(CanvasDocument doc, String id, CellRange rows, int by,
     {bool descending = false}) {
-  var s = _sheetIn(doc, id);
+  var s = doc.sheetById(id);
   if (s == null || rows.rows < 2) return doc;
   var order = sortedCells(
       [for (var r = rows.r0; r <= rows.r1; r++) r], (r) => sheetValue(s, r, by),
@@ -1250,15 +1253,17 @@ CanvasDocument sourcesAdopted(CanvasDocument doc, Map<String, OwnSource> own) {
             drew?["interval"], ChartInterval.fromJson, const ChartInterval()));
   }
   var width = at.keys.fold(0, (n, p) => math.max(n, p + 1));
+  // A place no column of the source fills is null.
   var order = [
-    for (var p = 0; p < width; p++) at[p] ?? -1,
+    for (var p = 0; p < width; p++) at[p],
     for (var c = 0; c < columns.length; c++)
       if (!at.containsValue(c)) c,
   ];
   var match = source.matchColumn;
   return (
     source.copyWith(columns: [
-      for (var c in order) c < 0 ? const SourceColumn(keep: true) : columns[c]
+      for (var c in order)
+        c == null ? const SourceColumn(keep: true) : columns[c]
     ], matchColumn: match < 0 ? -1 : order.indexOf(match)),
     link.range.r0
   );
@@ -1277,7 +1282,7 @@ DataSheet sheetFromSource(
   if (keepHeads) after = keepHeaders(before, after);
   var width = after.fold(0, (n, r) => math.max(n, r.length));
   var own = before.isEmpty ? 0 : before.first.length - width;
-  if (own > 0 && before.first.length > width) {
+  if (own > 0) {
     var at = source.matchColumn < 0 ? 0 : source.matchColumn;
     String key(List<String> r) =>
         at < r.length ? r[at].trim().toLowerCase() : "";
@@ -1332,8 +1337,8 @@ CanvasDocument viewsRegrown(
             return withLink(e, link.copyWith(range: now));
           });
 
-/// placesIn reads "1-3, 16-19" as the places it names.
-Set<int> placesIn(String spec) {
+/// _placesIn reads "1-3, 16-19" as the places it names.
+Set<int> _placesIn(String spec) {
   var out = <int>{};
   for (var part in spec.split(",")) {
     var m = RegExp(r"^\s*(\d+)\s*(?:-\s*(\d+))?\s*$").firstMatch(part);
@@ -1350,9 +1355,9 @@ Set<int> placesIn(String spec) {
   return out;
 }
 
-/// resultColours are the colours a column of results is given, as a form
+/// _resultColours are the colours a column of results is given, as a form
 /// guide's boxes are: a win green, a draw grey, a loss red.
-const Map<String, Color> resultColours = {
+const Map<String, Color> _resultColours = {
   "w": Color(0xFF2FE08A),
   "d": Color(0xFFC9D6EA),
   "l": Color(0xFFE8645A),
@@ -1361,7 +1366,7 @@ const Map<String, Color> resultColours = {
 /// _scaleColour is where [v] sits between [lo] and [hi], from red to green.
 Color _scaleColour(double v, double lo, double hi) {
   var t = hi == lo ? 1.0 : ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
-  return Color.lerp(resultColours["l"], resultColours["w"], t)!;
+  return Color.lerp(_resultColours["l"], _resultColours["w"], t)!;
 }
 
 /// _chartedData is a chart reading its rows as only a chart can (see
@@ -1372,11 +1377,7 @@ Color _scaleColour(double v, double lo, double hi) {
     DataSheet sheet, SheetLink link, ChartData was, ChartType type) {
   var g = link.range;
   String shown(int r, int col) => sheetShown(sheet, r, g.c0 + col);
-  double number(int r, int col) => switch (sheetValue(sheet, r, g.c0 + col)) {
-        double v => v,
-        String t when isoDateYear(t) != null => isoDateYear(t)!,
-        _ => double.nan,
-      };
+  double number(int r, int col) => _chartNumber(sheet, r, g.c0 + col);
   var rows = viewRows(
       sheet,
       SheetLink(link.sheet, g,
@@ -1409,8 +1410,8 @@ Color _scaleColour(double v, double lo, double hi) {
   }
 
   var colourBy =
-      link.colourBy >= 0 && link.colourBy < g.cols ? link.colourBy : -1;
-  var lines = colourBy >= 0 &&
+      link.colourBy >= 0 && link.colourBy < g.cols ? link.colourBy : null;
+  var lines = colourBy != null &&
       words(colourBy) &&
       (type == ChartType.line || type == ChartType.area);
   var keys = <String>[], subs = <String>[];
@@ -1424,19 +1425,18 @@ Color _scaleColour(double v, double lo, double hi) {
   }
   double valueOf(List<int> rs, int col) {
     var v = [for (var r in rs) number(r, col)];
-    // Not grouped (or by a word this build does not know): the last row's.
-    return Aggregate.named(link.group)?.apply(v) ??
-        (v.isEmpty ? double.nan : v.last);
+    // Not grouped: the last row's.
+    return link.group?.apply(v) ?? (v.isEmpty ? double.nan : v.last);
   }
 
   if (lines) {
-    var col = link.series.isEmpty ? -1 : link.series.first;
+    var col = link.series.firstOrNull;
     var series = [
       for (var (i, sub) in subs.indexed)
         () {
           var values = [
             for (var k in keys)
-              col < 0 || groups["$k\u0000$sub"] == null
+              col == null || groups["$k\u0000$sub"] == null
                   ? double.nan
                   : valueOf(groups["$k\u0000$sub"]!, col)
           ];
@@ -1486,7 +1486,7 @@ Color _scaleColour(double v, double lo, double hi) {
         ? placed.sublist(placed.length - link.top)
         : placed.sublist(0, link.top);
   }
-  var wanted = placesIn(link.places);
+  var wanted = _placesIn(link.places);
   if (wanted.isNotEmpty) {
     placed = [
       for (var p in placed)
@@ -1536,7 +1536,7 @@ Color _scaleColour(double v, double lo, double hi) {
   // numbers a scale.
   var marks = <Color?>[];
   var groupWords = <String>[];
-  if (colourBy >= 0) {
+  if (colourBy != null) {
     if (words(colourBy)) {
       groupWords = [
         for (var it in shownItems)
@@ -1555,7 +1555,7 @@ Color _scaleColour(double v, double lo, double hi) {
           else
             () {
               var w = shown(it.$2.last, colourBy);
-              return resultColours[w.trim().toLowerCase()] ??
+              return _resultColours[w.trim().toLowerCase()] ??
                   chartPalette[seen.indexOf(w) % chartPalette.length];
             }(),
       ];

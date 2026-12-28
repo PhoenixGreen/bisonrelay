@@ -27,7 +27,7 @@ SheetLink fullLink(String sheet, CellRange range) => SheetLink(sheet, range,
     top: 4,
     whereColumn: 2,
     where: ">1",
-    group: "total",
+    group: Aggregate.total,
     bottom: true,
     places: "1-3, 5",
     gap: false,
@@ -87,7 +87,7 @@ DataSheet _fullSheet() => DataSheet(
 /// columns that between them set every column field.
 DataSource _fullSource() => DataSource(
       kind: DataKind.url,
-      where: "https://example.org/league.json",
+      path: "https://example.org/league.json",
       rowsPath: "standings.0.table",
       columns: const [
         SourceColumn(header: "Club", path: "team.name", keep: true),
@@ -129,7 +129,7 @@ List<SheetMade> _madeSamples() => [
             value: 1,
             values: const [1, 2],
             by: 7,
-            how: "average",
+            how: Aggregate.average,
             other: "connected",
             on: 0,
             otherOn: 0),

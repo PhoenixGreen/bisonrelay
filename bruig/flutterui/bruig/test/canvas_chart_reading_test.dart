@@ -63,13 +63,14 @@ const _failingYet = <String, String>{};
 void main() {
   group("reading as only a chart can", () {
     test("rows with the same label brought together", () {
-      var link = linkOf(weeks, labels: 0, series: [3]).copyWith(group: "total");
+      var link = linkOf(weeks, labels: 0, series: [3])
+          .copyWith(group: Aggregate.total);
       var d = read(weeks, link);
       expect(d.categories, ["16 Aug", "23 Aug"]);
       expect(d.series.single.values, [3, 6]);
-      var most = read(weeks, link.copyWith(group: "most"));
+      var most = read(weeks, link.copyWith(group: Aggregate.most));
       expect(most.series.single.values, [2, 3]);
-      var count = read(weeks, link.copyWith(group: "count"));
+      var count = read(weeks, link.copyWith(group: Aggregate.count));
       expect(count.series.single.values, [3, 3]);
       expect(link.charted, isTrue);
       expect(link.plain, isFalse);
@@ -90,7 +91,7 @@ void main() {
       expect([for (var s in d.series) s.name], ["Arsenal", "Chelsea", "Spurs"]);
       expect(d.series[1].values, [1, 4]);
       // As bars, the same column colours each bar instead.
-      var bars = read(weeks, link.copyWith(group: "total"));
+      var bars = read(weeks, link.copyWith(group: Aggregate.total));
       expect(bars.series.length, 1);
     });
 
@@ -107,16 +108,18 @@ void main() {
           linkOf(league, labels: 0, series: [3])
               .copyWith(top: 2, bottom: true));
       expect(bottom.categories, ["Brentford", "Fulham"]);
-      expect(placesIn("1-3, 16-19, 20"), {1, 2, 3, 16, 17, 18, 19, 20});
+      expect(read(league, link.copyWith(places: "1, 3-4")).categories,
+          ["Man City", "…", "Hull", "Chelsea"],
+          reason: "a place alone beside a run");
     });
 
     test("coloured by a column: results as a form guide's, numbers a scale",
         () {
       var byResult = read(
           league, linkOf(league, labels: 0, series: [3]).copyWith(colourBy: 1));
-      expect(byResult.marks[0], resultColours["w"]);
-      expect(byResult.marks[2], resultColours["d"]);
-      expect(byResult.marks[3], resultColours["l"]);
+      expect(byResult.marks[0], const Color(0xFF2FE08A), reason: "a win");
+      expect(byResult.marks[2], const Color(0xFFC9D6EA), reason: "a draw");
+      expect(byResult.marks[3], const Color(0xFFE8645A), reason: "a loss");
       var byGd = read(
           league, linkOf(league, labels: 0, series: [3]).copyWith(colourBy: 2));
       expect(byGd.marks[0], const Color(0xFF2FE08A), reason: "the most, green");

@@ -68,6 +68,16 @@ num? jsonNum(Object? v) => v is num && v.isFinite ? v : null;
 Map<String, dynamic>? jsonMap(Object? v) =>
     v is Map<String, dynamic> ? v : null;
 
+/// jsonEnum is the one of [values] named [v] (any JSON value), or
+/// [fallback] where it names none: null where none means none, or the value
+/// a field missing or from a newer build reads as.
+E jsonEnum<E extends Enum?>(List<E> values, Object? v, E fallback) {
+  for (var e in values) {
+    if (e?.name == v) return e;
+  }
+  return fallback;
+}
+
 /// jsonSpec reads a nested value object (TextSpec, BoxSpec...) with [parse],
 /// or is [fallback] when the field is missing or not an object.
 T jsonSpec<T>(Object? v, T Function(Map<String, dynamic>) parse, T fallback) =>

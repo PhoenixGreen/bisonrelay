@@ -1,13 +1,14 @@
 part of '../canvas_controller.dart';
 
 // Part of CanvasController: the canvas's sheets (data_sheet.dart) as the
-// Data Studio edits them, and the Data elements put down from it. Each
-// change is one undo step, and every view of a sheet follows it in the
-// same step (data_sync.dart).
+// Data Studio edits them, and the Studio's opening. Each change is one undo
+// step, and every view of a sheet follows it in the same step
+// (data_sync.dart); the views themselves are data_views.dart's.
 
 extension CanvasDataSheets on CanvasController {
-  void setSheet(DataSheet sheet) => apply(
-      _document.copyWith(sheets: [
+  DataSheet? sheetById(String id) => _document.sheetById(id);
+
+  void setSheet(DataSheet sheet) => apply(_document.copyWith(sheets: [
         for (var s in _document.sheets) s.id == sheet.id ? sheet : s,
       ]));
 
@@ -65,8 +66,7 @@ extension CanvasDataSheets on CanvasController {
     var mine = _interaction == null;
     if (mine) beginInteraction();
     var id = addSheet(
-        name: made.says(from, other),
-        cells: reshaped(made, from, other));
+        name: made.says(from, other), cells: reshaped(made, from, other));
     var s = sheetById(id)!;
     setSheet(s.copyWith(made: made));
     if (mine) endInteraction();
@@ -148,7 +148,6 @@ extension CanvasDataSheets on CanvasController {
     if (ids.isNotEmpty) apply(sheetsRemoved(_document, ids));
   }
 
-
   void insertSheetRows(String id, int at, [int n = 1]) =>
       apply(rowsInserted(_document, id, at, n));
   void deleteSheetRows(String id, int at, [int n = 1]) =>
@@ -159,18 +158,11 @@ extension CanvasDataSheets on CanvasController {
       apply(columnsDeleted(_document, id, at, n));
   void moveSheetColumn(String id, int from, int to) =>
       apply(columnMoved(_document, id, from, to));
+
   /// resizeSheet gives sheet [id] [rows] by [columns]; what is typed past
   /// a new edge goes.
   void resizeSheet(String id, int rows, int columns) =>
       apply(sheetResized(_document, id, rows, columns));
-
-  void removeDataView(String id) {
-    if (_document.elementById(id) != null) {
-      deleteElement(id);
-    } else {
-      apply(viewRemoved(_document, id));
-    }
-  }
 
   void sortSheetRows(String id, CellRange rows, int by,
           {bool descending = false}) =>
@@ -231,16 +223,6 @@ extension CanvasDataSheets on CanvasController {
       for (var r in s.rules)
         if (!r.range.overlaps(range)) r,
     ]));
-  }
-
-  /// addDataView puts down a Data element showing [range] of sheet [id] as
-  /// [kind] (a table or chart, labelled and drawn from its columns),
-  /// selects it and returns it.
-  CanvasElement addDataView(ElementKind kind, String id, CellRange range) {
-    var made = newElement(kind, _document);
-    made = withLink(made, _linkFor(made, SheetLink(id, range)));
-    addElement(made);
-    return _document.elementById(made.id) ?? made;
   }
 
   /// openDataStudio gives the page to the Data Studio on sheet [id], with

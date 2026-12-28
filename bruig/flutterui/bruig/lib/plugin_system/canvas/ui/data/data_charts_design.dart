@@ -89,13 +89,9 @@ const _palette = [
   0x9B7CF4, 0x3FC1D9, 0xFFFFFF, 0xC9D6EA, 0x8D97A6, 0x1D2127, 0x073E8C,
 ];
 const _hoverInk = Color(0xFF9B7CF4);
-const _groups = [
+final _groups = [
   ("", "each row"),
-  ("total", "total"),
-  ("average", "average"),
-  ("count", "count"),
-  ("most", "most"),
-  ("least", "least"),
+  for (var a in Aggregate.values) (a.name, a.name),
 ];
 const _commonTypes = [
   ChartType.bar,
@@ -838,7 +834,7 @@ CanvasElement startedChart(CanvasController c, CanvasElement made) {
     if (filled.isNotEmpty && filled.every((v) => v is double)) last = col;
   }
   var names = namingColumn(sheet, g);
-  if (names < 0 || last == null) return made;
+  if (names == null || last == null) return made;
   var next = withLink(made, link.copyWith(labels: names, series: [last]));
   c.replaceElement(next);
   return next;
@@ -979,13 +975,13 @@ List<ChartIdea> chartIdeas(DataSheet sheet, CellRange range, List<int> picks) {
         "Total each $dn",
         "Every row of each ${dn.toLowerCase()} added up.",
         ChartType.bar,
-        link(d, [v]).copyWith(group: "total"),
+        link(d, [v]).copyWith(group: Aggregate.total),
         title: "$vn each ${dn.toLowerCase()}"));
     out.add(ChartIdea(
         "$vn per $nn, the most",
         "Each one's best, longest first.",
         ChartType.horizontalBar,
-        link(n, [v]).copyWith(group: "most", sortBy: v),
+        link(n, [v]).copyWith(group: Aggregate.most, sortBy: v),
         title: "$vn by $nn"));
   } else if (dates.isNotEmpty) {
     var d = dates.first, dn = name(d);
@@ -993,16 +989,16 @@ List<ChartIdea> chartIdeas(DataSheet sheet, CellRange range, List<int> picks) {
         "Total each $dn",
         "The rows of each ${dn.toLowerCase()} added up.",
         ChartType.bar,
-        link(d, [v]).copyWith(group: "total"),
+        link(d, [v]).copyWith(group: Aggregate.total),
         title: "$vn each ${dn.toLowerCase()}"));
     out.add(ChartIdea(
         "Average each $dn",
         "What a typical row was, one ${dn.toLowerCase()} after another.",
         ChartType.line,
-        link(d, [v]).copyWith(group: "average"),
+        link(d, [v]).copyWith(group: Aggregate.average),
         title: "Average $vn"));
     out.add(ChartIdea("Total as an area", "The same totals, filled in.",
-        ChartType.area, link(d, [v]).copyWith(group: "total")));
+        ChartType.area, link(d, [v]).copyWith(group: Aggregate.total)));
   } else {
     var n = names.isNotEmpty
         ? names.first

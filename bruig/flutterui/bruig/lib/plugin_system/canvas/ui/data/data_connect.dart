@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
-import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_api_keys.dart';
@@ -62,7 +62,7 @@ class SheetFetched {
         CanvasRowNames.idFor(preset, row[at]),
   ];
   if (wanted.isEmpty) return (source, const []);
-  return (source.copyWith(where: preset.address(wanted.join(","))), wanted);
+  return (source.copyWith(path: preset.address(wanted.join(","))), wanted);
 }
 
 /// fetchSheetRows reads [source] for a sheet now holding [current]: the
@@ -110,7 +110,7 @@ String sourceSays(DataSource s) {
     return preset.shortLabel.isEmpty ? preset.label : preset.shortLabel;
   }
   if (s.kind == DataKind.url) return s.host;
-  return s.where.split(RegExp(r"[\\/]")).last;
+  return s.path.split(RegExp(r"[\\/]")).last;
 }
 
 /// _confirmSource is whether [source] may be read: a file or a host already
@@ -119,24 +119,24 @@ String sourceSays(DataSource s) {
 /// whatever file it names, their address tell their server who opened it.
 Future<bool> _confirmSource(BuildContext context, DataSource source) async {
   switch (source.kind) {
-    case DataKind.file when !await dataFiles.allowed(source.where):
+    case DataKind.file when !await dataFiles.allowed(source.path):
       if (!context.mounted) return false;
       var ok = await askToConfirm(context,
           title: "Read this file?",
-          message: "This canvas reads ${source.where}. Only agree if it is a "
+          message: "This canvas reads ${source.path}. Only agree if it is a "
               "file you meant it to read.",
           confirm: "Read it");
-      if (ok) await dataFiles.allow(source.where);
+      if (ok) await dataFiles.allow(source.path);
       return ok;
-    case DataKind.url when !await dataHosts.allowed(source.where):
-      var host = hostOf(source.where);
+    case DataKind.url when !await dataHosts.allowed(source.path):
+      var host = hostOf(source.path);
       if (host.isEmpty || !context.mounted) return false;
       var ok = await askToConfirm(context,
           title: "Fetch from $host?",
           message: "This canvas fetches its data from $host, which will see "
               "this computer's address. Only agree if you trust it.",
           confirm: "Fetch");
-      if (ok) await dataHosts.allow(source.where);
+      if (ok) await dataHosts.allow(source.path);
       return ok;
     default:
       return true;
@@ -292,10 +292,10 @@ class _ConnectDataState extends State<ConnectData> {
   /// _mayRead is whether the file or address named may be read: one named
   /// here is; the sheet's own only once agreed (see [_confirmSource]).
   Future<bool> _mayRead() async {
-    if (_src.where.isEmpty) return true;
-    if (_src.where != _arrived) {
-      if (_src.kind == DataKind.file) await dataFiles.allow(_src.where);
-      if (_src.kind == DataKind.url) await dataHosts.allow(_src.where);
+    if (_src.path.isEmpty) return true;
+    if (_src.path != _arrived) {
+      if (_src.kind == DataKind.file) await dataFiles.allow(_src.path);
+      if (_src.kind == DataKind.url) await dataHosts.allow(_src.path);
       return true;
     }
     if (!mounted) return false;
@@ -319,7 +319,7 @@ class _ConnectDataState extends State<ConnectData> {
     var s = _sheet;
     if (widget.editing && s != null && s.source.on) {
       _src = s.source;
-      _arrived = s.source.where;
+      _arrived = s.source.path;
       _preset = presetById(s.source.preset);
       _kind = _preset != null
           ? _Kind.preset
@@ -343,7 +343,7 @@ class _ConnectDataState extends State<ConnectData> {
 
   static String _choiceOf(DataPreset p, DataSource s) {
     for (var (code, _) in p.choices) {
-      if (p.address(code) == s.where) return code;
+      if (p.address(code) == s.path) return code;
     }
     return p.choices.firstOrNull?.$1 ?? "";
   }
@@ -368,7 +368,7 @@ class _ConnectDataState extends State<ConnectData> {
             preset.shortLabel.isEmpty ? preset.label : preset.shortLabel;
       } else {
         _src = DataSource(
-            kind: kind == _Kind.file ? DataKind.file : DataKind.url, where: "");
+            kind: kind == _Kind.file ? DataKind.file : DataKind.url, path: "");
         _newName.text = kind == _Kind.file ? "From a file" : "From the web";
       }
     });
@@ -568,7 +568,7 @@ class _ConnectDataState extends State<ConnectData> {
 
   bool get _canGo => switch (_step) {
         1 => _kind != null,
-        2 => _src.where.trim().isNotEmpty,
+        2 => _src.path.trim().isNotEmpty,
         3 => _src.columns.isNotEmpty,
         _ => true,
       };
@@ -670,10 +670,10 @@ class _ConnectDataState extends State<ConnectData> {
         const StudioLabel("Address"),
         _Field(
             key: const ValueKey("connectAddress"),
-            text: _src.where,
+            text: _src.path,
             hint: "https://…",
             onChanged: (v) {
-              setState(() => _src = _src.copyWith(where: v.trim()));
+              setState(() => _src = _src.copyWith(path: v.trim()));
               _checkKey();
             }),
         const StudioLabel("Laid out as"),
@@ -688,10 +688,10 @@ class _ConnectDataState extends State<ConnectData> {
         const StudioLabel("File"),
         _Field(
             key: const ValueKey("connectPath"),
-            text: _src.where,
+            text: _src.path,
             hint: "Its path, or choose it",
             onChanged: (v) =>
-                setState(() => _src = _src.copyWith(where: v.trim()))),
+                setState(() => _src = _src.copyWith(path: v.trim()))),
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Align(
@@ -706,7 +706,7 @@ class _ConnectDataState extends State<ConnectData> {
                   if (path == null) return;
                   await dataFiles.allow(path);
                   if (mounted) {
-                    setState(() => _src = _src.copyWith(where: path));
+                    setState(() => _src = _src.copyWith(path: path));
                   }
                 }),
           ),

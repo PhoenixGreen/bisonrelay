@@ -35,9 +35,6 @@ enum DataShape {
 
   final String label;
   const DataShape(this.label);
-
-  static DataShape _fromName(Object? name) =>
-      values.asNameMap()[name] ?? records;
 }
 
 /// SourceColumn is one column of the table: what it is called, and where to
@@ -81,7 +78,7 @@ class SourceColumn {
   /// default, leaves it alone, as does a value that is not a number.
   final double divide;
 
-  /// date reads the value as a time (see [asDate]) and writes it out in this
+  /// date reads the value as a time (see [_asDate]) and writes it out in this
   /// DateFormat pattern. Empty leaves it alone.
   final String date;
 
@@ -100,6 +97,15 @@ class SourceColumn {
   /// _defaults is one as made: what a saved one means by leaving a
   /// field out.
   static const _defaults = SourceColumn();
+
+  // The keys it is saved under that are not its fields' names: short, as
+  // a source saves a set for every column.
+  static const _headerKey = "h",
+      _pathKey = "p",
+      _pictureKey = "pic",
+      _templateKey = "tpl",
+      _dividerKey = "div",
+      _divideKey = "div10";
 
   SourceColumn copyWith({
     String? header,
@@ -125,28 +131,28 @@ class SourceColumn {
       );
 
   Map<String, dynamic> toJson() => {
-        "h": header,
-        "p": path,
-        if (picture) "pic": true,
+        _headerKey: header,
+        _pathKey: path,
+        if (picture) _pictureKey: true,
         if (keep) "keep": true,
         if (spread > 0) "spread": spread,
-        if (divider.isNotEmpty) "div": divider,
-        if (template.isNotEmpty) "tpl": template,
-        if (divide != _defaults.divide) "div10": divide,
+        if (divider.isNotEmpty) _dividerKey: divider,
+        if (template.isNotEmpty) _templateKey: template,
+        if (divide != _defaults.divide) _divideKey: divide,
         if (date.isNotEmpty) "date": date,
       };
 
   factory SourceColumn.fromJson(Map<String, dynamic> json) => SourceColumn(
-        header: jsonString(json["h"], _defaults.header),
-        path: jsonString(json["p"], _defaults.path),
-        picture: jsonBool(json["pic"], false),
+        header: jsonString(json[_headerKey], _defaults.header),
+        path: jsonString(json[_pathKey], _defaults.path),
+        picture: jsonBool(json[_pictureKey], false),
         keep: jsonBool(json["keep"], false),
         // A form guide's games: a handful. A received canvas's million would
         // be filled in one at a time.
         spread: jsonInt(json["spread"], _defaults.spread).clamp(0, 50),
-        divider: jsonString(json["div"], _defaults.divider),
-        template: jsonString(json["tpl"], _defaults.template),
-        divide: jsonDouble(json["div10"], _defaults.divide),
+        divider: jsonString(json[_dividerKey], _defaults.divider),
+        template: jsonString(json[_templateKey], _defaults.template),
+        divide: jsonDouble(json[_divideKey], _defaults.divide),
         date: jsonString(json["date"], _defaults.date),
       );
 }
@@ -155,8 +161,8 @@ class SourceColumn {
 class DataSource {
   final DataKind kind;
 
-  /// where is the file path or the web address, depending on [kind].
-  final String where;
+  /// path is the file path or the web address, depending on [kind].
+  final String path;
 
   /// rowsPath is the route to the list of records inside the document, such
   /// as "standings.0.table". Empty means the document is itself the list.
@@ -198,7 +204,7 @@ class DataSource {
 
   const DataSource({
     this.kind = DataKind.typed,
-    this.where = "",
+    this.path = "",
     this.rowsPath = "",
     this.columns = const [],
     this.matchColumn = -1,
@@ -214,15 +220,22 @@ class DataSource {
   /// field out.
   static const _defaults = DataSource();
 
-  bool get on => kind != DataKind.typed && where.isNotEmpty;
+  // The keys it is saved under that are not its fields' names.
+  static const _pathKey = "where",
+      _rowsPathKey = "rows",
+      _columnsKey = "cols",
+      _matchKey = "match",
+      _fetchedAtKey = "at";
+
+  bool get on => kind != DataKind.typed && path.isNotEmpty;
 
   /// host is the address's host, which is what an API key is filed under.
   String get host =>
-      kind == DataKind.url ? (Uri.tryParse(where)?.host ?? "") : "";
+      kind == DataKind.url ? (Uri.tryParse(path)?.host ?? "") : "";
 
   DataSource copyWith({
     DataKind? kind,
-    String? where,
+    String? path,
     String? rowsPath,
     List<SourceColumn>? columns,
     int? matchColumn,
@@ -235,7 +248,7 @@ class DataSource {
   }) =>
       DataSource(
         kind: kind ?? this.kind,
-        where: where ?? this.where,
+        path: path ?? this.path,
         rowsPath: rowsPath ?? this.rowsPath,
         columns: columns ?? this.columns,
         matchColumn: matchColumn ?? this.matchColumn,
@@ -301,29 +314,29 @@ class DataSource {
 
   Map<String, dynamic> toJson() => {
         "kind": kind.name,
-        "where": where,
-        if (rowsPath.isNotEmpty) "rows": rowsPath,
-        if (columns.isNotEmpty) "cols": [for (var c in columns) c.toJson()],
-        if (matchColumn >= 0) "match": matchColumn,
+        _pathKey: path,
+        if (rowsPath.isNotEmpty) _rowsPathKey: rowsPath,
+        if (columns.isNotEmpty)
+          _columnsKey: [for (var c in columns) c.toJson()],
+        if (matchColumn >= 0) _matchKey: matchColumn,
         if (shape != _defaults.shape) "shape": shape.name,
         if (preset.isNotEmpty) "preset": preset,
-        if (fetchedAt != null) "at": fetchedAt!.toIso8601String(),
+        if (fetchedAt != null) _fetchedAtKey: fetchedAt!.toIso8601String(),
         if (fromRows) "fromRows": true,
         if (most > 0) "most": most,
         if (interval.on) "interval": interval.toJson(),
       };
 
   factory DataSource.fromJson(Map<String, dynamic> json) => DataSource(
-        kind: DataKind.values.firstWhere((k) => k.name == json["kind"],
-            orElse: () => DataKind.typed),
-        where: jsonString(json["where"], _defaults.where),
-        rowsPath: jsonString(json["rows"], _defaults.rowsPath),
-        columns: jsonObjects(json["cols"], SourceColumn.fromJson,
+        kind: jsonEnum(DataKind.values, json["kind"], DataKind.typed),
+        path: jsonString(json[_pathKey], _defaults.path),
+        rowsPath: jsonString(json[_rowsPathKey], _defaults.rowsPath),
+        columns: jsonObjects(json[_columnsKey], SourceColumn.fromJson,
             most: DataSheet.maxColumns),
-        matchColumn: jsonInt(json["match"], _defaults.matchColumn),
-        shape: DataShape._fromName(json["shape"]),
+        matchColumn: jsonInt(json[_matchKey], _defaults.matchColumn),
+        shape: jsonEnum(DataShape.values, json["shape"], DataShape.records),
         preset: jsonString(json["preset"], _defaults.preset),
-        fetchedAt: DateTime.tryParse(jsonString(json["at"], "")),
+        fetchedAt: DateTime.tryParse(jsonString(json[_fetchedAtKey], "")),
         fromRows: jsonBool(json["fromRows"], false),
         most:
             jsonInt(json["most"], _defaults.most).clamp(0, DataSheet.maxCells),
@@ -340,7 +353,7 @@ class DataSource {
     if (rows.length < 2 || (most <= 0 && !interval.on)) return rows;
     var body = rows.sublist(1);
     var dated = columns.indexWhere((c) => c.date.isNotEmpty);
-    var when = interval.on ? datesIn(raw, dated) : null;
+    var when = interval.on ? _datesIn(raw, dated) : null;
     if (when != null && when.length >= body.length) {
       when = when.sublist(0, body.length);
       var readings = interval.how.combines
@@ -351,7 +364,7 @@ class DataSource {
           : [for (var i in pickAtIntervals(when, interval)) body[i]];
       if (readings.isNotEmpty) return [rows.first, ...readings];
     }
-    return [rows.first, ...thinTo(body, most)];
+    return [rows.first, ..._thinTo(body, most)];
   }
 
   /// _combined is one reading of a period's [rows]: in each column but the
@@ -372,23 +385,23 @@ class DataSource {
   }
 }
 
-/// datesIn reads the date of each body row out of the unformatted,
+/// _datesIn reads the date of each body row out of the unformatted,
 /// header-first rows [raw], or null when there are none.
-List<DateTime?>? datesIn(List<List<String>> raw, int column) {
+List<DateTime?>? _datesIn(List<List<String>> raw, int column) {
   if (raw.length < 2 || column < 0) return null;
   var out = <DateTime?>[];
   var any = false;
   for (var row in raw.skip(1)) {
-    var at = column < row.length ? asDate(row[column]) : null;
+    var at = column < row.length ? _asDate(row[column]) : null;
     if (at != null) any = true;
     out.add(at);
   }
   return any ? out : null;
 }
 
-/// thinTo keeps at most [most] rows spread evenly, always ending on the
+/// _thinTo keeps at most [most] rows spread evenly, always ending on the
 /// last, or a price chart can be quietly weeks out of date.
-List<List<String>> thinTo(List<List<String>> rows, int most) {
+List<List<String>> _thinTo(List<List<String>> rows, int most) {
   if (most <= 0 || rows.length <= most) return rows;
   if (most == 1) return [rows.last];
   var step = (rows.length - 1) / (most - 1);
@@ -520,7 +533,7 @@ String _cell(dynamic record, SourceColumn column) => column.template.isEmpty
 /// written out as a date. See [SourceColumn.divide] and [SourceColumn.date].
 String _scaled(dynamic value, SourceColumn column) {
   if (column.date.isNotEmpty) {
-    var when = asDate(value);
+    var when = _asDate(value);
     if (when != null) return DateFormat(column.date).format(when);
   }
   if (column.divide != 1 && column.divide != 0) {
@@ -534,10 +547,10 @@ String _scaled(dynamic value, SourceColumn column) {
   return _text(value);
 }
 
-/// asDate reads a timestamp however it was sent. Seconds and milliseconds
+/// _asDate reads a timestamp however it was sent. Seconds and milliseconds
 /// since the epoch are told apart by size: seconds do not reach 1e11 until
 /// 5138, milliseconds passed it in 1973. Else DateTime.parse (ISO strings).
-DateTime? asDate(dynamic value) {
+DateTime? _asDate(dynamic value) {
   if (value is num) {
     var n = value.toDouble();
     var ms = n >= 1e11 ? n : n * 1000;
@@ -547,7 +560,7 @@ DateTime? asDate(dynamic value) {
   }
   if (value is String) {
     var n = double.tryParse(value);
-    if (n != null) return asDate(n);
+    if (n != null) return _asDate(n);
     return DateTime.tryParse(value);
   }
   return null;
@@ -650,20 +663,18 @@ List<List<String>> keepColumns(
     for (var row in after) [...row]
   ];
 
-  // What was there, by whatever identifies a row.
-  var was = <String, List<String>>{};
-  for (var i = 1; i < before.length; i++) {
-    var key = match >= 0 && match < before[i].length
-        ? before[i][match].trim().toLowerCase()
-        : "#${i - 1}";
-    if (key.isNotEmpty) was[key] = before[i];
-  }
+  // What identifies a row: its match column, else where it is.
+  String key(List<List<String>> rows, int i) =>
+      match >= 0 && match < rows[i].length
+          ? rows[i][match].trim().toLowerCase()
+          : "#${i - 1}";
+  var was = <String, List<String>>{
+    for (var i = 1; i < before.length; i++)
+      if (key(before, i).isNotEmpty) key(before, i): before[i],
+  };
 
   for (var i = 1; i < out.length; i++) {
-    var key = match >= 0 && match < out[i].length
-        ? out[i][match].trim().toLowerCase()
-        : "#${i - 1}";
-    var old = was[key];
+    var old = was[key(out, i)];
     if (old == null) continue;
     for (var c in kept) {
       if (c < out[i].length && c < old.length) out[i][c] = old[c];

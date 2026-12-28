@@ -55,9 +55,11 @@ extension ChartsSlotsStage on ChartsDesignState {
               _Menu<String>(
                   key: const ValueKey("chartsGroup"),
                   width: 104,
-                  value: l.group,
+                  value: l.group?.name ?? "",
                   options: _groups,
-                  onChanged: (v) => _setLink(l.copyWith(group: v))),
+                  onChanged: (v) => _setLink(l.copyWith(
+                      group: Aggregate.values.asNameMap()[v],
+                      ungrouped: v.isEmpty))),
             ]),
             slot("Values", [
               for (var col in l.series)

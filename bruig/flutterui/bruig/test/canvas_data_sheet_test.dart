@@ -54,15 +54,18 @@ void main() {
       ["3", "Spurs", "20"],
     ];
     var link = const SheetLink("s", CellRange(0, 0, 3, 2), sortBy: 2);
+    // What [t] shows of [sheet] as a canvas holding both opens.
+    TableElement shown(TableElement t, DataSheet sheet) =>
+        dataRefreshed(CanvasDocument(sheets: [sheet]).addElement(t))
+            .elementById("t") as TableElement;
 
     test("keeps its place while the rows move; saved", () {
       var sheet = const DataSheet(id: "s", cells: table);
       var t = TableElement(const ElementBase(id: "t"),
           sheet: link.copyWith(numbering: true));
-      var shown = viewFromSheet(t, sheet) as TableElement;
-      expect(shown.rows.skip(1).map((r) => "${r[0]} ${r[1]}"),
+      expect(shown(t, sheet).rows.skip(1).map((r) => "${r[0]} ${r[1]}"),
           ["1 Chelsea", "2 Spurs", "3 Arsenal"]);
-      var plain = viewFromSheet(t.copyWith(sheet: link), sheet) as TableElement;
+      var plain = shown(t.copyWith(sheet: link), sheet);
       expect(plain.rows[1][0], "2", reason: "moving with its row");
       expect(
           SheetLink.fromJson(link.copyWith(numbering: true).toJson())!
@@ -72,7 +75,7 @@ void main() {
     });
 
     test("a cell typed in it isn't written back over another row's place", () {
-      var t = viewFromSheet(
+      var t = shown(
           TableElement(const ElementBase(id: "t"),
               sheet: link.copyWith(numbering: true)),
           const DataSheet(id: "s", cells: table));
@@ -456,7 +459,7 @@ void main() {
       () {
     const source = DataSource(
         kind: DataKind.file,
-        where: "/league.json",
+        path: "/league.json",
         matchColumn: 1,
         columns: [
           SourceColumn(header: "Pos", path: "pos"),
@@ -489,6 +492,31 @@ void main() {
     ]);
   });
 
+  // A colour rule colours its cells: wherever a column of them goes, so
+  // does the rule, as its formats do.
+  test("colour rules follow their column moved, put in or taken out", () {
+    const bars = SheetRule(CellRange(1, 2, 3, 2), SheetRuleKind.bars);
+    const scale = SheetRule(CellRange(1, 0, 3, 3), SheetRuleKind.scale);
+    var doc = CanvasDocument(sheets: [
+      DataSheet(id: "s", cells: [
+        for (var r = 0; r < 4; r++) ["a$r", "b$r", "$r", "${r * 2}"]
+      ], rules: const [
+        bars,
+        scale
+      ], columnFormats: const {
+        2: CellFormat(CellFormatKind.percent)
+      }),
+    ]);
+    List<String> after(CanvasDocument d) => [
+          for (var r in d.sheets.single.rules) r.range.a1,
+          for (var c in d.sheets.single.columnFormats.keys) "$c",
+        ];
+    expect(after(columnMoved(doc, "s", 2, 0)), ["A2:A4", "A2:D4", "0"]);
+    expect(after(columnMoved(doc, "s", 1, 3)), ["B2:B4", "A2:D4", "1"]);
+    expect(after(columnsInserted(doc, "s", 1, 2)), ["E2:E4", "A2:F4", "4"]);
+    expect(after(columnsDeleted(doc, "s", 2, 1)), ["A2:C4"]);
+  });
+
   test("a sheet written or refreshed past its cells is held to them", () {
     var rows = [for (var i = 0; i < 2100; i++) List.filled(1000, "1")];
     int count(DataSheet s) => s.cells.fold(0, (n, r) => n + r.length);
@@ -497,7 +525,7 @@ void main() {
         count(s.withBlock(0, 0, rows)), lessThanOrEqualTo(DataSheet.maxCells));
     var source = DataSource(
         kind: DataKind.url,
-        where: "https://x",
+        path: "https://x",
         columns: [for (var i = 0; i < 1000; i++) const SourceColumn()]);
     expect(count(sheetFromSource(s, rows, source)),
         lessThanOrEqualTo(DataSheet.maxCells));
