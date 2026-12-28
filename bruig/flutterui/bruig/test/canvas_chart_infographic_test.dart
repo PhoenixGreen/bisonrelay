@@ -175,11 +175,6 @@ void main() {
 
   test("a pictogram shares its icons out as a waffle does", () {
     expect(waffleCells([62, 38], cells: 10), [6, 4]);
-    var e = chart(ChartType.pictogram, samples[ChartType.pictogram]!)
-        .copyWith(pictoShape: PictoShape.coin, pictoCount: 20);
-    var back = ChartElement.fromJson(e.props(), e.base);
-    expect(back.pictoShape, PictoShape.coin);
-    expect(back.pictoCount, 20);
     for (var s in PictoShape.values) {
       expect(pictoPath(s, const ui.Rect.fromLTWH(0, 0, 40, 40)).getBounds(),
           isNot(ui.Rect.zero),

@@ -40,6 +40,15 @@ CanvasDocument opened() => CanvasDocument.fromJson(CanvasDocument(elements: [
               tableId: "t1", categoryColumn: 0, valueColumns: [3])),
     ]).toJson());
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "a chart received working on a step past its last: a step added and one "
+          "deleted":
+      "the step worked on is read unchecked (ChartElement.fromJson), and "
+          "adding or deleting one indexes past the steps: stage 1",
+};
+
 void main() {
   // The sidebar's sections open, as these tests are of what each control
   // does; where they are folded is the sidebar's own test.
@@ -48,10 +57,11 @@ void main() {
   late CanvasController c;
   ChartElement chart() => c.document.elementById("c1") as ChartElement;
 
-  Future<void> studio(WidgetTester tester, {double scale = 1.25}) async {
+  Future<void> studio(WidgetTester tester,
+      {double scale = 1.25, CanvasDocument? doc}) async {
     setTestTextScale(tester, scale);
     setTestScreen(tester, const Size(1600, 1000));
-    c = CanvasController(opened(), audioEngine: FakeEngine({}));
+    c = CanvasController(doc ?? opened(), audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
     c.openDataStudio(c.document.sheets.single.id, view: "c1");
     await tester.pumpWidget(canvasApp(DataStudio(
@@ -448,6 +458,32 @@ void main() {
     expect(chart().title, "{leader by Pts} on top");
     expect(tester.takeException(), isNull);
   });
+
+  // A received file may name any step as the one worked on; the Studio
+  // adds a step after it and deletes it, among the steps there are.
+  var name = "a chart received working on a step past its last: a step "
+      "added and one deleted";
+  testWidgets(name, semanticsEnabled: false, (tester) async {
+    var json = opened().toJson();
+    for (var e in json["elements"] as List) {
+      if (e["id"] == "c1") {
+        e["steps"] = [
+          for (var n in ["One", "Two", "Three"]) ChartStep(name: n).toJson(),
+        ];
+        e["stepAt"] = 9;
+      }
+    }
+    await studio(tester, doc: CanvasDocument.fromJson(json));
+    await tester.tap(find.byKey(const ValueKey("chartsAddStep")));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(chart().steps, hasLength(4));
+    expect(chart().stepAt, inInclusiveRange(0, 3));
+    await tester.tap(find.byKey(const ValueKey("chartsDeleteStep")));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(chart().steps, hasLength(3));
+  }, skip: _failingYet[name] != null);
 
   // The six styles.
   testWidgets("a style; a check with its fix; the board laid out",

@@ -84,19 +84,6 @@ void main() {
       expect(blank.valueAt(0, 1), 0);
     });
 
-    test("and survives being saved", () {
-      var data = ChartData(
-        categories: const ["a", "b"],
-        series: const [
-          ChartSeries(name: "A", color: _ink, values: [missingValue, 4])
-        ],
-      );
-      var back = ChartData.fromJson(data.toJson());
-      expect(back.hasValueAt(0, 0), isFalse,
-          reason: "JSON has no NaN, so a gap is written as a null");
-      expect(back.valueAt(0, 1), 4);
-    });
-
     test("and reads and writes as an empty cell in pasted text", () {
       var data = ChartData.parse("Cat\tA\n2019\t\n2020\t4");
       expect(data.hasValueAt(0, 0), isFalse,

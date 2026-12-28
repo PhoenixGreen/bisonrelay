@@ -41,6 +41,18 @@ final race =
 
 ChartData read(SheetLink link) => chartDataOf(sheet, link, const ChartData());
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "the last of two tied at the bottom is the first, as the sheet has them":
+      "a tie goes to the later row (_wordFor's last by), as \"worked out "
+          "from the numbers drawn\" expects of Arsenal and Chelsea on 4: "
+          "stage 1 settles which",
+  "a chart taken out while gliding leaves no glide behind":
+      "a glide is let go only when its chart is next drawn (chartGlides): "
+          "stage 4",
+};
+
 void main() {
   group("live words", () {
     var data = read(race);
@@ -57,6 +69,20 @@ void main() {
       expect(liveWords(data, "No braces"), "No braces");
       expect(liveWords(data, "{who knows}"), "{?who knows}");
     });
+
+    var name =
+        "the last of two tied at the bottom is the first, as the sheet has them";
+    test(name, () {
+      var tied = ChartData(categories: const [
+        "Arsenal",
+        "Chelsea",
+        "Spurs"
+      ], series: [
+        ChartSeries(
+            name: "Points", color: Colors.blue, values: const [3, 1, 1]),
+      ]);
+      expect(liveWords(tied, "{last by Points}"), "Chelsea");
+    }, skip: _failingYet[name]);
 
     test("words to offer", () {
       expect([for (var (n, _) in wordChoices(data)) n],
@@ -121,25 +147,6 @@ void main() {
       expect(second.highlights, hasLength(1));
       expect(second.data.marks, isNotEmpty);
     });
-
-    test("play and steps go through JSON", () {
-      var e = ChartElement(const ElementBase(id: "c"),
-          play: 1.5,
-          stepAt: 1,
-          steps: const [
-            ChartStep(name: "A", title: "One", at: "16 Aug"),
-            ChartStep(
-                name: "B",
-                notes: [ChartNote(text: "Average")],
-                highlights: [ChartHighlight(who: "Spurs")]),
-          ]);
-      var back = elementFromJson(
-              jsonDecode(jsonEncode(e.toJson())) as Map<String, dynamic>)
-          as ChartElement;
-      expect(back.play, 1.5);
-      expect(back.stepAt, 1);
-      expect(back.steps, e.steps);
-    });
   });
 
   group("steps that follow", () {
@@ -186,11 +193,10 @@ void main() {
       expect(chartAtStep(e, sheet, 0, 0).title, "Whole league");
     });
 
-    test("what it follows goes through JSON; its own pace by default", () {
+    test("its own pace by default, which is not written", () {
       ChartElement round(ChartElement c) => elementFromJson(
               jsonDecode(jsonEncode(c.toJson())) as Map<String, dynamic>)
           as ChartElement;
-      expect(round(e).follow, "marks");
       var own = e.copyWith(follow: "time");
       expect(own.toJson().containsKey("follow"), isFalse);
       expect(round(own).follow, "time");
@@ -243,6 +249,21 @@ void main() {
       expect(chartGlides["c"]!.$1.series.single.values, [1, 2]);
       await tester.pump(chartGlideTime * 2);
     });
+
+    var name = "a chart taken out while gliding leaves no glide behind";
+    testWidgets(name, (tester) async {
+      var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
+        ChartElement(const ElementBase(id: "c", width: 400, height: 300),
+            data: points([1, 2])),
+      ]).toJson());
+      var c = CanvasController(doc, audioEngine: FakeEngine({}));
+      addTearDown(c.dispose);
+      var chart = c.document.elementById("c") as ChartElement;
+      c.replaceElement(chart.copyWith(data: points([5, 1])));
+      expect(chartGlides.keys, ["c"]);
+      c.deleteElement("c");
+      expect(chartGlides, isEmpty);
+    }, skip: _failingYet[name] != null);
   });
 
   test("lines slide between places, as bars do", () {

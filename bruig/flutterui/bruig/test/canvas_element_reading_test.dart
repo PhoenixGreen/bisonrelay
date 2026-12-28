@@ -42,7 +42,6 @@ Map<String, dynamic> written(CanvasElement e) =>
 /// any length, and what they keep: these are held only to the keys their
 /// samples write and to lists of no good entry, until they are bounded.
 const unboundedYet = {
-  ElementKind.chart: "a chart's notes, highlights and steps",
   ElementKind.table: "a table's columns, rules and rows",
   ElementKind.audio: "a sound's controls",
   ElementKind.video: "a video's controls",
@@ -50,9 +49,23 @@ const unboundedYet = {
   ElementKind.codeTask: "a Code task's checks",
 };
 
+/// hugeOnlyIn are the kinds whose own keys are tried huge only on the one
+/// sample that sets them all: every other sample of the kind writes the
+/// same keys at the top, and each try of a long list costs a second.
+const hugeOnlyIn = {ElementKind.chart: "Chart, every part used"};
+
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
 const samplesFailingYet = <String, Map<String, String>>{
+  "Chart, every part used": {
+    "a received file cannot make it huge":
+        "a chart's highlights, notes and steps, and a step's, are read at "
+            "any number (ChartElement.fromJson): stage 1",
+    "a received list of a million good entries is cut":
+        "a chart's highlights, notes, steps, slice colours and estimates, "
+            "and its old table link's columns, are read at any number: "
+            "stage 1",
+  },
   "Background, a 3D stage with every setting": {
     "a received file cannot make it huge":
         "a track's keyframes are read at any number (ElementTrack.fromJson)",
@@ -95,7 +108,8 @@ void main() {
     // written anywhere in it: a field the defaults leave out can still
     // arrive in a received file.
     var own = keysRead(classFile[element.runtimeType.toString()]!);
-    var unbounded = unboundedYet.containsKey(element.kind);
+    var unbounded = unboundedYet.containsKey(element.kind) ||
+        (hugeOnlyIn[element.kind] ?? name) != name;
     sweeps(
         name, () => written(element), (json) => elementFromJson(json).toJson(),
         own: (i, _, __) => i == 0 ? own : const {},

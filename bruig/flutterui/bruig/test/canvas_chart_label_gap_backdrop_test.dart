@@ -133,10 +133,7 @@ void main() {
       expect(more - none, closeTo(15, 2));
     });
 
-    test("is saved, and nought is not written", () {
-      var e = _chart(xGap: 12, yGap: -4);
-      var back = ChartElement.fromJson(e.toJson(), e.base);
-      expect([back.xLabelGap, back.yLabelGap], [12, -4]);
+    test("nought is not written", () {
       expect(_chart().toJson().containsKey("xLabelGap"), isFalse);
     });
   });
@@ -263,25 +260,7 @@ void main() {
       expect(kept.height, 2.5);
     });
 
-    test("is saved with the series", () {
-      var s = const ChartSeries(
-        name: "A",
-        color: _green,
-        values: [1],
-        backdrop: ChartBackdrop(
-            on: true,
-            height: 0.7,
-            width: 1.5,
-            fill: red,
-            border: Color(0xFF0000FF),
-            radius: 6,
-            borderWidth: 2,
-            grow: ChartBackdropGrow.right),
-      );
-      var b = ChartSeries.fromJson(s.toJson(), 0).backdrop!;
-      expect([b.on, b.height, b.width, b.radius, b.borderWidth, b.grow],
-          [true, 0.7, 1.5, 6, 2, ChartBackdropGrow.right]);
-      expect([b.fill, b.border], [red, const Color(0xFF0000FF)]);
+    test("is not written for a series without one", () {
       expect(
           const ChartSeries(name: "A", color: _green, values: [1])
               .toJson()

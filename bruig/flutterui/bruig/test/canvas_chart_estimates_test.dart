@@ -84,13 +84,7 @@ void main() {
       expect(marked.isEstimated(1), isTrue);
     });
 
-    test("keeps the marks when it is saved", () {
-      var data =
-          ChartData.parse("Cat\tA\n2019\t1\n2020\t2").withEstimated(1, true);
-      var back = ChartData.fromJson(data.toJson());
-      expect(back.isEstimated(1), isTrue);
-      expect(back.isEstimated(0), isFalse);
-      // And a chart nobody has marked saves the file it always did.
+    test("a chart nobody has marked saves the file it always did", () {
       expect(ChartData.parse("Cat\tA\n2019\t1").toJson().containsKey("est"),
           isFalse);
     });

@@ -247,18 +247,5 @@ void main() {
       expect(on.showXLabels, isTrue);
       expect(on.showYLabels, isTrue);
     });
-
-    test("and the type each axis was given comes back with it", () {
-      var e = _chart(
-          xSize: 9,
-          xColour: const Color(0xFFFF4040),
-          yColour: const Color(0xFF40FF80));
-      var back = ChartElement.fromJson(e.props(), const ElementBase(id: "c"));
-      expect(back.xLabelSize, 9);
-      expect(back.xLabelColor, const Color(0xFFFF4040));
-      expect(back.yLabelColor, const Color(0xFF40FF80));
-      expect(back.yLabelSize, isNull,
-          reason: "the one nobody set still follows");
-    });
   });
 }

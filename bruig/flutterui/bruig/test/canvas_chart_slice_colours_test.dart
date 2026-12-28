@@ -58,10 +58,7 @@ void main() {
     expect(sliceColour(_pie(), 0), chartPalette[0]);
   });
 
-  test("the colours are saved and read back", () {
-    var pie = _pie(slices: const [_amber, _teal]);
-    var back = ChartElement.fromJson(pie.toJson(), const ElementBase(id: "c"));
-    expect(back.sliceColors, [_amber, _teal]);
+  test("nothing is written for a pie with none", () {
     expect(_pie().toJson().containsKey("sliceColors"), isFalse,
         reason: "nothing is written for a pie with none");
   });

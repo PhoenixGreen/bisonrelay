@@ -127,10 +127,9 @@ Future<int> _gaps(ChartElement e) async {
 
 void main() {
   group("a band between two lines", () {
-    test("is remembered, and saved", () {
+    test("is remembered, and written only where there is one", () {
       var data = _chart(band: true).data;
       expect(data.series.first.band, isTrue);
-      expect(ChartData.fromJson(data.toJson()).series.first.band, isTrue);
       // A chart without one saves the file it always did.
       expect(_chart().data.series.first.toJson().containsKey("band"), isFalse);
     });

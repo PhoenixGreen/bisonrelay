@@ -52,6 +52,8 @@ import 'package:bruig/plugin_system/canvas/model/text_document.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 
+import 'chart_samples.dart';
+
 // element_samples.dart is one of every kind in the Add menu, for tests that
 // should hold of every element: read back as written, survive a hostile
 // file, draw, open a panel. A kind with sorts of its own (each synth module,
@@ -125,6 +127,7 @@ List<(String, CanvasElement)> filledSamples() {
         ],
       ))
     ),
+    ("Chart, every part used", fullChart(chart)),
     (
       "Code, filled",
       code.copyWith(files: [

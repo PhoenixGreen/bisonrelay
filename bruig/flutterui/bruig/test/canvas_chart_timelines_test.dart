@@ -135,8 +135,6 @@ void main() {
         .toList()
       ..sort();
     expect((dated[4] - dated[3]) / (dated[1] - dated[0]), closeTo(2, 0.1));
-    expect(ChartDesign.fromJson(const ChartDesign(even: true).toJson()).even,
-        isTrue);
   });
 
   test("the same start: each group measured from its own first", () {

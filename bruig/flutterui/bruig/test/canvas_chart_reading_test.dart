@@ -227,7 +227,6 @@ void main() {
           colour: Color(0xFFE8645A),
           fade: true,
           named: true);
-      expect(ChartHighlight.fromJson(jsonDecode(jsonEncode(h.toJson()))), h);
 
       var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
         ChartElement(const ElementBase(id: "c", width: 400, height: 300),
@@ -266,20 +265,6 @@ void main() {
   });
 
   group("notes, the spotlight, and suggestions", () {
-    test("notes go through JSON, the average kept as no value", () {
-      const notes = [
-        ChartNote(text: "Average"),
-        ChartNote(
-            kind: ChartNoteKind.band, from: 18, to: 20, text: "Drop zone"),
-        ChartNote(kind: ChartNoteKind.label, who: "Arsenal", text: "Top"),
-        ChartNote(value: 40, text: "Safe", off: true),
-      ];
-      for (var n in notes) {
-        expect(ChartNote.fromJson(jsonDecode(jsonEncode(n.toJson()))), n);
-      }
-      expect(ChartNote.fromJson(notes.first.toJson())!.value.isNaN, isTrue);
-    });
-
     test("a spotlit row: lit in the chart, tinted in the table", () {
       var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
         TableElement(const ElementBase(id: "t", width: 400, height: 200),

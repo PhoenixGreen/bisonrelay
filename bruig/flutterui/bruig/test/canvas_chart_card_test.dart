@@ -49,16 +49,6 @@ void main() {
     expect(chartInner(e, e.bounds), e.bounds);
   });
 
-  test("a card is kept", () {
-    var e = _chart(
-        box: const BoxSpec(
-            fill: _card, borderRadius: 18, padding: 24, padT: 18));
-    var back =
-        CanvasDocument.fromJson(const CanvasDocument().addElement(e).toJson())
-            .elementById("c") as ChartElement;
-    expect(back.box.toJson(), e.box.toJson());
-  });
-
   test("its title and key are placed inside the padding", () {
     var plain = _chart().copyWith(floatingLabels: true);
     var carded = plain.copyWith(box: const BoxSpec(padding: 30));

@@ -125,15 +125,7 @@ void main() {
           reason: "90 runs right, so it starts left");
     });
 
-    test("it survives being saved, and costs nothing when unused", () {
-      const series = ChartSeries(
-          name: "s",
-          color: _from,
-          values: [1],
-          gradient: GradientSpec(to: _to, angle: 45, radial: true));
-      var back = ChartSeries.fromJson(series.toJson(), 0);
-      expect(back.gradient, series.gradient);
-
+    test("it costs nothing when unused", () {
       const plain = ChartSeries(name: "s", color: _from, values: [1]);
       expect(plain.toJson().containsKey("gradient"), isFalse);
       expect(ChartSeries.fromJson(plain.toJson(), 0).gradient, isNull);
@@ -236,19 +228,7 @@ void main() {
       expect(dots, greaterThan(100));
     });
 
-    test("and the settings survive being saved", () {
-      var e = ChartElement(
-        const ElementBase(id: "c"),
-        showPoints: true,
-        pointSize: 7,
-        pointColor: const Color(0xFFFFD166),
-      );
-      var back = ChartElement.fromJson(e.toJson(), e.base);
-      expect(back.showPoints, isTrue);
-      expect(back.pointSize, 7);
-      expect(back.pointColor, const Color(0xFFFFD166));
-
-      // And a chart that has never had them saves nothing.
+    test("and a chart that has never had them saves nothing", () {
       const plain = ChartElement(ElementBase(id: "c"));
       expect(plain.toJson().containsKey("points"), isFalse);
       expect(plain.toJson().containsKey("pointSize"), isFalse);
