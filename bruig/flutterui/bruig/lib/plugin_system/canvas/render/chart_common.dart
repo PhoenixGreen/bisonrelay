@@ -74,19 +74,6 @@ ui.Shader? seriesShader(ChartSeries series, Rect area, {double alpha = 1}) =>
 ui.Color underShader(ui.Color flat, ui.Shader? shader) =>
     shader == null ? flat : const ui.Color(0xFF000000);
 
-/// colouredByValue is whether a type takes its colours from the values rather
-/// than from the series they are in.
-bool colouredByValue(ChartType type) =>
-    type == ChartType.pie ||
-    type == ChartType.donut ||
-    type == ChartType.waffle ||
-    type == ChartType.radialBar ||
-    (type.isInfographic &&
-        // Coloured by their series (parts, groups, lines), as the key names.
-        type != ChartType.marimekko &&
-        type != ChartType.boxPlot &&
-        type != ChartType.bump);
-
 String formatTick(ChartElement e, double v) => e.numbers.format(v);
 
 /// formatSeries prints a value of series [s], which may write its numbers

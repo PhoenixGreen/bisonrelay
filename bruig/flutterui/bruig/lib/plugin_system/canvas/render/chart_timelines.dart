@@ -16,58 +16,35 @@ import 'package:flutter/painting.dart';
 // (blank for one date); the last, where a way has numbers, is its number.
 // Groups are the column it is coloured by; a card's words its point name.
 
-/// timelineWays is the ways drawn here.
-const timelineWays = {
-  "spans",
-  "lanes",
-  "eras",
-  "value",
-  "cards",
-  "bubbles",
-  "serpentine",
-  "progress",
-  "zoom",
-  "spiral",
-  "thenNow",
-  "strip",
-  "aligned",
-};
+/// _painterOf is what draws timeline way [way] here, or null for a way drawn
+/// elsewhere (along a line by chart_infographic.dart, down the page by
+/// chart_variants.dart).
+void Function(ui.Canvas, Rect, ChartElement, double, List<_Ev>)? _painterOf(
+        ChartWay way) =>
+    switch (way) {
+      ChartWay.timelineSpans => _spans,
+      ChartWay.timelineLanes => _lanes,
+      ChartWay.timelineEras => _eras,
+      ChartWay.timelineValue => _valueLine,
+      ChartWay.timelineCards => _cards,
+      ChartWay.timelineBubbles => _bubbles,
+      ChartWay.timelineSerpentine => _serpentine,
+      ChartWay.timelineProgress => _progress,
+      ChartWay.timelineZoom => _zoom,
+      ChartWay.timelineSpiral => _spiral,
+      ChartWay.timelineThenNow => _thenNow,
+      ChartWay.timelineStrip => _strip,
+      ChartWay.timelineAligned => _aligned,
+      _ => null,
+    };
 
-/// paintTimelineWay draws timeline [e] its [mode] way, if it is one of these.
+/// paintTimelineWay draws timeline [e] its [way], if that is one of these.
 bool paintTimelineWay(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
+  var paint = _painterOf(way);
+  if (paint == null) return false;
   var evs = _events(e);
-  if (evs.isEmpty) return timelineWays.contains(mode);
-  switch (mode) {
-    case "spans":
-      _spans(canvas, area, e, reveal, evs);
-    case "lanes":
-      _lanes(canvas, area, e, reveal, evs);
-    case "eras":
-      _eras(canvas, area, e, reveal, evs);
-    case "value":
-      _valueLine(canvas, area, e, reveal, evs);
-    case "cards":
-      _cards(canvas, area, e, reveal, evs);
-    case "bubbles":
-      _bubbles(canvas, area, e, reveal, evs);
-    case "serpentine":
-      _serpentine(canvas, area, e, reveal, evs);
-    case "progress":
-      _progress(canvas, area, e, reveal, evs);
-    case "zoom":
-      _zoom(canvas, area, e, reveal, evs);
-    case "spiral":
-      _spiral(canvas, area, e, reveal, evs);
-    case "thenNow":
-      _thenNow(canvas, area, e, reveal, evs);
-    case "strip":
-      _strip(canvas, area, e, reveal, evs);
-    case "aligned":
-      _aligned(canvas, area, e, reveal, evs);
-    default:
-      return false;
-  }
+  if (evs.isNotEmpty) paint(canvas, area, e, reveal, evs);
   return true;
 }
 

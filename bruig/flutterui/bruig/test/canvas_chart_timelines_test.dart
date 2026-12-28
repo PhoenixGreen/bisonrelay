@@ -106,13 +106,12 @@ void main() {
   setUp(() => timelineNow = () => 2022.5);
 
   test("every way is offered and draws every event", () {
-    var ways = {for (var (w, _) in chartModes["timeline"]!) w};
-    expect(ways, containsAll(timelineWays));
-    for (var way in timelineWays) {
-      var prices = way == "value" || way == "bubbles";
-      var marks = marksOf(timeline(way, prices: prices));
+    for (var way in ChartType.timeline.ways) {
+      var prices =
+          way == ChartWay.timelineValue || way == ChartWay.timelineBubbles;
+      var marks = marksOf(timeline(way.saved, prices: prices));
       var rows = {for (var m in marks) m.index};
-      expect(rows, hasLength(history.length - 1), reason: way);
+      expect(rows, hasLength(history.length - 1), reason: way.saved);
       for (var m in marks) {
         expect(area.inflate(1).contains(m.rect.center), isTrue,
             reason: "$way: ${m.index} at ${m.rect}");

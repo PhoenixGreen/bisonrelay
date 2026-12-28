@@ -964,11 +964,11 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
     }
 
     var paint = Paint()..color = colour;
-    // Its way (ChartDesign.mode): candles; print mono (up hollow, down
+    // Its way: candles; print mono (up hollow, down
     // solid, one ink); price bars (a tick each side for open and close); or
     // a range, high to low with a dot at the close.
-    var way = modeOf(e.design, "candlestick");
-    if (way == "mono") {
+    var way = ChartWay.of(ChartType.candlestick, e.design.mode);
+    if (way == ChartWay.candlestickMono) {
       paint.color = e.labelSpec.color.withValues(alpha: paint.color.a);
     }
     var top = y(ohlc.top);
@@ -991,7 +991,7 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
             wickBottom),
         series: 0,
         index: i);
-    if (way == "range") {
+    if (way == ChartWay.candlestickRange) {
       var thick = math.max(2.0, bodyWidth * 0.5);
       canvas.drawRRect(
           RRect.fromRectAndRadius(
@@ -1002,7 +1002,7 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
       var close = y(ohlc.close);
       canvas.drawCircle(Offset(centre, middle + (close - middle) * arrived),
           math.max(2.5, thick * 0.6), paint);
-    } else if (way == "bars") {
+    } else if (way == ChartWay.candlestickBars) {
       canvas.drawRect(
           Rect.fromLTRB(centre - wickWidth / 2, wickTop, centre + wickWidth / 2,
               wickBottom),
@@ -1028,7 +1028,7 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
       var body = Rect.fromLTRB(centre - bodyWidth / 2, top,
           centre + bodyWidth / 2, math.max(bottom, top + wickWidth));
       var r = math.min(e.barRadius, math.min(body.width, body.height) / 2);
-      if (way == "mono" && ohlc.rose) {
+      if (way == ChartWay.candlestickMono && ohlc.rose) {
         // Up candles hollow: an outline on the ground.
         canvas.drawRRect(
             RRect.fromRectAndRadius(
@@ -1638,7 +1638,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
           ..close();
         // Shares of the whole: solid bands, each over the next (chart_painter
         // stacks them); else the series' gradient, or a fade to nothing.
-        if (modeOf(e.design, "area") == "share") {
+        if (ChartWay.of(ChartType.area, e.design.mode) == ChartWay.areaShare) {
           canvas.drawPath(fill, Paint()..color = colour);
         } else {
           canvas.drawPath(

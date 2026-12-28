@@ -50,7 +50,7 @@ Map<String, (Path, Color)> _marks(ChartElement e, Rect rect) {
     if (p.kind != ChartPartKind.mark || p.index < 0) continue;
     if (p.index >= d.categories.length || p.series > 0) continue;
     var name = d.categories[p.index];
-    var colour = e.type.isCircular
+    var colour = !e.type.hasAxes
         ? sliceColour(e, p.index)
         : d.markAt(p.index) ??
             (d.series.isEmpty ? const Color(0xFF888888) : d.series.first.color);

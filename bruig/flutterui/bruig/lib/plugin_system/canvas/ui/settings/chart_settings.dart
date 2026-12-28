@@ -383,24 +383,23 @@ List<PanelBit> _chartBits(
               ]),
           // How the chart is measured: grid, axes, scale. Also a one-series
           // bar chart, whose bars take colours as slices do (barsTakeColours).
-          if ((e.type.isCircular || barsTakeColours(e)) &&
+          if ((!e.type.hasAxes || barsTakeColours(e)) &&
               e.data.categories.isNotEmpty)
             CanvasControlGroup(
-                label: e.type.isCircular ? "Slices" : "Bars",
+                label: !e.type.hasAxes ? "Slices" : "Bars",
                 key: const ValueKey("chartSliceColours"),
                 children: [
                   for (var (i, name) in e.data.categories.indexed)
                     CanvasColorButton(
                       key: ValueKey("chartSlice$i"),
                       label: name.isEmpty ? "${i + 1}" : name,
-                      color: e.type.isCircular
-                          ? sliceColour(e, i)
-                          : barColour(e, i),
+                      color:
+                          !e.type.hasAxes ? sliceColour(e, i) : barColour(e, i),
                       onChanged: (c) => now(e.copyWith(sliceColors: [
                         for (var j = 0; j < e.data.categories.length; j++)
                           j == i
                               ? c
-                              : e.type.isCircular
+                              : !e.type.hasAxes
                                   ? sliceColour(e, j)
                                   : barColour(e, j),
                       ])),
@@ -416,9 +415,9 @@ List<PanelBit> _chartBits(
           boxGroup(e.box, (box) => write(e.copyWith(box: box)), begin, commit,
               label: "Card", remember: "chartCard", rule: false),
         ]),
-    if (!e.type.isCircular)
+    if (e.type.hasAxes)
       PanelBit(PanelSection.look, summary: "Lines across the chart", children: [
-        if (!e.type.isCircular)
+        if (e.type.hasAxes)
           CanvasMoreGroup(
             label: "Grid",
             remember: "chartGridMore",
@@ -513,7 +512,7 @@ List<PanelBit> _chartBits(
               ]),
           // The two axis names, each with its show switch; how axis writing
           // looks is behind the button.
-          if (!e.type.isCircular)
+          if (e.type.hasAxes)
             CanvasMoreGroup(
               label: "X and Y labels",
               // No caption or rule: the writing on the chart is one run of
@@ -794,7 +793,7 @@ List<PanelBit> _chartBits(
               rule: false,
               children: [
                 // A pie has no grid line for this switch, so it comes here.
-                if (e.type.isCircular)
+                if (!e.type.hasAxes)
                   CanvasToggle(
                     label: "Values",
                     value: e.showValues,
@@ -802,7 +801,7 @@ List<PanelBit> _chartBits(
                   ),
                 // Infographics, pies and radial bars name items by the x-axis
                 // labels' switch, having no axis settings.
-                if (e.type.isInfographic ||
+                if (e.type.family == ChartFamily.infographic ||
                     e.type == ChartType.pie ||
                     e.type == ChartType.donut ||
                     e.type == ChartType.radialBar)

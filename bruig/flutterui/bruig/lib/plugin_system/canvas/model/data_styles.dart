@@ -194,7 +194,7 @@ ChartElement chartInStyle(ChartElement e, DataStyle s, {bool panel = true}) {
     pointColor: s.palette.first,
     // A colour per part only where the parts are the chart (pie, waffle,
     // treemap); bars and lines keep one colour a series.
-    sliceColors: e.type.isCircular ? s.palette : const [],
+    sliceColors: !e.type.hasAxes ? s.palette : const [],
     // Corners only while still the last style's (or none): a design's
     // round-topped columns keep theirs.
     barRadius: e.barRadius == (dataStyleNamed(e.style)?.round ?? 0)

@@ -358,7 +358,7 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
                 options: [
                   ("", "As the chart"),
                   for (var t in ChartType.values)
-                    if (!t.isCircular) (t.name, t.label),
+                    if (t.hasAxes) (t.name, t.label),
                 ],
                 onChanged: (v) => _writeSeries(
                     i,

@@ -45,8 +45,9 @@ extension ChartsGallery on ChartsDesignState {
     }
     var q = _galleryQuery.trim().toLowerCase();
     if (q.isEmpty) return true;
-    var text = "${k.name} ${k.use} ${k.presets.map((pr) => pr.name).join(" ")}"
-        .toLowerCase();
+    var text =
+        "${k.type.label} ${k.use} ${k.presets.map((pr) => pr.name).join(" ")}"
+            .toLowerCase();
     if (text.contains(q)) return true;
     return ChartsDesignState._synonyms.entries
         .any((en) => en.key.startsWith(q) && en.value.contains(k.type));
@@ -202,7 +203,7 @@ extension ChartsGallery on ChartsDesignState {
                     Row(children: [
                       Expanded(
                         child: Text(
-                            "${k.name}${k.type == best && fits ? " · best fit" : ""}",
+                            "${k.type.label}${k.type == best && fits ? " · best fit" : ""}",
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -374,7 +375,7 @@ extension ChartsGallery on ChartsDesignState {
                     })),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(kind.name,
+              child: Text(kind.type.label,
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -418,7 +419,9 @@ extension ChartsGallery on ChartsDesignState {
         icon: Icons.add_chart,
         crumbs: [("Chart", cancel), ("New chart", null)],
         crumbKey: "chartsGalleryCrumb",
-        title: preset == null ? "New chart" : "${_kind.name} · ${preset.name}",
+        title: preset == null
+            ? "New chart"
+            : "${_kind.type.label} · ${preset.name}",
         titleKey: const ValueKey("chartsTitle"),
         onUp: cancel,
       ),

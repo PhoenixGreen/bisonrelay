@@ -180,39 +180,57 @@ List<ColourSlot> colourSlotsFor(CanvasController controller) {
             withColour: (c) =>
                 c == null ? v.copyWith(clearTint: true) : v.copyWith(tint: c)),
       ];
-    // A chart's colours are its series' (a pie's slices'), up to a row.
-    case ChartElement c when c.type.isCircular:
+    // A chart's colours that its type and way draw: a pie's slices, the
+    // series', up and down; each list up to a row. On axes the bars' own
+    // colours are set beside each bar, so the series' are offered.
+    case ChartElement c:
+      var drawn = c.type.coloursDrawn(c.way);
+      var series = c.data.series;
       var slices = c.data.categories.length.clamp(0, 8);
       return [
-        for (var i = 0; i < slices; i++)
+        if (drawn.contains(ChartColourKind.riseFall)) ...[
           slot(
-              id: "slice$i",
-              label: c.data.categories[i].isEmpty
-                  ? "${i + 1}"
-                  : c.data.categories[i],
+              id: "rise",
+              label: "Up",
               ring: false,
-              color: sliceColour(c, i),
-              withColour: (x) => c.copyWith(sliceColors: [
-                    for (var j = 0; j < c.data.categories.length; j++)
-                      j == i ? (x ?? sliceColour(c, j)) : sliceColour(c, j),
-                  ]),
+              color: c.riseColor,
+              withColour: (x) => c.copyWith(riseColor: x ?? c.riseColor),
               canBeNone: false),
-      ];
-    case ChartElement c:
-      var series = c.data.series;
-      return [
-        for (var (i, one) in series.take(8).indexed)
           slot(
-              id: "series$i",
-              label: one.name.isEmpty ? "Series ${i + 1}" : one.name,
+              id: "fall",
+              label: "Down",
               ring: false,
-              color: one.color,
-              withColour: (x) => c.copyWith(
-                      data: c.data.copyWith(series: [
-                    for (var (j, s) in series.indexed)
-                      j == i ? s.copyWith(color: x ?? s.color) : s,
-                  ])),
+              color: c.fallColor,
+              withColour: (x) => c.copyWith(fallColor: x ?? c.fallColor),
               canBeNone: false),
+        ],
+        if (drawn.contains(ChartColourKind.slices) && !c.type.hasAxes)
+          for (var i = 0; i < slices; i++)
+            slot(
+                id: "slice$i",
+                label: c.data.categories[i].isEmpty
+                    ? "${i + 1}"
+                    : c.data.categories[i],
+                ring: false,
+                color: sliceColour(c, i),
+                withColour: (x) => c.copyWith(sliceColors: [
+                      for (var j = 0; j < c.data.categories.length; j++)
+                        j == i ? (x ?? sliceColour(c, j)) : sliceColour(c, j),
+                    ]),
+                canBeNone: false),
+        if (drawn.contains(ChartColourKind.series))
+          for (var (i, one) in series.take(8).indexed)
+            slot(
+                id: "series$i",
+                label: one.name.isEmpty ? "Series ${i + 1}" : one.name,
+                ring: false,
+                color: one.color,
+                withColour: (x) => c.copyWith(
+                        data: c.data.copyWith(series: [
+                      for (var (j, s) in series.indexed)
+                        j == i ? s.copyWith(color: x ?? s.color) : s,
+                    ])),
+                canBeNone: false),
       ];
     // A counter: its number, the words either side of it, and its box.
     case CounterElement n:

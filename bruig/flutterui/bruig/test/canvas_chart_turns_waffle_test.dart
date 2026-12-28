@@ -133,8 +133,8 @@ void main() {
     });
 
     test("not drawn against axes", () {
-      expect(ChartType.waffle.isCircular, isTrue);
-      expect(colouredByValue(ChartType.waffle), isTrue);
+      expect(ChartType.waffle.hasAxes, isFalse);
+      expect(ChartType.waffle.keysCategories, isTrue);
     });
   });
 }

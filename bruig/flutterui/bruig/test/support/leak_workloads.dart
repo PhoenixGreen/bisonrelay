@@ -56,13 +56,16 @@ const leaksYet = <String, String>{};
 /// worked out a pixel at a time, which at its own size takes seconds a
 /// frame, and the same code runs whatever the size. A filled background is
 /// drawn at a quarter of the page for the same reason: its glow, blur and
-/// layers are worked over every pixel of every frame.
-CanvasDocument everything() {
+/// layers are worked over every pixel of every frame. With [onePerKind],
+/// only the first sample of each kind.
+CanvasDocument everything({bool onePerKind = false}) {
   var doc = const CanvasDocument(frames: 96, frameRate: 24);
   var k = 0;
+  var kinds = <ElementKind>{};
   for (var (name, e) in [...elementSamples(), ...filledSamples()]) {
     if (e.kind == ElementKind.character3d) continue;
     if (slowYet.containsKey(name) || leaksYet.containsKey(name)) continue;
+    if (onePerKind && !kinds.add(e.kind)) continue;
     var side = (e is ImageElement && e.stack.length > 1) ||
             (e is BackgroundElement && e.spec.layers.isNotEmpty)
         ? 0.25
@@ -78,12 +81,15 @@ CanvasDocument everything() {
 }
 
 /// editor opens the whole editor, picks each element in turn, plays a
-/// second, undoes and redoes, and shuts it.
-Future<void> editor(WidgetTester tester) async {
+/// second, undoes and redoes, and shuts it. Each frame draws the whole page,
+/// so picking each element costs as the square of the samples; with
+/// [onePerKind] (see [everything]) a sixth as long.
+Future<void> editor(WidgetTester tester, {bool onePerKind = false}) async {
   SharedPreferences.setMockInitialValues({});
   CanvasScreen.framedForTest = (page) => page;
   setTestScreen(tester, const Size(1600, 1000));
-  var controller = CanvasController(everything(), audioEngine: FakeEngine({}));
+  var controller = CanvasController(everything(onePerKind: onePerKind),
+      audioEngine: FakeEngine({}));
   var prefs = CanvasPreferences()
     ..timeline = true
     ..sidebars = const SidebarLayout(mode: SidebarMode.hidden);

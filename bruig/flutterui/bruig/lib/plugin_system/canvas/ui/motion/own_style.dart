@@ -101,9 +101,9 @@ class OwnStyle {
         OwnStyleKind.chart => [
             for (var p in ChartAnimationPreset.values)
               if (p != ChartAnimationPreset.none &&
-                  ((element as ChartElement).type.isCircular
-                      ? p.suitsCircular
-                      : p.suitsCartesian))
+                  ((element as ChartElement).type.hasAxes
+                      ? p.suitsCartesian
+                      : p.suitsCircular))
                 (p.name, p.label)
           ],
       };

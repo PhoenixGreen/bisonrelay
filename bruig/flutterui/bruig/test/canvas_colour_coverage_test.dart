@@ -184,11 +184,11 @@ List<_Subject> _builtIn() {
     for (var k in chartKinds)
       for (var (i, p) in k.presets.indexed)
         if (presetChart(k, p, picks, like) case var chart?) ...[
-          _Subject.element("chart ${k.name}: ${p.name}", chart),
+          _Subject.element("chart ${k.type.label}: ${p.name}", chart),
           if (i == 0)
             for (var st in dataStyles)
-              _Subject.element(
-                  "chart ${k.name} in ${st.name}", chartInStyle(chart, st)),
+              _Subject.element("chart ${k.type.label} in ${st.name}",
+                  chartInStyle(chart, st)),
         ],
     for (var k in tableKinds)
       for (var p in k.presets)

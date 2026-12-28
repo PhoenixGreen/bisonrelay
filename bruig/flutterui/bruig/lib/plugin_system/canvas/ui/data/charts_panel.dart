@@ -169,7 +169,7 @@ extension ChartsPanel on ChartsDesignState {
   (List<Widget>, List<Widget>) _chartPanel(BuildContext context) {
     var l = _link;
     var st = dataStyleNamed(e.style);
-    var ways = chartModes[e.type.name];
+    var way = e.way;
     var kind = _kindParts(context);
     var named = <(String, String, String)>[
       ("title", "Title", e.title.trim().isEmpty ? "none" : "shown"),
@@ -206,14 +206,14 @@ extension ChartsPanel on ChartsDesignState {
                           const Color(0xFFFFFFFF))
                       : const Color(0x00000000)))),
         ]),
-        if (ways != null) ...[
+        if (way != null) ...[
           const SizedBox(height: 8),
           studioRow([
             _menu<String>(
                 const ValueKey("chartsMode"),
                 "Drawn as",
-                modeOf(e.design, e.type.name),
-                [for (var (m, says) in ways) (m, says)],
+                way.saved,
+                [for (var w in e.type.ways) (w.saved, w.words)],
                 (m) => _set(e.copyWith(design: e.design.copyWith(mode: m)))),
           ]),
         ],

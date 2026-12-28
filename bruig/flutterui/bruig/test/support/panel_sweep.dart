@@ -70,7 +70,8 @@ List<(String, CanvasElement)> sweptElements() => [
       ...filledSamples(),
       // Each infographic chart, whose settings have controls of their own:
       // a pictogram's icons, a gauge's middle, a hint.
-      for (var t in ChartType.values.where((t) => t.isInfographic))
+      for (var t
+          in ChartType.values.where((t) => t.family == ChartFamily.infographic))
         (
           "Chart: ${t.label}",
           (newElement(ElementKind.chart, _doc) as ChartElement)

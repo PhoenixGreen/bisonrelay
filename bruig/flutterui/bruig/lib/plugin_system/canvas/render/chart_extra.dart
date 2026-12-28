@@ -16,30 +16,30 @@ import 'package:flutter/painting.dart';
 // chart_extra.dart draws diverging bars, dumbbell, waterfall, heatmap, big
 // number, dot spread, parliament, tile map and pyramid. Like the infographic
 // kinds they have no axes, arrive an item at a time (sliceProgress), take a
-// highlight's colour, and note their marks. Each way is a ChartDesign.mode.
+// highlight's colour, and note their marks. Each way is a ChartWay.
 
 void paintExtra(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   if (e.data.series.isEmpty || e.data.categories.isEmpty) return;
-  var mode = modeOf(e.design, e.type.name);
+  var way = e.way;
   switch (e.type) {
     case ChartType.diverging:
-      _diverging(canvas, area, e, reveal, mode);
+      _diverging(canvas, area, e, reveal, way!);
     case ChartType.dumbbell:
-      _dumbbell(canvas, area, e, reveal, mode);
+      _dumbbell(canvas, area, e, reveal, way!);
     case ChartType.waterfall:
-      _waterfall(canvas, area, e, reveal, mode);
+      _waterfall(canvas, area, e, reveal, way!);
     case ChartType.heatmap:
-      _heatmap(canvas, area, e, reveal, mode);
+      _heatmap(canvas, area, e, reveal, way!);
     case ChartType.bigNumber:
-      _bigNumber(canvas, area, e, reveal, mode);
+      _bigNumber(canvas, area, e, reveal, way!);
     case ChartType.beeswarm:
-      _beeswarm(canvas, area, e, reveal, mode);
+      _beeswarm(canvas, area, e, reveal, way!);
     case ChartType.parliament:
-      _parliament(canvas, area, e, reveal, mode);
+      _parliament(canvas, area, e, reveal, way!);
     case ChartType.tileMap:
-      _tileMap(canvas, area, e, reveal, mode);
+      _tileMap(canvas, area, e, reveal, way!);
     case ChartType.pyramid:
-      _pyramid(canvas, area, e, reveal, mode);
+      _pyramid(canvas, area, e, reveal, way!);
     default:
       paintAnalysis(canvas, area, e, reveal);
   }
@@ -100,9 +100,9 @@ double _nameRoom(ChartElement e, Iterable<String> names, double cap) {
 // ------------------------------------------------------------ diverging
 
 void _diverging(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
-  if (mode == "likert" && d.series.length >= 2) {
+  if (way == ChartWay.divergingLikert && d.series.length >= 2) {
     _likert(canvas, area, e, reveal);
     return;
   }
@@ -110,7 +110,7 @@ void _diverging(
   var most = values.fold(0.0, (m, v) => v.isNaN ? m : math.max(m, v.abs()));
   if (most <= 0) return;
   var fs = e.valueSpec.fontSize;
-  if (mode == "columns") {
+  if (way == ChartWay.divergingColumns) {
     var labelH = e.showXLabels ? e.labelSpec.fontSize * 1.8 : 0.0;
     var plot = Rect.fromLTRB(
         area.left, area.top + fs * 1.4, area.right, area.bottom - labelH);
@@ -280,7 +280,7 @@ void _likert(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 // ------------------------------------------------------------ dumbbell
 
 void _dumbbell(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   if (d.series.length < 2) return;
   var all = [
@@ -341,8 +341,8 @@ void _dumbbell(
       _say(canvas, d.categories[i], _lab(e, TextAlignSpec.right),
           Rect.fromLTRB(area.left, y - rowH / 2, plot.left - 6, y + rowH / 2));
     }
-    switch (mode) {
-      case "arrows":
+    switch (way) {
+      case ChartWay.dumbbellArrows:
         var c = p.tint(lit ?? (v1 >= v0 ? e.riseColor : e.fallColor));
         var paint = Paint()
           ..color = c
@@ -360,7 +360,7 @@ void _dumbbell(
             math.atan2(0.8, 1.4),
             Paint()..color = c,
             filled: true);
-      case "range":
+      case ChartWay.dumbbellRange:
         var r = Rect.fromLTRB(
             math.min(x0, x1), y - dot * 0.7, math.max(x0, x1), y + dot * 0.7);
         canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(dot * 0.7)),
@@ -407,7 +407,7 @@ bool _isTotal(String name) =>
         .hasMatch(name.trim());
 
 void _waterfall(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data;
   // The steps: the first is where it starts, a total-named one is the
   // running total, and the end is added when it isn't there.
@@ -450,7 +450,7 @@ void _waterfall(
     return "${ch >= 0 ? "+" : "−"}${_num(e, ch.abs())}";
   }
 
-  if (mode == "down") {
+  if (way == ChartWay.waterfallDown) {
     var nameW = _nameRoom(e, steps.map((s) => s.$1), area.width * 0.3);
     var plot = Rect.fromLTRB(
         area.left + nameW, area.top, area.right - fs * 3.5, area.bottom);
@@ -531,12 +531,12 @@ void _waterfall(
 // ------------------------------------------------------------ heatmap
 
 void _heatmap(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length, k = d.series.length;
   var hiC = d.series.first.color;
   var loC =
       Color.lerp(e.panel.a > 0 ? e.panel : const Color(0xFFF4F4F4), hiC, 0.08)!;
-  if (mode == "stripes") {
+  if (way == ChartWay.heatmapStripes) {
     var vals = [for (var i = 0; i < n; i++) _v(e, 0, i)];
     var ok = vals.where((v) => !v.isNaN).toList();
     if (ok.isEmpty) return;
@@ -582,7 +582,7 @@ void _heatmap(
   if (all.isEmpty) return;
   var lo = all.reduce(math.min), hi = all.reduce(math.max);
   double f(double v) => hi - lo <= 0 ? 1 : (v - lo) / (hi - lo);
-  if (mode == "calendar") {
+  if (way == ChartWay.heatmapCalendar) {
     var rows = 7, cols = (n / rows).ceil();
     var cell = math.min(area.width / cols, area.height / rows);
     var gap = math.max(1.0, cell * 0.12);
@@ -658,11 +658,11 @@ void _heatmap(
 // ------------------------------------------------------------ big number
 
 void _bigNumber(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   var head = e.titleSpec;
   var arrived = e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
-  if (mode == "tiles") {
+  if (way == ChartWay.bigNumberTiles) {
     var tiles = math.min(4, n);
     var cols = tiles <= 2 ? tiles : 2, rows = (tiles / cols).ceil();
     var tw = area.width / cols, th = area.height / rows;
@@ -710,8 +710,8 @@ void _bigNumber(
   }
   var v = _v(e, 0, last);
   if (v.isNaN) return;
-  var spark = mode == "spark" && n > 1;
-  var delta = mode == "delta" && n > 1;
+  var spark = way == ChartWay.bigNumberSpark && n > 1;
+  var delta = way == ChartWay.bigNumberDelta && n > 1;
   var numberH = area.height *
       (spark
           ? 0.42
@@ -793,7 +793,7 @@ void _bigNumber(
 // ------------------------------------------------------------ dot spread
 
 void _beeswarm(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length, k = d.series.length;
   var all = [
     for (var s = 0; s < k; s++)
@@ -850,17 +850,20 @@ void _beeswarm(
       if (v.isNaN) continue;
       var p = sliceProgress(e, reveal, i, n);
       if (p.gone) continue;
-      var c = p.tint(_col(e, i,
-          d.series[s].color.withValues(alpha: mode == "strip" ? 0.6 : 0.9)));
+      var c = p.tint(_col(
+          e,
+          i,
+          d.series[s].color
+              .withValues(alpha: way == ChartWay.beeswarmStrip ? 0.6 : 0.9)));
       var px = x(v);
-      if (mode == "barcode") {
+      if (way == ChartWay.beeswarmBarcode) {
         var tick = Rect.fromLTWH(px - 1, cy - rowH * 0.32, 2, rowH * 0.64);
         notePart(ChartPartKind.mark, tick, series: s, index: i);
         canvas.drawRect(tick, Paint()..color = c);
         continue;
       }
       var py = cy;
-      if (mode != "strip") {
+      if (way != ChartWay.beeswarmStrip) {
         // Pushed up and down from the middle until it overlaps nothing.
         for (var step = 0; step < 60; step++) {
           var off = (step.isOdd ? 1 : -1) * ((step + 1) ~/ 2) * r * 1.9;
@@ -908,7 +911,7 @@ void _beeswarm(
 // ------------------------------------------------------------ parliament
 
 void _parliament(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   var seats = [
     for (var i = 0; i < n; i++)
@@ -921,7 +924,7 @@ void _parliament(
   var centre =
       Offset(area.center.dx, area.top + (area.height - keyH + outer) / 2);
   var inner = outer * 0.38;
-  if (mode == "wedges") {
+  if (way == ChartWay.parliamentWedges) {
     var a = math.pi;
     for (var i = 0; i < n; i++) {
       var sweep = math.pi * seats[i] / total;
@@ -1038,8 +1041,8 @@ void _parliament(
 // ------------------------------------------------------------ tile map
 
 void _tileMap(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
-  if (mode == "drawn") {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
+  if (way == ChartWay.tileMapDrawn) {
     _drawnMap(canvas, area, e, reveal);
     return;
   }
@@ -1065,7 +1068,8 @@ void _tileMap(
   var cols = spread.fold(0, (m, p) => math.max(m, p.$1)) + 1;
   var rows = spread.fold(0, (m, p) => math.max(m, p.$2)) + 1;
   var cell = math.min(
-      area.width / (cols + (mode == "hex" ? 0.5 : 0)), area.height / rows);
+      area.width / (cols + (way == ChartWay.tileMapHex ? 0.5 : 0)),
+      area.height / rows);
   var left = area.left + (area.width - cell * cols) / 2,
       top = area.top + (area.height - cell * rows) / 2;
   var vals = [for (var i = 0; i < n; i++) _v(e, 0, i)];
@@ -1080,7 +1084,9 @@ void _tileMap(
     var taken = places.toSet();
     for (var t in tiles.values.toSet()) {
       if (taken.contains(t)) continue;
-      var x = left + t.$1 * cell + (mode == "hex" && t.$2.isOdd ? cell / 2 : 0);
+      var x = left +
+          t.$1 * cell +
+          (way == ChartWay.tileMapHex && t.$2.isOdd ? cell / 2 : 0);
       var r =
           Rect.fromLTWH(x, top + t.$2 * cell, cell, cell).deflate(cell * 0.05);
       canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(cell * 0.12)),
@@ -1093,12 +1099,14 @@ void _tileMap(
     var v = vals[i];
     var f = v.isNaN || hi - lo <= 0 ? 0.5 : (v - lo) / (hi - lo);
     var (cx, cy) = places[i];
-    var x = left + cx * cell + (mode == "hex" && cy.isOdd ? cell / 2 : 0);
+    var x = left +
+        cx * cell +
+        (way == ChartWay.tileMapHex && cy.isOdd ? cell / 2 : 0);
     var r = Rect.fromLTWH(x, top + cy * cell, cell, cell).deflate(cell * 0.05);
     var c = p.tint(_col(e, i, v.isNaN ? _quiet(e, 0.1) : _shade(loC, hiC, f)));
     notePart(ChartPartKind.mark, r, series: 0, index: i);
-    switch (mode) {
-      case "hex":
+    switch (way) {
+      case ChartWay.tileMapHex:
         var path = Path();
         for (var k = 0; k < 6; k++) {
           var a = math.pi / 6 + k * math.pi / 3;
@@ -1107,7 +1115,7 @@ void _tileMap(
           k == 0 ? path.moveTo(q.dx, q.dy) : path.lineTo(q.dx, q.dy);
         }
         canvas.drawPath(path..close(), Paint()..color = c);
-      case "circles":
+      case ChartWay.tileMapCircles:
         canvas.drawRRect(
             RRect.fromRectAndRadius(r, Radius.circular(cell * 0.12)),
             Paint()..color = _quiet(e, 0.08));
@@ -1125,7 +1133,7 @@ void _tileMap(
                 Radius.circular(math.min(e.barRadius + 2, cell * 0.2))),
             Paint()..color = c);
     }
-    var ink = mode == "circles" ? e.labelSpec.color : _ink(c);
+    var ink = way == ChartWay.tileMapCircles ? e.labelSpec.color : _ink(c);
     if (e.showXLabels) {
       _say(
           canvas,
@@ -1136,7 +1144,7 @@ void _tileMap(
           Rect.fromLTWH(r.left, r.top + r.height * (e.showValues ? 0.12 : 0.25),
               r.width, r.height * 0.45));
     }
-    if (e.showValues && !v.isNaN && mode != "circles") {
+    if (e.showValues && !v.isNaN && way != ChartWay.tileMapCircles) {
       _say(
           canvas,
           _num(e, v),
@@ -1245,10 +1253,10 @@ void _drawnMap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 // ------------------------------------------------------------ pyramid
 
 void _pyramid(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   if (d.series.length < 2) return;
-  var butterfly = mode == "butterfly";
+  var butterfly = way == ChartWay.pyramidButterfly;
   var fs = e.labelSpec.fontSize;
   var headH = fs * 1.8;
   var mid = e.showXLabels

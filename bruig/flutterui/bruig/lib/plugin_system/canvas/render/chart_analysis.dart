@@ -14,12 +14,12 @@ import 'package:flutter/painting.dart';
 
 void paintAnalysis(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   if (e.data.series.isEmpty || e.data.categories.isEmpty) return;
-  var mode = modeOf(e.design, e.type.name);
+  var way = e.way;
   switch (e.type) {
     case ChartType.boxPlot:
-      _boxPlot(canvas, area, e, reveal, mode);
+      _boxPlot(canvas, area, e, reveal, way!);
     case ChartType.bump:
-      _bump(canvas, area, e, reveal, mode);
+      _bump(canvas, area, e, reveal, way!);
     case ChartType.marimekko:
       _marimekko(canvas, area, e, reveal);
     default:
@@ -84,7 +84,7 @@ double _q(List<double> v, double p) {
 /// one and a half box heights, dots beyond. As a violin, the spread's shape
 /// mirrored; with "dots", every value over a faint box.
 void _boxPlot(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data;
   var groups = [
     for (var s = 0; s < d.series.length; s++)
@@ -126,7 +126,7 @@ void _boxPlot(
       ..color = p.tint(colour)
       ..strokeWidth = 1.6
       ..style = PaintingStyle.stroke;
-    if (mode == "violin") {
+    if (way == ChartWay.boxPlotViolin) {
       // A gentle shape: how many values lie near each height, mirrored.
       var bw = (hi - lo) / 12;
       var steps = 40;
@@ -159,8 +159,8 @@ void _boxPlot(
       canvas.drawRect(
           box,
           Paint()
-            ..color =
-                p.tint(colour.withValues(alpha: mode == "dots" ? 0.12 : 0.3)));
+            ..color = p.tint(colour.withValues(
+                alpha: way == ChartWay.boxPlotDots ? 0.12 : 0.3)));
       canvas.drawRect(box, line);
       canvas.drawLine(Offset(cx, y(grow(q3))), Offset(cx, y(grow(high))), line);
       canvas.drawLine(Offset(cx, y(grow(q1))), Offset(cx, y(grow(low))), line);
@@ -178,9 +178,10 @@ void _boxPlot(
       var r = math.max(2.5, fs * 0.2);
       for (var (k, v) in g.indexed) {
         var out = v < low || v > high;
-        if (!out && mode != "dots") continue;
-        var jitter =
-            mode == "dots" ? ((k * 37 % 11) / 10 - 0.5) * w * 0.7 : 0.0;
+        if (!out && way != ChartWay.boxPlotDots) continue;
+        var jitter = way == ChartWay.boxPlotDots
+            ? ((k * 37 % 11) / 10 - 0.5) * w * 0.7
+            : 0.0;
         canvas.drawCircle(Offset(cx + jitter, y(v)), r,
             Paint()..color = p.tint(colour.withValues(alpha: out ? 1 : 0.7)));
       }
@@ -207,10 +208,10 @@ void _boxPlot(
 // ------------------------------------------------------------ bump chart
 
 /// _bump is each series' place over the periods (the categories), ranked by
-/// value in each, largest first; in mode "places" the values are already
+/// value in each, largest first; in its places way the values are already
 /// places, 1 the top. A line each through its places, named at both ends.
 void _bump(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, periods = d.categories.length, n = d.series.length;
   if (periods < 1 || n < 2) return;
   // places[s][t]: the place of series s in period t, 1 the top.
@@ -220,7 +221,7 @@ void _bump(
       for (var s = 0; s < n; s++)
         if (!d.valueAt(s, t).isNaN) s
     ];
-    if (mode == "places") {
+    if (way == ChartWay.bumpPlaces) {
       for (var s in order) {
         places[s][t] = d.valueAt(s, t).round();
       }

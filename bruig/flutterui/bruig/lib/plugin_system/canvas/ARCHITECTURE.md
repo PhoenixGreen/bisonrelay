@@ -94,7 +94,11 @@ reads an older one. `canvasFormatVersion` is written but is never used to refuse
 An enum is saved by its name (`jsonEnum`), but a rule's comparison
 (`CompareOp`, shared by a chart's highlights and a table's styles) is saved
 as its symbol, ">=" and the like; `CompareOp.fromSymbol` reads any other
-as "at least".
+as "at least". A chart's way (`ChartWay`, one of its `ChartType`'s ways,
+all listed in `model/elements/chart_type.dart`) is saved as the design's
+`mode`, the way's `saved` name, which several types share ("bars");
+`ChartWay.of` reads it against the chart's type, and a name the type does
+not know, or none, as the type's first way.
 
 A document can come from somebody else, so reading also bounds it: numbers
 must be finite (`finiteJson`); sizes, counts and lengths are clamped; a scene

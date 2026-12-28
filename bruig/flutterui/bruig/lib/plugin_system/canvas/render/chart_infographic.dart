@@ -386,7 +386,7 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   }
   // Where the money goes: what comes in one colour, what goes out another,
   // and what is left in the style's accent, rather than a colour each node.
-  var money = modeOf(e.design, "sankey") == "money";
+  var money = e.way == ChartWay.sankeyMoney;
   Color pal(int k) =>
       k < e.sliceColors.length ? e.sliceColors[k] : chartPalette[k];
   var accent = dataStyleNamed(e.style)?.accent ?? const Color(0xFFF2B33D);

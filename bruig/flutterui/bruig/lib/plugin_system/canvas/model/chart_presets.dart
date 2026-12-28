@@ -90,11 +90,12 @@ class ChartPreset {
       {this.plays = false, this.needs});
 }
 
-/// ChartKind is a card in the gallery: a type of chart, what it answers,
-/// how it reads the ticked columns and its starting designs.
+/// ChartKind is a card in the gallery: a type of chart (named by its
+/// label), what it answers, how it reads the ticked columns and its
+/// starting designs.
 class ChartKind {
   final ChartType type;
-  final String name, use;
+  final String use;
   final List<ChartQuestion> questions;
   final String caveat;
 
@@ -113,7 +114,6 @@ class ChartKind {
   final List<ChartPreset> presets;
   const ChartKind(
       {required this.type,
-      required this.name,
       required this.use,
       required this.questions,
       required this.reads,
@@ -254,7 +254,7 @@ int _groupOf(Picks p) {
 
 /// _timelineWay is [e] drawn timeline [way]: its start, and an end where
 /// [ends] or a number where [number], coloured by groups where [grouped].
-ChartElement _timelineWay(ChartElement e, Picks p, String way,
+ChartElement _timelineWay(ChartElement e, Picks p, ChartWay way,
     {bool ends = false, bool number = false, bool grouped = false}) {
   var out = _relink(
       _way(e, way),
@@ -300,7 +300,6 @@ SheetLink? _pair(Picks p) => p.numbers.length < 2
 final chartKinds = <ChartKind>[
   ChartKind(
       type: ChartType.bar,
-      name: "Columns",
       use: "Compare a few amounts, or show a total each period.",
       questions: [ChartQuestion.magnitude, ChartQuestion.time],
       reads: _oneNumber,
@@ -340,7 +339,6 @@ final chartKinds = <ChartKind>[
       ]),
   const ChartKind(
       type: ChartType.horizontalBar,
-      name: "Bars",
       use: "Rank things, especially with long names.",
       questions: [ChartQuestion.magnitude, ChartQuestion.ranking],
       reads: _ranked,
@@ -380,7 +378,6 @@ final chartKinds = <ChartKind>[
       ]),
   const ChartKind(
       type: ChartType.groupedBar,
-      name: "Paired columns",
       use: "Compare two series side by side within each group.",
       questions: [ChartQuestion.magnitude, ChartQuestion.time],
       reads: _several,
@@ -398,7 +395,6 @@ final chartKinds = <ChartKind>[
       ]),
   const ChartKind(
       type: ChartType.stackedBar,
-      name: "Stacked columns",
       use: "Show totals and what they're made of.",
       questions: [ChartQuestion.part, ChartQuestion.magnitude],
       reads: _several,
@@ -416,7 +412,6 @@ final chartKinds = <ChartKind>[
       ]),
   const ChartKind(
       type: ChartType.line,
-      name: "Line",
       use: "Show change over time; compare a few trends.",
       questions: [ChartQuestion.time],
       reads: _overTime,
@@ -447,7 +442,6 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.area,
-      name: "Area",
       use: "A total over time, or how its parts change.",
       questions: [ChartQuestion.time, ChartQuestion.part],
       reads: _overTime,
@@ -461,14 +455,13 @@ final chartKinds = <ChartKind>[
             "Shares of the whole",
             "Each band its share, stacked to a hundred: how the mix changes.",
             [_a],
-            (e, p) => _way(_plain(e), "share").copyWith(
+            (e, p) => _way(_plain(e), ChartWay.areaShare).copyWith(
                 showLegend: true,
                 animation: _arrive(ChartAnimationPreset.wipe)),
             needs: _needsTwoNumbers),
       ]),
   ChartKind(
       type: ChartType.scatter,
-      name: "Scatter",
       use: "Show how two numbers relate across many things.",
       questions: [ChartQuestion.correlation],
       reads: _pair,
@@ -497,7 +490,7 @@ final chartKinds = <ChartKind>[
             "Sized by a third number",
             "A bubble each, as big as its third number: spend, points and crowd.",
             [_a, _i],
-            (e, p) => _relink(_way(_scatterNamed(e, p), "sized"),
+            (e, p) => _relink(_way(_scatterNamed(e, p), ChartWay.scatterSized),
                 (l) => l.copyWith(series: [p.numbers[1], p.numbers[2]])),
             needs: (p) =>
                 p.numbers.length < 3 ? "a third column of numbers" : null),
@@ -514,7 +507,6 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.candlestick,
-      name: "Candles",
       use: "Open, high, low and close for each period (prices).",
       questions: [ChartQuestion.time],
       reads: _candles,
@@ -524,16 +516,21 @@ final chartKinds = <ChartKind>[
             _candleClassic),
         const ChartPreset(
             "Clean", "No grid; thick candles.", [_i, _v], _candleClean),
-        ChartPreset("Print mono", "Up candles hollow, down solid, in one ink.",
-            [_a], (e, p) => _way(_candleClassic(e, p), "mono")),
+        ChartPreset(
+            "Print mono",
+            "Up candles hollow, down solid, in one ink.",
+            [_a],
+            (e, p) => _way(_candleClassic(e, p), ChartWay.candlestickMono)),
         ChartPreset("Price bars", "A tick each side for open and close.", [_a],
-            (e, p) => _way(_candleClassic(e, p), "bars")),
-        ChartPreset("Simple range", "High to low as a bar, the close as a dot.",
-            [_v, _i], (e, p) => _way(_candleClean(e, p), "range")),
+            (e, p) => _way(_candleClassic(e, p), ChartWay.candlestickBars)),
+        ChartPreset(
+            "Simple range",
+            "High to low as a bar, the close as a dot.",
+            [_v, _i],
+            (e, p) => _way(_candleClean(e, p), ChartWay.candlestickRange)),
       ]),
   const ChartKind(
       type: ChartType.pie,
-      name: "Pie",
       use: "Two or three shares of one whole.",
       questions: [ChartQuestion.part],
       reads: _oneNumber,
@@ -554,7 +551,6 @@ final chartKinds = <ChartKind>[
           "Hard to compare more than a few slices: Bars or a Share bar read better."),
   const ChartKind(
       type: ChartType.donut,
-      name: "Doughnut",
       use: "Shares of a whole with a number in the middle.",
       questions: [ChartQuestion.part, ChartQuestion.single],
       reads: _oneNumber,
@@ -578,7 +574,6 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.waffle,
-      name: "Waffle",
       use: "A share as so many in a hundred.",
       questions: [ChartQuestion.part, ChartQuestion.single],
       reads: _oneNumber,
@@ -590,13 +585,12 @@ final chartKinds = <ChartKind>[
             "Filling in", "The squares fill one by one.", [_v], _waffleFill,
             plays: true),
         ChartPreset("Dots", "Circles instead of squares, for a rounded look.",
-            [_i], (e, p) => _way(_waffle(e, p), "dots")),
+            [_i], (e, p) => _way(_waffle(e, p), ChartWay.waffleDots)),
         ChartPreset("Rising", "Filling from the bottom up, like a column.",
-            [_i, _v], (e, p) => _way(_waffleFill(e, p), "rising")),
+            [_i, _v], (e, p) => _way(_waffleFill(e, p), ChartWay.waffleRising)),
       ]),
   ChartKind(
       type: ChartType.radialBar,
-      name: "Radial bars",
       use: "A few values as rings round a circle.",
       questions: [ChartQuestion.magnitude, ChartQuestion.single],
       reads: _oneNumber,
@@ -611,18 +605,17 @@ final chartKinds = <ChartKind>[
             "Rings on tracks",
             "Full rings on pale tracks, each a share of the largest.",
             [_i, _v],
-            (e, p) => _way(_radialSweep(e, p), "rings")),
+            (e, p) => _way(_radialSweep(e, p), ChartWay.radialBarRings)),
         ChartPreset(
             "Bars round a circle",
             "Bars standing out from a centre circle.",
             [_i, _v],
-            (e, p) => _way(_radial(e, p), "bars")),
+            (e, p) => _way(_radial(e, p), ChartWay.radialBarBars)),
         ChartPreset("Rose", "A wedge each, its area matching its value.",
-            [_a, _i], (e, p) => _way(_radial(e, p), "rose")),
+            [_a, _i], (e, p) => _way(_radial(e, p), ChartWay.radialBarRose)),
       ]),
   ChartKind(
       type: ChartType.radar,
-      name: "Radar",
       use: "A profile across five or six measures.",
       questions: [ChartQuestion.magnitude],
       reads: _radarReads,
@@ -636,18 +629,17 @@ final chartKinds = <ChartKind>[
             "Dots on spokes",
             "Values as dots, no filled area to mislead.",
             [_a],
-            (e, p) => _way(_radar(e, p), "dots")),
+            (e, p) => _way(_radar(e, p), ChartWay.radarDots)),
         ChartPreset(
             "Against another",
             "The first filled, the others as grey outlines behind it.",
             [_a, _v],
-            (e, p) => _way(_radar(e, p), "compare")),
+            (e, p) => _way(_radar(e, p), ChartWay.radarCompare)),
       ],
       caveat:
           "The shape depends on the axis order: Radial bars or small charts are often clearer."),
   ChartKind(
       type: ChartType.gauge,
-      name: "Gauge",
       use: "One value against its range or target.",
       questions: [ChartQuestion.single],
       reads: _oneNumber,
@@ -659,17 +651,16 @@ final chartKinds = <ChartKind>[
             "Sweeping", "The dial sweeps up to the value.", [_v], _gaugeSweep,
             plays: true),
         ChartPreset("Needle over bands", "A needle over three graduated bands.",
-            [_i], (e, p) => _way(_gaugeSweep(e, p), "bands")),
+            [_i], (e, p) => _way(_gaugeSweep(e, p), ChartWay.gaugeBands)),
         ChartPreset(
             "Speedometer",
             "Open at the bottom with ticks, like a car's.",
             [_i, _v],
-            (e, p) => _way(_gaugeSweep(e, p), "dial")),
+            (e, p) => _way(_gaugeSweep(e, p), ChartWay.gaugeDial)),
       ],
       caveat: "Shows little for its size: a Bullet says more."),
   ChartKind(
       type: ChartType.pictogram,
-      name: "Pictogram",
       use: "Counts as rows of icons: people, coins, tickets.",
       questions: [
         ChartQuestion.part,
@@ -687,16 +678,15 @@ final chartKinds = <ChartKind>[
             "A row each",
             "Icons in a row per category, compared like bars.",
             [_a, _i],
-            (e, p) => _way(_pictoPeople(e, p), "rows")),
+            (e, p) => _way(_pictoPeople(e, p), ChartWay.pictogramRows)),
         ChartPreset(
             "One big icon",
             "A large figure filling up to the first share.",
             [_i, _v],
-            (e, p) => _way(_pictoPeople(e, p), "big")),
+            (e, p) => _way(_pictoPeople(e, p), ChartWay.pictogramBig)),
       ]),
   ChartKind(
       type: ChartType.sankey,
-      name: "Flow",
       use: "Amounts flowing from sources into uses.",
       questions: [ChartQuestion.flow],
       reads: _flowReads,
@@ -713,11 +703,10 @@ final chartKinds = <ChartKind>[
             "Where the money goes",
             "What comes in one colour, what goes out another, profit in the accent.",
             [_i, _a],
-            (e, p) => _way(_sankey(e, p), "money")),
+            (e, p) => _way(_sankey(e, p), ChartWay.sankeyMoney)),
       ]),
   ChartKind(
       type: ChartType.treemap,
-      name: "Treemap",
       use: "Many parts of a whole as rectangles.",
       questions: [ChartQuestion.part],
       reads: _ranked,
@@ -732,14 +721,13 @@ final chartKinds = <ChartKind>[
             "Sized by the first number, coloured by whether the second is up or down.",
             [_a],
             // The second number read too: the change it is coloured by.
-            (e, p) => _relink(_way(_treemap(e, p), "market"),
+            (e, p) => _relink(_way(_treemap(e, p), ChartWay.treemapMarket),
                 (l) => l.copyWith(series: p.numbers.take(2).toList())),
             needs: (p) =>
                 p.numbers.length < 2 ? "a second column: the change" : null),
       ]),
   ChartKind(
       type: ChartType.timeline,
-      name: "Timeline",
       use: "Events along a line.",
       questions: [ChartQuestion.time],
       reads: _whenReads,
@@ -754,20 +742,22 @@ final chartKinds = <ChartKind>[
             "Down the page",
             "Events down a line at the left, for long stories.",
             [_i, _v],
-            (e, p) => _way(_timelineTurn(e, p), "down")),
+            (e, p) => _way(_timelineTurn(e, p), ChartWay.timelineDown)),
         // Timeline designs.
         ChartPreset(
             "Spans",
             "Each from its start to its end, packed into rows, like a Gantt chart.",
             [_i, _a],
-            (e, p) => _timelineWay(_timelineGrow(e, p), p, "spans",
+            (e, p) => _timelineWay(
+                _timelineGrow(e, p), p, ChartWay.timelineSpans,
                 ends: true, grouped: true),
             needs: _needsEnds),
         ChartPreset(
             "Swimlanes",
             "A lane for each group, its events in it.",
             [_i, _a],
-            (e, p) => _timelineWay(_timelineGrow(e, p), p, "lanes",
+            (e, p) => _timelineWay(
+                _timelineGrow(e, p), p, ChartWay.timelineLanes,
                 ends: true, grouped: true),
             needs: (p) =>
                 _groupOf(p) < 0 ? "a column of groups to make lanes" : null),
@@ -775,39 +765,46 @@ final chartKinds = <ChartKind>[
             "Era bands",
             "Periods as bands behind, the events in front.",
             [_i, _a],
-            (e, p) => _timelineWay(_timelineGrow(e, p), p, "eras", ends: true),
+            (e, p) => _timelineWay(
+                _timelineGrow(e, p), p, ChartWay.timelineEras,
+                ends: true),
             needs: _needsEnds),
         ChartPreset(
             "On a value line",
             "A line of numbers over time, the events numbered on it with a key.",
             [_a, _i],
-            (e, p) =>
-                _timelineWay(_timelineDraw(e, p), p, "value", number: true),
+            (e, p) => _timelineWay(
+                _timelineDraw(e, p), p, ChartWay.timelineValue,
+                number: true),
             needs: _needsNumber),
         ChartPreset(
             "Cards",
             "A card for each event either side of a spine, with a line about it.",
             [_i, _v],
-            (e, p) => _timelineWay(_timelineTurn(e, p), p, "cards"),
+            (e, p) =>
+                _timelineWay(_timelineTurn(e, p), p, ChartWay.timelineCards),
             plays: true),
         ChartPreset(
             "Bubbles in lanes",
             "Circles sized by a number at their dates, a lane for each group.",
             [_i, _a],
-            (e, p) => _timelineWay(_timelineTurn(e, p), p, "bubbles",
+            (e, p) => _timelineWay(
+                _timelineTurn(e, p), p, ChartWay.timelineBubbles,
                 number: true, grouped: true),
             needs: _needsNumber),
         ChartPreset(
             "Serpentine",
             "The line folded down the page, drawing on as it plays.",
             [_v, _i],
-            (e, p) => _timelineWay(_timelineDraw(e, p), p, "serpentine"),
+            (e, p) => _timelineWay(
+                _timelineDraw(e, p), p, ChartWay.timelineSerpentine),
             plays: true),
         ChartPreset(
             "We are here",
             "Solid up to today, dashed after it: a roadmap.",
             [_i, _a],
-            (e, p) => _timelineWay(_timeline(e, p), p, "progress")),
+            (e, p) =>
+                _timelineWay(_timeline(e, p), p, ChartWay.timelineProgress)),
         // More timeline designs.
         ChartPreset(
             "Evenly spaced",
@@ -818,34 +815,41 @@ final chartKinds = <ChartKind>[
             "A stretch zoomed in",
             "The whole story along the top, its busiest years drawn large.",
             [_i, _a],
-            (e, p) => _timelineWay(_timelineTurn(e, p), p, "zoom")),
-        ChartPreset("Spiral", "Time wound outwards from the middle.", [_i, _v],
-            (e, p) => _timelineWay(_timelineDraw(e, p), p, "spiral"),
+            (e, p) =>
+                _timelineWay(_timelineTurn(e, p), p, ChartWay.timelineZoom)),
+        ChartPreset(
+            "Spiral",
+            "Time wound outwards from the middle.",
+            [_i, _v],
+            (e, p) =>
+                _timelineWay(_timelineDraw(e, p), p, ChartWay.timelineSpiral),
             plays: true),
         ChartPreset(
             "Then and now",
             "The first and the last side by side, the time and change between.",
             [_i, _v],
-            (e, p) =>
-                _timelineWay(_timelineTurn(e, p), p, "thenNow", number: true)),
+            (e, p) => _timelineWay(
+                _timelineTurn(e, p), p, ChartWay.timelineThenNow,
+                number: true)),
         ChartPreset(
             "Event strip",
             "A tick for every event, how crowded each stretch is as a hill.",
             [_a, _i],
-            (e, p) =>
-                _timelineWay(_timelineDraw(e, p), p, "strip", number: true)),
+            (e, p) => _timelineWay(
+                _timelineDraw(e, p), p, ChartWay.timelineStrip,
+                number: true)),
         ChartPreset(
             "From the same start",
             "Each group measured from its own first event: how long, not when.",
             [_a, _i],
-            (e, p) => _timelineWay(_timelineGrow(e, p), p, "aligned",
+            (e, p) => _timelineWay(
+                _timelineGrow(e, p), p, ChartWay.timelineAligned,
                 ends: true, grouped: true),
             needs: (p) =>
                 _groupOf(p) < 0 ? "a column of groups to line up" : null),
       ]),
   ChartKind(
       type: ChartType.funnel,
-      name: "Funnel",
       use: "Stages narrowing as people drop out.",
       questions: [ChartQuestion.flow],
       reads: _oneNumber,
@@ -860,16 +864,15 @@ final chartKinds = <ChartKind>[
             "Bars from one edge",
             "Stages as bars on one baseline, so lengths compare; the share kept beside.",
             [_a],
-            (e, p) => _way(_sortedValues(e, p), "bars")),
+            (e, p) => _way(_sortedValues(e, p), ChartWay.funnelBars)),
         ChartPreset(
             "What was lost",
             "Each stage over a pale ghost of the one before.",
             [_a, _v],
-            (e, p) => _way(_funnelTurn(e, p), "ghost")),
+            (e, p) => _way(_funnelTurn(e, p), ChartWay.funnelGhost)),
       ]),
   ChartKind(
       type: ChartType.bubbles,
-      name: "Bubbles",
       use: "Sizes as circles packed together.",
       questions: [ChartQuestion.magnitude, ChartQuestion.part],
       reads: _oneNumber,
@@ -883,7 +886,7 @@ final chartKinds = <ChartKind>[
             "In a row",
             "Circles side by side on one floor, so sizes compare.",
             [_i, _a],
-            (e, p) => _way(_bubbles(e, p), "row")),
+            (e, p) => _way(_bubbles(e, p), ChartWay.bubblesRow)),
         ChartPreset(
             "In groups",
             "A named cluster per group, from a second column of names.",
@@ -894,14 +897,13 @@ final chartKinds = <ChartKind>[
                         _bubbles(e, p), (l) => l.copyWith(colourBy: p.names[1]))
                     : _relink(_bubbles(e, p),
                         (l) => l.copyWith(series: p.numbers.take(4).toList())),
-                "clusters"),
+                ChartWay.bubblesClusters),
             needs: (p) => p.names.length < 2 && p.numbers.length < 2
                 ? "a second column of names to group by"
                 : null),
       ]),
   const ChartKind(
       type: ChartType.bullet,
-      name: "Bullet",
       use: "A value against its target and bands.",
       questions: [ChartQuestion.single, ChartQuestion.deviation],
       reads: _bulletReads,
@@ -915,7 +917,6 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.slope,
-      name: "Slope",
       use: "Each thing from one value to the next.",
       questions: [ChartQuestion.time, ChartQuestion.ranking],
       reads: _several,
@@ -929,11 +930,10 @@ final chartKinds = <ChartKind>[
             "Rank to rank",
             "Places rather than values: who went up the table.",
             [_a, _v],
-            (e, p) => _way(_slope(e, p), "rank")),
+            (e, p) => _way(_slope(e, p), ChartWay.slopeRank)),
       ]),
   ChartKind(
       type: ChartType.shareBar,
-      name: "Share bar",
       use: "One bar split into its shares.",
       questions: [ChartQuestion.part],
       reads: _oneNumber,
@@ -948,16 +948,15 @@ final chartKinds = <ChartKind>[
             "From the middle",
             "Two sides growing out from a centre line.",
             [_a, _v],
-            (e, p) => _way(_shareWipe(e, p), "middle")),
+            (e, p) => _way(_shareWipe(e, p), ChartWay.shareBarMiddle)),
         ChartPreset(
             "With the halfway mark",
             "A line at the halfway mark and how many make a majority.",
             [_a, _v],
-            (e, p) => _way(_sortedValues(e, p), "majority")),
+            (e, p) => _way(_sortedValues(e, p), ChartWay.shareBarMajority)),
       ]),
   ChartKind(
       type: ChartType.lollipop,
-      name: "Lollipop",
       use: "Ranked values with the end point in focus.",
       questions: [
         ChartQuestion.magnitude,
@@ -975,14 +974,13 @@ final chartKinds = <ChartKind>[
             "From the average",
             "Stems out from an average line, above and below in two colours.",
             [_a],
-            (e, p) => _way(_lollipop(e, p), "average")),
+            (e, p) => _way(_lollipop(e, p), ChartWay.lollipopAverage)),
         ChartPreset("Value in the dot", "Large dots with the value inside.",
-            [_i, _v], (e, p) => _way(_lollipop(e, p), "big")),
+            [_i, _v], (e, p) => _way(_lollipop(e, p), ChartWay.lollipopBig)),
       ]),
   // ---- The newer kinds, badged as new (isNew).
   const ChartKind(
       type: ChartType.diverging,
-      name: "Diverging bars",
       use: "Winners and losers either side of zero; survey answers.",
       questions: [ChartQuestion.deviation, ChartQuestion.ranking],
       reads: _ranked,
@@ -1002,29 +1000,27 @@ final chartKinds = <ChartKind>[
       isNew: true),
   ChartKind(
       type: ChartType.dumbbell,
-      name: "Dumbbell",
       use: "The gap between two values for each thing.",
       questions: [ChartQuestion.deviation, ChartQuestion.time],
       reads: _twoNumbers,
       columnsWanted: "two columns of numbers",
       presets: [
         ChartPreset("The gap", "Two dots joined, named once at the top.",
-            [_a, _i], (e, p) => _mode(e, "gap")),
+            [_a, _i], (e, p) => _mode(e, ChartWay.dumbbellGap)),
         ChartPreset(
             "Arrows",
             "From before to after, coloured by the way it went.",
             [_a, _v],
-            (e, p) => _mode(e, "arrows")),
+            (e, p) => _mode(e, ChartWay.dumbbellArrows)),
         ChartPreset(
             "Range",
             "A pale bar from one to the other, a tick at the second.",
             [_a, _i],
-            (e, p) => _mode(e, "range")),
+            (e, p) => _mode(e, ChartWay.dumbbellRange)),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.waterfall,
-      name: "Waterfall",
       use: "How a start figure becomes an end figure, step by step.",
       questions: [ChartQuestion.part, ChartQuestion.flow],
       reads: _oneNumber,
@@ -1034,14 +1030,18 @@ final chartKinds = <ChartKind>[
             "Bridge",
             "Totals grey, rises and falls coloured, joined by thin lines.",
             [_a, _v],
-            (e, p) => _mode(e, "bridge", values: true, grow: true)),
-        ChartPreset("Down the page", "Steps running down, for long names.",
-            [_a], (e, p) => _mode(e, "down", values: true, grow: true)),
+            (e, p) =>
+                _mode(e, ChartWay.waterfallBridge, values: true, grow: true)),
+        ChartPreset(
+            "Down the page",
+            "Steps running down, for long names.",
+            [_a],
+            (e, p) =>
+                _mode(e, ChartWay.waterfallDown, values: true, grow: true)),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.heatmap,
-      name: "Heatmap",
       use: "A value across two dimensions as shades.",
       questions: [
         ChartQuestion.time,
@@ -1055,10 +1055,10 @@ final chartKinds = <ChartKind>[
             "Grid with values",
             "A shade per value, each number printed.",
             [_a],
-            (e, p) => _mode(e, "grid", values: true),
+            (e, p) => _mode(e, ChartWay.heatmapGrid, values: true),
             needs: _needsTwoNumbers),
         ChartPreset("Calendar", "Weeks across, days down.", [_a, _i],
-            (e, p) => _first(_mode(e, "calendar")),
+            (e, p) => _first(_mode(e, ChartWay.heatmapCalendar)),
             // A day a row: by month it is a grid of empty squares.
             needs: (p) =>
                 p.dates.isEmpty ? "a column of dates, a day a row" : null),
@@ -1066,12 +1066,11 @@ final chartKinds = <ChartKind>[
             "Stripes",
             "One stripe per row, cool to warm: the poster form.",
             [_i, _v],
-            (e, p) => _first(_mode(e, "stripes"))),
+            (e, p) => _first(_mode(e, ChartWay.heatmapStripes))),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.bigNumber,
-      name: "Big number",
       use: "One headline figure with its context.",
       questions: [ChartQuestion.single],
       reads: _oneNumber,
@@ -1081,48 +1080,56 @@ final chartKinds = <ChartKind>[
             "Hero number",
             "The latest figure, huge, its name under it.",
             [_v, _i],
-            (e, p) => _mode(e, "hero", grow: true)),
-        ChartPreset("With the change", "And how it moved since the one before.",
-            [_v, _i, _a], (e, p) => _mode(e, "delta", grow: true)),
+            (e, p) => _mode(e, ChartWay.bigNumberHero, grow: true)),
+        ChartPreset(
+            "With the change",
+            "And how it moved since the one before.",
+            [_v, _i, _a],
+            (e, p) => _mode(e, ChartWay.bigNumberDelta, grow: true)),
         ChartPreset("With a sparkline", "Over a small line of its history.",
-            [_a, _v], (e, p) => _mode(e, "spark", grow: true)),
+            [_a, _v], (e, p) => _mode(e, ChartWay.bigNumberSpark, grow: true)),
         ChartPreset("Four tiles", "The first four, side by side.", [_a, _i],
-            (e, p) => _mode(e, "tiles", grow: true)),
+            (e, p) => _mode(e, ChartWay.bigNumberTiles, grow: true)),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.beeswarm,
-      name: "Dot spread",
       use: "Every value as a dot, to show how they spread.",
       questions: [ChartQuestion.distribution],
       reads: _allNumbers,
       columnsWanted: "a column of numbers",
       presets: [
         ChartPreset("Beeswarm", "Dots pushed apart so none overlap.", [_a, _v],
-            (e, p) => _mode(e, "swarm", pop: true)),
+            (e, p) => _mode(e, ChartWay.beeswarmSwarm, pop: true)),
         ChartPreset("Strip", "Soft dots along a line.", [_a],
-            (e, p) => _mode(e, "strip", pop: true)),
+            (e, p) => _mode(e, ChartWay.beeswarmStrip, pop: true)),
         ChartPreset("Barcode", "A thin tick per value.", [_a],
-            (e, p) => _mode(e, "barcode")),
+            (e, p) => _mode(e, ChartWay.beeswarmBarcode)),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.parliament,
-      name: "Parliament",
       use: "Seats by party in a half circle.",
       questions: [ChartQuestion.part],
       reads: _oneNumber,
       columnsWanted: "a column of numbers (seats)",
       presets: [
-        ChartPreset("Seats in rows", "A dot a seat, the majority marked.",
-            [_a, _i, _v], (e, p) => _mode(e, "rows", values: true, pop: true)),
-        ChartPreset("Wedges", "Each party a solid wedge.", [_i],
-            (e, p) => _mode(e, "wedges", values: true, grow: true)),
+        ChartPreset(
+            "Seats in rows",
+            "A dot a seat, the majority marked.",
+            [_a, _i, _v],
+            (e, p) =>
+                _mode(e, ChartWay.parliamentRows, values: true, pop: true)),
+        ChartPreset(
+            "Wedges",
+            "Each party a solid wedge.",
+            [_i],
+            (e, p) =>
+                _mode(e, ChartWay.parliamentWedges, values: true, grow: true)),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.tileMap,
-      name: "Tile map",
       use: "A value per place, every place the same size.",
       questions: [ChartQuestion.spatial],
       reads: _oneNumber,
@@ -1132,41 +1139,41 @@ final chartKinds = <ChartKind>[
             "Squares",
             "A shaded square per place, its code inside.",
             [_a, _i, _v],
-            (e, p) => _mode(e, "squares", values: true, pop: true)),
+            (e, p) =>
+                _mode(e, ChartWay.tileMapSquares, values: true, pop: true)),
         ChartPreset("Hexagons", "Hexagon tiles.", [_i],
-            (e, p) => _mode(e, "hex", values: true, pop: true)),
+            (e, p) => _mode(e, ChartWay.tileMapHex, values: true, pop: true)),
         ChartPreset("Sized circles", "A circle per place, sized by its value.",
-            [_a], (e, p) => _mode(e, "circles", pop: true)),
+            [_a], (e, p) => _mode(e, ChartWay.tileMapCircles, pop: true)),
         ChartPreset(
             "Drawn map",
             "Countries drawn and shaded by value, framed on those named.",
             [_a, _i, _v],
-            (e, p) => _mode(e, "drawn", values: true)),
+            (e, p) => _mode(e, ChartWay.tileMapDrawn, values: true)),
       ],
       caveat:
           "Places named by US state codes (TX), European country codes (FR) or UK regions (London) sit on the map; others in a grid.",
       isNew: true),
   ChartKind(
       type: ChartType.pyramid,
-      name: "Pyramid",
       use: "Two sides mirrored band by band: age, home and away.",
       questions: [ChartQuestion.distribution, ChartQuestion.magnitude],
       reads: _twoNumbers,
       columnsWanted: "two columns of numbers",
       presets: [
         ChartPreset("Pyramid", "Bands with no gaps, a colour each side.",
-            [_a, _i], (e, p) => _mode(e, "pyramid", grow: true)),
+            [_a, _i], (e, p) => _mode(e, ChartWay.pyramidPyramid, grow: true)),
         ChartPreset(
             "Butterfly",
             "Names down the middle, values at the ends.",
             [_a, _i, _v],
-            (e, p) => _mode(e, "butterfly", values: true, grow: true)),
+            (e, p) =>
+                _mode(e, ChartWay.pyramidButterfly, values: true, grow: true)),
       ],
       isNew: true),
   // The kinds analysis needs: chart_analysis.dart.
   ChartKind(
       type: ChartType.boxPlot,
-      name: "Box plot",
       use:
           "How each column's numbers spread: middle, middle half, the odd ones.",
       questions: [ChartQuestion.distribution],
@@ -1177,16 +1184,15 @@ final chartKinds = <ChartKind>[
             "Box and whiskers",
             "The middle half as a box, its median marked, odd ones as dots.",
             [_a],
-            (e, p) => _mode(e, "box", values: true, grow: true)),
+            (e, p) => _mode(e, ChartWay.boxPlotBox, values: true, grow: true)),
         ChartPreset("Violin", "The spread's shape, mirrored.", [_a, _i],
-            (e, p) => _mode(e, "violin", grow: true)),
+            (e, p) => _mode(e, ChartWay.boxPlotViolin, grow: true)),
         ChartPreset("Every value", "Each value a dot over a faint box.",
-            [_a, _i], (e, p) => _mode(e, "dots", pop: true)),
+            [_a, _i], (e, p) => _mode(e, ChartWay.boxPlotDots, pop: true)),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.bump,
-      name: "Bump chart",
       use: "Who is where, period after period: places, not values.",
       questions: [ChartQuestion.ranking, ChartQuestion.time],
       reads: _bumpReads,
@@ -1196,24 +1202,23 @@ final chartKinds = <ChartKind>[
             "Ranked by value",
             "Each period's largest at the top, a line each through its places.",
             [_a, _i],
-            (e, p) => _mode(e, "values")),
+            (e, p) => _mode(e, ChartWay.bumpValues)),
         ChartPreset(
             "Places as given",
             "The numbers are already places, 1 the top.",
             [_a],
-            (e, p) => _mode(e, "places")),
+            (e, p) => _mode(e, ChartWay.bumpPlaces)),
         ChartPreset(
             "Drawn on",
             "The lines trace along the periods.",
             [_v],
-            (e, p) => _mode(e, "values")
+            (e, p) => _mode(e, ChartWay.bumpValues)
                 .copyWith(animation: _arrive(ChartAnimationPreset.drawOn)),
             plays: true),
       ],
       isNew: true),
   ChartKind(
       type: ChartType.marimekko,
-      name: "Marimekko",
       use: "Each row's parts, each row as wide as its total.",
       questions: [ChartQuestion.part, ChartQuestion.magnitude],
       reads: _allNumbers,
@@ -1223,10 +1228,10 @@ final chartKinds = <ChartKind>[
             "Shares by size",
             "Widths by total, heights by share, % inside.",
             [_a, _i],
-            (e, p) => _mode(e, "", values: true, grow: true),
+            (e, p) => _mode(e, null, values: true, grow: true),
             needs: _needsTwoNumbers),
         ChartPreset("With a key", "The parts named in a key above.", [_a],
-            (e, p) => _mode(e, "", grow: true).copyWith(showLegend: true),
+            (e, p) => _mode(e, null, grow: true).copyWith(showLegend: true),
             needs: _needsTwoNumbers),
       ],
       isNew: true),
@@ -1248,11 +1253,11 @@ String? _needsThree(Picks p) =>
 String? _needsTwoNumbers(Picks p) =>
     p.numbers.length < 2 ? "two or more columns of numbers" : null;
 
-/// _mode is [e] drawn its kind's way [m] (ChartDesign.mode).
-ChartElement _mode(ChartElement e, String m,
+/// _mode is [e] plain, drawn its kind's way [m] (none for its only way).
+ChartElement _mode(ChartElement e, ChartWay? m,
         {bool values = false, bool grow = false, bool pop = false}) =>
     _plain(e).copyWith(
-        design: ChartDesign(mode: m),
+        design: ChartDesign(mode: m?.saved ?? ""),
         showValues: values || e.type == ChartType.bigNumber,
         animation: _arrive(grow
             ? ChartAnimationPreset.grow
@@ -1265,12 +1270,12 @@ ChartElement _first(ChartElement e) => _relink(e,
     (l) => l.copyWith(series: l.series.isEmpty ? l.series : [l.series.first]));
 
 ChartElement _divBars(ChartElement e, Picks p) =>
-    _mode(e, "bars", values: true, grow: true);
+    _mode(e, ChartWay.divergingBars, values: true, grow: true);
 ChartElement _divColumns(ChartElement e, Picks p) => _relink(
-    _mode(e, "columns", values: true, grow: true),
+    _mode(e, ChartWay.divergingColumns, values: true, grow: true),
     (l) => l.copyWith(sortBy: -1));
 ChartElement _divLikert(ChartElement e, Picks p) => _relink(
-    _mode(e, "likert", values: true, grow: true),
+    _mode(e, ChartWay.divergingLikert, values: true, grow: true),
     (l) => l.copyWith(series: p.numbers.take(7).toList(), sortBy: -1));
 
 String? _needsName(Picks p) =>
@@ -1625,12 +1630,12 @@ enum ChartModifier {
   /// fits is whether it means something for [type] with [p].
   bool fits(ChartType type, Picks p) => switch (this) {
         highlight => true,
-        average => type.isCartesian,
+        average => type.hasAxes,
         split => p.names.isNotEmpty && (type.isLinear || type.isBar),
         play => p.dates.isNotEmpty &&
             type != ChartType.line &&
             type != ChartType.area,
-        log => type.isCartesian && !type.isBar,
+        log => type.hasAxes && !type.isBar,
       };
 
   ChartElement _apply(ChartElement e, Picks p) => switch (this) {
@@ -1829,6 +1834,6 @@ ChartElement reread(ChartElement c, DataSheet sheet) {
           type: c.type, highlights: chartLights(c.highlights, sheet)));
 }
 
-/// _way is [e] drawn another of its kind's ways (ChartDesign.mode).
-ChartElement _way(ChartElement e, String m) =>
-    e.copyWith(design: e.design.copyWith(mode: m));
+/// _way is [e] drawn another of its kind's ways.
+ChartElement _way(ChartElement e, ChartWay m) =>
+    e.copyWith(design: e.design.copyWith(mode: m.saved));

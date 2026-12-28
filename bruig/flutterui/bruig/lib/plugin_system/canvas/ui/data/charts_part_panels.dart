@@ -184,7 +184,7 @@ extension ChartsPartPanels on ChartsDesignState {
             title: "Grid and scale",
             summary: [
               e.showGrid ? "Grid" : "No grid",
-              if (e.type.isCartesian) e.logScale ? "log scale" : "even steps",
+              if (e.type.hasAxes) e.logScale ? "log scale" : "even steps",
             ].join(" · "),
             open: true,
             children: [
@@ -195,7 +195,7 @@ extension ChartsPartPanels on ChartsDesignState {
                         (v) => _set(e.copyWith(gridColor: v))),
                     const SizedBox.shrink(),
                   ]),
-                if (e.type.isCartesian)
+                if (e.type.hasAxes)
                   studioSeg<bool>(
                       id: "chartsLogScale",
                       label: "Scale",

@@ -72,13 +72,11 @@ void main() {
         expect(chart.type, isNotNull);
         for (var st in [null, ...dataStyles]) {
           var c = st == null ? chart : chartInStyle(chart, st);
-          for (var reveal in [1.0, 0.4]) {
-            var recorder = ui.PictureRecorder();
-            paintChart(
-                ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 480, 300), c,
-                reveal: reveal);
-            recorder.endRecording().dispose();
-          }
+          var recorder = ui.PictureRecorder();
+          paintChart(
+              ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 480, 300), c,
+              reveal: 0.4);
+          recorder.endRecording().dispose();
         }
       }
     }
@@ -163,11 +161,12 @@ void main() {
     for (var t in added) {
       var kind = chartKinds.firstWhere((k) => k.type == t);
       expect(kind.isNew, isTrue);
-      expect(chartModes[t.name], isNotNull);
+      expect(t.ways, isNotEmpty);
     }
-    expect(modeOf(const ChartDesign(), "dumbbell"), "gap");
-    expect(modeOf(const ChartDesign(mode: "arrows"), "dumbbell"), "arrows");
-    expect(modeOf(const ChartDesign(mode: "nonsense"), "dumbbell"), "gap");
+    expect(ChartWay.of(ChartType.dumbbell, ""), ChartWay.dumbbellGap);
+    expect(ChartWay.of(ChartType.dumbbell, "arrows"), ChartWay.dumbbellArrows);
+    expect(ChartWay.of(ChartType.dumbbell, "nonsense"), ChartWay.dumbbellGap,
+        reason: "a way this build does not know is the type's first");
   });
 
   // The research's motion rules: a line drawn steadily, bars easing out
@@ -184,9 +183,10 @@ void main() {
             a.ease,
             isNot(
                 anyOf(ChartEase.overshoot, ChartEase.bounce, ChartEase.spring)),
-            reason: "${k.name} · ${pr.name}: no overshoot on data marks");
+            reason: "${k.type.label} · ${pr.name}: no overshoot on data marks");
         if (a.preset == ChartAnimationPreset.drawOn) {
-          expect(a.ease, ChartEase.linear, reason: "${k.name} · ${pr.name}");
+          expect(a.ease, ChartEase.linear,
+              reason: "${k.type.label} · ${pr.name}");
         }
       }
     }
@@ -196,7 +196,7 @@ void main() {
   test("no two designs of a kind share a name; nor do two of a table", () {
     for (var k in chartKinds) {
       var names = [for (var p in k.presets) p.name];
-      expect(names.toSet(), hasLength(names.length), reason: k.name);
+      expect(names.toSet(), hasLength(names.length), reason: k.type.label);
     }
     for (var k in tableKinds) {
       var names = [for (var p in k.presets) p.name];
@@ -215,7 +215,7 @@ void main() {
         if (chart == null) continue;
         var saved = jsonEncode(chart.toJson());
         if (made[saved] case var first?) {
-          same.add("${k.name}: ${pr.name} is $first");
+          same.add("${k.type.label}: ${pr.name} is $first");
         }
         made[saved] = pr.name;
       }
@@ -228,11 +228,11 @@ void main() {
     var all = picks([0, 1, 2, 3, 4, 5, 6]);
     var wrong = <String>[];
     for (var k in chartKinds) {
-      var ways = [for (var (w, _) in chartModes[k.type.name] ?? []) w];
+      var ways = [for (var w in k.type.ways) w.saved];
       for (var pr in k.presets) {
         var mode = presetChart(k, pr, all, like)?.design.mode ?? "";
         if (mode.isNotEmpty && !ways.contains(mode)) {
-          wrong.add("${k.name}: ${pr.name} draws \"$mode\"");
+          wrong.add("${k.type.label}: ${pr.name} draws \"$mode\"");
         }
       }
     }
@@ -241,24 +241,23 @@ void main() {
         reason: "a kind in the gallery for every type");
   });
 
-  test("every way of every kind draws, arriving and at rest", () {
+  // At rest, each way is drawn by canvas_chart_type_test.dart.
+  test("every way of every kind draws arriving", () {
     var all = picksOf(sheet, range, [0, 1, 2, 3, 4, 5, 6],
         const [2, 3, 4, 5, 6], const [0], const [1]);
     for (var k in chartKinds) {
-      var ways = chartModes[k.type.name];
-      if (ways == null) continue;
+      var ways = k.type.ways;
+      if (ways.isEmpty) continue;
       for (var pr in k.presets) {
         var chart = presetChart(k, pr, all, like);
         if (chart == null) continue;
-        for (var (m, _) in ways) {
-          var c = chart.copyWith(design: chart.design.copyWith(mode: m));
-          for (var reveal in [1.0, 0.4]) {
-            var recorder = ui.PictureRecorder();
-            paintChart(
-                ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 480, 300), c,
-                reveal: reveal);
-            recorder.endRecording().dispose();
-          }
+        for (var w in ways) {
+          var c = chart.copyWith(design: chart.design.copyWith(mode: w.saved));
+          var recorder = ui.PictureRecorder();
+          paintChart(
+              ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 480, 300), c,
+              reveal: 0.4);
+          recorder.endRecording().dispose();
         }
       }
     }

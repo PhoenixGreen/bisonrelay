@@ -41,7 +41,7 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   // A scatter sized by a third number: its first series drawn, each point
   // as big as the second says (by area); the second is no axis's.
   if (e.type == ChartType.scatter &&
-      modeOf(e.design, "scatter") == "sized" &&
+      e.way == ChartWay.scatterSized &&
       e.data.series.length > 1) {
     var v = [
       for (var i = 0; i < e.data.categories.length; i++)
@@ -56,7 +56,7 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   // An area of shares of the whole: each band its running total of the
   // shares, the largest drawn first so each smaller lies over it.
   if (e.type == ChartType.area &&
-      modeOf(e.design, "area") == "share" &&
+      e.way == ChartWay.areaShare &&
       e.data.series.length > 1) {
     var d = e.data, n = d.categories.length, k = d.series.length;
     var totals = [
@@ -180,19 +180,22 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
 
   // Notes bound to the data on an axisless kind find their items where it
   // draws them (chart_notes.dart), added to any gathering already going.
-  var axisless = data.panels.isEmpty && e.type.isCircular;
+  var axisless = data.panels.isEmpty && !e.type.hasAxes;
   var noting = axisless && boundNotes(e).isNotEmpty;
   var gathering = chartParts;
   var mine = <ChartPart>[];
   if (noting) chartParts = mine;
   if (data.panels.isNotEmpty) {
     _paintPanels(canvas, area, e);
-  } else if (e.type.isInfographic) {
-    paintInfographic(canvas, area, e, showing);
-  } else if (e.type.isCircular) {
-    paintCircular(canvas, area, e, showing);
   } else {
-    paintCartesian(canvas, area, e, showing, seriesReveal);
+    switch (e.type.family) {
+      case ChartFamily.infographic:
+        paintInfographic(canvas, area, e, showing);
+      case ChartFamily.round:
+        paintCircular(canvas, area, e, showing);
+      case ChartFamily.axes:
+        paintCartesian(canvas, area, e, showing, seriesReveal);
+    }
   }
   if (noting) {
     chartParts = gathering;
@@ -343,7 +346,7 @@ List<LegendEntry> _legendEntries(ChartElement e, double reveal) {
       LegendEntry(e.fallColor, "Closed down"),
     ];
   }
-  if (!colouredByValue(e.type)) {
+  if (!e.type.keysCategories) {
     return [
       for (var (i, s) in data.series.indexed)
         LegendEntry(s.color, s.name, series: i, hidden: s.hidden),

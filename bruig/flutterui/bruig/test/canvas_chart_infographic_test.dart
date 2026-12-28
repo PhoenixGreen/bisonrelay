@@ -73,11 +73,14 @@ int inked(ByteData b) {
 }
 
 void main() {
-  test("every infographic type is in the list, after the others", () {
-    expect(samples.keys.toSet(),
-        ChartType.values.where((t) => t.isInfographic).toSet());
+  test("every infographic type has a sample here, and none has axes", () {
+    expect(
+        samples.keys.toSet(),
+        ChartType.values
+            .where((t) => t.family == ChartFamily.infographic)
+            .toSet());
     for (var t in samples.keys) {
-      expect(t.isCircular, isTrue, reason: "${t.name}: no axes");
+      expect(t.hasAxes, isFalse, reason: "${t.name}: no axes");
     }
   });
 

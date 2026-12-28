@@ -5,13 +5,17 @@ import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_type.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+
+export 'package:bruig/plugin_system/canvas/model/elements/chart_type.dart';
 
 // chart_data.dart is the numbers a chart is drawn from: the series, the
 // categories they are indexed by, and their colours. The data editor and
 // the paste (tabular_text.dart) change it; chart_element.dart holds the
-// settings. ChartType is here because the data has to know it.
+// settings. ChartType (chart_type.dart) is exported here because a series
+// can be drawn as a type of its own.
 
 /// ChartLineStyle is a line drawn as a stroke, dashes or dots: the series'
 /// own, apart from estimate marking, so a dotted series stays dotted across
@@ -158,106 +162,6 @@ enum PictoShape {
 
   static PictoShape fromName(Object? name) =>
       values.firstWhere((p) => p.name == name, orElse: () => person);
-}
-
-/// ChartType is which drawing the numbers get.
-enum ChartType {
-  bar("Bars"),
-  groupedBar("Grouped bars"),
-  stackedBar("Stacked bars"),
-  horizontalBar("Horizontal bars"),
-  line("Line"),
-  area("Area"),
-  scatter("Scatter"),
-  candlestick("Candlesticks"),
-  pie("Pie"),
-  donut("Donut"),
-  // A hundred squares shared out: a share as so many in a hundred.
-  waffle("Waffle"),
-  radialBar("Radial bars"),
-  radar("Radar"),
-
-  // The infographic types, drawn in chart_infographic.dart; none has axes.
-  gauge("Gauge"),
-  pictogram("Pictogram"),
-  sankey("Sankey"),
-  treemap("Treemap"),
-  timeline("Timeline"),
-  funnel("Funnel"),
-  bubbles("Bubbles"),
-  bullet("Bullet"),
-  slope("Slope"),
-  shareBar("Share bar"),
-  lollipop("Lollipop"),
-
-  // Drawn in chart_extra.dart, without axes. Each has ways
-  // (ChartDesign.mode) its gallery designs pick between.
-  diverging("Diverging bars"),
-  dumbbell("Dumbbell"),
-  waterfall("Waterfall"),
-  heatmap("Heatmap"),
-  bigNumber("Big number"),
-  beeswarm("Dot spread"),
-  parliament("Parliament"),
-  tileMap("Tile map"),
-  pyramid("Pyramid"),
-
-  // The kinds analysis needs, drawn in chart_analysis.dart.
-  boxPlot("Box plot"),
-  bump("Bump chart"),
-  marimekko("Marimekko");
-
-  final String label;
-  const ChartType(this.label);
-
-  static ChartType fromName(String? name) =>
-      values.firstWhere((t) => t.name == name, orElse: () => ChartType.bar);
-
-  /// isCircular marks the types with no x and y axis, so the settings bar
-  /// stops offering axis labels for a pie.
-  bool get isCircular =>
-      this == pie ||
-      this == donut ||
-      this == waffle ||
-      this == radialBar ||
-      this == radar ||
-      isInfographic;
-
-  /// isInfographic is the types drawn in chart_infographic.dart: none has
-  /// axes, and most take their colours from the values.
-  bool get isInfographic => index >= gauge.index;
-
-  /// isCandles is the one type that reads four series as a single mark.
-  bool get isCandles => this == candlestick;
-
-  /// startsAtZero is whether the value axis must include zero: bars are
-  /// lengths; a candle is a position, and zero would squash it flat.
-  bool get startsAtZero => !isCandles;
-
-  /// isStacked is whether values accumulate, changing the axis maximum.
-  bool get isStacked => this == stackedBar;
-
-  /// needsFourSeries is the candlestick's requirement, so the settings say
-  /// so rather than draw nothing.
-  bool get needsFourSeries => isCandles;
-
-  /// needsMultipleSeries is whether the type only differs from plain bars
-  /// once there are two series to group or stack.
-  bool get needsMultipleSeries => this == groupedBar || this == stackedBar;
-
-  /// usesSmooth is whether curving between the points means anything.
-  bool get usesSmooth => this == line || this == area || this == radar;
-
-  bool get isCartesian => !isCircular;
-
-  /// isBar and isLinear split the cartesian types by how they are drawn, for
-  /// an overlay of two kinds on one pair of axes.
-  bool get isBar =>
-      this == bar ||
-      this == groupedBar ||
-      this == stackedBar ||
-      this == horizontalBar;
-  bool get isLinear => this == line || this == area || this == scatter;
 }
 
 /// chartPalette is the default series colours, ordered so the first three

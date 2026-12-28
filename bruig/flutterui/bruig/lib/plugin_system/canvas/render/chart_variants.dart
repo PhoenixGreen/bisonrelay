@@ -13,52 +13,52 @@ import 'package:flutter/painting.dart';
 // funnel as bars, bubble rows and clusters, a timeline down the page, a
 // gauge needle, pictogram rows, a market treemap, share bars, lollipops,
 // slope ranks, radial rings and roses, radar and waffle dots. Each is a
-// ChartDesign.mode; a kind's first way is its own painter.
+// ChartWay; a kind's first way is its own painter.
 
 /// paintVariant draws [e] its chosen way, answering whether it did (false:
 /// its first way, which its own painter draws).
 bool paintVariant(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var ways = chartModes[e.type.name];
-  if (ways == null || e.data.series.isEmpty || e.data.categories.isEmpty) {
+  var way = e.way;
+  if (way == null || e.data.series.isEmpty || e.data.categories.isEmpty) {
     return false;
   }
-  var mode = modeOf(e.design, e.type.name);
-  if (mode == ways.first.$1) return false;
-  switch ((e.type, mode)) {
-    case (ChartType.funnel, "bars" || "ghost"):
-      _funnelBars(canvas, area, e, reveal, ghost: mode == "ghost");
-    case (ChartType.bubbles, "row"):
+  if (way == e.type.ways.first) return false;
+  switch (way) {
+    case ChartWay.funnelBars || ChartWay.funnelGhost:
+      _funnelBars(canvas, area, e, reveal, ghost: way == ChartWay.funnelGhost);
+    case ChartWay.bubblesRow:
       _bubbleRow(canvas, area, e, reveal);
-    case (ChartType.bubbles, "clusters"):
+    case ChartWay.bubblesClusters:
       _bubbleClusters(canvas, area, e, reveal);
-    case (ChartType.timeline, "down"):
+    case ChartWay.timelineDown:
       _timelineDown(canvas, area, e, reveal);
-    case (ChartType.timeline, var way) when timelineWays.contains(way):
-      paintTimelineWay(canvas, area, e, reveal, way);
-    case (ChartType.gauge, "bands" || "dial"):
-      _gaugeNeedle(canvas, area, e, reveal, dial: mode == "dial");
-    case (ChartType.pictogram, "rows"):
+    case ChartWay.gaugeBands || ChartWay.gaugeDial:
+      _gaugeNeedle(canvas, area, e, reveal, dial: way == ChartWay.gaugeDial);
+    case ChartWay.pictogramRows:
       _pictoRows(canvas, area, e, reveal);
-    case (ChartType.pictogram, "big"):
+    case ChartWay.pictogramBig:
       _pictoBig(canvas, area, e, reveal);
-    case (ChartType.treemap, "market"):
+    case ChartWay.treemapMarket:
       _market(canvas, area, e, reveal);
-    case (ChartType.shareBar, "middle"):
+    case ChartWay.shareBarMiddle:
       _fromMiddle(canvas, area, e, reveal);
-    case (ChartType.shareBar, "majority"):
+    case ChartWay.shareBarMajority:
       _shareMajority(canvas, area, e, reveal);
-    case (ChartType.lollipop, "average" || "big"):
-      _lollies(canvas, area, e, reveal, mode);
-    case (ChartType.slope, "rank"):
+    case ChartWay.lollipopAverage || ChartWay.lollipopBig:
+      _lollies(canvas, area, e, reveal, big: way == ChartWay.lollipopBig);
+    case ChartWay.slopeRank:
       _slopeRank(canvas, area, e, reveal);
-    case (ChartType.radialBar, "rings" || "bars" || "rose"):
-      _radialWays(canvas, area, e, reveal, mode);
-    case (ChartType.radar, "dots" || "compare"):
-      _radarDots(canvas, area, e, reveal, compare: mode == "compare");
-    case (ChartType.waffle, "dots" || "rising"):
-      _waffleWays(canvas, area, e, reveal, mode);
+    case ChartWay.radialBarRings ||
+          ChartWay.radialBarBars ||
+          ChartWay.radialBarRose:
+      _radialWays(canvas, area, e, reveal, way);
+    case ChartWay.radarDots || ChartWay.radarCompare:
+      _radarDots(canvas, area, e, reveal,
+          compare: way == ChartWay.radarCompare);
+    case ChartWay.waffleDots || ChartWay.waffleRising:
+      _waffleWays(canvas, area, e, reveal, way);
     default:
-      return false;
+      return paintTimelineWay(canvas, area, e, reveal, way);
   }
   return true;
 }
@@ -758,14 +758,13 @@ void _shareMajority(
 
 /// _lollies is lollipops from the average (out either side, rise and fall
 /// colours) or with the value written in a large dot.
-void _lollies(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+void _lollies(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
+    {required bool big}) {
   var d = e.data, n = d.categories.length;
   var v = [for (var i = 0; i < n; i++) _val(e, 0, i)];
   var ok = v.where((x) => !x.isNaN).toList();
   if (ok.isEmpty) return;
   var avg = ok.reduce((a, b) => a + b) / ok.length;
-  var big = mode == "big";
   var nameW = _names(e, area.width * 0.3);
   var plot =
       Rect.fromLTRB(area.left + nameW, area.top, area.right - 8, area.bottom);
@@ -916,14 +915,14 @@ void _slopeRank(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// rings); bars standing out from a centre circle; or a rose, a wedge per
 /// category with its area matching its value.
 void _radialWays(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var v = _vals(e), n = v.length;
   var most = v.fold(0.0, math.max);
   if (most <= 0) return;
   if (e.yMax.isFinite && e.yMax > 0) most = e.yMax;
   var c = area.center;
   var R = math.min(area.width, area.height) * 0.46;
-  if (mode == "rings") {
+  if (way == ChartWay.radialBarRings) {
     var ring = R * 0.62 / n;
     for (var i = 0; i < n; i++) {
       var p = sliceProgress(e, reveal, i, n);
@@ -960,13 +959,14 @@ void _radialWays(
     }
     return;
   }
-  var inner = mode == "rose" ? R * 0.08 : R * 0.32;
+  var inner = way == ChartWay.radialBarRose ? R * 0.08 : R * 0.32;
   for (var i = 0; i < n; i++) {
     var p = sliceProgress(e, reveal, i, n);
     if (p.gone) continue;
-    var share = mode == "rose" ? math.sqrt(v[i] / most) : v[i] / most;
+    var share =
+        way == ChartWay.radialBarRose ? math.sqrt(v[i] / most) : v[i] / most;
     var r = inner + (R * 0.86 - inner) * share * p.size;
-    var gap = mode == "rose" ? 0.02 : 0.08;
+    var gap = way == ChartWay.radialBarRose ? 0.02 : 0.08;
     var a0 = -math.pi / 2 + math.pi * 2 * i / n + gap,
         a1 = -math.pi / 2 + math.pi * 2 * (i + 1) / n - gap;
     var path = Path()
@@ -978,7 +978,7 @@ void _radialWays(
     canvas.drawPath(
         path,
         Paint()
-          ..color = p.tint(mode == "rose"
+          ..color = p.tint(way == ChartWay.radialBarRose
               ? (e.data.markAt(i) ??
                   e.data.series.first.color
                       .withValues(alpha: 0.5 + 0.5 * share))
@@ -1102,7 +1102,7 @@ void _radarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
 /// _waffleWays is the hundred as dots rather than squares, or squares
 /// filling from the bottom up in columns, so the share rises like a bar.
 void _waffleWays(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, String mode) {
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var v = _vals(e), n = v.length;
   var total = v.fold(0.0, (a, b) => a + b);
   if (total <= 0) return;
@@ -1120,14 +1120,14 @@ void _waffleWays(
   }
   var p0 = e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
   for (var k = 0; k < 100; k++) {
-    var col = mode == "rising" ? k ~/ 10 : k % 10;
-    var row = mode == "rising" ? 9 - k % 10 : k ~/ 10;
+    var col = way == ChartWay.waffleRising ? k ~/ 10 : k % 10;
+    var row = way == ChartWay.waffleRising ? 9 - k % 10 : k ~/ 10;
     var o = owner[k];
     var lit = o >= 0 && k < 100 * p0;
     var colour = lit ? _item(e, o) : _quiet(e, 0.12);
     var r = Rect.fromLTWH(left + col * cell, top + row * cell, cell, cell)
         .deflate(cell * 0.08);
-    if (mode == "dots") {
+    if (way == ChartWay.waffleDots) {
       canvas.drawCircle(r.center, r.width / 2, Paint()..color = colour);
     } else {
       canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(cell * 0.12)),
