@@ -25,13 +25,13 @@ extension ChartsMotionPanels on ChartsDesignState {
   List<Widget> _motionParts(BuildContext context) => [
         if (e.steps.length > 1)
           studioGroup("", [
-            _menu<String>(
+            _menu<ChartStepsFollow>(
                 const ValueKey("chartsFollow"),
                 "Steps move on with",
                 e.follow,
-                [for (var f in ChartStepsFollow.values) (f.name, f.label)],
+                [for (var f in ChartStepsFollow.values) (f, f.label)],
                 (v) => _set(e.copyWith(follow: v))),
-            StudioNote(switch (ChartStepsFollow.fromName(e.follow)) {
+            StudioNote(switch (e.follow) {
               ChartStepsFollow.time =>
                 "Once it has arrived, a step after another at the pace below.",
               ChartStepsFollow.marks =>
@@ -58,8 +58,7 @@ extension ChartsMotionPanels on ChartsDesignState {
           ]),
         studioGroup("", [
           if (_playable &&
-              (e.steps.length < 2 ||
-                  e.follow == ChartStepsFollow.time.name)) ...[
+              (e.steps.length < 2 || e.follow == ChartStepsFollow.time)) ...[
             studioRow([
               studioStepper(
                   key: const ValueKey("chartsSlider-Each"),
@@ -116,19 +115,19 @@ extension ChartsMotionPanels on ChartsDesignState {
                 key: const ValueKey("chartsCentreWords"),
                 text: e.centreLabel,
                 hint: "Words in the middle: {total of Points}",
-                words: wordChoices(e.data),
-                reads: (t) => liveWords(e.data, t),
+                words: wordChoices(e.shown),
+                reads: (t) => liveWords(e.shown, t),
                 onChanged: (v) => _live(e.copyWith(centreLabel: v)))),
           ]),
         if (e.type == ChartType.pictogram)
           studioGroup("Its icons", [
             studioRow([
-              _menu<String>(
+              _menu<PictoShape>(
                   const ValueKey("chartsPictoShape"),
                   "Shape",
-                  e.pictoShape.name,
-                  [for (var p in PictoShape.values) (p.name, p.label)],
-                  (v) => _set(e.copyWith(pictoShape: PictoShape.fromName(v)))),
+                  e.pictoShape,
+                  [for (var p in PictoShape.values) (p, p.label)],
+                  (v) => _set(e.copyWith(pictoShape: v))),
               _slider("How many", e.pictoCount.toDouble(), 5, 100, 20,
                   (v) => _live(e.copyWith(pictoCount: v.round()))),
             ]),
@@ -186,8 +185,8 @@ extension ChartsMotionPanels on ChartsDesignState {
             key: ValueKey("chartsNoteText-$i"),
             text: n.text,
             hint: n.kind == ChartNoteKind.label ? n.who : "Words beside it",
-            words: wordChoices(e.data),
-            reads: (t) => liveWords(e.data, t),
+            words: wordChoices(e.shown),
+            reads: (t) => liveWords(e.shown, t),
             onChanged: (v) => put(n.copyWith(text: v), live: true))),
         const SizedBox(height: 8),
         _offDelete("Note", n.off, () => put(n.copyWith(off: !n.off)), () {

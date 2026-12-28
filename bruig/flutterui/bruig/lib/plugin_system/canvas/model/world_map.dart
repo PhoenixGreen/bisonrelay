@@ -10,7 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/world_shapes.dart';
 /// WorldCountry is one country: its codes, its name, and its outlines in
 /// degrees (longitude, latitude).
 class WorldCountry {
-  final String a2, a3, name;
+  final String a2, _a3, name;
   final List<List<Offset>> rings;
   final Rect bounds;
 
@@ -28,7 +28,7 @@ class WorldCountry {
     return best ?? bounds;
   }
 
-  WorldCountry(this.a2, this.a3, this.name, this.rings)
+  WorldCountry(this.a2, this._a3, this.name, this.rings)
       : bounds = rings.expand((r) => r).fold<Rect?>(
                 null,
                 (b, p) => b == null
@@ -88,7 +88,7 @@ WorldCountry? countryFor(String place) {
   _byKey ??= {
     for (var c in worldCountries) ...{
       if (c.a2.isNotEmpty) c.a2: c,
-      if (c.a3.isNotEmpty) c.a3: c,
+      if (c._a3.isNotEmpty) c._a3: c,
       c.name.toUpperCase(): c,
     },
   };

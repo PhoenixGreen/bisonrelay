@@ -40,8 +40,8 @@ SliceProgress sliceProgress(
 
 /// sliceColour is a circular chart's i-th value colour, painter and legend.
 Color sliceColour(ChartElement e, int i) {
-  // A highlight's or a colour-by's colour first (ChartData.marks).
-  if (e.data.markAt(i) case var mark?) return mark;
+  // A highlight's or a colour-by's colour first (the reading's own colours).
+  if (e.reading.colourAt(i) case var mark?) return mark;
   if (i >= 0 && i < e.sliceColors.length) return e.sliceColors[i];
   var series = e.data.series;
   if (e.type != ChartType.radialBar && series.length > 1 && i < series.length) {
@@ -80,10 +80,10 @@ String formatTick(ChartElement e, double v) => e.numbers.format(v);
 /// differently from the chart (ChartSeries.numbers).
 String formatSeries(ChartElement e, int s, double v) {
   var series = s >= 0 && s < e.data.series.length ? e.data.series[s] : null;
-  // Whole numbers stay whole part-way between two dates (ChartData.whole),
+  // Whole numbers stay whole part-way between two dates (ChartReading.whole),
   // and while counting up as it arrives, for a series of whole numbers.
-  var whole = s >= 0 && s < e.data.whole.length
-      ? e.data.whole[s]
+  var whole = s >= 0 && s < e.reading.whole.length
+      ? e.reading.whole[s]
       : series != null &&
           series.values.isNotEmpty &&
           series.values.every((x) => x.isNaN || x == x.roundToDouble());

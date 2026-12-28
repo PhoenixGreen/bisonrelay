@@ -888,6 +888,14 @@ tempo or of its beats in a bar goes on from the beat it is on
 going as it was. Its beats in a bar are one list, `metronomeBeats`, which
 the panel offers and its beats button steps through.
 
+A chart eased to new numbers after an edit or a refresh is the editor's
+too: the controller holds its glides (`ChartGlides`,
+`render/chart_glides.dart`, one per open canvas, emptied when another
+opens) and hands them to `paintCanvasDocument` (`chartGlides`, from the
+stage's `StageLive`), so an export draws the numbers themselves. A glide
+goes when its chart is taken out (`ChartGlides.keepOnly`), and moves on
+frame by frame, never by a timer.
+
 A button's painter is `render/scene_renderer_button.dart`. What it does is
 `controller/button_actions.dart`, whose head is the table of each action in
 the editor and in a book, and where the two differ; its controls
@@ -1708,7 +1716,9 @@ Canvas is read but the Data enums (`ReshapeKind`, `Aggregate`,
 `CellFormatKind`, `SheetRuleKind`, `DataKind`, `DataShape`) and some of
 the chart's and the type's (`ChartLineStyle`, `ChartBackdropGrow`,
 `ChartReach`, `LegendPlacement`, `NumberStyle`, `TextCase`,
-`TextFillKind`), which have no `fromName` and are read through `jsonEnum`.
+`TextFillKind`, `ChartType`, `PictoShape`, `ChartStepsFollow`), which have
+no `fromName` and are read through `jsonEnum`, and their menus offer the
+values themselves.
 
 Whether a pattern moves is said by its style and, where its kinds differ,
 its kind (`ProceduralSpec.moves`, an exhaustive switch): crosshatch, evenly
@@ -2044,7 +2054,9 @@ chart of its points cannot disagree. The model is `model/data_sheet.dart`
 (formulas), `model/sheet_reshape.dart` (sheets made from others),
 `model/sheet_files.dart` (CSV, XLSX and ODS in, CSV out),
 `model/data_source.dart` (where numbers come from),
-`model/presets/data_presets.dart` (sources already mapped),
+`model/data_source_interval.dart` (a source's reading taken once a
+period, `SourceInterval`), `model/presets/data_presets.dart` (sources
+already mapped),
 `model/data_sync.dart` (keeping everything in step) and
 `model/data_styles.dart` (a table's or chart's whole style at once).
 Fetching is `storage/canvas_data.dart`; the controller's side is
@@ -2073,7 +2085,14 @@ Three things view a sheet:
   by a column, binned (`SheetLink.charted`, `_Charted`). `linkOf`,
   `withLink` and `isDataView` reach every viewing kind; how each kind is
   made from its sheet is `_viewFromSheet`, and how it writes back
-  `_sheetWithView`;
+  `_sheetWithView`. A chart's view is two things (`chartDataOf`, a
+  `ChartShown`): what is saved (`ChartData`: its categories, series and
+  whether they are estimated) and what is worked out from the sheet with
+  it (`ChartReading`: each category's colour, its panels, the series
+  named at their lines' ends, the date shown, where each category sits,
+  which series are whole numbers, groups, point names and sizes),
+  held on the element (`ChartElement.reading`), never saved, and read
+  from there by the painters;
 - **a drawing's shapes**, each following one cell (`VectorBind`,
   `boundValue`);
 - **other sheets made from it** (`SheetMade`: long, wide, group or join,
@@ -2151,13 +2170,15 @@ these. A sheet taken out takes every view of it with it, wherever it is
   grid size, recipe and folder (`DataSheet.toJson`); a source's columns
   under short keys.
 - A table or chart saves its link (`sheet`) and what it last showed (a
-  table's rows, a chart's data), remade from the sheet as the file opens.
+  table's rows, a chart's `ChartData`), remade from the sheet as the file
+  opens; a chart's `ChartReading` is remade with it.
 - Never in the document: API keys (`CanvasApiKeys`, kept on this machine),
   and the files and hosts agreed to (`dataFiles`, `dataHosts`). A picture a
   source names is stored as an asset (`img:` and its id), remembered by its
   address (`CanvasPictureCache`).
 - Read from older files only, and moved as they open: an element's own
-  source and a chart's `TableLink` (a view of the table's sheet instead).
+  source. A chart's old table link (`fromTable`), its arrival's length
+  and a highlight's `named` are read by nothing and dropped on saving.
 
 ### Recipes
 

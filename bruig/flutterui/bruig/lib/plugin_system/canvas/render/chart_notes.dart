@@ -67,8 +67,8 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
       case ChartNoteKind.label:
         var r = markOf(note.who);
         if (r == null) continue;
-        var tp =
-            words(note.text.isEmpty ? note.who : liveWords(d, note.text), ink);
+        var tp = words(
+            note.text.isEmpty ? note.who : liveWords(e.shown, note.text), ink);
         var at = Rect.fromCenter(
             center: r.center, width: tp.width + 14, height: tp.height + 8);
         pill(tp, at, note.colour);
@@ -79,8 +79,8 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
         if (r == null) continue;
         var to = r.center;
         var arrow = note.kind == ChartNoteKind.arrow;
-        var tp =
-            words(note.text.isEmpty ? note.who : liveWords(d, note.text), ink);
+        var tp = words(
+            note.text.isEmpty ? note.who : liveWords(e.shown, note.text), ink);
         var box = Size(tp.width + 14, tp.height + 8);
         var reach = r.shortestSide / 2 + size * (arrow ? 3.2 : 1.4);
         var at = placer.place(LabelPlacer.around(to, box, reach)) ??
@@ -101,7 +101,7 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
         var gap = d.valueAt(0, ib) - d.valueAt(0, ia);
         var said = note.text.isEmpty
             ? "${gap > 0 ? "+" : ""}${formatSeries(e, 0, gap)}"
-            : liveWords(d, note.text);
+            : liveWords(e.shown, note.text);
         // A curve between them, bowed away from the middle, the gap on it.
         var p0 = a.center, p1 = b.center;
         var mid = (p0 + p1) / 2;

@@ -19,6 +19,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
 import 'package:bruig/plugin_system/canvas/model/scene_transition.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_points.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_glides.dart';
 import 'package:bruig/plugin_system/canvas/render/metronome_painter.dart' show MetronomeShow;
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural_cache.dart';
@@ -56,6 +57,7 @@ void main() {
   final pictures = _Pictures(), otherPictures = _Pictures();
   final backgrounds = ProceduralCache(), otherBackgrounds = ProceduralCache();
   final between = ValueNotifier(0.0), otherBetween = ValueNotifier(0.0);
+  final glides = ChartGlides(() {}), otherGlides = ChartGlides(() {});
   const path = PathElement(ElementBase(id: "p"));
   const otherPath = PathElement(ElementBase(id: "q"));
   const drawing = VectorElement(ElementBase(id: "v"));
@@ -146,6 +148,7 @@ void main() {
         // Made afresh, so never the same closure: the ticks stand in.
         liveMotion: NotCompared<LiveMotion?>(live),
         motionTick: pick("live.motionTick", 0, 1),
+        chartGlides: pick("live.chartGlides", glides, otherGlides),
         counterValue: NotCompared((CounterElement e) => 0.0),
         counterRunning: NotCompared((CounterElement e) => false),
         counterTick: pick("live.counterTick", 0, 1),

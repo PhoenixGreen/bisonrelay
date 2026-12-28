@@ -9,6 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_glides.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:flutter/material.dart';
@@ -39,22 +40,14 @@ final range = CellRange(0, 0, weeks.length - 1, 2);
 final race =
     SheetLink("s", range, labels: 1, series: [2], through: 0, sortBy: 2);
 
-ChartData read(SheetLink link) => chartDataOf(sheet, link, const ChartData());
-
-/// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a chart taken out while gliding leaves no glide behind":
-      "a glide is let go only when its chart is next drawn (chartGlides): "
-          "stage 4",
-};
+ChartShown read(SheetLink link) => chartDataOf(sheet, link, const ChartData());
 
 void main() {
   group("live words", () {
     var data = read(race);
 
     test("worked out from the numbers drawn", () {
-      expect(data.categories, ["Spurs", "Arsenal", "Chelsea"]);
+      expect(data.data.categories, ["Spurs", "Arsenal", "Chelsea"]);
       expect(liveWords(data, "{leader by Points} top on {most Points}"),
           "Spurs top on 6");
       expect(liveWords(data, "{last by Points}, {least Points}"), "Chelsea, 4");
@@ -76,12 +69,13 @@ void main() {
     test("part-way between two dates: numbers and places between", () {
       var a = read(race.copyWith(at: "16 Aug"));
       var b = read(race.copyWith(at: "23 Aug"));
-      expect(a.categories, ["Arsenal", "Chelsea", "Spurs"]);
+      expect(a.data.categories, ["Arsenal", "Chelsea", "Spurs"]);
       var half = chartBlend(a, b, 0.5);
-      expect(half.categories, b.categories);
+      expect(half.data.categories, b.data.categories);
       // Spurs: from 0 in third place to 6 in first.
-      expect(half.series.single.values.first, 3);
-      expect(half.slotAt(0), 1, reason: "half way from slot 2 to slot 0");
+      expect(half.data.series.single.values.first, 3);
+      expect(half.reading.slotAt(0), 1,
+          reason: "half way from slot 2 to slot 0");
       // Whole numbers stay whole in the words, part-way.
       expect(liveWords(half, "{Points of Chelsea}"), anyOf("2", "3"));
       expect(chartBlend(a, b, 0), same(a));
@@ -91,15 +85,14 @@ void main() {
     test("playing through its dates, a second each, without a stop", () {
       var e = ChartElement(const ElementBase(id: "c"),
           type: ChartType.horizontalBar, sheet: race, play: 1);
-      expect(throughDates(sheet, race), ["16 Aug", "23 Aug"]);
-      expect(playLength(e, sheet), 1);
+      expect(playLength(e, sheet), 1, reason: "two dates, a second apart");
       var start = chartPlaying(e, sheet, 0);
-      expect(start.data.at, "16 Aug");
+      expect(start.reading.at, "16 Aug");
       expect(start.data.categories.first, "Arsenal");
       var mid = chartPlaying(e, sheet, 0.5);
-      expect(mid.data.slots, isNotEmpty, reason: "bars on their way");
+      expect(mid.reading.slots, isNotEmpty, reason: "bars on their way");
       var end = chartPlaying(e, sheet, 5);
-      expect(end.data.at, "23 Aug");
+      expect(end.reading.at, "23 Aug");
       expect(end.data.categories.first, "Spurs");
       // Still, it is itself.
       expect(chartPlaying(e.copyWith(play: 0), sheet, 1), isA<ChartElement>());
@@ -122,12 +115,12 @@ void main() {
           ]);
       expect(playLength(e, sheet), 2);
       expect(chartPlaying(e, sheet, 0.5).title, "Whole league");
-      expect(chartPlaying(e, sheet, 0.5).data.marks, isEmpty,
+      expect(chartPlaying(e, sheet, 0.5).reading.categoryColours, isEmpty,
           reason: "held on the first step");
       var second = chartPlaying(e, sheet, 4);
       expect(second.title, "{leader by Points} leads");
       expect(second.highlights, hasLength(1));
-      expect(second.data.marks, isNotEmpty);
+      expect(second.reading.categoryColours, isNotEmpty);
     });
 
     // The step being worked on lives in the chart's own fields, so the
@@ -160,7 +153,7 @@ void main() {
         sheet: race.copyWith(through: -1),
         play: 2,
         title: "Whole league",
-        follow: ChartStepsFollow.marks.name,
+        follow: ChartStepsFollow.marks,
         steps: const [
           ChartStep(name: "All", title: "Whole league"),
           ChartStep(
@@ -190,31 +183,49 @@ void main() {
       expect(chartPlaying(e, sheet, 4), same(e));
       var held = chartAtStep(e, sheet, 1, 5);
       expect(held.title, "Top one");
-      expect(held.data.marks, isNotEmpty);
+      expect(held.reading.categoryColours, isNotEmpty);
       var early = chartAtStep(e, sheet, 1, 0.05);
       expect(early.title, "Whole league", reason: "still most like the first");
-      var late = chartAtStep(e, sheet, 1, stepGlide * 0.9);
+      var late = chartAtStep(e, sheet, 1, 0.5);
       expect(late.title, "Top one");
       expect(chartAtStep(e, sheet, 9, 5).title, "The end");
       expect(chartAtStep(e, sheet, 0, 0).title, "Whole league");
     });
 
     test("its own pace by default, which is not written", () {
-      ChartElement round(ChartElement c) => elementFromJson(
-              jsonDecode(jsonEncode(c.toJson())) as Map<String, dynamic>)
-          as ChartElement;
-      var own = e.copyWith(follow: "time");
+      Map<String, dynamic> saved(ChartElement c) =>
+          jsonDecode(jsonEncode(c.toJson())) as Map<String, dynamic>;
+      ChartElement read(Map<String, dynamic> json) =>
+          elementFromJson(json) as ChartElement;
+      var own = e.copyWith(follow: ChartStepsFollow.time);
       expect(own.toJson().containsKey("follow"), isFalse);
-      expect(round(own).follow, "time");
-      expect(ChartStepsFollow.fromName("nonsense"), ChartStepsFollow.time);
+      expect(read(saved(own)).follow, ChartStepsFollow.time);
+      expect(saved(e)["follow"], "marks", reason: "saved by its name");
+      expect(read(saved(e)).follow, ChartStepsFollow.marks);
+      expect(read({...saved(e), "follow": "nonsense"}).follow,
+          ChartStepsFollow.time,
+          reason: "a name this build does not know: its own pace");
     });
   });
 
   group("gliding to new numbers", () {
-    tearDown(chartGlides.clear);
-    ChartData points(List<double> v) => ChartData(
-        categories: const ["A", "B"],
-        series: [ChartSeries(name: "P", color: Colors.blue, values: v)]);
+    ChartShown points(List<double> v) => (
+          data: ChartData(
+              categories: const ["A", "B"],
+              series: [ChartSeries(name: "P", color: Colors.blue, values: v)]),
+          reading: const ChartReading(),
+        );
+    List<double> values(ChartShown s) => s.data.series.single.values;
+    CanvasController opened() {
+      var c = CanvasController(
+          CanvasDocument.fromJson(CanvasDocument(elements: [
+            ChartElement(const ElementBase(id: "c", width: 400, height: 300),
+                data: points([1, 2]).data),
+          ]).toJson()),
+          audioEngine: FakeEngine({}));
+      addTearDown(c.dispose);
+      return c;
+    }
 
     testWidgets("eased frame by frame, then let go", (tester) async {
       // A frame drawn after [wait], as the stage draws one when asked.
@@ -223,57 +234,53 @@ void main() {
         await tester.pump(wait);
       }
 
-      var beats = chartGlideBeat.value;
-      startGlide("g", points([0, 10]));
+      var asked = 0;
+      var glides = ChartGlides(() => asked++);
+      glides.start("g", points([0, 10]));
       await frame();
-      expect(glided("g", points([10, 0])).series.single.values, [0, 10],
+      expect(values(glides.glided("g", points([10, 0]))), [0, 10],
           reason: "the first frame drawn starts it");
-      await frame(chartGlideTime ~/ 2);
-      var half = glided("g", points([10, 0])).series.single.values;
+      await frame(const Duration(milliseconds: 300));
+      var half = values(glides.glided("g", points([10, 0])));
       expect(half[0], inExclusiveRange(0, 10));
       expect(half[1], inExclusiveRange(0, 10));
       await frame();
-      expect(chartGlideBeat.value, greaterThan(beats),
+      expect(asked, greaterThan(0),
           reason: "asks for the next frame while under way");
-      await frame(chartGlideTime);
-      expect(glided("g", points([10, 0])).series.single.values, [10, 0]);
-      expect(chartGlides, isEmpty);
+      await frame(const Duration(seconds: 1));
+      expect(values(glides.glided("g", points([10, 0]))), [10, 0]);
+      expect(glides.isEmpty, isTrue);
     });
 
-    testWidgets("a change of numbers in the editor starts one", (tester) async {
-      var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
-        ChartElement(const ElementBase(id: "c", width: 400, height: 300),
-            data: points([1, 2])),
-      ]).toJson());
-      var c = CanvasController(doc, audioEngine: FakeEngine({}));
-      addTearDown(c.dispose);
+    testWidgets("a change of numbers in the editor starts one, on its canvas",
+        (tester) async {
+      var c = opened(), other = opened();
       var chart = c.document.elementById("c") as ChartElement;
       c.replaceElement(chart.copyWith(title: "Only words"));
-      expect(chartGlides, isEmpty, reason: "the same numbers: nothing to ease");
-      c.replaceElement(chart.copyWith(data: points([5, 1])));
-      expect(chartGlides.keys, ["c"]);
-      expect(chartGlides["c"]!.$1.series.single.values, [1, 2]);
-      await tester.pump(chartGlideTime * 2);
+      expect(c.chartGlides.isEmpty, isTrue,
+          reason: "the same numbers: nothing to ease");
+      c.replaceElement(chart.copyWith(data: points([5, 1]).data));
+      expect(c.chartGlides.gliding("c"), isTrue);
+      expect(values(c.chartGlides.glided("c", points([5, 1]))), [1, 2],
+          reason: "from the numbers it had");
+      expect(other.chartGlides.isEmpty, isTrue,
+          reason: "another canvas's charts are its own");
+      await tester.pump(const Duration(seconds: 2));
     });
 
-    var name = "a chart taken out while gliding leaves no glide behind";
-    testWidgets(name, (tester) async {
-      var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
-        ChartElement(const ElementBase(id: "c", width: 400, height: 300),
-            data: points([1, 2])),
-      ]).toJson());
-      var c = CanvasController(doc, audioEngine: FakeEngine({}));
-      addTearDown(c.dispose);
+    testWidgets("a chart taken out while gliding leaves no glide behind",
+        (tester) async {
+      var c = opened();
       var chart = c.document.elementById("c") as ChartElement;
-      c.replaceElement(chart.copyWith(data: points([5, 1])));
-      expect(chartGlides.keys, ["c"]);
+      c.replaceElement(chart.copyWith(data: points([5, 1]).data));
+      expect(c.chartGlides.gliding("c"), isTrue);
       c.deleteElement("c");
-      expect(chartGlides, isEmpty);
-    }, skip: _failingYet[name] != null);
+      expect(c.chartGlides.isEmpty, isTrue);
+    });
   });
 
   test("lines slide between places, as bars do", () {
-    List<double> xs(ChartData d) {
+    List<double> xs(ChartData d, [ChartReading r = const ChartReading()]) {
       var parts = <ChartPart>[];
       chartParts = parts;
       var recorder = ui.PictureRecorder();
@@ -281,7 +288,7 @@ void main() {
           ui.Canvas(recorder),
           const Rect.fromLTWH(0, 0, 600, 400),
           ChartElement(const ElementBase(id: "c", width: 600, height: 400),
-              type: ChartType.line, data: d));
+              type: ChartType.line, data: d, reading: r));
       chartParts = null;
       recorder.endRecording().dispose();
       return [
@@ -298,7 +305,7 @@ void main() {
       ChartSeries(name: "P", color: Colors.blue, values: const [1, 2, 3]),
     ]);
     var still = xs(d);
-    var moving = xs(d.copyWith(slots: [0.5, 0.5, 2]));
+    var moving = xs(d, const ChartReading(slots: [0.5, 0.5, 2]));
     expect(moving[0], greaterThan(still[0]));
     expect(moving[1], lessThan(still[1]));
     expect(moving[0], closeTo(moving[1], 0.01), reason: "passing each other");

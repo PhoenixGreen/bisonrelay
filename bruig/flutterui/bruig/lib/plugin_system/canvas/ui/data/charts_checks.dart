@@ -68,10 +68,7 @@ extension ChartsChecks on ChartsDesignState {
             () => _set(e.copyWith(highlights: [
                   ...e.highlights,
                   const ChartHighlight(
-                      reach: ChartReach.top,
-                      n: 3,
-                      colour: Color(0xFF2FE08A),
-                      named: true),
+                      reach: ChartReach.top, n: 3, colour: Color(0xFF2FE08A)),
                 ]))
           ),
         ]

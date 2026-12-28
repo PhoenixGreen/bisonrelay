@@ -1,5 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:intl/intl.dart';
@@ -201,7 +201,7 @@ class DataSource {
   /// the dates it names instead, read from the first column with a date
   /// pattern.
   final int most;
-  final ChartInterval interval;
+  final SourceInterval interval;
 
   const DataSource({
     this.kind = DataKind.typed,
@@ -214,7 +214,7 @@ class DataSource {
     this.fetchedAt,
     this.fromRows = false,
     this.most = 0,
-    this.interval = const ChartInterval(),
+    this.interval = const SourceInterval(),
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -245,7 +245,7 @@ class DataSource {
     DateTime? fetchedAt,
     bool? fromRows,
     int? most,
-    ChartInterval? interval,
+    SourceInterval? interval,
   }) =>
       DataSource(
         kind: kind ?? this.kind,
@@ -342,12 +342,12 @@ class DataSource {
         most:
             jsonInt(json["most"], _defaults.most).clamp(0, DataSheet.maxCells),
         interval: jsonSpec(
-            json["interval"], ChartInterval.fromJson, _defaults.interval),
+            json["interval"], SourceInterval.fromJson, _defaults.interval),
       );
 
   /// kept is [rows] (header first) as this source keeps them (see [most]
   /// and [interval]): each reading the row nearest its date, or its
-  /// period's rows combined (numbers as [ChartInterval.how] says, words the
+  /// period's rows combined (numbers as [SourceInterval.how] says, words the
   /// first row's), the dates read from [raw], the same rows as they came.
   /// Without dates for every row, it thins.
   List<List<String>> kept(List<List<String>> rows, List<List<String>> raw) {
@@ -602,47 +602,6 @@ String _text(dynamic value) => switch (value) {
       String() || bool() => "$value",
       _ => "",
     };
-
-/// TableLink is how a chart once took its numbers from a table on the same
-/// canvas. Read from older files only: as one opens, the chart becomes a
-/// view of the table's sheet (dataAdopted), and the link is let go.
-class TableLink {
-  /// tableId is the element it reads. Empty, the default, when the chart's
-  /// numbers are its own.
-  final String tableId;
-
-  /// categoryColumn is the column the labels come from -- the team's name.
-  final int categoryColumn;
-
-  /// valueColumns are the columns that become series, in order. More than one
-  /// is a chart comparing two figures per row.
-  final List<int> valueColumns;
-
-  const TableLink({
-    this.tableId = "",
-    this.categoryColumn = 0,
-    this.valueColumns = const [],
-  });
-
-  /// _defaults is one as made: what a saved one means by leaving a
-  /// field out.
-  static const _defaults = TableLink();
-
-  bool get on => tableId.isNotEmpty && valueColumns.isNotEmpty;
-
-  Map<String, dynamic> toJson() => {
-        "id": tableId,
-        "cat": categoryColumn,
-        "vals": valueColumns,
-      };
-
-  factory TableLink.fromJson(Map<String, dynamic> json) => TableLink(
-        tableId: jsonString(json["id"], _defaults.tableId),
-        categoryColumn: jsonInt(json["cat"], _defaults.categoryColumn),
-        valueColumns: jsonList(json["vals"], (v) => v is num ? v.toInt() : null,
-            most: DataSheet.maxColumns),
-      );
-}
 
 /// keepColumns puts back the columns marked [SourceColumn.keep] from the
 /// table as it stood ([before], header included) into what has just arrived

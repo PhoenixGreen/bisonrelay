@@ -352,7 +352,7 @@ List<(String, CanvasElement)> colourRichElements() {
           highlights: [ChartHighlight(colour: c.next())],
           notes: [ChartNote(colour: c.next())]),
     ],
-    panel: c.next(),
+    ground: c.next(),
   );
 
   var table = (fresh(ElementKind.table) as TableElement).copyWith(
@@ -790,7 +790,7 @@ List<Color> _ownColours(CanvasElement e) => switch (e) {
             for (var h in s.highlights) h.colour,
             for (var n in s.notes) n.colour,
           ],
-          c.panel,
+          c.ground,
         ],
       TableElement t => [
           ..._type(t.cellSpec),

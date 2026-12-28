@@ -853,6 +853,7 @@ class CanvasStageState extends State<CanvasStage>
         counterHover: (id: _hoveredCounter, button: _hoveredCounterAt),
         liveMotion: NotCompared(controller.liveMotion),
         motionTick: controller.motionTick,
+        chartGlides: controller.chartGlides,
         counterValue: NotCompared(controller.counterValue),
         counterRunning: NotCompared(controller.counterRunning),
         metronomeShow: NotCompared(controller.metronomeShowFor),

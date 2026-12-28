@@ -690,7 +690,7 @@ void main() {
       var json = jsonDecode(jsonEncode(ch.toJson())) as Map<String, dynamic>;
       var chBack = ChartElement.fromJson(json, ch.base);
       expect(chBack.style, "Broadcast");
-      expect(chBack.panel, const Color(0xFF0B1022));
+      expect(chBack.ground, const Color(0xFF0B1022));
       expect(
           const ChartElement(ElementBase(id: "c"))
               .toJson()

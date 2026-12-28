@@ -52,6 +52,14 @@ const _outsideLibraries = [
   "package:flutter/services.dart",
 ];
 
+/// _modelFlutter is all of Flutter the document may import: its values and
+/// what they are painted with. The frame scheduler, above all, is the
+/// editor's: what a frame shows in an export is the document alone.
+const _modelFlutter = [
+  "package:flutter/foundation.dart",
+  "package:flutter/painting.dart",
+];
+
 /// _exceptions is the imports that break a rule today, each a debt to pay
 /// off. An import is added here only with a reason; one that no longer
 /// breaks its rule fails the last test until it is taken out.
@@ -132,7 +140,10 @@ List<String> _broken() {
             _noWidgets.contains(folder) && _widgetLibraries.contains(uri);
         var outside =
             _noOutside.contains(folder) && _outsideLibraries.contains(uri);
-        if (wrongFolder || widgets || outside) {
+        var flutter = folder == "model" &&
+            uri.startsWith("package:flutter/") &&
+            !_modelFlutter.contains(uri);
+        if (wrongFolder || widgets || outside || flutter) {
           found.add("${file.path}: $uri");
         }
       }

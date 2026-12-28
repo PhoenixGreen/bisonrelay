@@ -2,7 +2,7 @@ import 'package:flutter/painting.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
@@ -107,7 +107,7 @@ DataSource _fullSource() => DataSource(
       fetchedAt: DateTime.utc(2024, 8, 16, 12, 30),
       fromRows: true,
       most: 120,
-      interval: const ChartInterval(
+      interval: const SourceInterval(
           unit: IntervalUnit.week,
           every: 2,
           month: 3,

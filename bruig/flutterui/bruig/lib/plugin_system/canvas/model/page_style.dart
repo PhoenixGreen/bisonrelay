@@ -36,7 +36,7 @@ List<CanvasElement> pageInStyle(List<CanvasElement> elements, DataStyle s) {
   return [
     for (var e in elements)
       switch (e) {
-        ChartElement c => chartInStyle(c, s, panel: c.panel.a > 0),
+        ChartElement c => chartInStyle(c, s, ground: c.ground.a > 0),
         TableElement t => tableInStyle(t, s),
         TextElement t when largest > 0 => textInStyle(t, s, largest),
         _ => e,

@@ -49,8 +49,8 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     ];
     var most = v.fold(0.0, math.max);
     e = e.copyWith(
-        data: e.data.copyWith(
-            series: [e.data.series.first],
+        data: e.data.copyWith(series: [e.data.series.first]),
+        reading: e.reading.copyWith(
             sizes: [for (var x in v) most <= 0 ? 0.0 : math.sqrt(x / most)]));
   }
   // An area of shares of the whole: each band its running total of the
@@ -79,7 +79,8 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     e = e.copyWith(
         yMin: 0,
         yMax: 100,
-        data: d.copyWith(series: stacked.reversed.toList(), named: const []));
+        data: d.copyWith(series: stacked.reversed.toList()),
+        reading: e.reading.copyWith(named: const []));
   }
   // A morph is the renderer's (chart_morph.dart); anywhere else (a
   // thumbnail, the Studio) it comes up as a fade.
@@ -108,11 +109,11 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   // Nothing has arrived: the axes and labels arrive with the chart.
   if (animation.on && furthest <= 0) return;
   // Its own ground, behind everything (a style's panel).
-  if (e.panel.a > 0) {
+  if (e.ground.a > 0) {
     canvas.drawRRect(
         RRect.fromRectAndRadius(
             rect, Radius.circular(math.min(12, rect.shortestSide * 0.04))),
-        Paint()..color = e.panel);
+        Paint()..color = e.ground);
   }
   var data = e.data;
   if (data.series.isEmpty) {
@@ -130,14 +131,14 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   var floating = e.floatingLabels;
   if (!floating) {
     var was = area;
-    area = _flowLabel(
-        canvas, area, body, liveWords(data, e.title), e.titleBox, e.titleSpec);
+    area = _flowLabel(canvas, area, body, liveWords(e.shown, e.title),
+        e.titleBox, e.titleSpec);
     if (area.top > was.top) {
       notePart(ChartPartKind.title,
           Rect.fromLTRB(was.left, was.top, was.right, area.top));
     }
     was = area;
-    area = _flowLabel(canvas, area, body, liveWords(data, e.description),
+    area = _flowLabel(canvas, area, body, liveWords(e.shown, e.description),
         e.descriptionBox, _descriptionSpec(e));
     if (area.top > was.top) {
       notePart(ChartPartKind.description,
@@ -180,12 +181,12 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
 
   // Notes bound to the data on an axisless kind find their items where it
   // draws them (chart_notes.dart), added to any gathering already going.
-  var axisless = data.panels.isEmpty && !e.type.hasAxes;
+  var axisless = e.reading.panels.isEmpty && !e.type.hasAxes;
   var noting = axisless && boundNotes(e).isNotEmpty;
   var gathering = chartParts;
   var mine = <ChartPart>[];
   if (noting) chartParts = mine;
-  if (data.panels.isNotEmpty) {
+  if (e.reading.panels.isNotEmpty) {
     _paintPanels(canvas, area, e);
   } else {
     switch (e.type.family) {
@@ -207,12 +208,12 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   if (clipping) canvas.restore();
 
   if (floating) {
-    _placedLabel(canvas, rect, liveWords(data, e.title), e.titleBox,
+    _placedLabel(canvas, rect, liveWords(e.shown, e.title), e.titleBox,
         defaultTitlePlacement, e.titleSpec);
     _placedLabel(
         canvas,
         rect,
-        liveWords(data, e.description),
+        liveWords(e.shown, e.description),
         e.descriptionBox,
         defaultDescriptionPlacement(e.titleBox, e.title.isNotEmpty),
         _descriptionSpec(e));
@@ -372,7 +373,7 @@ String _legendName(ChartElement e, int i, double value, SliceProgress slice) {
   // The key's own switch, separate from the chart's showValues.
   if (!e.legend.values) return name;
   // Counts up with its slice or ring.
-  return "$name${e.legend.separator}"
+  return "$name${e.legend.entryJoin}"
       "${formatSeries(e, 0, value * slice.size.clamp(0.0, 1.0))}";
 }
 
@@ -593,11 +594,11 @@ Rect _legend(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   return left;
 }
 
-/// _paintPanels draws a split chart (ChartData.panels): a small chart for
+/// _paintPanels draws a split chart (ChartReading.panels): a small chart for
 /// each in a grid, all on one scale so they compare, each named at its top
 /// with where it ends and lit in its highlight's colour.
 void _paintPanels(ui.Canvas canvas, Rect area, ChartElement e) {
-  var panels = e.data.panels;
+  var panels = e.reading.panels;
   var n = panels.length;
   var cols = math.max(
       1, math.sqrt(n * area.width / math.max(1.0, area.height)).round());
@@ -676,6 +677,7 @@ void _paintPanels(ui.Canvas canvas, Rect area, ChartElement e) {
           for (var (j, s) in series.indexed)
             j == 0 && p.colour != null ? s.copyWith(color: p.colour) : s,
         ]),
+        reading: p.reading,
         title: "",
         description: "",
         showLegend: false,

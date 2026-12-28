@@ -10,7 +10,6 @@ import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
@@ -66,6 +65,7 @@ import 'package:bruig/plugin_system/canvas/render/adjust_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/audio_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/brush_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/canvas_perf.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_glides.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_morph.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/code_painter.dart';
@@ -224,6 +224,10 @@ void paintCanvasDocument(
 
   /// liveMotion is what plays from slots (motion_player.dart); null in export.
   LiveMotion? liveMotion,
+
+  /// chartGlides are the charts easing to new numbers in the editor
+  /// (chart_glides.dart); null in an export, which draws the numbers.
+  ChartGlides? chartGlides,
   int Function(CounterElement)? counterPressed,
   bool Function(CounterElement)? counterRunning,
 
@@ -392,6 +396,7 @@ void paintCanvasDocument(
           skipTextItem: skipTextItem,
           counterValue: counterValue,
           liveMotion: liveMotion,
+          chartGlides: chartGlides,
           counterPressed: counterPressed,
           counterRunning: counterRunning,
           metronomeShow: metronomeShow,
@@ -437,6 +442,7 @@ void _paintScene(
   String? skipTextItem,
   double Function(CounterElement)? counterValue,
   LiveMotion? liveMotion,
+  ChartGlides? chartGlides,
   int Function(CounterElement)? counterPressed,
   bool Function(CounterElement)? counterRunning,
   MetronomeShow Function(MetronomeElement)? metronomeShow,
@@ -492,6 +498,7 @@ void _paintScene(
         skipTextItem: skipTextItem,
         counterValue: counterValue,
         liveMotion: liveMotion,
+        chartGlides: chartGlides,
         counterPressed: counterPressed,
         counterRunning: counterRunning,
         metronomeShow: metronomeShow,
@@ -671,9 +678,11 @@ void paintElement(
 
   /// counterValue and counterPressed are a live counter's value and lit
   /// button, asked of the caller whose window runs it; null means none runs.
-  /// liveMotion, audioState and videoShow: see paintCanvasDocument.
+  /// liveMotion, chartGlides, audioState and videoShow: see
+  /// paintCanvasDocument.
   double Function(CounterElement)? counterValue,
   LiveMotion? liveMotion,
+  ChartGlides? chartGlides,
   int Function(CounterElement)? counterPressed,
   bool Function(CounterElement)? counterRunning,
   MetronomeShow Function(MetronomeElement)? metronomeShow,
@@ -714,6 +723,7 @@ void paintElement(
           document: document,
           counterValue: counterValue,
           liveMotion: liveMotion,
+          chartGlides: chartGlides,
           counterPressed: counterPressed,
           counterRunning: counterRunning,
           metronomeShow: metronomeShow,
@@ -1042,8 +1052,8 @@ void paintElement(
         // (chart_story.dart), which a camera aimed at it reads too.
         e = chartShownAt(e, document, frame, between: betweenFrames);
         // In the editor, numbers just changed ease to their new values.
-        if (editing && chartGlides.isNotEmpty) {
-          e = e.copyWith(data: glided(e.id, e.data));
+        if (chartGlides case var glides? when !glides.isEmpty) {
+          e = e.withShown(glides.glided(e.id, e.shown));
         }
         // How much has arrived (all, with no animation) and left, how far
         // each series is; arriving out of the chart before (chart_morph.dart).
@@ -1245,6 +1255,7 @@ void paintElement(
                           document: document,
                           counterValue: counterValue,
                           liveMotion: liveMotion,
+                          chartGlides: chartGlides,
                           counterPressed: counterPressed,
                           counterRunning: counterRunning,
                           metronomeShow: metronomeShow,

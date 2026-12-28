@@ -161,6 +161,7 @@ void paintWholeChain(Canvas canvas, StageShown shown, StageLive live,
         images: live.images,
         document: document,
         liveMotion: playing,
+        chartGlides: live.chartGlides,
         backgrounds: live.backgrounds,
         editing: true,
         staging: staging);
@@ -233,6 +234,7 @@ void paintTrail(Canvas canvas, StageSelectionMarks selection, StageShown shown,
         document: document,
         liveMotion:
             motion == null ? null : liveShifted(motion, (f - frame) / rate),
+        chartGlides: live.chartGlides,
         backgrounds: live.backgrounds,
         editing: true,
         staging: staging?.at(f));

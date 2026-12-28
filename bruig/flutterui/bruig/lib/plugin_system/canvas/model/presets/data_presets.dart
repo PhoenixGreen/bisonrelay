@@ -1,4 +1,4 @@
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_data.dart';
 import 'package:bruig/plugin_system/canvas/model/football_form.dart';
@@ -144,7 +144,7 @@ class DataPreset {
         shape: shape,
         preset: id,
         most: chartPoints,
-        interval: const ChartInterval(),
+        interval: const SourceInterval(),
       );
 }
 

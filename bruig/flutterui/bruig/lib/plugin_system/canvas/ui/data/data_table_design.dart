@@ -5,8 +5,7 @@ import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
 import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_presets.dart'
-    show ChartUse;
+import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
@@ -79,7 +78,7 @@ class _TableDesignState extends State<TableDesign> {
   bool _gallery = false;
   String? _galleryKind;
   int? _galleryPreset;
-  ChartUse? _galleryUse;
+  DesignUse? _galleryUse;
 
   // Making a style: pointing ("click what to style"), then options it
   // could reach, lit when hovered, then its look.

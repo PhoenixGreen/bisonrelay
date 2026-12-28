@@ -1,9 +1,10 @@
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_interval_test.dart is a chart taking a reading on the dates it
-// was asked for.
+import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
+
+// canvas_data_source_interval_test.dart is a chart taking a reading on the
+// dates it was asked for.
 //
 // Thinning a series evenly gives a readable chart and a meaningless axis: the
 // points land wherever the arithmetic put them, so a ten-year chart is read
@@ -21,7 +22,7 @@ List<List<String>> _kept(DataSource source, List<List<String>> rows,
 /// _dated is a source of a date column and a number column, keeping its
 /// rows at [interval] or thinned to [most].
 DataSource _dated(
-        {ChartInterval interval = const ChartInterval(), int most = 0}) =>
+        {SourceInterval interval = const SourceInterval(), int most = 0}) =>
     DataSource(columns: const [
       SourceColumn(header: "Date", path: "t", date: "d/M/y"),
       SourceColumn(header: "Value", path: "v"),
@@ -41,7 +42,7 @@ void main() {
   group("where the marks fall", () {
     test("a yearly reading lands on the date it was given", () {
       // The case this was built for: one a year on the seventh of February.
-      const interval = ChartInterval(
+      const interval = SourceInterval(
           unit: IntervalUnit.year, month: DateTime.february, day: 7);
       var marks = interval.marks(DateTime(2020, 5, 1), DateTime(2024, 3, 1));
 
@@ -60,7 +61,7 @@ void main() {
       // Walked back from the anchor, so a series starting a fortnight after
       // it still has a reading near its beginning rather than losing its
       // first year.
-      const interval = ChartInterval(
+      const interval = SourceInterval(
           unit: IntervalUnit.year, month: DateTime.february, day: 7);
       var marks = interval.marks(DateTime(2020, 2, 21), DateTime(2021, 6, 1));
       expect(marks.first.year, 2020);
@@ -73,7 +74,7 @@ void main() {
       // range is fetched. The first mark is a step before the series begins
       // -- see below -- and is dropped for want of a row near it.
       const interval =
-          ChartInterval(unit: IntervalUnit.year, every: 2, month: 6, day: 1);
+          SourceInterval(unit: IntervalUnit.year, every: 2, month: 6, day: 1);
       var marks = interval.marks(DateTime(2016, 1, 1), DateTime(2024, 1, 1));
       expect([for (var m in marks) m.year], [2014, 2016, 2018, 2020, 2022]);
       expect(marks.every((m) => m.month == 6 && m.day == 1), isTrue);
@@ -82,7 +83,8 @@ void main() {
     test("an anniversary does not walk through the calendar", () {
       // Stepped through the year number rather than by adding 365 days, which
       // loses a day every fourth year.
-      const interval = ChartInterval(unit: IntervalUnit.year, month: 3, day: 1);
+      const interval =
+          SourceInterval(unit: IntervalUnit.year, month: 3, day: 1);
       var marks = interval.marks(DateTime(2016, 1, 1), DateTime(2030, 1, 1));
       for (var mark in marks) {
         expect([mark.month, mark.day], [3, 1], reason: "$mark");
@@ -91,7 +93,7 @@ void main() {
 
     test("the 31st of a short month is its last day, not the 1st of the next",
         () {
-      const interval = ChartInterval(unit: IntervalUnit.month, day: 31);
+      const interval = SourceInterval(unit: IntervalUnit.month, day: 31);
       var marks = interval.marks(DateTime(2021, 1, 1), DateTime(2021, 5, 1));
       var february = marks.firstWhere((m) => m.month == 2);
       expect(february.day, 28);
@@ -102,23 +104,23 @@ void main() {
 
     test("a weekly reading lands on the weekday asked for", () {
       const interval =
-          ChartInterval(unit: IntervalUnit.week, weekday: DateTime.friday);
+          SourceInterval(unit: IntervalUnit.week, weekday: DateTime.friday);
       var marks = interval.marks(DateTime(2026, 1, 5), DateTime(2026, 2, 1));
       expect(marks.every((m) => m.weekday == DateTime.friday), isTrue,
           reason: "$marks");
     });
 
     test("quarters sit on the quarter, not three months from the data", () {
-      const interval = ChartInterval(unit: IntervalUnit.quarter, day: 1);
+      const interval = SourceInterval(unit: IntervalUnit.quarter, day: 1);
       var marks = interval.marks(DateTime(2024, 2, 14), DateTime(2024, 12, 31));
       expect([for (var m in marks) m.month], [1, 4, 7, 10]);
     });
 
     test("no unit, no marks", () {
+      expect(const SourceInterval().marks(DateTime(2020), DateTime(2024)),
+          isEmpty);
       expect(
-          const ChartInterval().marks(DateTime(2020), DateTime(2024)), isEmpty);
-      expect(
-          const ChartInterval(unit: IntervalUnit.year)
+          const SourceInterval(unit: IntervalUnit.year)
               .marks(DateTime(2024), DateTime(2020)),
           isEmpty,
           reason: "a series that ends before it starts");
@@ -130,7 +132,7 @@ void main() {
       var when = daily(DateTime(2020, 1, 1), DateTime(2023, 12, 31));
       var picked = pickAtIntervals(
           when,
-          const ChartInterval(
+          const SourceInterval(
               unit: IntervalUnit.year, month: DateTime.february, day: 7));
 
       expect(picked.length, 4, reason: "four years in the series");
@@ -151,7 +153,7 @@ void main() {
       ];
       var picked = pickAtIntervals(
           when,
-          const ChartInterval(
+          const SourceInterval(
               unit: IntervalUnit.year, month: DateTime.february, day: 7));
       expect(picked, [0, 1, 2]);
     });
@@ -160,20 +162,40 @@ void main() {
       // A series that stops half way through has fewer readings, not the same
       // one over and over.
       var when = daily(DateTime(2020, 1, 1), DateTime(2020, 3, 1));
-      var picked = pickAtIntervals(
-          when, const ChartInterval(unit: IntervalUnit.year, month: 6, day: 1));
+      var picked = pickAtIntervals(when,
+          const SourceInterval(unit: IntervalUnit.year, month: 6, day: 1));
       expect(picked.length, lessThanOrEqualTo(1));
       expect(picked.toSet().length, picked.length);
     });
 
+    test("rows out of date order, or a date given twice, pick the same days",
+        () {
+      // A file's rows need not be in date order, and a day can appear twice;
+      // the first of two equally near rows is the one that stands.
+      var when = <DateTime?>[
+        DateTime(2021, 2, 9),
+        null,
+        DateTime(2020, 2, 5),
+        DateTime(2021, 2, 5),
+        DateTime(2020, 2, 9),
+        DateTime(2022, 2, 7),
+        DateTime(2022, 2, 7),
+      ];
+      var picked = pickAtIntervals(
+          when,
+          const SourceInterval(
+              unit: IntervalUnit.year, month: DateTime.february, day: 7));
+      expect(picked, [0, 2, 5]);
+    });
+
     test("no interval keeps every row", () {
       var when = daily(DateTime(2020, 1, 1), DateTime(2020, 1, 10));
-      expect(pickAtIntervals(when, const ChartInterval()).length, when.length);
+      expect(pickAtIntervals(when, const SourceInterval()).length, when.length);
     });
 
     test("rows with no date at all fall back to keeping them", () {
       var picked = pickAtIntervals(
-          const [null, null], const ChartInterval(unit: IntervalUnit.year));
+          const [null, null], const SourceInterval(unit: IntervalUnit.year));
       expect(picked, [0, 1]);
     });
   });
@@ -201,7 +223,7 @@ void main() {
       var (rows, raw) = series();
       var kept = _kept(
           _dated(
-              interval: const ChartInterval(
+              interval: const SourceInterval(
                   unit: IntervalUnit.year, month: DateTime.february, day: 7)),
           rows,
           raw);
@@ -218,7 +240,7 @@ void main() {
       var source = _dated(
           most: 2,
           interval:
-              const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7));
+              const SourceInterval(unit: IntervalUnit.year, month: 2, day: 7));
       expect(_kept(source, rows, raw).length, 4);
     });
 
@@ -230,7 +252,7 @@ void main() {
       var source = _dated(
           most: 12,
           interval:
-              const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7));
+              const SourceInterval(unit: IntervalUnit.year, month: 2, day: 7));
       expect(_kept(source, rows).length, 12);
     });
 
@@ -242,7 +264,7 @@ void main() {
       var yearly = _dated(
           most: 1,
           interval:
-              const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7));
+              const SourceInterval(unit: IntervalUnit.year, month: 2, day: 7));
       const rows = [
         ["Date", "Value"],
         ["Feb 16", "1"],
@@ -263,7 +285,7 @@ void main() {
     test("the source's keeping survives being saved and read back", () {
       var source = _dated(
           most: 120,
-          interval: const ChartInterval(
+          interval: const SourceInterval(
               unit: IntervalUnit.year, every: 2, month: 2, day: 7));
       var back = DataSource.fromJson(source.toJson());
       expect(back.most, 120);
@@ -329,7 +351,7 @@ void main() {
       var (rows, raw) = perDay();
       var kept = _kept(
           _dated(
-              interval: const ChartInterval(
+              interval: const SourceInterval(
                   unit: IntervalUnit.year, how: IntervalPick.total)),
           rows,
           raw);
@@ -345,7 +367,7 @@ void main() {
       var (rows, raw) = perDay();
       var kept = _kept(
           _dated(
-              interval: const ChartInterval(
+              interval: const SourceInterval(
                   unit: IntervalUnit.year, how: IntervalPick.mean)),
           rows,
           raw);
@@ -365,7 +387,7 @@ void main() {
       ];
       String at(IntervalPick how) => _kept(
               _dated(
-                  interval: ChartInterval(unit: IntervalUnit.year, how: how)),
+                  interval: SourceInterval(unit: IntervalUnit.year, how: how)),
               rows,
               raw)
           .single[1];
@@ -387,7 +409,7 @@ void main() {
       ];
       var groups = groupAtIntervals(
           when,
-          const ChartInterval(
+          const SourceInterval(
               unit: IntervalUnit.year, month: DateTime.february, day: 7));
 
       expect(groups.length, 2);
@@ -402,8 +424,8 @@ void main() {
         DateTime(2020, 6, 1),
         DateTime(2023, 6, 1),
       ];
-      var groups = groupAtIntervals(
-          when, const ChartInterval(unit: IntervalUnit.year, month: 6, day: 1));
+      var groups = groupAtIntervals(when,
+          const SourceInterval(unit: IntervalUnit.year, month: 6, day: 1));
       expect(groups.length, 2);
       expect([
         for (var g in groups) g.rows
@@ -420,12 +442,13 @@ void main() {
     });
 
     test("it survives being saved and read back", () {
-      var interval =
-          const ChartInterval(unit: IntervalUnit.year, how: IntervalPick.total);
-      expect(ChartInterval.fromJson(interval.toJson()).how, IntervalPick.total);
+      var interval = const SourceInterval(
+          unit: IntervalUnit.year, how: IntervalPick.total);
+      expect(
+          SourceInterval.fromJson(interval.toJson()).how, IntervalPick.total);
       // An older chart, saved before there was a choice, takes the reading on
       // the date -- which is what it was doing.
-      expect(ChartInterval.fromJson(const {"unit": "year"}).how,
+      expect(SourceInterval.fromJson(const {"unit": "year"}).how,
           IntervalPick.nearest);
     });
   });

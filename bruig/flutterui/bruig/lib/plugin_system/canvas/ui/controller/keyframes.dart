@@ -42,10 +42,10 @@ extension CanvasKeyframes on CanvasController {
   /// length is the gap between them.
   ///
   /// A still document is given a second's worth of frames first. [length],
-  /// in frames, overrules everything; left out, it comes from the
-  /// animation's Length setting if set, else from where the keyframes
-  /// already are, so trying one preset after another leaves the timing
-  /// alone. applyTextAnimation follows the same rules.
+  /// in frames, overrules everything; left out, it comes from where the
+  /// keyframes already are, so trying one preset after another leaves the
+  /// timing alone. applyTextAnimation follows the same rules, with a
+  /// Length setting of its own.
   void applyChartAnimation(ChartElement element, ChartAnimationPreset preset,
           {int? length}) =>
       _layOwn(
@@ -54,8 +54,7 @@ extension CanvasKeyframes on CanvasController {
               animation: element.animation.copyWith(preset: preset)),
           MotionKind.arrive,
           none: preset == ChartAnimationPreset.none,
-          length: length,
-          setLength: element.animation.length);
+          length: length);
 
   /// applyTextAnimation puts a preset on a text element and lays the two
   /// keyframes that give it a length, mirroring applyChartAnimation, so a
@@ -232,8 +231,7 @@ extension CanvasKeyframes on CanvasController {
           element,
           element.copyWith(animation: element.animation.copyWith(exit: preset)),
           MotionKind.leave,
-          none: preset == ChartAnimationPreset.none,
-          setLength: element.animation.length);
+          none: preset == ChartAnimationPreset.none);
 
   /// _layOwn chooses any element's own arrival or leaving ([kind]): [next]
   /// is [element] with it chosen. None takes its clip away and nothing else,

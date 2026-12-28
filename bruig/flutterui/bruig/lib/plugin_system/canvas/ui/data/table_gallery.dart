@@ -15,7 +15,7 @@ extension _TableGallery on _TableDesignState {
       required String says,
       required TableElement? shown,
       required bool picked,
-      List<ChartUse> uses = const [],
+      List<DesignUse> uses = const [],
       VoidCallback? onTap}) {
     final colors = ThemeNotifier.of(context).colors;
     return Opacity(
@@ -101,7 +101,7 @@ extension _TableGallery on _TableDesignState {
                       })),
             for (var (u, name) in [
               (null, "All"),
-              for (var x in ChartUse.values) (x, x.label)
+              for (var x in DesignUse.values) (x, x.label)
             ])
               StudioPill(
                   key: ValueKey("tableGalleryUse-${u?.name ?? "all"}"),

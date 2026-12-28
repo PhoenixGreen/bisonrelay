@@ -60,9 +60,6 @@ class ChartHighlight {
   /// fade dims every mark it does not pick out.
   final bool fade;
 
-  /// named writes the label beside the marks it picks out.
-  final bool named;
-
   /// off keeps it without drawing it.
   final bool off;
 
@@ -76,7 +73,6 @@ class ChartHighlight {
     this.value = 0,
     this.colour = highlightColour,
     this.fade = false,
-    this.named = false,
     this.off = false,
   });
 
@@ -102,7 +98,6 @@ class ChartHighlight {
         value: value ?? this.value,
         colour: colour ?? this.colour,
         fade: fade ?? this.fade,
-        named: named,
         off: off ?? this.off,
       );
 
@@ -122,7 +117,6 @@ class ChartHighlight {
         if (reach == ChartReach.when) "value": value,
         "colour": colour.toARGB32(),
         if (fade) "fade": true,
-        if (named) "named": true,
         if (off) "off": true,
       };
 
@@ -138,7 +132,6 @@ class ChartHighlight {
       value: j["value"] is num ? (j["value"] as num).toDouble() : 0,
       colour: j["colour"] is int ? Color(j["colour"] as int) : highlightColour,
       fade: j["fade"] == true,
-      named: j["named"] == true,
       off: j["off"] == true,
     );
   }
@@ -155,12 +148,11 @@ class ChartHighlight {
       other.value == value &&
       other.colour == colour &&
       other.fade == fade &&
-      other.named == named &&
       other.off == off;
 
   @override
   int get hashCode =>
-      Object.hash(name, reach, who, n, by, op, value, colour, fade, named, off);
+      Object.hash(name, reach, who, n, by, op, value, colour, fade, off);
 }
 
 /// marksOf is each of [labels]' colour from [highlights], later winning;
@@ -370,6 +362,26 @@ class ChartNote {
   @override
   int get hashCode => Object.hash(
       kind, text, value.isNaN ? -1 : value, from, to, who, whom, colour, off);
+}
+
+/// ChartStepsFollow is what moves a chart from step to step (chart_play.dart):
+/// its own pace (ChartElement.play seconds each); the timeline's marks, a
+/// step from each mark on (a Stop mark waits for a click, as a presentation
+/// does); or the scenes (or pages), a step in each scene the chart is in.
+enum ChartStepsFollow {
+  time("Its own pace"),
+  marks("Timeline marks"),
+  scenes("Scenes or pages"),
+
+  /// speech is a step per line of narration spoken (chart_story.dart).
+  speech("The narration"),
+
+  /// words is a step as the voice says its name, or a name it lights: the
+  /// recorded voice's own word track (CanvasDocument.words; wordStarts).
+  words("Words said");
+
+  final String label;
+  const ChartStepsFollow(this.label);
 }
 
 /// ChartStep is one step of a chart told in parts: its own title,

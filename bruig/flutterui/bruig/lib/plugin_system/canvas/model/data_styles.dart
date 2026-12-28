@@ -175,13 +175,13 @@ DataStyle? dataStyleNamed(String name) {
 
 /// chartInStyle is [e] in style [s]: words, grid, axes, series and slices
 /// from the palette, a highlight in the accent, corners, and, unless
-/// [panel] is false, its own ground.
-ChartElement chartInStyle(ChartElement e, DataStyle s, {bool panel = true}) {
+/// [ground] is false, its own ground.
+ChartElement chartInStyle(ChartElement e, DataStyle s, {bool ground = true}) {
   TextSpec face(TextSpec t, Color colour, String font, [int? weight]) =>
       t.copyWith(color: colour, fontFamily: font, weight: weight);
   return e.copyWith(
     style: s.name,
-    panel: panel ? s.ground : const Color(0x00000000),
+    ground: ground ? s.ground : const Color(0x00000000),
     titleSpec: face(e.titleSpec, s.ink, s.headFont, s.headWeight),
     labelSpec: face(e.labelSpec, s.dim, s.bodyFont),
     valueSpec: face(e.valueSpec, s.ink, s.bodyFont),

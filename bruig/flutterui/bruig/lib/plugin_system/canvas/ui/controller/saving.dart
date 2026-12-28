@@ -83,6 +83,8 @@ extension CanvasSaving on CanvasController {
     _focusedPlayer = null;
     hoveredButton = null;
     _beforePreview = null;
+    // Its charts part-way to new numbers.
+    chartGlides.clear();
     // Clips and scenes picked for the Chain and the timeline.
     _pickedMotion = _pickedPlacement = _pickedOf = null;
     _motionPicks = const {};

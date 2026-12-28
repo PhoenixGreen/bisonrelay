@@ -55,7 +55,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_pages.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
 import 'package:bruig/plugin_system/canvas/model/cast.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_glides.dart';
 import 'package:bruig/plugin_system/canvas/model/code_runners.dart';
 import 'package:bruig/plugin_system/canvas/model/code_starters.dart';
 import 'package:bruig/plugin_system/canvas/model/code_timing.dart';
@@ -839,7 +839,11 @@ class CanvasController extends ChangeNotifier {
   // Editing
   // ------------------------------------------------------------------------
 
-  /// _glideCharts starts a glide (chart_play.dart) for each chart whose
+  /// chartGlides are this canvas's charts easing to new numbers, drawn by
+  /// the stage, each asking it for the next frame through [keysHeld].
+  late final ChartGlides chartGlides = ChartGlides(() => keysHeld.value++);
+
+  /// _glideCharts starts a glide (chart_glides.dart) for each chart whose
   /// numbers change from [was] to [next], so it eases rather than jumps, and
   /// keeps the stage drawing while any glides.
   void _glideCharts(CanvasDocument was, CanvasDocument next) {
@@ -849,12 +853,10 @@ class CanvasController extends ChangeNotifier {
         if (e is ChartElement) e.id: e
     };
     var started = false;
-    if (!_glideListening) {
-      _glideListening = true;
-      chartGlideBeat.addListener(_glideBeat);
-    }
+    var charts = <String>{};
     for (var e in next.elements) {
       if (e is! ChartElement) continue;
+      charts.add(e.id);
       var old = before[e.id];
       if (old == null ||
           old.data.series.isEmpty ||
@@ -863,17 +865,14 @@ class CanvasController extends ChangeNotifier {
       }
       if (sameData(old.data, e.data) || old.type != e.type) continue;
       // From what it is drawn as now: part-way, if it is already gliding.
-      startGlide(e.id, glided(e.id, old.data));
+      chartGlides.start(e.id, chartGlides.glided(e.id, old.shown));
       started = true;
     }
-    // A frame to start it; chartGlideBeat asks for the rest.
+    // A chart taken out part-way is never drawn again to finish its glide.
+    chartGlides.keepOnly(charts);
+    // A frame to start it; each glide asks for the rest.
     if (started) keysHeld.value++;
   }
-
-  bool _glideListening = false;
-
-  /// _glideBeat passes chart_play's beat to the stage, as keysHeld.
-  void _glideBeat() => keysHeld.value++;
 
   void _patternCounted() => notifyListeners();
 
@@ -1943,7 +1942,6 @@ class CanvasController extends ChangeNotifier {
     _hookOwners.remove(this);
     if (_hookOwners.isNotEmpty) _hookOwners.last._takeHooks();
     _endWait();
-    chartGlideBeat.removeListener(_glideBeat);
     chartGlides.clear();
     slotsScroll.dispose();
     // A stepped note's release, due shortly, would land after the end.

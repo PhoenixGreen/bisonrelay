@@ -83,7 +83,7 @@ extension ChartsGallery on ChartsDesignState {
               ),
               for (var (u, name) in [
                 (null, "All"),
-                for (var x in ChartUse.values) (x, x.label),
+                for (var x in DesignUse.values) (x, x.label),
               ])
                 StudioPill(
                     key: ValueKey("chartsGalleryUse-${u?.name ?? "all"}"),
@@ -211,7 +211,7 @@ extension ChartsGallery on ChartsDesignState {
                                 fontWeight: FontWeight.w700,
                                 color: colors.onSurface)),
                       ),
-                      if (k.isNew)
+                      if (k.newBadge)
                         _badge(context, "New", const Color(0xFFFF7A59)),
                     ]),
                     Text(!fits ? "Needs ${k.columnsWanted}" : suit.why ?? k.use,

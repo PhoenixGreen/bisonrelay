@@ -341,7 +341,7 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   var rightAir = bottomOn ? bottomSpec.fontSize : 0.0;
   // Room on the right for the names written at the ends of lines.
   var nameRoom = 0.0;
-  for (var i in data.named) {
+  for (var i in e.reading.named) {
     if (i < 0 || i >= data.series.length) continue;
     var tp = TextPainter(
         text: TextSpan(
@@ -367,10 +367,10 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
 
   _grid(canvas, plot, range, e, horizontal);
   // The date a chart playing through dates shows, large and faint behind it.
-  if (data.at.isNotEmpty) {
+  if (e.reading.at.isNotEmpty) {
     var tp = TextPainter(
         text: TextSpan(
-            text: data.at,
+            text: e.reading.at,
             style: TextStyle(
                 fontSize: math.min(plot.height * 0.16, 80),
                 fontWeight: FontWeight.w800,
@@ -435,15 +435,15 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
       arrived: e.animation.on ? ((reveal - 0.6) / 0.4).clamp(0.0, 1.0) : 1.0);
 }
 
-/// _lineNames writes the named lines' names (ChartData.named) past each
+/// _lineNames writes the named lines' names (ChartReading.named) past each
 /// end, in its colour, nudged apart where two end close together.
 void _lineNames(
     ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e) {
   var data = e.data;
   var n = data.categories.length;
-  if (data.named.isEmpty || n == 0) return;
+  if (e.reading.named.isEmpty || n == 0) return;
   var placed = <(double, TextPainter)>[];
-  for (var s in data.named) {
+  for (var s in e.reading.named) {
     if (s < 0 || s >= data.series.length) continue;
     var series = data.series[s];
     if (series.hidden || !series.typeIn(e.type).isLinear) continue;
@@ -501,7 +501,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
     var i = data.categories.indexOf(who);
     if (i < 0 || data.series.isEmpty || !data.hasValueAt(0, i)) return null;
     var f = range.fraction(data.valueAt(0, i)).clamp(0.0, 1.0);
-    var mid = slot * (data.slotAt(i) + 0.5);
+    var mid = slot * (e.reading.slotAt(i) + 0.5);
     return horizontal
         ? Offset(plot.left + plot.width * f, plot.top + mid)
         : Offset(plot.left + mid, plot.bottom - plot.height * f);
@@ -538,7 +538,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         canvas.drawRect(
             r, Paint()..color = note.colour.withValues(alpha: 0.18));
         if (note.text.isNotEmpty) {
-          var tp = words(liveWords(data, note.text), note.colour);
+          var tp = words(liveWords(e.shown, note.text), note.colour);
           paintTp(
               tp,
               canvas,
@@ -583,7 +583,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         }
         var said = note.text.isEmpty
             ? number(v)
-            : "${liveWords(data, note.text)} ${number(v)}";
+            : "${liveWords(e.shown, note.text)} ${number(v)}";
         var tp = words(said, note.colour);
         paintTp(
             tp,
@@ -601,7 +601,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         if (i < 0 || data.series.isEmpty || !data.hasValueAt(0, i)) continue;
         var f = range.fraction(data.valueAt(0, i)).clamp(0.0, 1.0);
         var tp = words(
-            note.text.isEmpty ? note.who : liveWords(data, note.text),
+            note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
             const Color(0xFF1D2127));
         var at = horizontal
             ? Offset(plot.left + plot.width * f + 8,
@@ -622,7 +622,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         var to = anchorOf(note.who);
         if (to == null) continue;
         var tp = words(
-            note.text.isEmpty ? note.who : liveWords(data, note.text),
+            note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
             inkOn(note.colour) ?? const Color(0xFF1D2127));
         var box = Size(tp.width + 14, tp.height + 8);
         var arrow = note.kind == ChartNoteKind.arrow;
@@ -656,7 +656,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         var gap = data.valueAt(0, ib) - data.valueAt(0, ia);
         var said = note.text.isEmpty
             ? "${gap > 0 ? "+" : ""}${number(gap)}"
-            : liveWords(data, note.text);
+            : liveWords(e.shown, note.text);
         var stroke = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.6
@@ -861,8 +861,8 @@ void _axisLabels(
     if (!names.shows(i, slots)) continue;
     if (horizontal) {
       var slot = plot.height / slots;
-      // Part-way to a new place while the chart plays (ChartData.slots).
-      var y = plot.top + slot * e.data.slotAt(i);
+      // Part-way to a new place while the chart plays (ChartReading.slots).
+      var y = plot.top + slot * e.reading.slotAt(i);
       var tall = slot * names.every;
       paintTextInBox(
           canvas,
@@ -876,7 +876,7 @@ void _axisLabels(
           clip: true);
     } else {
       var slot = plot.width / slots;
-      var x = plot.left + slot * e.data.slotAt(i);
+      var x = plot.left + slot * e.reading.slotAt(i);
       var wide = slot * names.every;
       paintTextInBox(
           canvas,
@@ -1108,7 +1108,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         : null;
     for (var i = 0; i < slots; i++) {
       var start = (horizontal ? plot.top : plot.left) +
-          slotSize * e.data.slotAt(i) +
+          slotSize * e.reading.slotAt(i) +
           (slotSize - barSpan) / 2 +
           (grouped ? barSize * at : 0) +
           lead;
@@ -1133,7 +1133,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   if (above) {
     var spec = e.yLabels;
     for (var i = 0; i < slots; i++) {
-      var top = plot.top + slotSize * e.data.slotAt(i);
+      var top = plot.top + slotSize * e.reading.slotAt(i);
       paintTextInBox(
           canvas,
           data.categories[i],
@@ -1155,7 +1155,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
     for (var i = 0; i < slots; i++) {
       for (var at = 0; at < which.length; at++) {
         var start = (horizontal ? plot.top : plot.left) +
-            slotSize * e.data.slotAt(i) +
+            slotSize * e.reading.slotAt(i) +
             (slotSize - barSpan) / 2 +
             (grouped ? barSize * at : 0);
         var thick = grouped ? barSize : barSpan;
@@ -1175,7 +1175,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   var fs = e.valueSpec.fontSize;
   for (var i = 0; i < slots; i++) {
     var slotStart =
-        (horizontal ? plot.top : plot.left) + slotSize * e.data.slotAt(i);
+        (horizontal ? plot.top : plot.left) + slotSize * e.reading.slotAt(i);
     var inset = (slotSize - barSpan) / 2;
 
     var stackPos = 0.0, stackNeg = 0.0;
@@ -1226,9 +1226,10 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
             grouped ? barSize : barSpan, plot.height * (hi - lo));
       }
 
-      // A highlight's or colour-by's colour first (ChartData.marks). A bar
-      // with its own colour is flat: the series' gradient is its colour's.
-      var mark = e.data.markAt(i);
+      // A highlight's or colour-by's colour first (its reading's
+      // categoryColours). A bar with its own colour is flat: the series'
+      // gradient is its colour's.
+      var mark = e.reading.colourAt(i);
       var ownColour =
           mark != null || (barsTakeColours(e) && i < e.sliceColors.length);
       var colour = mark ?? (ownColour ? barColour(e, i) : series.color);
@@ -1416,8 +1417,9 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   var acrossAt = across == null ? null : _acrossValuesOf(e);
   double xAt(int i) => acrossAt != null
       ? plot.left + plot.width * across!.fraction(acrossAt[i])
-      // Part-way to a new place while the chart plays (ChartData.slots).
-      : plot.left + plot.width * (n == 1 ? 0.5 : (data.slotAt(i) + 0.5) / n);
+      // Part-way to a new place while the chart plays (ChartReading.slots).
+      : plot.left +
+          plot.width * (n == 1 ? 0.5 : (e.reading.slotAt(i) + 0.5) / n);
   double yAt(double v) =>
       plot.bottom - plot.height * range.fraction(v).clamp(-0.2, 1.2);
 
@@ -1736,11 +1738,13 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
                 : weight * 1.4;
         // Sized by a third number: from a small dot to six times one, a
         // little see-through where they overlap.
-        var sized = kind == ChartType.scatter && i < data.sizes.length;
-        if (sized) radius = radius * (0.6 + 5.4 * data.sizes[i]);
+        var sizes = e.reading.sizes;
+        var sized = kind == ChartType.scatter && i < sizes.length;
+        if (sized) radius = radius * (0.6 + 5.4 * sizes[i]);
         // The point colour, or the series'. Either takes the line's arrival
         // fade, so dot and line come on together.
-        var dotPaint = e.data.markAt(i) ?? series.pointColorOn(e.pointColor);
+        var dotPaint =
+            e.reading.colourAt(i) ?? series.pointColorOn(e.pointColor);
         var dotColour = dotPaint.a > 0
             ? dotPaint.withValues(
                 alpha: dotPaint.a *
@@ -1764,7 +1768,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
               ? dot.clamp(0.0, 1.0)
               : 1.0;
           // A scatter's point written as its name where it has one.
-          var name = kind == ChartType.scatter ? data.pointNameAt(i) : "";
+          var name = kind == ChartType.scatter ? e.reading.pointNameAt(i) : "";
           if (placer != null) {
             var words = name.isNotEmpty
                 ? name

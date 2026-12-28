@@ -68,7 +68,7 @@ void main() {
     // Both are ordinary labelled controls now -- the name was a table cell
     // wrapped in a caption by hand, which is a second place to get the
     // caption's height right -- so their boxes start at the same line.
-    var drawn = topOf(tester, find.byType(CanvasDropdown<String>));
+    var drawn = topOf(tester, find.byType(CanvasDropdown<ChartType?>));
     var name = topOf(tester, find.byKey(const ValueKey("seriesName0")));
     expect(name, closeTo(drawn, 0.5));
   });
@@ -76,7 +76,7 @@ void main() {
   testWidgets("colour sits on that line too, at the end of it", (tester) async {
     await show(tester, ChartData.parse("Cat\tTreasury in\nx\t10"));
 
-    var drawn = tester.getRect(find.byType(CanvasDropdown<String>));
+    var drawn = tester.getRect(find.byType(CanvasDropdown<ChartType?>));
     var colour = tester.getRect(find.byType(CanvasColorButton));
     expect(colour.top, closeTo(drawn.top, 0.5));
     expect(colour.left, greaterThan(drawn.left));
@@ -84,7 +84,7 @@ void main() {
 
   testWidgets("and the row fits a sidebar without wrapping", (tester) async {
     await show(tester, ChartData.parse("Cat\tTreasury in\nx\t10"));
-    var drawn = tester.getRect(find.byType(CanvasDropdown<String>));
+    var drawn = tester.getRect(find.byType(CanvasDropdown<ChartType?>));
     var colour = tester.getRect(find.byType(CanvasColorButton));
     expect(colour.right, lessThanOrEqualTo(240));
     expect(colour.top, closeTo(drawn.top, 0.5));
@@ -172,7 +172,7 @@ void main() {
 
     var one = topOf(tester, find.byKey(const ValueKey("seriesName1")));
     var two = topOf(tester, find.byKey(const ValueKey("seriesName2")));
-    var drawn = topOf(tester, find.byType(CanvasDropdown<String>).at(1));
+    var drawn = topOf(tester, find.byType(CanvasDropdown<ChartType?>).at(1));
     expect(two - one, greaterThan((one - drawn) * 2),
         reason: "a series reads as one block, not as loose controls");
   });

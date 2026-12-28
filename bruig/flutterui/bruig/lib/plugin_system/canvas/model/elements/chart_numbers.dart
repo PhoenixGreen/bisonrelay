@@ -45,9 +45,9 @@ class ChartNumbers {
   final NumberStyle style;
   final int decimals;
 
-  /// separators groups the thousands: 1,000,000 rather than 1000000. On the
-  /// scaled styles too, since a chart in thousands can still reach 1,000K.
-  final bool separators;
+  /// groupThousands writes 1,000,000 rather than 1000000. On the scaled
+  /// styles too, since a chart in thousands can still reach 1,000K.
+  final bool groupThousands;
 
   /// before and after go either side of every number ("\$300", "40%"),
   /// kept out of the data so the figures stay numbers.
@@ -57,7 +57,7 @@ class ChartNumbers {
   const ChartNumbers({
     this.style = NumberStyle.automatic,
     this.decimals = 1,
-    this.separators = true,
+    this.groupThousands = true,
     this.before = "",
     this.after = "",
   });
@@ -69,13 +69,13 @@ class ChartNumbers {
   ChartNumbers copyWith(
           {NumberStyle? style,
           int? decimals,
-          bool? separators,
+          bool? groupThousands,
           String? before,
           String? after}) =>
       ChartNumbers(
         style: style ?? this.style,
         decimals: decimals ?? this.decimals,
-        separators: separators ?? this.separators,
+        groupThousands: groupThousands ?? this.groupThousands,
         before: before ?? this.before,
         after: after ?? this.after,
       );
@@ -99,7 +99,7 @@ class ChartNumbers {
         : (style._by, style._suffix);
     var text = (v / by).toStringAsFixed(decimals);
     // Trailing noughts are kept: two places gives "1.50M".
-    return "${separators ? _grouped(text) : text}$suffix";
+    return "${groupThousands ? _grouped(text) : text}$suffix";
   }
 
   /// _grouped groups the whole part only: not the decimals or the sign.
@@ -121,7 +121,7 @@ class ChartNumbers {
   Map<String, dynamic> toJson() => {
         if (style != _defaults.style) "style": style.name,
         if (decimals != _defaults.decimals) "decimals": decimals,
-        if (!separators) "plain": true,
+        if (!groupThousands) "plain": true,
         if (before.isNotEmpty) "pre": before,
         if (after.isNotEmpty) "post": after,
       };
@@ -129,7 +129,7 @@ class ChartNumbers {
   factory ChartNumbers.fromJson(Map<String, dynamic> json) => ChartNumbers(
         style: jsonEnum(NumberStyle.values, json["style"], _defaults.style),
         decimals: jsonInt(json["decimals"], _defaults.decimals).clamp(0, 6),
-        separators: !jsonBool(json["plain"], false),
+        groupThousands: !jsonBool(json["plain"], false),
         before: jsonString(json["pre"], _defaults.before),
         after: jsonString(json["post"], _defaults.after),
       );

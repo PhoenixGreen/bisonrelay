@@ -11,8 +11,8 @@ extension ChartsPartPanels on ChartsDesignState {
               key: const ValueKey("chartsTitleText"),
               text: e.title,
               hint: "A title",
-              words: wordChoices(e.data),
-              reads: (t) => liveWords(e.data, t),
+              words: wordChoices(e.shown),
+              reads: (t) => liveWords(e.shown, t),
               onChanged: (v) => _live(e.copyWith(title: v)))),
         ],
         [
@@ -58,8 +58,8 @@ extension ChartsPartPanels on ChartsDesignState {
             key: const ValueKey("chartsDescriptionText"),
             text: e.description,
             hint: "A line under the title",
-            words: wordChoices(e.data),
-            reads: (t) => liveWords(e.data, t),
+            words: wordChoices(e.shown),
+            reads: (t) => liveWords(e.shown, t),
             onChanged: (v) => _live(e.copyWith(description: v)))),
       ],
       [
@@ -508,8 +508,8 @@ extension ChartsPartPanels on ChartsDesignState {
               key: const ValueKey("chartsHighlightMark"),
               icon: Icons.star_outline,
               primary: true,
-              onPressed: () => _addHighlight(
-                  ChartHighlight(who: label, fade: true, named: true))),
+              onPressed: () =>
+                  _addHighlight(ChartHighlight(who: label, fade: true))),
           studioButton("Label it",
               key: const ValueKey("chartsLabelMark"),
               icon: Icons.push_pin_outlined,

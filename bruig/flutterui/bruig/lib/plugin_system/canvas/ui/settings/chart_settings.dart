@@ -937,9 +937,9 @@ List<PanelBit> _chartBits(
                   ],
                   CanvasToggle(
                     label: "Separators",
-                    value: e.numbers.separators,
-                    onChanged: (v) => now(
-                        e.copyWith(numbers: e.numbers.copyWith(separators: v))),
+                    value: e.numbers.groupThousands,
+                    onChanged: (v) => now(e.copyWith(
+                        numbers: e.numbers.copyWith(groupThousands: v))),
                   ),
                   CanvasHint("A million is written "
                       "\"${e.numbers.format(1000000)}\" on the bars and in the "
@@ -1059,11 +1059,11 @@ List<PanelBit> _chartBits(
                 if (e.legend.values)
                   CanvasDropdown<String>(
                     label: "Between",
-                    value: e.legend.separator,
+                    value: e.legend.entryJoin,
                     width: 104,
-                    options: ChartLegend.separators,
+                    options: ChartLegend.entryJoins,
                     onChanged: (v) => now(
-                        e.copyWith(legend: e.legend.copyWith(separator: v))),
+                        e.copyWith(legend: e.legend.copyWith(entryJoin: v))),
                   ),
                 const CanvasHint(
                     "Size is measured against the chart's own label size, so "

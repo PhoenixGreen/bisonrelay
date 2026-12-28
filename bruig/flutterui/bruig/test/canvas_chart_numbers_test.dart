@@ -59,7 +59,7 @@ void main() {
       expect(
           at(
               const ChartNumbers(
-                  style: NumberStyle.plain, decimals: 0, separators: false),
+                  style: NumberStyle.plain, decimals: 0, groupThousands: false),
               million),
           "1000000");
     });
@@ -154,7 +154,7 @@ void main() {
       // The places start at one rather than at none, so choosing a style
       // gives "1.0M" rather than silently rounding everything.
       expect(chart.numbers.decimals, 1);
-      expect(chart.numbers.separators, isTrue);
+      expect(chart.numbers.groupThousands, isTrue);
     });
   });
 

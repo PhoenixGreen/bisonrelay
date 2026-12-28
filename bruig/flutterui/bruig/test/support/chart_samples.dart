@@ -1,8 +1,6 @@
 import 'package:flutter/painting.dart';
 
 import 'package:bruig/components/paint_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_loop.dart';
@@ -13,14 +11,13 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 // the samples, a panel and a round trip meet all of it.
 
 /// _highlights are one of every reach, and a rule by each comparison: lit
-/// in colours of their own, fading, named and switched off between them.
+/// in colours of their own, fading and switched off between them.
 const _highlights = [
   ChartHighlight(
       name: "The leader",
       who: "Arsenal",
       colour: Color(0xFF7A3CFF),
-      fade: true,
-      named: true),
+      fade: true),
   ChartHighlight(reach: ChartReach.top, n: 4, by: 1),
   ChartHighlight(
       reach: ChartReach.bottom, n: 2, colour: Color(0xFF1E88E5), off: true),
@@ -102,8 +99,6 @@ ChartElement fullChart(ChartElement chart) => chart.copyWith(
           categories: ["Arsenal", "Chelsea", "Spurs", "Liverpool", "Villa"],
           series: _series,
           estimated: [true, false, true, true, false]),
-      fromTable: const TableLink(
-          tableId: "old-table", categoryColumn: 1, valueColumns: [2, 3]),
       title: "Points by club",
       description: "After eighteen games",
       titleBox: const ChartLabel(x: 0.05, y: 0.03, width: 0.9, height: 0.12),
@@ -116,7 +111,6 @@ ChartElement fullChart(ChartElement chart) => chart.copyWith(
           exitInOrder: true,
           gap: 0.8,
           ease: ChartEase.bounce,
-          length: 48,
           seriesInTurn: true,
           loop: ElementLoop(
               preset: LoopPreset.shimmer,
@@ -136,7 +130,7 @@ ChartElement fullChart(ChartElement chart) => chart.copyWith(
           scale: 1.4,
           spacing: 2,
           values: true,
-          separator: " = ",
+          entryJoin: " = ",
           x: 0.72,
           y: 0.18),
       floatingLabels: true,
@@ -167,7 +161,7 @@ ChartElement fullChart(ChartElement chart) => chart.copyWith(
       numbers: const ChartNumbers(
           style: NumberStyle.compact,
           decimals: 2,
-          separators: false,
+          groupThousands: false,
           before: "£",
           after: "pts"),
       axisNumbers:
@@ -220,8 +214,8 @@ ChartElement fullChart(ChartElement chart) => chart.copyWith(
         ChartStep(name: "End", title: "The finish"),
       ],
       stepAt: 1,
-      follow: ChartStepsFollow.marks.name,
-      panel: const Color(0xFF0B0D10),
+      follow: ChartStepsFollow.marks,
+      ground: const Color(0xFF0B0D10),
       style: "Broadcast",
       design: const ChartDesign(
           track: true,

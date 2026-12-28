@@ -4,7 +4,6 @@ import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
 import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
@@ -40,14 +39,18 @@ const league = [
   ["Chelsea", "12", "4", "17", "40"],
 ];
 
-CanvasDocument opened() => CanvasDocument.fromJson(CanvasDocument(elements: [
+final _range = CellRange.of(league.length, league.first.length);
+
+CanvasDocument opened() => CanvasDocument.fromJson(CanvasDocument(sheets: [
+      const DataSheet(id: "league", name: "League", cells: league),
+    ], elements: [
       TableElement(
           const ElementBase(id: "t1", name: "League", width: 500, height: 220),
-          rows: league),
+          rows: league,
+          sheet: SheetLink("league", _range)),
       ChartElement(
           const ElementBase(id: "c1", name: "Points", width: 500, height: 300),
-          fromTable: const TableLink(
-              tableId: "t1", categoryColumn: 0, valueColumns: [3, 4])),
+          sheet: SheetLink("league", _range, series: [3, 4])),
     ]).toJson());
 
 /// _Picker answers a pick with one file's name and bytes, as a person

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
@@ -492,23 +492,6 @@ void main() {
     var back = CanvasDocument.decode(encoded)!.sheets.single.source;
     expect(back.host, "api.football-data.org");
     expect(back.columns.length, footballData.columns.length);
-  });
-
-  group("a chart reading a table", () {
-    test("the link survives the element's own round trip", () {
-      // Read from an old file as it was; a canvas opening it makes it a
-      // view of the table's sheet (canvas_data_sheet_test.dart).
-      var chart = ChartElement(
-        const ElementBase(id: "c"),
-        fromTable: const TableLink(
-            tableId: "t", categoryColumn: 1, valueColumns: [2, 3]),
-      );
-      var back = ChartElement.fromJson(chart.props(), chart.base);
-      var link = back.fromTable;
-      expect(link.tableId, "t");
-      expect(link.categoryColumn, 1);
-      expect(link.valueColumns, [2, 3]);
-    });
   });
 
   group("keeping your own columns", () {
@@ -1157,7 +1140,7 @@ void main() {
       var chart = ChartElement(const ElementBase(id: "c"),
           data: ChartData.parse("Date\tPts\n16 Aug\t4.6\n17 Aug\t4"));
       var interval =
-          const ChartInterval(unit: IntervalUnit.year, month: 2, day: 7);
+          const SourceInterval(unit: IntervalUnit.year, month: 2, day: 7);
       var json = {
         "elements": [
           withOwn(chart, ownSource(), {

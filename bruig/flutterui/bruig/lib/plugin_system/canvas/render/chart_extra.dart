@@ -51,7 +51,7 @@ double _v(ChartElement e, int s, int i) =>
     s < e.data.series.length ? e.data.valueAt(s, i) : double.nan;
 
 /// _col is item [i]'s highlight or colour-by colour if it has one, else [or].
-Color _col(ChartElement e, int i, Color or) => e.data.markAt(i) ?? or;
+Color _col(ChartElement e, int i, Color or) => e.reading.colourAt(i) ?? or;
 
 TextSpec _lab(ChartElement e, TextAlignSpec align, [double? size]) =>
     e.labelSpec.copyWith(
@@ -330,7 +330,7 @@ void _dumbbell(
     if (p.gone) continue;
     var y = plot.top + rowH * (i + 0.5);
     var x0 = x(v0), x1 = x0 + (x(v1) - x0) * p.size;
-    var lit = d.markAt(i);
+    var lit = e.reading.colourAt(i);
     notePart(
         ChartPartKind.mark,
         Rect.fromLTRB(
@@ -534,8 +534,8 @@ void _heatmap(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length, k = d.series.length;
   var hiC = d.series.first.color;
-  var loC =
-      Color.lerp(e.panel.a > 0 ? e.panel : const Color(0xFFF4F4F4), hiC, 0.08)!;
+  var loC = Color.lerp(
+      e.ground.a > 0 ? e.ground : const Color(0xFFF4F4F4), hiC, 0.08)!;
   if (way == ChartWay.heatmapStripes) {
     var vals = [for (var i = 0; i < n; i++) _v(e, 0, i)];
     var ok = vals.where((v) => !v.isNaN).toList();
@@ -637,8 +637,9 @@ void _heatmap(
       r = Rect.fromCenter(
           center: r.center, width: r.width * grown, height: r.height * grown);
       var c = v.isNaN ? _quiet(e, 0.06) : _shade(loC, hiC, f(v));
-      c = p.tint(
-          i < d.categories.length && d.markAt(i) != null ? d.markAt(i)! : c);
+      c = p.tint(i < d.categories.length && e.reading.colourAt(i) != null
+          ? e.reading.colourAt(i)!
+          : c);
       notePart(ChartPartKind.mark, r, series: s, index: i);
       canvas.drawRRect(
           RRect.fromRectAndRadius(
@@ -1077,8 +1078,8 @@ void _tileMap(
   if (ok.isEmpty) return;
   var lo = ok.reduce(math.min), hi = ok.reduce(math.max);
   var hiC = d.series.first.color;
-  var loC =
-      Color.lerp(e.panel.a > 0 ? e.panel : const Color(0xFFF4F4F4), hiC, 0.1)!;
+  var loC = Color.lerp(
+      e.ground.a > 0 ? e.ground : const Color(0xFFF4F4F4), hiC, 0.1)!;
   // The rest of the map, faint, so its shape reads.
   if (map case (var tiles, _)) {
     var taken = places.toSet();
@@ -1197,7 +1198,7 @@ void _drawnMap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var lo = ok.isEmpty ? 0.0 : ok.reduce(math.min);
   var hi = ok.isEmpty ? 1.0 : ok.reduce(math.max);
   var hiC = d.series.first.color;
-  var ground = e.panel.a > 0 ? e.panel : const Color(0xFFF4F4F4);
+  var ground = e.ground.a > 0 ? e.ground : const Color(0xFFF4F4F4);
   var loC = Color.lerp(ground, hiC, 0.12)!;
   var edge = Paint()
     ..style = PaintingStyle.stroke

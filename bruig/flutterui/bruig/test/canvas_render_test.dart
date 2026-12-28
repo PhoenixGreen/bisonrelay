@@ -2059,7 +2059,7 @@ void _chartTests() {
           ["One: 10", "Two: 20"]);
       expect(
           legendEntriesForTest(
-                  e.copyWith(legend: e.legend.copyWith(separator: " - ")), 1)
+                  e.copyWith(legend: e.legend.copyWith(entryJoin: " - ")), 1)
               .map((k) => k.name),
           ["One - 10", "Two - 20"],
           reason: "which one reads best depends on the names");

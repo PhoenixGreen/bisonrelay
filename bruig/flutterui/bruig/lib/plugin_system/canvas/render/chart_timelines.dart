@@ -99,7 +99,7 @@ String _when(ChartElement e, double v, [int s = 0]) {
 }
 
 Color _colour(ChartElement e, int i) =>
-    e.data.markAt(i) ??
+    e.reading.colourAt(i) ??
     (i < e.sliceColors.length
         ? e.sliceColors[i]
         : chartPalette[i % chartPalette.length]);
@@ -336,7 +336,7 @@ double _gutter(ChartElement e, List<String> names, double cap) {
 List<String> _groupsOf(ChartElement e, List<_Ev> evs) {
   var out = <String>[];
   for (var v in evs) {
-    var g = e.data.groupAt(v.i);
+    var g = e.reading.groupAt(v.i);
     if (!out.contains(g)) out.add(g);
   }
   return out.length == 1 && out.first.isEmpty ? const [""] : out;
@@ -463,7 +463,7 @@ void _lanes(
         lane.bottomLeft, lane.bottomRight, Paint()..color = _quiet(e, 0.18));
     var mine = [
       for (var v in evs)
-        if (groups.length == 1 || e.data.groupAt(v.i) == name) v
+        if (groups.length == 1 || e.reading.groupAt(v.i) == name) v
     ];
     _say(canvas, name, spec,
         Rect.fromLTWH(area.left, lane.top, gutter - 6, lane.height));
@@ -684,7 +684,7 @@ void _valueLine(
     var colour = p.tint(_colour(e, v.i));
     var at = pts[k];
     canvas.drawCircle(at, r * p.size.clamp(0.0, 1.0) + 2,
-        Paint()..color = e.panel.a > 0 ? e.panel : const Color(0x00000000));
+        Paint()..color = e.ground.a > 0 ? e.ground : const Color(0x00000000));
     canvas.drawCircle(at, r * p.size.clamp(0.0, 1.0), Paint()..color = colour);
     notePart(ChartPartKind.mark, Rect.fromCircle(center: at, radius: r * 1.4),
         series: 0, index: v.i);
@@ -729,7 +729,7 @@ void _cards(
   var gap = math.max(14.0, area.width * 0.03);
   var cardW = area.width / 2 - gap;
   var fs = e.labelSpec.fontSize, vs = e.valueSpec.fontSize;
-  var any = evs.any((v) => e.data.pointNameAt(v.i).isNotEmpty);
+  var any = evs.any((v) => e.reading.pointNameAt(v.i).isNotEmpty);
   var need = vs * 1.6 + (e.showXLabels ? fs * 1.4 : 0) + (any ? fs * 2.5 : 0);
   var pad = math.min(fs * 0.6, cardH * 0.08);
   var fit = ((cardH - pad * 2) / need).clamp(0.4, 1.0);
@@ -797,7 +797,7 @@ void _cards(
           Rect.fromLTWH(inner.left, top, inner.width, h));
       top += h;
     }
-    var about = e.data.pointNameAt(v.i);
+    var about = e.reading.pointNameAt(v.i);
     if (about.isNotEmpty && inner.bottom - top > fs * 0.8 * fit) {
       _say(
           canvas,
@@ -843,7 +843,7 @@ void _bubbles(
           Rect.fromLTWH(area.left, y - laneH / 2, gutter - 6, laneH));
     }
     for (var (k, v) in evs.indexed) {
-      if (groups.length > 1 && d.groupAt(v.i) != name) continue;
+      if (groups.length > 1 && e.reading.groupAt(v.i) != name) continue;
       var r = math.max(3.0, math.sqrt(value(v) / most) * maxR);
       marks.add((k, Offset(sc.x(v.start), y), r));
     }
@@ -1277,9 +1277,9 @@ void _thenNow(
           _fig(e, size: vs * 1.3).copyWith(weight: 700),
           1.4
         ),
-      if (d.pointNameAt(v.i).isNotEmpty)
+      if (e.reading.pointNameAt(v.i).isNotEmpty)
         (
-          d.pointNameAt(v.i),
+          e.reading.pointNameAt(v.i),
           _lab(e, size: fs * 0.85)
               .copyWith(color: _quiet(e, 0.75))
               .copyWith(verticalAlign: VerticalAlignSpec.top),
@@ -1451,11 +1451,11 @@ void _aligned(
   var groups = _groupsOf(e, evs);
   var starts = <String, double>{};
   for (var v in evs) {
-    var g = groups.length == 1 ? "" : e.data.groupAt(v.i);
+    var g = groups.length == 1 ? "" : e.reading.groupAt(v.i);
     starts[g] = math.min(starts[g] ?? double.infinity, v.start);
   }
   double from(_Ev v) =>
-      starts[groups.length == 1 ? "" : e.data.groupAt(v.i)] ?? v.start;
+      starts[groups.length == 1 ? "" : e.reading.groupAt(v.i)] ?? v.start;
   var moved = [
     for (var v in evs)
       _Ev(v.i, v.start - from(v), v.end == null ? null : v.end! - from(v))
@@ -1483,7 +1483,7 @@ void _aligned(
     if (g.isOdd) canvas.drawRect(lane, Paint()..color = _quiet(e, 0.06));
     var mine = [
       for (var v in moved)
-        if (groups.length == 1 || e.data.groupAt(v.i) == name) v
+        if (groups.length == 1 || e.reading.groupAt(v.i) == name) v
     ]..sort((a, b) => a.start.compareTo(b.start));
     if (gutter > 0) {
       _say(canvas, name, spec,

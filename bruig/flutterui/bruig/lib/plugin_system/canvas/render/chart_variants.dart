@@ -74,7 +74,7 @@ List<double> _vals(ChartElement e, [int s = 0]) => [
     ];
 
 Color _item(ChartElement e, int i) =>
-    e.data.markAt(i) ??
+    e.reading.colourAt(i) ??
     (i < e.sliceColors.length ? e.sliceColors[i] : e.data.series.first.color);
 
 TextSpec _lab(ChartElement e, TextAlignSpec a, [double? size]) =>
@@ -205,18 +205,19 @@ void _bubbleClusters(
   var d = e.data, n = d.categories.length;
   // Each cluster: its name and its members as (category, series, value).
   var clusters = <(String, List<(int, int, double)>)>[];
-  if (d.groups.any((g) => g.isNotEmpty)) {
+  if (e.reading.groups.any((g) => g.isNotEmpty)) {
     var v = _vals(e);
     var names = <String>[];
     for (var i = 0; i < n; i++) {
-      if (!names.contains(d.groupAt(i))) names.add(d.groupAt(i));
+      var group = e.reading.groupAt(i);
+      if (!names.contains(group)) names.add(group);
     }
     for (var g in names) {
       clusters.add((
         g,
         [
           for (var i = 0; i < n; i++)
-            if (d.groupAt(i) == g && v[i] > 0) (i, 0, v[i])
+            if (e.reading.groupAt(i) == g && v[i] > 0) (i, 0, v[i])
         ]
       ));
     }
@@ -282,7 +283,7 @@ void _bubbleClusters(
       var rad = r[j] * k;
       // A colour a group: the colour-by's own, else the series', else
       // the palette's in turn; alone, a colour each as packed bubbles.
-      var fill = d.markAt(i) ??
+      var fill = e.reading.colourAt(i) ??
           (d.series.length > 1
               ? d.series[s].color
               : clusters.length > 1
@@ -612,7 +613,7 @@ void _market(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     var base = c.isNaN || c == 0
         ? _quiet(e, 0.4)
         : (c > 0 ? e.riseColor : e.fallColor);
-    var fill = e.data.markAt(i) ?? base.withValues(alpha: strength);
+    var fill = e.reading.colourAt(i) ?? base.withValues(alpha: strength);
     var shown = Rect.fromCenter(
         center: tile.center,
         width: (tile.width - 2) * p.size,
@@ -621,7 +622,7 @@ void _market(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     canvas.drawRect(shown, Paint()..color = fill);
     if (tile.width > 40 && tile.height > 22 && p.size > 0.9) {
       var ink = _ink(Color.alphaBlend(
-          fill, e.panel.a > 0 ? e.panel : const Color(0xFFFFFFFF)));
+          fill, e.ground.a > 0 ? e.ground : const Color(0xFFFFFFFF)));
       // Its name smaller where it won't go across the tile, and left out
       // where even that won't do: never broken mid-word.
       var spec = _lab(e, TextAlignSpec.left).copyWith(color: ink, weight: 700);
@@ -793,7 +794,7 @@ void _lollies(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     if (p.gone) continue;
     var y = plot.top + rowH * (i + 0.5);
     var to = from + (x(v[i]) - from) * p.size;
-    var c = p.tint(d.markAt(i) ??
+    var c = p.tint(e.reading.colourAt(i) ??
         (big
             ? d.series.first.color
             : (v[i] >= avg ? e.riseColor : e.fallColor)));
@@ -874,7 +875,7 @@ void _slopeRank(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
           height: head));
   var p0 = e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
   for (var i = 0; i < n; i++) {
-    var c = d.markAt(i) ??
+    var c = e.reading.colourAt(i) ??
         (b[i] < a[i]
             ? e.riseColor
             : b[i] > a[i]
@@ -979,7 +980,7 @@ void _radialWays(
         path,
         Paint()
           ..color = p.tint(way == ChartWay.radialBarRose
-              ? (e.data.markAt(i) ??
+              ? (e.reading.colourAt(i) ??
                   e.data.series.first.color
                       .withValues(alpha: 0.5 + 0.5 * share))
               : _item(e, i)));
@@ -1089,8 +1090,8 @@ void _radarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
           ..strokeWidth = 1
           ..color = col.withValues(alpha: 0.45));
     for (var (i, q) in pts.indexed) {
-      canvas.drawCircle(
-          q, math.max(3, R * 0.03), Paint()..color = d.markAt(i) ?? col);
+      canvas.drawCircle(q, math.max(3, R * 0.03),
+          Paint()..color = e.reading.colourAt(i) ?? col);
       notePart(ChartPartKind.mark, Rect.fromCircle(center: q, radius: 6),
           series: s, index: i);
     }

@@ -7,18 +7,19 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 // most and least of series X), {most X}, {least X}, {average of X}, {total
 // of X}, {X of NAME}, {date} (the date shown) and {count} (how many shown).
 
-/// liveWords is [text] with every {word} worked out from [data]; a word it
+/// liveWords is [text] with every {word} worked out from [chart]; a word it
 /// cannot work out is left as {?word}, so the mistake shows.
-String liveWords(ChartData data, String text) {
+String liveWords(ChartShown chart, String text) {
   if (!text.contains("{")) return text;
   return text.replaceAllMapped(RegExp(r"\{([^}]*)\}"), (m) {
     var word = m[1]!.trim();
-    return _wordFor(data, word) ?? "{?$word}";
+    return _wordFor(chart, word) ?? "{?$word}";
   });
 }
 
-/// _wordFor is what one word says of [data], or null.
-String? _wordFor(ChartData data, String word) {
+/// _wordFor is what one word says of [chart], or null.
+String? _wordFor(ChartShown chart, String word) {
+  var (:data, :reading) = chart;
   var low = word.toLowerCase();
   // The marks it shows: not a gap between groups.
   var shown = [
@@ -34,17 +35,17 @@ String? _wordFor(ChartData data, String word) {
   }
 
   // Whole numbers stay whole, even part-way between two dates while the
-  // chart plays (ChartData.whole is kept from where it set off).
+  // chart plays (ChartReading.whole is kept from where it set off).
   String number(int s, double v) {
-    var whole = s < data.whole.length
-        ? data.whole[s]
+    var whole = s < reading.whole.length
+        ? reading.whole[s]
         : data.series[s].values.every((x) => x.isNaN || x == x.roundToDouble());
     return whole
         ? "${v.round()}"
         : v.toStringAsFixed(1).replaceAll(RegExp(r"\.0$"), "");
   }
 
-  if (low == "date") return data.at.isEmpty ? null : data.at;
+  if (low == "date") return reading.at.isEmpty ? null : reading.at;
   if (low == "count") return "${shown.length}";
 
   RegExpMatch? m;
@@ -108,14 +109,15 @@ String? _wordFor(ChartData data, String word) {
   return null;
 }
 
-/// wordChoices are words to offer for a chart showing [data]: as (what the
-/// button says, what it puts in).
-List<(String, String)> wordChoices(ChartData data) {
+/// wordChoices are words to offer for [chart]: as (what the button says,
+/// what it puts in).
+List<(String, String)> wordChoices(ChartShown chart) {
+  var data = chart.data;
   if (data.series.isEmpty) return const [];
   var x = data.series.first.name;
   var who = data.categories.firstWhere((c) => c != "…", orElse: () => "");
   return [
-    if (data.at.isNotEmpty) ("Date", "{date}"),
+    if (chart.reading.at.isNotEmpty) ("Date", "{date}"),
     ("Leader", "{leader by $x}"),
     ("Most $x", "{most $x}"),
     ("Average", "{average of $x}"),

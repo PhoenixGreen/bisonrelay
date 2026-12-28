@@ -102,8 +102,6 @@ final _outlivesACanvas = <String, String>{
   "_loads": "counts the canvases opened: what a job compares to know",
   "_edits": "counts changes this session; load sets _savedEdits to it, so "
       "the next canvas opens clean",
-  "_glideListening": "whether the chart glides' beat is listened to: a "
-      "listener of the run",
   "_mixerLayout": "how the mixer is laid out: the person's own",
   "_cameraView": "whether the stage looks through its camera: a view "
       "setting",

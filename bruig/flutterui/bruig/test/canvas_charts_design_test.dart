@@ -2,8 +2,6 @@ import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
@@ -31,14 +29,18 @@ const league = [
   ["Spurs", "W", "9", "33"],
 ];
 
-CanvasDocument opened() => CanvasDocument.fromJson(CanvasDocument(elements: [
+final _range = CellRange.of(league.length, league.first.length);
+
+CanvasDocument opened() => CanvasDocument.fromJson(CanvasDocument(sheets: [
+      const DataSheet(id: "league", name: "League", cells: league),
+    ], elements: [
       TableElement(
           const ElementBase(id: "t1", name: "League", width: 500, height: 220),
-          rows: league),
+          rows: league,
+          sheet: SheetLink("league", _range)),
       ChartElement(
           const ElementBase(id: "c1", name: "Points", width: 500, height: 300),
-          fromTable: const TableLink(
-              tableId: "t1", categoryColumn: 0, valueColumns: [3])),
+          sheet: SheetLink("league", _range, series: [3])),
     ]).toJson());
 
 void main() {
@@ -106,8 +108,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey("chartsHighlightMark")));
     await tester.pumpAndSettle();
     expect(chart().highlights.single.who, "Chelsea");
-    expect(chart().data.marks[2], const Color(0xFFF2B33D));
-    expect(chart().data.marks[0]!.a, lessThan(0.5), reason: "the rest faded");
+    expect(chart().reading.categoryColours[2], const Color(0xFFF2B33D));
+    expect(chart().reading.categoryColours[0]!.a, lessThan(0.5),
+        reason: "the rest faded");
     expect(title(tester), "Just Chelsea");
 
     // Changed to the top two by points.
@@ -116,8 +119,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(chart().highlights.single.reach, ChartReach.top);
     // The top three: Spurs, fourth, is the one faded.
-    expect(chart().data.marks[2], const Color(0xFFF2B33D));
-    expect(chart().data.marks[3]!.a, lessThan(0.5));
+    expect(chart().reading.categoryColours[2], const Color(0xFFF2B33D));
+    expect(chart().reading.categoryColours[3]!.a, lessThan(0.5));
 
     // One step back takes the change of reach away.
     c.undo();
@@ -139,8 +142,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey("chartsPutColour")));
     await tester.pumpAndSettle();
     expect(chart().sheet!.colourBy, 1);
-    expect(chart().data.marks.first, const Color(0xFF2FE08A), reason: "a win");
-    expect(chart().data.marks[2], const Color(0xFFE8645A), reason: "a loss");
+    expect(chart().reading.categoryColours.first, const Color(0xFF2FE08A),
+        reason: "a win");
+    expect(chart().reading.categoryColours[2], const Color(0xFFE8645A),
+        reason: "a loss");
 
     // GD as a second series.
     await tester.tap(find.byKey(const ValueKey("chartsColumn-2")));
@@ -443,10 +448,10 @@ void main() {
     }
 
     await follow(ChartStepsFollow.marks.label);
-    expect(chart().follow, "marks");
+    expect(chart().follow, ChartStepsFollow.marks);
     expect(find.byKey(const ValueKey("chartsSlider-Each")), findsNothing);
     await follow(ChartStepsFollow.time.label);
-    expect(chart().follow, "time");
+    expect(chart().follow, ChartStepsFollow.time);
 
     // Previewed: it plays, and stops.
     await tester.tap(find.byKey(const ValueKey("chartsPreview")));
@@ -498,7 +503,7 @@ void main() {
     await tester.tap(broadcast);
     await tester.pumpAndSettle();
     expect(chart().style, "Broadcast");
-    expect(chart().panel, const Color(0xFF0B1022), reason: "its own ground");
+    expect(chart().ground, const Color(0xFF0B1022), reason: "its own ground");
     expect(chart().titleSpec.fontFamily, "Oswald");
     expect(chart().data.series.first.color, const Color(0xFF2FD3FF));
     // On the canvas's ground instead.
@@ -507,7 +512,7 @@ void main() {
     await tester.ensureVisible(canvasGround);
     await tester.tap(canvasGround);
     await tester.pumpAndSettle();
-    expect(chart().panel.a, 0);
+    expect(chart().ground.a, 0);
     // Another style keeps it on the canvas's ground.
     final editorial = find.byKey(const ValueKey("dataStyle-Editorial"));
     await tester.ensureVisible(editorial);
@@ -515,7 +520,7 @@ void main() {
     await tester.tap(editorial);
     await tester.pumpAndSettle();
     expect(chart().style, "Editorial");
-    expect(chart().panel.a, 0);
+    expect(chart().ground.a, 0);
     expect(chart().titleSpec.fontFamily, "Georgia");
 
     // Labelled by the results, which repeat: said, and fixed in a click.
@@ -623,7 +628,7 @@ void main() {
     await tester.tap(spot);
     await tester.pumpAndSettle();
     expect(c.document.sheets.single.spotlight, "Chelsea");
-    expect(chart().data.marks[2], const Color(0xFFF2B33D));
+    expect(chart().reading.categoryColours[2], const Color(0xFFF2B33D));
     expect(find.byKey(const ValueKey("chartsSpotlightName")), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey("chartsSpotlightOff")));
     await tester.pumpAndSettle();

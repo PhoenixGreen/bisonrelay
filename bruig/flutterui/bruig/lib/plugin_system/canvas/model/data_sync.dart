@@ -2,7 +2,7 @@ import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -70,17 +70,11 @@ CanvasElement _viewFromSheet(CanvasElement e, DataSheet sheet) {
     return e.copyWith(rows: block, sheetLooks: looks);
   }
   if (e is ChartElement) {
-    var data = chartDataOf(sheet, link, e.data,
+    var read = chartDataOf(sheet, link, e.data,
         type: e.type, highlights: chartLights(e.highlights, sheet));
-    return sameData(e.data, data) &&
-            listEquals(e.data.marks, data.marks) &&
-            listEquals(e.data.named, data.named) &&
-            listEquals(e.data.groups, data.groups) &&
-            listEquals(e.data.pointNames, data.pointNames) &&
-            e.data.at == data.at &&
-            _samePanels(e.data.panels, data.panels)
+    return sameData(e.data, read.data) && _sameReading(e.reading, read.reading)
         ? e
-        : e.copyWith(data: data);
+        : e.withShown(read);
   }
   return e;
 }
@@ -90,44 +84,53 @@ CanvasElement _viewFromSheet(CanvasElement e, DataSheet sheet) {
 /// each of [SheetLink.series] read from the cells' values (so "\$14.20" and
 /// a formula are numbers), each looking as [was]'s in its place; a blank or
 /// a word is a gap. A date ("2026-06-15") is a year and how far through it
-/// (decimal_dates.dart), for a timeline.
-ChartData chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
+/// (decimal_dates.dart), for a timeline. With them, their reading: what the
+/// sheet says of them besides (ChartReading).
+ChartShown chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
     {ChartType type = ChartType.bar,
     List<ChartHighlight> highlights = const []}) {
   if (link.split >= 0 && link.split < link.range.cols) {
     return _splitData(sheet, link, was, type, highlights);
   }
   if (link.bins > 0 && link.series.isNotEmpty) {
-    return _binnedData(sheet, link, was);
+    return (data: _binnedData(sheet, link, was), reading: const ChartReading());
   }
-  var (data, valuesOf) = link.charted
+  var (read, valuesOf) = link.charted
       ? _chartedData(sheet, link, was, type)
       : _plainData(sheet, link, was);
+  var (:data, :reading) = read;
   // A scatter's points named from their own column, row for row.
   if (link.pointNames >= 0 &&
       link.pointNames < link.range.cols &&
       !link.charted) {
-    data = data.copyWith(pointNames: [
+    reading = reading.copyWith(pointNames: [
       for (var r in viewRows(sheet, link))
         sheetShown(sheet, r, link.range.c0 + link.pointNames)
     ]);
   }
   // A few lines, a column each, are named at their ends.
   if ((type == ChartType.line || type == ChartType.area) &&
-      data.named.isEmpty &&
+      reading.named.isEmpty &&
       data.series.length > 1 &&
       data.series.length <= 6) {
-    data =
-        data.copyWith(named: [for (var i = 0; i < data.series.length; i++) i]);
+    reading = reading
+        .copyWith(named: [for (var i = 0; i < data.series.length; i++) i]);
   }
-  return _highlighted(data, link, type, highlights, valuesOf);
+  return _highlighted(data, reading, link, type, highlights, valuesOf);
 }
 
-/// _highlighted is [data] with [highlights] picking out its lines or its
-/// marks, ranked by the numbers [valuesOf] gives a column.
-ChartData _highlighted(ChartData data, SheetLink link, ChartType type,
-    List<ChartHighlight> highlights, List<double> Function(int col) valuesOf) {
-  if (!highlights.any((h) => !h.off) || data.series.isEmpty) return data;
+/// _highlighted is [data] and its [reading] with [highlights] picking out
+/// its lines or its marks, ranked by the numbers [valuesOf] gives a column.
+ChartShown _highlighted(
+    ChartData data,
+    ChartReading reading,
+    SheetLink link,
+    ChartType type,
+    List<ChartHighlight> highlights,
+    List<double> Function(int col) valuesOf) {
+  if (!highlights.any((h) => !h.off) || data.series.isEmpty) {
+    return (data: data, reading: reading);
+  }
   var first = link.series.isEmpty ? -1 : link.series.first;
   List<double> by(int col) => valuesOf(col < 0 ? first : col);
   // A line each (a column or a name): the highlights pick out lines, ranked
@@ -145,20 +148,27 @@ ChartData _highlighted(ChartData data, SheetLink link, ChartType type,
                 : s.values.lastWhere((v) => !v.isNaN, orElse: () => double.nan)
         ];
     var lit = marksOf(highlights, names, ends, (i) => data.series[i].color);
-    return data.copyWith(series: [
-      for (var (i, s) in data.series.indexed)
-        lit[i] == null ? s : s.copyWith(color: lit[i]),
-    ], named: [
-      // The lines picked out are named at their ends; the faded are not.
-      for (var (i, c) in lit.indexed)
-        if (c != null && c.a > 0.5) i
-    ]);
+    return (
+      data: data.copyWith(series: [
+        for (var (i, s) in data.series.indexed)
+          lit[i] == null ? s : s.copyWith(color: lit[i]),
+      ]),
+      reading: reading.copyWith(named: [
+        // The lines picked out are named at their ends; the faded are not.
+        for (var (i, c) in lit.indexed)
+          if (c != null && c.a > 0.5) i
+      ]),
+    );
   }
   var lit = marksOf(highlights, data.categories, by,
-      (i) => data.markAt(i) ?? data.series.first.color);
-  return data.copyWith(marks: [
-    for (var i = 0; i < data.categories.length; i++) lit[i] ?? data.markAt(i),
-  ]);
+      (i) => reading.colourAt(i) ?? data.series.first.color);
+  return (
+    data: data,
+    reading: reading.copyWith(categoryColours: [
+      for (var i = 0; i < data.categories.length; i++)
+        lit[i] ?? reading.colourAt(i),
+    ]),
+  );
 }
 
 /// _chartNumber is cell [r], [c] of [sheet] as a chart draws it: its
@@ -173,7 +183,7 @@ double _chartNumber(DataSheet sheet, int r, int c) =>
 
 /// _plainData is a chart of the rows its link shows, a category each; with
 /// it, the numbers of any column of the range, one per category.
-(ChartData, List<double> Function(int col)) _plainData(
+(ChartShown, List<double> Function(int col)) _plainData(
     DataSheet sheet, SheetLink link, ChartData was) {
   var g = link.range;
   var rows = viewRows(sheet, link);
@@ -181,14 +191,17 @@ double _chartNumber(DataSheet sheet, int r, int c) =>
       [for (var r in rows) _chartNumber(sheet, r, g.c0 + col)];
   var est = was.estimated;
   return (
-    ChartData(
-      categories: [
-        for (var r in rows) sheetShown(sheet, r, g.c0 + link.labels)
-      ],
-      series: _columnSeries(sheet, link, was, valuesOf),
-      estimated: est.isEmpty
-          ? const []
-          : [for (var i = 0; i < rows.length; i++) i < est.length && est[i]],
+    (
+      data: ChartData(
+        categories: [
+          for (var r in rows) sheetShown(sheet, r, g.c0 + link.labels)
+        ],
+        series: _columnSeries(sheet, link, was, valuesOf),
+        estimated: est.isEmpty
+            ? const []
+            : [for (var i = 0; i < rows.length; i++) i < est.length && est[i]],
+      ),
+      reading: const ChartReading(),
     ),
     valuesOf
   );
@@ -416,9 +429,8 @@ List<CanvasElement> viewsOf(CanvasDocument doc, String id) => [
     ];
 
 /// dataAdopted is [doc] with every table and chart that has no sheet -- or
-/// names one it doesn't have -- given one made from its own data. A chart
-/// that read a table (the old TableLink) views that table's sheet instead.
-/// [doc] itself when there is nothing to do.
+/// names one it doesn't have -- given one made from its own data. [doc]
+/// itself when there is nothing to do.
 CanvasDocument dataAdopted(CanvasDocument doc) {
   var have = {for (var s in doc.sheets) s.id};
   var orphans = [
@@ -455,7 +467,6 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
     return link;
   }
 
-  // Tables first, so a chart that read one can view its sheet.
   for (var e in orphans.whereType<TableElement>()) {
     made[e.id] = adopt(e, [
       for (var r in e.rows.isEmpty
@@ -467,10 +478,9 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
     ]);
   }
   for (var e in orphans.whereType<ChartElement>()) {
-    made[e.id] = _tableRead(doc, e, made) ??
-        adopt(e, _chartCells(e), labels: 0, series: [
-          for (var i = 0; i < e.data.series.length; i++) i + 1,
-        ]);
+    made[e.id] = adopt(e, _chartCells(e), labels: 0, series: [
+      for (var i = 0; i < e.data.series.length; i++) i + 1,
+    ]);
   }
 
   var next = doc.copyWith(sheets: sheets);
@@ -478,29 +488,8 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
   return _mapViews(next, (e) {
     var link = made[e.id];
     if (link == null) return e;
-    var linked = withLink(e, link);
-    if (linked is ChartElement && linked.fromTable.tableId.isNotEmpty) {
-      linked = linked.copyWith(fromTable: const TableLink());
-    }
-    return _viewFromSheet(linked, byId[link.sheet]!);
+    return _viewFromSheet(withLink(e, link), byId[link.sheet]!);
   });
-}
-
-/// _tableRead is the view of a table's sheet given to chart [e] that read
-/// the table (the old TableLink), from the views [made] so far or the
-/// table's own; null where it read none.
-SheetLink? _tableRead(
-    CanvasDocument doc, ChartElement e, Map<String, SheetLink> made) {
-  var from = e.fromTable;
-  if (from.tableId.isEmpty || from.valueColumns.isEmpty) return null;
-  var table = made[from.tableId] ??
-      _allViews(doc)
-          .whereType<TableElement>()
-          .where((t) => t.id == from.tableId && t.sheet != null)
-          .map((t) => t.sheet)
-          .firstOrNull;
-  return table
-      ?.copyWith(labels: from.categoryColumn, series: [...from.valueColumns]);
 }
 
 /// _chartCells is chart [e]'s own data as a sheet's cells: its axis label
@@ -1297,8 +1286,8 @@ CanvasDocument sourcesAdopted(CanvasDocument doc, Map<String, OwnSource> own) {
     at.removeWhere((_, c) => c < 0 || c >= columns.length);
     source = source.copyWith(
         most: jsonInt(drew?["max"], 0).clamp(0, DataSheet.maxCells),
-        interval: jsonSpec(
-            drew?["interval"], ChartInterval.fromJson, const ChartInterval()));
+        interval: jsonSpec(drew?["interval"], SourceInterval.fromJson,
+            const SourceInterval()));
   }
   var width = at.keys.fold(0, (n, p) => math.max(n, p + 1));
   // A place no column of the source fills is null.
@@ -1422,7 +1411,7 @@ Color _scaleColour(double v, double lo, double hi) {
 /// _chartedData is a chart reading its rows as only a chart can (see
 /// SheetLink.charted). With it, the numbers of any column of the range, one
 /// per category, to rank.
-(ChartData, List<double> Function(int col)) _chartedData(
+(ChartShown, List<double> Function(int col)) _chartedData(
     DataSheet sheet, SheetLink link, ChartData was, ChartType type) {
   var charted = _Charted(sheet, link, type);
   return charted.lines ? charted.byLine(was) : charted.byLabel(was);
@@ -1514,7 +1503,7 @@ class _Charted {
   }
 
   /// byLine is the chart drawn a line per word of [colourBy].
-  (ChartData, List<double> Function(int col)) byLine(ChartData was) {
+  (ChartShown, List<double> Function(int col)) byLine(ChartData was) {
     var col = link.series.firstOrNull;
     var series = [
       for (var (i, sub) in subs.indexed)
@@ -1543,20 +1532,21 @@ class _Charted {
             ], c)
         ];
     return (
-      ChartData(
-          categories: keys,
-          series: series,
-          at: at,
-          // A few lines are named at their ends; many wait for a highlight.
-          named: series.length <= 6
-              ? [for (var i = 0; i < series.length; i++) i]
-              : const []),
+      (
+        data: ChartData(categories: keys, series: series),
+        reading: ChartReading(
+            at: at,
+            // A few lines are named at their ends; many wait for a highlight.
+            named: series.length <= 6
+                ? [for (var i = 0; i < series.length; i++) i]
+                : const []),
+      ),
       lineValues
     );
   }
 
   /// byLabel is the chart drawn a mark per label.
-  (ChartData, List<double> Function(int col)) byLabel(ChartData was) {
+  (ChartShown, List<double> Function(int col)) byLabel(ChartData was) {
     var (shownItems, rest) = _placed();
     List<double> columnValues(int col) => [
           for (var it in shownItems)
@@ -1569,15 +1559,20 @@ class _Charted {
         ];
     var (marks, groupWords) = _coloured(shownItems, rest, columnValues);
     return (
-      ChartData(
+      (
+        data: ChartData(
           categories: [
             for (var it in shownItems) it?.$1 ?? "…",
             if (rest.isNotEmpty) "All others",
           ],
           series: _columnSeries(sheet, link, was, columnValues),
-          marks: marks.isEmpty || rest.isEmpty ? marks : [...marks, null],
-          groups: groupWords,
-          at: at),
+        ),
+        reading: ChartReading(
+            categoryColours:
+                marks.isEmpty || rest.isEmpty ? marks : [...marks, null],
+            groups: groupWords,
+            at: at),
+      ),
       columnValues
     );
   }
@@ -1721,7 +1716,7 @@ SheetCellLook? _spotlit(DataSheet sheet, int r, CellRange g) {
 /// chart of the rows of each word of it -- Arsenal's, Chelsea's -- in the
 /// sheet's order, at most thirty; the highlights pick out panels, ranked by
 /// where each ends. The first panel's numbers stand in for the chart's own.
-ChartData _splitData(DataSheet sheet, SheetLink link, ChartData was,
+ChartShown _splitData(DataSheet sheet, SheetLink link, ChartData was,
     ChartType type, List<ChartHighlight> highlights) {
   var g = link.range.clippedTo(sheet.used);
   var names = <String>[];
@@ -1732,10 +1727,13 @@ ChartData _splitData(DataSheet sheet, SheetLink link, ChartData was,
   var inner = link.copyWith(split: -1, whereColumn: link.split);
   var panels = [
     for (var n in names)
-      ChartPanel(
-          n, chartDataOf(sheet, inner.copyWith(where: n), was, type: type)),
+      if (chartDataOf(sheet, inner.copyWith(where: n), was, type: type)
+          case (:var data, :var reading))
+        ChartPanel(n, data, reading: reading),
   ];
-  if (panels.isEmpty) return const ChartData();
+  if (panels.isEmpty) {
+    return (data: const ChartData(), reading: const ChartReading());
+  }
   double end(ChartData d) => d.series.isEmpty
       ? double.nan
       : d.series.first.values
@@ -1750,11 +1748,25 @@ ChartData _splitData(DataSheet sheet, SheetLink link, ChartData was,
             : panels[i].data.series.first.color);
     panels = [
       for (var (i, p) in panels.indexed)
-        ChartPanel(p.name, p.data, colour: lit[i]),
+        ChartPanel(p.name, p.data, reading: p.reading, colour: lit[i]),
     ];
   }
-  return panels.first.data.copyWith(panels: panels, marks: const []);
+  var first = panels.first;
+  return (
+    data: first.data,
+    reading: first.reading.copyWith(panels: panels, categoryColours: const []),
+  );
 }
+
+/// _sameReading is whether two readings draw the same: their colours, names
+/// at the lines' ends, groups, points' names, date and panels.
+bool _sameReading(ChartReading a, ChartReading b) =>
+    listEquals(a.categoryColours, b.categoryColours) &&
+    listEquals(a.named, b.named) &&
+    listEquals(a.groups, b.groups) &&
+    listEquals(a.pointNames, b.pointNames) &&
+    a.at == b.at &&
+    _samePanels(a.panels, b.panels);
 
 bool _samePanels(List<ChartPanel> a, List<ChartPanel> b) {
   if (a.length != b.length) return false;
@@ -1774,6 +1786,5 @@ List<ChartHighlight> chartLights(
     [
       ...highlights,
       if (sheet.spotlight.isNotEmpty)
-        ChartHighlight(
-            who: sheet.spotlight, colour: sheet.spotlightColour, named: true),
+        ChartHighlight(who: sheet.spotlight, colour: sheet.spotlightColour),
     ];

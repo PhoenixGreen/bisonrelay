@@ -338,33 +338,33 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
             // (see onChartType); every later row is "As the chart" or its own
             // kind, and one following the chart keeps following it.
             if (i == 0 && widget.onChartType != null)
-              CanvasDropdown<String>(
+              CanvasDropdown<ChartType>(
                 key: const ValueKey("chartType"),
                 label: "Drawn as",
-                value: widget.chartType.name,
+                value: widget.chartType,
                 width: 90,
-                options: [for (var t in ChartType.values) (t.name, t.label)],
+                options: [for (var t in ChartType.values) (t, t.label)],
                 // The caller puts the series back to following the chart in the
                 // same write: left pinned, the first series would draw the old
                 // way, and a second write would be against the element as it
                 // was.
-                onChanged: (v) => widget.onChartType!(ChartType.fromName(v)),
+                onChanged: widget.onChartType!,
               )
             else
-              CanvasDropdown<String>(
+              CanvasDropdown<ChartType?>(
                 label: i == 0 ? "Drawn as" : "",
-                value: series.type?.name ?? "",
+                value: series.type,
                 width: 90,
                 options: [
-                  ("", "As the chart"),
+                  (null, "As the chart"),
                   for (var t in ChartType.values)
-                    if (t.hasAxes) (t.name, t.label),
+                    if (t.hasAxes) (t, t.label),
                 ],
                 onChanged: (v) => _writeSeries(
                     i,
-                    v.isEmpty
+                    v == null
                         ? series.copyWith(followChart: true)
-                        : series.copyWith(type: ChartType.fromName(v))),
+                        : series.copyWith(type: v)),
               ),
             CanvasColorButton(
               label: i == 0 ? "Colour" : "",

@@ -159,9 +159,6 @@ enum PictoShape {
 
   final String label;
   const PictoShape(this.label);
-
-  static PictoShape fromName(Object? name) =>
-      values.firstWhere((p) => p.name == name, orElse: () => person);
 }
 
 /// chartPalette is the default series colours, ordered so the first three
@@ -418,41 +415,15 @@ class Ohlc {
   double get bottom => math.min(open, close);
 }
 
-/// ChartPanel is one of a split chart's small charts: whose it is, its
-/// numbers, and the colour a highlight gives it (null, the chart's own).
-class ChartPanel {
-  final String name;
-  final ChartData data;
-  final Color? colour;
-  const ChartPanel(this.name, this.data, {this.colour});
-
-  @override
-  bool operator ==(Object other) =>
-      other is ChartPanel &&
-      other.name == name &&
-      other.colour == colour &&
-      identical(other.data, data);
-
-  @override
-  int get hashCode => Object.hash(name, colour, data);
-}
-
-/// ChartData is the categories and the series together, and the parser that
-/// fills them in from pasted text.
-class ChartData {
-  final List<String> categories;
-  final List<ChartSeries> series;
-
-  /// estimated marks the rows (categories: a year is sourced or not) whose
-  /// figures are worked out rather than looked up. Empty where unmarked.
-  final List<bool> estimated;
-
-  /// marks are the categories' own colours, where highlights or colour-by
-  /// give them one (null keeps the series' colour). Worked out from the sheet
-  /// by data_sync.dart, as are the fields below; none is saved. Not put
-  /// through mapColours, as [panels] are not: they are worked out again from
-  /// the sheet, whose colours are mapped.
-  final List<Color?> marks;
+/// ChartReading is what a chart's sheet says of its numbers beyond the
+/// numbers themselves: worked out by data_sync.dart each time the sheet is
+/// read (or by chart_play.dart part-way between two readings), drawn by the
+/// painters from ChartElement.reading, and never saved. Not put through
+/// mapColours: worked out again from the sheet, whose colours are mapped.
+class ChartReading {
+  /// categoryColours are the categories' own colours, where highlights or
+  /// colour-by give them one (null keeps the series' colour).
+  final List<Color?> categoryColours;
 
   /// panels are the small charts of a chart split by a column (one per
   /// team), side by side on one scale; empty for one chart.
@@ -480,14 +451,12 @@ class ChartData {
   /// numbers: a scatter's clubs, labelled by wage bill (SheetLink.pointNames).
   final List<String> pointNames;
 
-  /// sizes are each point's size, 0..1 by area, for a sized scatter.
+  /// sizes are each point's size, 0..1 by area, for a sized scatter: worked
+  /// out by the painter from the second series as it draws.
   final List<double> sizes;
 
-  const ChartData({
-    this.categories = const [],
-    this.series = const [],
-    this.estimated = const [],
-    this.marks = const [],
+  const ChartReading({
+    this.categoryColours = const [],
     this.panels = const [],
     this.named = const [],
     this.at = "",
@@ -506,38 +475,89 @@ class ChartData {
   /// slotAt is where category [i] is drawn, in slots from the first.
   double slotAt(int i) => i >= 0 && i < slots.length ? slots[i] : i.toDouble();
 
-  Color? markAt(int i) => i >= 0 && i < marks.length ? marks[i] : null;
+  Color? colourAt(int i) =>
+      i >= 0 && i < categoryColours.length ? categoryColours[i] : null;
 
-  ChartData copyWith({
-    List<String>? categories,
-    List<ChartSeries>? series,
-    List<bool>? estimated,
-    List<Color?>? marks,
+  ChartReading copyWith({
+    List<Color?>? categoryColours,
     List<ChartPanel>? panels,
     List<int>? named,
     String? at,
     List<double>? slots,
     List<bool>? whole,
+    List<String>? groups,
     List<String>? pointNames,
     List<double>? sizes,
   }) =>
-      ChartData(
-        categories: categories ?? this.categories,
-        series: series ?? this.series,
-        estimated: estimated ?? this.estimated,
-        marks: marks ?? this.marks,
+      ChartReading(
+        categoryColours: categoryColours ?? this.categoryColours,
         panels: panels ?? this.panels,
         named: named ?? this.named,
         at: at ?? this.at,
         slots: slots ?? this.slots,
         whole: whole ?? this.whole,
-        groups: groups,
+        groups: groups ?? this.groups,
         pointNames: pointNames ?? this.pointNames,
         sizes: sizes ?? this.sizes,
       );
+}
 
-  /// mapColours maps the series. [marks] and [panels] are left: worked out
-  /// from the sheet, they follow its colours.
+/// ChartPanel is one of a split chart's small charts: whose it is, its
+/// numbers and their reading, and the colour a highlight gives it (null,
+/// the chart's own).
+class ChartPanel {
+  final String name;
+  final ChartData data;
+  final ChartReading reading;
+  final Color? colour;
+  const ChartPanel(this.name, this.data,
+      {this.reading = const ChartReading(), this.colour});
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChartPanel &&
+      other.name == name &&
+      other.colour == colour &&
+      identical(other.data, data) &&
+      identical(other.reading, reading);
+
+  @override
+  int get hashCode => Object.hash(name, colour, data, reading);
+}
+
+/// ChartShown is a chart's numbers and their reading together: what
+/// chartDataOf reads from a sheet, and what a chart in play or gliding is
+/// drawn with part-way.
+typedef ChartShown = ({ChartData data, ChartReading reading});
+
+/// ChartData is the categories and the series together, as saved, and the
+/// parser that fills them in from pasted text.
+class ChartData {
+  final List<String> categories;
+  final List<ChartSeries> series;
+
+  /// estimated marks the rows (categories: a year is sourced or not) whose
+  /// figures are worked out rather than looked up. Empty where unmarked.
+  final List<bool> estimated;
+
+  const ChartData({
+    this.categories = const [],
+    this.series = const [],
+    this.estimated = const [],
+  });
+
+  ChartData copyWith({
+    List<String>? categories,
+    List<ChartSeries>? series,
+    List<bool>? estimated,
+  }) =>
+      ChartData(
+        categories: categories ?? this.categories,
+        series: series ?? this.series,
+        estimated: estimated ?? this.estimated,
+      );
+
+  /// mapColours maps the series.
   ChartData mapColours(ColourMap f) {
     var next = mappedList(series, (s) => s._mapColours(f));
     return identical(next, series) ? this : copyWith(series: next);

@@ -27,10 +27,11 @@ ChartData _drawn(List<List<String>> rows, List<int> series,
     {int labels = 0, List<ChartSeries> was = const []}) {
   var width = rows.fold(1, (n, r) => n > r.length ? n : r.length);
   return chartDataOf(
-      DataSheet(id: "s", name: "S", cells: rows),
-      SheetLink("s", CellRange.of(rows.length, width),
-          labels: labels, series: series),
-      ChartData(series: was));
+          DataSheet(id: "s", name: "S", cells: rows),
+          SheetLink("s", CellRange.of(rows.length, width),
+              labels: labels, series: series),
+          ChartData(series: was))
+      .data;
 }
 
 void main() {

@@ -26,8 +26,9 @@ ChartElement _read(Map<String, dynamic> json) =>
 
 /// _numbers and the others below are a part's fields as one value, so two
 /// parts compare field by field.
-Object? _numbers(ChartNumbers? n) =>
-    n == null ? null : (n.style, n.decimals, n.separators, n.before, n.after);
+Object? _numbers(ChartNumbers? n) => n == null
+    ? null
+    : (n.style, n.decimals, n.groupThousands, n.before, n.after);
 Object _label(ChartLabel l) => (l.show, l.x, l.y, l.width, l.height);
 List<Object?> _series(ChartSeries s) => [
       s.name,
@@ -81,7 +82,6 @@ final _fields = <(String, Object? Function(ChartElement))>[
   ("categories", (c) => c.data.categories),
   ("series", (c) => [for (var s in c.data.series) _series(s)]),
   ("estimated", (c) => c.data.estimated),
-  ("fromTable", (c) => c.fromTable.toJson()),
   ("title", (c) => c.title),
   ("description", (c) => c.description),
   ("titleBox", (c) => _label(c.titleBox)),
@@ -96,7 +96,6 @@ final _fields = <(String, Object? Function(ChartElement))>[
               a.exitInOrder,
               a.gap,
               a.ease,
-              a.length,
               a.seriesInTurn,
               a.loop
             ),
@@ -111,7 +110,7 @@ final _fields = <(String, Object? Function(ChartElement))>[
               l.scale,
               l.spacing,
               l.values,
-              l.separator,
+              l.entryJoin,
               l.x,
               l.y
             ),
@@ -170,7 +169,7 @@ final _fields = <(String, Object? Function(ChartElement))>[
   ("steps", (c) => c.steps),
   ("stepAt", (c) => c.stepAt),
   ("follow", (c) => c.follow),
-  ("panel", (c) => c.panel),
+  ("ground", (c) => c.ground),
   ("style", (c) => c.style),
   ("design", (c) => c.design),
 ];
@@ -196,7 +195,9 @@ void main() {
     var source = File("lib/plugin_system/canvas/model/elements/"
             "chart_element.dart")
         .readAsStringSync();
-    var taken = _taken(source, "ChartElement")..removeAll({"sheet", "data"});
+    // Its reading is worked out from the sheet, and never saved.
+    var taken = _taken(source, "ChartElement")
+      ..removeAll({"sheet", "data", "reading"});
     expect({for (var (f, _) in _fields) f}..removeAll(_dataFields), taken);
     var dataSource = File("lib/plugin_system/canvas/model/elements/"
             "chart_data.dart")
@@ -223,13 +224,7 @@ void main() {
         if (value.isNotEmpty) misses[key] = value;
       }
     }
-    expect(misses, {
-      // Left out on purpose, as each is to go rather than be changed: the
-      // named highlight, which nothing draws, and the lists worked out from
-      // the sheet, which are not ChartData's own.
-      "ChartHighlight": {"named"},
-      "ChartData": {"groups"},
-    });
+    expect(misses, isEmpty);
   });
 
   // marksOf goes through every row for every highlight, and is worked out
@@ -406,9 +401,37 @@ void main() {
     }
   });
 
-  test("a key's separator from a file is one of those offered", () {
-    var sep = ChartLegend.fromJson({"sep": "x" * 5000}).separator;
-    expect([for (var (s, _) in ChartLegend.separators) s], contains(sep));
+  test(
+      "what joins a key's name and number from a file is one of those "
+      "offered", () {
+    var join = ChartLegend.fromJson({"sep": "x" * 5000}).entryJoin;
+    expect([for (var (s, _) in ChartLegend.entryJoins) s], contains(join));
+  });
+
+  // Keys older builds wrote that no saved canvas holds now: a table the
+  // numbers were copied from, a fixed arrival length, and a highlight's
+  // label that nothing drew. The chart opens as its own and saves without.
+  test(
+      "an old file's table link, arrival length and named highlight open "
+      "and save without them", () {
+    var json = _saved(full);
+    var c = _read({
+      ...json,
+      "fromTable": <String, dynamic>{
+        "id": "t",
+        "cat": 0,
+        "vals": [1]
+      },
+      "anim": <String, dynamic>{...json["anim"], "length": 48},
+      "highlights": [
+        for (var h in json["highlights"]) <String, dynamic>{...h, "named": true}
+      ],
+    });
+    var saved = jsonEncode(c.toJson());
+    expect(saved, jsonEncode(_read(json).toJson()));
+    for (var key in ["fromTable", "length", "named"]) {
+      expect(saved, isNot(contains('"$key"')), reason: key);
+    }
   });
 
   // A newer build may draw one series as a kind this one has no name for.

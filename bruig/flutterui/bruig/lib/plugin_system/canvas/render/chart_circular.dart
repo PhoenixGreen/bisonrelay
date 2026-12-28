@@ -315,7 +315,7 @@ void _paintCentreLabel(ui.Canvas canvas, Offset centre, double radius,
   }
   // {total} counts up as the slices arrive; other words in braces are
   // worked out from the numbers (chart_words.dart), as the title's are.
-  var words = liveWords(e.data,
+  var words = liveWords(e.shown,
           e.centreLabel.replaceAll("{total}", e.numbers.format(arrived)))
       .trim();
   var lines = words.split("\n");

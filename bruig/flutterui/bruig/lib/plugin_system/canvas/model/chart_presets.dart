@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
 import 'package:bruig/plugin_system/canvas/model/world_map.dart';
@@ -33,22 +34,12 @@ enum ChartQuestion {
   const ChartQuestion(this.label);
 }
 
-/// ChartUse is what a design suits: infographic, explainer video, analysis.
-enum ChartUse {
-  infographic("Infographic"),
-  video("Video"),
-  analysis("Analysis");
-
-  final String label;
-  const ChartUse(this.label);
-}
-
 /// Picks is the ticked columns, sorted by what they hold.
 class Picks {
   final DataSheet sheet;
-  final CellRange range;
+  final CellRange _range;
   final List<int> numbers, dates, names;
-  const Picks(this.sheet, this.range,
+  const Picks(this.sheet, this._range,
       {this.numbers = const [], this.dates = const [], this.names = const []});
 
   /// _labels is the column a chart is labelled by: a date for time, else a
@@ -60,12 +51,12 @@ class Picks {
           : 0;
 
   SheetLink _link(int labels, List<int> series) =>
-      SheetLink(sheet.id, range, labels: labels, series: series);
+      SheetLink(sheet.id, _range, labels: labels, series: series);
 
   /// _flows is whether a name column holds "From > To" labels.
   bool get _flows => names.any((n) {
-        for (var r = range.r0 + 1; r <= range.r1; r++) {
-          var v = sheetShown(sheet, r, range.c0 + n);
+        for (var r = _range.r0 + 1; r <= _range.r1; r++) {
+          var v = sheetShown(sheet, r, _range.c0 + n);
           if (RegExp(r"->|→|>").hasMatch(v)) return true;
         }
         return false;
@@ -75,7 +66,7 @@ class Picks {
 /// ChartPreset is one starting design for a kind.
 class ChartPreset {
   final String name, says;
-  final List<ChartUse> uses;
+  final List<DesignUse> uses;
 
   /// plays is whether it moves on its own (a race, steps): its card plays.
   final bool plays;
@@ -99,8 +90,8 @@ class ChartKind {
   final List<ChartQuestion> questions;
   final String caveat;
 
-  /// isNew marks a kind badged as new in the gallery.
-  final bool isNew;
+  /// newBadge is whether its gallery card carries a "New" badge.
+  final bool newBadge;
 
   /// reads is how it would draw the ticked columns, or null when it can't.
   final SheetLink? Function(Picks) reads;
@@ -120,10 +111,10 @@ class ChartKind {
       required this.columnsWanted,
       required this.presets,
       this.caveat = "",
-      this.isNew = false});
+      this.newBadge = false});
 }
 
-const _i = ChartUse.infographic, _v = ChartUse.video, _a = ChartUse.analysis;
+const _i = DesignUse.infographic, _v = DesignUse.video, _a = DesignUse.analysis;
 
 // ---- Small helpers the presets share.
 
@@ -154,8 +145,8 @@ ChartElement _relink(ChartElement e, SheetLink Function(SheetLink) f) {
 }
 
 /// _top lights the [n] largest in the highlight colour, the rest faded.
-ChartHighlight _top(int n, {bool named = true}) =>
-    ChartHighlight(reach: ChartReach.top, n: n, fade: true, named: named);
+ChartHighlight _top(int n) =>
+    ChartHighlight(reach: ChartReach.top, n: n, fade: true);
 
 /// _arrive is how a design arrives: a line drawn at a steady rate, since
 /// easing bends the sense of time; bars and slices easing out, staggered a
@@ -208,7 +199,7 @@ SheetLink? _whenReads(Picks p) {
 /// _wordsOf is the average length of name column [col]'s words, and how
 /// many different ones it has.
 (double, int) _wordsOf(Picks p, int col) {
-  var g = p.range;
+  var g = p._range;
   var words = [
     for (var r = g.r0 + 1; r <= g.r1; r++)
       sheetShown(p.sheet, r, g.c0 + col).trim()
@@ -239,7 +230,7 @@ int _aboutOf(Picks p) {
 /// a few words, each on several rows -- or -1.
 int _groupOf(Picks p) {
   var about = _aboutOf(p);
-  var rows = p.range.r1 - p.range.r0;
+  var rows = p._range.r1 - p._range.r0;
   var best = -1, fewest = rows;
   for (var col in p.names.skip(1)) {
     if (col == about) continue;
@@ -978,7 +969,7 @@ final chartKinds = <ChartKind>[
         ChartPreset("Value in the dot", "Large dots with the value inside.",
             [_i, _v], (e, p) => _way(_lollipop(e, p), ChartWay.lollipopBig)),
       ]),
-  // ---- The newer kinds, badged as new (isNew).
+  // ---- Kinds whose cards are badged New (newBadge).
   const ChartKind(
       type: ChartType.diverging,
       use: "Winners and losers either side of zero; survey answers.",
@@ -997,7 +988,7 @@ final chartKinds = <ChartKind>[
         ChartPreset("Change columns", "Columns up and down from zero.",
             [_a, _v], _divColumns),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.dumbbell,
       use: "The gap between two values for each thing.",
@@ -1018,7 +1009,7 @@ final chartKinds = <ChartKind>[
             [_a, _i],
             (e, p) => _mode(e, ChartWay.dumbbellRange)),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.waterfall,
       use: "How a start figure becomes an end figure, step by step.",
@@ -1039,7 +1030,7 @@ final chartKinds = <ChartKind>[
             (e, p) =>
                 _mode(e, ChartWay.waterfallDown, values: true, grow: true)),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.heatmap,
       use: "A value across two dimensions as shades.",
@@ -1068,7 +1059,7 @@ final chartKinds = <ChartKind>[
             [_i, _v],
             (e, p) => _first(_mode(e, ChartWay.heatmapStripes))),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.bigNumber,
       use: "One headline figure with its context.",
@@ -1091,7 +1082,7 @@ final chartKinds = <ChartKind>[
         ChartPreset("Four tiles", "The first four, side by side.", [_a, _i],
             (e, p) => _mode(e, ChartWay.bigNumberTiles, grow: true)),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.beeswarm,
       use: "Every value as a dot, to show how they spread.",
@@ -1106,7 +1097,7 @@ final chartKinds = <ChartKind>[
         ChartPreset("Barcode", "A thin tick per value.", [_a],
             (e, p) => _mode(e, ChartWay.beeswarmBarcode)),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.parliament,
       use: "Seats by party in a half circle.",
@@ -1127,7 +1118,7 @@ final chartKinds = <ChartKind>[
             (e, p) =>
                 _mode(e, ChartWay.parliamentWedges, values: true, grow: true)),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.tileMap,
       use: "A value per place, every place the same size.",
@@ -1153,7 +1144,7 @@ final chartKinds = <ChartKind>[
       ],
       caveat:
           "Places named by US state codes (TX), European country codes (FR) or UK regions (London) sit on the map; others in a grid.",
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.pyramid,
       use: "Two sides mirrored band by band: age, home and away.",
@@ -1170,7 +1161,7 @@ final chartKinds = <ChartKind>[
             (e, p) =>
                 _mode(e, ChartWay.pyramidButterfly, values: true, grow: true)),
       ],
-      isNew: true),
+      newBadge: true),
   // The kinds analysis needs: chart_analysis.dart.
   ChartKind(
       type: ChartType.boxPlot,
@@ -1190,7 +1181,7 @@ final chartKinds = <ChartKind>[
         ChartPreset("Every value", "Each value a dot over a faint box.",
             [_a, _i], (e, p) => _mode(e, ChartWay.boxPlotDots, pop: true)),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.bump,
       use: "Who is where, period after period: places, not values.",
@@ -1216,7 +1207,7 @@ final chartKinds = <ChartKind>[
                 .copyWith(animation: _arrive(ChartAnimationPreset.drawOn)),
             plays: true),
       ],
-      isNew: true),
+      newBadge: true),
   ChartKind(
       type: ChartType.marimekko,
       use: "Each row's parts, each row as wide as its total.",
@@ -1234,7 +1225,7 @@ final chartKinds = <ChartKind>[
             (e, p) => _mode(e, null, grow: true).copyWith(showLegend: true),
             needs: _needsTwoNumbers),
       ],
-      isNew: true),
+      newBadge: true),
 ];
 
 /// _bumpReads is a bump chart's: the periods down a date column, a column
@@ -1507,7 +1498,7 @@ ChartElement _donutTotal(ChartElement e, Picks p) => _plain(e).copyWith(
 ChartElement _donutLeader(ChartElement e, Picks p) => _plain(e).copyWith(
     innerRadius: 0.62,
     centreLabel: "{leader by ${_seriesName(e)}}",
-    highlights: [_top(1, named: false)],
+    highlights: [_top(1)],
     animation: _arrive(ChartAnimationPreset.sweep));
 ChartElement _donutThin(ChartElement e, Picks p) => _plain(e).copyWith(
     innerRadius: 0.82,
@@ -1684,7 +1675,7 @@ const _parts = {
 /// kindFit is how well [k] suits [p]'s ticked columns (see KindFit). Only
 /// for a kind that can read them.
 KindFit kindFit(ChartKind k, Picks p) {
-  var g = p.range;
+  var g = p._range;
   var rows = g.rows - 1;
   var numbers = p.numbers;
   List<double> col(int c) => [
@@ -1809,8 +1800,8 @@ ChartElement? presetChart(
         labels: p.dates.contains(link.labels) ? p.names.first : link.labels,
         through: p.dates.first);
   }
-  ChartElement read(ChartElement c) => c.copyWith(
-      data: chartDataOf(p.sheet, c.sheet!, const ChartData(),
+  ChartElement read(ChartElement c) =>
+      c.withShown(chartDataOf(p.sheet, c.sheet!, const ChartData(),
           type: c.type, highlights: chartLights(c.highlights, p.sheet)));
   var chart = read(ChartElement(
       ElementBase(id: like.id, width: like.width, height: like.height),
@@ -1829,9 +1820,8 @@ ChartElement? presetChart(
 ChartElement reread(ChartElement c, DataSheet sheet) {
   var link = c.sheet;
   if (link == null) return c;
-  return c.copyWith(
-      data: chartDataOf(sheet, link, c.data,
-          type: c.type, highlights: chartLights(c.highlights, sheet)));
+  return c.withShown(chartDataOf(sheet, link, c.data,
+      type: c.type, highlights: chartLights(c.highlights, sheet)));
 }
 
 /// _way is [e] drawn another of its kind's ways.

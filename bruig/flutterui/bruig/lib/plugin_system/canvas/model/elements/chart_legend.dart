@@ -36,8 +36,8 @@ class ChartLegend {
   final double x;
   final double y;
 
-  /// separator goes between an entry's name and number: [separators].
-  final String separator;
+  /// entryJoin goes between an entry's name and number: one of [entryJoins].
+  final String entryJoin;
 
   /// values writes each entry's number beside its name, apart from the
   /// chart's showValues so a radial bar can show its numbers only in the key.
@@ -49,7 +49,7 @@ class ChartLegend {
     this.scale = 1,
     this.spacing = 1,
     this.values = false,
-    this.separator = ": ",
+    this.entryJoin = ": ",
     this.x = double.nan,
     this.y = double.nan,
   });
@@ -61,8 +61,8 @@ class ChartLegend {
   /// hasPlace is whether it has been dragged somewhere of its own.
   bool get hasPlace => !x.isNaN && !y.isNaN;
 
-  /// separators are the ones offered: a fixed list, not free text.
-  static const List<(String, String)> separators = [
+  /// entryJoins are the ones offered, and the only ones read from a file.
+  static const List<(String, String)> entryJoins = [
     (": ", "Colon"),
     (" - ", "Dash"),
     (" — ", "Long dash"),
@@ -76,7 +76,7 @@ class ChartLegend {
     double? scale,
     double? spacing,
     bool? values,
-    String? separator,
+    String? entryJoin,
     double? x,
     double? y,
     bool unplace = false,
@@ -87,7 +87,7 @@ class ChartLegend {
         scale: scale ?? this.scale,
         spacing: spacing ?? this.spacing,
         values: values ?? this.values,
-        separator: separator ?? this.separator,
+        entryJoin: entryJoin ?? this.entryJoin,
         x: unplace ? double.nan : (x ?? this.x),
         y: unplace ? double.nan : (y ?? this.y),
       );
@@ -98,7 +98,7 @@ class ChartLegend {
         if (scale != _defaults.scale) "scale": scale,
         if (spacing != _defaults.spacing) "spacing": spacing,
         if (values) "values": true,
-        if (separator != _defaults.separator) "sep": separator,
+        if (entryJoin != _defaults.entryJoin) "sep": entryJoin,
         if (hasPlace) "x": x,
         if (hasPlace) "y": y,
       };
@@ -110,9 +110,9 @@ class ChartLegend {
         scale: jsonDouble(json["scale"], _defaults.scale).clamp(0.3, 4.0),
         spacing: jsonDouble(json["spacing"], _defaults.spacing).clamp(0.0, 6.0),
         values: jsonBool(json["values"], false),
-        separator: separators.any((s) => s.$1 == json["sep"])
+        entryJoin: entryJoins.any((s) => s.$1 == json["sep"])
             ? json["sep"] as String
-            : _defaults.separator,
+            : _defaults.entryJoin,
         x: jsonIn(json["x"], _defaults.x, -1, 2),
         y: jsonIn(json["y"], _defaults.y, -1, 2),
       );

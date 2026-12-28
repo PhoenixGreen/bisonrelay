@@ -81,9 +81,6 @@ enum ChartType {
       {Set<ChartColourKind> drawn = const {}})
       : _drawn = drawn;
 
-  static ChartType fromName(String? name) =>
-      values.firstWhere((t) => t.name == name, orElse: () => ChartType.bar);
-
   /// hasAxes is whether it is drawn on x and y axes, so the settings offer
   /// axis labels, a log scale and an average line only where they mean
   /// something.

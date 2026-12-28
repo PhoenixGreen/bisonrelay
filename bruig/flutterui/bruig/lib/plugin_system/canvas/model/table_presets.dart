@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
-import 'package:bruig/plugin_system/canvas/model/chart_presets.dart'
-    show ChartUse;
+import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/table_design.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
@@ -86,7 +85,7 @@ class TableShape {
 /// TablePreset is one starting design for a kind of table.
 class TablePreset {
   final String name, says;
-  final List<ChartUse> uses;
+  final List<DesignUse> uses;
 
   /// needs, when set, says what the table lacks for it; null, it can.
   final String? Function(TableShape)? needs;
@@ -100,7 +99,7 @@ class TableKind {
   const TableKind(this.id, this.name, this.use, this.presets);
 }
 
-const _i = ChartUse.infographic, _v = ChartUse.video, _a = ChartUse.analysis;
+const _i = DesignUse.infographic, _v = DesignUse.video, _a = DesignUse.analysis;
 const designPrefix = "Design: ";
 
 /// _fresh is [t] with the last design's choices taken off: its styles

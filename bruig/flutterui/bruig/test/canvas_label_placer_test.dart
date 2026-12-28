@@ -71,7 +71,8 @@ void main() {
               name: "y",
               color: Color(0xFF3366FF),
               values: [5, 5.2, 5.1, 5.3, 6, 6.1, 6, 9])
-        ], pointNames: names));
+        ]),
+        reading: ChartReading(pointNames: names));
     var rec = ui.PictureRecorder();
     paintChart(ui.Canvas(rec), const Rect.fromLTWH(0, 0, 300, 200), c);
     rec.endRecording().dispose();

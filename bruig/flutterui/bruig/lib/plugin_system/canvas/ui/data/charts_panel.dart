@@ -39,7 +39,7 @@ extension ChartsPanel on ChartsDesignState {
       "xLabels" => "Labels along",
       "yLabels" => "Numbers up",
       "series" => seriesName(p.series),
-      "mark" when data.panels.isNotEmpty => _markLabel(p.index),
+      "mark" when e.reading.panels.isNotEmpty => _markLabel(p.index),
       "mark" =>
         p.index < data.categories.length ? data.categories[p.index] : "Mark",
       "highlight" => _highlightName(e.highlights[p.index]),
@@ -105,9 +105,9 @@ extension ChartsPanel on ChartsDesignState {
 
   /// _markLabel is mark [i]'s category, or on a split chart, its panel.
   String _markLabel(int i) {
-    var data = e.data;
-    if (data.panels.isNotEmpty) {
-      return i >= 0 && i < data.panels.length ? data.panels[i].name : "";
+    var data = e.data, panels = e.reading.panels;
+    if (panels.isNotEmpty) {
+      return i >= 0 && i < panels.length ? panels[i].name : "";
     }
     return i >= 0 && i < data.categories.length ? data.categories[i] : "";
   }
@@ -192,16 +192,17 @@ extension ChartsPanel on ChartsDesignState {
             for (var s in dataStyles) (s.name, s.name),
           ], (name) {
             if (dataStyleNamed(name) case var s?) {
-              _set(chartInStyle(e, s, panel: e.panel.a > 0 || e.style.isEmpty));
+              _set(chartInStyle(e, s,
+                  ground: e.ground.a > 0 || e.style.isEmpty));
             }
           }),
           studioSeg<bool>(
               id: "chartsGround",
               label: "Ground",
-              value: e.panel.a > 0,
+              value: e.ground.a > 0,
               options: const [(true, "Its own"), (false, "Canvas")],
               onChanged: (v) => _set(e.copyWith(
-                  panel: v
+                  ground: v
                       ? (dataStyleNamed(e.style)?.ground ??
                           const Color(0xFFFFFFFF))
                       : const Color(0x00000000)))),
@@ -244,7 +245,7 @@ extension ChartsPanel on ChartsDesignState {
             title: "Style",
             summary: [
               st?.name ?? "Its own",
-              e.panel.a > 0 ? "its own ground" : "the canvas behind it",
+              e.ground.a > 0 ? "its own ground" : "the canvas behind it",
             ].join(" · "),
             children: [
               studioGroup(
@@ -255,7 +256,7 @@ extension ChartsPanel on ChartsDesignState {
                         key: const ValueKey("chartsStyles"),
                         element: e,
                         onPick: (s) => _set(chartInStyle(e, s,
-                            panel: e.panel.a > 0 || e.style.isEmpty))),
+                            ground: e.ground.a > 0 || e.style.isEmpty))),
                     // The page around it too: every chart, table and word on
                     // it, and its ground (page_style.dart).
                     if (st != null)
@@ -315,8 +316,8 @@ extension ChartsPanel on ChartsDesignState {
                       (
                         "+ One of them",
                         const ValueKey("chartsAddHighlightOne"),
-                        () => _addHighlight(ChartHighlight(
-                            who: _ranked(0), fade: true, named: true))
+                        () => _addHighlight(
+                            ChartHighlight(who: _ranked(0), fade: true))
                       ),
                       (
                         "+ Above a number",

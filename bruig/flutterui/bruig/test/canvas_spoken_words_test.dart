@@ -20,7 +20,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -354,7 +353,7 @@ void _chartStepsOnWords() {
         lights("Falcon", title: "Step 3"),
         lights("SPHINCS+"),
       ],
-      follow: ChartStepsFollow.words.name);
+      follow: ChartStepsFollow.words);
   // Said at frames 20, 50 and 90 ("falcon," with its comma); "Dilithium"
   // said early too, before anything is shown, which counts.
   const words = [

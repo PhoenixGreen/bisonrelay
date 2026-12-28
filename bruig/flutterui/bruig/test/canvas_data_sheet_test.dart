@@ -32,6 +32,9 @@ const league = [
   ["Chelsea", "12", "4", "40"],
 ];
 
+/// _range is all of [league]: what a table of it and a chart of it view.
+const _range = CellRange(0, 0, 3, 3);
+
 TableElement table(String id, {List<List<String>> rows = league}) =>
     TableElement(ElementBase(id: id, name: "League", width: 400, height: 200),
         rows: rows);
@@ -140,14 +143,10 @@ void main() {
   });
 
   group("old canvases", () {
-    test(
-        "a table gets a sheet; a chart that read it views it; a chart of its "
-        "own gets one, its gaps kept", () {
+    test("a table gets a sheet, and a chart of its own gets one, its gaps kept",
+        () {
       var doc = CanvasDocument(elements: [
         table("t1"),
-        ChartElement(const ElementBase(id: "c1"),
-            fromTable: const TableLink(
-                tableId: "t1", categoryColumn: 0, valueColumns: [3])),
         ChartElement(const ElementBase(id: "c2", name: "Price"),
             xAxisLabel: "Month",
             data: const ChartData(categories: [
@@ -164,15 +163,9 @@ void main() {
       var opened = CanvasDocument.fromJson(doc.toJson());
       expect(opened.sheets, hasLength(2));
       var t = opened.elementById("t1") as TableElement;
-      var c1 = opened.elementById("c1") as ChartElement;
       var c2 = opened.elementById("c2") as ChartElement;
       expect(t.sheet!.range, const CellRange(0, 0, 3, 3));
       expect(t.rows, league, reason: "nothing it shows changed");
-      expect(c1.sheet!.sheet, t.sheet!.sheet, reason: "one set of numbers");
-      expect(c1.fromTable.tableId, "", reason: "the old copying link let go");
-      expect(c1.data.categories, ["Arsenal", "Liverpool", "Chelsea"]);
-      expect(c1.data.series.single.name, "Pts");
-      expect(c1.data.series.single.values, [46, 44, 40]);
       var s2 = opened.sheets.firstWhere((s) => s.id == c2.sheet!.sheet);
       expect(s2.name, "Price");
       expect(s2.cells.first, ["Month", "USD"]);
@@ -190,11 +183,12 @@ void main() {
     late CanvasController c;
     setUp(() {
       c = CanvasController(
-          CanvasDocument.fromJson(CanvasDocument(elements: [
-            table("t1"),
+          CanvasDocument.fromJson(CanvasDocument(sheets: [
+            const DataSheet(id: "league", cells: league),
+          ], elements: [
+            table("t1").copyWith(sheet: const SheetLink("league", _range)),
             ChartElement(const ElementBase(id: "c1"),
-                fromTable: const TableLink(
-                    tableId: "t1", categoryColumn: 0, valueColumns: [3])),
+                sheet: const SheetLink("league", _range, series: [3])),
           ]).toJson()),
           audioEngine: FakeEngine({}));
     });

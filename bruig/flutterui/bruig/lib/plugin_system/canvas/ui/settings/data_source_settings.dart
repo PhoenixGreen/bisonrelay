@@ -3,7 +3,7 @@ import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
@@ -1060,7 +1060,7 @@ String _ordinal(int day) {
 
 /// _intervalWords says an interval in words: "One reading a year, on 7
 /// February" rather than "unit: year, month: 2, day: 7".
-String _intervalWords(ChartInterval interval) {
+String _intervalWords(SourceInterval interval) {
   var how = interval.every == 1
       ? "a ${_unitWords(interval.unit, 1)}"
       : "every ${interval.every} ${_unitWords(interval.unit, interval.every)}";

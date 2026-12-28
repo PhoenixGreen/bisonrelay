@@ -1,7 +1,7 @@
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
@@ -627,7 +627,7 @@ void main() {
       expect(drawnAs, findsOneWidget);
       // Every kind, including the circular ones no later series can be: this
       // is the chart's own setting, not a series' override.
-      expect(tester.widget<CanvasDropdown<String>>(drawnAs).options.length,
+      expect(tester.widget<CanvasDropdown<ChartType>>(drawnAs).options.length,
           ChartType.values.length);
 
       await press(tester, drawnAs);
@@ -1021,13 +1021,13 @@ void main() {
       expect(data.series[1].values.length, data.categories.length,
           reason: "a value per row, so it lines up with what is there");
 
-      // Two "Drawn as" dropdowns now, one per series, under the table. Found
-      // inside the series list rather than by type: the presets line at the
-      // top of the panel is a dropdown of strings as well.
+      // Two "Drawn as" dropdowns now, one per series, under the table: the
+      // first the chart's own type, the second the series' own or none.
       expect(
           find.descendant(
               of: find.byType(ChartDataEditor).last,
-              matching: find.byType(CanvasDropdown<String>)),
+              matching: find
+                  .byWidgetPredicate((w) => w is CanvasDropdown<ChartType?>)),
           findsNWidgets(2));
     });
   });

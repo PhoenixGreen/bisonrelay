@@ -59,7 +59,7 @@ void main() {
         sheet,
         const SheetLink("s", CellRange(0, 0, 3, 1), labels: 0, series: [1]),
         const ChartData(),
-        type: ChartType.timeline);
+        type: ChartType.timeline).data;
     expect(data.valueAt(0, 0), isoDateYear("2026-03-10"));
     expect(data.valueAt(0, 1), isoDateYear("2026-09-01"));
     expect(data.valueAt(0, 2).isNaN, isTrue);

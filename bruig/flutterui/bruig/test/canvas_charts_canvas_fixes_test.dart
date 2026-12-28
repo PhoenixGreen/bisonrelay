@@ -93,7 +93,7 @@ void main() {
     var lines = made(ChartType.line, "Editorial lines", seasons,
         ["Season", "Arsenal", "Liverpool", "Chelsea"])!;
     expect(lines.data.series, hasLength(3));
-    expect(lines.data.named, [0, 1, 2]);
+    expect(lines.reading.named, [0, 1, 2]);
     var lit = made(ChartType.line, "Top three lit", seasons,
         ["Season", "Arsenal", "Liverpool", "Chelsea"])!;
     expect(lit.data.series, hasLength(3));
@@ -131,7 +131,7 @@ void main() {
         "Club\tWages\tPts\nArsenal\t235\t79\nSpurs\t200\t52",
         ["Club", "Wages", "Pts"])!;
     expect(c.sheet!.pointNames, 0);
-    expect(c.data.pointNames, ["Arsenal", "Spurs"]);
+    expect(c.reading.pointNames, ["Arsenal", "Spurs"]);
   });
 
   test("a column put in or taken out moves every column a link names", () {
@@ -230,8 +230,9 @@ void main() {
   test("whole numbers stay whole part-way through a race or an arrival", () {
     var a = ChartData.parse("Club\tPts\nArsenal\t3\nSpurs\t1");
     var b = ChartData.parse("Club\tPts\nArsenal\t9\nSpurs\t4");
-    var mid = const ChartElement(ElementBase(id: "c"))
-        .copyWith(data: chartBlend(a, b, 0.55));
+    const none = ChartReading();
+    var mid = const ChartElement(ElementBase(id: "c")).withShown(
+        chartBlend((data: a, reading: none), (data: b, reading: none), 0.55));
     expect(formatSeries(mid, 0, mid.data.valueAt(0, 0)), "6");
     var counting = const ChartElement(ElementBase(id: "c")).copyWith(data: b);
     expect(formatSeries(counting, 0, 9 * 0.37), "3");

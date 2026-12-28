@@ -1,6 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
@@ -66,7 +65,7 @@ void main() {
   test("a step a line, lighting the names it says, as it is spoken", () {
     var told = storySteps(chart, lines);
     expect(told.steps, hasLength(2));
-    expect(told.follow, ChartStepsFollow.speech.name);
+    expect(told.follow, ChartStepsFollow.speech);
     expect(told.steps[1].title, "Spurs climbed six places");
     expect([for (var h in told.steps[1].highlights) h.who], ["Spurs"]);
     var doc =

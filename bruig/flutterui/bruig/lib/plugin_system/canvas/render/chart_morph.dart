@@ -52,7 +52,7 @@ Map<String, (Path, Color)> _marks(ChartElement e, Rect rect) {
     var name = d.categories[p.index];
     var colour = !e.type.hasAxes
         ? sliceColour(e, p.index)
-        : d.markAt(p.index) ??
+        : e.reading.colourAt(p.index) ??
             (d.series.isEmpty ? const Color(0xFF888888) : d.series.first.color);
     // Several parts of one item (a stack's): their box together.
     var had = out[name]?.$1;

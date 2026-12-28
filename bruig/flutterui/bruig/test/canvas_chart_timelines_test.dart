@@ -95,11 +95,15 @@ ChartElement timeline(String mode, {bool prices = false}) {
             for (var r in rows) double.tryParse(r[prices ? 4 : 2]) ?? double.nan
           ]),
     ],
-    groups: [for (var r in rows) r[3]],
-    pointNames: [for (var r in rows) r[5]],
   );
   return ChartElement(const ElementBase(id: "t", width: 800, height: 450),
-      type: ChartType.timeline, data: data, design: ChartDesign(mode: mode));
+      type: ChartType.timeline,
+      data: data,
+      reading: ChartReading(
+        groups: [for (var r in rows) r[3]],
+        pointNames: [for (var r in rows) r[5]],
+      ),
+      design: ChartDesign(mode: mode));
 }
 
 void main() {

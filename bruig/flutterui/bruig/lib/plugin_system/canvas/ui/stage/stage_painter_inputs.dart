@@ -22,6 +22,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/path_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/video_element.dart';
 import 'package:bruig/plugin_system/canvas/render/audio_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_glides.dart';
 import 'package:bruig/plugin_system/canvas/render/metronome_painter.dart'
     show MetronomeShow;
 import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
@@ -173,6 +174,10 @@ typedef StageLive = ({
   /// and stands in for it.
   NotCompared<LiveMotion?> liveMotion,
   int motionTick,
+
+  /// chartGlides are the charts easing to new numbers: the controller's
+  /// own, for which keysTick stands in (it rises as each asks for a frame).
+  ChartGlides chartGlides,
 
   /// counterValue is what a live counter shows now, and counterRunning
   /// whether it runs: session state, not design. counterTick changes when

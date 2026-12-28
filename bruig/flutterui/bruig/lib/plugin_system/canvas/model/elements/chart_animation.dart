@@ -173,10 +173,6 @@ class ChartAnimation {
 
   final ChartEase ease;
 
-  /// length is the frames a new arrival or exit is laid down with, or 0 for
-  /// [chartAnimationSeconds]; timeline drags do not write back here.
-  final int length;
-
   /// seriesInTurn brings several series in one after another, each in its
   /// share of the arrival. See seriesInTurnReveal.
   final bool seriesInTurn;
@@ -189,7 +185,6 @@ class ChartAnimation {
     this.flipOrder = false,
     this.gap = 0.55,
     this.ease = ChartEase.easeOut,
-    this.length = 0,
     this.loop = const ElementLoop(),
   });
 
@@ -222,7 +217,6 @@ class ChartAnimation {
     ChartEase? ease,
     ElementLoop? loop,
     bool? seriesInTurn,
-    int? length,
   }) =>
       ChartAnimation(
         seriesInTurn: seriesInTurn ?? this.seriesInTurn,
@@ -232,7 +226,6 @@ class ChartAnimation {
         flipOrder: flipOrder ?? this.flipOrder,
         gap: gap ?? this.gap,
         ease: ease ?? this.ease,
-        length: length ?? this.length,
         loop: loop ?? this.loop,
       );
 
@@ -281,7 +274,6 @@ class ChartAnimation {
         if (closes && exitInOrder) "exitOrder": true,
         "gap": gap,
         "ease": ease.name,
-        if (length > 0) "length": length,
         if (loop.on) "loop": loop.toJson(),
         if (seriesInTurn) "seriesInTurn": true,
       };
@@ -292,7 +284,6 @@ class ChartAnimation {
         exitInOrder: jsonBool(json["exitOrder"], false),
         gap: jsonDouble(json["gap"], _defaults.gap).clamp(0.0, 4.0),
         ease: ChartEase.fromName(jsonStr(json["ease"])),
-        length: jsonInt(json["length"], _defaults.length).clamp(0, 100000),
         seriesInTurn: jsonBool(json["seriesInTurn"], false),
         loop: json["loop"] is Map<String, dynamic>
             ? ElementLoop.fromJson(json["loop"] as Map<String, dynamic>)

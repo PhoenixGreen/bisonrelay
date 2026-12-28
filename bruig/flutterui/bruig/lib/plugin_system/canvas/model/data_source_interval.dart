@@ -2,9 +2,10 @@ import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 
-// chart_interval.dart is how often a chart takes a reading from a series on
-// time: one a year on a chosen date, say, rather than one point in thirty,
-// so the axis lands on meaningful dates. It chooses rows; the chart draws.
+// data_source_interval.dart is how often a data source takes a reading from
+// a series on time: one a year on a chosen date, say, rather than one point
+// in thirty, so a chart's axis lands on meaningful dates. It chooses rows;
+// the chart draws.
 
 enum IntervalUnit {
   none("Every point"),
@@ -83,10 +84,10 @@ class IntervalGroup {
   const IntervalGroup(this.rows);
 }
 
-/// ChartInterval is how often readings are taken, and the anchor date they
+/// SourceInterval is how often readings are taken, and the anchor date they
 /// are measured from ("one a year on 7 February"), whatever date the data
 /// begins on.
-class ChartInterval {
+class SourceInterval {
   final IntervalUnit unit;
 
   /// every is how many units between readings -- 2 with [unit] year is one
@@ -103,7 +104,7 @@ class ChartInterval {
 
   final IntervalPick how;
 
-  const ChartInterval({
+  const SourceInterval({
     this.unit = IntervalUnit.none,
     this.every = 1,
     this.month = 1,
@@ -114,11 +115,11 @@ class ChartInterval {
 
   /// _defaults is one as made: what a saved one means by leaving a
   /// field out.
-  static const _defaults = ChartInterval();
+  static const _defaults = SourceInterval();
 
   bool get on => unit != IntervalUnit.none;
 
-  ChartInterval copyWith({
+  SourceInterval copyWith({
     IntervalUnit? unit,
     int? every,
     int? month,
@@ -126,7 +127,7 @@ class ChartInterval {
     int? weekday,
     IntervalPick? how,
   }) =>
-      ChartInterval(
+      SourceInterval(
         unit: unit ?? this.unit,
         every: every ?? this.every,
         month: month ?? this.month,
@@ -226,7 +227,7 @@ class ChartInterval {
         if (how != _defaults.how) "how": how.name,
       };
 
-  factory ChartInterval.fromJson(Map<String, dynamic> json) => ChartInterval(
+  factory SourceInterval.fromJson(Map<String, dynamic> json) => SourceInterval(
         unit: IntervalUnit.fromName(jsonStr(json["unit"])),
         every: jsonInt(json["every"], _defaults.every).clamp(1, 99),
         month: jsonInt(json["month"], _defaults.month).clamp(1, 12),
@@ -241,7 +242,7 @@ class ChartInterval {
 /// nearest row from either side. Empty periods are left out rather than
 /// drawn as zero, which would claim a value where there is no data.
 List<IntervalGroup> groupAtIntervals(
-    List<DateTime?> when, ChartInterval interval) {
+    List<DateTime?> when, SourceInterval interval) {
   if (!interval.on) return const [];
 
   DateTime? first, last;
@@ -269,19 +270,22 @@ List<IntervalGroup> groupAtIntervals(
 
 /// pickAtIntervals is which rows stand for the readings: for each mark, the
 /// nearest unused row, and none where that is more than half an interval
-/// away, so a gap in the data stays a gap.
-List<int> pickAtIntervals(List<DateTime?> when, ChartInterval interval) {
+/// away, so a gap in the data stays a gap. Of two rows equally near, the
+/// earlier in the file stands.
+List<int> pickAtIntervals(List<DateTime?> when, SourceInterval interval) {
   if (!interval.on) return [for (var i = 0; i < when.length; i++) i];
 
-  DateTime? first, last;
-  for (var at in when) {
-    if (at == null) continue;
-    if (first == null || at.isBefore(first)) first = at;
-    if (last == null || at.isAfter(last)) last = at;
-  }
-  if (first == null || last == null) {
-    return [for (var i = 0; i < when.length; i++) i];
-  }
+  // The dated rows in date order (file order among equal dates), so each
+  // mark finds its neighbours by a halving search rather than a look at
+  // every row.
+  var dated = [
+    for (var i = 0; i < when.length; i++)
+      if (when[i] != null) i
+  ]..sort((a, b) {
+      var c = when[a]!.compareTo(when[b]!);
+      return c != 0 ? c : a - b;
+    });
+  if (dated.isEmpty) return [for (var i = 0; i < when.length; i++) i];
 
   var reach = Duration(
       milliseconds: (interval.unit._days *
@@ -291,23 +295,56 @@ List<int> pickAtIntervals(List<DateTime?> when, ChartInterval interval) {
           .toInt());
 
   var out = <int>[];
-  var taken = <int>{};
-  for (var mark in interval.marks(first, last)) {
+  var taken = List.filled(dated.length, false);
+  var marks = interval.marks(when[dated.first]!, when[dated.last]!);
+  for (var mark in marks) {
+    // after is the first row on or after the mark.
+    var lo = 0, hi = dated.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (when[dated[mid]]!.isBefore(mark)) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+
+    // The nearest unused row after, which is the earliest of its date.
+    int? right;
+    for (var k = lo; k < dated.length; k++) {
+      if (!taken[k]) {
+        right = k;
+        break;
+      }
+    }
+    // The nearest unused row before, walked back to the earliest of its
+    // date.
+    int? left;
+    for (var k = lo - 1; k >= 0; k--) {
+      if (taken[k]) continue;
+      if (left != null &&
+          !when[dated[k]]!.isAtSameMomentAs(when[dated[left]]!)) {
+        break;
+      }
+      left = k;
+    }
+
     int? best;
     Duration? nearest;
-    for (var i = 0; i < when.length; i++) {
-      var at = when[i];
-      if (at == null || taken.contains(i)) continue;
-      var gap = at.difference(mark).abs();
+    for (var k in [left, right]) {
+      if (k == null) continue;
+      var gap = when[dated[k]]!.difference(mark).abs();
       if (gap > reach) continue;
-      if (nearest == null || gap < nearest) {
+      if (nearest == null ||
+          gap < nearest ||
+          (gap == nearest && dated[k] < dated[best!])) {
         nearest = gap;
-        best = i;
+        best = k;
       }
     }
     if (best == null) continue;
-    taken.add(best);
-    out.add(best);
+    taken[best] = true;
+    out.add(dated[best]);
   }
   out.sort();
   return out;

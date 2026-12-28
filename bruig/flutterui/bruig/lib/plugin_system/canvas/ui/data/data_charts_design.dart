@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -139,7 +140,7 @@ class ChartsDesignState extends State<ChartsDesign>
   ChartType? _galleryKind;
   int? _galleryPreset;
   ChartQuestion? _galleryQuestion;
-  ChartUse? _galleryUse;
+  DesignUse? _galleryUse;
   String _galleryQuery = "";
   String _galleryStyle = "";
   Set<ChartModifier> _galleryMods = {};
@@ -196,13 +197,14 @@ class ChartsDesignState extends State<ChartsDesign>
     var s = _sheet;
     if (!_preview.isAnimating || s == null) {
       // Numbers just changed ease to their new values, as on the canvas.
-      return chartGlides.containsKey(e.id)
-          ? e.copyWith(data: glided(e.id, e.data))
+      var glides = c.chartGlides;
+      return glides.gliding(e.id)
+          ? e.withShown(glides.glided(e.id, e.shown))
           : e;
     }
     // The preview plays steps at a pace, whatever moves them on the canvas.
     var playing = (e.play > 0 ? e : e.copyWith(play: 1.0))
-        .copyWith(follow: ChartStepsFollow.time.name);
+        .copyWith(follow: ChartStepsFollow.time);
     return chartPlaying(playing, s, _preview.value * playLength(playing, s));
   }
 
@@ -211,7 +213,7 @@ class ChartsDesignState extends State<ChartsDesign>
   bool _gliding = false;
 
   void _glideTick() {
-    var now = chartGlides.containsKey(e.id);
+    var now = c.chartGlides.gliding(e.id);
     if ((now || _gliding) && mounted) setState(() {});
     _gliding = now;
   }
@@ -481,9 +483,9 @@ class ChartsDesignState extends State<ChartsDesign>
   };
 
   static const _useColours = {
-    ChartUse.infographic: Color(0xFF7FA8F5),
-    ChartUse.video: Color(0xFFE59BF0),
-    ChartUse.analysis: Color(0xFF6FD6B0),
+    DesignUse.infographic: Color(0xFF7FA8F5),
+    DesignUse.video: Color(0xFFE59BF0),
+    DesignUse.analysis: Color(0xFF6FD6B0),
   };
 
   // ---- charts_slots_stage.dart --------------------------------------------
@@ -907,9 +909,8 @@ class ChartIdea {
         title: title,
         highlights: highlights,
         sheet: link);
-    return chart.copyWith(
-        data: chartDataOf(sheet, link, const ChartData(),
-            type: type, highlights: highlights));
+    return chart.withShown(chartDataOf(sheet, link, const ChartData(),
+        type: type, highlights: highlights));
   }
 }
 
@@ -951,10 +952,7 @@ List<ChartIdea> chartIdeas(DataSheet sheet, CellRange range, List<int> picks) {
         title: "$vn through the ${dn.toLowerCase()}s",
         highlights: const [
           ChartHighlight(
-              reach: ChartReach.top,
-              n: 3,
-              colour: Color(0xFF2FE08A),
-              named: true),
+              reach: ChartReach.top, n: 3, colour: Color(0xFF2FE08A)),
         ]));
     out.add(ChartIdea(
         "A small chart for each $nn",

@@ -101,14 +101,13 @@ ChartElement storySteps(ChartElement e, List<String> lines) {
           highlights: [
             for (var n in names)
               if (n.trim().isNotEmpty && says(line, n))
-                ChartHighlight(
-                    reach: ChartReach.one, who: n, fade: true, named: true),
+                ChartHighlight(reach: ChartReach.one, who: n, fade: true),
           ]),
   ];
   // The chart's own title and lights are the first step's (see stepOf).
   return e
       .showingStep(steps.first)
-      .copyWith(steps: steps, stepAt: 0, follow: ChartStepsFollow.speech.name);
+      .copyWith(steps: steps, stepAt: 0, follow: ChartStepsFollow.speech);
 }
 
 /// chartShownAt is [e] on [frame] (and [between] a frame on): at its step,
@@ -120,7 +119,7 @@ ChartElement chartShownAt(ChartElement e, CanvasDocument? doc, int frame,
   if (sheet == null || doc == null) return e;
   var rate = doc.frameRate;
   var at = frame + between;
-  if (e.steps.length > 1 && e.follow == ChartStepsFollow.marks.name) {
+  if (e.steps.length > 1 && e.follow == ChartStepsFollow.marks) {
     // A step from each mark on the timeline (a Stop waits for a click).
     var (k, since) = stepByMarks([
       for (var a in doc.actions)
@@ -131,19 +130,19 @@ ChartElement chartShownAt(ChartElement e, CanvasDocument? doc, int frame,
     ], e.steps.length, at, rate);
     return chartAtStep(e, sheet, k, since);
   }
-  if (e.steps.length > 1 && e.follow == ChartStepsFollow.speech.name) {
+  if (e.steps.length > 1 && e.follow == ChartStepsFollow.speech) {
     // A step as each line of the narration starts.
     var starts = narrationStarts(doc);
     if (starts.isEmpty) return chartAtStep(e, sheet, 0, double.infinity);
     var (k, since) = stepByMarks(starts, e.steps.length, at, rate);
     return chartAtStep(e, sheet, k, since);
   }
-  if (e.steps.length > 1 && e.follow == ChartStepsFollow.words.name) {
+  if (e.steps.length > 1 && e.follow == ChartStepsFollow.words) {
     // A step as the voice says its name.
     var (k, since) = stepByMarks(wordStarts(doc, e), e.steps.length, at, rate);
     return chartAtStep(e, sheet, k, since);
   }
-  if (e.steps.length > 1 && e.follow == ChartStepsFollow.scenes.name) {
+  if (e.steps.length > 1 && e.follow == ChartStepsFollow.scenes) {
     // A step per scene (or page) it is in, linked copies included.
     var chart = e;
     bool mine(CanvasElement x) =>

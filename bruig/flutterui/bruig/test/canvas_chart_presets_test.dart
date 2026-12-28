@@ -160,7 +160,7 @@ void main() {
     ];
     for (var t in added) {
       var kind = chartKinds.firstWhere((k) => k.type == t);
-      expect(kind.isNew, isTrue);
+      expect(kind.newBadge, isTrue);
       expect(t.ways, isNotEmpty);
     }
     expect(ChartWay.of(ChartType.dumbbell, ""), ChartWay.dumbbellGap);
@@ -267,19 +267,19 @@ void main() {
     var link = const SheetLink("s", CellRange(0, 0, 6, 6),
         labels: 1, series: [2], sortBy: 2, top: 2, others: true);
     var d = chartDataOf(sheet, link, const ChartData());
-    expect(d.categories.last, "All others");
-    expect(d.categories, hasLength(3));
-    var shown = d.series.single.values;
+    expect(d.data.categories.last, "All others");
+    expect(d.data.categories, hasLength(3));
+    var shown = d.data.series.single.values;
     // Each club once (its latest points): Arsenal 6, Chelsea 4, and Spurs'
     // 3 as everyone else.
-    expect(d.categories.take(2), ["Arsenal", "Chelsea"]);
+    expect(d.data.categories.take(2), ["Arsenal", "Chelsea"]);
     expect(shown, [6, 4, 3], reason: "nothing lost");
     var bins = chartDataOf(
         sheet,
         link.copyWith(top: 0, others: false, bins: 3, sortBy: -1),
         const ChartData());
-    expect(bins.categories, hasLength(3));
-    expect(bins.series.single.values.fold(0.0, (a, b) => a + b), 6);
+    expect(bins.data.categories, hasLength(3));
+    expect(bins.data.series.single.values.fold(0.0, (a, b) => a + b), 6);
   });
 
   // A flow as where the money goes, bubbles in groups, a radar against
@@ -324,8 +324,9 @@ void main() {
         const SheetLink("g", CellRange(0, 0, 3, 2),
             labels: 0, series: [2], colourBy: 1),
         const ChartData());
-    expect(d.groups, ["Top four", "Top four", "Chasing"]);
-    expect(d.marks.toSet(), hasLength(2), reason: "a colour a group");
+    expect(d.reading.groups, ["Top four", "Top four", "Chasing"]);
+    expect(d.reading.categoryColours.toSet(), hasLength(2),
+        reason: "a colour a group");
 
     Future<Set<int>> colours(ChartElement e) async {
       var recorder = ui.PictureRecorder();

@@ -69,8 +69,8 @@ Color? inkOn(Color fill) => fill.a < 0.6
 /// _itemColour is item [i]'s colour: the chart's slice colours, else the
 /// palette; one colour an item whatever the series.
 Color _itemColour(ChartElement e, int i) =>
-    // A highlight's or a colour-by's colour first (ChartData.marks).
-    e.data.markAt(i) ??
+    // A highlight's or a colour-by's colour first (the reading's own colours).
+    e.reading.colourAt(i) ??
     (i < e.sliceColors.length
         ? e.sliceColors[i]
         : chartPalette[i % chartPalette.length]);
@@ -189,7 +189,7 @@ void _gauge(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   }
   var first = sliceProgress(e, reveal, 0, shown).size.clamp(0.0, 1.0);
   var middle = e.centreLabel.trim().isNotEmpty
-      ? liveWords(e.data, e.centreLabel)
+      ? liveWords(e.shown, e.centreLabel)
       : several || !(e.yMax.isFinite && e.yMax > 0)
           ? "${(values.first / total * 100 * first).round()}%"
           : _value(e, values.first * first);

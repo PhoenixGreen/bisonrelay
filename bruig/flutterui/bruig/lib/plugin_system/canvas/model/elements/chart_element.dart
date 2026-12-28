@@ -4,7 +4,6 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 
 // The chart's data, design, highlights, animation and key live in their own
 // files, exported so that importing chart_element.dart still brings a whole
@@ -88,7 +87,7 @@ class ChartLabel {
         height: height ?? this.height,
       );
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> _toJson() => {
         if (!show) "off": true,
         if (hasPlace) "x": x,
         if (hasPlace) "y": y,
@@ -96,7 +95,7 @@ class ChartLabel {
         if (hasPlace) "h": height,
       };
 
-  factory ChartLabel.fromJson(Map<String, dynamic> json) => ChartLabel(
+  factory ChartLabel._fromJson(Map<String, dynamic> json) => ChartLabel(
         show: !jsonBool(json["off"], false),
         x: jsonIn(json["x"], _defaults.x, -1, 2),
         y: jsonIn(json["y"], _defaults.y, -1, 2),
@@ -142,9 +141,9 @@ class ChartBody {
               height: want.height / box.height,
             );
 
-  Map<String, dynamic> toJson() => {"x": x, "y": y, "w": width, "h": height};
+  Map<String, dynamic> _toJson() => {"x": x, "y": y, "w": width, "h": height};
 
-  factory ChartBody.fromJson(Map<String, dynamic> json) => ChartBody(
+  factory ChartBody._fromJson(Map<String, dynamic> json) => ChartBody(
         x: jsonIn(json["x"], _defaults.x, -1, 2),
         y: jsonIn(json["y"], _defaults.y, -1, 2),
         width: jsonIn(json["w"], _defaults.width, 0, 2),
@@ -175,9 +174,10 @@ class ChartElement extends CanvasElement implements SheetView {
   final ChartType type;
   final ChartData data;
 
-  /// fromTable is the canvas table the numbers came from, if any, so a
-  /// table refresh brings the chart along; [data] is still its own copy.
-  final TableLink fromTable;
+  /// reading is what its sheet says of [data] beyond the numbers (see
+  /// ChartReading): worked out as the sheet is read, drawn from, and never
+  /// saved, so a chart read from a file has none until its sheet is read.
+  final ChartReading reading;
 
   final String title;
   final String description;
@@ -327,7 +327,7 @@ class ChartElement extends CanvasElement implements SheetView {
   final SheetLink? sheet;
 
   /// highlights are marks picked out in colours of their own (see
-  /// chart_highlight.dart), worked into the data's marks by data_sync.dart.
+  /// chart_highlight.dart), worked into its reading by data_sync.dart.
   final List<ChartHighlight> highlights;
 
   /// notes are lines, bands and words drawn on it (chart_highlight.dart).
@@ -343,12 +343,12 @@ class ChartElement extends CanvasElement implements SheetView {
   final int stepAt;
 
   /// follow is what moves it between steps: its own pace, the timeline's
-  /// marks, or the scenes (chart_play.dart). Kept by name, for older builds.
-  final String follow;
+  /// marks, the scenes, the narration or the words said.
+  final ChartStepsFollow follow;
 
-  /// panel fills the chart's box behind everything (a style's ground, so a
+  /// ground fills the chart's box behind everything (a style's ground, so a
   /// dark chart reads on a light page); clear for none.
-  final Color panel;
+  final Color ground;
 
   /// style is the name of the style last given (data_styles.dart), shown as
   /// picked in its settings. Empty, none. A name, whose colours are the
@@ -362,7 +362,7 @@ class ChartElement extends CanvasElement implements SheetView {
     super.base, {
     this.type = ChartType.bar,
     this.data = const ChartData(),
-    this.fromTable = const TableLink(),
+    this.reading = const ChartReading(),
     this.title = "",
     this.description = "",
     this.titleBox = const ChartLabel(),
@@ -423,8 +423,8 @@ class ChartElement extends CanvasElement implements SheetView {
     this.play = 0,
     this.steps = const [],
     this.stepAt = 0,
-    this.follow = "time",
-    this.panel = const Color(0x00000000),
+    this.follow = ChartStepsFollow.time,
+    this.ground = const Color(0x00000000),
     this.style = "",
     this.design = const ChartDesign(),
   });
@@ -525,10 +525,17 @@ class ChartElement extends CanvasElement implements SheetView {
       notes: step.notes,
       sheet: sheet?.copyWith(at: step.at));
 
+  /// shown is its numbers and their reading, as drawn.
+  ChartShown get shown => (data: data, reading: reading);
+
+  /// withShown is the chart drawn with [s]'s numbers and reading.
+  ChartElement withShown(ChartShown s) =>
+      copyWith(data: s.data, reading: s.reading);
+
   ChartElement copyWith({
     ChartType? type,
     ChartData? data,
-    TableLink? fromTable,
+    ChartReading? reading,
     String? title,
     String? description,
     ChartLabel? titleBox,
@@ -590,15 +597,15 @@ class ChartElement extends CanvasElement implements SheetView {
     double? play,
     List<ChartStep>? steps,
     int? stepAt,
-    String? follow,
-    Color? panel,
+    ChartStepsFollow? follow,
+    Color? ground,
     String? style,
     ChartDesign? design,
   }) =>
       _copy(base,
           type: type,
           data: data,
-          fromTable: fromTable,
+          reading: reading,
           title: title,
           description: description,
           titleBox: titleBox,
@@ -661,14 +668,14 @@ class ChartElement extends CanvasElement implements SheetView {
           steps: steps,
           stepAt: stepAt,
           follow: follow,
-          panel: panel,
+          ground: ground,
           style: style,
           design: design);
 
   /// mapOwnColours maps the chart's series, type, box, highlights, notes,
   /// story steps and arrival, and its own colours: the grid's and axes'
   /// hidden while they are off, the axis labels' (none is the label type's,
-  /// and stays none) while those labels are off, the points' and the panel's
+  /// and stays none) while those labels are off, the points' and the ground
   /// while transparent (as they are saved). The series', slices' and up and
   /// down colours are seen where its way draws them (ChartType.coloursDrawn)
   /// or its key does.
@@ -707,7 +714,7 @@ class ChartElement extends CanvasElement implements SheetView {
     var highlights = p.list(this.highlights, (h) => h.mapColours(f));
     var notes = p.list(this.notes, (n) => n.mapColours(f));
     var steps = p.list(this.steps, (s) => s.mapColours(f));
-    var panel = p(this.panel, shown: this.panel.a > 0);
+    var ground = p(this.ground, shown: this.ground.a > 0);
     if (!p.changed) return this;
     return copyWith(
       data: data,
@@ -729,7 +736,7 @@ class ChartElement extends CanvasElement implements SheetView {
       highlights: highlights,
       notes: notes,
       steps: steps,
-      panel: panel,
+      ground: ground,
     );
   }
 
@@ -738,7 +745,7 @@ class ChartElement extends CanvasElement implements SheetView {
     ElementBase newBase, {
     ChartType? type,
     ChartData? data,
-    TableLink? fromTable,
+    ChartReading? reading,
     String? title,
     String? description,
     ChartLabel? titleBox,
@@ -800,15 +807,15 @@ class ChartElement extends CanvasElement implements SheetView {
     double? play,
     List<ChartStep>? steps,
     int? stepAt,
-    String? follow,
-    Color? panel,
+    ChartStepsFollow? follow,
+    Color? ground,
     String? style,
     ChartDesign? design,
   }) =>
       ChartElement(newBase,
           type: type ?? this.type,
           data: data ?? this.data,
-          fromTable: fromTable ?? this.fromTable,
+          reading: reading ?? this.reading,
           title: title ?? this.title,
           description: description ?? this.description,
           titleBox: titleBox ?? this.titleBox,
@@ -872,7 +879,7 @@ class ChartElement extends CanvasElement implements SheetView {
           steps: steps ?? this.steps,
           stepAt: stepAt ?? this.stepAt,
           follow: follow ?? this.follow,
-          panel: panel ?? this.panel,
+          ground: ground ?? this.ground,
           style: style ?? this.style,
           design: design ?? this.design);
 
@@ -880,13 +887,12 @@ class ChartElement extends CanvasElement implements SheetView {
   Map<String, dynamic> props() => {
         "type": type.name,
         "data": data.toJson(),
-        if (fromTable.on) "fromTable": fromTable.toJson(),
         if (title.isNotEmpty) "title": title,
         if (description.isNotEmpty) "desc": description,
-        if (titleBox.toJson().isNotEmpty) "titleBox": titleBox.toJson(),
-        if (descriptionBox.toJson().isNotEmpty)
-          "descBox": descriptionBox.toJson(),
-        if (!body.isWhole) "body": body.toJson(),
+        if (titleBox._toJson().isNotEmpty) "titleBox": titleBox._toJson(),
+        if (descriptionBox._toJson().isNotEmpty)
+          "descBox": descriptionBox._toJson(),
+        if (!body.isWhole) "body": body._toJson(),
         if (animation.any) "anim": animation.toJson(),
         // Kept even with the legend switched off, so it comes back as left.
         if (showLegend || legend.toJson().length > 1)
@@ -948,8 +954,8 @@ class ChartElement extends CanvasElement implements SheetView {
         if (play > 0) "play": play,
         if (steps.isNotEmpty) "steps": [for (var st in steps) st.toJson()],
         if (steps.isNotEmpty) "stepAt": stepAt,
-        if (follow != _defaults.follow) "follow": follow,
-        if (panel.a > 0) "panel": colorToJson(panel),
+        if (follow != _defaults.follow) "follow": follow.name,
+        if (ground.a > 0) "panel": colorToJson(ground),
         if (style.isNotEmpty) "style": style,
         if (design.any) "design": design.toJson(),
       };
@@ -958,17 +964,15 @@ class ChartElement extends CanvasElement implements SheetView {
     var steps =
         jsonList(json["steps"], ChartStep.fromJson, most: maxChartMarkings);
     return ChartElement(b,
-        type: ChartType.fromName(jsonStr(json["type"])),
+        type: jsonEnum(ChartType.values, json["type"], _defaults.type),
         data: jsonSpec(json["data"], ChartData.fromJson, _defaults.data),
-        fromTable: jsonSpec(
-            json["fromTable"], TableLink.fromJson, _defaults.fromTable),
         title: jsonLabel(json["title"], _defaults.title),
         description: jsonString(json["desc"], _defaults.description),
-        titleBox:
-            jsonSpec(json["titleBox"], ChartLabel.fromJson, _defaults.titleBox),
+        titleBox: jsonSpec(
+            json["titleBox"], ChartLabel._fromJson, _defaults.titleBox),
         descriptionBox: jsonSpec(
-            json["descBox"], ChartLabel.fromJson, _defaults.descriptionBox),
-        body: jsonSpec(json["body"], ChartBody.fromJson, _defaults.body),
+            json["descBox"], ChartLabel._fromJson, _defaults.descriptionBox),
+        body: jsonSpec(json["body"], ChartBody._fromJson, _defaults.body),
         animation: jsonSpec(
             json["anim"], ChartAnimation.fromJson, _defaults.animation),
         legend: jsonSpec(
@@ -1042,7 +1046,8 @@ class ChartElement extends CanvasElement implements SheetView {
         barFloor: jsonLength(json["barFloor"], _defaults.barFloor),
         innerRadius: jsonIn(json["inner"], _defaults.innerRadius, 0, 1),
         centreLabel: jsonString(json["centre"], _defaults.centreLabel),
-        pictoShape: PictoShape.fromName(json["picto"]),
+        pictoShape:
+            jsonEnum(PictoShape.values, json["picto"], _defaults.pictoShape),
         pictoCount: jsonInt(json["pictoN"], _defaults.pictoCount)
             .clamp(1, _maxPictoCount),
         strokeWidth: jsonLength(json["sw"], _defaults.strokeWidth),
@@ -1062,8 +1067,9 @@ class ChartElement extends CanvasElement implements SheetView {
             ? _defaults.stepAt
             : jsonInt(json["stepAt"], _defaults.stepAt)
                 .clamp(0, steps.length - 1),
-        follow: jsonString(json["follow"], _defaults.follow),
-        panel: colorFromJson(json["panel"], _defaults.panel),
+        follow:
+            jsonEnum(ChartStepsFollow.values, json["follow"], _defaults.follow),
+        ground: colorFromJson(json["panel"], _defaults.ground),
         style: jsonString(json["style"], _defaults.style),
         design: ChartDesign.fromJson(json["design"]));
   }
