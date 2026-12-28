@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
 import 'package:flutter/painting.dart';
@@ -55,41 +56,8 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
   var line = (arrived / 0.6).clamp(0.0, 1.0);
   var shown = ((arrived - 0.4) / 0.6).clamp(0.0, 1.0);
 
-  void pill(TextPainter tp, Rect at, Color colour) {
-    if (shown <= 0) return;
-    canvas.saveLayer(
-        at.inflate(2), Paint()..color = Color.fromRGBO(0, 0, 0, shown));
-    canvas.drawRRect(RRect.fromRectAndRadius(at, const Radius.circular(5)),
-        Paint()..color = colour);
-    paintTp(tp, canvas, Offset(at.left + 7, at.top + 4));
-    canvas.restore();
-  }
-
-  void stroke(Path path, Color colour,
-      {bool head = false, double width = 1.8}) {
-    var paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..strokeCap = StrokeCap.round
-      ..color = colour;
-    for (var m in path.computeMetrics()) {
-      canvas.drawPath(m.extractPath(0, m.length * line), paint);
-      if (head && line >= 1) {
-        var tip = m.getTangentForOffset(m.length);
-        if (tip == null) continue;
-        for (var side in [-0.45, 0.45]) {
-          canvas.drawLine(
-              tip.position,
-              tip.position -
-                  Offset(math.cos(-tip.angle + side),
-                          math.sin(-tip.angle + side)) *
-                      size *
-                      0.7,
-              paint);
-        }
-      }
-    }
-  }
+  void pill(TextPainter tp, Rect at, Color colour) =>
+      paintNotePill(canvas, tp, at, colour, shown);
 
   for (var (k, note) in notes) {
     var ink = note.colour.computeLuminance() > 0.45
@@ -120,19 +88,8 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
                 center: to.translate(0, -reach - box.height / 2),
                 width: box.width,
                 height: box.height);
-        var from = Offset(
-            to.dx.clamp(at.left, at.right), to.dy.clamp(at.top, at.bottom));
-        var path = Path()..moveTo(from.dx, from.dy);
-        if (arrow) {
-          var mid = (from + to) / 2;
-          var bend = Offset(-(to - from).dy, (to - from).dx) * 0.25;
-          path.quadraticBezierTo(
-              mid.dx + bend.dx, mid.dy + bend.dy, to.dx, to.dy);
-        } else {
-          path.lineTo(to.dx, to.dy);
-        }
-        stroke(path, note.colour, head: arrow, width: arrow ? 2.2 : 1.5);
-        if (!arrow) canvas.drawCircle(to, 2.5, Paint()..color = note.colour);
+        paintNoteLine(canvas, at, to, note.colour,
+            arrow: arrow, line: line, size: size);
         pill(tp, at, note.colour);
         notePart(ChartPartKind.note, at, index: k);
         tp.dispose();
@@ -156,7 +113,15 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
         var path = Path()
           ..moveTo(p0.dx, p0.dy)
           ..quadraticBezierTo(c.dx, c.dy, p1.dx, p1.dy);
-        stroke(path, note.colour);
+        for (var m in path.computeMetrics()) {
+          canvas.drawPath(
+              m.extractPath(0, m.length * line),
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.8
+                ..strokeCap = StrokeCap.round
+                ..color = note.colour);
+        }
         var tp = words(said, ink);
         var top = (p0 + p1) / 4 + c / 2;
         var at = Rect.fromCenter(
@@ -167,5 +132,78 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
       default:
         break;
     }
+  }
+}
+
+/// paintNotePill draws a note's words [tp] on a pill of [colour] at [at],
+/// faded in [shown] of the way.
+void paintNotePill(
+    ui.Canvas canvas, TextPainter tp, Rect at, Color colour, double shown) {
+  if (shown <= 0) return;
+  canvas.saveLayer(
+      at.inflate(2), Paint()..color = Color.fromRGBO(0, 0, 0, shown));
+  canvas.drawRRect(RRect.fromRectAndRadius(at, const Radius.circular(5)),
+      Paint()..color = colour);
+  paintTp(tp, canvas, Offset(at.left + 7, at.top + 4));
+  canvas.restore();
+}
+
+/// paintNoteLine draws a callout's or an arrow note's line from the edge of
+/// [box] nearest [to], drawn on [line] of the way: straight to a dot on the
+/// mark for a callout, bowed and headed for an arrow ([size] its head's
+/// scale). It stops [short] before [to].
+void paintNoteLine(ui.Canvas canvas, Rect box, Offset to, Color colour,
+    {required bool arrow,
+    required double line,
+    required double size,
+    double short = 0}) {
+  var from = Offset(
+      to.dx.clamp(box.left, box.right), to.dy.clamp(box.top, box.bottom));
+  var end = to + (from - to) / math.max(1, (from - to).distance) * short;
+  var path = Path()..moveTo(from.dx, from.dy);
+  if (arrow) {
+    var mid = (from + end) / 2;
+    var bend = Offset(-(end - from).dy, (end - from).dx) * 0.25;
+    path.quadraticBezierTo(mid.dx + bend.dx, mid.dy + bend.dy, end.dx, end.dy);
+  } else {
+    path.lineTo(end.dx, end.dy);
+  }
+  var stroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = arrow ? 2.2 : 1.5
+    ..strokeCap = StrokeCap.round
+    ..color = colour;
+  for (var m in path.computeMetrics()) {
+    canvas.drawPath(m.extractPath(0, m.length * line), stroke);
+    if (arrow && line >= 1) {
+      var tip = m.getTangentForOffset(m.length);
+      // A Tangent's angle is upside down: the line heads at minus it, so
+      // back along the line is a half turn from there.
+      if (tip != null) {
+        paintArrowHead(canvas, tip.position, math.pi - tip.angle, size * 0.7,
+            0.45, stroke);
+      }
+    }
+  }
+  if (!arrow) canvas.drawCircle(to, 2.5, Paint()..color = colour);
+}
+
+/// paintArrowHead draws an arrowhead at [tip] from its barbs (arrowBarbs):
+/// two strokes in [paint], or [filled] to the tip.
+void paintArrowHead(ui.Canvas canvas, Offset tip, double back, double length,
+    double spread, Paint paint,
+    {bool filled = false}) {
+  var (a, b) = arrowBarbs(tip, back, length, spread);
+  if (filled) {
+    canvas.drawPath(
+        Path()
+          ..moveTo(tip.dx, tip.dy)
+          ..lineTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy)
+          ..close(),
+        paint);
+  } else {
+    canvas.drawLine(tip, a, paint);
+    canvas.drawLine(tip, b, paint);
   }
 }

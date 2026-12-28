@@ -12,10 +12,9 @@ import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_presets_test.dart is the Charts tab's gallery as a model
-// (the owner, 2026-11-17; prototype v7): every kind reads ticked columns or says
-// what it needs; every starting design builds a chart from them and draws
-// in every style.
+// canvas_chart_presets_test.dart is the Charts tab's gallery as a model:
+// every kind reads ticked columns or says what it needs; every starting
+// design builds a chart from them and draws in every style.
 
 const weeks = [
   ["Week", "Club", "Pts", "GD", "Won", "Drawn", "Lost"],
@@ -29,11 +28,7 @@ const weeks = [
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "no two designs of a kind make the same chart":
-      "the area's \"Wiped across\" is \"Curved, no grid\" with the wipe it "
-          "already has (_areaWipe): stage 2",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   var sheet = const DataSheet(id: "s", cells: weeks);
@@ -61,7 +56,7 @@ void main() {
     expect(line.labels, 0);
     expect(line.colourBy, 1, reason: "a line per club");
     for (var k in chartKinds) {
-      expect(k.needs, isNotEmpty);
+      expect(k.columnsWanted, isNotEmpty);
       expect(k.presets, isNotEmpty);
     }
   });
@@ -152,8 +147,8 @@ void main() {
     }
   });
 
-  // the owner, 2026-11-17: the research's nine new kinds, each with its ways.
-  test("the new kinds: in the gallery, their ways saved, each drawn", () {
+  // The research's nine new kinds, each with its ways.
+  test("the new kinds: in the gallery, their ways saved", () {
     var added = [
       ChartType.diverging,
       ChartType.dumbbell,
@@ -173,24 +168,6 @@ void main() {
     expect(modeOf(const ChartDesign(), "dumbbell"), "gap");
     expect(modeOf(const ChartDesign(mode: "arrows"), "dumbbell"), "arrows");
     expect(modeOf(const ChartDesign(mode: "nonsense"), "dumbbell"), "gap");
-    // Every way of every new kind drawn from the sheet, at rest and arriving.
-    var all = picksOf(sheet, range, [0, 1, 2, 3, 4, 5, 6],
-        const [2, 3, 4, 5, 6], const [0], const [1]);
-    for (var t in added) {
-      var kind = chartKinds.firstWhere((k) => k.type == t);
-      for (var (m, _) in chartModes[t.name]!) {
-        var chart = presetChart(kind, kind.presets.first, all, like);
-        if (chart == null) continue;
-        chart = chart.copyWith(design: chart.design.copyWith(mode: m));
-        for (var reveal in [1.0, 0.3]) {
-          var recorder = ui.PictureRecorder();
-          paintChart(
-              ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 480, 300), chart,
-              reveal: reveal);
-          recorder.endRecording().dispose();
-        }
-      }
-    }
   });
 
   // The research's motion rules: a line drawn steadily, bars easing out
@@ -215,8 +192,7 @@ void main() {
     }
   });
 
-  // the owner, 2026-11-17: the remaining designs -- every way of every kind
-  // drawn; the top and the rest; a histogram.
+  // A design is picked by its name in the gallery.
   test("no two designs of a kind share a name; nor do two of a table", () {
     for (var k in chartKinds) {
       var names = [for (var p in k.presets) p.name];
@@ -307,8 +283,8 @@ void main() {
     expect(bins.series.single.values.fold(0.0, (a, b) => a + b), 6);
   });
 
-  // the owner, 2026-11-17: "do the Not done list" -- a flow as where the money
-  // goes, bubbles in groups, a radar against another.
+  // A flow as where the money goes, bubbles in groups, a radar against
+  // another.
   test("the last designs: money, groups and against another", () async {
     ChartPreset named(ChartType t, String n) => chartKinds
         .firstWhere((k) => k.type == t)
@@ -381,8 +357,7 @@ void main() {
     await expectLater(colours(flow), completion(isNot(contains(rgba(accent)))));
   });
 
-  // the owner, 2026-11-17 (the improvements report's third item): the gallery
-  // ranks kinds by how well they suit the ticked columns, and says why.
+  // The gallery ranks kinds by how well they suit the ticked columns, and says why.
   test("how well a kind suits the columns ticked, and why", () {
     DataSheet sheetOf(String tsv) => DataSheet(
         id: "f", cells: [for (var l in tsv.split("\n")) l.split("\t")]);

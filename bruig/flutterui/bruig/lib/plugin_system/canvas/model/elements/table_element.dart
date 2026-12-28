@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 
-// Exported so that importing table_element.dart brings the sort too.
+// Exported so that importing table_element.dart brings the sort and a
+// rule's comparisons too.
+export 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 export 'package:bruig/plugin_system/canvas/model/elements/table_sort.dart';
 
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -341,32 +344,20 @@ enum TableMatch {
 class TableWhen {
   final String column;
 
-  /// op is one of ">=", "<=", ">", "<" and "=".
-  final String op;
+  final CompareOp op;
   final double value;
   const TableWhen(this.column, this.op, this.value);
 
-  static const _ops = [">=", "<=", ">", "<", "="];
-
-  bool _holds(double n) => switch (op) {
-        ">=" => n >= value,
-        "<=" => n <= value,
-        ">" => n > value,
-        "<" => n < value,
-        _ => n == value,
-      };
-
-  TableWhen copyWith({String? column, String? op, double? value}) =>
+  TableWhen copyWith({String? column, CompareOp? op, double? value}) =>
       TableWhen(column ?? this.column, op ?? this.op, value ?? this.value);
 
-  Map<String, dynamic> toJson() => {"col": column, "op": op, "v": value};
+  Map<String, dynamic> toJson() => {"col": column, "op": op.symbol, "v": value};
 
   static TableWhen? fromJson(dynamic json) {
     if (json is! Map) return null;
-    var op = json["op"];
     var v = json["v"];
     return TableWhen(jsonString(json["col"], ""),
-        _ops.contains(op) ? op as String : ">=", v is num ? v.toDouble() : 0);
+        CompareOp.fromSymbol(json["op"]), v is num ? v.toDouble() : 0);
   }
 
   @override
@@ -454,7 +445,7 @@ class TableRule {
       var k = _columnIndexOf(w.column, header);
       if (k < 0) return false;
       var n = cellNumber(cellAt(k));
-      if (n == null || !w._holds(n)) return false;
+      if (n == null || !w.op.holds(n, w.value)) return false;
     }
     return true;
   }

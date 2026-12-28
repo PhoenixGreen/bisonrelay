@@ -629,18 +629,16 @@ extension ChartsPartPanels on ChartsDesignState {
                             (v) => put(h.copyWith(by: v))),
                       ]),
                     if (h.reach == ChartReach.when)
+                      // Keyed by symbol, as the pills always were.
                       studioSeg<String>(
                           id: "chartsOp",
                           label: "Is",
-                          value: h.op,
-                          options: const [
-                            (">=", "at least"),
-                            ("<=", "at most"),
-                            (">", "over"),
-                            ("<", "under"),
-                            ("=", "exactly"),
+                          value: h.op.symbol,
+                          options: [
+                            for (var o in CompareOp.values) (o.symbol, o.words)
                           ],
-                          onChanged: (v) => put(h.copyWith(op: v))),
+                          onChanged: (v) =>
+                              put(h.copyWith(op: CompareOp.fromSymbol(v)))),
                   ],
                   help: "Made like a table style: what it picks out, then "
                       "its look. Later highlights win where two pick out the "

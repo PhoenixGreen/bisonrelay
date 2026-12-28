@@ -441,7 +441,9 @@ extension _TableStylePanel on _TableDesignState {
               "+ Only where a number is…",
               const ValueKey("tableStyleWhenAdd"),
               () => _setRule(
-                  i, rule.copyWith(when: TableWhen(numeric.last, ">=", 0)))
+                  i,
+                  rule.copyWith(
+                      when: TableWhen(numeric.last, CompareOp.atLeast, 0)))
             ),
           ]),
         ]),
@@ -476,19 +478,14 @@ extension _TableStylePanel on _TableDesignState {
             },
           ),
         ]),
+        // Keyed by symbol, as the pills always were.
         studioSeg<String>(
             id: "tableStyleWhenOp",
             label: "Is",
-            value: w.op,
-            options: const [
-              (">=", "or more"),
-              ("<=", "or less"),
-              (">", "over"),
-              ("<", "under"),
-              ("=", "exactly"),
-            ],
-            onChanged: (v) =>
-                _setRule(i, rule.copyWith(when: w.copyWith(op: v)))),
+            value: w.op.symbol,
+            options: [for (var o in CompareOp.values) (o.symbol, o.shortWords)],
+            onChanged: (v) => _setRule(i,
+                rule.copyWith(when: w.copyWith(op: CompareOp.fromSymbol(v))))),
         _note("Changes as the numbers do: ${whenWords(w)}."),
         studioButtons([
           studioButton("No number condition",

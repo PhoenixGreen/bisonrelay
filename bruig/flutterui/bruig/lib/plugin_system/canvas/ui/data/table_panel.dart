@@ -255,10 +255,6 @@ extension _TablePanel on _TableDesignState {
           key: ValueKey(id),
           label: "Typeface",
           value: spec.fontFamily,
-          options: [
-            if (!canvasFonts.contains(spec.fontFamily))
-              (spec.fontFamily, spec.fontFamily),
-            for (var f in canvasFonts) (f, f),
-          ],
+          options: fontOptions(spec.fontFamily),
           onChanged: (f) => set(spec.copyWith(fontFamily: f)));
 }

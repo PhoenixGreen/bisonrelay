@@ -193,13 +193,7 @@ String _keysWords(List<String> keys) {
 String whenWords(TableWhen w) {
   var v =
       w.value == w.value.roundToDouble() ? "${w.value.round()}" : "${w.value}";
-  return "${w.column} ${switch (w.op) {
-    ">=" => "is $v or more",
-    "<=" => "is $v or less",
-    ">" => "is over $v",
-    "<" => "is under $v",
-    _ => "is $v",
-  }}";
+  return "${w.column} ${w.op.sentence(v)}";
 }
 
 /// _colourWord names a colour roughly, as you would say it.
@@ -439,10 +433,13 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
       var n = cellNumber(t.cell(row, col));
       if (n != null && head.isNotEmpty) {
         var v = n == n.roundToDouble() ? "${n.round()}" : "$n";
-        out.add(ReachOption("$colName $v or more",
-            TableRule(column: colKey, when: TableWhen(colKey, ">=", n))));
+        out.add(ReachOption(
+            "$colName $v or more",
+            TableRule(
+                column: colKey,
+                when: TableWhen(colKey, CompareOp.atLeast, n))));
         out.add(ReachOption("Rows where $colName is $v or more",
-            TableRule(when: TableWhen(colKey, ">=", n))));
+            TableRule(when: TableWhen(colKey, CompareOp.atLeast, n))));
       }
       var words = t.cell(row, col).trim().split(RegExp(r"\s+"));
       if (words.length > 1) {

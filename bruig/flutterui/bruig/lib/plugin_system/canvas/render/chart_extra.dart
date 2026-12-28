@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_analysis.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_notes.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
 import 'package:bruig/plugin_system/canvas/model/world_map.dart';
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
@@ -349,13 +350,16 @@ void _dumbbell(
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(Offset(x0, y), Offset(x1, y), paint);
         var dir = x1 >= x0 ? 1.0 : -1.0;
-        canvas.drawPath(
-            Path()
-              ..moveTo(x1 + dir * dot * 0.4, y)
-              ..lineTo(x1 - dir * dot, y - dot * 0.8)
-              ..lineTo(x1 - dir * dot, y + dot * 0.8)
-              ..close(),
-            Paint()..color = c);
+        // A filled head reaching a little past the end, back to 1.4 dots
+        // behind it and 0.8 either side.
+        paintArrowHead(
+            canvas,
+            Offset(x1 + dir * dot * 0.4, y),
+            dir > 0 ? math.pi : 0,
+            dot * math.sqrt(1.4 * 1.4 + 0.8 * 0.8),
+            math.atan2(0.8, 1.4),
+            Paint()..color = c,
+            filled: true);
       case "range":
         var r = Rect.fromLTRB(
             math.min(x0, x1), y - dot * 0.7, math.max(x0, x1), y + dot * 0.7);

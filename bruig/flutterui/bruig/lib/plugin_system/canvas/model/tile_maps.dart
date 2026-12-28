@@ -1,14 +1,16 @@
+import 'package:bruig/plugin_system/canvas/model/world_map.dart';
+
 // tile_maps.dart is where places sit on the tile map (chart_extra.dart):
 // the US states, Europe's countries and the UK's nations and regions, a
 // square each, roughly as they lie. Here, not with the painter, so the
 // gallery can tell which map a sheet's places are on (chart_presets.dart).
 
 /// europeCountries is where each European country's tile sits, by its
-/// two-letter code (GB and UK, GR and EL alike), roughly as the continent
-/// lies.
+/// two-letter code, roughly as the continent lies. UK and EL are read as
+/// GB and GR (codeAliases).
 const Map<String, (int, int)> europeCountries = {
   "IS": (0, 0), "NO": (5, 0), "SE": (6, 0), "FI": (7, 0), //
-  "IE": (1, 1), "GB": (2, 1), "UK": (2, 1), "DK": (5, 1), "LV": (7, 1),
+  "IE": (1, 1), "GB": (2, 1), "DK": (5, 1), "LV": (7, 1),
   "EE": (8, 1), //
   "BE": (2, 2), "NL": (3, 2), "DE": (4, 2), "PL": (5, 2), "LT": (6, 2),
   "BY": (7, 2), //
@@ -19,7 +21,7 @@ const Map<String, (int, int)> europeCountries = {
   "AD": (1, 5), "MC": (2, 5), "IT": (3, 5), "SI": (4, 5), "HR": (5, 5),
   "RS": (6, 5), "BG": (7, 5), //
   "MT": (3, 6), "BA": (5, 6), "ME": (6, 6), "MK": (7, 6), "TR": (8, 6), //
-  "AL": (6, 7), "GR": (7, 7), "EL": (7, 7), "CY": (9, 7),
+  "AL": (6, 7), "GR": (7, 7), "CY": (9, 7),
 };
 
 /// ukRegions is where each of the UK's twelve nations and regions (ITL1)
@@ -64,7 +66,12 @@ const _ukNames = {
   (Map<String, (int, int)>, List<String>)? out;
   for (var map in [usStates, europeCountries, ukRegions]) {
     var named = [
-      for (var c in codes) map == ukRegions ? (_ukNames[c] ?? c) : c,
+      for (var c in codes)
+        map == ukRegions
+            ? (_ukNames[c] ?? c)
+            : map == europeCountries
+                ? (codeAliases[c] ?? c)
+                : c,
     ];
     var known = named.where(map.containsKey).length;
     if (known * 2 > codes.length && known > best) {

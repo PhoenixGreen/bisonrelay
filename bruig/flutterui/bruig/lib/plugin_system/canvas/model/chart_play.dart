@@ -72,25 +72,13 @@ List<String> throughDates(DataSheet sheet, SheetLink link) {
 
 /// stepOf is step [k] of [e] as it stands: the one being worked on is the
 /// chart's own fields, the others as kept.
-ChartStep stepOf(ChartElement e, int k) => k == e.stepAt
-    ? ChartStep(
-        name: e.steps[k].name,
-        title: e.title,
-        highlights: e.highlights,
-        notes: e.notes,
-        at: e.sheet?.at ?? "")
-    : e.steps[k];
+ChartStep stepOf(ChartElement e, int k) =>
+    k == e.stepAt ? e.asStep(name: e.steps[k].name) : e.steps[k];
 
-/// _chartWithStep is [e] showing step [k]: its title, highlights, notes and
-/// date. Its data is not read again: see [chartPlaying].
-ChartElement _chartWithStep(ChartElement e, int k) {
-  var st = stepOf(e, k);
-  return e.copyWith(
-      title: st.title,
-      highlights: st.highlights,
-      notes: st.notes,
-      sheet: e.sheet?.copyWith(at: st.at));
-}
+/// _chartWithStep is [e] showing step [k]. Its data is not read again: see
+/// [chartPlaying].
+ChartElement _chartWithStep(ChartElement e, int k) =>
+    e.showingStep(stepOf(e, k));
 
 /// chartPlaying is [e] as it is [seconds] after it arrived, read from
 /// [sheet]: through its steps, each held then eased into the next; or

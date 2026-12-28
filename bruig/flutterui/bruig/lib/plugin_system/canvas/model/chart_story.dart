@@ -96,6 +96,8 @@ ChartElement storySteps(ChartElement e, List<String> lines) {
           name: "Line ${i + 1}",
           title: line,
           at: e.sheet?.at ?? "",
+          // The chart's own notes stay with the first step, where it stood.
+          notes: i == 0 ? e.notes : const [],
           highlights: [
             for (var n in names)
               if (n.trim().isNotEmpty && says(line, n))
@@ -104,12 +106,9 @@ ChartElement storySteps(ChartElement e, List<String> lines) {
           ]),
   ];
   // The chart's own title and lights are the first step's (see stepOf).
-  return e.copyWith(
-      steps: steps,
-      stepAt: 0,
-      title: steps.first.title,
-      highlights: steps.first.highlights,
-      follow: ChartStepsFollow.speech.name);
+  return e
+      .showingStep(steps.first)
+      .copyWith(steps: steps, stepAt: 0, follow: ChartStepsFollow.speech.name);
 }
 
 /// chartShownAt is [e] on [frame] (and [between] a frame on): at its step,

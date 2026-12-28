@@ -222,6 +222,7 @@ class ChartAnimation {
     ChartEase? ease,
     ElementLoop? loop,
     bool? seriesInTurn,
+    int? length,
   }) =>
       ChartAnimation(
         seriesInTurn: seriesInTurn ?? this.seriesInTurn,
@@ -231,7 +232,7 @@ class ChartAnimation {
         flipOrder: flipOrder ?? this.flipOrder,
         gap: gap ?? this.gap,
         ease: ease ?? this.ease,
-        length: length,
+        length: length ?? this.length,
         loop: loop ?? this.loop,
       );
 

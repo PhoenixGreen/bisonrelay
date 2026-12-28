@@ -22,6 +22,8 @@ import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_style_picker.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart'
     show sheetColumnName;
+import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart'
+    show fontOptions;
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/gestures.dart';

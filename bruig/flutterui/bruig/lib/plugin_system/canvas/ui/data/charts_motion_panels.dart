@@ -319,13 +319,7 @@ extension ChartsMotionPanels on ChartsDesignState {
       ChartReach.one => "Just ${h.who.isEmpty ? "one" : h.who}",
       ChartReach.top => "Top ${h.n} by $by",
       ChartReach.bottom => "Bottom ${h.n} by $by",
-      ChartReach.when => "$by ${switch (h.op) {
-          ">=" => "at least",
-          "<=" => "at most",
-          ">" => "over",
-          "<" => "under",
-          _ => "exactly",
-        }} ${ChartsDesignState._num(h.value)}",
+      ChartReach.when => "$by ${h.op.words} ${ChartsDesignState._num(h.value)}",
     };
   }
 
@@ -339,11 +333,7 @@ extension ChartsMotionPanels on ChartsDesignState {
               ValueKey(id),
               "Typeface",
               spec.fontFamily,
-              [
-                if (!canvasFonts.contains(spec.fontFamily))
-                  (spec.fontFamily, spec.fontFamily),
-                for (var f in canvasFonts) (f, f),
-              ],
+              fontOptions(spec.fontFamily),
               (f) => set(spec.copyWith(fontFamily: f))),
           size,
         ], flex: [

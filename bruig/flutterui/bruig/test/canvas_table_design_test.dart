@@ -150,7 +150,7 @@ void main() {
       var t = table0().copyWith(rules: [
         const TableRule(
             column: "Pts",
-            when: TableWhen("Pts", ">=", 44),
+            when: TableWhen("Pts", CompareOp.atLeast, 44),
             style: TableCellStyle(weight: 700)),
       ]);
       expect(styleCells(t, t.rules[0]), [(1, 4), (2, 4)]);
@@ -163,12 +163,12 @@ void main() {
       const r = TableRule(
           keys: ["Arsenal", "Chelsea"],
           keyColumn: "Club",
-          when: TableWhen("GD", "<", 20));
+          when: TableWhen("GD", CompareOp.under, 20));
       var back = TableRule.fromJson(
           jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>);
       expect(back.keys, ["Arsenal", "Chelsea"]);
       expect(back.keyColumn, "Club");
-      expect(back.when, const TableWhen("GD", "<", 20));
+      expect(back.when, const TableWhen("GD", CompareOp.under, 20));
     });
 
     test("what a click offers", () {

@@ -6,13 +6,15 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 
-// The chart's data, animation and key live in their own files, exported so
-// that importing chart_element.dart still brings a whole chart.
+// The chart's data, design, highlights, animation and key live in their own
+// files, exported so that importing chart_element.dart still brings a whole
+// chart.
 export 'package:bruig/plugin_system/canvas/model/elements/chart_animation.dart';
 export 'package:bruig/plugin_system/canvas/model/elements/chart_design.dart';
 export 'package:bruig/plugin_system/canvas/model/elements/chart_data.dart';
 export 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 export 'package:bruig/plugin_system/canvas/model/elements/chart_legend.dart';
+export 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 
 import 'package:bruig/plugin_system/canvas/model/elements/chart_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_design.dart';
@@ -501,6 +503,23 @@ class ChartElement extends CanvasElement implements SheetView {
 
   @override
   ChartElement withLink(SheetLink link) => copyWith(sheet: link);
+
+  /// asStep is the chart's own title, highlights, notes and date as a step
+  /// named [name]: the step being worked on, as it stands.
+  ChartStep asStep({String name = ""}) => ChartStep(
+      name: name,
+      title: title,
+      highlights: highlights,
+      notes: notes,
+      at: sheet?.at ?? "");
+
+  /// showingStep is the chart with [step]'s title, highlights, notes and
+  /// date as its own; its data is not read again.
+  ChartElement showingStep(ChartStep step) => copyWith(
+      title: step.title,
+      highlights: step.highlights,
+      notes: step.notes,
+      sheet: sheet?.copyWith(at: step.at));
 
   ChartElement copyWith({
     ChartType? type,

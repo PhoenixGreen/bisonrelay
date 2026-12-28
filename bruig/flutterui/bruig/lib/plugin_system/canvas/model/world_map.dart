@@ -78,6 +78,10 @@ List<WorldCountry> get worldCountries {
   return out;
 }
 
+/// codeAliases are the two-letter codes some lists use in place of the
+/// ISO ones: the UK's for Great Britain, the EU's for Greece.
+const codeAliases = {"UK": "GB", "EL": "GR"};
+
 /// countryFor is the country [place] names: its two- or three-letter code
 /// (GB and UK, GR and EL alike) or its name, any case; null for none.
 WorldCountry? countryFor(String place) {
@@ -90,8 +94,7 @@ WorldCountry? countryFor(String place) {
   };
   var key = place.trim().toUpperCase();
   const aliases = {
-    "UK": "GB",
-    "EL": "GR",
+    ...codeAliases,
     "USA": "US",
     "UNITED KINGDOM": "GB",
     "ENGLAND": "GB",

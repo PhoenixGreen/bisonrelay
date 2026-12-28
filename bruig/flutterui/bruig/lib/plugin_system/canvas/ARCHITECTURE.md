@@ -91,6 +91,10 @@ Reading never refuses a document. Every field has a fallback for a missing
 or mistyped value (`jsonString`, `jsonInt`, `jsonSpec`, `jsonEnum`...),
 so an older build reads a newer file as well as it can and a newer build
 reads an older one. `canvasFormatVersion` is written but is never used to refuse a file.
+An enum is saved by its name (`jsonEnum`), but a rule's comparison
+(`CompareOp`, shared by a chart's highlights and a table's styles) is saved
+as its symbol, ">=" and the like; `CompareOp.fromSymbol` reads any other
+as "at least".
 
 A document can come from somebody else, so reading also bounds it: numbers
 must be finite (`finiteJson`); sizes, counts and lengths are clamped; a scene
@@ -697,9 +701,12 @@ stroke (each point's width counting too) share. `kappa` is in
 the same handles. The shape tool's shapes are model arithmetic over points
 (`model/vector_shapes.dart`): its polygon and star are `regularPoints`
 stretched to fill the box, and every arrowhead's barbs (the arrow shape, a
-drawing's line ends, a line's ends and a chart's arrow note) are
-`arrowBarbs` (`model/outline_points.dart`), each with its own length and
-spread.
+drawing's line ends, a line's ends, a chart's arrow note and a dumbbell
+chart's arrows) are `arrowBarbs` (`model/outline_points.dart`), each with
+its own length and spread. A chart draws its heads through
+`paintArrowHead`, stroked or filled, and a callout's or an arrow note's
+line through `paintNoteLine` (both `render/chart_notes.dart`), on the kinds
+with axes and without.
 
 A path's follower is baked into its keys (`CanvasController.applyPathFollow`).
 `followTrack` writes the follower's place on every frame of the run, and on

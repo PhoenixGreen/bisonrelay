@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
@@ -342,6 +343,17 @@ void main() {
     await pick(ChartPartKind.title);
     await menu("chartsTitleFont", "Georgia");
     expect(chart().titleSpec.fontFamily, "Georgia");
+    // A face left empty is offered no blank face beside the real ones.
+    c.replaceElement(chart()
+        .copyWith(titleSpec: chart().titleSpec.copyWith(fontFamily: "")));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<CanvasDropdown<String>>(
+                find.byKey(const ValueKey("chartsTitleFont")))
+            .options
+            .map((o) => o.$1),
+        isNot(contains("")));
     await tap("studioPill-chartsTitleFontWeight-400");
     expect(chart().titleSpec.weight, 400);
     // The description had no panel at all.

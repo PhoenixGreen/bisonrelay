@@ -213,7 +213,7 @@ extension ChartsGallery on ChartsDesignState {
                       if (k.isNew)
                         _badge(context, "New", const Color(0xFFFF7A59)),
                     ]),
-                    Text(!fits ? "Needs ${k.needs}" : suit.why ?? k.use,
+                    Text(!fits ? "Needs ${k.columnsWanted}" : suit.why ?? k.use,
                         key: ValueKey("chartsKindSays-${k.type.name}"),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,

@@ -196,7 +196,7 @@ void main() {
         ChartHighlight(
             reach: ChartReach.when,
             by: 2,
-            op: "<",
+            op: CompareOp.under,
             value: 0,
             colour: Color(0xFFE8645A)),
       ]);
@@ -353,4 +353,40 @@ void main() {
     expect(() => read(league, link.copyWith(places: "12345678901234567890")),
         returnsNormally);
   }, skip: _failingYet[name]);
+
+  // A chart's highlight and a table's style test a number by the same
+  // comparisons, and save each as the symbol it has always been saved as.
+  test(
+      "a highlight's rule and a table style's rule compare alike, saved as "
+      "their symbols", () {
+    var labels = ["1", "2", "3"];
+    List<double> values(int by) => const [1, 2, 3];
+    var symbols = <String>[];
+    for (var op in CompareOp.values) {
+      var lit = litOf(
+          [ChartHighlight(reach: ChartReach.when, op: op, value: 2)],
+          labels,
+          values);
+      var reached = {
+        for (var i = 0; i < 3; i++)
+          if (TableRule(when: TableWhen("N", op, 2))
+              .reachesRow(i, ["N"], (_) => labels[i]))
+            i
+      };
+      expect(reached, lit, reason: op.symbol);
+      expect(lit, {
+        for (var i = 0; i < 3; i++)
+          if (op.holds(values(0)[i], 2)) i
+      });
+      var saved = ChartHighlight(reach: ChartReach.when, op: op).toJson();
+      symbols.add(saved["op"] as String);
+      expect(ChartHighlight.fromJson(saved)!.op, op);
+      var when = TableWhen("N", op, 2).toJson();
+      expect(when["op"], op.symbol);
+      expect(TableWhen.fromJson(when)!.op, op);
+    }
+    expect(symbols, [">=", "<=", ">", "<", "="]);
+    expect(ChartHighlight.fromJson({"op": "!="})!.op, CompareOp.atLeast);
+    expect(TableWhen.fromJson({"op": "!="})!.op, CompareOp.atLeast);
+  });
 }

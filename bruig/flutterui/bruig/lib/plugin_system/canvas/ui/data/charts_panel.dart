@@ -323,7 +323,6 @@ extension ChartsPanel on ChartsDesignState {
                         const ValueKey("chartsAddHighlightRule"),
                         () => _addHighlight(ChartHighlight(
                             reach: ChartReach.when,
-                            op: ">=",
                             value: _middle(),
                             fade: true))
                       ),

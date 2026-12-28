@@ -3,9 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_notes.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart'
     show inkOn;
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
@@ -641,51 +641,9 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         // The line first, then the words: drawn on as the chart arrives.
         var line = (arrived / 0.6).clamp(0.0, 1.0);
         var shown = ((arrived - 0.4) / 0.6).clamp(0.0, 1.0);
-        // From the edge of the box nearest the mark.
-        var from = Offset(
-            to.dx.clamp(at.left, at.right), to.dy.clamp(at.top, at.bottom));
-        var end = to + (from - to) / math.max(1, (from - to).distance) * 4;
-        var path = Path()..moveTo(from.dx, from.dy);
-        if (arrow) {
-          var mid = (from + end) / 2;
-          var bend = Offset(-(end - from).dy, (end - from).dx) * 0.25;
-          path.quadraticBezierTo(
-              mid.dx + bend.dx, mid.dy + bend.dy, end.dx, end.dy);
-        } else {
-          path.lineTo(end.dx, end.dy);
-        }
-        var stroke = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = arrow ? 2.2 : 1.5
-          ..strokeCap = StrokeCap.round
-          ..color = note.colour;
-        for (var m in path.computeMetrics()) {
-          var drawn = m.extractPath(0, m.length * line);
-          canvas.drawPath(drawn, stroke);
-          if (arrow && line >= 1) {
-            var tip = m.getTangentForOffset(m.length);
-            if (tip != null) {
-              // A Tangent's angle is upside down: the line heads at minus
-              // it, so back along the line is a half turn from there.
-              var (a, b) = arrowBarbs(
-                  tip.position, math.pi - tip.angle, size * 0.7, 0.45);
-              canvas.drawLine(tip.position, a, stroke);
-              canvas.drawLine(tip.position, b, stroke);
-            }
-          }
-        }
-        if (!arrow) {
-          canvas.drawCircle(to, 2.5, Paint()..color = note.colour);
-        }
-        if (shown > 0) {
-          canvas.saveLayer(
-              at.inflate(2), Paint()..color = Color.fromRGBO(0, 0, 0, shown));
-          canvas.drawRRect(
-              RRect.fromRectAndRadius(at, const Radius.circular(5)),
-              Paint()..color = note.colour);
-          paintTp(tp, canvas, Offset(at.left + 7, at.top + 4));
-          canvas.restore();
-        }
+        paintNoteLine(canvas, at, to, note.colour,
+            arrow: arrow, line: line, size: size, short: 4);
+        paintNotePill(canvas, tp, at, note.colour, shown);
         tp.dispose();
         notePart(ChartPartKind.note, at, index: k);
 

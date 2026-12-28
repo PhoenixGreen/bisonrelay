@@ -129,6 +129,30 @@ void main() {
       expect(second.highlights, hasLength(1));
       expect(second.data.marks, isNotEmpty);
     });
+
+    // The step being worked on lives in the chart's own fields, so the
+    // Studio edits it as it edits any chart: a step and the chart showing
+    // it hold the same title, highlights, notes and date.
+    test("a chart shows a step in its own fields, and is that step", () {
+      const step = ChartStep(
+          name: "Top",
+          title: "Top one",
+          highlights: [ChartHighlight(reach: ChartReach.top, n: 1)],
+          notes: [ChartNote(text: "Average")],
+          at: "16 Aug");
+      var e = ChartElement(const ElementBase(id: "c"),
+          sheet: race, title: "Whole league", steps: const [step]);
+      var shown = e.showingStep(step);
+      expect(shown.title, step.title);
+      expect(shown.highlights, step.highlights);
+      expect(shown.notes, step.notes);
+      expect(shown.sheet!.at, step.at);
+      expect(shown.steps, e.steps, reason: "the rest of the chart as it was");
+      expect(shown.asStep(name: "Top"), step);
+      expect(const ChartElement(ElementBase(id: "c")).showingStep(step).sheet,
+          isNull,
+          reason: "no sheet, no date to show");
+    });
   });
 
   group("steps that follow", () {

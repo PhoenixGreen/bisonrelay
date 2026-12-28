@@ -24,11 +24,11 @@ const _highlights = [
   ChartHighlight(reach: ChartReach.top, n: 4, by: 1),
   ChartHighlight(
       reach: ChartReach.bottom, n: 2, colour: Color(0xFF1E88E5), off: true),
-  ChartHighlight(reach: ChartReach.when, op: ">=", value: 40),
-  ChartHighlight(reach: ChartReach.when, op: "<=", value: 12.5),
-  ChartHighlight(reach: ChartReach.when, op: ">", value: -3),
-  ChartHighlight(reach: ChartReach.when, op: "<", value: 7),
-  ChartHighlight(reach: ChartReach.when, op: "=", value: 29),
+  ChartHighlight(reach: ChartReach.when, op: CompareOp.atLeast, value: 40),
+  ChartHighlight(reach: ChartReach.when, op: CompareOp.atMost, value: 12.5),
+  ChartHighlight(reach: ChartReach.when, op: CompareOp.over, value: -3),
+  ChartHighlight(reach: ChartReach.when, op: CompareOp.under, value: 7),
+  ChartHighlight(reach: ChartReach.when, op: CompareOp.exactly, value: 29),
 ];
 
 /// _notes are one of every kind, each with what that kind saves.

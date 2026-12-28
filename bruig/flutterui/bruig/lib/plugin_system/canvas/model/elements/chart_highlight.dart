@@ -1,6 +1,7 @@
 import 'dart:ui' show Color;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
@@ -50,8 +51,8 @@ class ChartHighlight {
   /// the marks, or are tested; -1, the chart's first series.
   final int by;
 
-  /// op and value are the rule: one of ">=", "<=", ">", "<" and "=".
-  final String op;
+  /// op and value are the rule: "at least 40".
+  final CompareOp op;
   final double value;
 
   final Color colour;
@@ -71,7 +72,7 @@ class ChartHighlight {
     this.who = "",
     this.n = 3,
     this.by = -1,
-    this.op = ">=",
+    this.op = CompareOp.atLeast,
     this.value = 0,
     this.colour = highlightColour,
     this.fade = false,
@@ -79,22 +80,13 @@ class ChartHighlight {
     this.off = false,
   });
 
-  /// _holds is whether a mark worth [v] meets the rule.
-  bool _holds(double v) => switch (op) {
-        ">=" => v >= value,
-        "<=" => v <= value,
-        ">" => v > value,
-        "<" => v < value,
-        _ => v == value,
-      };
-
   ChartHighlight copyWith({
     String? name,
     ChartReach? reach,
     String? who,
     int? n,
     int? by,
-    String? op,
+    CompareOp? op,
     double? value,
     Color? colour,
     bool? fade,
@@ -126,7 +118,7 @@ class ChartHighlight {
         if (who.isNotEmpty) "who": who,
         if (reach == ChartReach.top || reach == ChartReach.bottom) "n": n,
         if (by >= 0) "by": by,
-        if (reach == ChartReach.when) "op": op,
+        if (reach == ChartReach.when) "op": op.symbol,
         if (reach == ChartReach.when) "value": value,
         "colour": colour.toARGB32(),
         if (fade) "fade": true,
@@ -136,14 +128,13 @@ class ChartHighlight {
 
   static ChartHighlight? fromJson(Object? j) {
     if (j is! Map) return null;
-    var op = j["op"];
     return ChartHighlight(
       name: jsonLabel(j["name"], ""),
       reach: jsonEnum(ChartReach.values, j["reach"], ChartReach.one),
       who: jsonLabel(j["who"], ""),
       n: j["n"] is num ? (j["n"] as num).toInt().clamp(1, 1000) : 3,
       by: j["by"] is num ? (j["by"] as num).toInt() : -1,
-      op: const [">=", "<=", ">", "<", "="].contains(op) ? op as String : ">=",
+      op: CompareOp.fromSymbol(j["op"]),
       value: j["value"] is num ? (j["value"] as num).toDouble() : 0,
       colour: j["colour"] is int ? Color(j["colour"] as int) : highlightColour,
       fade: j["fade"] == true,
@@ -257,7 +248,7 @@ class _Reach {
         var v = _column(h.by);
         return [
           for (var i = 0; i < labels.length && i < v.length; i++)
-            if (!v[i].isNaN && h._holds(v[i])) i
+            if (!v[i].isNaN && h.op.holds(v[i], h.value)) i
         ];
     }
   }
@@ -305,6 +296,7 @@ class ChartNote {
   });
 
   ChartNote copyWith({
+    ChartNoteKind? kind,
     String? text,
     double? value,
     int? from,
@@ -315,7 +307,7 @@ class ChartNote {
     bool? off,
   }) =>
       ChartNote(
-        kind: kind,
+        kind: kind ?? this.kind,
         text: text ?? this.text,
         value: value ?? this.value,
         from: from ?? this.from,
@@ -402,15 +394,17 @@ class ChartStep {
 
   ChartStep copyWith({
     String? name,
+    String? title,
     List<ChartHighlight>? highlights,
     List<ChartNote>? notes,
+    String? at,
   }) =>
       ChartStep(
         name: name ?? this.name,
-        title: title,
+        title: title ?? this.title,
         highlights: highlights ?? this.highlights,
         notes: notes ?? this.notes,
-        at: at,
+        at: at ?? this.at,
       );
 
   ChartStep mapColours(ColourMap f) {

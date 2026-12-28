@@ -24,6 +24,8 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart' show CanvasHint;
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_style_picker.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart'
+    show fontOptions;
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
@@ -241,15 +243,8 @@ class ChartsDesignState extends State<ChartsDesign>
       ];
 
   /// _loadStep is [next] (steps saved) showing step [k] in its own fields.
-  ChartElement _loadStep(ChartElement next, int k) {
-    var st = next.steps[k];
-    return next.copyWith(
-        stepAt: k,
-        title: st.title,
-        highlights: st.highlights,
-        notes: st.notes,
-        sheet: next.sheet!.copyWith(at: st.at));
-  }
+  ChartElement _loadStep(ChartElement next, int k) =>
+      next.showingStep(next.steps[k]).copyWith(stepAt: k);
 
   void _toStep(int k) {
     if (k == e.stepAt || k < 0 || k >= e.steps.length) return;
@@ -259,11 +254,7 @@ class ChartsDesignState extends State<ChartsDesign>
 
   /// _addStep is a copy of the step being worked on, after it, to change.
   void _addStep() {
-    var here = ChartStep(
-        title: e.title,
-        highlights: e.highlights,
-        notes: e.notes,
-        at: e.sheet!.at);
+    var here = e.asStep();
     if (e.steps.isEmpty) {
       _set(e.copyWith(steps: [
         here.copyWith(name: "Step 1"),

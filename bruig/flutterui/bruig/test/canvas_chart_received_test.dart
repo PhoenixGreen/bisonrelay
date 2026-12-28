@@ -59,6 +59,18 @@ Set<String> _taken(String source, String className) {
   };
 }
 
+/// _copyWithMisses are the fields of each class in [source] with a
+/// copyWith that its copyWith cannot change, by class.
+Map<String, Set<String>> _copyWithMisses(String source) => {
+      for (var m
+          in RegExp(r"\n  (\w+) copyWith\(\{([^}]*)\}\)").allMatches(source))
+        m[1]!: _taken(source, m[1]!)
+          ..removeAll([
+            for (var p in RegExp(r"(\w+)\s*(?:=[^,]*)?,").allMatches(m[2]!))
+              p[1]!
+          ]),
+    };
+
 /// _dataFields are the entries of [_fields] that are the chart's data.
 const _dataFields = {"categories", "series", "estimated"};
 
@@ -191,6 +203,33 @@ void main() {
         .readAsStringSync();
     expect(_series(full.data.series.first),
         hasLength(_taken(dataSource, "ChartSeries").length));
+  });
+
+  // A field a copyWith leaves out is quietly kept as it was by every
+  // change made through it.
+  test("every chart part's copyWith can change each of its fields", () {
+    var misses = <String, Set<String>>{};
+    for (var file in [
+      "chart_animation",
+      "chart_data",
+      "chart_design",
+      "chart_element",
+      "chart_highlight",
+      "chart_legend",
+    ]) {
+      var source = File("lib/plugin_system/canvas/model/elements/$file.dart")
+          .readAsStringSync();
+      for (var MapEntry(:key, :value) in _copyWithMisses(source).entries) {
+        if (value.isNotEmpty) misses[key] = value;
+      }
+    }
+    expect(misses, {
+      // Left out on purpose, as each is to go rather than be changed: the
+      // named highlight, which nothing draws, and the lists worked out from
+      // the sheet, which are not ChartData's own.
+      "ChartHighlight": {"named"},
+      "ChartData": {"groups"},
+    });
   });
 
   // marksOf goes through every row for every highlight, and is worked out
