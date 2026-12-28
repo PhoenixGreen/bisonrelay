@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -125,7 +124,7 @@ void main() {
     expect(c.type, ChartType.groupedBar);
   });
 
-  test("a scatter's points named by the names ticked; the name is saved", () {
+  test("a scatter's points named by the names ticked", () {
     var c = made(
         ChartType.scatter,
         "Labelled points",
@@ -133,8 +132,6 @@ void main() {
         ["Club", "Wages", "Pts"])!;
     expect(c.sheet!.pointNames, 0);
     expect(c.data.pointNames, ["Arsenal", "Spurs"]);
-    expect(
-        SheetLink.fromJson(jsonDecode(jsonEncode(c.sheet!.toJson()))), c.sheet);
   });
 
   test("a column put in or taken out moves every column a link names", () {

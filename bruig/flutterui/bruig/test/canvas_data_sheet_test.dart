@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -7,6 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
@@ -34,6 +37,20 @@ TableElement table(String id, {List<List<String>> rows = league}) =>
         rows: rows);
 
 Widget _app(Widget child) => canvasApp(child);
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "a cell format received with any number of decimals opens and shows":
+      "decimals are read at any number (CellFormat.fromJson): stage 1",
+  "a sheet taken out goes with its views in the Cast, and stays out when "
+          "opened again":
+      "taking out a view passes over the Cast (viewRemoved), and opening "
+          "remakes the sheet from it: stage 2",
+  "a row or a column put in before a bound cell: the shape goes on "
+          "reading it":
+      "a bound shape's cell is not moved with the rows and columns: stage 2",
+};
 
 void main() {
   // the owner, 2026-11-17: a league's position stays 1, 2, 3 while the clubs are
@@ -345,5 +362,100 @@ void main() {
       c.undo();
       expect(c.document.elements.single, isA<ChartElement>());
     });
+  });
+
+  group("what a received or edited sheet can do", () {
+    // The Data Studio sets 0 to 10 decimals; a received file may say any
+    // number, and a sheet is worked out as the canvas opens.
+    var name =
+        "a cell format received with any number of decimals opens and shows";
+    test(name, () {
+      for (var decimals in [25, 1000000000]) {
+        Map<String, dynamic> saved({bool viewed = false}) => {
+              "sheets": [
+                {
+                  "id": "s",
+                  "cells": [
+                    ["1.5"]
+                  ],
+                  "formats": {
+                    "A1": {"kind": "number", "decimals": decimals}
+                  },
+                }
+              ],
+              if (viewed)
+                "elements": [
+                  TableElement(const ElementBase(id: "t"),
+                          sheet: const SheetLink("s", CellRange(0, 0, 0, 0)))
+                      .toJson(),
+                ],
+            };
+        var format =
+            CanvasDocument.fromJson(saved()).sheets.single.formatAt(0, 0)!;
+        expect(format.places, inInclusiveRange(0, 10), reason: "$decimals");
+        var doc = CanvasDocument.fromJson(saved(viewed: true));
+        var shown = (doc.elementById("t") as TableElement).rows[0][0];
+        expect(shown.length, lessThan(16), reason: "$decimals");
+      }
+    }, skip: _failingYet[name]);
+
+    name = "a sheet taken out goes with its views in the Cast, and stays out "
+        "when opened again";
+    test(name, () {
+      var s = DataSheet(id: "s", name: "League", cells: league);
+      var c = CanvasController(
+          CanvasDocument(sheets: [
+            s
+          ], elements: [
+            TableElement(const ElementBase(id: "t"),
+                rows: league, sheet: SheetLink("s", s.used)),
+          ], cast: [
+            TableElement(const ElementBase(id: "member"),
+                rows: league, sheet: SheetLink("s", s.used)),
+          ]),
+          audioEngine: FakeEngine({}));
+      addTearDown(c.dispose);
+      c.removeSheets({"s"});
+      expect(viewsOf(c.document, "s"), isEmpty);
+      var reopened = CanvasDocument.fromJson(
+          jsonDecode(jsonEncode(c.document.toJson())) as Map<String, dynamic>);
+      expect(reopened.sheets, isEmpty);
+    }, skip: _failingYet[name]);
+
+    name = "a row or a column put in before a bound cell: the shape goes on "
+        "reading it";
+    test(name, () {
+      var s = DataSheet(id: "s", cells: const [
+        ["", "10"],
+        ["Before", "29"],
+      ]);
+      var drawing = VectorElement(const ElementBase(id: "v"), shapes: const [
+        VectorShape(paths: [
+          VectorPath([VectorNode(0, 0), VectorNode(100, 0)])
+        ], bind: VectorBind(sheet: "s", cell: "B2", max: 100)),
+      ]);
+      var c = CanvasController(
+          dataSynced(const CanvasDocument(),
+              CanvasDocument(sheets: [s], elements: [drawing])),
+          audioEngine: FakeEngine({}));
+      addTearDown(c.dispose);
+      double? value() => (c.document.elementById("v") as VectorElement)
+          .shapes!
+          .first
+          .bind!
+          .value;
+      expect(value(), 29);
+      c.insertSheetRows("s", 0);
+      expect(value(), 29, reason: "a row put in above: the same cell");
+      c.setSheetCells("s", 2, 1, [
+        ["40"]
+      ]);
+      expect(value(), 40, reason: "the cell it moved to, changed");
+      c.insertSheetColumns("s", 0);
+      c.setSheetCells("s", 2, 2, [
+        ["41"]
+      ]);
+      expect(value(), 41, reason: "a column put in before it");
+    }, skip: _failingYet[name]);
   });
 }

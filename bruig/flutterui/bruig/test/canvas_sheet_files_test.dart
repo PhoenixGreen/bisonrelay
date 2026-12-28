@@ -1,9 +1,13 @@
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/canvas_audio_fake.dart';
 
 // canvas_sheet_files_test.dart is the Data Studio's files: CSV, XLSX and ODS
 // read into sheets -- values and formulas, which the canvas then works out
@@ -18,6 +22,26 @@ List<int> zipOf(Map<String, String> files) {
   }
   return ZipEncoder().encode(a);
 }
+
+/// _odsOf is an ODS file of one sheet, its rows as Calc writes them.
+List<int> _odsOf(String rows) => zipOf({
+      "content.xml": '''<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+<office:body><office:spreadsheet><table:table table:name="Sheet">
+$rows
+</table:table></office:spreadsheet></office:body></office:document-content>''',
+    });
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "ODS: empty cells and rows repeated between filled ones keep what follows "
+      "in place": "a repeated empty cell or row is read as one, wherever it is "
+      "(_readOds): stage 1",
+  "a file read past a sheet's cells is held to them as its sheet is made":
+      "imports are held to 5,000 rows and columns, not to a sheet's cells, "
+          "and are cut on the next open: stage 1",
+};
 
 void main() {
   test("CSV: commas, semicolons or tabs; quoted cells; either line ending", () {
@@ -120,4 +144,45 @@ void main() {
     var made = DataSheet(id: "s", cells: cells);
     expect(sheetShown(made, 3, 1), "86");
   });
+
+  var name = "ODS: empty cells and rows repeated between filled ones keep what "
+      "follows in place";
+  test(name, () {
+    String text(String v) =>
+        '<table:table-cell office:value-type="string"><text:p>$v</text:p>'
+        '</table:table-cell>';
+    var cells = readSheets(
+            "gaps.ods",
+            _odsOf('<table:table-row>${text("A")}'
+                '<table:table-cell table:number-columns-repeated="3"/>'
+                '${text("B")}</table:table-row>'
+                '<table:table-row table:number-rows-repeated="2">'
+                '<table:table-cell/></table:table-row>'
+                '<table:table-row>${text("C")}</table:table-row>'))
+        .single
+        .cells;
+    expect(cells[0], ["A", "", "", "", "B"], reason: "B in column E");
+    expect(cells, hasLength(4));
+    expect(cells[3], ["C"], reason: "C in row 4");
+  }, skip: _failingYet[name]);
+
+  // A sheet brings no more than DataSheet.maxCells when a canvas is read:
+  // one read from a file is held to the same as it is made, rather than
+  // cut without a word the next time the canvas opens.
+  name = "a file read past a sheet's cells is held to them as its sheet is "
+      "made";
+  test(name, () {
+    var row = List.filled(500, "1").join(",");
+    var csv = List.filled(5000, row).join("\n");
+    var c =
+        CanvasController(const CanvasDocument(), audioEngine: FakeEngine({}));
+    addTearDown(c.dispose);
+    var id = c.addReadSheets(readSheets("big.csv", utf8.encode(csv))).single;
+    var made = c.sheetById(id)!;
+    var count = made.cells.fold(0, (n, r) => n + r.length);
+    expect(count, lessThanOrEqualTo(DataSheet.maxCells));
+    var reopened = CanvasDocument.fromJson(c.document.toJson()).sheets.single;
+    expect(reopened.cells.length, made.cells.length);
+    expect(reopened.cells.last, made.cells.last);
+  }, skip: _failingYet[name]);
 }

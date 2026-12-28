@@ -34,6 +34,20 @@ String shown(Object? v) => switch (v) {
       _ => "$v",
     };
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "a huge number or Infinity, formatted with decimals, shows without throwing":
+      "a number written in exponent form has no decimal part to read "
+          "(textFormat): stage 1",
+  "COUNTIF counts no error cell":
+      "an error compares equal to any number (compareValues): stage 1",
+  "a chain past the limit comes to the same values whichever cell is read "
+      "first": "values worked out under the cut are kept (_SheetCalc): stage 1",
+  "a formula reading far past its sheet adds up the sheet, quickly":
+      "a range is not clipped to the sheet: stage 1",
+};
+
 void main() {
   test("what Calc works each formula out to", () {
     const table = <String, String>{
@@ -165,4 +179,66 @@ void main() {
       expect(n, lessThanOrEqualTo(DataSheet.maxCells));
     });
   });
+
+  var name =
+      "a huge number or Infinity, formatted with decimals, shows without throwing";
+  test(name, () {
+    for (var (typed, format) in const [
+      ("1e21", CellFormat(CellFormatKind.number, decimals: 2)),
+      ("1e21", CellFormat(CellFormatKind.money, decimals: 2)),
+      ("1e21", CellFormat(CellFormatKind.general, decimals: 2)),
+      ("1e19", CellFormat(CellFormatKind.percent, decimals: 1)),
+      ("Infinity", CellFormat(CellFormatKind.number, decimals: 2)),
+    ]) {
+      var sheet = DataSheet(id: "s", cells: [
+        [typed]
+      ], formats: {
+        "A1": format
+      });
+      var reason = "$typed as ${format.kind.name}";
+      expect(() => sheetShown(sheet, 0, 0), returnsNormally, reason: reason);
+      expect(sheetShown(sheet, 0, 0).length, lessThan(40), reason: reason);
+    }
+  }, skip: _failingYet[name]);
+
+  name = "COUNTIF counts no error cell";
+  test(name, () {
+    var sheet = DataSheet(id: "s", cells: const [
+      ["5"],
+      ["=1/0"],
+      ["5"],
+      ["=COUNTIF(A1:A3,5)"],
+    ]);
+    expect(sheetValue(sheet, 3, 0), 2);
+  }, skip: _failingYet[name]);
+
+  // A formula reading a formula... is worked out by recursion, cut off past
+  // a depth: what is worked out under the cut must not stay.
+  name = "a chain past the limit comes to the same values whichever cell is "
+      "read first";
+  test(name, () {
+    List<List<String>> chain() => [
+          ["1"],
+          for (var i = 1; i < 600; i++) ["=A$i+1"],
+        ];
+    var fromTop = DataSheet(id: "s", cells: chain());
+    var top = [for (var r = 0; r < 600; r++) sheetValue(fromTop, r, 0)];
+    var fromBottom = DataSheet(id: "s", cells: chain());
+    sheetValue(fromBottom, 599, 0);
+    var bottom = [for (var r = 0; r < 600; r++) sheetValue(fromBottom, r, 0)];
+    expect(bottom, top);
+  }, skip: _failingYet[name]);
+
+  name = "a formula reading far past its sheet adds up the sheet, quickly";
+  test(name, () {
+    var sheet = DataSheet(id: "s", cells: const [
+      ["=SUM(B1:XFD100000)", "2"],
+      ["=SUM(B1:K100000)", "4"],
+    ]);
+    var w = Stopwatch()..start();
+    var all = sheetValue(sheet, 0, 0), million = sheetValue(sheet, 1, 0);
+    w.stop();
+    expect((all, million), (6, 6));
+    expect(w.elapsed, lessThan(const Duration(seconds: 1)));
+  }, skip: _failingYet[name]);
 }

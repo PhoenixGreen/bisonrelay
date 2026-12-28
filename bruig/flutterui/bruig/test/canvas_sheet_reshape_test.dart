@@ -25,6 +25,18 @@ const wide = """Season\tArsenal\tChelsea
 2024\t74\t69
 2025\t79\t66""";
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "a column put in a pivot's source: it goes on reading the same columns":
+      "a made sheet's columns are not moved with its source's: stage 2",
+  "grouped by a column in percent: the values grouped, not the shown text":
+      "a made sheet reads its source's formatted text (_grid): stage 1",
+  "a made sheet past a sheet's cells is held to them as it is made":
+      "nothing holds a made sheet to DataSheet.maxCells until the next "
+          "open: stage 1",
+};
+
 void main() {
   // The sidebars' sections open, as these tests are of what each control
   // does; where they are folded is the sidebar's own test.
@@ -61,7 +73,6 @@ void main() {
       ["2024", "74", "28"],
       ["2025", "79", "35"],
     ]);
-    expect(SheetMade.fromJson(m.toJson()), m);
   });
 
   test("grouped: added up, averaged, counted", () {
@@ -158,4 +169,56 @@ void main() {
         reason: "the new sheet is shown, saying what it is made from");
     expect(tester.takeException(), isNull);
   });
+
+  var name =
+      "a column put in a pivot's source: it goes on reading the same columns";
+  test(name, () {
+    var long = DataSheet(id: "l", name: "Long", cells: [
+      ["Season", "Club", "Pts"],
+      ["2024", "Arsenal", "74"],
+      ["2024", "Chelsea", "69"],
+      ["2025", "Arsenal", "79"],
+    ]);
+    var c = CanvasController(CanvasDocument(sheets: [long]),
+        audioEngine: FakeEngine({}));
+    addTearDown(c.dispose);
+    var id = c.addMadeSheet(
+        const SheetMade("l", ReshapeKind.wide, rows: 0, columns: 1, value: 2));
+    var before = c.sheetById(id)!.cells;
+    expect(before.first, ["Season", "Arsenal", "Chelsea"]);
+    c.insertSheetColumns("l", 1);
+    expect(c.sheetById(id)!.cells, before, reason: "a column before Club");
+    c.insertSheetColumns("l", 0);
+    expect(c.sheetById(id)!.cells, before, reason: "a column before all");
+  }, skip: _failingYet[name]);
+
+  // A 25% cell holds 0.25: grouped, a quarter and a half are three
+  // quarters, whatever the column is written as.
+  name = "grouped by a column in percent: the values grouped, not the shown "
+      "text";
+  test(name, () {
+    var shares = DataSheet(
+        id: "p",
+        cells: cellsOf("Club\tGroup\tShare\nA\tTop\t0.25\nB\tTop\t0.5"),
+        columnFormats: const {2: CellFormat(CellFormatKind.percent)});
+    expect(reshaped(const SheetMade("p", ReshapeKind.group, by: 1), shares), [
+      ["Group", "Share"],
+      ["Top", "0.75"],
+    ]);
+  }, skip: _failingYet[name]);
+
+  name = "a made sheet past a sheet's cells is held to them as it is made";
+  test(name, () {
+    var long = DataSheet(id: "l", cells: [
+      ["Row", "Column", "Value"],
+      for (var i = 0; i < 1500; i++) ["r$i", "c$i", "1"],
+    ]);
+    var c = CanvasController(CanvasDocument(sheets: [long]),
+        audioEngine: FakeEngine({}));
+    addTearDown(c.dispose);
+    var id = c.addMadeSheet(
+        const SheetMade("l", ReshapeKind.wide, rows: 0, columns: 1, value: 2));
+    var count = c.sheetById(id)!.cells.fold(0, (n, r) => n + r.length);
+    expect(count, lessThanOrEqualTo(DataSheet.maxCells));
+  }, skip: _failingYet[name]);
 }

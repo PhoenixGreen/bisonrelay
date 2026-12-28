@@ -258,7 +258,6 @@ void main() {
     // 3 as everyone else.
     expect(d.categories.take(2), ["Arsenal", "Chelsea"]);
     expect(shown, [6, 4, 3], reason: "nothing lost");
-    expect(SheetLink.fromJson(link.toJson()), link);
     var bins = chartDataOf(
         sheet,
         link.copyWith(top: 0, others: false, bins: 3, sortBy: -1),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/export/epub_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -15,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
+import 'support/data_samples.dart';
 
 // canvas_data_views_test.dart is each Data element's own view of its sheet
 // (the owner's plan: "the table shows all 20 clubs, the chart the top 5") --
@@ -44,6 +47,17 @@ CanvasDocument docOf(
             sheet: chart ?? SheetLink("s", s.used, series: [3])),
       ]));
 }
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "sorted on a column holding an error: it goes last, either way":
+      "an error ranks as a number, and comparing the two throws "
+          "(compareValues): stage 1",
+  "a table and a chart of a range far past the sheet are made quickly, of "
+          "the sheet's cells":
+      "a view's columns are not clipped to the sheet: stage 1",
+};
 
 void main() {
   group("a view's own rows", () {
@@ -83,10 +97,20 @@ void main() {
       expect(c.document.sheets.single.raw(1, 3), "40");
     });
 
-    test("kept in the file", () {
-      const link = SheetLink("s", CellRange(0, 0, 4, 3),
-          sortBy: 3, descending: false, top: 3, whereColumn: 1, where: ">8");
-      expect(SheetLink.fromJson(link.toJson()), link);
+    test("kept in the file, every field of it", () {
+      var link = fullLink("s", const CellRange(0, 0, 4, 3));
+      var json = jsonDecode(jsonEncode(link.toJson())) as Map<String, dynamic>;
+      // Each field set away from its default writes a key of its own: the
+      // sheet and range, and nineteen more.
+      expect(json, hasLength(21));
+      var back = SheetLink.fromJson(json)!;
+      expect(back, link);
+      expect(back.hashCode, link.hashCode);
+      // Each key left out reads as another view: equality misses no field.
+      for (var key in json.keys.skip(2)) {
+        var without = SheetLink.fromJson({...json}..remove(key))!;
+        expect(without, isNot(link), reason: key);
+      }
     });
   });
 
@@ -243,5 +267,60 @@ void main() {
         expect(built.stage.layers.any((l) => l.id == "t"), isTrue);
       }
     });
+  });
+
+  group("what a view can be asked for", () {
+    var name = "sorted on a column holding an error: it goes last, either way";
+    test(name, () {
+      var s = DataSheet(id: "s", cells: const [
+        ["Club", "Pts"],
+        ["Arsenal", "3"],
+        ["Chelsea", "=1/0"],
+        ["Spurs", "1"],
+        ["Hull", "2"],
+      ]);
+      for (var descending in [true, false]) {
+        var doc = dataSynced(
+            const CanvasDocument(),
+            CanvasDocument(sheets: [
+              s
+            ], elements: [
+              TableElement(const ElementBase(id: "t"),
+                  sheet: SheetLink("s", s.used,
+                      sortBy: 1, descending: descending)),
+            ]));
+        var rows = (doc.elementById("t") as TableElement).rows;
+        expect(
+            [for (var r in rows.skip(1)) r.first],
+            descending
+                ? ["Arsenal", "Hull", "Spurs", "Chelsea"]
+                : ["Spurs", "Hull", "Arsenal", "Chelsea"],
+            reason: descending ? "largest first" : "smallest first");
+      }
+    }, skip: _failingYet[name]);
+
+    // A received canvas can name any range: the cells past the sheet's last
+    // are empty, and nothing should be worked out for them.
+    name = "a table and a chart of a range far past the sheet are made "
+        "quickly, of the sheet's cells";
+    test(name, () {
+      var s = DataSheet(id: "s", name: "League", cells: league);
+      var far = CellRange.parse("A1:XFD100000")!;
+      for (var view in [
+        TableElement(const ElementBase(id: "v"), sheet: SheetLink("s", far)),
+        ChartElement(const ElementBase(id: "v"),
+            sheet: SheetLink("s", far, series: const [3])),
+      ]) {
+        var w = Stopwatch()..start();
+        var doc = dataSynced(const CanvasDocument(),
+            CanvasDocument(sheets: [s], elements: [view]));
+        w.stop();
+        expect(w.elapsed, lessThan(const Duration(seconds: 1)),
+            reason: view.kind.name);
+        if (doc.elementById("v") case TableElement t) {
+          expect(t.rows.first, league.first, reason: "the sheet's columns");
+        }
+      }
+    }, skip: _failingYet[name]);
   });
 }

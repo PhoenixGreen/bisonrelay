@@ -53,6 +53,14 @@ TableElement table0() => const TableElement(
 CanvasDocument opened() =>
     CanvasDocument.fromJson(CanvasDocument(elements: [table0()]).toJson());
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "a table in a style heads its columns in the style's weight":
+      "tableInStyle writes every header at 700, whatever the style's "
+          "headWeight: stage 2",
+};
+
 void main() {
   group("styles in words", () {
     test("what each reaches and looks like, and a name from both", () {
@@ -826,4 +834,14 @@ void main() {
       });
     }
   });
+
+  // A chart in a style titles itself in the style's weight; a table in the
+  // same style heads its columns in it too, so the two match on a page.
+  var name = "a table in a style heads its columns in the style's weight";
+  test(name, () {
+    for (var style in dataStyles) {
+      expect(tableInStyle(table0(), style).headerSpec.weight, style.headWeight,
+          reason: style.name);
+    }
+  }, skip: _failingYet[name]);
 }

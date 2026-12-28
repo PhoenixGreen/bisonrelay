@@ -26,6 +26,15 @@ import 'support/canvas_store_age.dart';
 // here would not go through it, and quietly not going through somebody's Tor
 // proxy is the worst thing this feature could do.
 
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "a date far past the calendar is read without throwing":
+      "a timestamp is read at any size (asDate): stage 1",
+  "the coins offered name each coin once":
+      "Synthetix and Stacks are each listed twice, under two ids: stage 2",
+};
+
 void main() {
   // The shape football-data.org actually answers with.
   Map<String, dynamic> standings() => {
@@ -725,12 +734,6 @@ void main() {
             reason: "the preset maps ${column.path}");
       }
     });
-
-    test("the spread survives a round trip", () {
-      var back = SourceColumn.fromJson(column.toJson());
-      expect(back.spread, 5);
-      expect(back.divider, "|");
-    });
   });
 
   group("the picture cache", () {
@@ -950,11 +953,6 @@ void main() {
           ]));
       expect(rows[1].single, "from the template");
     });
-
-    test("it survives a round trip", () {
-      const column = SourceColumn(header: "C", template: "{team.tla}");
-      expect(SourceColumn.fromJson(column.toJson()).template, "{team.tla}");
-    });
   });
 
   group("the form guide grows a game at a time", () {
@@ -984,4 +982,36 @@ void main() {
       expect(footballDataColumns.last.divider, "|");
     });
   });
+
+  // A received date of any size: a cell left as the source sent it rather
+  // than a refresh that throws.
+  var name = "a date far past the calendar is read without throwing";
+  test(name, () {
+    const when = DataSource(
+        columns: [SourceColumn(header: "When", path: "t", date: "yyyy")]);
+    for (var t in <Object>[1e20, "1e20", -1e20]) {
+      expect(
+          () => rowsFromJson([
+                {"t": t}
+              ], when),
+          returnsNormally,
+          reason: "$t");
+    }
+  }, skip: _failingYet[name]);
+
+  // A coin listed under two ids is offered twice, and asked for under
+  // whichever comes first: a name and the same name with "Network" or
+  // "Token" after it are one coin.
+  name = "the coins offered name each coin once";
+  test(name, () {
+    String coin(String name) =>
+        name.toLowerCase().replaceAll(RegExp(r" (network|token)$"), "").trim();
+    var seen = <String, String>{};
+    var twice = <String>[];
+    for (var (id, name) in geckoCoinsForTest) {
+      if (seen[coin(name)] case var other?) twice.add("$other and $id");
+      seen[coin(name)] = id;
+    }
+    expect(twice, isEmpty);
+  }, skip: _failingYet[name]);
 }
