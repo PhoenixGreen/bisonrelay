@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -16,6 +18,7 @@ import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -46,6 +49,39 @@ CanvasDocument opened() => CanvasDocument.fromJson(CanvasDocument(elements: [
           fromTable: const TableLink(
               tableId: "t1", categoryColumn: 0, valueColumns: [3, 4])),
     ]).toJson());
+
+/// _Picker answers a pick with one file's name and bytes, as a person
+/// choosing it would.
+/// _says is whether the studio says something starting [words].
+bool _says(WidgetTester tester, String words) => tester
+    .widgetList<Text>(find.byType(Text))
+    .any((t) => (t.data ?? "").startsWith(words));
+
+class _Picker extends FilePicker {
+  final String name;
+  final List<int> bytes;
+  _Picker(this.name, String text) : bytes = utf8.encode(text);
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async =>
+      FilePickerResult([
+        PlatformFile(
+            name: name, size: bytes.length, bytes: Uint8List.fromList(bytes)),
+      ]);
+}
 
 void main() {
   // The sidebars' sections open, as these tests are of what each control
@@ -595,6 +631,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(ctl.dataStudio.value, ctl.document.sheets.single.id);
       expect(ctl.dataStudioView, "t1");
+    });
+
+    // A file is read apart from the UI thread, which a large one would
+    // stand still for most of a second.
+    testWidgets("a picked file is read into a sheet; one that isn't says so",
+        semanticsEnabled: false, (tester) async {
+      await studio(tester);
+      // Until the studio says [said], or two seconds have gone.
+      Future<void> import(String name, String text, String said) async {
+        FilePicker.platform = _Picker(name, text);
+        await tester.tap(find.byKey(const ValueKey("dataStudioImport")));
+        for (var i = 0; i < 100 && !_says(tester, said); i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump();
+        }
+      }
+
+      await import("Fixtures.csv", "Home,Away\nArsenal,Spurs", "Read a sheet");
+      expect(c.document.sheets.last.cells, [
+        ["Home", "Away"],
+        ["Arsenal", "Spurs"],
+      ]);
+      expect(find.textContaining("Read a sheet from Fixtures.csv"),
+          findsOneWidget);
+      await import("Broken.xlsx", "not a zip", "That isn't");
+      expect(find.text("That isn't an XLSX file."), findsOneWidget);
+      expect(c.document.sheets, hasLength(2));
     });
   });
 

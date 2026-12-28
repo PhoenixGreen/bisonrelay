@@ -6,9 +6,10 @@ import 'package:intl/intl.dart';
 
 // data_source.dart is where a sheet's numbers come from, when they are not
 // typed: a general mapping from JSON to rows, filled in by the presets in
-// data_presets.dart, and how many of the rows are kept. No credential is kept here: a canvas is
-// shared, so an API key stays on the reader's machine
-// (storage/canvas_api_keys.dart) and the document holds only URL and paths.
+// presets/data_presets.dart, and how many of the rows are kept. No
+// credential is kept here: a canvas is shared, so an API key stays on the
+// reader's machine (storage/canvas_api_keys.dart) and the document holds
+// only URL and paths.
 
 enum DataKind {
   /// typed is the ordinary case: the cells are the data.
@@ -53,7 +54,7 @@ class SourceColumn {
   final bool picture;
 
   /// keep leaves whatever is already in this column alone, for a hand-filled
-  /// column in a table whose other columns come from an API. Kept values are
+  /// column in a sheet whose other columns come from an API. Kept values are
   /// matched by [DataSource.matchColumn], not by row number, because the rows
   /// move.
   final bool keep;
@@ -183,11 +184,11 @@ class DataSource {
   /// somebody wrote themselves.
   final String preset;
 
-  /// fetchedAt is when the numbers last arrived, so a table can say how old it
-  /// is.
+  /// fetchedAt is when the numbers last arrived, so the Source panel can say
+  /// how old they are.
   final DateTime? fetchedAt;
 
-  /// fromRows asks the source for whatever the element already has rows for,
+  /// fromRows asks the source for whatever the sheet already has rows for,
   /// instead of a fixed choice: a refresh reads the match column and asks for
   /// those (the coins already in a coin comparison, say). Only for a preset
   /// whose choice is a list of rows; see DataPreset.choiceFromRows.
@@ -569,8 +570,10 @@ DateTime? _asDate(dynamic value) {
 /// _fillTemplate replaces every {path} in [template] with what the record has
 /// there, or empty where it leads nowhere. See [SourceColumn.template].
 String _fillTemplate(String template, dynamic record) =>
-    template.replaceAllMapped(RegExp(r"\{([^{}]*)\}"),
-        (m) => _text(valueAtPath(record, m.group(1)!.trim())));
+    template.replaceAllMapped(
+        _templatePath, (m) => _text(valueAtPath(record, m.group(1)!.trim())));
+
+final _templatePath = RegExp(r"\{([^{}]*)\}");
 
 /// spreadValue lays a comma-separated value out as a row of results (see
 /// [SourceColumn.spread]), keeping the newest when there are too many.
@@ -600,8 +603,9 @@ String _text(dynamic value) => switch (value) {
       _ => "",
     };
 
-/// TableLink is a chart taking its numbers from a table on the same canvas,
-/// rather than fetching its own, so the two can never disagree.
+/// TableLink is how a chart once took its numbers from a table on the same
+/// canvas. Read from older files only: as one opens, the chart becomes a
+/// view of the table's sheet (dataAdopted), and the link is let go.
 class TableLink {
   /// tableId is the element it reads. Empty, the default, when the chart's
   /// numbers are its own.
@@ -683,9 +687,10 @@ List<List<String>> keepColumns(
   return out;
 }
 
-/// keepHeaders puts the table's existing column names back over the
-/// source's: rules that colour cells name their column, so renamed headers
-/// would switch them off. New columns take the source's name.
+/// keepHeaders puts the sheet's existing column names back over the
+/// source's: a table's style rules name their column by its heading, so
+/// renamed headings would switch them off. New columns take the source's
+/// name.
 List<List<String>> keepHeaders(
   List<List<String>> before,
   List<List<String>> after,

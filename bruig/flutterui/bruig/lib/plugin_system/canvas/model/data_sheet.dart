@@ -15,10 +15,12 @@ export 'package:bruig/plugin_system/canvas/model/sheet_formula.dart'
 
 // data_sheet.dart is the Data element's data: a canvas keeps its data in
 // sheets, as a Calc workbook does, and each Data element on it (a table or
-// a chart) is a view of a range of one (SheetLink). Several can view one
-// sheet, so a league table and a chart of its points cannot disagree. A
-// cell holds raw typed text; what it shows is worked out (sheetShown). See
-// data_sync.dart for keeping views in step with their sheet.
+// a chart) is a view of a range of one (SheetLink); a vector shape may
+// follow one cell (VectorBind), and a sheet may be made from another
+// (sheet_reshape.dart). Several can view one sheet, so a league table and a
+// chart of its points cannot disagree. A cell holds raw typed text; what it
+// shows is worked out (sheetShown). See data_sync.dart for keeping views in
+// step with their sheet.
 
 /// CellRange is a block of cells, from row [r0] and column [c0] to [r1] and
 /// [c1] inclusive, counted from 0.
@@ -98,7 +100,7 @@ const _maxRules = 1000;
 
 /// cellAt reads "B4" (or "$B$4") as its row and column; null otherwise.
 (int, int)? cellAt(String text) {
-  var m = RegExp(r"^\$?([A-Z]{1,3})\$?(\d{1,7})$").firstMatch(text.trim());
+  var m = _cellName.firstMatch(text.trim());
   if (m == null) return null;
   var c = 0;
   for (var ch in m.group(1)!.codeUnits) {
@@ -108,6 +110,8 @@ const _maxRules = 1000;
   if (r < 1 || r > _maxSheetRows || c > _maxSheetColumns) return null;
   return (r - 1, c - 1);
 }
+
+final _cellName = RegExp(r"^\$?([A-Z]{1,3})\$?(\d{1,7})$");
 
 /// SheetView is an element that shows a range of a sheet through a
 /// [SheetLink] (a table, a chart), so what follows a sheet finds its views
@@ -500,7 +504,12 @@ class DataSheet {
       formats[cellName(r, c)] ?? columnFormats[c];
 
   int get rowCount => cells.length;
-  int get columnCount => cells.fold(0, (n, r) => math.max(n, r.length));
+
+  /// columnCount is the widest row's length, kept with the sheet (which
+  /// never changes): the grid asks for it at every paint.
+  int get columnCount =>
+      _columnsOf[this] ??= cells.fold<int>(0, (n, r) => math.max(n, r.length));
+  static final _columnsOf = Expando<int>();
 
   /// raw is what was typed in row [r], column [c]: empty past the edge.
   String raw(int r, int c) =>
@@ -508,9 +517,8 @@ class DataSheet {
           ? cells[r][c]
           : "";
 
-  /// used is the block from A1 holding everything typed. Kept with the
-  /// sheet, which never changes: every range a formula reads is clipped to
-  /// it, and finding the widest row is a walk down every one.
+  /// used is the block from A1 holding everything typed, kept with the
+  /// sheet: every range a formula reads is clipped to it.
   CellRange get used => _usedOf[this] ??= CellRange.of(rowCount, columnCount);
   static final _usedOf = Expando<CellRange>();
 
@@ -1125,7 +1133,7 @@ SheetCellLook? sheetLook(DataSheet sheet, int r, int c) {
       continue;
     }
     if (v is! double) continue;
-    var all = _ruleNumbers(sheet, rule.range);
+    var (all, mean) = _ruleNumbers(sheet, rule.range);
     if (all.isEmpty) continue;
     var lo = all.first, hi = all.last;
     switch (rule.kind) {
@@ -1137,8 +1145,7 @@ SheetCellLook? sheetLook(DataSheet sheet, int r, int c) {
         var t = hi == lo ? 0.5 : (v - lo) / (hi - lo);
         fill = Color.lerp(rule.low, rule.high, t);
       case SheetRuleKind.above || SheetRuleKind.below:
-        var at = cellNumber(rule.value) ??
-            all.fold<double>(0, (a, b) => a + b) / all.length;
+        var at = cellNumber(rule.value) ?? mean;
         if (rule.kind == SheetRuleKind.above ? v > at : v < at) {
           fill = rule.colour;
         }
@@ -1154,10 +1161,13 @@ SheetCellLook? sheetLook(DataSheet sheet, int r, int c) {
       : SheetCellLook(fill: fill, bar: bar, barColour: barColour);
 }
 
-final Expando<Map<CellRange, List<double>>> _ruleNumbersOf = Expando();
+final Expando<Map<CellRange, (List<double>, double)>> _ruleNumbersOf =
+    Expando();
 
-/// _ruleNumbers is the numbers in [range] of [sheet], smallest first.
-List<double> _ruleNumbers(DataSheet sheet, CellRange range) =>
+/// _ruleNumbers is the numbers in [range] of [sheet], smallest first, and
+/// their average: kept per sheet and range, as every cell a rule reaches
+/// asks for both.
+(List<double>, double) _ruleNumbers(DataSheet sheet, CellRange range) =>
     (_ruleNumbersOf[sheet] ??= {}).putIfAbsent(range, () {
       var out = <double>[];
       var g = range.clippedTo(sheet.used);
@@ -1166,7 +1176,7 @@ List<double> _ruleNumbers(DataSheet sheet, CellRange range) =>
           if (sheetValue(sheet, r, c) case double v) out.add(v);
         }
       }
-      return out..sort();
+      return (out..sort(), out.fold<double>(0, (a, b) => a + b) / out.length);
     });
 
 /// viewRows is the sheet rows view [link] shows of [sheet] under its

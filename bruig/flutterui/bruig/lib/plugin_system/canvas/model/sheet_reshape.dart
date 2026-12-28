@@ -183,115 +183,142 @@ List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) =>
     DataSheet.capped(_reshaped(m, from, other));
 
 Iterable<List<String>> _reshaped(SheetMade m, DataSheet from,
-    [DataSheet? other]) sync* {
+    [DataSheet? other]) {
   var g = _grid(from);
-  if (g.isEmpty) return;
+  if (g.isEmpty) return const [];
   var head = g.first, body = g.skip(1).toList();
-  String at(List<String> row, int c) => c >= 0 && c < row.length ? row[c] : "";
-  switch (m.kind) {
-    case ReshapeKind.long:
-      var keep = [
-        for (var c in m.keep)
-          if (c >= 0 && c < head.length) c
-      ];
-      var kept = keep.toSet();
-      yield [for (var c in keep) head[c], m.names, m.valuesName];
-      for (var row in body) {
-        for (var c = 0; c < head.length; c++) {
-          if (!kept.contains(c) && at(row, c).trim().isNotEmpty) {
-            yield [for (var k in keep) at(row, k), head[c], at(row, c)];
-          }
-        }
+  return switch (m.kind) {
+    ReshapeKind.long => _long(m, head, body),
+    ReshapeKind.wide => _wide(m, head, body),
+    ReshapeKind.group => _group(m, head, body),
+    ReshapeKind.join => _join(m, g, other),
+  };
+}
+
+/// _at is cell [c] of [row], empty past its end.
+String _at(List<String> row, int c) => c >= 0 && c < row.length ? row[c] : "";
+
+/// _long is wide to long: each cell of a column not kept becomes a row,
+/// beside the kept cells of its row.
+Iterable<List<String>> _long(
+    SheetMade m, List<String> head, List<List<String>> body) sync* {
+  var keep = [
+    for (var c in m.keep)
+      if (c >= 0 && c < head.length) c
+  ];
+  var kept = keep.toSet();
+  yield [for (var c in keep) head[c], m.names, m.valuesName];
+  for (var row in body) {
+    for (var c = 0; c < head.length; c++) {
+      if (!kept.contains(c) && _at(row, c).trim().isNotEmpty) {
+        yield [for (var k in keep) _at(row, k), head[c], _at(row, c)];
       }
-    case ReshapeKind.wide:
-      // Sets keep the order they are met in, and are found in at once.
-      var keys = <String>{}, cols = <String>{};
-      var cells = <String, List<String>>{};
-      var fill = m.values.length > 1 ? m.values : [m.value];
-      for (var row in body) {
-        var k = at(row, m.rows), c = at(row, m.columns);
-        if (k.trim().isEmpty || c.trim().isEmpty) continue;
-        keys.add(k);
-        cols.add(c);
-        for (var v in fill) {
-          (cells["$k\u0000$c\u0000$v"] ??= []).add(at(row, v));
-        }
-      }
-      String one(List<String>? vs) {
-        if (vs == null || vs.isEmpty) return "";
-        if (vs.length == 1) return vs.single;
-        var n = [for (var v in vs) cellNumber(v)].whereType<double>().toList();
-        return n.length == vs.length ? _made(m, n) : vs.last;
-      }
-      var many = fill.length > 1;
-      // No wider than a sheet: the columns past its last are never made.
-      var shown = cols.take((DataSheet.maxColumns - 1) ~/ fill.length).toList();
-      yield [
-        at(head, m.rows),
-        for (var c in shown)
-          for (var v in fill) many ? "$c · ${at(head, v)}" : c,
-      ];
-      for (var k in keys) {
-        yield [
-          k,
-          for (var c in shown)
-            for (var v in fill) one(cells["$k\u0000$c\u0000$v"]),
-        ];
-      }
-    case ReshapeKind.group:
-      var numbers = [
-        for (var c = 0; c < head.length; c++)
-          if (c != m.by &&
-              body.isNotEmpty &&
-              body.every((r) =>
-                  at(r, c).trim().isEmpty || cellNumber(at(r, c)) != null))
-            c
-      ];
-      var groups = <String, List<List<String>>>{};
-      for (var row in body) {
-        var k = at(row, m.by);
-        if (k.trim().isEmpty) continue;
-        (groups[k] ??= []).add(row);
-      }
-      yield [
-        at(head, m.by),
-        if (m.how == Aggregate.count)
-          "Count"
-        else ...[for (var c in numbers) head[c]],
-      ];
-      for (var MapEntry(key: k, value: rows) in groups.entries) {
-        yield [
-          k,
-          if (m.how == Aggregate.count)
-            "${rows.length}"
-          else
-            for (var c in numbers)
-              _made(m, [
-                for (var r in rows)
-                  if (cellNumber(at(r, c)) case var v?) v
-              ]),
-        ];
-      }
-    case ReshapeKind.join:
-      var o = other == null ? const <List<String>>[] : _grid(other);
-      if (o.isEmpty) {
-        yield* g;
-        return;
-      }
-      var oHead = o.first;
-      var extra = [
-        for (var c = 0; c < oHead.length; c++)
-          if (c != m.otherOn) c
-      ];
-      String key(String v) => v.trim().toLowerCase();
-      var match = {for (var r in o.skip(1)) key(at(r, m.otherOn)): r};
-      yield [...head, for (var c in extra) oHead[c]];
-      for (var row in body) {
-        yield [
-          ...row,
-          for (var c in extra) at(match[key(at(row, m.on))] ?? const [], c),
-        ];
-      }
+    }
+  }
+}
+
+/// _wide is a pivot: a row for each word of one column, a column for each
+/// of another, filled from a third (or several).
+Iterable<List<String>> _wide(
+    SheetMade m, List<String> head, List<List<String>> body) sync* {
+  // Sets keep the order they are met in, and are found in at once.
+  var keys = <String>{}, cols = <String>{};
+  var cells = <String, List<String>>{};
+  var fill = m.values.length > 1 ? m.values : [m.value];
+  for (var row in body) {
+    var k = _at(row, m.rows), c = _at(row, m.columns);
+    if (k.trim().isEmpty || c.trim().isEmpty) continue;
+    keys.add(k);
+    cols.add(c);
+    for (var v in fill) {
+      (cells["$k\u0000$c\u0000$v"] ??= []).add(_at(row, v));
+    }
+  }
+  String one(List<String>? vs) {
+    if (vs == null || vs.isEmpty) return "";
+    if (vs.length == 1) return vs.single;
+    var n = [for (var v in vs) cellNumber(v)].whereType<double>().toList();
+    return n.length == vs.length ? _made(m, n) : vs.last;
+  }
+
+  var many = fill.length > 1;
+  // No wider than a sheet: the columns past its last are never made.
+  var shown = cols.take((DataSheet.maxColumns - 1) ~/ fill.length).toList();
+  yield [
+    _at(head, m.rows),
+    for (var c in shown)
+      for (var v in fill) many ? "$c · ${_at(head, v)}" : c,
+  ];
+  for (var k in keys) {
+    yield [
+      k,
+      for (var c in shown)
+        for (var v in fill) one(cells["$k\u0000$c\u0000$v"]),
+    ];
+  }
+}
+
+/// _group is the rows sharing a word of one column brought together, each
+/// column of numbers made one, or the rows counted.
+Iterable<List<String>> _group(
+    SheetMade m, List<String> head, List<List<String>> body) sync* {
+  var numbers = [
+    for (var c = 0; c < head.length; c++)
+      if (c != m.by &&
+          body.isNotEmpty &&
+          body.every(
+              (r) => _at(r, c).trim().isEmpty || cellNumber(_at(r, c)) != null))
+        c
+  ];
+  var groups = <String, List<List<String>>>{};
+  for (var row in body) {
+    var k = _at(row, m.by);
+    if (k.trim().isEmpty) continue;
+    (groups[k] ??= []).add(row);
+  }
+  yield [
+    _at(head, m.by),
+    if (m.how == Aggregate.count)
+      "Count"
+    else ...[for (var c in numbers) head[c]],
+  ];
+  for (var MapEntry(key: k, value: rows) in groups.entries) {
+    yield [
+      k,
+      if (m.how == Aggregate.count)
+        "${rows.length}"
+      else
+        for (var c in numbers)
+          _made(m, [
+            for (var r in rows)
+              if (cellNumber(_at(r, c)) case var v?) v
+          ]),
+    ];
+  }
+}
+
+/// _join is each row of [g] with the columns of the [other] sheet's row
+/// that matches it, case and spaces aside; [g] as it is with no other.
+Iterable<List<String>> _join(
+    SheetMade m, List<List<String>> g, DataSheet? other) sync* {
+  var o = other == null ? const <List<String>>[] : _grid(other);
+  if (o.isEmpty) {
+    yield* g;
+    return;
+  }
+  var head = g.first, oHead = o.first;
+  var extra = [
+    for (var c = 0; c < oHead.length; c++)
+      if (c != m.otherOn) c
+  ];
+  String key(String v) => v.trim().toLowerCase();
+  var match = {for (var r in o.skip(1)) key(_at(r, m.otherOn)): r};
+  yield [...head, for (var c in extra) oHead[c]];
+  for (var row in g.skip(1)) {
+    yield [
+      ...row,
+      for (var c in extra) _at(match[key(_at(row, m.on))] ?? const [], c),
+    ];
   }
 }
 

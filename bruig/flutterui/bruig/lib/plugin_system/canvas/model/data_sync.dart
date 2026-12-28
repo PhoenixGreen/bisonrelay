@@ -102,13 +102,7 @@ ChartData chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
   }
   var (data, valuesOf) = link.charted
       ? _chartedData(sheet, link, was, type)
-      : (
-          _plainData(sheet, link, was),
-          (int col) => [
-                for (var r in viewRows(sheet, link))
-                  _chartNumber(sheet, r, link.range.c0 + col)
-              ]
-        );
+      : _plainData(sheet, link, was);
   // A scatter's points named from their own column, row for row.
   if (link.pointNames >= 0 &&
       link.pointNames < link.range.cols &&
@@ -126,6 +120,13 @@ ChartData chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
     data =
         data.copyWith(named: [for (var i = 0; i < data.series.length; i++) i]);
   }
+  return _highlighted(data, link, type, highlights, valuesOf);
+}
+
+/// _highlighted is [data] with [highlights] picking out its lines or its
+/// marks, ranked by the numbers [valuesOf] gives a column.
+ChartData _highlighted(ChartData data, SheetLink link, ChartType type,
+    List<ChartHighlight> highlights, List<double> Function(int col) valuesOf) {
   if (!highlights.any((h) => !h.off) || data.series.isEmpty) return data;
   var first = link.series.isEmpty ? -1 : link.series.first;
   List<double> by(int col) => valuesOf(col < 0 ? first : col);
@@ -170,32 +171,47 @@ double _chartNumber(DataSheet sheet, int r, int c) =>
       _ => double.nan,
     };
 
-ChartData _plainData(DataSheet sheet, SheetLink link, ChartData was) {
+/// _plainData is a chart of the rows its link shows, a category each; with
+/// it, the numbers of any column of the range, one per category.
+(ChartData, List<double> Function(int col)) _plainData(
+    DataSheet sheet, SheetLink link, ChartData was) {
   var g = link.range;
   var rows = viewRows(sheet, link);
-  var series = <ChartSeries>[
-    for (var (i, p) in link.series.indexed)
-      () {
-        var c = g.c0 + p;
-        var name = sheetShown(sheet, g.r0, c);
-        var values = [for (var r in rows) _chartNumber(sheet, r, c)];
-        return i < was.series.length
-            ? was.series[i].copyWith(name: name, values: values)
-            : ChartSeries(
-                name: name,
-                color: chartPalette[i % chartPalette.length],
-                values: values);
-      }(),
-  ];
+  List<double> valuesOf(int col) =>
+      [for (var r in rows) _chartNumber(sheet, r, g.c0 + col)];
   var est = was.estimated;
-  return ChartData(
-    categories: [for (var r in rows) sheetShown(sheet, r, g.c0 + link.labels)],
-    series: series,
-    estimated: est.isEmpty
-        ? const []
-        : [for (var i = 0; i < rows.length; i++) i < est.length && est[i]],
+  return (
+    ChartData(
+      categories: [
+        for (var r in rows) sheetShown(sheet, r, g.c0 + link.labels)
+      ],
+      series: _columnSeries(sheet, link, was, valuesOf),
+      estimated: est.isEmpty
+          ? const []
+          : [for (var i = 0; i < rows.length; i++) i < est.length && est[i]],
+    ),
+    valuesOf
   );
 }
+
+/// _columnSeries is a series for each of [link]'s series columns, named by
+/// its heading, its numbers as [valuesOf] gives them, each looking as
+/// [was]'s in its place.
+List<ChartSeries> _columnSeries(DataSheet sheet, SheetLink link, ChartData was,
+        List<double> Function(int col) valuesOf) =>
+    [
+      for (var (i, col) in link.series.indexed)
+        () {
+          var name = sheetShown(sheet, link.range.r0, link.range.c0 + col);
+          var values = valuesOf(col);
+          return i < was.series.length
+              ? was.series[i].copyWith(name: name, values: values)
+              : ChartSeries(
+                  name: name,
+                  color: chartPalette[i % chartPalette.length],
+                  values: values);
+        }(),
+    ];
 
 bool _sameLooks(List<List<SheetCellLook?>> a, List<List<SheetCellLook?>> b) {
   if (a.length != b.length) return false;
@@ -248,71 +264,81 @@ bool sameData(ChartData a, ChartData b) {
 /// same is kept), and the range it views, grown or shrunk to what it holds.
 (DataSheet, SheetLink) _sheetWithView(DataSheet sheet, CanvasElement e) {
   var link = linkOf(e)!;
-  var range = link.range;
   if (!link.plain) return (_mappedBack(sheet, e, link), link);
-  if (e is TableElement) {
-    var rows = e.rows;
-    var cols = math.max(1, e.columnCount);
-    var block = [
-      for (var r = 0; r < math.max(1, rows.length); r++)
-        [
-          for (var c = 0; c < cols; c++)
-            () {
-              var want =
-                  r < rows.length && c < rows[r].length ? rows[r][c] : "";
-              var sr = range.r0 + r, sc = range.c0 + c;
-              return sheetShown(sheet, sr, sc) == want
-                  ? sheet.raw(sr, sc)
-                  : want;
-            }(),
-        ],
-    ];
-    var next = CellRange.of(block.length, cols, r0: range.r0, c0: range.c0);
-    return (
-      sheet.withBlock(range.r0, range.c0, block, clear: range),
-      link.copyWith(range: next)
-    );
-  }
-  if (e is ChartElement) {
-    var data = e.data;
-    var series = [...link.series];
-    // More series than columns: each new one takes the next column past
-    // the range. Fewer: the link lets go of the last ones; the cells stay.
-    var width = range.cols;
-    while (series.length < data.series.length) {
-      series.add(width++);
-    }
-    if (series.length > data.series.length) {
-      series = series.sublist(0, data.series.length);
-    }
-    var height = 1 + data.categories.length;
-    var block = [
-      for (var r = 0; r < height; r++)
-        [for (var c = 0; c < width; c++) sheet.raw(range.r0 + r, range.c0 + c)],
-    ];
-    void want(int r, int c, String text, {double? number}) {
-      if (!_readsAs(sheet, range.r0 + r, range.c0 + c, text, number)) {
-        block[r][c] = text;
-      }
-    }
+  return switch (e) {
+    TableElement t => _tableWritten(sheet, t, link),
+    ChartElement c => _chartWritten(sheet, c, link),
+    _ => (sheet, link),
+  };
+}
 
-    for (var (i, s) in data.series.indexed) {
-      want(0, series[i], s.name);
-      for (var r = 0; r < data.categories.length; r++) {
-        var v = r < s.values.length ? s.values[r] : double.nan;
-        want(1 + r, series[i], numText(v), number: v);
-      }
-    }
-    for (var r = 0; r < data.categories.length; r++) {
-      want(1 + r, link.labels, data.categories[r]);
-    }
-    var next = CellRange.of(height, width, r0: range.r0, c0: range.c0);
-    return (
-      sheet.withBlock(range.r0, range.c0, block, clear: range),
-      link.copyWith(range: next, series: series)
-    );
+/// _tableWritten is [sheet] with table [e]'s rows written over its range,
+/// the range now as many rows and columns as the table has.
+(DataSheet, SheetLink) _tableWritten(
+    DataSheet sheet, TableElement e, SheetLink link) {
+  var range = link.range;
+  var rows = e.rows;
+  var cols = math.max(1, e.columnCount);
+  var block = [
+    for (var r = 0; r < math.max(1, rows.length); r++)
+      [
+        for (var c = 0; c < cols; c++)
+          () {
+            var want = r < rows.length && c < rows[r].length ? rows[r][c] : "";
+            var sr = range.r0 + r, sc = range.c0 + c;
+            return sheetShown(sheet, sr, sc) == want ? sheet.raw(sr, sc) : want;
+          }(),
+      ],
+  ];
+  var next = CellRange.of(block.length, cols, r0: range.r0, c0: range.c0);
+  return (
+    sheet.withBlock(range.r0, range.c0, block, clear: range),
+    link.copyWith(range: next)
+  );
+}
+
+/// _chartWritten is [sheet] with chart [e]'s labels and series written over
+/// its range, the range now as many rows as it has categories.
+(DataSheet, SheetLink) _chartWritten(
+    DataSheet sheet, ChartElement e, SheetLink link) {
+  var range = link.range;
+  var data = e.data;
+  var series = [...link.series];
+  // More series than columns: each new one takes the next column past
+  // the range. Fewer: the link lets go of the last ones; the cells stay.
+  var width = range.cols;
+  while (series.length < data.series.length) {
+    series.add(width++);
   }
-  return (sheet, link);
+  if (series.length > data.series.length) {
+    series = series.sublist(0, data.series.length);
+  }
+  var height = 1 + data.categories.length;
+  var block = [
+    for (var r = 0; r < height; r++)
+      [for (var c = 0; c < width; c++) sheet.raw(range.r0 + r, range.c0 + c)],
+  ];
+  void want(int r, int c, String text, {double? number}) {
+    if (!_readsAs(sheet, range.r0 + r, range.c0 + c, text, number)) {
+      block[r][c] = text;
+    }
+  }
+
+  for (var (i, s) in data.series.indexed) {
+    want(0, series[i], s.name);
+    for (var r = 0; r < data.categories.length; r++) {
+      var v = r < s.values.length ? s.values[r] : double.nan;
+      want(1 + r, series[i], numText(v), number: v);
+    }
+  }
+  for (var r = 0; r < data.categories.length; r++) {
+    want(1 + r, link.labels, data.categories[r]);
+  }
+  var next = CellRange.of(height, width, r0: range.r0, c0: range.c0);
+  return (
+    sheet.withBlock(range.r0, range.c0, block, clear: range),
+    link.copyWith(range: next, series: series)
+  );
 }
 
 /// _readsAs is whether cell [r], [c] of [sheet] already reads as a view
@@ -431,45 +457,20 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
 
   // Tables first, so a chart that read one can view its sheet.
   for (var e in orphans.whereType<TableElement>()) {
-    var rows = e.rows.isEmpty
-        ? const [
-            [""]
-          ]
-        : e.rows;
     made[e.id] = adopt(e, [
-      for (var r in rows) [...r]
+      for (var r in e.rows.isEmpty
+          ? const [
+              <String>[""]
+            ]
+          : e.rows)
+        [...r]
     ]);
   }
   for (var e in orphans.whereType<ChartElement>()) {
-    var from = e.fromTable;
-    var table = from.tableId.isEmpty
-        ? null
-        : made[from.tableId] ??
-            _allViews(doc)
-                .whereType<TableElement>()
-                .where((t) => t.id == from.tableId && t.sheet != null)
-                .map((t) => t.sheet)
-                .firstOrNull;
-    if (table != null && from.valueColumns.isNotEmpty) {
-      made[e.id] = table.copyWith(
-          labels: from.categoryColumn, series: [...from.valueColumns]);
-      continue;
-    }
-    var d = e.data;
-    var header = [
-      e.xAxisLabel,
-      for (var s in d.series) s.name,
-    ];
-    var body = [
-      for (var (i, c) in d.categories.indexed)
-        [
-          c,
-          for (var s in d.series)
-            numText(i < s.values.length ? s.values[i] : double.nan),
-        ],
-    ];
-    made[e.id] = adopt(e, [header, ...body],
-        labels: 0, series: [for (var i = 0; i < d.series.length; i++) i + 1]);
+    made[e.id] = _tableRead(doc, e, made) ??
+        adopt(e, _chartCells(e), labels: 0, series: [
+          for (var i = 0; i < e.data.series.length; i++) i + 1,
+        ]);
   }
 
   var next = doc.copyWith(sheets: sheets);
@@ -483,6 +484,38 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
     }
     return _viewFromSheet(linked, byId[link.sheet]!);
   });
+}
+
+/// _tableRead is the view of a table's sheet given to chart [e] that read
+/// the table (the old TableLink), from the views [made] so far or the
+/// table's own; null where it read none.
+SheetLink? _tableRead(
+    CanvasDocument doc, ChartElement e, Map<String, SheetLink> made) {
+  var from = e.fromTable;
+  if (from.tableId.isEmpty || from.valueColumns.isEmpty) return null;
+  var table = made[from.tableId] ??
+      _allViews(doc)
+          .whereType<TableElement>()
+          .where((t) => t.id == from.tableId && t.sheet != null)
+          .map((t) => t.sheet)
+          .firstOrNull;
+  return table
+      ?.copyWith(labels: from.categoryColumn, series: [...from.valueColumns]);
+}
+
+/// _chartCells is chart [e]'s own data as a sheet's cells: its axis label
+/// and series' names, then a row for each category.
+List<List<String>> _chartCells(ChartElement e) {
+  var d = e.data;
+  return [
+    [e.xAxisLabel, for (var s in d.series) s.name],
+    for (var (i, c) in d.categories.indexed)
+      [
+        c,
+        for (var s in d.series)
+          numText(i < s.values.length ? s.values[i] : double.nan),
+      ],
+  ];
 }
 
 /// dataRefreshed is [doc] with every view made from its sheet as it opens,
@@ -547,37 +580,12 @@ CanvasDocument _dataSynced(CanvasDocument was, CanvasDocument next) {
       identical(was.elements, next.elements)) {
     return next;
   }
-  // Most edits touch no sheet and no view of one (a drag step, say): seen
-  // here from indexes kept per list, without building the maps below.
-  if (identical(was.sheets, next.sheets)) {
-    var ids = _sheetIds[next.sheets] ??= {for (var s in next.sheets) s.id};
-    var quiet = true;
-    for (var e in next.elements) {
-      if (!isDataView(e)) continue;
-      var link = linkOf(e);
-      if (link == null ||
-          !ids.contains(link.sheet) ||
-          !identical(was.elementById(e.id), e)) {
-        quiet = false;
-        break;
-      }
-    }
-    if (quiet) return next;
+  if (identical(was.sheets, next.sheets) && _viewsUntouched(was, next)) {
+    return next;
   }
   var sheets = {for (var s in next.sheets) s.id: s};
   var before = {for (var e in was.elements) e.id: e};
-  // The sheets changed, found by id: searching the old list for each sheet
-  // cost the square of their number on every edit, a drag step included.
-  var changed = <String>{};
-  if (!identical(was.sheets, next.sheets)) {
-    var wasSheets = <String, DataSheet>{};
-    for (var w in was.sheets) {
-      wasSheets.putIfAbsent(w.id, () => w);
-    }
-    for (var s in next.sheets) {
-      if (!identical(wasSheets[s.id], s)) changed.add(s.id);
-    }
-  }
+  var changed = _sheetsChanged(was, next);
   var relinked = <String, SheetLink>{};
   var remake = <String>{};
   var orphan = false;
@@ -638,6 +646,40 @@ CanvasDocument _dataSynced(CanvasDocument was, CanvasDocument next) {
   });
 }
 
+/// _viewsUntouched is whether [next], holding [was]'s sheets, changed no
+/// view of one. Most edits touch no sheet and no view of one (a drag step,
+/// say): seen here from indexes kept per list, without building the maps
+/// [_dataSynced] builds.
+bool _viewsUntouched(CanvasDocument was, CanvasDocument next) {
+  var ids = _sheetIds[next.sheets] ??= {for (var s in next.sheets) s.id};
+  for (var e in next.elements) {
+    if (!isDataView(e)) continue;
+    var link = linkOf(e);
+    if (link == null ||
+        !ids.contains(link.sheet) ||
+        !identical(was.elementById(e.id), e)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// _sheetsChanged is the ids of [next]'s sheets that are not [was]'s, found
+/// by id: searching the old list for each sheet cost the square of their
+/// number on every edit, a drag step included.
+Set<String> _sheetsChanged(CanvasDocument was, CanvasDocument next) {
+  var changed = <String>{};
+  if (identical(was.sheets, next.sheets)) return changed;
+  var wasSheets = <String, DataSheet>{};
+  for (var w in was.sheets) {
+    wasSheets.putIfAbsent(w.id, () => w);
+  }
+  for (var s in next.sheets) {
+    if (!identical(wasSheets[s.id], s)) changed.add(s.id);
+  }
+  return changed;
+}
+
 /// namingScore is how well column [col] of [range] (from its first) names
 /// its rows: the average length of each value's longest word, halved where
 /// values repeat. A club's name beats its code, and both a form guide ("W W
@@ -654,11 +696,13 @@ double namingScore(DataSheet sheet, CellRange range, int col) {
   if (words.isEmpty) return 0;
   var longest = [
     for (var w in words)
-      w.split(RegExp(r"\s+")).fold<int>(0, (m, t) => math.max(m, t.length))
+      w.split(_spaces).fold<int>(0, (m, t) => math.max(m, t.length))
   ];
   var score = longest.fold(0, (a, b) => a + b) / words.length;
   return words.toSet().length == words.length ? score : score / 2;
 }
+
+final _spaces = RegExp(r"\s+");
 
 /// namingColumn is the column that best names its rows, or null for none.
 int? namingColumn(DataSheet sheet, CellRange range) {
@@ -1045,9 +1089,10 @@ final _fillLists = [
 ];
 
 /// _filled is the [count] cells that carry on after [src] (one line of a
-/// selection), [step] cells apart: numbers by their step (one alone counting
-/// up by 1), months and days in order, words ending in a number counting
-/// on, and anything else repeated, a formula's references moved as a copy's.
+/// selection): numbers by their step (one alone counting up by 1), months
+/// and days in order, words ending in a number counting on, and anything
+/// else repeated, a formula moved by [copied] as its copy that many cells on
+/// would be.
 List<String> _filled(List<String> src, int count,
     String Function(String raw, int moved) copied) {
   var n = src.length;
@@ -1084,7 +1129,7 @@ List<String> _filled(List<String> src, int count,
           styled(list[(at.last + d * t) % list.length])
       ];
     }
-    var parts = [for (var v in src) RegExp(r"^(.*?)(\d+)(\D*)$").firstMatch(v)];
+    var parts = [for (var v in src) _endingNumber.firstMatch(v)];
     if (parts.every((m) => m != null) &&
         parts.map((m) => "${m!.group(1)}|${m.group(3)}").toSet().length == 1) {
       var head = parts.first!.group(1)!, tail = parts.first!.group(3)!;
@@ -1101,6 +1146,9 @@ List<String> _filled(List<String> src, int count,
     for (var t = 0; t < count; t++) copied(src[t % n], n + t - t % n),
   ];
 }
+
+/// _endingNumber reads a word ending in a number: "Week 3", "Q4".
+final _endingNumber = RegExp(r"^(.*?)(\d+)(\D*)$");
 
 /// sheetFilled is [sheet] with [from] carried on over [to], below it (same
 /// columns) or to its right (same rows), formats too.
@@ -1341,7 +1389,7 @@ CanvasDocument viewsRegrown(
 Set<int> _placesIn(String spec) {
   var out = <int>{};
   for (var part in spec.split(",")) {
-    var m = RegExp(r"^\s*(\d+)\s*(?:-\s*(\d+))?\s*$").firstMatch(part);
+    var m = _placesPart.firstMatch(part);
     if (m == null) continue;
     var a = int.tryParse(m.group(1)!), b = int.tryParse(m.group(2) ?? "");
     if (a == null) continue;
@@ -1354,6 +1402,8 @@ Set<int> _placesIn(String spec) {
   }
   return out;
 }
+
+final _placesPart = RegExp(r"^\s*(\d+)\s*(?:-\s*(\d+))?\s*$");
 
 /// _resultColours are the colours a column of results is given, as a form
 /// guide's boxes are: a win green, a draw grey, a loss red.
@@ -1370,22 +1420,85 @@ Color _scaleColour(double v, double lo, double hi) {
 }
 
 /// _chartedData is a chart reading its rows as only a chart can (see
-/// SheetLink.charted): one date at a time, same-label rows together, a line
-/// per word of a column, places picked, marks coloured by a column. With
-/// it, the numbers of any column of the range, one per category, to rank.
+/// SheetLink.charted). With it, the numbers of any column of the range, one
+/// per category, to rank.
 (ChartData, List<double> Function(int col)) _chartedData(
     DataSheet sheet, SheetLink link, ChartData was, ChartType type) {
-  var g = link.range;
-  String shown(int r, int col) => sheetShown(sheet, r, g.c0 + col);
-  double number(int r, int col) => _chartNumber(sheet, r, g.c0 + col);
-  var rows = viewRows(
-      sheet,
-      SheetLink(link.sheet, g,
-          whereColumn: link.whereColumn, where: link.where));
+  var charted = _Charted(sheet, link, type);
+  return charted.lines ? charted.byLine(was) : charted.byLabel(was);
+}
+
+/// _Item is a label and the rows it stands for.
+typedef _Item = (String, List<int>);
+
+/// _Charted is a chart's rows read as only a chart can: one date at a time,
+/// same-label rows together, a line per word of a column, places picked,
+/// marks coloured by a column.
+class _Charted {
+  final DataSheet sheet;
+  final SheetLink link;
+
+  /// rows is the rows charted: those [SheetLink.where] keeps, at the date
+  /// shown ([at]) where the chart shows one at a time.
+  late final List<int> rows;
+  late final String at;
+
+  /// colourBy is the column the marks are coloured by, if any; [lines],
+  /// whether the chart draws a line for each of its words.
+  late final int? colourBy;
+  late final bool lines;
+
+  /// keys is each label, in order; subs each word a line is drawn for; and
+  /// groups the rows of each label and word, keyed by [_key].
+  final keys = <String>[], subs = <String>[];
+  final groups = <String, List<int>>{};
+
+  _Charted(this.sheet, this.link, ChartType type) {
+    var g = link.range;
+    var rows = viewRows(
+        sheet,
+        SheetLink(link.sheet, g,
+            whereColumn: link.whereColumn, where: link.where));
+    // One date at a time: the one asked for, else the last.
+    var at = "";
+    if (link.through >= 0 && link.through < g.cols) {
+      var dates = <String>[];
+      for (var r in rows) {
+        var d = shown(r, link.through);
+        if (!dates.contains(d)) dates.add(d);
+      }
+      at = dates.contains(link.at) ? link.at : dates.lastOrNull ?? "";
+      rows = [
+        for (var r in rows)
+          if (shown(r, link.through) == at) r
+      ];
+    }
+    this.rows = rows;
+    this.at = at;
+    var by =
+        link.colourBy >= 0 && link.colourBy < g.cols ? link.colourBy : null;
+    colourBy = by;
+    lines = by != null &&
+        words(by) &&
+        (type == ChartType.line || type == ChartType.area);
+    for (var r in rows) {
+      var k = shown(r, link.labels);
+      var sub = lines ? shown(r, by!) : "";
+      if (!keys.contains(k)) keys.add(k);
+      if (lines && !subs.contains(sub)) subs.add(sub);
+      (groups[_key(k, sub)] ??= []).add(r);
+    }
+  }
+
+  static String _key(String label, String sub) => "$label\u0000$sub";
+
+  String shown(int r, int col) => sheetShown(sheet, r, link.range.c0 + col);
+
+  /// words is whether column [col] holds words more than numbers.
   bool words(int col) {
     var seen = 0, text = 0;
     for (var r in rows) {
-      var v = sheetValue(sheet, r, g.c0 + col);
+      var v = sheetValue(sheet, r, link.range.c0 + col);
       if (v == null || v == "") continue;
       seen++;
       if (v is! double) text++;
@@ -1393,52 +1506,24 @@ Color _scaleColour(double v, double lo, double hi) {
     return seen > 0 && text * 2 >= seen;
   }
 
-  // One date at a time: the one asked for, else the last.
-  var shownAt = "";
-  if (link.through >= 0 && link.through < g.cols) {
-    var dates = <String>[];
-    for (var r in rows) {
-      var d = shown(r, link.through);
-      if (!dates.contains(d)) dates.add(d);
-    }
-    var at = dates.contains(link.at) ? link.at : dates.lastOrNull ?? "";
-    shownAt = at;
-    rows = [
-      for (var r in rows)
-        if (shown(r, link.through) == at) r
-    ];
-  }
-
-  var colourBy =
-      link.colourBy >= 0 && link.colourBy < g.cols ? link.colourBy : null;
-  var lines = colourBy != null &&
-      words(colourBy) &&
-      (type == ChartType.line || type == ChartType.area);
-  var keys = <String>[], subs = <String>[];
-  var groups = <String, List<int>>{};
-  for (var r in rows) {
-    var k = shown(r, link.labels);
-    var sub = lines ? shown(r, colourBy) : "";
-    if (!keys.contains(k)) keys.add(k);
-    if (lines && !subs.contains(sub)) subs.add(sub);
-    (groups["$k\u0000$sub"] ??= []).add(r);
-  }
+  /// valueOf is column [col]'s number for rows [rs]: grouped as the link
+  /// asks, else the last row's.
   double valueOf(List<int> rs, int col) {
-    var v = [for (var r in rs) number(r, col)];
-    // Not grouped: the last row's.
+    var v = [for (var r in rs) _chartNumber(sheet, r, link.range.c0 + col)];
     return link.group?.apply(v) ?? (v.isEmpty ? double.nan : v.last);
   }
 
-  if (lines) {
+  /// byLine is the chart drawn a line per word of [colourBy].
+  (ChartData, List<double> Function(int col)) byLine(ChartData was) {
     var col = link.series.firstOrNull;
     var series = [
       for (var (i, sub) in subs.indexed)
         () {
           var values = [
             for (var k in keys)
-              col == null || groups["$k\u0000$sub"] == null
+              col == null || groups[_key(k, sub)] == null
                   ? double.nan
-                  : valueOf(groups["$k\u0000$sub"]!, col)
+                  : valueOf(groups[_key(k, sub)]!, col)
           ];
           return i < was.series.length && was.series[i].name == sub
               ? was.series[i].copyWith(values: values)
@@ -1454,14 +1539,14 @@ Color _scaleColour(double v, double lo, double hi) {
     List<double> lineValues(int c) => [
           for (var k in keys)
             valueOf([
-              for (var sub in subs) ...?groups["$k\u0000$sub"],
+              for (var sub in subs) ...?groups[_key(k, sub)],
             ], c)
         ];
     return (
       ChartData(
           categories: keys,
           series: series,
-          at: shownAt,
+          at: at,
           // A few lines are named at their ends; many wait for a highlight.
           named: series.length <= 6
               ? [for (var i = 0; i < series.length; i++) i]
@@ -1470,119 +1555,119 @@ Color _scaleColour(double v, double lo, double hi) {
     );
   }
 
-  // A mark per label, in order of a column if asked.
-  var items = [for (var k in keys) (k, groups["$k\u0000"]!)];
-  if (link.sortBy >= 0) {
-    // A gap (NaN) sorts as a blank does: last, whichever way.
-    items = sortedCells(items, (it) {
-      var v = valueOf(it.$2, link.sortBy);
-      return v.isNaN ? null : v;
-    }, descending: link.descending);
+  /// byLabel is the chart drawn a mark per label.
+  (ChartData, List<double> Function(int col)) byLabel(ChartData was) {
+    var (shownItems, rest) = _placed();
+    List<double> columnValues(int col) => [
+          for (var it in shownItems)
+            it == null ? double.nan : valueOf(it.$2, col),
+          if (rest.isNotEmpty)
+            rest.fold(0.0, (a, it) {
+              var v = valueOf(it.$2, col);
+              return v.isNaN ? a : a + v;
+            }),
+        ];
+    var (marks, groupWords) = _coloured(shownItems, rest, columnValues);
+    return (
+      ChartData(
+          categories: [
+            for (var it in shownItems) it?.$1 ?? "…",
+            if (rest.isNotEmpty) "All others",
+          ],
+          series: _columnSeries(sheet, link, was, columnValues),
+          marks: marks.isEmpty || rest.isEmpty ? marks : [...marks, null],
+          groups: groupWords,
+          at: at),
+      columnValues
+    );
   }
-  // Which places: the first or last few, or those named, gaps between.
-  var placed = [for (var (i, it) in items.indexed) (i + 1, it)];
-  if (link.top > 0 && placed.length > link.top) {
-    placed = link.bottom
-        ? placed.sublist(placed.length - link.top)
-        : placed.sublist(0, link.top);
-  }
-  var wanted = _placesIn(link.places);
-  if (wanted.isNotEmpty) {
-    placed = [
-      for (var p in placed)
-        if (wanted.contains(p.$1)) p
-    ];
-  }
-  // Everyone after the top, added up as one more (SheetLink.others).
-  var rest =
-      link.others && link.top > 0 && !link.bottom && items.length > link.top
-          ? items.sublist(link.top)
-          : const <(String, List<int>)>[];
-  var shownItems = <(String, List<int>)?>[];
-  for (var (i, p) in placed.indexed) {
-    if (link.gap &&
-        wanted.isNotEmpty &&
-        i > 0 &&
-        p.$1 != placed[i - 1].$1 + 1) {
-      shownItems.add(null);
+
+  /// _placed is the labels shown, in order of a column if asked, the first
+  /// or last few or those named, a null for a gap between; and those after
+  /// the top, added up as one more (SheetLink.others).
+  (List<_Item?>, List<_Item>) _placed() {
+    var items = [for (var k in keys) (k, groups[_key(k, "")]!)];
+    if (link.sortBy >= 0) {
+      // A gap (NaN) sorts as a blank does: last, whichever way.
+      items = sortedCells(items, (it) {
+        var v = valueOf(it.$2, link.sortBy);
+        return v.isNaN ? null : v;
+      }, descending: link.descending);
     }
-    shownItems.add(p.$2);
+    var placed = [for (var (i, it) in items.indexed) (i + 1, it)];
+    if (link.top > 0 && placed.length > link.top) {
+      placed = link.bottom
+          ? placed.sublist(placed.length - link.top)
+          : placed.sublist(0, link.top);
+    }
+    var wanted = _placesIn(link.places);
+    if (wanted.isNotEmpty) {
+      placed = [
+        for (var p in placed)
+          if (wanted.contains(p.$1)) p
+      ];
+    }
+    var rest =
+        link.others && link.top > 0 && !link.bottom && items.length > link.top
+            ? items.sublist(link.top)
+            : const <_Item>[];
+    var shownItems = <_Item?>[];
+    for (var (i, p) in placed.indexed) {
+      if (link.gap &&
+          wanted.isNotEmpty &&
+          i > 0 &&
+          p.$1 != placed[i - 1].$1 + 1) {
+        shownItems.add(null);
+      }
+      shownItems.add(p.$2);
+    }
+    return (shownItems, rest);
   }
 
-  List<double> columnValues(int col) => [
-        for (var it in shownItems)
-          it == null ? double.nan : valueOf(it.$2, col),
-        if (rest.isNotEmpty)
-          rest.fold(0.0, (a, it) {
-            var v = valueOf(it.$2, col);
-            return v.isNaN ? a : a + v;
-          }),
-      ];
-  var series = <ChartSeries>[
-    for (var (i, col) in link.series.indexed)
-      () {
-        var name = sheetShown(sheet, g.r0, g.c0 + col);
-        var values = columnValues(col);
-        return i < was.series.length
-            ? was.series[i].copyWith(name: name, values: values)
-            : ChartSeries(
-                name: name,
-                color: chartPalette[i % chartPalette.length],
-                values: values);
-      }(),
-  ];
-
-  // Coloured by a column: words a colour each (results as a form guide's),
-  // numbers a scale.
-  var marks = <Color?>[];
-  var groupWords = <String>[];
-  if (colourBy != null) {
-    if (words(colourBy)) {
-      groupWords = [
-        for (var it in shownItems)
-          it == null ? "" : shown(it.$2.last, colourBy).trim(),
-        if (rest.isNotEmpty) "",
-      ];
-      var seen = <String>[];
-      for (var r in rows) {
-        var w = shown(r, colourBy);
-        if (!seen.contains(w)) seen.add(w);
-      }
-      marks = [
-        for (var it in shownItems)
-          if (it == null)
-            null
-          else
-            () {
-              var w = shown(it.$2.last, colourBy);
-              return _resultColours[w.trim().toLowerCase()] ??
-                  chartPalette[seen.indexOf(w) % chartPalette.length];
-            }(),
-      ];
-    } else {
-      var v = columnValues(colourBy);
+  /// _coloured is each mark's colour where a column colours them -- words a
+  /// colour each (results as a form guide's), numbers a scale -- and, for
+  /// words, each mark's word.
+  (List<Color?>, List<String>) _coloured(List<_Item?> shownItems,
+      List<_Item> rest, List<double> Function(int col) columnValues) {
+    var by = colourBy;
+    if (by == null) return (<Color?>[], <String>[]);
+    if (!words(by)) {
+      var v = columnValues(by);
       var real = [
         for (var x in v)
           if (!x.isNaN) x
       ];
       var lo = real.isEmpty ? 0.0 : real.reduce(math.min);
       var hi = real.isEmpty ? 0.0 : real.reduce(math.max);
-      marks = [for (var x in v) x.isNaN ? null : _scaleColour(x, lo, hi)];
+      return (
+        [for (var x in v) x.isNaN ? null : _scaleColour(x, lo, hi)],
+        <String>[]
+      );
     }
+    var seen = <String>[];
+    for (var r in rows) {
+      var w = shown(r, by);
+      if (!seen.contains(w)) seen.add(w);
+    }
+    return (
+      [
+        for (var it in shownItems)
+          if (it == null)
+            null
+          else
+            () {
+              var w = shown(it.$2.last, by);
+              return _resultColours[w.trim().toLowerCase()] ??
+                  chartPalette[seen.indexOf(w) % chartPalette.length];
+            }(),
+      ],
+      [
+        for (var it in shownItems)
+          it == null ? "" : shown(it.$2.last, by).trim(),
+        if (rest.isNotEmpty) "",
+      ]
+    );
   }
-
-  return (
-    ChartData(
-        categories: [
-          for (var it in shownItems) it?.$1 ?? "…",
-          if (rest.isNotEmpty) "All others",
-        ],
-        series: series,
-        marks: marks.isEmpty || rest.isEmpty ? marks : [...marks, null],
-        groups: groupWords,
-        at: shownAt),
-    columnValues
-  );
 }
 
 /// _binnedData is a histogram (SheetLink.bins): the first series' numbers

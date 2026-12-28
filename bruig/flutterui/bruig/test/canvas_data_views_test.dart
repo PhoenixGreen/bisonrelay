@@ -315,5 +315,30 @@ void main() {
         }
       }
     }, skip: _failingYet[name]);
+
+    // An average a rule colours by is the same for every cell it reaches.
+    test("a large table under an above-average rule is coloured quickly", () {
+      var cells = [
+        ["Club", "Pts"],
+        for (var i = 0; i < 20000; i++) ["Club $i", "${i % 97}"],
+      ];
+      var s = DataSheet(id: "s", cells: cells, rules: [
+        SheetRule(CellRange.of(cells.length, 2), SheetRuleKind.above),
+      ]);
+      var w = Stopwatch()..start();
+      var doc = dataSynced(
+          const CanvasDocument(),
+          CanvasDocument(sheets: [
+            s
+          ], elements: [
+            TableElement(const ElementBase(id: "t"),
+                sheet: SheetLink("s", s.used))
+          ]));
+      w.stop();
+      expect(w.elapsed, lessThan(const Duration(milliseconds: 500)));
+      var looks = (doc.elementById("t") as TableElement).sheetLooks;
+      expect(looks[96 + 1][1]?.fill, isNotNull, reason: "96 is above average");
+      expect(looks[1][1], isNull, reason: "0 is below");
+    });
   });
 }

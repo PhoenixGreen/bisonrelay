@@ -104,6 +104,20 @@ void main() {
     }
   });
 
+  test("every function in the list works out, on ones, to a value", () {
+    var names = [for (var g in formulaFunctions.values) ...g];
+    expect(names, hasLength(names.toSet().length), reason: "each listed once");
+    expect(names, containsAll(["SUM", "IF", "ROUND", "VLOOKUP", "TEXT"]));
+    for (var name in names) {
+      // Some count of ones from none to four is every function's own.
+      var works = [
+        for (var n = 0; n <= 4; n++)
+          calc("$name(${List.filled(n, "1").join(",")})"),
+      ].any((v) => v is! SheetError);
+      expect(works, isTrue, reason: name);
+    }
+  });
+
   test(r"references copied move; $ ones stay", () {
     expect(shiftedFormula(r"=A1+$B$2+A$3+$C4", 1, 1), r"=B2+$B$2+B$3+$C5");
     expect(shiftedFormula("=SUM(A1:A5)", 2, 0), "=SUM(A3:A7)");

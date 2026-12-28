@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -225,7 +226,8 @@ class _DataStudioState extends State<DataStudio> {
     if (file == null || !mounted) return;
     try {
       var bytes = file.bytes ?? await File(file.path!).readAsBytes();
-      var read = readSheets(file.name, bytes);
+      var read = await _readApart(file.name, bytes);
+      if (!mounted) return;
       var ids = c.addReadSheets(read);
       // Cut as it was read, or to the cells the canvas had room for.
       var kept = DataSheet.cellCount(
@@ -1458,3 +1460,9 @@ class _BoxState extends State<_Box> {
     );
   }
 }
+
+/// _readApart is [readSheets] run off the UI thread: a workbook of 200,000
+/// cells takes most of a second to read. Top-level, so that only the name
+/// and bytes are sent to the other thread.
+Future<List<ReadSheet>> _readApart(String name, List<int> bytes) =>
+    Isolate.run(() => readSheets(name, bytes));

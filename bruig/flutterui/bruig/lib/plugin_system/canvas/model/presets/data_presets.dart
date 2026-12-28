@@ -35,7 +35,7 @@ class DataPreset {
   final Map<String, String> rowIds;
 
   /// choiceFromRows is whether each thing in the choice becomes a row, so
-  /// the element's rows can say what to ask for (DataSource.fromRows).
+  /// the sheet's rows can say what to ask for (DataSource.fromRows).
   final bool choiceFromRows;
 
   /// choices are the address's swappable part (competition, season).
@@ -61,7 +61,7 @@ class DataPreset {
   final List<SourceColumn> Function(String choice)? columnsFor;
 
   /// tables and charts are which elements this recipe is offered to. A chart
-  /// of a table's figures links to the table instead; see [TableLink].
+  /// of a table's figures views the table's sheet instead.
   final bool tables;
   final bool charts;
 

@@ -171,14 +171,19 @@ class _Unpacked {
   }
 }
 
+/// _opened is the zip [bytes] hold, or a FormatException saying they are
+/// not a [what] file.
+_Unpacked _opened(List<int> bytes, String what) {
+  try {
+    return _Unpacked(ZipDecoder().decodeBytes(bytes));
+  } catch (_) {
+    throw FormatException("That isn't an $what file.");
+  }
+}
+
 /// _readXlsx reads an Excel workbook: every sheet, its values and formulas.
 List<ReadSheet> _readXlsx(List<int> bytes) {
-  _Unpacked zip;
-  try {
-    zip = _Unpacked(ZipDecoder().decodeBytes(bytes));
-  } catch (_) {
-    throw const FormatException("That isn't an XLSX file.");
-  }
+  var zip = _opened(bytes, "XLSX");
   var book = zip.xmlIn("xl/workbook.xml");
   if (book == null) throw const FormatException("That isn't an XLSX file.");
   var rels = zip.xmlIn("xl/_rels/workbook.xml.rels");
@@ -203,56 +208,61 @@ List<ReadSheet> _readXlsx(List<int> bytes) {
     var path = target.startsWith("/") ? target.substring(1) : "xl/$target";
     var doc = zip.xmlIn(path);
     if (doc == null) continue;
-    var rows = _Rows();
-    for (var row in doc.findAllElements("row")) {
-      var r =
-          (int.tryParse(row.getAttribute("r") ?? "") ?? rows.rows.length + 1) -
-              1;
-      if (r >= _cap || rows.full) {
-        rows.cut = true;
-        break;
-      }
-      var cells = <String>[];
-      var next = 0;
-      for (var cEl in row.findElements("c")) {
-        var at = cellAt(cEl.getAttribute("r") ?? "");
-        var col = at?.$2 ?? next;
-        next = col + 1;
-        if (col >= _cap) {
-          rows.cut = true;
-          continue;
-        }
-        var t = cEl.getAttribute("t") ?? "n";
-        var f = cEl.getElement("f")?.innerText;
-        var v = cEl.getElement("v")?.innerText ?? "";
-        String raw;
-        if (f != null && f.isNotEmpty) {
-          raw = "=$f";
-        } else {
-          raw = switch (t) {
-            "s" => _shared(shared, v),
-            "b" => v == "1" ? "TRUE" : "FALSE",
-            "inlineStr" =>
-              cEl.findAllElements("t").map((x) => x.innerText).join(),
-            _ => v,
-          };
-          // A typed word that would read as a formula stays a word.
-          if (t != "n" && raw.startsWith("=")) raw = "'$raw";
-        }
-        while (cells.length < col) {
-          cells.add("");
-        }
-        cells.add(raw);
-      }
-      while (rows.rows.length < r) {
-        rows.add([]);
-      }
-      rows.add(cells);
-    }
-    out.add(_sheetOf(name, rows));
+    out.add(_sheetOf(name, _xlsxRows(doc, shared)));
   }
   if (out.isEmpty) throw const FormatException("That workbook has no sheets.");
   return out;
+}
+
+/// _xlsxRows is a worksheet's rows, each cell in the column it names, the
+/// rows it leaves out empty; [shared] is the workbook's shared words.
+_Rows _xlsxRows(XmlDocument doc, List<String> shared) {
+  var rows = _Rows();
+  for (var row in doc.findAllElements("row")) {
+    var r =
+        (int.tryParse(row.getAttribute("r") ?? "") ?? rows.rows.length + 1) - 1;
+    if (r >= _cap || rows.full) {
+      rows.cut = true;
+      break;
+    }
+    var cells = <String>[];
+    var next = 0;
+    for (var cEl in row.findElements("c")) {
+      var at = cellAt(cEl.getAttribute("r") ?? "");
+      var col = at?.$2 ?? next;
+      next = col + 1;
+      if (col >= _cap) {
+        rows.cut = true;
+        continue;
+      }
+      while (cells.length < col) {
+        cells.add("");
+      }
+      cells.add(_xlsxCell(cEl, shared));
+    }
+    while (rows.rows.length < r) {
+      rows.add([]);
+    }
+    rows.add(cells);
+  }
+  return rows;
+}
+
+/// _xlsxCell is cell [cEl] as the canvas writes it: its formula, else its
+/// value by its type.
+String _xlsxCell(XmlElement cEl, List<String> shared) {
+  var f = cEl.getElement("f")?.innerText;
+  if (f != null && f.isNotEmpty) return "=$f";
+  var t = cEl.getAttribute("t") ?? "n";
+  var v = cEl.getElement("v")?.innerText ?? "";
+  var raw = switch (t) {
+    "s" => _shared(shared, v),
+    "b" => v == "1" ? "TRUE" : "FALSE",
+    "inlineStr" => cEl.findAllElements("t").map((x) => x.innerText).join(),
+    _ => v,
+  };
+  // A typed word that would read as a formula stays a word.
+  return t != "n" && raw.startsWith("=") ? "'$raw" : raw;
 }
 
 /// _contentOf is [file]'s contents, no more than [left] bytes of them, or
@@ -322,12 +332,7 @@ String _shared(List<String> shared, String v) {
 /// _readOds reads an OpenDocument spreadsheet (Calc's own): every sheet,
 /// its values and formulas.
 List<ReadSheet> _readOds(List<int> bytes) {
-  _Unpacked zip;
-  try {
-    zip = _Unpacked(ZipDecoder().decodeBytes(bytes));
-  } catch (_) {
-    throw const FormatException("That isn't an ODS file.");
-  }
+  var zip = _opened(bytes, "ODS");
   var content = zip.xmlIn("content.xml");
   if (content == null) throw const FormatException("That isn't an ODS file.");
   String? attr(XmlElement e, String local) => e.attributes

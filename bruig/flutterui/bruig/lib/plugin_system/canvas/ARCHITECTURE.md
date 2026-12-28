@@ -68,14 +68,9 @@ every element shares (`canvas_element.dart`). It holds:
 - the **elements** (`model/elements/`), one class for each `ElementKind`,
   each with an `ElementBase` (place, size, turn, name, motion) and its own
   fields;
-- **sheets** (`DataSheet`) that tables and charts are views of
-  (`SheetLink`, through `SheetView`), vector shapes bind cells of
-  (`VectorBind`), and other sheets are made from (`SheetMade`). A sheet
-  holds where its numbers come from (`DataSource`, filled in by a preset
-  in `model/presets/data_presets.dart`), the one home of a source, so
-  every view of it follows one refresh (`_refreshSheet`); a
-  source an older file kept on a table or chart moves onto its sheet as
-  the file opens (`ownSourcesIn`, `sourcesAdopted`);
+- **sheets** (`DataSheet`) that tables and charts view, vector shapes
+  bind cells of, and other sheets are made from, each holding its own
+  source: see Data;
 - the **session** (clip slots), cast, cues, scores and audio settings.
 
 Every change makes a new document. The controller applies it and keeps the
@@ -86,14 +81,8 @@ every element at once: `everyElement` reads them (the canvas edited, the
 other scenes, the master and the Cast) and `withEveryList` changes them,
 keeping each list it leaves alone. A walk of its own passes one over: a
 view of a sheet left in the Cast would bring the sheet back on opening.
-Rows and columns put in or taken out of a sheet, or a column moved
-(`columnMoved`, as a source's columns are reordered), are one change
-(`_Change`, in `model/data_sync.dart`) that moves in one pass every view's
-range and the columns it names (`SheetLink.mapColumns`), each bound shape's
-cell, each made sheet's columns (`SheetMade.mapColumns`), the sheet's own
-formulas, formats and colour rules, and its source's columns
-(`DataSource.withColumnsShifted`, `DataSource.withColumnMoved`); a new field
-naming a column joins one of these.
+What follows a sheet's rows and columns as they move is under Keeping in
+step, in Data.
 
 ### Saved form
 
@@ -107,12 +96,9 @@ A document can come from somebody else, so reading also bounds it: numbers
 must be finite (`finiteJson`); sizes, counts and lengths are clamped; a scene
 holds at most `maxSceneElements` elements, a document `maxScenes` scenes, an
 element's words `maxTextLength` characters, a sheet `DataSheet.maxCells`
-cells and a canvas's sheets `DataSheet.maxDocumentCells` between them. A
-sheet is held to its cells however it is written, not only when read: an
-import, a sheet made from another, a paste and a refresh all go through
-`DataSheet.capped`. Every range a formula, table or chart reads is clipped
-to its sheet's cells (`CellRange.clippedTo`), and a formula reads at most a
-sheet's worth of them. Strings are cut as they are read: any to
+cells and a canvas's sheets `DataSheet.maxDocumentCells` between them
+(held to however a sheet is written, and a formula's bounds, are in
+Data). Strings are cut as they are read: any to
 `maxTextLength`, an id (`jsonId`) to 200 characters, a name, label, title or
 font (`jsonLabel`) to 1,000; lists to a count of their own (a chart's
 points, a tile map's layers, a sheet's colour rules, a list of a sheet's
@@ -1700,7 +1686,9 @@ drawn scenery's paths are kept. `toJson` writes only what differs from the defau
 own sub-spec (`rings`, `metal`, `sport`) only under that style, and only
 the style's own `params`. The enums' `fromName` and the parts' `fromJson`
 are used only in their own files, as every saved enum and part in the
-Canvas is read.
+Canvas is read but the Data enums (`ReshapeKind`, `Aggregate`,
+`CellFormatKind`, `SheetRuleKind`, `DataKind`, `DataShape`), which have
+no `fromName` and are read through `jsonEnum`.
 
 Whether a pattern moves is said by its style and, where its kinds differ,
 its kind (`ProceduralSpec.moves`, an exhaustive switch): crosshatch, evenly
@@ -2026,6 +2014,161 @@ In order; the compiler asks for those marked so.
 10. Its states in the drawn sweep and pictures come from its choices
     (`backgroundStates`), and its panel's from the panel sweep; make the
     pictures (`BACKGROUND_PICTURES`) and panel keys (`PANEL_KEYS`) for it.
+
+## Data
+
+What a table or chart shows lives in the canvas's **sheets**, as a Calc
+workbook keeps it; the elements only view them, so a league table and a
+chart of its points cannot disagree. The model is `model/data_sheet.dart`
+(sheets, cells, formats, colour rules, links), `model/sheet_formula.dart`
+(formulas), `model/sheet_reshape.dart` (sheets made from others),
+`model/sheet_files.dart` (CSV, XLSX and ODS in, CSV out),
+`model/data_source.dart` (where numbers come from),
+`model/presets/data_presets.dart` (sources already mapped),
+`model/data_sync.dart` (keeping everything in step) and
+`model/data_styles.dart` (a table's or chart's whole style at once).
+Fetching is `storage/canvas_data.dart`; the controller's side is
+`ui/controller/data_sheets.dart` and `ui/controller/data_views.dart`; the
+Data Studio, where sheets are edited, is `ui/data/`.
+
+### What a sheet is, and what views it
+
+A `DataSheet` is immutable: its cells as typed (raw text, rows ragged, a
+missing cell empty), cell and column number formats (`CellFormat`), colour
+rules (`SheetRule`), a spotlight, its grid's size, its source and, where it
+is made from another, its recipe. What a cell holds is worked out, never
+saved: `sheetValue` (a number, text, TRUE/FALSE, a `SheetError` or blank),
+`sheetShown` (as its format writes it) and `sheetPlain` (its value as
+General writes it, which a made sheet reads). A sheet never changes, so
+its worked-out values are kept with it (`_SheetCalc`), as are its `used`
+block, its `columnCount` and its colour rules' numbers.
+
+Three things view a sheet:
+
+- **tables and charts**, through `SheetView` (`TableElement`,
+  `ChartElement`). Each holds a `SheetLink`: the sheet, the range it shows
+  (first row the headings), a chart's label and series columns, and how
+  its rows are read: filtered, sorted and cut to a top (`viewRows`), or as
+  only a chart reads them, grouped, one date at a time, coloured or split
+  by a column, binned (`SheetLink.charted`, `_Charted`). `linkOf`,
+  `withLink` and `isDataView` reach every viewing kind; how each kind is
+  made from its sheet is `_viewFromSheet`, and how it writes back
+  `_sheetWithView`;
+- **a drawing's shapes**, each following one cell (`VectorBind`,
+  `boundValue`);
+- **other sheets made from it** (`SheetMade`: long, wide, group or join,
+  made by `reshaped` and remade by `sheetsMade` whenever their source
+  changes).
+
+### Formulas
+
+A cell typed "=…" is parsed (`parseFormula`, cached) and worked out
+(`evaluateFormula`) against its sheet's values, as Calc does: blanks are 0
+in sums and "" in text, a sum passes over a range's text, an error is the
+formula's (`SheetError`, written with Calc's codes), and dates are day
+numbers. Each function is one handler in a table by group (`_groups`), and
+its name is listed in `formulaFunctions`.
+
+Its bounds: a formula is at most 8,192 characters; every range it reads is
+clipped to the sheet's cells (`CellRange.clippedTo`), and it reads at most
+`DataSheet.maxCells` of them; a chain of formulas reading formulas is
+worked out in steps of 500 (`_SheetCalc`), so no chain runs out of stack
+and a cell comes to the same whichever is read first; a formula reading
+itself is `#CYCLE!`, and anything else that throws is `#NUM!`. A sheet's
+values are worked out afresh each quarter hour (`formulaQuarter`), so
+TODAY() turns at midnight.
+
+### Where data comes from
+
+- **Typed or pasted** in the Data Studio (`setSheetCells`,
+  `pasteSheetCells`).
+- **A file read in** (`readSheets`, run off the UI thread by the Studio's
+  import; `addReadSheets`). A zip is unpacked against a byte budget.
+- **A source** (`DataSource`): a JSON file or a web address, mapped into
+  columns (`SourceColumn`), often from a recipe (`DataPreset`). A source
+  lives on its sheet only, and there is one way to refresh it:
+  `_refreshSheet` asks about the file or host first (`_confirmSource`),
+  then `fetchSheetRows` reads it (`loadData`, which is `loadJson` then
+  `mapData`; a preset's second request; `collectPictures`; the rows the
+  source keeps) and `receiveSheet` puts the rows in
+  (`sheetFromSource`, growing the views that showed the whole sheet,
+  `viewsRegrown`). A large answer is decoded off the UI thread. A source an
+  older file kept on a table or chart moves onto its sheet as the file
+  opens (`ownSourcesIn`, `sourcesAdopted`).
+
+Every writer, these and a made sheet, holds a sheet to
+`DataSheet.maxCells` through `DataSheet.capped`; an import says so where
+it cut.
+What a fetch needs from this machine (the fetching switch, no proxy, the
+host or file agreed to) is in Security.
+
+### Keeping in step
+
+Every change passes through `sheetsMade` and then `dataSynced` in `apply`.
+A sheet that changed remakes every view of it, everywhere; a view whose own
+data changed (a typed cell, its editor) writes into its sheet
+(`_sheetWithView`, or through the rows it shows where it sorts or filters,
+`_mappedBack`), reaching every other view; a view with no sheet is given
+one made from its own data (`dataAdopted`); bound shapes take their cells'
+numbers (`_vectorsBound`). Most edits touch no data, and that is seen
+without building anything (`_viewsUntouched`). A file opening remakes its
+views from their sheets (`dataRefreshed`), since a table's colour-rule
+looks are not saved.
+
+Rows and columns put in or taken out of a sheet, or a column moved
+(`columnMoved`, as a source's columns are reordered), are one change
+(`_Change`) that moves in one pass every view's range and the columns it
+names (`SheetLink.mapColumns`), each bound shape's cell, each made sheet's
+columns (`SheetMade.mapColumns`), the sheet's own formulas, formats and
+colour rules, and its source's columns (`DataSource.withColumnsShifted`,
+`DataSource.withColumnMoved`); a new field naming a column joins one of
+these. A sheet taken out takes every view of it with it, wherever it is
+(`sheetsRemoved`): one left in the Cast would bring it back on opening.
+
+### What is saved where
+
+- A sheet saves its typed cells, formats, colour rules, source, spotlight,
+  grid size, recipe and folder (`DataSheet.toJson`); a source's columns
+  under short keys.
+- A table or chart saves its link (`sheet`) and what it last showed (a
+  table's rows, a chart's data), remade from the sheet as the file opens.
+- Never in the document: API keys (`CanvasApiKeys`, kept on this machine),
+  and the files and hosts agreed to (`dataFiles`, `dataHosts`). A picture a
+  source names is stored as an asset (`img:` and its id), remembered by its
+  address (`CanvasPictureCache`).
+- Read from older files only, and moved as they open: an element's own
+  source and a chart's `TableLink` (a view of the table's sheet instead).
+
+### Recipes
+
+**A formula function.** One entry in its group of `_groups`
+(`model/sheet_formula.dart`): its name and a handler given the evaluator
+and its arguments unworked, working out only those it needs (`_numAt`,
+`_textAt`, `_valueAt`, `_grid`), checking their count (`_arity`) and
+failing with a `SheetError` (`_fail`). It is then in `formulaFunctions`, and
+`canvas_sheet_formula_test` works it out on ones; add a row of what Calc
+gives to that file's table.
+
+**A source preset.** A `DataPreset` in `model/presets/data_presets.dart`:
+the address for each choice, the path to the rows, its columns and match
+column, whether tables or charts are offered it, a chart's columns, the
+fields a record carries; `derive` where one request cannot answer. Add it
+to `dataPresets`.
+
+**An import format.** A reader in `model/sheet_files.dart` gathering rows
+through `_Rows` (which stops at `_cap` and marks the cut) into `_sheetOf`,
+a zip opened through `_opened` (its parts unpacked against the budget,
+`_Unpacked`); `readSheets` picks it by the file's ending. Add the ending to
+the Studio's picker (`_import`, `ui/data/data_studio.dart`).
+
+**A `SheetLink` field.** The field and its default; `copyWith`; `toJson`
+only away from the default and `fromJson` through the readers in
+`model/json_read.dart`; `==` and `hashCode`. A column it names goes in
+`SheetLink.mapColumns`, so it follows its column. Where it changes which
+rows show, `plain` and `charted` say so, and `viewRows` or `_Charted` reads
+it. Set it in `fullLink` (`test/support/data_samples.dart`), so the round
+trip and the reading sweeps see it, and give it its control in the Data
+Studio.
 
 ## The editor
 
@@ -2507,10 +2650,12 @@ somebody hostile. The rules below and where they are kept:
   - Nothing is fetched while the fetching switch is off, and nothing while a
     proxy is set, since the fetch would not go through it.
   - A data source's host is asked about before the first fetch from it
-    (`dataHosts`, asked by `_confirmSource` in `_refreshSheet`, which every
-    refresh of a sheet goes through, and in the Data Studio's Connect). The pictures
-    a response names come from whatever hosts it names, unasked, at most
-    200 a refresh (`collectPictures`).
+    (`dataHosts`): by the interface, before it reads, in `_confirmSource`
+    (from `_refreshSheet`, which every refresh of a sheet goes through, and
+    from the Data Studio's Connect); `loadJson` itself does not ask, as it
+    does check `dataFiles`. The pictures a response names come from
+    whatever hosts it names, unasked, at most 200 a refresh
+    (`collectPictures`).
   - A spreadsheet file (XLSX, ODS) is unpacked against a byte budget, as a
     bundle is (`readSheets`).
 - **Local files.**

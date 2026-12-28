@@ -402,6 +402,25 @@ void main() {
       expect(await dataHosts.allowed("https://api.football-data.org/"), isTrue);
     });
 
+    // Past a megabyte an answer is decoded off the UI thread (a 10 MB one
+    // stood the app still for about 100 ms): it arrives whole all the same.
+    // Not timed here, as a loaded machine would make that guess at random.
+    test("a file past a megabyte is decoded apart, and arrives whole",
+        () async {
+      var file = File("${dir.path}/large.json");
+      await file.writeAsString(jsonEncode([
+        for (var i = 0; i < 24000; i++)
+          {"club": "Club $i", "pts": i, "form": "WDL"}
+      ]));
+      expect(await file.length(), greaterThan(1 << 20));
+      await dataFiles.allow(file.path);
+      var result =
+          await loadJson(DataSource(kind: DataKind.file, path: file.path));
+      expect((result.json as List).length, 24000);
+      expect((result.json as List).last,
+          {"club": "Club 23999", "pts": 23999, "form": "WDL"});
+    });
+
     test("a file that is not JSON says that instead", () async {
       var file = File("${dir.path}/notjson.json");
       await file.writeAsString("Hull City, 6 points");

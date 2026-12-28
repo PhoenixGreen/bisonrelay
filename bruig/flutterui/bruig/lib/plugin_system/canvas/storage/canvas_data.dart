@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_api_keys.dart';
@@ -45,6 +46,10 @@ class DataResult {
 /// _maxDataFileBytes is the most a data file or a fetched answer is read
 /// to: far more than any table's JSON.
 const int _maxDataFileBytes = 20 * 1024 * 1024;
+
+/// _decodedApart is the length past which an answer is decoded off the UI
+/// thread; a shorter one is decoded sooner than a thread is started.
+const int _decodedApart = 1 << 20;
 
 /// SavedSet is a set of words this machine's owner has agreed to, kept
 /// under [_key], each as [_entry] makes it from what is asked about (empty,
@@ -161,7 +166,11 @@ Future<JsonResult> loadJson(
   }
 
   try {
-    return JsonResult.ok(jsonDecode(text));
+    // A large answer is decoded apart: ten megabytes stand the app still
+    // for a tenth of a second here, past six frames.
+    return JsonResult.ok(text.length > _decodedApart
+        ? await Isolate.run(() => jsonDecode(text))
+        : jsonDecode(text));
   } catch (exception) {
     debugPrint("The canvas data is not JSON: $exception");
     return const JsonResult.failed("That is not JSON.");
@@ -309,7 +318,7 @@ Future<dynamic> fetchJsonAt(
 /// is a request, made one after another, to a host the response named.
 const _maxPicturesFetched = 200;
 
-/// collectPictures replaces addresses in a table's picture columns with
+/// collectPictures replaces addresses in a sheet's picture columns with
 /// pictures stored on this machine: one request per distinct address (the
 /// first [_maxPicturesFetched] of them), stored by content, so rows sharing
 /// a crest share a file. A picture that cannot be had stays an address,
