@@ -1,6 +1,7 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/json_read.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:flutter/foundation.dart';
 
 // sheet_reshape.dart is a sheet made from another: the same numbers in
@@ -122,6 +123,34 @@ class SheetMade {
   @override
   int get hashCode => "${toJson()}".hashCode;
 
+  /// mapColumns is it with the columns it names of sheet [sheet] (its
+  /// source's, or a join's other sheet's) where [to] puts them; null where
+  /// one was taken out, which leaves a list and is none alone. Itself where
+  /// it reads no column of [sheet].
+  SheetMade mapColumns(String sheet, int? Function(int column) to) {
+    var mine = from == sheet,
+        theirs = kind == ReshapeKind.join && other == sheet;
+    if (!mine && !theirs) return this;
+    int one(int c, bool moves) => !moves || c < 0 ? c : to(c) ?? -1;
+    List<int> all(List<int> cs) => [
+          for (var c in cs)
+            if (!mine) c else if (to(c) case var m?) m
+        ];
+    return SheetMade(from, kind,
+        keep: all(keep),
+        names: names,
+        valuesName: valuesName,
+        rows: one(rows, mine),
+        columns: one(columns, mine),
+        value: one(value, mine),
+        values: all(values),
+        by: one(by, mine),
+        how: how,
+        other: other,
+        on: one(on, mine),
+        otherOn: one(otherOn, theirs));
+  }
+
   /// says is what it is, in a few words, for the Studio.
   String says(DataSheet source, DataSheet? with_) => switch (kind) {
         ReshapeKind.long => "${source.name}, a row a value",
@@ -149,22 +178,11 @@ List<List<String>> _grid(DataSheet s) {
   ];
 }
 
-double? _number(String v) {
-  var t = v.trim().replaceAll(RegExp(r"[,£$€%\s]"), "").replaceAll("−", "-");
-  return t.isEmpty ? null : double.tryParse(t);
-}
-
-String _plain(double v) => v == v.roundToDouble()
-    ? v.round().toString()
-    : v.toStringAsFixed(2).replaceAll(RegExp(r"0+$"), "");
-
-double _aggregate(String how, List<double> v) => switch (how) {
-      "count" => v.length.toDouble(),
-      "average" => v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length,
-      "most" => v.isEmpty ? 0 : v.reduce((a, b) => a > b ? a : b),
-      "least" => v.isEmpty ? 0 : v.reduce((a, b) => a < b ? a : b),
-      _ => v.fold(0.0, (a, b) => a + b),
-    };
+/// _made is what [m] makes of [numbers] (a total where its word is one this
+/// build does not know), as a cell holds it, to two decimals.
+String _made(SheetMade m, List<double> numbers) =>
+    numText((Aggregate.named(m.how) ?? Aggregate.total).apply(numbers),
+        places: 2);
 
 /// reshaped is the cells [m] makes from [from] (and [other] for a join),
 /// header first, held to what a sheet holds (DataSheet.capped) as they are
@@ -210,8 +228,8 @@ Iterable<List<String>> _reshaped(SheetMade m, DataSheet from,
       String one(List<String>? vs) {
         if (vs == null || vs.isEmpty) return "";
         if (vs.length == 1) return vs.single;
-        var n = [for (var v in vs) _number(v)].whereType<double>().toList();
-        return n.length == vs.length ? _plain(_aggregate(m.how, n)) : vs.last;
+        var n = [for (var v in vs) cellNumber(v)].whereType<double>().toList();
+        return n.length == vs.length ? _made(m, n) : vs.last;
       }
       var many = fill.length > 1;
       // No wider than a sheet: the columns past its last are never made.
@@ -233,8 +251,8 @@ Iterable<List<String>> _reshaped(SheetMade m, DataSheet from,
         for (var c = 0; c < head.length; c++)
           if (c != m.by &&
               body.isNotEmpty &&
-              body.every(
-                  (r) => at(r, c).trim().isEmpty || _number(at(r, c)) != null))
+              body.every((r) =>
+                  at(r, c).trim().isEmpty || cellNumber(at(r, c)) != null))
             c
       ];
       var groups = <String, List<List<String>>>{};
@@ -254,10 +272,10 @@ Iterable<List<String>> _reshaped(SheetMade m, DataSheet from,
             "${rows.length}"
           else
             for (var c in numbers)
-              _plain(_aggregate(m.how, [
+              _made(m, [
                 for (var r in rows)
-                  if (_number(at(r, c)) case var v?) v
-              ])),
+                  if (cellNumber(at(r, c)) case var v?) v
+              ]),
         ];
       }
     case ReshapeKind.join:

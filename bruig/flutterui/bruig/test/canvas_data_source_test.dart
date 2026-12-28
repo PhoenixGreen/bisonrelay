@@ -29,10 +29,7 @@ import 'support/canvas_store_age.dart';
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "the coins offered name each coin once":
-      "Synthetix and Stacks are each listed twice, under two ids: stage 2",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   // The shape football-data.org actually answers with.
@@ -335,7 +332,7 @@ void main() {
     late Directory dir;
     setUp(() async {
       dir = await Directory.systemTemp.createTemp("canvas_data_test");
-      // Read only once allowed, as the picker allows one (see DataFiles).
+      // Read only once allowed, as the picker allows one (see dataFiles).
       SharedPreferences.setMockInitialValues({});
     });
     tearDown(() => dir.delete(recursive: true));
@@ -343,7 +340,7 @@ void main() {
     test("a file becomes rows, with no connection made", () async {
       var file = File("${dir.path}/table.json");
       await file.writeAsString(jsonEncode(standings()));
-      await DataFiles.allow(file.path);
+      await dataFiles.allow(file.path);
 
       var source = footballData
           .applyTo(const DataSource(), "PL")
@@ -355,7 +352,7 @@ void main() {
     });
 
     test("a missing file says so", () async {
-      await DataFiles.allow("/nowhere/at/all.json");
+      await dataFiles.allow("/nowhere/at/all.json");
       var result = await loadData(const DataSource(
           kind: DataKind.file,
           where: "/nowhere/at/all.json",
@@ -365,7 +362,7 @@ void main() {
     });
 
     test("a folder, or anything but a file, is not read", () async {
-      await DataFiles.allow(dir.path);
+      await dataFiles.allow(dir.path);
       var result = await loadData(DataSource(
           kind: DataKind.file,
           where: dir.path,
@@ -385,30 +382,24 @@ void main() {
 
     test("only hosts named here, or agreed to, are fetched from", () async {
       SharedPreferences.setMockInitialValues({});
-      expect(await DataHosts.allowed("https://evil.example/x.json"), isFalse);
-      await DataHosts.allow("https://api.football-data.org/v4/competitions");
-      expect(await DataHosts.allowed("https://API.football-data.org/other"),
+      expect(await dataHosts.allowed("https://evil.example/x.json"), isFalse);
+      await dataHosts.allow("https://api.football-data.org/v4/competitions");
+      expect(await dataHosts.allowed("https://API.football-data.org/other"),
           isTrue,
           reason: "by host, whatever the path");
-      expect(await DataHosts.allowed("https://football-data.org.evil.example/"),
+      expect(await dataHosts.allowed("https://football-data.org.evil.example/"),
           isFalse);
-      expect(await DataHosts.allowed("not an address"), isFalse);
-    });
-
-    test("only files chosen here, or agreed to, are allowed", () async {
-      SharedPreferences.setMockInitialValues({});
-      expect(await DataFiles.allowed("/a/b.json"), isFalse);
-      await DataFiles.allow("/a/b.json");
-      await DataFiles.allow("/c.json");
-      expect(await DataFiles.allowed("/a/b.json"), isTrue);
-      expect(await DataFiles.allowed("/c.json"), isTrue);
-      expect(await DataFiles.allowed("/a"), isFalse);
+      expect(await dataHosts.allowed("not an address"), isFalse);
+      // A second agreed to, the first still kept (files are kept alike).
+      await dataHosts.allow("https://api.coingecko.com/api/v3");
+      expect(await dataHosts.allowed("https://api.coingecko.com/x"), isTrue);
+      expect(await dataHosts.allowed("https://api.football-data.org/"), isTrue);
     });
 
     test("a file that is not JSON says that instead", () async {
       var file = File("${dir.path}/notjson.json");
       await file.writeAsString("Hull City, 6 points");
-      await DataFiles.allow(file.path);
+      await dataFiles.allow(file.path);
       var result = await loadData(DataSource(
           kind: DataKind.file,
           where: file.path,
@@ -863,7 +854,7 @@ void main() {
       var file = File("${dir.path}/one.json");
       await file.writeAsString(jsonEncode([record]));
       SharedPreferences.setMockInitialValues({});
-      await DataFiles.allow(file.path);
+      await dataFiles.allow(file.path);
       return loadData(DataSource(
           kind: DataKind.file,
           where: file.path,
@@ -997,6 +988,15 @@ void main() {
           reason: "$t");
     }
   }, skip: _failingYet[name]);
+
+  // What dcrdata's series are read from is offered as Available: every
+  // series' field, so a column can be pointed at any of them.
+  test("dcrdata offers the field of every series it charts", () {
+    for (var (name, _) in dcrdataChart.choices) {
+      var field = dcrdataChart.columnsFor!(name).last.path;
+      expect(dcrdataChart.fields, contains(field), reason: name);
+    }
+  });
 
   // A coin listed under two ids is offered twice, and asked for under
   // whichever comes first: a name and the same name with "Network" or

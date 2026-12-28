@@ -4,6 +4,10 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
+/// highlightColour is what a highlight, or a sheet's spotlight, is lit in
+/// until another colour is picked: amber.
+const highlightColour = Color(0xFFF2B33D);
+
 // chart_highlight.dart is a chart's highlights: marks lit in their own
 // colour, made as a table's styles are. They follow the numbers: "top 4 by
 // Points" picks out whoever is top four after a refresh.
@@ -66,7 +70,7 @@ class ChartHighlight {
     this.by = -1,
     this.op = ">=",
     this.value = 0,
-    this.colour = const Color(0xFFF2B33D),
+    this.colour = highlightColour,
     this.fade = false,
     this.named = false,
     this.off = false,
@@ -138,9 +142,7 @@ class ChartHighlight {
       by: j["by"] is num ? (j["by"] as num).toInt() : -1,
       op: const [">=", "<=", ">", "<", "="].contains(op) ? op as String : ">=",
       value: j["value"] is num ? (j["value"] as num).toDouble() : 0,
-      colour: j["colour"] is int
-          ? Color(j["colour"] as int)
-          : const Color(0xFFF2B33D),
+      colour: j["colour"] is int ? Color(j["colour"] as int) : highlightColour,
       fade: j["fade"] == true,
       named: j["named"] == true,
       off: j["off"] == true,
@@ -274,7 +276,7 @@ class ChartNote {
     this.to = 1,
     this.who = "",
     this.whom = "",
-    this.colour = const Color(0xFFF2B33D),
+    this.colour = highlightColour,
     this.off = false,
   });
 
@@ -331,9 +333,7 @@ class ChartNote {
       to: n("to", 1),
       who: jsonString(j["who"], ""),
       whom: jsonString(j["whom"], ""),
-      colour: j["colour"] is int
-          ? Color(j["colour"] as int)
-          : const Color(0xFFF2B33D),
+      colour: j["colour"] is int ? Color(j["colour"] as int) : highlightColour,
       off: j["off"] == true,
     );
   }

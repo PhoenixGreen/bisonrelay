@@ -204,7 +204,7 @@ ChartElement chartInStyle(ChartElement e, DataStyle s, {bool panel = true}) {
       // Only highlights in the usual colour or the last style's accent: one
       // chosen on purpose keeps its own.
       for (var h in e.highlights)
-        h.colour == const Color(0xFFF2B33D) ||
+        h.colour == highlightColour ||
                 h.colour == dataStyleNamed(e.style)?.accent
             ? h.copyWith(colour: s.accent)
             : h,
@@ -224,8 +224,8 @@ TableElement tableInStyle(TableElement t, DataStyle s) => t.copyWith(
       flatCells: true,
       headerFill: s.headFill,
       cellFill: s.ground,
-      headerSpec: t.headerSpec
-          .copyWith(color: s.headInk, fontFamily: s.headFont, weight: 700),
+      headerSpec: t.headerSpec.copyWith(
+          color: s.headInk, fontFamily: s.headFont, weight: s.headWeight),
       cellSpec: t.cellSpec.copyWith(color: s.ink, fontFamily: s.bodyFont),
       gridColor: s._dark ? s.axis : s.grid,
       zebraFill: s._dark

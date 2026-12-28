@@ -68,11 +68,25 @@ every element shares (`canvas_element.dart`). It holds:
 - the **elements** (`model/elements/`), one class for each `ElementKind`,
   each with an `ElementBase` (place, size, turn, name, motion) and its own
   fields;
-- **sheets** (`DataSheet`) that tables and charts are views of;
+- **sheets** (`DataSheet`) that tables and charts are views of
+  (`SheetLink`), vector shapes bind cells of (`VectorBind`), and other
+  sheets are made from (`SheetMade`);
 - the **session** (clip slots), cast, cues, scores and audio settings.
 
 Every change makes a new document. The controller applies it and keeps the
 old one for undo.
+
+What looks for what refers to an element, a sheet or a Cast member walks
+every element at once: `everyElement` reads them (the canvas edited, the
+other scenes, the master and the Cast) and `withEveryList` changes them,
+keeping each list it leaves alone. A walk of its own passes one over: a
+view of a sheet left in the Cast would bring the sheet back on opening.
+Rows and columns put in or taken out of a sheet move, in one pass
+(`model/data_sync.dart`), every view's range and the columns it names
+(`SheetLink.mapColumns`), each bound shape's cell, each made sheet's columns
+(`SheetMade.mapColumns`) and the sheet's source's
+(`DataSource.withColumnsShifted`); a new field naming a column joins one of
+these.
 
 ### Saved form
 
@@ -2486,14 +2500,14 @@ somebody hostile. The rules below and where they are kept:
   - Nothing is fetched while the fetching switch is off, and nothing while a
     proxy is set, since the fetch would not go through it.
   - A data source's host is asked about before the first fetch from it
-    (`DataHosts`, asked by `confirmSource` in the Data Studio). The pictures
+    (`dataHosts`, asked by `confirmSource` in the Data Studio). The pictures
     a response names come from whatever hosts it names, unasked, at most
     200 a refresh (`collectPictures`).
   - A spreadsheet file (XLSX, ODS) is unpacked against a byte budget, as a
     bundle is (`readSheets`).
 - **Local files.**
   - A data source reads only a file picked here or agreed to when asked
-    (`DataFiles`, checked in `loadJson` itself).
+    (`dataFiles`, checked in `loadJson` itself; both are a `SavedSet`).
   - A map's, tileset's or sprite sheet's notes name only files near them
     (`nearFile`, `storage/tiled_maps.dart`).
   - Store ids match strict patterns before becoming paths.

@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 
 // data_sync.dart keeps every Data element (a table or a chart) in step with
@@ -33,14 +34,6 @@ CanvasElement withLink(CanvasElement e, SheetLink link) => switch (e) {
       ChartElement c => c.copyWith(sheet: link),
       _ => e,
     };
-
-/// numText is [v] as a sheet holds a number: no ".0" when whole; NaN empty.
-String numText(double v) {
-  if (v.isNaN) return "";
-  if (v.isInfinite) return v > 0 ? "∞" : "-∞";
-  if (v == v.roundToDouble() && v.abs() < 1e15) return v.toInt().toString();
-  return v.toString();
-}
 
 /// viewFromSheet is [e] made from its sheet; [e] itself if it already agrees.
 CanvasElement viewFromSheet(CanvasElement e, DataSheet sheet) {
@@ -382,49 +375,19 @@ DataSheet _mappedBack(DataSheet sheet, CanvasElement e, SheetLink link) {
 /// _mapViews is [doc] with [f] applied to every element everywhere (this
 /// scene, the others, the master and the Cast), unchanged lists kept.
 CanvasDocument _mapViews(
-    CanvasDocument doc, CanvasElement Function(CanvasElement e) f,
-    {bool Function(CanvasElement e) which = isDataView}) {
-  List<CanvasElement> mapped(List<CanvasElement> list) {
-    List<CanvasElement>? out;
-    for (var (i, e) in list.indexed) {
-      var n = which(e) ? f(e) : e;
-      if (!identical(n, e)) (out ??= [...list])[i] = n;
-    }
-    return out ?? list;
-  }
+        CanvasDocument doc, CanvasElement Function(CanvasElement e) f,
+        {bool Function(CanvasElement e) which = isDataView}) =>
+    doc.withEveryList((list, _) {
+      List<CanvasElement>? out;
+      for (var (i, e) in list.indexed) {
+        var n = which(e) ? f(e) : e;
+        if (!identical(n, e)) (out ??= [...list])[i] = n;
+      }
+      return out ?? list;
+    });
 
-  var out = doc;
-  var here = mapped(doc.elements);
-  if (!identical(here, doc.elements)) out = out.copyWith(elements: here);
-  for (var (i, scene) in doc.allScenes.indexed) {
-    if (!doc.editingMaster && i == doc.at) continue;
-    var list = mapped(scene.elements);
-    if (!identical(list, scene.elements)) {
-      out = out.withScene(i, scene.copyWith(elements: list));
-    }
-  }
-  if (doc.master case var master? when !doc.editingMaster) {
-    var list = mapped(master.elements);
-    if (!identical(list, master.elements)) {
-      out = out.copyWith(master: master.copyWith(elements: list));
-    }
-  }
-  var cast = mapped(doc.cast);
-  if (!identical(cast, doc.cast)) out = out.copyWith(cast: cast);
-  return out;
-}
-
-Iterable<CanvasElement> _allViews(CanvasDocument doc) sync* {
-  yield* doc.elements.where(isDataView);
-  for (var (i, scene) in doc.allScenes.indexed) {
-    if (!doc.editingMaster && i == doc.at) continue;
-    yield* scene.elements.where(isDataView);
-  }
-  if (doc.master case var master? when !doc.editingMaster) {
-    yield* master.elements.where(isDataView);
-  }
-  yield* doc.cast.where(isDataView);
-}
+Iterable<CanvasElement> _allViews(CanvasDocument doc) =>
+    doc.everyElement().where(isDataView);
 
 /// viewsOf is every Data element in [doc] that views sheet [id].
 List<CanvasElement> viewsOf(CanvasDocument doc, String id) => [
@@ -449,24 +412,6 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
   var sheets = [...doc.sheets];
   var names = {for (var s in sheets) s.name};
   var made = <String, SheetLink>{};
-  String freeId(String want) {
-    var id = want;
-    for (var n = 2; have.contains(id); n++) {
-      id = "$want-$n";
-    }
-    have.add(id);
-    return id;
-  }
-
-  String freeName(String want) {
-    var name = want;
-    for (var n = 2; names.contains(name); n++) {
-      name = "$want $n";
-    }
-    names.add(name);
-    return name;
-  }
-
   SheetLink adopt(CanvasElement e, List<List<String>> cells,
       {int labels = 0, List<int> series = const []}) {
     var wanted = linkOf(e)?.sheet ?? "";
@@ -475,10 +420,13 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
     if (wanted.isNotEmpty && made.containsKey("#$wanted")) {
       return made["#$wanted"]!.copyWith(labels: labels, series: series);
     }
-    var id = freeId(wanted.isNotEmpty ? wanted : "sheet-${e.id}");
-    var name = freeName(e.base.name.trim().isNotEmpty
-        ? e.base.name.trim()
-        : (e is ChartElement ? "Chart" : "Table"));
+    var id = unusedName(wanted.isNotEmpty ? wanted : "sheet-${e.id}", have,
+        join: "-");
+    var name = unusedName(
+        e.base.name.trim().isNotEmpty
+            ? e.base.name.trim()
+            : (e is ChartElement ? "Chart" : "Table"),
+        names);
     sheets.add(DataSheet(id: id, name: name, cells: cells));
     var cols = cells.fold(1, (n, r) => math.max(n, r.length));
     var link = SheetLink(id, CellRange.of(cells.length, cols),
@@ -766,21 +714,72 @@ int namingColumn(DataSheet sheet, CellRange range) {
 
 // ---------- Rows and columns put in and taken out ----------
 // As in Calc: a view's range moves with the cells it shows, grows when rows
-// or columns go in inside it and shrinks when they come out, and a chart's
-// label and series columns follow their columns.
+// or columns go in inside it and shrinks when they come out, and every
+// column anything names follows its column: a chart's labels and series,
+// a bound shape's cell, a made sheet's columns and the sheet's source's.
 
-/// _withSheet is [doc] with [sheet] in, its views relinked by [relink].
-CanvasDocument _withSheet(CanvasDocument doc, DataSheet sheet,
-    SheetLink Function(SheetLink link) relink) {
+/// _shift is where [n] rows or columns put in before [at] (n > 0), or the
+/// -n from [at] taken out (n < 0), move the one at [x] to; null where it
+/// was taken out.
+int? Function(int x) _shift(int at, int n) => (x) {
+      if (n > 0) return x >= at ? x + n : x;
+      if (x >= at && x < at - n) return null;
+      return x >= at - n ? x + n : x;
+    };
+
+/// _withSheet is [doc] with sheet [s] as [cells] after [n] rows (or
+/// [columns]) were put in before [at] or taken out from it: its formulas,
+/// formats and source following, and everything reading it in step in the
+/// same pass -- the views of it, the shapes bound to its cells and the
+/// sheets made from it.
+CanvasDocument _withSheet(
+    CanvasDocument doc, DataSheet s, List<List<String>> cells, int at, int n,
+    {bool columns = false}) {
+  var sheet = _moved(s, cells, at, n, columns: columns);
+  var to = _shift(at, n);
+  int? column(int c) => columns ? to(c) : c;
   var out = doc.copyWith(sheets: [
-    for (var s in doc.sheets) s.id == sheet.id ? sheet : s,
+    for (var x in doc.sheets)
+      if (x.id == s.id)
+        sheet
+      else if (x.made case var m? when columns)
+        x.copyWith(made: m.mapColumns(s.id, to))
+      else
+        x,
   ]);
-  return _mapViews(out, (e) {
+  out = _mapViews(out, (e) {
     var link = linkOf(e);
-    if (link == null || link.sheet != sheet.id) return e;
-    var next = relink(link);
+    if (link == null || link.sheet != s.id) return e;
+    var g = link.range;
+    var span = columns
+        ? _spanAfter(g.c0, g.c1, at, n) ?? (at, at)
+        : _spanAfter(g.r0, g.r1, at, n) ?? (at, at);
+    var next = link.mapColumns(
+        columns
+            ? CellRange(g.r0, span.$1, g.r1, span.$2)
+            : CellRange(span.$1, g.c0, span.$2, g.c1),
+        column);
     return next == link ? e : withLink(e, next);
   });
+  return _mapViews(out, (e) {
+    var v = e as VectorElement;
+    var shapes = v.shapes!;
+    List<VectorShape>? moved;
+    for (var (i, shape) in shapes.indexed) {
+      var bind = shape.bind;
+      if (bind == null || (bind.sheet != s.id && bind.sheet != s.name)) {
+        continue;
+      }
+      // As a formula's reference moves: "#REF!" where its cell went.
+      var cell =
+          movedFormula("=${bind.cell}", at, n, columns: columns).substring(1);
+      if (cell != bind.cell) {
+        (moved ??= [...shapes])[i] =
+            shape.copyWith(bind: bind.copyWith(cell: cell));
+      }
+    }
+    return moved == null ? e : v.copyWith(shapes: moved);
+  }, which: _boundShapes);
 }
 
 DataSheet? _sheetIn(CanvasDocument doc, String id) =>
@@ -788,7 +787,8 @@ DataSheet? _sheetIn(CanvasDocument doc, String id) =>
 
 /// _moved is [s] -- its cells already moved into [cells] -- with every
 /// formula's references and every cell's format following the [n] rows
-/// (or [columns]) put in before [at] or taken out from it.
+/// (or [columns]) put in before [at] or taken out from it, and its
+/// source's columns following its columns.
 DataSheet _moved(DataSheet s, List<List<String>> cells, int at, int n,
     {bool columns = false}) {
   var fixed = [
@@ -798,12 +798,7 @@ DataSheet _moved(DataSheet s, List<List<String>> cells, int at, int n,
           v.startsWith("=") ? movedFormula(v, at, n, columns: columns) : v
       ],
   ];
-  int? to(int x) {
-    if (n > 0) return x >= at ? x + n : x;
-    if (x >= at && x < at - n) return null;
-    return x >= at - n ? x + n : x;
-  }
-
+  var to = _shift(at, n);
   var formats = <String, CellFormat>{
     for (var MapEntry(:key, :value) in s.formats.entries)
       if (cellAt(key) case (var r, var c))
@@ -832,7 +827,8 @@ DataSheet _moved(DataSheet s, List<List<String>> cells, int at, int n,
       cells: fixed,
       formats: formats,
       columnFormats: columnFormats,
-      rules: rules);
+      rules: rules,
+      source: columns ? s.source.withColumnsShifted(at, n) : s.source);
 }
 
 /// _spanAfter is span [a]..[b] with [n] put in before [at] (n > 0) or the
@@ -858,10 +854,7 @@ CanvasDocument rowsInserted(CanvasDocument doc, String id, int at, int n) {
   if (at < cells.length) {
     cells.insertAll(at, [for (var i = 0; i < n; i++) <String>[]]);
   }
-  return _withSheet(doc, _moved(s, cells, at, n), (l) {
-    var (r0, r1) = _spanAfter(l.range.r0, l.range.r1, at, n)!;
-    return l.copyWith(range: CellRange(r0, l.range.c0, r1, l.range.c1));
-  });
+  return _withSheet(doc, s, cells, at, n);
 }
 
 /// rowsDeleted is [doc] without rows [at] to [at] + [n] - 1 of sheet [id].
@@ -872,11 +865,7 @@ CanvasDocument rowsDeleted(CanvasDocument doc, String id, int at, int n) {
     for (var (r, row) in s.cells.indexed)
       if (r < at || r >= at + n) row,
   ];
-  return _withSheet(doc, _moved(s, cells, at, -n), (l) {
-    var span = _spanAfter(l.range.r0, l.range.r1, at, -n) ?? (at, at);
-    return l.copyWith(
-        range: CellRange(span.$1, l.range.c0, span.$2, l.range.c1));
-  });
+  return _withSheet(doc, s, cells, at, -n);
 }
 
 /// sheetResized is [doc] with sheet [id]'s grid [rows] by [columns] (at
@@ -900,7 +889,9 @@ CanvasDocument sheetResized(
   ]);
 }
 
-/// sheetsRemoved is [doc] without sheets [ids] and every view of them.
+/// sheetsRemoved is [doc] without sheets [ids] and every view of them,
+/// wherever it is: a view left in the Cast would bring its sheet back as
+/// the canvas opens (dataAdopted).
 CanvasDocument sheetsRemoved(CanvasDocument doc, Set<String> ids) {
   var out = doc;
   for (var id in ids) {
@@ -914,26 +905,13 @@ CanvasDocument sheetsRemoved(CanvasDocument doc, Set<String> ids) {
   ]);
 }
 
-/// viewRemoved is [doc] without Data element [id], in any scene or master.
-CanvasDocument viewRemoved(CanvasDocument doc, String id) {
-  List<CanvasElement> without(List<CanvasElement> list) =>
-      list.any((e) => e.id == id) ? [...list.where((e) => e.id != id)] : list;
-  var out = doc.elementById(id) != null ? doc.removeElement(id) : doc;
-  for (var (i, scene) in out.allScenes.indexed) {
-    if (!out.editingMaster && i == out.at) continue;
-    var list = without(scene.elements);
-    if (!identical(list, scene.elements)) {
-      out = out.withScene(i, scene.copyWith(elements: list));
-    }
-  }
-  if (out.master case var master? when !out.editingMaster) {
-    var list = without(master.elements);
-    if (!identical(list, master.elements)) {
-      out = out.copyWith(master: master.copyWith(elements: list));
-    }
-  }
-  return out;
-}
+/// viewRemoved is [doc] without Data element [id], in any scene, the master
+/// or the Cast; on the canvas edited as removeElement takes it out.
+CanvasDocument viewRemoved(CanvasDocument doc, String id) =>
+    (doc.elementById(id) != null ? doc.removeElement(id) : doc).withEveryList(
+        (list, here) => here || !list.any((e) => e.id == id)
+            ? list
+            : [...list.where((e) => e.id != id)]);
 
 /// columnsInserted is [doc] with [n] empty columns in sheet [id] before [at].
 CanvasDocument columnsInserted(CanvasDocument doc, String id, int at, int n) {
@@ -949,25 +927,7 @@ CanvasDocument columnsInserted(CanvasDocument doc, String id, int at, int n) {
             ]
           : row,
   ];
-  return _withSheet(doc, _moved(s, cells, at, n, columns: true), (l) {
-    var g = l.range;
-    var (c0, c1) = _spanAfter(g.c0, g.c1, at, n)!;
-    // Inside the range: the columns past it, counted from its start, move.
-    int rel(int p) => g.c0 + p >= at && at > g.c0 ? p + n : p;
-    // A column the link names that isn't one: still none.
-    int relOr(int p) => p < 0 ? p : rel(p);
-    return l.copyWith(
-        range: CellRange(g.r0, c0, g.r1, c1),
-        labels: rel(l.labels),
-        series: [for (var p in l.series) rel(p)],
-        // Every other column it names moves too: sort, colour-by and the rest.
-        sortBy: relOr(l.sortBy),
-        whereColumn: relOr(l.whereColumn),
-        colourBy: relOr(l.colourBy),
-        through: relOr(l.through),
-        split: relOr(l.split),
-        pointNames: relOr(l.pointNames));
-  });
+  return _withSheet(doc, s, cells, at, n, columns: true);
 }
 
 /// columnsDeleted is [doc] with columns [at] to [at] + [n] - 1 of sheet
@@ -983,32 +943,7 @@ CanvasDocument columnsDeleted(CanvasDocument doc, String id, int at, int n) {
           if (c < at || c >= at + n) v
       ],
   ];
-  return _withSheet(doc, _moved(s, cells, at, -n, columns: true), (l) {
-    var g = l.range;
-    var span = _spanAfter(g.c0, g.c1, at, -n) ?? (at, at);
-    // Each column the link names, where it is now, or null if it went.
-    int? rel(int p) {
-      var a = g.c0 + p;
-      if (a >= at && a < at + n) return null;
-      return (a < at ? a : a - n) - span.$1;
-    }
-
-    // Every other column it names: where it is now, or none if it went.
-    int relOr(int p) => p < 0 ? p : rel(p) ?? -1;
-    return l.copyWith(
-        range: CellRange(g.r0, span.$1, g.r1, span.$2),
-        labels: rel(l.labels) ?? 0,
-        series: [
-          for (var p in l.series)
-            if (rel(p) case var q?) q
-        ],
-        sortBy: relOr(l.sortBy),
-        whereColumn: relOr(l.whereColumn),
-        colourBy: relOr(l.colourBy),
-        through: relOr(l.through),
-        split: relOr(l.split),
-        pointNames: relOr(l.pointNames));
-  });
+  return _withSheet(doc, s, cells, at, -n, columns: true);
 }
 
 /// rowsSorted is [doc] with rows [rows] of sheet [id] ordered by column
@@ -1020,26 +955,18 @@ CanvasDocument rowsSorted(CanvasDocument doc, String id, CellRange rows, int by,
     {bool descending = false}) {
   var s = _sheetIn(doc, id);
   if (s == null || rows.rows < 2) return doc;
-  int compare(int a, int b) =>
-      compareCells(sheetValue(s, a, by), sheetValue(s, b, by),
-          descending: descending);
-
-  // A stable sort: ties keep their order.
-  var order = [for (var r = rows.r0; r <= rows.r1; r++) r];
-  var keyed = [for (var (i, r) in order.indexed) (i, r)];
-  keyed.sort((a, b) {
-    var d = compare(a.$2, b.$2);
-    return d != 0 ? d : a.$1.compareTo(b.$1);
-  });
+  var order = sortedCells(
+      [for (var r = rows.r0; r <= rows.r1; r++) r], (r) => sheetValue(s, r, by),
+      descending: descending);
   var block = [
-    for (var (i, (_, r)) in keyed.indexed)
+    for (var (i, r) in order.indexed)
       [
         for (var c = rows.c0; c <= rows.c1; c++)
           shiftedFormula(s.raw(r, c), rows.r0 + i - r, 0)
       ],
   ];
   var formats = {...s.formats};
-  for (var (i, (_, r)) in keyed.indexed) {
+  for (var (i, r) in order.indexed) {
     for (var c = rows.c0; c <= rows.c1; c++) {
       var f = s.formats[cellName(r, c)];
       var to = cellName(rows.r0 + i, c);
@@ -1058,45 +985,13 @@ CanvasDocument rowsSorted(CanvasDocument doc, String id, CellRange rows, int by,
 
 // ---------- The fill handle ----------
 
-const _fillLists = [
-  [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December"
-  ],
-  [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec"
-  ],
-  [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday"
-  ],
-  ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+/// _fillLists are the words the fill handle carries on in order: months
+/// and days, in full and short.
+final _fillLists = [
+  monthNames,
+  [for (var m in monthNames) shortName(m)],
+  dayNames,
+  [for (var d in dayNames) shortName(d)],
 ];
 
 /// _filled is the [count] cells that carry on after [src] (one line of a
@@ -1290,23 +1185,6 @@ CanvasDocument viewsRegrown(
             return withLink(e, link.copyWith(range: now));
           });
 
-/// _aggregate is [how] of a group's [values], gaps left out (count: rows).
-double _aggregate(String how, List<double> values) {
-  if (how == "count") return values.length.toDouble();
-  var v = [
-    for (var x in values)
-      if (!x.isNaN) x
-  ];
-  if (v.isEmpty) return double.nan;
-  return switch (how) {
-    "total" => v.fold(0.0, (a, b) => a + b),
-    "average" => v.fold(0.0, (a, b) => a + b) / v.length,
-    "most" => v.reduce(math.max),
-    "least" => v.reduce(math.min),
-    _ => v.last,
-  };
-}
-
 /// placesIn reads "1-3, 16-19" as the places it names.
 Set<int> placesIn(String spec) {
   var out = <int>{};
@@ -1336,7 +1214,7 @@ const Map<String, Color> resultColours = {
 /// _scaleColour is where [v] sits between [lo] and [hi], from red to green.
 Color _scaleColour(double v, double lo, double hi) {
   var t = hi == lo ? 1.0 : ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
-  return Color.lerp(const Color(0xFFE8645A), const Color(0xFF2FE08A), t)!;
+  return Color.lerp(resultColours["l"], resultColours["w"], t)!;
 }
 
 /// _chartedData is a chart reading its rows as only a chart can (see
@@ -1399,8 +1277,9 @@ Color _scaleColour(double v, double lo, double hi) {
   }
   double valueOf(List<int> rs, int col) {
     var v = [for (var r in rs) number(r, col)];
-    if (link.group.isEmpty) return v.isEmpty ? double.nan : v.last;
-    return _aggregate(link.group, v);
+    // Not grouped (or by a word this build does not know): the last row's.
+    return Aggregate.named(link.group)?.apply(v) ??
+        (v.isEmpty ? double.nan : v.last);
   }
 
   if (lines) {
@@ -1447,19 +1326,11 @@ Color _scaleColour(double v, double lo, double hi) {
   // A mark per label, in order of a column if asked.
   var items = [for (var k in keys) (k, groups["$k\u0000"]!)];
   if (link.sortBy >= 0) {
-    var keyed = [
-      for (var (i, it) in items.indexed) (i, it, valueOf(it.$2, link.sortBy))
-    ];
-    keyed.sort((a, b) {
-      if (a.$3.isNaN || b.$3.isNaN) {
-        var d = a.$3.isNaN == b.$3.isNaN ? 0 : (a.$3.isNaN ? 1 : -1);
-        return d != 0 ? d : a.$1.compareTo(b.$1);
-      }
-      var d = a.$3.compareTo(b.$3);
-      if (link.descending) d = -d;
-      return d != 0 ? d : a.$1.compareTo(b.$1);
-    });
-    items = [for (var (_, it, _) in keyed) it];
+    // A gap (NaN) sorts as a blank does: last, whichever way.
+    items = sortedCells(items, (it) {
+      var v = valueOf(it.$2, link.sortBy);
+      return v.isNaN ? null : v;
+    }, descending: link.descending);
   }
   // Which places: the first or last few, or those named, gaps between.
   var placed = [for (var (i, it) in items.indexed) (i + 1, it)];
@@ -1584,7 +1455,7 @@ ChartData _binnedData(DataSheet sheet, SheetLink link, ChartData was) {
   for (var v in values) {
     counts[((v - lo) / width).floor().clamp(0, n - 1)]++;
   }
-  String at(double v) => numText(double.parse(v.toStringAsFixed(2)));
+  String at(double v) => numText(v, places: 2);
   var name = sheetShown(sheet, g.r0, c);
   return ChartData(
     categories: [

@@ -1,5 +1,6 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:intl/intl.dart';
 
 // data_source.dart is where a table's or a chart's numbers came from, when
@@ -244,6 +245,29 @@ class DataSource {
     );
   }
 
+  /// withColumnsShifted is this source as its sheet has [n] columns put in
+  /// before [at] (n > 0) or the -n from [at] taken out (n < 0). One put in
+  /// among its columns is kept as typed (SourceColumn.keep), so a refresh
+  /// leaves what is typed there; one taken out is fetched no more.
+  DataSource withColumnsShifted(int at, int n) {
+    if (n < 0) {
+      var out = this;
+      for (var i = 0; i < -n; i++) {
+        out = out.withoutColumn(at);
+      }
+      return out;
+    }
+    if (at < 0 || at >= columns.length) return this;
+    return copyWith(
+      columns: [
+        ...columns.sublist(0, at),
+        for (var i = 0; i < n; i++) const SourceColumn(keep: true),
+        ...columns.sublist(at),
+      ],
+      matchColumn: matchColumn >= at ? matchColumn + n : matchColumn,
+    );
+  }
+
   /// withoutColumn is this source with one column taken out, and whatever
   /// referred to the columns by number moved up behind it.
   DataSource withoutColumn(int at) {
@@ -416,7 +440,7 @@ String _scaled(dynamic value, SourceColumn column) {
     var number = value is num
         ? value.toDouble()
         : value is String
-            ? double.tryParse(value)
+            ? cellNumber(value)
             : null;
     if (number != null) return _text(number / column.divide);
   }
@@ -468,18 +492,13 @@ String spreadValue(String value, SourceColumn column) {
   return results.join(" ");
 }
 
-/// _text is a JSON value as a cell. Whole numbers lose their ".0", and
-/// anything that is not a scalar becomes empty.
-String _text(dynamic value) {
-  if (value == null) return "";
-  if (value is num) {
-    return value == value.roundToDouble() && value.abs() < 1e15
-        ? "${value.toInt()}"
-        : "$value";
-  }
-  if (value is String || value is bool) return "$value";
-  return "";
-}
+/// _text is a JSON value as a cell: a number as a cell holds one (numText),
+/// and anything that is not a scalar empty.
+String _text(dynamic value) => switch (value) {
+      num n => numText(n),
+      String() || bool() => "$value",
+      _ => "",
+    };
 
 /// TableLink is a chart taking its numbers from a table on the same canvas,
 /// rather than fetching its own, so the two can never disagree.

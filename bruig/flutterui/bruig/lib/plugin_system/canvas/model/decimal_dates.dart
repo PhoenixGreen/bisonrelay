@@ -4,10 +4,19 @@
 // as one (cellNumber), and a timeline writes it back as a date, not
 // "2026.45".
 
-const _months = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun", //
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+/// monthNames and dayNames are the months and the days of the week by name,
+/// January and Monday first; their first three letters are the short ones.
+const monthNames = [
+  "January", "February", "March", "April", "May", "June", //
+  "July", "August", "September", "October", "November", "December",
 ];
+const dayNames = [
+  "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", //
+  "Saturday", "Sunday",
+];
+
+/// shortName is [name] as a short month or day: "Jan", "Mon".
+String shortName(String name) => name.substring(0, 3);
 
 /// _yearOf is [d] as a year and how far through it.
 double _yearOf(DateTime d) {
@@ -41,14 +50,14 @@ double? isoDateYear(String text) {
 String writeDate(double y) {
   if (y == y.roundToDouble()) return "${y.round()}";
   var d = dateOfYear(y);
-  var month = "${_months[d.month - 1]} ${d.year}";
+  var month = "${shortName(monthNames[d.month - 1])} ${d.year}";
   return d.day == 1 ? month : "${d.day} $month";
 }
 
 /// monthLabel is the month [y] starts: its name, or the year at January.
 String monthLabel(double y) {
   var d = dateOfYear(y);
-  return d.month == 1 ? "${d.year}" : _months[d.month - 1];
+  return d.month == 1 ? "${d.year}" : shortName(monthNames[d.month - 1]);
 }
 
 /// monthStarts are the first days of every [every] months from [lo] to

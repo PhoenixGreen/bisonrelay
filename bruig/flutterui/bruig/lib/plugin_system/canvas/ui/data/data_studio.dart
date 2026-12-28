@@ -7,6 +7,7 @@ import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -1156,7 +1157,7 @@ class _DataStudioState extends State<DataStudio> {
       }
     }
     var sum = numbers.fold(0.0, (a, b) => a + b);
-    String n(double v) => numText(double.parse(v.toStringAsFixed(6)));
+    String n(double v) => numText(v, places: 6);
     TextStyle st([bool strong = false]) => TextStyle(
         fontSize: 12.5,
         fontWeight: strong ? FontWeight.w600 : FontWeight.w400,

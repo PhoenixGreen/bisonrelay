@@ -74,16 +74,8 @@ extension CanvasStudio3d on CanvasController {
       return out;
     }
 
-    var doc = before.copyWith(elements: remade(before.elements, here: true));
-    for (var (i, scene) in before.allScenes.indexed) {
-      if (!before.editingMaster && i == before.at) continue;
-      doc = doc.withScene(
-          i, scene.copyWith(elements: remade(scene.elements, here: false)));
-    }
-    if (before.master case var m? when !before.editingMaster) {
-      doc = doc.copyWith(
-          master: m.copyWith(elements: remade(m.elements, here: false)));
-    }
+    var doc = before.withEveryList((list, here) => remade(list, here: here),
+        cast: false);
     if (!changed) return;
     // Made as any edit is, so it is one step to undo, and the Cast's members
     // follow: a copy made as the character now is takes its member along,

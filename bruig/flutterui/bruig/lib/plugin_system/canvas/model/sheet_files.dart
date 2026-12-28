@@ -73,7 +73,7 @@ class _Rows {
 
 /// _sheetOf is the sheet [rows] make, held to a sheet's cells.
 ReadSheet _sheetOf(String name, _Rows rows) {
-  var trimmed = _trimmed(rows.rows);
+  var trimmed = trimmedRows(rows.rows);
   var cells = DataSheet.capped(trimmed);
   return ReadSheet(name, cells, cut: rows.cut || !identical(cells, trimmed));
 }
@@ -420,21 +420,4 @@ String _odsFormula(String f) {
       (m) => m.group(2) == null ? m.group(1)! : "${m.group(1)}:${m.group(2)}");
   s = s.replaceAll(";", ",");
   return s.startsWith("=") ? s : "=$s";
-}
-
-List<List<String>> _trimmed(List<List<String>> rows) {
-  var out = [
-    for (var r in rows)
-      () {
-        var n = r.length;
-        while (n > 0 && r[n - 1].isEmpty) {
-          n--;
-        }
-        return r.sublist(0, n);
-      }(),
-  ];
-  while (out.isNotEmpty && out.last.isEmpty) {
-    out.removeLast();
-  }
-  return out;
 }

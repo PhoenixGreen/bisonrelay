@@ -44,56 +44,48 @@ class DataResult {
 
 const int maxDataFileBytes = 20 * 1024 * 1024;
 
-/// DataFiles are the files this machine's owner has let a data source read:
-/// picked, or agreed to when asked. A canvas comes from other people, and
-/// its path would otherwise read whatever file it names.
-class DataFiles {
-  static const _key = "canvasDataFiles";
+/// SavedSet is a set of words this machine's owner has agreed to, kept
+/// under [_key], each as [_entry] makes it from what is asked about (empty,
+/// none: never agreed to).
+class SavedSet {
+  final String _key;
+  final String Function(String asked) _entry;
+  const SavedSet(this._key, [this._entry = _itself]);
 
-  static Future<Set<String>> _all() async =>
-      (await StorageManager.readString(_key))
-          .split("\n")
-          .where((p) => p.isNotEmpty)
-          .toSet();
+  static String _itself(String asked) => asked;
 
-  static Future<bool> allowed(String path) async =>
-      (await _all()).contains(path);
+  Future<Set<String>> _all() async => (await StorageManager.readString(_key))
+      .split("\n")
+      .where((e) => e.isNotEmpty)
+      .toSet();
 
-  static Future<void> allow(String path) async {
+  Future<bool> allowed(String asked) async {
+    var entry = _entry(asked);
+    return entry.isNotEmpty && (await _all()).contains(entry);
+  }
+
+  Future<void> allow(String asked) async {
+    var entry = _entry(asked);
+    if (entry.isEmpty) return;
     var all = await _all();
-    if (all.add(path)) await StorageManager.saveString(_key, all.join("\n"));
+    if (all.add(entry)) await StorageManager.saveString(_key, all.join("\n"));
   }
 }
 
-/// DataHosts are the hosts this machine's owner has let a data source fetch
+/// dataFiles are the files this machine's owner has let a data source read:
+/// picked, or agreed to when asked. A canvas comes from other people, and
+/// its path would otherwise read whatever file it names.
+const dataFiles = SavedSet("canvasDataFiles");
+
+/// dataHosts are the hosts this machine's owner has let a data source fetch
 /// from: named here, or agreed to when asked. Otherwise a received canvas
 /// naming its sender's server would tell that server who opened it as soon
 /// as its rows refreshed.
-class DataHosts {
-  static const _key = "canvasDataHosts";
+const dataHosts = SavedSet("canvasDataHosts", hostOf);
 
-  static Future<Set<String>> _all() async =>
-      (await StorageManager.readString(_key))
-          .split("\n")
-          .where((h) => h.isNotEmpty)
-          .toSet();
-
-  /// hostOf is [where]'s host, or empty where it names none.
-  static String hostOf(String where) =>
-      (Uri.tryParse(where.trim())?.host ?? "").toLowerCase();
-
-  static Future<bool> allowed(String where) async {
-    var host = hostOf(where);
-    return host.isNotEmpty && (await _all()).contains(host);
-  }
-
-  static Future<void> allow(String where) async {
-    var host = hostOf(where);
-    if (host.isEmpty) return;
-    var all = await _all();
-    if (all.add(host)) await StorageManager.saveString(_key, all.join("\n"));
-  }
-}
+/// hostOf is [where]'s host, or empty where it names none.
+String hostOf(String where) =>
+    (Uri.tryParse(where.trim())?.host ?? "").toLowerCase();
 
 /// JsonResult is a source's answer read and decoded, or why not: what
 /// [loadData] maps, kept whole by Connect data so its columns can be chosen
@@ -122,7 +114,7 @@ Future<JsonResult> loadJson(
     case DataKind.file:
       // Only a file picked here or agreed to when asked: a path inside somebody
       // else's canvas reads nothing on its own, whoever calls this.
-      if (!await DataFiles.allowed(source.where)) {
+      if (!await dataFiles.allowed(source.where)) {
         return JsonResult.failed(
             "This canvas asks to read ${source.where}, which has not been "
             "allowed here.");

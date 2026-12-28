@@ -1574,7 +1574,7 @@ void main() {
         "count": [7, 9],
       }));
       SharedPreferences.setMockInitialValues({});
-      await DataFiles.allow(file.path);
+      await dataFiles.allow(file.path);
 
       var controller = await panel(
         tester,

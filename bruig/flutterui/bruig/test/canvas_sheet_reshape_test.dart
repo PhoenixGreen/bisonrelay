@@ -27,10 +27,7 @@ const wide = """Season\tArsenal\tChelsea
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a column put in a pivot's source: it goes on reading the same columns":
-      "a made sheet's columns are not moved with its source's: stage 2",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   // The sidebars' sections open, as these tests are of what each control
@@ -91,6 +88,37 @@ void main() {
           ["Top", "2"],
           ["Rest", "1"],
         ]);
+  });
+
+  // A group with no number in a column has nothing to add up: blank, as a
+  // pivot shows it and a chart of the same rows draws a gap, not a nought.
+  test("a group with no numbers in a column comes to a blank", () {
+    var s = DataSheet(
+        id: "g", cells: cellsOf("Club\tGroup\tPts\nA\tTop\t\nB\tLow\t3"));
+    for (var how in ["total", "average", "most", "least"]) {
+      expect(
+          reshaped(SheetMade("g", ReshapeKind.group, by: 1, how: how), s),
+          [
+            ["Group", "Pts"],
+            ["Top", ""],
+            ["Low", "3"],
+          ],
+          reason: how);
+    }
+  });
+
+  // Written as any cell holding a number is, to two decimals: no lone
+  // point, and a total past every number blank rather than a throw.
+  test("a group's number is written as a cell holds one", () {
+    var s = DataSheet(
+        id: "g",
+        cells: cellsOf("Club\tGroup\tPts\nA\tTop\t2.001\nB\tTop\t0\n"
+            "C\tBig\t1e308\nD\tBig\t1e308"));
+    expect(reshaped(const SheetMade("g", ReshapeKind.group, by: 1), s), [
+      ["Group", "Pts"],
+      ["Top", "2"],
+      ["Big", ""],
+    ]);
   });
 
   test("joined on a column, case and spaces aside", () {

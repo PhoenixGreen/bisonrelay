@@ -165,18 +165,9 @@ CanvasDocument _castRelinked(
         for (var e in list)
           if (changed[e.base.cast] case var m?) castLinked(m, e) else e,
       ];
-  var out = doc.copyWith(
-      cast: [for (var m in doc.cast) changed[m.id] ?? m],
-      elements: relinked(doc.elements));
-  for (var (i, scene) in doc.allScenes.indexed) {
-    if (!doc.editingMaster && i == doc.at) continue;
-    out = out.withScene(i, scene.copyWith(elements: relinked(scene.elements)));
-  }
-  if (doc.master case var master? when !doc.editingMaster) {
-    out = out.copyWith(
-        master: master.copyWith(elements: relinked(master.elements)));
-  }
-  return out;
+  return doc
+      .withEveryList((list, _) => relinked(list), cast: false)
+      .copyWith(cast: [for (var m in doc.cast) changed[m.id] ?? m]);
 }
 
 /// castAdded is [doc] with [e] made a new Cast member, and [e] and every
@@ -198,16 +189,9 @@ CanvasDocument _castRelinked(
           else
             x,
       ];
-  var out =
-      doc.copyWith(cast: [...doc.cast, member], elements: linked(doc.elements));
-  for (var (i, scene) in doc.allScenes.indexed) {
-    if (!doc.editingMaster && i == doc.at) continue;
-    out = out.withScene(i, scene.copyWith(elements: linked(scene.elements)));
-  }
-  if (doc.master case var master? when !doc.editingMaster) {
-    out = out.copyWith(
-        master: master.copyWith(elements: linked(master.elements)));
-  }
+  var out = doc
+      .withEveryList((list, _) => linked(list), cast: false)
+      .copyWith(cast: [...doc.cast, member]);
   return (out, id);
 }
 
@@ -233,27 +217,13 @@ CanvasDocument castRemoved(CanvasDocument doc, String id) {
         for (var e in list)
           if (e.base.cast == id) e.rebase(e.base.copyWith(cast: "")) else e,
       ];
-  var out = doc.copyWith(cast: [
-    for (var m in doc.cast)
-      if (m.id != id) m
-  ], elements: freed(doc.elements));
-  for (var (i, scene) in doc.allScenes.indexed) {
-    if (!doc.editingMaster && i == doc.at) continue;
-    out = out.withScene(i, scene.copyWith(elements: freed(scene.elements)));
-  }
-  if (doc.master case var master? when !doc.editingMaster) {
-    out =
-        out.copyWith(master: master.copyWith(elements: freed(master.elements)));
-  }
-  return out;
+  return doc.withEveryList((list, _) => freed(list), cast: false).copyWith(
+      cast: [
+        for (var m in doc.cast)
+          if (m.id != id) m
+      ]);
 }
 
 /// castCopies is how many copies of member [id] [doc] holds, everywhere.
-int castCopies(CanvasDocument doc, String id) {
-  var n = 0;
-  for (var scene in doc.allScenes) {
-    n += scene.elements.where((e) => e.base.cast == id).length;
-  }
-  n += doc.master?.elements.where((e) => e.base.cast == id).length ?? 0;
-  return n;
-}
+int castCopies(CanvasDocument doc, String id) =>
+    doc.everyElement(cast: false).where((e) => e.base.cast == id).length;

@@ -112,24 +112,24 @@ String sourceSays(DataSource s) {
 /// whatever file it names, their address tell their server who opened it.
 Future<bool> confirmSource(BuildContext context, DataSource source) async {
   switch (source.kind) {
-    case DataKind.file when !await DataFiles.allowed(source.where):
+    case DataKind.file when !await dataFiles.allowed(source.where):
       if (!context.mounted) return false;
       var ok = await askToConfirm(context,
           title: "Read this file?",
           message: "This canvas reads ${source.where}. Only agree if it is a "
               "file you meant it to read.",
           confirm: "Read it");
-      if (ok) await DataFiles.allow(source.where);
+      if (ok) await dataFiles.allow(source.where);
       return ok;
-    case DataKind.url when !await DataHosts.allowed(source.where):
-      var host = DataHosts.hostOf(source.where);
+    case DataKind.url when !await dataHosts.allowed(source.where):
+      var host = hostOf(source.where);
       if (host.isEmpty || !context.mounted) return false;
       var ok = await askToConfirm(context,
           title: "Fetch from $host?",
           message: "This canvas fetches its data from $host, which will see "
               "this computer's address. Only agree if you trust it.",
           confirm: "Fetch");
-      if (ok) await DataHosts.allow(source.where);
+      if (ok) await dataHosts.allow(source.where);
       return ok;
     default:
       return true;
@@ -285,8 +285,8 @@ class _ConnectDataState extends State<ConnectData> {
   Future<bool> _mayRead() async {
     if (_src.where.isEmpty) return true;
     if (_src.where != _arrived) {
-      if (_src.kind == DataKind.file) await DataFiles.allow(_src.where);
-      if (_src.kind == DataKind.url) await DataHosts.allow(_src.where);
+      if (_src.kind == DataKind.file) await dataFiles.allow(_src.where);
+      if (_src.kind == DataKind.url) await dataHosts.allow(_src.where);
       return true;
     }
     if (!mounted) return false;
@@ -695,7 +695,7 @@ class _ConnectDataState extends State<ConnectData> {
                       type: FileType.custom, allowedExtensions: ["json"]);
                   var path = got?.files.singleOrNull?.path;
                   if (path == null) return;
-                  await DataFiles.allow(path);
+                  await dataFiles.allow(path);
                   if (mounted) {
                     setState(() => _src = _src.copyWith(where: path));
                   }

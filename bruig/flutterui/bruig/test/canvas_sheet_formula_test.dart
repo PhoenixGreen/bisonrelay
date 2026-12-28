@@ -228,6 +228,18 @@ void main() {
     }
   }, skip: _failingYet[name]);
 
+  // Calc writes a number too big or small for ten figures as 1E+21 or
+  // 1E-12, which reads back as that number.
+  test("General writes an exponent once, and it reads back", () {
+    for (var (v, written) in [(1e21, "1E+21"), (1.5e-12, "1.5E-12")]) {
+      expect(generalNumber(v), written);
+      var sheet = DataSheet(id: "s", cells: [
+        [written]
+      ]);
+      expect(sheetValue(sheet, 0, 0), v, reason: written);
+    }
+  });
+
   name = "COUNTIF counts no error cell";
   test(name, () {
     var sheet = DataSheet(id: "s", cells: const [

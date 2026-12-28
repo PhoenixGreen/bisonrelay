@@ -40,15 +40,7 @@ Widget _app(Widget child) => canvasApp(child);
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a sheet taken out goes with its views in the Cast, and stays out when "
-          "opened again":
-      "taking out a view passes over the Cast (viewRemoved), and opening "
-          "remakes the sheet from it: stage 2",
-  "a row or a column put in before a bound cell: the shape goes on "
-          "reading it":
-      "a bound shape's cell is not moved with the rows and columns: stage 2",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   // the owner, 2026-11-17: a league's position stays 1, 2, 3 while the clubs are
@@ -455,6 +447,46 @@ void main() {
       ]);
       expect(value(), 41, reason: "a column put in before it");
     }, skip: _failingYet[name]);
+  });
+
+  // A connected sheet's columns are its source's, in order: a column put in
+  // among them is one typed by hand, which a refresh leaves be, and one
+  // taken out is fetched no more.
+  test("a column put in or taken out of a connected sheet: a refresh follows",
+      () {
+    const source = DataSource(
+        kind: DataKind.file,
+        where: "/league.json",
+        matchColumn: 1,
+        columns: [
+          SourceColumn(header: "Pos", path: "pos"),
+          SourceColumn(header: "Club", path: "name"),
+          SourceColumn(header: "Pts", path: "pts"),
+        ]);
+    List<List<String>> fetched(int pts) => rowsFromJson([
+          {"pos": 1, "name": "Arsenal", "pts": pts}
+        ], source);
+    DataSheet refreshed(DataSheet s, int pts) => sheetFromSource(
+        s,
+        rowsFromJson([
+          {"pos": 1, "name": "Arsenal", "pts": pts}
+        ], s.source),
+        s.source,
+        keepHeads: true);
+    var s = sheetFromSource(DataSheet(id: "s"), fetched(79), source);
+    var doc = columnsInserted(CanvasDocument(sheets: [s]), "s", 2, 1);
+    var typed = doc.sheets.single.withCell(1, 2, "Top");
+    expect(refreshed(typed, 80).cells, [
+      ["Pos", "Club", "", "Pts"],
+      ["1", "Arsenal", "Top", "80"],
+    ]);
+    expect(typed.source.matchColumn, 1);
+    doc = columnsDeleted(CanvasDocument(sheets: [typed]), "s", 0, 1);
+    expect(doc.sheets.single.source.matchColumn, 0);
+    expect(refreshed(doc.sheets.single, 81).cells, [
+      ["Club", "", "Pts"],
+      ["Arsenal", "Top", "81"],
+    ]);
   });
 
   test("a sheet written or refreshed past its cells is held to them", () {

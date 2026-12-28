@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:petitparser/petitparser.dart';
 
@@ -331,7 +333,7 @@ class _Eval {
       double d => d,
       int i => i.toDouble(),
       bool b => b ? 1 : 0,
-      String s => _numberIn(s) ?? _fail(SheetError._value),
+      String s => cellNumber(s) ?? _fail(SheetError._value),
       _ => _fail(SheetError._value),
     };
   }
@@ -381,7 +383,7 @@ class _Eval {
   }
 
   bool _compare(String op, Object? a, Object? b) {
-    var d = compareValues(a, b);
+    var d = _compareValues(a, b);
     return switch (op) {
       '=' => d == 0,
       '<>' => d != 0,
@@ -722,10 +724,10 @@ class _Eval {
   /// by row; -1 for none. A blank past the cells read is one too.
   int _exactIn(_Grid keys, Object? key) {
     var past = keys.firstPast;
-    var blank = past != null && compareValues(null, key) == 0;
+    var blank = past != null && _compareValues(null, key) == 0;
     for (var (i, k) in keys.read) {
       if (blank && past < i) return past;
-      if (k is! SheetError && compareValues(k, key) == 0) return i;
+      if (k is! SheetError && _compareValues(k, key) == 0) return i;
     }
     return blank ? past : -1;
   }
@@ -736,7 +738,7 @@ class _Eval {
     var at = -1;
     for (var (i, k) in keys.read) {
       if (k == null || k is SheetError) continue;
-      if (compareValues(k, key) <= 0) {
+      if (_compareValues(k, key) <= 0) {
         at = i;
       } else {
         break;
@@ -754,11 +756,13 @@ class _Eval {
 
   bool Function(Object?) _criterionOf(Object? spec) {
     spec = _scalar(spec);
-    if (spec is! String) return (v) => compareValues(v, spec) == 0 && v != null;
+    if (spec is! String) {
+      return (v) => _compareValues(v, spec) == 0 && v != null;
+    }
     var m = RegExp(r"^(<=|>=|<>|=|<|>)?(.*)$").firstMatch(spec)!;
     var op = m.group(1) ?? "=";
     var raw = m.group(2)!;
-    Object? want = _numberIn(raw) ?? raw;
+    Object? want = cellNumber(raw) ?? raw;
     if (want is String && op == "=" || op == "<>") {
       if (want is String && (want.contains("*") || want.contains("?"))) {
         var re = RegExp(
@@ -774,7 +778,7 @@ class _Eval {
       if (want is String && raw.isEmpty) {
         return op == "=" ? (v == null || v == "") : !(v == null || v == "");
       }
-      var d = compareValues(v, want);
+      var d = _compareValues(v, want);
       return switch (op) {
         "=" => d == 0,
         "<>" => d != 0,
@@ -797,18 +801,11 @@ bool criterionMatches(Object? value, String criterion) {
   }
 }
 
-/// _numberIn reads text a person typed as a number: "1,240", "+3", "4.5".
-double? _numberIn(String s) {
-  var t = s.trim().replaceAll(",", "");
-  if (t.startsWith("+")) t = t.substring(1);
-  return t.isEmpty ? null : double.tryParse(t);
-}
-
 bool _blank(Object? v) => v == null || v == "";
 
-/// compareValues orders two values as a spreadsheet does: numbers, then text
+/// _compareValues orders two values as a spreadsheet does: numbers, then text
 /// (case-blind), then TRUE/FALSE, then errors (all one); a blank as 0 or "".
-int compareValues(Object? a, Object? b) {
+int _compareValues(Object? a, Object? b) {
   int rank(Object? v) => switch (v) {
         String() => 1,
         bool() => 2,
@@ -827,15 +824,28 @@ int compareValues(Object? a, Object? b) {
   };
 }
 
-/// compareCells orders two cells' values for a sort, as Calc sorts: by
-/// [compareValues], largest first where [descending], then errors, then
+/// _compareCells orders two cells' values for a sort, as Calc sorts: by
+/// [_compareValues], largest first where [descending], then errors, then
 /// blanks, whichever way it runs.
-int compareCells(Object? a, Object? b, {bool descending = false}) {
+int _compareCells(Object? a, Object? b, {bool descending = false}) {
   int place(Object? v) => _blank(v) ? 2 : (v is SheetError ? 1 : 0);
   var pa = place(a), pb = place(b);
   if (pa != pb || pa > 0) return pa.compareTo(pb);
-  var d = compareValues(a, b);
+  var d = _compareValues(a, b);
   return descending ? -d : d;
+}
+
+/// sortedCells is [items] in the order of their cells' values, as
+/// [_compareCells] orders them: a stable sort, ties keeping their order,
+/// each item's value read once.
+List<T> sortedCells<T>(Iterable<T> items, Object? Function(T item) value,
+    {bool descending = false}) {
+  var keyed = [for (var (i, item) in items.indexed) (i, item, value(item))];
+  keyed.sort((a, b) {
+    var d = _compareCells(a.$3, b.$3, descending: descending);
+    return d != 0 ? d : a.$1.compareTo(b.$1);
+  });
+  return [for (var (_, item, _) in keyed) item];
 }
 
 /// _roundTo is [x] to [places] decimals: halves away from zero ([how] 0,
@@ -861,37 +871,14 @@ String generalNumber(double v) {
     var m = parts[0].contains(".")
         ? parts[0].replaceAll(RegExp(r"0+$"), "").replaceAll(RegExp(r"\.$"), "")
         : parts[0];
-    return "${m}E${parts[1].startsWith("-") ? "" : "+"}${parts[1]}";
+    // Dart writes the exponent's sign, "e+21" as "e-12".
+    return "${m}E${parts[1]}";
   }
   if (s.contains(".")) {
     s = s.replaceAll(RegExp(r"0+$"), "").replaceAll(RegExp(r"\.$"), "");
   }
   return s;
 }
-
-const _months = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December"
-];
-const _days = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday"
-];
 
 /// textFormat is [v] written by a number format code (TEXT's, or a cell's):
 /// "0.00", "#,##0", "0%", "$#,##0.00", "dd/mm/yyyy", "d mmm yyyy",
@@ -952,15 +939,15 @@ String _dateFormat(DateTime d, String code) {
         out.write(switch (run) {
           1 => "${d.month}",
           2 => "${d.month}".padLeft(2, "0"),
-          3 => _months[d.month - 1].substring(0, 3),
-          _ => _months[d.month - 1],
+          3 => shortName(monthNames[d.month - 1]),
+          _ => monthNames[d.month - 1],
         });
       case 'd':
         out.write(switch (run) {
           1 => "${d.day}",
           2 => "${d.day}".padLeft(2, "0"),
-          3 => _days[d.weekday - 1].substring(0, 3),
-          _ => _days[d.weekday - 1],
+          3 => shortName(dayNames[d.weekday - 1]),
+          _ => dayNames[d.weekday - 1],
         });
       default:
         out.write(code.substring(i, i + run));

@@ -202,8 +202,8 @@ void main() {
         {"name": "Spurs", "points": 4},
       ]));
       SharedPreferences.setMockInitialValues({});
-      await DataFiles.allow(file.path);
-      await DataFiles.allow("${dir.path}/gone.json");
+      await dataFiles.allow(file.path);
+      await dataFiles.allow("${dir.path}/gone.json");
       var got = await fetchSheetRows(source.copyWith(where: file.path), league,
           allowed: false, proxied: false);
       expect(got.worked, isTrue);

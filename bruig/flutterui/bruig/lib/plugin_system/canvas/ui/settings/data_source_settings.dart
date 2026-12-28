@@ -5,6 +5,7 @@ import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
@@ -594,19 +595,8 @@ class _ChartTarget extends _Target {
                 label: "In",
                 value: map.interval.month,
                 width: 112,
-                options: const [
-                  (1, "January"),
-                  (2, "February"),
-                  (3, "March"),
-                  (4, "April"),
-                  (5, "May"),
-                  (6, "June"),
-                  (7, "July"),
-                  (8, "August"),
-                  (9, "September"),
-                  (10, "October"),
-                  (11, "November"),
-                  (12, "December"),
+                options: [
+                  for (var (i, m) in monthNames.indexed) (i + 1, m),
                 ],
                 onChanged: (v) => _setMap(
                     map.copyWith(interval: map.interval.copyWith(month: v)),
@@ -904,7 +894,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
     );
     var path = chosen?.files.firstOrNull?.path;
     if (path == null) return;
-    await DataFiles.allow(path);
+    await dataFiles.allow(path);
     _set(source.copyWith(kind: DataKind.file, where: path));
   }
 
@@ -1377,24 +1367,15 @@ String _ordinal(int day) {
 /// _intervalWords says an interval in words: "One reading a year, on 7
 /// February" rather than "unit: year, month: 2, day: 7".
 String _intervalWords(ChartInterval interval) {
-  const months = [
-    "January", "February", "March", "April", "May", "June", //
-    "July", "August", "September", "October", "November", "December",
-  ];
-  const days = [
-    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", //
-    "Saturday", "Sunday",
-  ];
-
   var how = interval.every == 1
       ? "a ${_unitWords(interval.unit, 1)}"
       : "every ${interval.every} ${_unitWords(interval.unit, interval.every)}";
   var on = switch (interval.unit) {
-    IntervalUnit.year => ", on ${interval.day} ${months[interval.month - 1]}",
+    IntervalUnit.year => ", on ${interval.day} ${monthNames[interval.month - 1]}",
     IntervalUnit.month ||
     IntervalUnit.quarter =>
       ", on the ${_ordinal(interval.day)}",
-    IntervalUnit.week => ", on a ${days[interval.weekday - 1]}",
+    IntervalUnit.week => ", on a ${dayNames[interval.weekday - 1]}",
     _ => "",
   };
   return "One reading $how$on";

@@ -55,11 +55,7 @@ CanvasDocument opened() =>
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a table in a style heads its columns in the style's weight":
-      "tableInStyle writes every header at 700, whatever the style's "
-          "headWeight: stage 2",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   group("styles in words", () {

@@ -793,6 +793,50 @@ class CanvasDocument {
     return null;
   }
 
+  /// everyElement is every element in it, each once: on the canvas edited,
+  /// in the other scenes, on the master and, with [cast], the Cast's
+  /// members. What looks for what links to an element, a sheet or a Cast
+  /// member walks this, so none is passed over.
+  Iterable<CanvasElement> everyElement({bool cast = true}) sync* {
+    yield* elements;
+    for (var (i, scene) in allScenes.indexed) {
+      if (!editingMaster && i == at) continue;
+      yield* scene.elements;
+    }
+    if (master case var m? when !editingMaster) yield* m.elements;
+    if (cast) yield* this.cast;
+  }
+
+  /// withEveryList is it with [f] applied to each list of elements
+  /// [everyElement] walks, [here] true for the canvas edited's. A list [f]
+  /// gives back as it was is kept, and the document itself where none
+  /// changed.
+  CanvasDocument withEveryList(
+      List<CanvasElement> Function(List<CanvasElement> list, bool here) f,
+      {bool cast = true}) {
+    var out = this;
+    var edited = f(elements, true);
+    if (!identical(edited, elements)) out = out.copyWith(elements: edited);
+    for (var (i, scene) in allScenes.indexed) {
+      if (!editingMaster && i == at) continue;
+      var list = f(scene.elements, false);
+      if (!identical(list, scene.elements)) {
+        out = out.withScene(i, scene.copyWith(elements: list));
+      }
+    }
+    if (master case var m? when !editingMaster) {
+      var list = f(m.elements, false);
+      if (!identical(list, m.elements)) {
+        out = out.copyWith(master: m.copyWith(elements: list));
+      }
+    }
+    if (cast) {
+      var list = f(this.cast, false);
+      if (!identical(list, this.cast)) out = out.copyWith(cast: list);
+    }
+    return out;
+  }
+
   // --------------------------------------------------------------------------
   // Changing it
   // --------------------------------------------------------------------------

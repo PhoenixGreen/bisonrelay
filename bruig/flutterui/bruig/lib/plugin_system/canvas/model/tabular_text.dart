@@ -98,3 +98,16 @@ double? cellNumber(String cell) {
   if (text.startsWith("+")) text = text.substring(1);
   return text.isEmpty ? null : double.tryParse(text);
 }
+
+/// numText is [v] as a cell holds a number, which [cellNumber] reads back
+/// the same: whole numbers without ".0", to [places] decimals where given,
+/// and no number (NaN, or past every number) empty.
+String numText(num v, {int? places}) {
+  if (v is int) return "$v";
+  if (!v.isFinite) return "";
+  var d = v.toDouble();
+  if (places != null) d = double.parse(d.toStringAsFixed(places));
+  // Whole, and short of where a double stops counting in ones as an int.
+  if (d == d.roundToDouble() && d.abs() < 9e18) return d.toInt().toString();
+  return d.toString();
+}

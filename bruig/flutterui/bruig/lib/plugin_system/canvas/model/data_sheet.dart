@@ -8,6 +8,7 @@ import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 
 export 'package:bruig/plugin_system/canvas/model/sheet_formula.dart'
     show SheetError;
@@ -256,6 +257,31 @@ class SheetLink {
           bins: bins ?? this.bins,
           pointNames: pointNames ?? this.pointNames);
 
+  /// mapColumns is it over [range] (where its range is now), each column it
+  /// names where [to] puts it, counted from the sheet's first; null where it
+  /// was taken out. Its labels then fall to the range's first column, a
+  /// series goes, and any other column it names is none.
+  SheetLink mapColumns(CellRange range, int? Function(int column) to) {
+    int? at(int p) => switch (to(this.range.c0 + p)) {
+          var c? => c - range.c0,
+          null => null,
+        };
+    int other(int p) => p < 0 ? p : at(p) ?? -1;
+    return copyWith(
+        range: range,
+        labels: at(labels) ?? 0,
+        series: [
+          for (var p in series)
+            if (at(p) case var q?) q
+        ],
+        sortBy: other(sortBy),
+        whereColumn: other(whereColumn),
+        colourBy: other(colourBy),
+        through: other(through),
+        split: other(split),
+        pointNames: other(pointNames));
+  }
+
   Map<String, dynamic> toJson() => {
         "id": sheet,
         "range": range.a1,
@@ -359,6 +385,38 @@ class SheetLink {
       ]);
 }
 
+/// Aggregate is what one number is made of a group's numbers, as
+/// SheetLink.group and SheetMade.how name it.
+enum Aggregate {
+  total,
+  average,
+  count,
+  most,
+  least;
+
+  /// named is the one called [how], or null for none or one this build
+  /// does not know.
+  static Aggregate? named(String how) => values.asNameMap()[how];
+
+  /// apply is it of [values]: count is how many there are, gaps too (a row
+  /// each); the rest leave gaps (NaN) out and come to NaN where none is
+  /// left, as a pivot leaves a group with no numbers blank.
+  double apply(List<double> values) {
+    if (this == count) return values.length.toDouble();
+    var v = [
+      for (var x in values)
+        if (!x.isNaN) x
+    ];
+    if (v.isEmpty) return double.nan;
+    return switch (this) {
+      Aggregate.average => v.fold(0.0, (a, b) => a + b) / v.length,
+      Aggregate.most => v.reduce(math.max),
+      Aggregate.least => v.reduce(math.min),
+      _ => v.fold(0.0, (a, b) => a + b),
+    };
+  }
+}
+
 /// DataSheet is one sheet: its name and what was typed in each cell, row by
 /// row (rows may be ragged: a missing cell is empty).
 @immutable
@@ -407,7 +465,7 @@ class DataSheet {
       this.rules = const [],
       this.source = const DataSource(),
       this.spotlight = "",
-      this.spotlightColour = const Color(0xFFF2B33D),
+      this.spotlightColour = highlightColour,
       this.gridRows = _defaultGridRows,
       this.gridColumns = _defaultGridColumns,
       this.made,
@@ -518,7 +576,7 @@ class DataSheet {
         put(r0 + i, c0 + j, v);
       }
     }
-    return copyWith(cells: capped(_trimmed(next)));
+    return copyWith(cells: capped(trimmedRows(next)));
   }
 
   /// withCell is it with [text] typed in row [r], column [c].
@@ -650,7 +708,7 @@ class DataSheet {
         spotlight: jsonString(j["spotlight"], ""),
         spotlightColour: j["spotlightColour"] is int
             ? Color(j["spotlightColour"] as int)
-            : const Color(0xFFF2B33D),
+            : highlightColour,
         gridRows: j["gridRows"] is int
             ? (j["gridRows"] as int).clamp(1, _maxSheetRows)
             : _defaultGridRows,
@@ -662,6 +720,18 @@ class DataSheet {
         source: jsonSpec(j["source"], DataSource.fromJson, _defaults.source),
         rules: jsonList(j["rules"], SheetRule.fromJson, most: _maxRules));
   }
+}
+
+/// unusedName is [want], or where [taken] holds it, [want] with the first
+/// number from 2 that is free after [join] ("League 2", "sheet-t-2"); what
+/// it gives is added to [taken]. A sheet's name and id are made by it.
+String unusedName(String want, Set<String> taken, {String join = " "}) {
+  var name = want;
+  for (var n = 2; taken.contains(name); n++) {
+    name = "$want$join$n";
+  }
+  taken.add(name);
+  return name;
 }
 
 /// jsonColumns is a saved list of column numbers: no more than a sheet has
@@ -682,6 +752,10 @@ class CellFormat {
   final String date;
   const CellFormat(this.kind,
       {this.decimals, this.symbol = r"$", this.date = "dd/mm/yyyy"});
+
+  /// _defaults is one as made: what a saved one means by leaving a field
+  /// out.
+  static const _defaults = CellFormat(CellFormatKind.general);
 
   /// maxDecimals is the most decimals a format writes: the Data Studio's
   /// steps stop there, and a received file's are held to it.
@@ -744,8 +818,8 @@ class CellFormat {
     if (kind == null) return null;
     return CellFormat(kind,
         decimals: jsonNum(j["decimals"])?.toInt().clamp(0, maxDecimals),
-        symbol: jsonLabel(j["symbol"], r"$"),
-        date: jsonLabel(j["date"], "dd/mm/yyyy"));
+        symbol: jsonLabel(j["symbol"], _defaults.symbol),
+        date: jsonLabel(j["date"], _defaults.date));
   }
 
   @override
@@ -768,9 +842,9 @@ String _sheetText(Object? v) => switch (v) {
       _ => "$v",
     };
 
-/// _trimmed is [rows] without the empty cells ending each row and the empty
-/// rows ending the sheet.
-List<List<String>> _trimmed(List<List<String>> rows) {
+/// trimmedRows is [rows] without the empty cells ending each row and the
+/// empty rows ending the sheet, a row with none to drop kept as it was.
+List<List<String>> trimmedRows(List<List<String>> rows) {
   var out = [
     for (var r in rows)
       () {
@@ -926,6 +1000,10 @@ String sheetShown(DataSheet sheet, int r, int c) {
 
 // ---------- Colour rules ----------
 
+/// _ruleColour is a colour rule's, and a data bar's, until another is
+/// picked: green.
+const _ruleColour = Color(0xFF2ED6A1);
+
 /// SheetRuleKind is what a colour rule does.
 enum SheetRuleKind { bars, scale, above, below, top, equal }
 
@@ -940,7 +1018,7 @@ class SheetRule {
   final Color low, high;
   final String value;
   const SheetRule(this.range, this.kind,
-      {this.colour = const Color(0xFF2ED6A1),
+      {this.colour = _ruleColour,
       this.low = const Color(0xFFF4A6A0),
       this.high = const Color(0xFFA6E6C8),
       this.value = ""});
@@ -1005,8 +1083,7 @@ class SheetCellLook {
   final Color? fill;
   final double? bar;
   final Color barColour;
-  const SheetCellLook(
-      {this.fill, this.bar, this.barColour = const Color(0xFF2ED6A1)});
+  const SheetCellLook({this.fill, this.bar, this.barColour = _ruleColour});
 
   @override
   bool operator ==(Object other) =>
@@ -1026,7 +1103,7 @@ SheetCellLook? sheetLook(DataSheet sheet, int r, int c) {
   if (v is! double && v is! String) return null;
   Color? fill;
   double? bar;
-  var barColour = const Color(0xFF2ED6A1);
+  var barColour = _ruleColour;
   for (var rule in sheet.rules) {
     if (!rule.range._contains(r, c)) continue;
     if (rule.kind == SheetRuleKind.equal) {
@@ -1100,14 +1177,8 @@ List<int> viewRows(DataSheet sheet, SheetLink link) {
   }
   if (link.sortBy >= 0) {
     var c = g.c0 + link.sortBy;
-    var keyed = [for (var (i, r) in rows.indexed) (i, r)];
-    keyed.sort((a, b) {
-      var d = compareCells(
-          sheetValue(sheet, a.$2, c), sheetValue(sheet, b.$2, c),
-          descending: link.descending);
-      return d != 0 ? d : a.$1.compareTo(b.$1);
-    });
-    rows = [for (var (_, r) in keyed) r];
+    rows = sortedCells(rows, (r) => sheetValue(sheet, r, c),
+        descending: link.descending);
   }
   if (link.top > 0 && rows.length > link.top) rows = rows.sublist(0, link.top);
   return rows;

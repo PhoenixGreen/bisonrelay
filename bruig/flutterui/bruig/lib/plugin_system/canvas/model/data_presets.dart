@@ -287,7 +287,10 @@ final DataPreset dcrdataChart = DataPreset(
   chartValues: const [1],
   // Daily since 2016 is four thousand points.
   chartPoints: 120,
-  fields: const ["t", "supply", "price", "diff", "rate", "count", "fees"],
+  fields: [
+    "t",
+    ...{for (var c in _dcrCharts) c.field}
+  ],
   columns: const [],
   columnsFor: (name) {
     var chart = _dcrChart(name);
@@ -388,15 +391,14 @@ const List<(String, String)> _geckoCoins = [
   ("curve-dao-token", "Curve DAO"),
   ("lido-dao", "Lido DAO"),
   ("compound-governance-token", "Compound"),
-  ("synthetix-network-token", "Synthetix"),
+  ("havven", "Synthetix"),
   ("1inch", "1inch"),
   ("sushi", "Sushi"),
   ("pancakeswap-token", "PancakeSwap"),
-  ("havven", "Synthetix Network"),
   ("basic-attention-token", "Basic Attention"),
   ("0x", "0x Protocol"),
   ("loopring", "Loopring"),
-  ("stacks", "Stacks"),
+  ("blockstack", "Stacks"),
   ("mina-protocol", "Mina Protocol"),
   ("helium", "Helium"),
   ("arweave", "Arweave"),
@@ -408,7 +410,6 @@ const List<(String, String)> _geckoCoins = [
   ("akash-network", "Akash Network"),
   ("secret", "Secret"),
   ("terra-luna-2", "Terra"),
-  ("blockstack", "Stacks Token"),
   ("wrapped-bitcoin", "Wrapped Bitcoin"),
   ("staked-ether", "Lido Staked Ether"),
   ("dai", "Dai"),

@@ -46,11 +46,8 @@ extension CanvasDataSheets on CanvasController {
       n++;
     }
     var id = "sheet$n";
-    var wanted = (name ?? "").trim().isEmpty ? "Sheet $n" : name!.trim();
-    var free = wanted;
-    for (var k = 2; names.contains(free); k++) {
-      free = "$wanted $k";
-    }
+    var free = unusedName(
+        (name ?? "").trim().isEmpty ? "Sheet $n" : name!.trim(), names);
     apply(_document.copyWith(sheets: [
       ..._document.sheets,
       DataSheet(id: id, name: free, cells: cells),
