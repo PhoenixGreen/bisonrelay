@@ -99,11 +99,20 @@ extension CanvasDataSheets on CanvasController {
   }
 
   /// addReadSheets puts sheets read from a file (sheet_files.dart) in the
-  /// canvas as one undo step and returns their ids.
+  /// canvas as one undo step and returns their ids. Together the canvas's
+  /// sheets hold no more than DataSheet.maxDocumentCells: a sheet past what
+  /// is left is cut to it.
   List<String> addReadSheets(List<ReadSheet> read) {
     var mine = _interaction == null;
     if (mine) beginInteraction();
-    var ids = [for (var s in read) addSheet(name: s.name, cells: s.cells)];
+    var ids = [
+      for (var s in read)
+        addSheet(
+            name: s.name,
+            cells: DataSheet.capped(s.cells,
+                most: DataSheet.maxDocumentCells -
+                    DataSheet.cellCount(_document.sheets))),
+    ];
     if (mine) endInteraction();
     return ids;
   }

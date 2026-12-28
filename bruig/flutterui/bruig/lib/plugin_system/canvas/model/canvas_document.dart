@@ -1330,7 +1330,7 @@ class CanvasDocument {
       dialogue: DialogueSpec.fromJson(json["dialogue"]),
       textStyles: jsonList(json["textStyles"], NamedTextStyle.fromJson),
       scores: jsonObjects(json["scores"], MusicScore.fromJson),
-      sheets: jsonList(json["sheets"], DataSheet.fromJson),
+      sheets: DataSheet.listFromJson(json["sheets"]),
     ))));
   }
 

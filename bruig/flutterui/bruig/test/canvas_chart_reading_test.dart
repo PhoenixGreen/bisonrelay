@@ -58,12 +58,7 @@ SheetLink linkOf(List<List<String>> cells,
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "places named backwards are read as quickly as forwards; a 20-digit "
-          "place does not throw":
-      "a backward range is not held to a count, and a place is read with "
-          "int.parse (placesIn): stage 1",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   group("reading as only a chart can", () {

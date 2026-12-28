@@ -85,11 +85,17 @@ one. `canvasFormatVersion` is written but is never used to refuse a file.
 A document can come from somebody else, so reading also bounds it: numbers
 must be finite (`finiteJson`); sizes, counts and lengths are clamped; a scene
 holds at most `maxSceneElements` elements, a document `maxScenes` scenes, an
-element's words `maxTextLength` characters, and a sheet `DataSheet.maxCells`
-cells. Strings are cut as they are read: any to `maxTextLength`, an id
-(`jsonId`) to 200 characters, a name, label, title or font (`jsonLabel`) to
-1,000; lists to a count of their own (a chart's points, a tile map's
-layers). Add a limit like these to any new field a received file could make
+element's words `maxTextLength` characters, a sheet `DataSheet.maxCells`
+cells and a canvas's sheets `DataSheet.maxDocumentCells` between them. A
+sheet is held to its cells however it is written, not only when read: an
+import, a sheet made from another, a paste and a refresh all go through
+`DataSheet.capped`. Every range a formula, table or chart reads is clipped
+to its sheet's cells (`CellRange.clippedTo`), and a formula reads at most a
+sheet's worth of them. Strings are cut as they are read: any to
+`maxTextLength`, an id (`jsonId`) to 200 characters, a name, label, title or
+font (`jsonLabel`) to 1,000; lists to a count of their own (a chart's
+points, a tile map's layers, a sheet's colour rules, a list of a sheet's
+columns, `jsonColumns`). Add a limit like these to any new field a received file could make
 huge, and read it through these helpers, never with a cast that throws.
 
 The readers and the limits on one field are in `model/json_read.dart`
@@ -2480,7 +2486,11 @@ somebody hostile. The rules below and where they are kept:
   - Nothing is fetched while the fetching switch is off, and nothing while a
     proxy is set, since the fetch would not go through it.
   - A data source's host is asked about before the first fetch from it
-    (`DataHosts`).
+    (`DataHosts`, asked by `confirmSource` in the Data Studio). The pictures
+    a response names come from whatever hosts it names, unasked, at most
+    200 a refresh (`collectPictures`).
+  - A spreadsheet file (XLSX, ODS) is unpacked against a byte budget, as a
+    bundle is (`readSheets`).
 - **Local files.**
   - A data source reads only a file picked here or agreed to when asked
     (`DataFiles`, checked in `loadJson` itself).

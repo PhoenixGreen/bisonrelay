@@ -30,11 +30,6 @@ const wide = """Season\tArsenal\tChelsea
 const _failingYet = <String, String>{
   "a column put in a pivot's source: it goes on reading the same columns":
       "a made sheet's columns are not moved with its source's: stage 2",
-  "grouped by a column in percent: the values grouped, not the shown text":
-      "a made sheet reads its source's formatted text (_grid): stage 1",
-  "a made sheet past a sheet's cells is held to them as it is made":
-      "nothing holds a made sheet to DataSheet.maxCells until the next "
-          "open: stage 1",
 };
 
 void main() {
@@ -221,4 +216,20 @@ void main() {
     var count = c.sheetById(id)!.cells.fold(0, (n, r) => n + r.length);
     expect(count, lessThanOrEqualTo(DataSheet.maxCells));
   }, skip: _failingYet[name]);
+
+  // A newer build's way of making a sheet, opened here: the sheet keeps
+  // what it was saved with rather than being remade some other way.
+  test("a made sheet of a kind this build does not know keeps its cells", () {
+    var s = DataSheet.fromJson({
+      "id": "m",
+      "cells": [
+        ["Club", "Pts"]
+      ],
+      "made": {"from": "l", "kind": "spiral"},
+    })!;
+    expect(s.made, isNull);
+    expect(s.cells, [
+      ["Club", "Pts"]
+    ]);
+  });
 }

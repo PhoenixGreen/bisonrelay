@@ -41,8 +41,6 @@ Widget _app(Widget child) => canvasApp(child);
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
 const _failingYet = <String, String>{
-  "a cell format received with any number of decimals opens and shows":
-      "decimals are read at any number (CellFormat.fromJson): stage 1",
   "a sheet taken out goes with its views in the Cast, and stays out when "
           "opened again":
       "taking out a view passes over the Cast (viewRemoved), and opening "
@@ -457,5 +455,19 @@ void main() {
       ]);
       expect(value(), 41, reason: "a column put in before it");
     }, skip: _failingYet[name]);
+  });
+
+  test("a sheet written or refreshed past its cells is held to them", () {
+    var rows = [for (var i = 0; i < 2100; i++) List.filled(1000, "1")];
+    int count(DataSheet s) => s.cells.fold(0, (n, r) => n + r.length);
+    const s = DataSheet(id: "s");
+    expect(
+        count(s.withBlock(0, 0, rows)), lessThanOrEqualTo(DataSheet.maxCells));
+    var source = DataSource(
+        kind: DataKind.url,
+        where: "https://x",
+        columns: [for (var i = 0; i < 1000; i++) const SourceColumn()]);
+    expect(count(sheetFromSource(s, rows, source)),
+        lessThanOrEqualTo(DataSheet.maxCells));
   });
 }

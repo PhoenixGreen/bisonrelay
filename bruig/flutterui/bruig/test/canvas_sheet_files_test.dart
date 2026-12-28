@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -34,34 +35,31 @@ $rows
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "ODS: empty cells and rows repeated between filled ones keep what follows "
-      "in place": "a repeated empty cell or row is read as one, wherever it is "
-      "(_readOds): stage 1",
-  "a file read past a sheet's cells is held to them as its sheet is made":
-      "imports are held to 5,000 rows and columns, not to a sheet's cells, "
-          "and are cut on the next open: stage 1",
-};
+const _failingYet = <String, String>{};
+
+/// _csv is [text] read as a CSV file's one sheet.
+List<List<String>> _csv(String text) =>
+    readSheets("a.csv", utf8.encode(text)).single.cells;
 
 void main() {
   test("CSV: commas, semicolons or tabs; quoted cells; either line ending", () {
-    expect(readCsv('Club,Pts\r\n"Brighton & Hove, Albion",28\r\nSpurs,29'), [
+    expect(_csv('Club,Pts\r\n"Brighton & Hove, Albion",28\r\nSpurs,29'), [
       ["Club", "Pts"],
       ["Brighton & Hove, Albion", "28"],
       ["Spurs", "29"],
     ]);
     expect(
-        readCsv("﻿a;b\n1;2\n"),
+        _csv("﻿a;b\n1;2\n"),
         [
           ["a", "b"],
           ["1", "2"],
         ],
         reason: "a semicolon file, as Calc writes for a decimal comma");
-    expect(readCsv('say\n"he said ""hi"""\n'), [
+    expect(_csv('say\n"he said ""hi"""\n'), [
       ["say"],
       ['he said "hi"'],
     ]);
-    expect(readCsv("a\tb\n1\t2"), [
+    expect(_csv("a\tb\n1\t2"), [
       ["a", "b"],
       ["1", "2"],
     ]);
@@ -77,7 +75,7 @@ void main() {
     });
     expect(
         csvOf(s), 'Club,Pts,Note\nArsenal,46.0,"top, ""for now"""\nTotal,46.0');
-    expect(readCsv(csvOf(s))[1][2], 'top, "for now"', reason: "round trip");
+    expect(_csv(csvOf(s))[1][2], 'top, "for now"', reason: "round trip");
   });
 
   test("XLSX: shared words, numbers, TRUE, formulas, gaps; every sheet", () {
@@ -177,7 +175,11 @@ void main() {
     var c =
         CanvasController(const CanvasDocument(), audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
-    var id = c.addReadSheets(readSheets("big.csv", utf8.encode(csv))).single;
+    var read = readSheets("big.csv", utf8.encode(csv));
+    expect(read.single.cut, isTrue, reason: "the import says so");
+    expect(
+        readSheets("small.csv", utf8.encode("a,b\n1,2")).single.cut, isFalse);
+    var id = c.addReadSheets(read).single;
     var made = c.sheetById(id)!;
     var count = made.cells.fold(0, (n, r) => n + r.length);
     expect(count, lessThanOrEqualTo(DataSheet.maxCells));
@@ -185,4 +187,31 @@ void main() {
     expect(reopened.cells.length, made.cells.length);
     expect(reopened.cells.last, made.cells.last);
   }, skip: _failingYet[name]);
+
+  test("a CSV row wider than a sheet is held to a sheet's columns", () {
+    var read =
+        readSheets("wide.csv", utf8.encode(List.filled(6000, "1").join(",")))
+            .single;
+    expect(read.cells.single, hasLength(5000));
+    expect(read.cut, isTrue);
+  });
+
+  // A zip names its parts' sizes itself: a few kilobytes can say they are
+  // small and inflate to gigabytes.
+  test("an XLSX or ODS that unpacks past what a sheet can hold is refused", () {
+    // A sheet as Calc writes it, with a hundred megabytes of spaces in it.
+    var huge = Uint8List(101 << 20)..fillRange(0, 101 << 20, 32);
+    var xml = [
+      ...utf8.encode('<?xml version="1.0" encoding="UTF-8"?><a>'),
+      ...huge,
+      ...utf8.encode("</a>"),
+    ];
+    var a = Archive()..addFile(ArchiveFile("content.xml", xml.length, xml));
+    var bytes = ZipEncoder().encode(a);
+    expect(bytes.length, lessThan(1 << 20), reason: "a small file");
+    expect(
+        () => readSheets("bomb.ods", bytes),
+        throwsA(isA<FormatException>()
+            .having((e) => e.message, "message", contains("unpacks"))));
+  });
 }

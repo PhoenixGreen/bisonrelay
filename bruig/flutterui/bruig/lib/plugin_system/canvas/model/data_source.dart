@@ -1,4 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:intl/intl.dart';
 
 // data_source.dart is where a table's or a chart's numbers came from, when
@@ -33,8 +34,8 @@ enum DataShape {
   final String label;
   const DataShape(this.label);
 
-  static DataShape fromName(String? name) =>
-      values.firstWhere((s) => s.name == name, orElse: () => records);
+  static DataShape _fromName(Object? name) =>
+      values.asNameMap()[name] ?? records;
 }
 
 /// SourceColumn is one column of the table: what it is called, and where to
@@ -275,13 +276,10 @@ class DataSource {
             orElse: () => DataKind.typed),
         where: jsonString(json["where"], _defaults.where),
         rowsPath: jsonString(json["rows"], _defaults.rowsPath),
-        columns: [
-          if (json["cols"] case List raw)
-            for (var c in raw)
-              if (c is Map<String, dynamic>) SourceColumn.fromJson(c),
-        ],
+        columns: jsonObjects(json["cols"], SourceColumn.fromJson,
+            most: DataSheet.maxColumns),
         matchColumn: jsonInt(json["match"], _defaults.matchColumn),
-        shape: DataShape.fromName(jsonString(json["shape"], "")),
+        shape: DataShape._fromName(json["shape"]),
         preset: jsonString(json["preset"], _defaults.preset),
         fetchedAt: DateTime.tryParse(jsonString(json["at"], "")),
         fromRows: jsonBool(json["fromRows"], false),
@@ -363,14 +361,13 @@ List<List<String>> rowsFromJson(dynamic json, DataSource source,
   var records = valueAtPath(json, source.rowsPath);
   if (records is! List) return const [];
 
-  return [
+  // Made a row at a time, and no more rows than a sheet holds.
+  return DataSheet.capped([
     [for (var column in source.columns) column.header],
-    for (var record in records)
-      [
+  ].followedBy(records.map((record) => [
         for (var column in source.columns)
           spreadValue(_cell(record, column), column)
-      ],
-  ];
+      ])));
 }
 
 /// _rowsFromColumns reads parallel arrays, row i the i-th of each. The
@@ -391,14 +388,14 @@ List<List<String>> _rowsFromColumns(dynamic json, DataSource source) {
     if (array.length < length) length = array.length;
   }
 
-  return [
+  return DataSheet.capped([
     [for (var column in source.columns) column.header],
-    for (var i = 0; i < length; i++)
-      [
-        for (var (c, column) in source.columns.indexed)
-          spreadValue(_scaled(arrays[c][i], column), column)
-      ],
-  ];
+  ].followedBy(Iterable.generate(
+      length,
+      (i) => [
+            for (var (c, column) in source.columns.indexed)
+              spreadValue(_scaled(arrays[c][i], column), column)
+          ])));
 }
 
 /// _cell is one column's value out of one record: a field, or a template
@@ -432,9 +429,10 @@ String _scaled(dynamic value, SourceColumn column) {
 DateTime? asDate(dynamic value) {
   if (value is num) {
     var n = value.toDouble();
-    if (n <= 0) return null;
-    return DateTime.fromMillisecondsSinceEpoch(
-        (n >= 1e11 ? n : n * 1000).round());
+    var ms = n >= 1e11 ? n : n * 1000;
+    // Past the calendar's 100 million days either side of 1970 is no date.
+    if (n <= 0 || !(ms <= 8.64e15)) return null;
+    return DateTime.fromMillisecondsSinceEpoch(ms.round());
   }
   if (value is String) {
     var n = double.tryParse(value);

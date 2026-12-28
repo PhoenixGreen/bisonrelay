@@ -1,5 +1,6 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 import 'package:flutter/foundation.dart';
 
 // sheet_reshape.dart is a sheet made from another: the same numbers in
@@ -18,8 +19,8 @@ enum ReshapeKind {
   group,
   join;
 
-  static ReshapeKind fromName(String? n) =>
-      values.firstWhere((k) => k.name == n, orElse: () => long);
+  /// _fromName is the kind named [n] (any saved value), or null for none.
+  static ReshapeKind? _fromName(Object? n) => values.asNameMap()[n];
 }
 
 /// SheetMade is how a sheet is made from sheet [from]. Columns are counted
@@ -87,29 +88,27 @@ class SheetMade {
         },
       };
 
+  /// fromJson is the recipe saved as [j], or null for none. A kind this
+  /// build does not know (a newer one's) is no recipe: the sheet keeps the
+  /// cells it was saved with, as a sheet typed in, rather than being made
+  /// some other way.
   static SheetMade? fromJson(Object? j) {
     if (j is! Map || j["from"] is! String) return null;
-    int n(String k, int or) => j[k] is num ? (j[k] as num).toInt() : or;
-    String s(String k, String or) => j[k] is String ? j[k] as String : or;
-    return SheetMade(j["from"] as String, ReshapeKind.fromName(j["kind"]),
-        keep: [
-          if (j["keep"] case List k)
-            for (var c in k)
-              if (c is num) c.toInt(),
-        ],
+    var kind = ReshapeKind._fromName(j["kind"]);
+    if (kind == null) return null;
+    int n(String k, int or) => jsonInt(j[k], or);
+    String s(String k, String or) => jsonLabel(j[k], or);
+    return SheetMade(jsonId(j["from"], ""), kind,
+        keep: jsonColumns(j["keep"]),
         names: s("names", "Series"),
         valuesName: s("valuesName", "Value"),
         rows: n("rows", 0),
         columns: n("columns", 1),
         value: n("value", 2),
-        values: [
-          if (j["values"] case List v)
-            for (var c in v)
-              if (c is num) c.toInt(),
-        ],
+        values: jsonColumns(j["values"]),
         by: n("by", 0),
         how: s("how", "total"),
-        other: s("other", ""),
+        other: jsonId(j["other"], ""),
         on: n("on", 0),
         otherOn: n("otherOn", 0));
   }
@@ -140,12 +139,13 @@ String _head(DataSheet s, int c) =>
         ? s.cells.first[c].trim()
         : "column ${c + 1}";
 
-/// _grid is [s]'s used cells as shown (formulas worked out), header first.
+/// _grid is [s]'s used cells as values (formulas worked out, numbers as
+/// their values, not their formats), header first.
 List<List<String>> _grid(DataSheet s) {
   var g = s.used;
   return [
     for (var r = g.r0; r <= g.r1; r++)
-      [for (var c = g.c0; c <= g.c1; c++) sheetShown(s, r, c)],
+      [for (var c = g.c0; c <= g.c1; c++) sheetPlain(s, r, c)],
   ];
 }
 
@@ -167,10 +167,15 @@ double _aggregate(String how, List<double> v) => switch (how) {
     };
 
 /// reshaped is the cells [m] makes from [from] (and [other] for a join),
-/// header first.
-List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) {
+/// header first, held to what a sheet holds (DataSheet.capped) as they are
+/// made: a pivot of a long sheet can ask for the square of its rows.
+List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) =>
+    DataSheet.capped(_reshaped(m, from, other));
+
+Iterable<List<String>> _reshaped(SheetMade m, DataSheet from,
+    [DataSheet? other]) sync* {
   var g = _grid(from);
-  if (g.isEmpty) return const [];
+  if (g.isEmpty) return;
   var head = g.first, body = g.skip(1).toList();
   String at(List<String> row, int c) => c >= 0 && c < row.length ? row[c] : "";
   switch (m.kind) {
@@ -179,22 +184,25 @@ List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) {
         for (var c in m.keep)
           if (c >= 0 && c < head.length) c
       ];
-      return [
-        [for (var c in keep) head[c], m.names, m.valuesName],
-        for (var row in body)
-          for (var c = 0; c < head.length; c++)
-            if (!keep.contains(c) && at(row, c).trim().isNotEmpty)
-              [for (var k in keep) at(row, k), head[c], at(row, c)],
-      ];
+      var kept = keep.toSet();
+      yield [for (var c in keep) head[c], m.names, m.valuesName];
+      for (var row in body) {
+        for (var c = 0; c < head.length; c++) {
+          if (!kept.contains(c) && at(row, c).trim().isNotEmpty) {
+            yield [for (var k in keep) at(row, k), head[c], at(row, c)];
+          }
+        }
+      }
     case ReshapeKind.wide:
-      var keys = <String>[], cols = <String>[];
+      // Sets keep the order they are met in, and are found in at once.
+      var keys = <String>{}, cols = <String>{};
       var cells = <String, List<String>>{};
       var fill = m.values.length > 1 ? m.values : [m.value];
       for (var row in body) {
         var k = at(row, m.rows), c = at(row, m.columns);
         if (k.trim().isEmpty || c.trim().isEmpty) continue;
-        if (!keys.contains(k)) keys.add(k);
-        if (!cols.contains(c)) cols.add(c);
+        keys.add(k);
+        cols.add(c);
         for (var v in fill) {
           (cells["$k\u0000$c\u0000$v"] ??= []).add(at(row, v));
         }
@@ -206,19 +214,20 @@ List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) {
         return n.length == vs.length ? _plain(_aggregate(m.how, n)) : vs.last;
       }
       var many = fill.length > 1;
-      return [
-        [
-          at(head, m.rows),
-          for (var c in cols)
-            for (var v in fill) many ? "$c · ${at(head, v)}" : c,
-        ],
-        for (var k in keys)
-          [
-            k,
-            for (var c in cols)
-              for (var v in fill) one(cells["$k\u0000$c\u0000$v"]),
-          ],
+      // No wider than a sheet: the columns past its last are never made.
+      var shown = cols.take((DataSheet.maxColumns - 1) ~/ fill.length).toList();
+      yield [
+        at(head, m.rows),
+        for (var c in shown)
+          for (var v in fill) many ? "$c · ${at(head, v)}" : c,
       ];
+      for (var k in keys) {
+        yield [
+          k,
+          for (var c in shown)
+            for (var v in fill) one(cells["$k\u0000$c\u0000$v"]),
+        ];
+      }
     case ReshapeKind.group:
       var numbers = [
         for (var c = 0; c < head.length; c++)
@@ -228,38 +237,35 @@ List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) {
                   (r) => at(r, c).trim().isEmpty || _number(at(r, c)) != null))
             c
       ];
-      var keys = <String>[];
       var groups = <String, List<List<String>>>{};
       for (var row in body) {
         var k = at(row, m.by);
         if (k.trim().isEmpty) continue;
-        if (!keys.contains(k)) keys.add(k);
         (groups[k] ??= []).add(row);
       }
-      return [
-        [
-          at(head, m.by),
-          if (m.how == "count")
-            "Count"
-          else ...[for (var c in numbers) head[c]],
-        ],
-        for (var k in keys)
-          [
-            k,
-            if (m.how == "count")
-              "${groups[k]!.length}"
-            else
-              for (var c in numbers)
-                _plain(_aggregate(m.how, [
-                  for (var r in groups[k]!)
-                    if (_number(at(r, c)) case var v?) v
-                ])),
-          ],
+      yield [
+        at(head, m.by),
+        if (m.how == "count") "Count" else ...[for (var c in numbers) head[c]],
       ];
+      for (var MapEntry(key: k, value: rows) in groups.entries) {
+        yield [
+          k,
+          if (m.how == "count")
+            "${rows.length}"
+          else
+            for (var c in numbers)
+              _plain(_aggregate(m.how, [
+                for (var r in rows)
+                  if (_number(at(r, c)) case var v?) v
+              ])),
+        ];
+      }
     case ReshapeKind.join:
-      if (other == null) return g;
-      var o = _grid(other);
-      if (o.isEmpty) return g;
+      var o = other == null ? const <List<String>>[] : _grid(other);
+      if (o.isEmpty) {
+        yield* g;
+        return;
+      }
       var oHead = o.first;
       var extra = [
         for (var c = 0; c < oHead.length; c++)
@@ -267,20 +273,19 @@ List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) {
       ];
       String key(String v) => v.trim().toLowerCase();
       var match = {for (var r in o.skip(1)) key(at(r, m.otherOn)): r};
-      return [
-        [...head, for (var c in extra) oHead[c]],
-        for (var row in body)
-          [
-            ...row,
-            for (var c in extra) at(match[key(at(row, m.on))] ?? const [], c),
-          ],
-      ];
+      yield [...head, for (var c in extra) oHead[c]];
+      for (var row in body) {
+        yield [
+          ...row,
+          for (var c in extra) at(match[key(at(row, m.on))] ?? const [], c),
+        ];
+      }
   }
 }
 
 /// sheetsMade is [next] with each made sheet remade where its source
 /// changed since [was] (or it or its recipe is new): a chain settles in as
-/// many passes as it is long.
+/// many passes as it is long, up to four.
 CanvasDocument sheetsMade(CanvasDocument was, CanvasDocument next) {
   if (!next.sheets.any((s) => s.made != null)) return next;
   var before = {for (var s in was.sheets) s.id: s};

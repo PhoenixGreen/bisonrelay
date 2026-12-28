@@ -12,6 +12,7 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_picture_cache.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/canvas_store_age.dart';
@@ -29,8 +30,6 @@ import 'support/canvas_store_age.dart';
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
 const _failingYet = <String, String>{
-  "a date far past the calendar is read without throwing":
-      "a timestamp is read at any size (asDate): stage 1",
   "the coins offered name each coin once":
       "Synthetix and Stacks are each listed twice, under two ids: stage 2",
 };
@@ -1014,4 +1013,41 @@ void main() {
     }
     expect(twice, isEmpty);
   }, skip: _failingYet[name]);
+
+  test("a source's rows are held to a sheet's cells", () {
+    const one = DataSource(columns: [SourceColumn(header: "N", path: "n")]);
+    var rows = rowsFromJson(List.filled(2100000, {"n": 1}), one);
+    expect(rows.length, lessThanOrEqualTo(2000000));
+  });
+
+  // Each picture a response names is a request, one after another, to a
+  // host the response chose: a refresh asks for a few hundred at most.
+  test("pictures are asked for at no more than 200 addresses a refresh",
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    var say = debugPrint;
+    debugPrint = (_, {wrapWidth}) {};
+    addTearDown(() => debugPrint = say);
+    // A widget test earlier in a bundle leaves flutter_test's stand-in
+    // network, which answers without connecting: this one wants the real.
+    var overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+    var server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    var asked = 0;
+    server.listen((socket) {
+      asked++;
+      socket.destroy();
+    });
+    var rows = [
+      ["Crest"],
+      for (var i = 0; i < 250; i++) ["https://127.0.0.1:${server.port}/$i.png"],
+    ];
+    var out = await collectPictures(
+        rows, const DataSource(columns: [SourceColumn(picture: true)]),
+        allowFetching: true);
+    expect(asked, inInclusiveRange(1, 200));
+    expect(out.last, rows.last, reason: "past them, the address stays");
+  });
 }

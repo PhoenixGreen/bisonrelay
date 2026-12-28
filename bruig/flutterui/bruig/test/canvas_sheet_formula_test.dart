@@ -1,3 +1,4 @@
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,17 +37,7 @@ String shown(Object? v) => switch (v) {
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a huge number or Infinity, formatted with decimals, shows without throwing":
-      "a number written in exponent form has no decimal part to read "
-          "(textFormat): stage 1",
-  "COUNTIF counts no error cell":
-      "an error compares equal to any number (compareValues): stage 1",
-  "a chain past the limit comes to the same values whichever cell is read "
-      "first": "values worked out under the cut are kept (_SheetCalc): stage 1",
-  "a formula reading far past its sheet adds up the sheet, quickly":
-      "a range is not clipped to the sheet: stage 1",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   test("what Calc works each formula out to", () {
@@ -148,7 +139,10 @@ void main() {
       expect(CellRange.parse("A1:ZZZ99999999"), isNull);
     });
 
-    test("a range of more than a million cells is an error, quickly", () {
+    // With no sheet to clip it to, a range is read whole: past what a sheet
+    // holds, the formula is an error rather than a long wait.
+    test("a formula reading more cells than a sheet holds is an error, quickly",
+        () {
       var w = Stopwatch()..start();
       var v = evaluateFormula(parseFormula("SUM(A1:XFD1048576)")!, (r, c) => 1);
       expect(v, SheetError.ref);
@@ -161,22 +155,55 @@ void main() {
       expect(() => of("DATE(1000000000,1,1)"), returnsNormally);
       expect(parseFormula("(" * 9000), isNull,
           reason: "longer than any sheet's");
+      expect(of('TEXT(1.5,"0.${"0" * 25}")'), "1.5",
+          reason: "more places than a number has, written as General");
     });
 
-    test("a long chain of formulas ends in an error, not a crash", () {
+    // Worked out by recursion, a chain thousands long would run out of
+    // stack; read from its far end, worked out again for every cell, it
+    // would take the square of its length.
+    test("a long chain of formulas is worked out to its end, once, quickly",
+        () {
       var sheet = DataSheet(id: "s", cells: [
-        for (var i = 0; i < 3000; i++) [i == 2999 ? "1" : "=A${i + 2}"],
+        for (var i = 0; i < 20000; i++) [i == 19999 ? "1" : "=A${i + 2}+1"],
       ]);
-      expect(sheetValue(sheet, 0, 0), isA<SheetError>());
+      var w = Stopwatch()..start();
+      expect(sheetValue(sheet, 0, 0), 20000);
+      for (var r = 1; r < 20000; r++) {
+        sheetValue(sheet, r, 0);
+      }
+      expect(w.elapsed, lessThan(const Duration(seconds: 2)));
     });
 
-    test("a sheet brings no more cells than a sheet can hold", () {
-      var big = DataSheet.fromJson({
-        "id": "s",
-        "cells": [for (var i = 0; i < 3000; i++) List.filled(1000, "x")],
-      })!;
-      var n = big.cells.fold(0, (s, r) => s + r.length);
-      expect(n, lessThanOrEqualTo(DataSheet.maxCells));
+    test("a long chain coming round to itself is a cycle, not a hang", () {
+      // As long as a step of the working out, one past it, and longer.
+      for (var n in [500, 501, 1200]) {
+        var sheet = DataSheet(id: "s", cells: [
+          for (var i = 0; i < n; i++) [i == n - 1 ? "=A1" : "=A${i + 2}"],
+        ]);
+        expect(sheetValue(sheet, 0, 0), SheetError.cycle, reason: "$n");
+        expect(sheetValue(sheet, n - 2, 0), SheetError.cycle, reason: "$n");
+      }
+    });
+
+    test(
+        "a canvas's sheets each hold a sheet's cells, and twice that between them",
+        () {
+      // The first is past a sheet's cells, the second fits whole.
+      List<List<String>> rows(int n) =>
+          [for (var i = 0; i < n; i++) List.filled(1000, "x")];
+      var doc = CanvasDocument.fromJson({
+        "sheets": [
+          for (var (i, n) in [3000, 1500, 1500, 1500].indexed)
+            {"id": "s$i", "cells": rows(n)},
+        ],
+      });
+      int cells(DataSheet s) => s.cells.fold(0, (n, r) => n + r.length);
+      for (var s in doc.sheets) {
+        expect(cells(s), lessThanOrEqualTo(DataSheet.maxCells));
+      }
+      expect(doc.sheets.fold(0, (n, s) => n + cells(s)),
+          lessThanOrEqualTo(DataSheet.maxDocumentCells));
     });
   });
 
@@ -241,4 +268,32 @@ void main() {
     expect((all, million), (6, 6));
     expect(w.elapsed, lessThan(const Duration(seconds: 1)));
   }, skip: _failingYet[name]);
+
+  // Clipped to its sheet, a range still has the cells it names: those past
+  // the sheet's last are blanks, counted and looked up as Calc does.
+  test("a range past its sheet's last cell reads blanks there", () {
+    var sheet = DataSheet(id: "s", cells: const [
+      ["1", "=COUNTBLANK(A1:A10)", "=INDEX(A1:A10,7)", "=COUNTIF(A1:B10,\"\")"],
+      [
+        "2",
+        "=MATCH(2,A1:A10,0)",
+        "=VLOOKUP(1,A1:B10,2,FALSE)",
+        "=COUNTA(A1:Z99)"
+      ],
+    ]);
+    String at(int r, int c) => sheetShown(sheet, r, c);
+    expect([at(0, 1), at(0, 2), at(0, 3)], ["8", "", "16"]);
+    expect([at(1, 1), at(1, 2), at(1, 3)], ["2", "8", "7"]);
+  });
+
+  test("TODAY() turns with the day, on the same sheet", () {
+    addTearDown(() => formulaNow = DateTime.now);
+    var sheet = DataSheet(id: "s", cells: const [
+      ["=TODAY()"]
+    ]);
+    formulaNow = () => DateTime(2026, 11, 15, 23, 50);
+    expect(sheetValue(sheet, 0, 0), 46341);
+    formulaNow = () => DateTime(2026, 11, 16, 0, 10);
+    expect(sheetValue(sheet, 0, 0), 46342);
+  });
 }

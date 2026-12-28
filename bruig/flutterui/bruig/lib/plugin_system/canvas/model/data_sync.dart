@@ -47,7 +47,8 @@ CanvasElement viewFromSheet(CanvasElement e, DataSheet sheet) {
   var link = linkOf(e);
   if (link == null) return e;
   if (e is TableElement) {
-    var g = link.range;
+    // The columns past the sheet's last are empty: none is shown.
+    var g = link.range.clippedTo(sheet.used);
     var order = [g.r0, ...viewRows(sheet, link)];
     // Numbered: the first column read down the sheet's own rows, whichever
     // rows are shown beside it (1, 2, 3 however the clubs are sorted).
@@ -701,7 +702,8 @@ CanvasDocument _dataSynced(CanvasDocument was, CanvasDocument next) {
 /// D W W"); 0 for a column of numbers or nothing.
 double namingScore(DataSheet sheet, CellRange range, int col) {
   var words = <String>[];
-  for (var r = range.r0 + 1; r <= range.r1; r++) {
+  var last = range.clippedTo(sheet.used).r1;
+  for (var r = range.r0 + 1; r <= last; r++) {
     var v = sheetValue(sheet, r, range.c0 + col);
     if (v == null || v == "") continue;
     if (v is double) return 0;
@@ -720,7 +722,7 @@ double namingScore(DataSheet sheet, CellRange range, int col) {
 int namingColumn(DataSheet sheet, CellRange range) {
   var best = -1;
   var most = 0.0;
-  for (var c = 0; c < range.cols; c++) {
+  for (var c = 0; c < range.clippedTo(sheet.used).cols; c++) {
     var score = namingScore(sheet, range, c);
     if (score > most) {
       most = score;
@@ -733,10 +735,12 @@ int namingColumn(DataSheet sheet, CellRange range) {
 /// chartColumnsOf is the column a chart of [range] is labelled by (the
 /// first not numbers) and those it draws (every other column of numbers).
 (int, List<int>) chartColumnsOf(DataSheet sheet, CellRange range) {
+  // Only the sheet's own cells are read; a column past them holds nothing.
+  var read = range.clippedTo(sheet.used);
   var cols = range.cols;
   bool numbers(int c) {
     var seen = 0, ok = 0;
-    for (var r = range.r0 + 1; r <= range.r1; r++) {
+    for (var r = read.r0 + 1; r <= read.r1; r++) {
       var v = sheetValue(sheet, r, range.c0 + c);
       if (v == null || v == "") continue;
       seen++;
@@ -753,7 +757,7 @@ int namingColumn(DataSheet sheet, CellRange range) {
     }
   }
   var series = [
-    for (var c = 0; c < cols; c++)
+    for (var c = 0; c < read.cols; c++)
       if (c != labels && numbers(c)) c,
   ];
   if (series.isEmpty && cols > 1) series = [labels == cols - 1 ? 0 : cols - 1];
@@ -1008,22 +1012,17 @@ CanvasDocument columnsDeleted(CanvasDocument doc, String id, int at, int n) {
 }
 
 /// rowsSorted is [doc] with rows [rows] of sheet [id] ordered by column
-/// [by] (numbers by value, then words, blanks last), ascending unless
-/// [descending]. Only columns [rows].c0 to c1 move, formats with them, and
-/// a formula's references move as a copied one's do (as Calc sorts).
+/// [by] (numbers by value, then words; errors, then blanks, last),
+/// ascending unless [descending]. Only columns [rows].c0 to c1 move, formats
+/// with them, and a formula's references move as a copied one's do (as Calc
+/// sorts).
 CanvasDocument rowsSorted(CanvasDocument doc, String id, CellRange rows, int by,
     {bool descending = false}) {
   var s = _sheetIn(doc, id);
   if (s == null || rows.rows < 2) return doc;
-  int compare(int a, int b) {
-    var x = sheetValue(s, a, by), y = sheetValue(s, b, by);
-    bool blank(Object? v) => v == null || v == "";
-    if (blank(x) || blank(y)) {
-      return blank(x) == blank(y) ? 0 : (blank(x) ? 1 : -1);
-    }
-    var d = compareValues(x, y);
-    return descending ? -d : d;
-  }
+  int compare(int a, int b) =>
+      compareCells(sheetValue(s, a, by), sheetValue(s, b, by),
+          descending: descending);
 
   // A stable sort: ties keep their order.
   var order = [for (var r = rows.r0; r <= rows.r1; r++) r];
@@ -1257,7 +1256,7 @@ DataSheet sheetFromSource(
         ]
     ];
   }
-  return sheet.copyWith(cells: after, source: source);
+  return sheet.copyWith(cells: DataSheet.capped(after), source: source);
 }
 
 /// changedCells is every cell reading differently in [after] than [before].
@@ -1314,8 +1313,12 @@ Set<int> placesIn(String spec) {
   for (var part in spec.split(",")) {
     var m = RegExp(r"^\s*(\d+)\s*(?:-\s*(\d+))?\s*$").firstMatch(part);
     if (m == null) continue;
-    var a = int.parse(m.group(1)!), b = int.parse(m.group(2) ?? m.group(1)!);
-    for (var i = math.min(a, b); i <= math.max(a, b) && i - a < 1000; i++) {
+    var a = int.tryParse(m.group(1)!), b = int.tryParse(m.group(2) ?? "");
+    if (a == null) continue;
+    b ??= a;
+    // A part names at most a thousand places, whichever way it runs.
+    var lo = math.min(a, b), hi = math.min(math.max(a, b), lo + 999);
+    for (var i = lo; i <= hi; i++) {
       out.add(i);
     }
   }
@@ -1567,7 +1570,7 @@ Color _scaleColour(double v, double lo, double hi) {
 /// _binnedData is a histogram (SheetLink.bins): the first series' numbers
 /// counted into equal ranges, a column a range.
 ChartData _binnedData(DataSheet sheet, SheetLink link, ChartData was) {
-  var g = link.range, c = g.c0 + link.series.first;
+  var g = link.range.clippedTo(sheet.used), c = g.c0 + link.series.first;
   var values = [
     for (var r = g.r0 + 1; r <= g.r1; r++)
       if (sheetValue(sheet, r, c) case double v) v
@@ -1617,7 +1620,7 @@ SheetCellLook? _spotlit(DataSheet sheet, int r, CellRange g) {
 /// where each ends. The first panel's numbers stand in for the chart's own.
 ChartData _splitData(DataSheet sheet, SheetLink link, ChartData was,
     ChartType type, List<ChartHighlight> highlights) {
-  var g = link.range;
+  var g = link.range.clippedTo(sheet.used);
   var names = <String>[];
   for (var r = g.r0 + 1; r <= g.r1 && names.length < 30; r++) {
     var v = sheetShown(sheet, r, g.c0 + link.split);

@@ -59,14 +59,6 @@ const samplesFailingYet = <String, Map<String, String>>{
     "a received list of a million good entries is cut":
         "a track's keyframes are read at any number (ElementTrack.fromJson)",
   },
-  "Table, viewing a sheet with every link field": {
-    "a received file cannot make it huge":
-        "a link's sheet is not read as an id (SheetLink.fromJson): stage 1",
-  },
-  "Chart, viewing a sheet with every link field": {
-    "a received file cannot make it huge":
-        "a link's sheet is not read as an id (SheetLink.fromJson): stage 1",
-  },
 };
 
 void main() {

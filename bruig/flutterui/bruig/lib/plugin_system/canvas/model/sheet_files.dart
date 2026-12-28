@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -13,16 +14,19 @@ import 'package:xml/xml.dart';
 // sheet out as CSV. XLSX and ODS are zips of XML, read with archive and
 // xml, packages the app already has.
 
-/// ReadSheet is one sheet read from a file: its name and its cells.
+/// ReadSheet is one sheet read from a file: its name and its cells, and
+/// whether [cut] left some of the file's out to fit them in a sheet.
 class ReadSheet {
   final String name;
   final List<List<String>> cells;
-  const ReadSheet(this.name, this.cells);
+  final bool cut;
+  const ReadSheet(this.name, this.cells, {this.cut = false});
 }
 
 /// readSheets reads the file [name] holding [bytes] by its ending -- CSV
 /// (or TSV, or text), XLSX or ODS -- or throws a FormatException saying
-/// why it can't.
+/// why it can't. Each sheet is held to [_cap] rows and columns and to
+/// DataSheet.maxCells, and says whether it was cut.
 List<ReadSheet> readSheets(String name, List<int> bytes) {
   var lower = name.toLowerCase();
   var base =
@@ -30,27 +34,70 @@ List<ReadSheet> readSheets(String name, List<int> bytes) {
   if (lower.endsWith(".xlsx")) return _readXlsx(bytes);
   if (lower.endsWith(".ods")) return _readOds(bytes);
   var text = utf8.decode(bytes, allowMalformed: true);
-  return [ReadSheet(base.isEmpty ? "Imported" : base, readCsv(text))];
+  return [_sheetOf(base.isEmpty ? "Imported" : base, _readCsv(text))];
 }
 
 /// _cap is how many rows or columns a sheet read from a file may have: a
 /// file can say a row repeats a million times.
 const _cap = 5000;
 
+/// _maxInflated is the most bytes an XLSX or ODS file is unpacked to, all
+/// its parts together: a sheet holding DataSheet.maxCells takes about 60 MB
+/// of spreadsheet XML, with room left for its words. A zip names its sizes
+/// itself, and a few kilobytes can inflate to gigabytes.
+const _maxInflated = 100 << 20;
+
+/// _Rows are a sheet's rows as a file is read, and whether any was left
+/// out: past [_cap] rows or columns, or past a sheet's cells.
+class _Rows {
+  final rows = <List<String>>[];
+  var cut = false;
+  var _cells = 0;
+
+  /// full is whether no more rows go in.
+  bool get full => rows.length >= _cap || _cells > DataSheet.maxCells;
+
+  void add(List<String> row) {
+    if (full) {
+      cut = true;
+      return;
+    }
+    if (row.length > _cap) {
+      row = row.sublist(0, _cap);
+      cut = true;
+    }
+    rows.add(row);
+    _cells += row.length;
+  }
+}
+
+/// _sheetOf is the sheet [rows] make, held to a sheet's cells.
+ReadSheet _sheetOf(String name, _Rows rows) {
+  var trimmed = _trimmed(rows.rows);
+  var cells = DataSheet.capped(trimmed);
+  return ReadSheet(name, cells, cut: rows.cut || !identical(cells, trimmed));
+}
+
 // ---------- CSV ----------
 
-/// readCsv reads [text]: comma-, semicolon- or tab-separated, as its first
+/// _readCsv reads [text]: comma-, semicolon- or tab-separated, as its first
 /// line shows, with quoted cells ("a, b" and "say ""hi""") and either line
 /// ending; a byte-order mark in front is passed over.
-List<List<String>> readCsv(String text) {
+_Rows _readCsv(String text) {
   if (text.startsWith("﻿")) text = text.substring(1);
   var first = text.split("\n").first;
   int count(String c) => c.allMatches(first).length;
   var sep = [",", ";", "\t"].reduce((a, b) => count(b) > count(a) ? b : a);
-  var rows = <List<String>>[];
+  var rows = _Rows();
   var row = <String>[];
   var cell = StringBuffer();
   var quoted = false;
+  void end() {
+    // A row as wide as a sheet takes no more cells, however many follow.
+    row.length < _cap ? row.add(cell.toString()) : rows.cut = true;
+    cell.clear();
+  }
+
   for (var i = 0; i < text.length; i++) {
     var ch = text[i];
     if (quoted) {
@@ -67,21 +114,22 @@ List<List<String>> readCsv(String text) {
     } else if (ch == '"' && cell.isEmpty) {
       quoted = true;
     } else if (ch == sep) {
-      row.add(cell.toString());
-      cell.clear();
+      end();
     } else if (ch == "\n" || ch == "\r") {
       if (ch == "\r" && i + 1 < text.length && text[i + 1] == "\n") i++;
-      row.add(cell.toString());
-      cell.clear();
+      end();
       rows.add(row);
       row = [];
-      if (rows.length >= _cap) break;
+      if (rows.full) {
+        if (text.substring(i + 1).trim().isNotEmpty) rows.cut = true;
+        return rows;
+      }
     } else {
       cell.write(ch);
     }
   }
   if (cell.isNotEmpty || row.isNotEmpty) {
-    row.add(cell.toString());
+    end();
     rows.add(row);
   }
   return rows;
@@ -103,29 +151,43 @@ String csvOf(DataSheet sheet) {
 
 // ---------- XLSX ----------
 
-XmlDocument? _xmlIn(Archive zip, String path) {
-  var f = zip.findFile(path);
-  if (f == null) return null;
-  return XmlDocument.parse(utf8.decode(f.content, allowMalformed: true));
+/// _Unpacked is a zip's parts, each unpacked against what is left of
+/// [_maxInflated] as it is asked for.
+class _Unpacked {
+  final Archive zip;
+  var _left = _maxInflated;
+  _Unpacked(this.zip);
+
+  XmlDocument? xmlIn(String path) {
+    var f = zip.findFile(path);
+    if (f == null) return null;
+    var bytes = _contentOf(f, _left);
+    if (bytes == null) {
+      throw const FormatException(
+          "That file unpacks to more than a sheet can hold.");
+    }
+    _left -= bytes.length;
+    return XmlDocument.parse(utf8.decode(bytes, allowMalformed: true));
+  }
 }
 
 /// _readXlsx reads an Excel workbook: every sheet, its values and formulas.
 List<ReadSheet> _readXlsx(List<int> bytes) {
-  Archive zip;
+  _Unpacked zip;
   try {
-    zip = ZipDecoder().decodeBytes(bytes);
+    zip = _Unpacked(ZipDecoder().decodeBytes(bytes));
   } catch (_) {
     throw const FormatException("That isn't an XLSX file.");
   }
-  var book = _xmlIn(zip, "xl/workbook.xml");
+  var book = zip.xmlIn("xl/workbook.xml");
   if (book == null) throw const FormatException("That isn't an XLSX file.");
-  var rels = _xmlIn(zip, "xl/_rels/workbook.xml.rels");
+  var rels = zip.xmlIn("xl/_rels/workbook.xml.rels");
   var targets = <String, String>{
     for (var r in rels?.findAllElements("Relationship") ?? <XmlElement>[])
       r.getAttribute("Id") ?? "": r.getAttribute("Target") ?? "",
   };
   var shared = [
-    for (var si in _xmlIn(zip, "xl/sharedStrings.xml")?.findAllElements("si") ??
+    for (var si in zip.xmlIn("xl/sharedStrings.xml")?.findAllElements("si") ??
         <XmlElement>[])
       si.findAllElements("t").map((t) => t.innerText).join(),
   ];
@@ -139,20 +201,27 @@ List<ReadSheet> _readXlsx(List<int> bytes) {
             .firstOrNull;
     var target = targets[id] ?? "worksheets/sheet${i + 1}.xml";
     var path = target.startsWith("/") ? target.substring(1) : "xl/$target";
-    var doc = _xmlIn(zip, path);
+    var doc = zip.xmlIn(path);
     if (doc == null) continue;
-    var rows = <List<String>>[];
+    var rows = _Rows();
     for (var row in doc.findAllElements("row")) {
       var r =
-          (int.tryParse(row.getAttribute("r") ?? "") ?? rows.length + 1) - 1;
-      if (r >= _cap) break;
+          (int.tryParse(row.getAttribute("r") ?? "") ?? rows.rows.length + 1) -
+              1;
+      if (r >= _cap || rows.full) {
+        rows.cut = true;
+        break;
+      }
       var cells = <String>[];
       var next = 0;
       for (var cEl in row.findElements("c")) {
         var at = cellAt(cEl.getAttribute("r") ?? "");
         var col = at?.$2 ?? next;
         next = col + 1;
-        if (col >= _cap) continue;
+        if (col >= _cap) {
+          rows.cut = true;
+          continue;
+        }
         var t = cEl.getAttribute("t") ?? "n";
         var f = cEl.getElement("f")?.innerText;
         var v = cEl.getElement("v")?.innerText ?? "";
@@ -165,7 +234,6 @@ List<ReadSheet> _readXlsx(List<int> bytes) {
             "b" => v == "1" ? "TRUE" : "FALSE",
             "inlineStr" =>
               cEl.findAllElements("t").map((x) => x.innerText).join(),
-            "e" => v,
             _ => v,
           };
           // A typed word that would read as a formula stays a word.
@@ -176,15 +244,72 @@ List<ReadSheet> _readXlsx(List<int> bytes) {
         }
         cells.add(raw);
       }
-      while (rows.length < r) {
+      while (rows.rows.length < r) {
         rows.add([]);
       }
       rows.add(cells);
     }
-    out.add(ReadSheet(name, _trimmed(rows)));
+    out.add(_sheetOf(name, rows));
   }
   if (out.isEmpty) throw const FormatException("That workbook has no sheets.");
   return out;
+}
+
+/// _contentOf is [file]'s contents, no more than [left] bytes of them, or
+/// null where there are more, or where it is packed some way other than
+/// stored or deflated. The bytes are counted as they come, since the sizes
+/// a zip names are its sender's word. Inflated in Dart (archive's Inflate):
+/// a bundle's own reader (export/canvas_bundle.dart) uses the platform's
+/// zlib, which the model may not import.
+Uint8List? _contentOf(ArchiveFile file, int left) {
+  var raw = file.rawContent;
+  if (raw is! ZipFile || left < 0) return null;
+  var packed = raw.getStream(decompress: false).toUint8List();
+  switch (raw.compressionMethod) {
+    case CompressionType.none:
+      return packed.length <= left ? packed : null;
+    case CompressionType.deflate:
+      var out = _Capped(left);
+      try {
+        Inflate(packed, output: out);
+      } on _TooBig {
+        return null;
+      }
+      return out.getBytes();
+    default:
+      return null;
+  }
+}
+
+/// _TooBig is a part that inflated past the room left for it.
+class _TooBig implements Exception {}
+
+/// _Capped gathers inflated bytes, refusing more than [cap] of them.
+class _Capped extends OutputMemoryStream {
+  final int cap;
+  _Capped(this.cap);
+
+  void _room(int n) {
+    if (length + n > cap) throw _TooBig();
+  }
+
+  @override
+  void writeByte(int value) {
+    _room(1);
+    super.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    _room(length ?? bytes.length);
+    super.writeBytes(bytes, length: length);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    _room(stream.length);
+    super.writeStream(stream);
+  }
 }
 
 String _shared(List<String> shared, String v) {
@@ -197,13 +322,13 @@ String _shared(List<String> shared, String v) {
 /// _readOds reads an OpenDocument spreadsheet (Calc's own): every sheet,
 /// its values and formulas.
 List<ReadSheet> _readOds(List<int> bytes) {
-  Archive zip;
+  _Unpacked zip;
   try {
-    zip = ZipDecoder().decodeBytes(bytes);
+    zip = _Unpacked(ZipDecoder().decodeBytes(bytes));
   } catch (_) {
     throw const FormatException("That isn't an ODS file.");
   }
-  var content = _xmlIn(zip, "content.xml");
+  var content = zip.xmlIn("content.xml");
   if (content == null) throw const FormatException("That isn't an ODS file.");
   String? attr(XmlElement e, String local) => e.attributes
       .where((a) => a.name.local == local)
@@ -213,32 +338,52 @@ List<ReadSheet> _readOds(List<int> bytes) {
   for (var table in content.descendants
       .whereType<XmlElement>()
       .where((e) => e.name.local == "table" && e.name.prefix == "table")) {
-    var rows = <List<String>>[];
+    var rows = _Rows();
+    // Empty cells and rows are written once something follows them: a file
+    // fills the rest of a row, and of the sheet, with one repeated empty.
+    var emptyRows = 0;
     for (var row in table.descendants
         .whereType<XmlElement>()
         .where((e) => e.name.local == "table-row")) {
       var cells = <String>[];
+      var emptyCells = 0;
       for (var cEl in row.children.whereType<XmlElement>().where((e) =>
           e.name.local == "table-cell" ||
           e.name.local == "covered-table-cell")) {
         var raw = _odsCell(cEl, attr);
         var times =
             int.tryParse(attr(cEl, "number-columns-repeated") ?? "") ?? 1;
-        // A file fills the rest of a row with one repeated empty cell.
-        if (raw.isEmpty && times > 1) times = math.min(times, 1);
-        for (var k = 0; k < times && cells.length < _cap; k++) {
-          cells.add(raw);
+        if (raw.isEmpty) {
+          emptyCells = math.min(emptyCells + times, _cap);
+          continue;
         }
+        for (var k = 0; k < emptyCells + times; k++) {
+          if (cells.length >= _cap) {
+            rows.cut = true;
+            break;
+          }
+          cells.add(k < emptyCells ? "" : raw);
+        }
+        emptyCells = 0;
       }
       var times = int.tryParse(attr(row, "number-rows-repeated") ?? "") ?? 1;
-      var empty = cells.every((v) => v.isEmpty);
-      if (empty && times > 1) times = 1;
-      for (var k = 0; k < times && rows.length < _cap; k++) {
+      if (cells.isEmpty) {
+        emptyRows = math.min(emptyRows + times, _cap);
+        continue;
+      }
+      for (var k = 0; k < emptyRows; k++) {
+        rows.add([]);
+      }
+      emptyRows = 0;
+      for (var k = 0; k < times; k++) {
+        if (rows.full) {
+          rows.cut = true;
+          break;
+        }
         rows.add([...cells]);
       }
     }
-    out.add(ReadSheet(
-        attr(table, "name") ?? "Sheet ${out.length + 1}", _trimmed(rows)));
+    out.add(_sheetOf(attr(table, "name") ?? "Sheet ${out.length + 1}", rows));
   }
   if (out.isEmpty) throw const FormatException("That file has no sheets.");
   return out;

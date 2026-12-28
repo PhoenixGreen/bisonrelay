@@ -35,6 +35,12 @@ class CellRange {
   int get cols => c1 - c0 + 1;
 
   bool _contains(int r, int c) => r >= r0 && r <= r1 && c >= c0 && c <= c1;
+
+  /// clippedTo is it cut off past [used]'s last row and column, keeping its
+  /// first row and column wherever they are: the cells past a sheet's last
+  /// are empty, so a range reaching far past them reads only what is there.
+  CellRange clippedTo(CellRange used) => CellRange(r0, c0,
+      math.min(r1, math.max(used.r1, r0)), math.min(c1, math.max(used.c1, c0)));
   bool overlaps(CellRange o) =>
       !(o.r1 < r0 || o.r0 > r1 || o.c1 < c0 || o.c0 > c1);
 
@@ -84,6 +90,10 @@ String cellName(int r, int c) => "${columnName(c)}${r + 1}";
 /// spreadsheets (1,048,576 rows, columns to XFD). A cell named past them is
 /// no cell, so a received canvas's "A1:ZZZ99999999" is not worked through.
 const _maxSheetRows = 1048576, _maxSheetColumns = 16384;
+
+/// _maxRules is the most colour rules a sheet is read with: a sheet has a
+/// handful, and every cell painted is checked against each.
+const _maxRules = 1000;
 
 /// cellAt reads "B4" (or "$B$4") as its row and column; null otherwise.
 (int, int)? cellAt(String text) {
@@ -272,16 +282,13 @@ class SheetLink {
 
   static SheetLink? fromJson(Object? j) {
     if (j is! Map) return null;
-    var id = j["id"], range = CellRange.parse("${j["range"] ?? ""}");
-    if (id is! String || id.isEmpty || range == null) return null;
-    int n(String k, int or) => j[k] is num ? (j[k] as num).toInt() : or;
+    var id = jsonId(j["id"], ""),
+        range = CellRange.parse(jsonId(j["range"], ""));
+    if (id.isEmpty || range == null) return null;
+    int n(String k, int or) => jsonInt(j[k], or);
     return SheetLink(id, range,
         labels: n("labels", 0),
-        series: [
-          if (j["series"] case List s)
-            for (var c in s)
-              if (c is num) c.toInt(),
-        ],
+        series: jsonColumns(j["series"]),
         sortBy: n("sortBy", -1),
         descending: j["ascending"] != true,
         top: n("top", 0),
@@ -431,8 +438,11 @@ class DataSheet {
           ? cells[r][c]
           : "";
 
-  /// used is the block from A1 holding everything typed.
-  CellRange get used => CellRange.of(rowCount, columnCount);
+  /// used is the block from A1 holding everything typed. Kept with the
+  /// sheet, which never changes: every range a formula reads is clipped to
+  /// it, and finding the widest row is a walk down every one.
+  CellRange get used => _usedOf[this] ??= CellRange.of(rowCount, columnCount);
+  static final _usedOf = Expando<CellRange>();
 
   DataSheet copyWith(
           {String? name,
@@ -508,7 +518,7 @@ class DataSheet {
         put(r0 + i, c0 + j, v);
       }
     }
-    return copyWith(cells: _trimmed(next));
+    return copyWith(cells: capped(_trimmed(next)));
   }
 
   /// withCell is it with [text] typed in row [r], column [c].
@@ -540,44 +550,101 @@ class DataSheet {
         if (folder.isNotEmpty) "folder": folder,
       };
 
-  /// maxCells is the most cells a sheet brings with it when read: a
-  /// received canvas's sheet is held in memory and worked through whole.
+  /// maxCells is the most cells a sheet holds, however it is written: read
+  /// from a file, imported, made from another or filled by a source. A
+  /// sheet is held in memory and worked through whole.
   static const maxCells = 2000000;
 
-  static List<List<String>> _cellsFromJson(Object? j) {
+  /// maxColumns is the most columns a sheet has, as in spreadsheets (to XFD).
+  static const maxColumns = _maxSheetColumns;
+
+  /// maxDocumentCells is the most cells a canvas's sheets hold between
+  /// them as it is read or a file is imported into it: two full sheets.
+  /// Each cell is a string kept in memory, a few dozen bytes, and every
+  /// sheet is worked through as the canvas opens; two full sheets are
+  /// already a few hundred megabytes.
+  static const maxDocumentCells = 2 * maxCells;
+
+  /// capped is [rows] held to what a sheet holds: a row no wider than
+  /// [maxColumns], no more rows than a sheet has, and whole rows only while
+  /// they come to no more than [most] cells (at most [maxCells]). [rows]
+  /// itself where it is a list that fits, so a caller can tell a cut. Rows
+  /// are taken one at a time, so a made sheet's rows past the limit are
+  /// never made.
+  static List<List<String>> capped(Iterable<List<String>> rows,
+      {int most = maxCells}) {
+    var left = math.min(most, maxCells);
     var out = <List<String>>[];
-    if (j is! List) return out;
-    var left = maxCells;
-    for (var r in j.take(_maxSheetRows)) {
-      if (r is! List) continue;
-      var row = [
-        for (var c in r.take(math.min(_maxSheetColumns, left))) "${c ?? ""}"
-      ];
+    var cut = false;
+    for (var row in rows) {
+      if (out.length >= _maxSheetRows) {
+        cut = true;
+        break;
+      }
+      if (row.length > maxColumns) {
+        row = row.sublist(0, maxColumns);
+        cut = true;
+      }
+      if (row.length > left) {
+        cut = true;
+        break;
+      }
       left -= row.length;
       out.add(row);
-      if (left <= 0) break;
     }
-    return out;
+    return !cut && rows is List<List<String>> ? rows : out;
   }
 
-  static DataSheet? fromJson(Object? j) {
+  /// cellCount is how many cells [sheets] hold between them.
+  static int cellCount(Iterable<DataSheet> sheets) =>
+      sheets.fold(0, (n, s) => s.cells.fold(n, (m, r) => m + r.length));
+
+  static List<List<String>> _cellsFromJson(Object? j, int most) =>
+      capped(j is List ? _rowsFromJson(j) : const [], most: most);
+
+  static Iterable<List<String>> _rowsFromJson(List j) sync* {
+    for (var r in j) {
+      if (r is! List) continue;
+      // A cell is saved as its text; a number or TRUE from an older or
+      // hand-written file reads as it writes, and anything else is empty.
+      yield [
+        for (var c in r.take(maxColumns))
+          c is String ? jsonString(c, "") : (c is num || c is bool ? "$c" : "")
+      ];
+    }
+  }
+
+  /// listFromJson reads a canvas's sheets, every one bounded as [fromJson]
+  /// says, and all of them to [maxDocumentCells] between them: a sheet past
+  /// what is left is cut to it.
+  static List<DataSheet> listFromJson(Object? j) {
+    var left = maxDocumentCells;
+    return jsonList(j, (entry) {
+      var s = fromJson(entry, most: left);
+      if (s != null) left -= cellCount([s]);
+      return s;
+    });
+  }
+
+  static DataSheet? fromJson(Object? j, {int most = maxCells}) {
     if (j is! Map) return null;
-    var id = j["id"];
-    if (id is! String || id.isEmpty) return null;
+    var id = jsonId(j["id"], "");
+    if (id.isEmpty) return null;
     return DataSheet(
         id: id,
-        name: jsonString(j["name"], "Sheet"),
-        cells: _cellsFromJson(j["cells"]),
+        name: jsonLabel(j["name"], "Sheet"),
+        cells: _cellsFromJson(j["cells"], most),
         formats: {
           if (j["formats"] case Map f)
-            for (var MapEntry(:key, :value) in f.entries)
-              if (key is String)
+            for (var MapEntry(:key, :value) in f.entries.take(maxCells))
+              if (key is String && key.length <= maxIdLength)
                 if (CellFormat.fromJson(value) case var cf?) key: cf,
         },
         columnFormats: {
           if (j["columnFormats"] case Map f)
-            for (var MapEntry(:key, :value) in f.entries)
-              if (int.tryParse("$key") case var c?)
+            for (var MapEntry(:key, :value) in f.entries.take(maxColumns))
+              if (int.tryParse("$key") case var c?
+                  when c >= 0 && c < maxColumns)
                 if (CellFormat.fromJson(value) case var cf?) c: cf,
         },
         spotlight: jsonString(j["spotlight"], ""),
@@ -591,17 +658,16 @@ class DataSheet {
             ? (j["gridColumns"] as int).clamp(1, _maxSheetColumns)
             : _defaultGridColumns,
         made: SheetMade.fromJson(j["made"]),
-        folder: jsonString(j["folder"], ""),
-        source: j["source"] is Map<String, dynamic>
-            ? DataSource.fromJson(j["source"] as Map<String, dynamic>)
-            : const DataSource(),
-        rules: [
-          if (j["rules"] case List rs)
-            for (var r in rs)
-              if (SheetRule.fromJson(r) case var rule?) rule,
-        ]);
+        folder: jsonLabel(j["folder"], ""),
+        source: jsonSpec(j["source"], DataSource.fromJson, _defaults.source),
+        rules: jsonList(j["rules"], SheetRule.fromJson, most: _maxRules));
   }
 }
+
+/// jsonColumns is a saved list of column numbers: no more than a sheet has
+/// columns, anything not a number left out.
+List<int> jsonColumns(Object? j) =>
+    jsonList(j, (c) => jsonNum(c)?.toInt(), most: DataSheet.maxColumns);
 
 /// CellFormatKind is how a cell writes its number.
 enum CellFormatKind { general, number, money, percent, short, date, text }
@@ -616,6 +682,10 @@ class CellFormat {
   final String date;
   const CellFormat(this.kind,
       {this.decimals, this.symbol = r"$", this.date = "dd/mm/yyyy"});
+
+  /// maxDecimals is the most decimals a format writes: the Data Studio's
+  /// steps stop there, and a received file's are held to it.
+  static const maxDecimals = 10;
 
   /// places is how many decimals it writes.
   int get places =>
@@ -673,9 +743,9 @@ class CellFormat {
     var kind = CellFormatKind.values.asNameMap()[j["kind"]];
     if (kind == null) return null;
     return CellFormat(kind,
-        decimals: j["decimals"] is num ? (j["decimals"] as num).toInt() : null,
-        symbol: j["symbol"] is String ? j["symbol"] as String : r"$",
-        date: jsonString(j["date"], "dd/mm/yyyy"));
+        decimals: jsonNum(j["decimals"])?.toInt().clamp(0, maxDecimals),
+        symbol: jsonLabel(j["symbol"], r"$"),
+        date: jsonLabel(j["date"], "dd/mm/yyyy"));
   }
 
   @override
@@ -718,36 +788,96 @@ List<List<String>> _trimmed(List<List<String>> rows) {
 }
 
 /// _calcs are each sheet's worked-out values, kept with it: a sheet never
-/// changes, so what its formulas come to doesn't either.
+/// changes, so what its formulas come to doesn't either -- but for TODAY(),
+/// so they are worked out afresh in each quarter of an hour
+/// (formulaQuarter), the step every time zone's midnight falls on.
 final Expando<_SheetCalc> _calcs = Expando();
 
 class _SheetCalc {
   final DataSheet sheet;
+  final int at;
   final Map<int, Object?> _done = {};
   final Set<int> _working = {};
-  static const _maxChain = 500;
-  _SheetCalc(this.sheet);
 
+  /// _cuts counts the steps cut short at [_maxChain]: a value worked out in
+  /// one is not kept, as it is the cut's and not the cell's.
+  int _cuts = 0;
+
+  /// _cutAt is the cell the step being tried was cut short at, and
+  /// _cutFrom the cells reading it then.
+  int? _cutAt;
+  Set<int> _cutFrom = const {};
+
+  /// _waiting are the cells of the steps put off until a deeper one is
+  /// worked out: one of them read again there is a cycle.
+  final Set<int> _waiting = {};
+  static const _maxChain = 500;
+  _SheetCalc(this.sheet, this.at);
+
+  /// value is cell [r], [c]'s value. A formula reading a formula reading
+  /// one... is worked out by recursion, which a chain thousands long would
+  /// run out of stack for: so it is worked out in steps of at most
+  /// [_maxChain]. A step going deeper is cut short there, the cell it
+  /// stopped at worked out first, on its own, and the step tried again.
+  /// Nothing worked out in a step cut short is kept, so a cell comes to the
+  /// same whichever is read first, and each is worked out about once.
   Object? value(int r, int c) {
     var key = r * 100000 + c;
+    if (_working.isNotEmpty) return _value(key);
+    // Each step put off, with the cells it was reading when it was cut.
+    var steps = [(key, <int>{})];
+    while (true) {
+      var (at, held) = steps.last;
+      _waiting.removeAll(held);
+      held.clear();
+      _cutAt = null;
+      var v = _value(at);
+      var cut = _cutAt;
+      if (cut == null) {
+        // Kept even where it is a cycle found at once, so the step that
+        // put it off, tried again, is not cut there again.
+        _done.putIfAbsent(at, () => v);
+        steps.removeLast();
+        if (steps.isEmpty) return v;
+      } else {
+        held.addAll(_cutFrom);
+        _waiting.addAll(_cutFrom);
+        steps.add((cut, <int>{}));
+      }
+    }
+  }
+
+  Object? _value(int key) {
     if (_done.containsKey(key)) return _done[key];
-    var raw = sheet.raw(r, c);
+    var raw = sheet.raw(key ~/ 100000, key % 100000);
     Object? v;
+    var cuts = _cuts;
     if (raw.startsWith("=") && raw.length > 1) {
-      // A formula reading a formula reading one... is worked out by
-      // recursion: a chain thousands long would run out of stack.
-      if (_working.length >= _maxChain) return SheetError.ref;
-      if (!_working.add(key)) return SheetError.cycle;
+      if (_waiting.contains(key) || _working.contains(key)) {
+        return SheetError.cycle;
+      }
+      if (_working.length >= _maxChain) {
+        if (_cutAt == null) {
+          _cutAt = key;
+          _cutFrom = {..._working};
+        }
+        _cuts++;
+        // Never shown: the step is tried again once this cell is known.
+        return SheetError.ref;
+      }
+      _working.add(key);
       try {
         var node = parseFormula(raw.substring(1));
-        v = node == null ? SheetError.syntax : evaluateFormula(node, value);
+        v = node == null
+            ? SheetError.syntax
+            : evaluateFormula(node, value, within: sheet.used);
       } finally {
         _working.remove(key);
       }
     } else {
       v = typedValue(raw);
     }
-    _done[key] = v;
+    if (_cuts == cuts) _done[key] = v;
     return v;
   }
 }
@@ -763,8 +893,23 @@ Object? typedValue(String raw) {
 
 /// sheetValue is the value of cell [r], [c] of [sheet]: a number, text,
 /// TRUE/FALSE, an error or null; a formula's worked out.
-Object? sheetValue(DataSheet sheet, int r, int c) =>
-    (_calcs[sheet] ??= _SheetCalc(sheet)).value(r, c);
+Object? sheetValue(DataSheet sheet, int r, int c) {
+  var calc = _calcs[sheet], now = formulaQuarter();
+  if (calc == null || calc.at != now) {
+    _calcs[sheet] = calc = _SheetCalc(sheet, now);
+  }
+  return calc.value(r, c);
+}
+
+/// sheetPlain is what cell [r], [c] of [sheet] holds, written as General
+/// writes it: a formula's value, and a number as its value rather than its
+/// format (a 25% cell as 0.25). A date or text format, which a number's
+/// value would not read as, writes it as it shows.
+String sheetPlain(DataSheet sheet, int r, int c) =>
+    switch (sheet.formatAt(r, c)?.kind) {
+      CellFormatKind.date || CellFormatKind.text => sheetShown(sheet, r, c),
+      _ => _sheetText(sheetValue(sheet, r, c)),
+    };
 
 /// sheetShown is what cell [r], [c] of [sheet] shows: what was typed, as
 /// it was typed, unless a formula works it out or a format writes it.
@@ -828,7 +973,7 @@ class SheetRule {
 
   static SheetRule? fromJson(Object? j) {
     if (j is! Map) return null;
-    var range = CellRange.parse("${j["range"] ?? ""}");
+    var range = CellRange.parse(jsonId(j["range"], ""));
     var kind = SheetRuleKind.values.asNameMap()[j["kind"]];
     if (range == null || kind == null) return null;
     Color c(String k, Color or) => j[k] is int ? Color(j[k] as int) : or;
@@ -926,8 +1071,9 @@ final Expando<Map<CellRange, List<double>>> _ruleNumbersOf = Expando();
 List<double> _ruleNumbers(DataSheet sheet, CellRange range) =>
     (_ruleNumbersOf[sheet] ??= {}).putIfAbsent(range, () {
       var out = <double>[];
-      for (var r = range.r0; r <= math.min(range.r1, sheet.rowCount - 1); r++) {
-        for (var c = range.c0; c <= range.c1; c++) {
+      var g = range.clippedTo(sheet.used);
+      for (var r = g.r0; r <= g.r1; r++) {
+        for (var c = g.c0; c <= g.c1; c++) {
           if (sheetValue(sheet, r, c) case double v) out.add(v);
         }
       }
@@ -941,7 +1087,7 @@ List<int> viewRows(DataSheet sheet, SheetLink link) {
   var g = link.range;
   // Rows past the sheet's last are empty: a view of "A1:A1000000" over
   // ten rows is ten rows.
-  var last = math.min(g.r1, math.max(sheet.rowCount - 1, g.r0));
+  var last = g.clippedTo(sheet.used).r1;
   var rows = [for (var r = g.r0 + 1; r <= last; r++) r];
   if (link.plain) return rows;
   if (link.whereColumn >= 0 && link.where.trim().isNotEmpty) {
@@ -955,15 +1101,10 @@ List<int> viewRows(DataSheet sheet, SheetLink link) {
   if (link.sortBy >= 0) {
     var c = g.c0 + link.sortBy;
     var keyed = [for (var (i, r) in rows.indexed) (i, r)];
-    bool blank(Object? v) => v == null || v == "";
     keyed.sort((a, b) {
-      var x = sheetValue(sheet, a.$2, c), y = sheetValue(sheet, b.$2, c);
-      if (blank(x) || blank(y)) {
-        var d = blank(x) == blank(y) ? 0 : (blank(x) ? 1 : -1);
-        return d != 0 ? d : a.$1.compareTo(b.$1);
-      }
-      var d = compareValues(x, y);
-      if (link.descending) d = -d;
+      var d = compareCells(
+          sheetValue(sheet, a.$2, c), sheetValue(sheet, b.$2, c),
+          descending: link.descending);
       return d != 0 ? d : a.$1.compareTo(b.$1);
     });
     rows = [for (var (_, r) in keyed) r];

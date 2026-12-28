@@ -1,17 +1,20 @@
 import 'dart:math' as math;
 
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:petitparser/petitparser.dart';
 
 // sheet_formula.dart is the Data element's spreadsheet formulas: a cell typed
 // "=SUM(B2:B9)" shows what it works out to. A formula is parsed into FNodes
-// and worked out by SheetCalc (data_sheet.dart) to a double, String, bool,
+// and worked out by _SheetCalc (data_sheet.dart) to a double, String, bool,
 // SheetError or null (blank). Spreadsheet rules: blanks are 0 in sums and ""
 // in text, SUM passes over text in a range, an error in a sum is the sum's.
 // Dates are day numbers from 30 December 1899.
 
 /// SheetError is an error a formula works out to, written as spreadsheets
-/// do: #DIV/0!, #VALUE!, #REF!, #NAME?, #N/A, #NUM!.
+/// do: #DIV/0!, #VALUE!, #REF! (a cell or range no sheet has, or more cells
+/// than a formula may read), #NAME?, #N/A, #NUM!; and the canvas's own,
+/// #CYCLE! (a formula reading itself) and #ERR! (one that does not parse).
 class SheetError {
   final String code;
   const SheetError(this.code);
@@ -187,8 +190,10 @@ FNode? parseFormula(String src) {
 /// _maxFormulaLength is the longest formula worked out, as spreadsheets have.
 const _maxFormulaLength = 8192;
 
-/// _maxRangeCells is the most cells one range in a formula reads.
-const _maxRangeCells = 1000000;
+/// _maxFormulaCells is the most cells one formula reads, across all its
+/// ranges once each is clipped to its sheet: every cell a sheet holds, once.
+/// A formula over a bare reader, with no sheet to clip to, is held to it too.
+const _maxFormulaCells = DataSheet.maxCells;
 
 // ---------- Working out ----------
 
@@ -196,10 +201,12 @@ const _maxRangeCells = 1000000;
 typedef FormulaCells = Object? Function(int r, int c);
 
 /// evaluateFormula works [node] out against [cell], an error where it fails.
-Object? evaluateFormula(FNode node, FormulaCells cell) {
+/// Its ranges are clipped to [within] (the sheet's used cells) where given:
+/// the cells past them are blank, counted as blanks but never read.
+Object? evaluateFormula(FNode node, FormulaCells cell, {CellRange? within}) {
   try {
-    var v = _Eval(cell).eval(node);
-    if (v is _Grid) return v.cells.isEmpty ? null : v.cells.first;
+    var v = _Eval(cell, within).eval(node);
+    if (v is _Grid) return v.at(0, 0);
     return v;
   } on _Thrown catch (t) {
     return t.error;
@@ -210,12 +217,53 @@ Object? evaluateFormula(FNode node, FormulaCells cell) {
   }
 }
 
+/// _Grid is a range's [rows] by [cols] cells, of which only the first
+/// [filledRows] by [filledCols] are read, row by row, into [cells]: the rest
+/// lie past the sheet, and are blank.
 class _Grid {
-  final int rows, cols;
+  final int rows, cols, filledRows, filledCols;
   final List<Object?> cells;
-  const _Grid(this.rows, this.cols, this.cells);
-  Object? at(int r, int c) => cells[r * cols + c];
+  const _Grid(
+      this.rows, this.cols, this.cells, this.filledRows, this.filledCols);
+  _Grid.one(Object? v) : this(1, 1, [v], 1, 1);
+
+  int get size => rows * cols;
+  int get blanksPast => size - cells.length;
+
+  Object? at(int r, int c) =>
+      r < filledRows && c < filledCols ? cells[r * filledCols + c] : null;
+
+  /// flatAt is the [i]th cell counted row by row through the whole range.
+  Object? flatAt(int i) => at(i ~/ cols, i % cols);
+
+  /// read is each cell read, with where it is counted row by row through the
+  /// whole range, in that order.
+  Iterable<(int, Object?)> get read sync* {
+    for (var r = 0; r < filledRows; r++) {
+      for (var c = 0; c < filledCols; c++) {
+        yield (r * cols + c, cells[r * filledCols + c]);
+      }
+    }
+  }
+
+  /// firstPast is where the first blank past the cells read is, counted as
+  /// [read] counts; null where every cell was read.
+  int? get firstPast => filledCols < cols
+      ? filledCols
+      : (filledRows < rows ? filledRows * cols : null);
+
+  _Grid column(int c) => _Grid(
+      rows, 1, [for (var r = 0; r < filledRows; r++) at(r, c)], filledRows, 1);
 }
+
+/// formulaNow is the time TODAY() reads: a test's own clock where it sets
+/// one, to see a sheet's day turn.
+@visibleForTesting
+DateTime Function() formulaNow = DateTime.now;
+
+/// formulaQuarter is which quarter of an hour it is by [formulaNow]: a
+/// sheet's values are kept no longer, so TODAY() turns at midnight.
+int formulaQuarter() => formulaNow().millisecondsSinceEpoch ~/ 900000;
 
 /// serialOf is [d]'s spreadsheet day number.
 double serialOf(DateTime d) => DateTime.utc(d.year, d.month, d.day)
@@ -228,25 +276,38 @@ DateTime _dateOf(double serial) =>
 
 class _Eval {
   final FormulaCells cell;
-  _Eval(this.cell);
+  final CellRange? within;
+
+  /// _read is how many cells its ranges have read so far.
+  int _read = 0;
+  _Eval(this.cell, this.within);
 
   Object? eval(FNode n) => switch (n) {
         FValue(:var value) => value is SheetError ? _fail(value) : value,
         FRef(:var r, :var c) => _cellValue(r, c),
-        FRange(:var r0, :var c0, :var r1, :var c1)
-            when (r1 - r0 + 1) * (c1 - c0 + 1) > _maxRangeCells =>
-          _fail(SheetError.ref),
         FRange(:var r0, :var c0, :var r1, :var c1) =>
-          _Grid(r1 - r0 + 1, c1 - c0 + 1, [
-            for (var r = r0; r <= r1; r++)
-              for (var c = c0; c <= c1; c++) cell(r, c)
-          ]),
+          _range(CellRange(r0, c0, r1, c1)),
         FUnary(op: '-', :var x) => -_num(eval(x)),
         FUnary(op: '%', :var x) => _num(eval(x)) / 100,
         FUnary() => _fail(SheetError.syntax),
         FBinary(:var op, :var a, :var b) => _binary(op, eval(a), eval(b)),
         FCall(:var name, :var args) => _call(name, args),
       };
+
+  _Grid _range(CellRange all) {
+    var g = within == null ? all : all.clippedTo(within!);
+    _read += g.rows * g.cols;
+    if (_read > _maxFormulaCells) _fail(SheetError.ref);
+    return _Grid(
+        all.rows,
+        all.cols,
+        [
+          for (var r = g.r0; r <= g.r1; r++)
+            for (var c = g.c0; c <= g.c1; c++) cell(r, c)
+        ],
+        g.rows,
+        g.cols);
+  }
 
   Object? _cellValue(int r, int c) {
     var v = cell(r, c);
@@ -256,7 +317,7 @@ class _Eval {
 
   Object? _scalar(Object? v) {
     if (v is _Grid) {
-      if (v.cells.length == 1) return _scalar(v.cells.first);
+      if (v.size == 1) return _scalar(v.at(0, 0));
       _fail(SheetError._value);
     }
     if (v is SheetError) _fail(v);
@@ -360,7 +421,7 @@ class _Eval {
 
   _Grid _grid(FNode n) => switch (eval(n)) {
         _Grid g => g,
-        var v => _Grid(1, 1, [v]),
+        var v => _Grid.one(v),
       };
 
   void _arity(List<FNode> a, int min, [int? max]) {
@@ -394,22 +455,33 @@ class _Eval {
       case "COUNTA":
         return _all(a).where((v) => v != null && v != "").length.toDouble();
       case "COUNTBLANK":
-        return _all(a).where((v) => v == null || v == "").length.toDouble();
+        var n = 0;
+        for (var x in a) {
+          switch (eval(x)) {
+            case _Grid g:
+              n += g.blanksPast + g.cells.where(_blank).length;
+            case var v when _blank(v):
+              n++;
+          }
+        }
+        return n.toDouble();
       case "COUNTIF":
         _arity(a, 2);
         var crit = _criterion(eval(a[1]));
-        return _grid(a[0]).cells.where(crit).length.toDouble();
+        var g = _grid(a[0]);
+        return (g.cells.where(crit).length + (crit(null) ? g.blanksPast : 0))
+            .toDouble();
       case "SUMIF" || "AVERAGEIF":
         _arity(a, 2, 3);
         var where = _grid(a[0]);
         var crit = _criterion(eval(a[1]));
         var take = a.length == 3 ? _grid(a[2]) : where;
-        var n = <double>[];
-        for (var i = 0; i < where.cells.length && i < take.cells.length; i++) {
-          if (crit(where.cells[i]) && take.cells[i] is double) {
-            n.add(take.cells[i] as double);
-          }
-        }
+        // Paired cell for cell, counted through each range row by row: only
+        // a number read in [take] adds anything.
+        var n = [
+          for (var (i, v) in take.read)
+            if (v is double && i < where.size && crit(where.flatAt(i))) v
+        ];
         if (name == "SUMIF") return n.fold<double>(0.0, (s, v) => s + v);
         if (n.isEmpty) _fail(SheetError._div0);
         return n.fold<double>(0.0, (s, v) => s + v) / n.length;
@@ -422,20 +494,25 @@ class _Eval {
           for (var i = 0; i < pairs.length; i += 2)
             (_grid(pairs[i]), _criterion(eval(pairs[i + 1]))),
         ];
-        var size = take?.cells.length ?? tests.first.$1.cells.length;
-        var n = <double>[];
-        var count = 0;
-        for (var i = 0; i < size; i++) {
-          if (!tests
-              .every((t) => i < t.$1.cells.length && t.$2(t.$1.cells[i]))) {
-            continue;
-          }
-          count++;
-          if (take != null && take.cells[i] is double) {
-            n.add(take.cells[i] as double);
-          }
+        bool all(int i) =>
+            tests.every((t) => i < t.$1.size && t.$2(t.$1.flatAt(i)));
+        if (take == null) {
+          // A place every range has, counted where every test holds: those
+          // read in any range one by one, the blanks past them all at once.
+          var size = tests.map((t) => t.$1.size).reduce(math.min);
+          var seen = <int>{
+            for (var t in tests)
+              for (var (i, _) in t.$1.read)
+                if (i < size) i,
+          };
+          var count = seen.where(all).length;
+          if (tests.every((t) => t.$2(null))) count += size - seen.length;
+          return count.toDouble();
         }
-        if (name == "COUNTIFS") return count.toDouble();
+        var n = [
+          for (var (i, v) in take.read)
+            if (v is double && all(i)) v
+        ];
         if (name == "SUMIFS") return n.fold<double>(0.0, (s, v) => s + v);
         if (n.isEmpty) _fail(SheetError._div0);
         return n.fold<double>(0.0, (s, v) => s + v) / n.length;
@@ -533,27 +610,26 @@ class _Eval {
         var col = _num(eval(a[2])).truncate();
         if (col < 1 || col > t.cols) _fail(SheetError.ref);
         var approx = a.length < 4 || _bool(eval(a[3]));
-        var row = approx
-            ? _approxRow([for (var r = 0; r < t.rows; r++) t.at(r, 0)], key)
-            : _exactRow([for (var r = 0; r < t.rows; r++) t.at(r, 0)], key);
+        var row =
+            approx ? _approxIn(t.column(0), key) : _exactIn(t.column(0), key);
         if (row < 0) _fail(SheetError._na);
         return _scalar(t.at(row, col - 1));
       case "XLOOKUP":
         _arity(a, 3, 4);
         var key = _scalar(eval(a[0]));
-        var keys = _grid(a[1]).cells, back = _grid(a[2]).cells;
-        var i = _exactRow(keys, key);
-        if (i < 0 || i >= back.length) {
+        var keys = _grid(a[1]), back = _grid(a[2]);
+        var i = _exactIn(keys, key);
+        if (i < 0 || i >= back.size) {
           if (a.length == 4) return _scalar(eval(a[3]));
           _fail(SheetError._na);
         }
-        return _scalar(back[i]);
+        return _scalar(back.flatAt(i));
       case "MATCH":
         _arity(a, 2, 3);
         var key = _scalar(eval(a[0]));
-        var list = _grid(a[1]).cells;
+        var list = _grid(a[1]);
         var type = a.length > 2 ? _num(eval(a[2])).truncate() : 1;
-        var i = type == 0 ? _exactRow(list, key) : _approxRow(list, key);
+        var i = type == 0 ? _exactIn(list, key) : _approxIn(list, key);
         if (i < 0) _fail(SheetError._na);
         return (i + 1).toDouble();
       case "INDEX":
@@ -618,7 +694,7 @@ class _Eval {
 
       // Dates, as day numbers.
       case "TODAY":
-        return serialOf(DateTime.now());
+        return serialOf(formulaNow());
       case "DATE":
         _arity(a, 3);
         return serialOf(DateTime.utc(_num(eval(a[0])).truncate(),
@@ -642,17 +718,23 @@ class _Eval {
     return v;
   }
 
-  int _exactRow(List<Object?> keys, Object? key) {
-    for (var (i, k) in keys.indexed) {
+  /// _exactIn is where the first of [keys] equal to [key] is, counted row
+  /// by row; -1 for none. A blank past the cells read is one too.
+  int _exactIn(_Grid keys, Object? key) {
+    var past = keys.firstPast;
+    var blank = past != null && compareValues(null, key) == 0;
+    for (var (i, k) in keys.read) {
+      if (blank && past < i) return past;
       if (k is! SheetError && compareValues(k, key) == 0) return i;
     }
-    return -1;
+    return blank ? past : -1;
   }
 
-  /// _approxRow is the last of sorted [keys] no larger than [key].
-  int _approxRow(List<Object?> keys, Object? key) {
+  /// _approxIn is where the last of sorted [keys] no larger than [key] is,
+  /// blanks passed over.
+  int _approxIn(_Grid keys, Object? key) {
     var at = -1;
-    for (var (i, k) in keys.indexed) {
+    for (var (i, k) in keys.read) {
       if (k == null || k is SheetError) continue;
       if (compareValues(k, key) <= 0) {
         at = i;
@@ -663,8 +745,14 @@ class _Eval {
     return at;
   }
 
-  /// _criterion is a COUNTIF criterion; see criterionMatches.
+  /// _criterion is a COUNTIF criterion; see criterionMatches. No criterion
+  /// meets an error cell.
   bool Function(Object?) _criterion(Object? spec) {
+    var meets = _criterionOf(spec);
+    return (v) => v is! SheetError && meets(v);
+  }
+
+  bool Function(Object?) _criterionOf(Object? spec) {
     spec = _scalar(spec);
     if (spec is! String) return (v) => compareValues(v, spec) == 0 && v != null;
     var m = RegExp(r"^(<=|>=|<>|=|<|>)?(.*)$").firstMatch(spec)!;
@@ -703,7 +791,7 @@ class _Eval {
 /// one: ">5", "<>0", "=Arsenal", "Ars*", or a value to equal.
 bool criterionMatches(Object? value, String criterion) {
   try {
-    return _Eval((_, __) => null)._criterion(criterion)(value);
+    return _Eval((_, __) => null, null)._criterion(criterion)(value);
   } on _Thrown {
     return false;
   }
@@ -716,11 +804,17 @@ double? _numberIn(String s) {
   return t.isEmpty ? null : double.tryParse(t);
 }
 
+bool _blank(Object? v) => v == null || v == "";
+
 /// compareValues orders two values as a spreadsheet does: numbers, then text
-/// (case-blind), then TRUE/FALSE; a blank as 0 or "".
+/// (case-blind), then TRUE/FALSE, then errors (all one); a blank as 0 or "".
 int compareValues(Object? a, Object? b) {
-  int rank(Object? v) =>
-      v is double ? 0 : (v is String ? 1 : (v is bool ? 2 : 0));
+  int rank(Object? v) => switch (v) {
+        String() => 1,
+        bool() => 2,
+        SheetError() => 3,
+        _ => 0,
+      };
   a ??= b is String ? "" : 0.0;
   b ??= a is String ? "" : 0.0;
   var ra = rank(a), rb = rank(b);
@@ -731,6 +825,17 @@ int compareValues(Object? a, Object? b) {
     bool x => (x ? 1 : 0).compareTo((b as bool) ? 1 : 0),
     _ => 0,
   };
+}
+
+/// compareCells orders two cells' values for a sort, as Calc sorts: by
+/// [compareValues], largest first where [descending], then errors, then
+/// blanks, whichever way it runs.
+int compareCells(Object? a, Object? b, {bool descending = false}) {
+  int place(Object? v) => _blank(v) ? 2 : (v is SheetError ? 1 : 0);
+  var pa = place(a), pb = place(b);
+  if (pa != pb || pa > 0) return pa.compareTo(pb);
+  var d = compareValues(a, b);
+  return descending ? -d : d;
 }
 
 /// _roundTo is [x] to [places] decimals: halves away from zero ([how] 0,
@@ -809,6 +914,9 @@ String textFormat(Object? v, String code) {
   var after = (m.group(4) ?? "") + (percent ? "%" : "");
   var grouped = whole.contains(",");
   var r = _roundTo(x, places);
+  // Past 20 places toStringAsFixed throws, and from 1e21 (or not finite) it
+  // writes an exponent with no decimals to read: General writes those.
+  if (places > 20 || !r.isFinite || r.abs() >= 1e21) return generalNumber(v);
   var neg = r < 0;
   var fixed = r.abs().toStringAsFixed(places);
   var parts = fixed.split(".");

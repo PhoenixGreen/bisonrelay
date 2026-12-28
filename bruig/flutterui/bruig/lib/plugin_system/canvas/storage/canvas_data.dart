@@ -310,10 +310,16 @@ Future<dynamic> fetchJsonAt(
   }
 }
 
+/// _maxPicturesFetched is the most addresses one refresh collects pictures
+/// for: a league's crests or a coin list's icons are a few dozen, and each
+/// is a request, made one after another, to a host the response named.
+const _maxPicturesFetched = 200;
+
 /// collectPictures replaces addresses in a table's picture columns with
-/// pictures stored on this machine: one request per distinct address,
-/// stored by content, so rows sharing a crest share a file. A picture that
-/// cannot be had stays an address, more obviously wrong than an empty cell.
+/// pictures stored on this machine: one request per distinct address (the
+/// first [_maxPicturesFetched] of them), stored by content, so rows sharing
+/// a crest share a file. A picture that cannot be had stays an address,
+/// more obviously wrong than an empty cell.
 Future<List<List<String>>> collectPictures(
   List<List<String>> rows,
   DataSource source, {
@@ -326,6 +332,7 @@ Future<List<List<String>>> collectPictures(
   if (wanted.isEmpty || !allowFetching) return rows;
 
   var stored = <String, String>{};
+  var asked = <String>{};
   var out = [
     for (var row in rows) [...row]
   ];
@@ -335,6 +342,10 @@ Future<List<List<String>>> collectPictures(
       if (c >= out[r].length) continue;
       var address = out[r][c].trim();
       if (!address.startsWith("https://")) continue;
+      if (!asked.contains(address)) {
+        if (asked.length >= _maxPicturesFetched) continue;
+        asked.add(address);
+      }
 
       // Before the network: this refresh, then this machine's memory of earlier
       // ones, so unchanged crests do not spend an API's allowance.

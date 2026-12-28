@@ -226,13 +226,21 @@ class _DataStudioState extends State<DataStudio> {
       var bytes = file.bytes ?? await File(file.path!).readAsBytes();
       var read = readSheets(file.name, bytes);
       var ids = c.addReadSheets(read);
+      // Cut as it was read, or to the cells the canvas had room for.
+      var kept = DataSheet.cellCount(
+          [for (var id in ids) c.sheetById(id)].whereType<DataSheet>());
+      var cut = read.any((s) => s.cut) ||
+          kept <
+              read.fold(
+                  0, (n, s) => n + s.cells.fold(0, (m, r) => m + r.length));
       setState(() {
         _sheet = ids.first;
         _sel = const DataSel.at(0, 0);
         _view = null;
       });
       _say("Read ${read.length == 1 ? "a sheet" : "${read.length} sheets"} "
-          "from ${file.name}.");
+          "from ${file.name}"
+          "${cut ? ", cut to what a canvas's sheets can hold" : ""}.");
     } on FormatException catch (e) {
       _say(e.message);
     } catch (e) {
@@ -1156,8 +1164,9 @@ class _DataStudioState extends State<DataStudio> {
         fontFeatures: const [FontFeature.tabularFigures()]);
     var format = s.formatAt(_sel.ar, _sel.ac);
     CellFormat stepped(int by) =>
-        (format ?? const CellFormat(CellFormatKind.general))
-            .copyWith(decimals: ((format?.places ?? 0) + by).clamp(0, 10));
+        (format ?? const CellFormat(CellFormatKind.general)).copyWith(
+            decimals:
+                ((format?.places ?? 0) + by).clamp(0, CellFormat.maxDecimals));
     Widget caption(String t) => Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(t,

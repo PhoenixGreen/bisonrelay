@@ -13,20 +13,7 @@ import 'support/reading_sweeps.dart';
 
 /// samplesFailingYet are the sweeps still finding something wrong, by the
 /// test's name, each with what is wrong: skipped until it is put right.
-const samplesFailingYet = <String, String>{
-  "a field of the wrong type falls back, never throws":
-      "a cell format's decimals are read at any number (CellFormat.fromJson), "
-          "and a made sheet's kind that is not a word throws "
-          "(ReshapeKind.fromName): stage 1",
-  "a received file cannot make it huge":
-      "sheet, link and made-from ids are not read as ids, a money format's "
-          "sign and a made sheet's words are not cut, a source's columns "
-          "are not counted, and a made sheet's kind that is not a word "
-          "throws: stage 1",
-  "a received list of a million good entries is cut":
-      "a link's series, a sheet's rules, a source's columns and a made "
-          "sheet's keep and values are read at any number: stage 1",
-};
+const samplesFailingYet = <String, String>{};
 
 void main() {
   // A canvas's sheets are read with the document, which makes its views and

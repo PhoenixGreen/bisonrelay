@@ -50,14 +50,7 @@ CanvasDocument docOf(
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "sorted on a column holding an error: it goes last, either way":
-      "an error ranks as a number, and comparing the two throws "
-          "(compareValues): stage 1",
-  "a table and a chart of a range far past the sheet are made quickly, of "
-          "the sheet's cells":
-      "a view's columns are not clipped to the sheet: stage 1",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   group("a view's own rows", () {
