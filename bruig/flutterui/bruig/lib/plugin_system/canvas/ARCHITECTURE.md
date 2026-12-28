@@ -40,7 +40,7 @@ reason, as debts to pay off; nothing may be added to the list without one.
 |---|---|
 | (top) | `canvas_controller.dart` and what every part uses: `controls.dart`, `canvas_dialogs.dart`, `element_factory.dart`, `element_settings.dart`, `canvas_align.dart` (lining chosen elements or a picture's layers up with each other), presets, studio colours. |
 | `controller/` | The controller's own parts, as `extension` files (see below). |
-| `stage/` | The canvas being edited. `canvas_stage.dart` holds its state, lifecycle and build; its keys are a line each of the page's table in `stage_keys.dart` (see Keys, below); what it does is in parts by concern: `stage_coordinates` (the view made from the controller and layout, and the selection's box), `stage_hit_testing` (what is under the pointer), `stage_press` (every press, editing or playing, as a list of steps), `stage_synth_controls` (a synth module's keys, knobs, screens, jacks and cables, and the gestures on them), `stage_code_controls` (a Code or Run panel's controls, the gestures on them, and the editor and live preview over them), `stage_element_controls` (the other elements' controls: counter and its loose pieces, chart key, a chart's placed labels and a table's column rules as drawn and taken, video, speaker, metronome, a play task's steps, a flow link dropped), `stage_gesture` (what the pointer is doing, as one value from press to release: see Gestures on the stage, below), `stage_pending_click` (the clicks that ride on a press, made if it is let go where it began), `stage_drag` (a move, resize, slant or turn, from its start; a chart's label, a table's column rule, an anchor and the held marker's note dragged), `stage_release`, `stage_vector_tools` (a press on a drawing being edited, with each tool), `stage_vector_gestures` (every drag on a drawing being edited: its points, the box that picks them, the corner and thickness tools, its knife, its shapes' box, its shapes moved, sized, turned or drawn, its brushes, its pen and pencil, and a bone taken: see Gestures on the stage), `stage_path_points` (a selected path's points and handles: which is under the pointer, and one dragged), `stage_picture_tools`, `stage_framing` (a picture reframed inside its frame), `stage_guides` (guides taken, pulled from a ruler, moved and dropped), `stage_marks` (the background removal's marking stroke: its preview and commit), `stage_team_players` (a team's players pressed and dragged), `stage_3d_view`, `stage_text_pieces`, `stage_layouts`. Like `stage_keys.dart`, fourteen libraries beside it do not import it (`test/canvas_layers_test.dart` holds all fifteen to that): `stage_hit_test.dart`, what is at a point of the document now; `picked_parts.dart`, the parts picked inside one element, which the keys act on too; `stage_transform.dart`, where the page sits in the window and how a stage point becomes a document point; `stage_scroll.dart`, the scroll views kept in step with the controller's pan; `in_place_edit.dart`, the one thing open for typing on the page (a text, a cell or a counter's Set field); `stage_rulers.dart`, the rulers: their strips, the gap between their numbers, and their drawing, in the painter or in a layer of their own over a page that scrolls; `stage_painter_inputs.dart`, what the painter draws from (see Adding a mark to the stage, below); and the seven libraries the painter draws with, one for each subject of the stage, each function given the values it reads: `stage_paint_page.dart`, the page (its shadow, the document with its facing leaf, a transition being watched or a game's change of scene, a held marker's label, a game's level, and the shade, border and hint round the page); `stage_paint_selection.dart`, the selection (its box, handles and turn knob, each element of several, a reused element's copies, the motion trail, the whole chain under a join, its anchors, and the move through the scene's camera they are drawn with); `stage_paint_elements.dart`, the marks on elements (every element's box, cameras, touch areas, text flow links and grips, a chart's labels, a table's column rules, a Layout's lines, knobs and numbers, a path's points); `stage_paint_tools.dart`, the tool in hand (a drawing's points, shape box and mirror lines, a picture's layers and warp grid, a picture being reframed, the knife, the caret, the marquee); `stage_paint_marks.dart`, the marking brush; `stage_paint_guides.dart`, the grid, guides and snap lines; and `stage_paint_kit.dart`, the pieces they are all drawn from (the handle blue `stageBlue`, a square handle, a round knob, a dashed line, a line dark under light, a rectangle or line put on screen). `canvas_stage_painter.dart` is the painter itself: the order these are drawn in. `stage_geometry.dart` is the sizes and places of what is grabbed, which the painter and the hit-testing share, and the steps a turn takes with Shift. |
+| `stage/` | The canvas being edited. `canvas_stage.dart` holds its state, lifecycle and build; its keys are a line each of the page's table in `stage_keys.dart` (see Keys, below); what it does is in parts by concern: `stage_coordinates` (the view made from the controller and layout, and the selection's box), `stage_hit_testing` (what is under the pointer), `stage_press` (every press, editing or playing, as a list of steps), `stage_synth_controls` (a synth module's keys, knobs, screens, jacks and cables, and the gestures on them), `stage_code_controls` (a Code or Run panel's controls, the gestures on them, and the editor and live preview over them), `stage_element_controls` (the other elements' controls: counter and its loose pieces, chart key, a chart's placed labels and a table's column rules as drawn and taken, video, speaker, metronome, a play task's steps, a flow link dropped), `stage_gesture` (what the pointer is doing, as one value from press to release: see Gestures on the stage, below), `stage_pending_click` (the clicks that ride on a press, made if it is let go where it began), `stage_drag` (a move, resize, slant or turn, from its start; a chart's label, a table's column rule, an anchor and the held marker's note dragged), `stage_release`, `stage_vector_tools` (a press on a drawing being edited, with each tool), `stage_vector_gestures` (every drag on a drawing being edited: its points, the box that picks them, the corner and thickness tools, its knife, its shapes' box, its shapes moved, sized, turned or drawn, its brushes, its pen and pencil, and a bone taken: see Gestures on the stage), `stage_path_points` (a selected path's points and handles: which is under the pointer, and one dragged), `stage_picture_tools`, `stage_framing` (a picture reframed inside its frame), `stage_guides` (guides taken, pulled from a ruler, moved and dropped), `stage_marks` (the background removal's marking stroke: its preview and commit), `stage_team_players` (a team's players pressed and dragged), `stage_3d_view` (a 3D stage's gizmo, and the view steered: scrolled, pinched, zoomed, a stage's camera orbited or panned, scenery panned), `stage_text_pieces`, `stage_layouts`. Like `stage_keys.dart`, fourteen libraries beside it do not import it (`test/canvas_layers_test.dart` holds all fifteen to that): `stage_hit_test.dart`, what is at a point of the document now; `picked_parts.dart`, the parts picked inside one element, which the keys act on too; `stage_transform.dart`, where the page sits in the window and how a stage point becomes a document point; `stage_scroll.dart`, the scroll views kept in step with the controller's pan; `in_place_edit.dart`, the one thing open for typing on the page (a text, a cell or a counter's Set field); `stage_rulers.dart`, the rulers: their strips, the gap between their numbers, and their drawing, in the painter or in a layer of their own over a page that scrolls; `stage_painter_inputs.dart`, what the painter draws from (see Adding a mark to the stage, below); and the seven libraries the painter draws with, one for each subject of the stage, each function given the values it reads: `stage_paint_page.dart`, the page (its shadow, the document with its facing leaf, a transition being watched or a game's change of scene, a held marker's label, a game's level, and the shade, border and hint round the page); `stage_paint_selection.dart`, the selection (its box, handles and turn knob, each element of several, a reused element's copies, the motion trail, the whole chain under a join, its anchors, and the move through the scene's camera they are drawn with); `stage_paint_elements.dart`, the marks on elements (every element's box, cameras, touch areas, text flow links and grips, a chart's labels, a table's column rules, a Layout's lines, knobs and numbers, a path's points); `stage_paint_tools.dart`, the tool in hand (a drawing's points, shape box and mirror lines, a picture's layers and warp grid, a picture being reframed, the knife, the caret, the marquee); `stage_paint_marks.dart`, the marking brush; `stage_paint_guides.dart`, the grid, guides and snap lines; and `stage_paint_kit.dart`, the pieces they are all drawn from (the handle blue `stageBlue`, a square handle, a round knob, a dashed line, a line dark under light, a rectangle or line put on screen). `canvas_stage_painter.dart` is the painter itself: the order these are drawn in. `stage_geometry.dart` is the sizes and places of what is grabbed, which the painter and the hit-testing share, and the steps a turn takes with Shift. |
 | `screen/` | The editor around the stage: settings bar, dock, play bar, publishing, the file player. |
 | `timeline/` | Rows, channels, scenes, markers, keys, automation. |
 | `mixer/` | The mixer, its strips and devices, the clip slots. |
@@ -1716,7 +1716,7 @@ Parallax scenery has its own table, `ParallaxAmounts`
 layer's numbers, which its `copyWith` holds every edit and every read to
 and its panel offers; a layer's name is read as a label and its picture as
 an id. A layer whose place still overflows is not drawn rather than
-throwing (`range` in `render/parallax_painter.dart`). Where an element
+throwing (`_tileRange` in `render/parallax_painter.dart`). Where an element
 stands on a 3D stage (`StageSpot`, `model/stage_spot.dart`) is held in its
 `copyWith` too: across and nearer to a hundred metres, its facing to ten
 turns, its stage's id as an id.
@@ -1770,27 +1770,8 @@ never shown another pattern's picture of its size while its own is made
 (two panels the same size would flash each other's), and while a gesture
 drafts it stretches its latest; the page is never resized by a gesture.
 
-A stage is seen through a `StageCameraOf`
-(`render/stage3d/stage3d_staging.dart`):
-its own camera (`ownCamera`), or, where the page is played, exported or
-looked through, what its scene's Camera makes of it (`cameraDirecting`,
-`render/camera_3d.dart`). Whoever draws a frame works that out from the
-document and hands it on: `paintCanvasDocument`'s `stageCamera`, which goes
-to `paintStage` (`render/stage3d/stage3d_painter.dart`) for the stage and
-into the frame's `Staging`, beside `StageCameraOf`. A `Staging`
-is where everything standing on a stage is on one frame: the stages by id,
-made once (`stageNamed` asks the same rule once), and each element's
-`Staged` (its corners, box, depth, foot, shadow and the matrix a flat is
-drawn through), worked out once and asked again by the drawing, the order
-things are drawn in (`Staging.inOrder`: each stage's figures just after it,
-furthest first), the editor's marks over the page (the painter's own
-`Staging`) and a press (`StageHitTest.staging`), so a press lands where a
-figure is drawn whichever camera sees it. `stagedIn` is one answer asked
-away from a frame being drawn, through the stage's own camera. Stage
-metres are a `StagePoint` record (`x`, `y`, `z`), with the arithmetic on it
-(`StageMetres`, `render/stage3d/stage3d_view.dart`) and `inScene`, the point
-in a 3D scene's mirrored coordinates; where one is seen on the page is a
-`SeenPoint`.
+How a 3D stage and scenery are drawn, and what stands on a stage, is in
+3D stage and scenery, below.
 
 `ProceduralDetail` is how finely the lit surfaces are worked out: the
 editor's by default, a thumbnail's coarser, an export's at its own pixels.
@@ -1801,8 +1782,8 @@ the export's own word (`exporting` on `paintCanvasDocument`).
 
 ### What is kept
 
-The stage keeps each still background as a picture (`ProceduralCache`,
-`render/procedural_cache.dart`, one per stage): up to six, for a page
+The editor's stage keeps each still background as a picture
+(`ProceduralCache`, `render/procedural_cache.dart`, one per editor): up to six, for a page
 turn's leaves, keyed by identity, size and which of its pictures have
 arrived, with no moment, since only a still one is kept and it is the same
 at any. A background that moves (`isMoving`) is drawn every frame. A kept
@@ -1819,11 +1800,14 @@ Kept across canvases, and let go of with the renderer's other caches
 (`clearRenderCaches`): the lit surfaces' colour grids (`clearLattices`, up
 to four, one up to 33 MB at an export's 4K), the laid-out texts
 (`clearLaidOutText`), the ledger's written-out lines
-(`clearLedgerLines`), the scenery's still pattern tiles
-(`clearParallaxPatterns`) and a 3D stage's floor shadings drawn where 3D
+(`clearLedgerLines`), the scenery's still pattern tiles and drawn paths
+(`clearParallaxPatterns`: `_patterns`, `_drawn`) and a 3D stage's floor shadings drawn where 3D
 cannot be (`clearStageFloors`, up to six, by pattern and size: the floor's
 own texture without its colour, multiplied into it as it is laid through
-the camera, so the stage panel's Floor tiles each show their floor).
+the camera, so the stage panel's Floor tiles each show their floor). Kept
+for the app's life and never let go of: the style list's thumbnail
+recipes (`_styleThumbs`, `background_thumb.dart`), one small recipe a
+style.
 
 ### Its panels
 
@@ -1861,6 +1845,102 @@ for fine work fold away by a flag on the setting (`StyleParam.fine`), and
 a view's choice brings the camera's controls (`StyleParam.camera`). The looks are
 `presets/background_looks.dart`, drawn small by `background_thumb.dart`; a
 pitch camera's shots and saved views are `ui/settings/pitch_views.dart`.
+
+### 3D stage and scenery
+
+What they are is under What a background is: settings (`StageSet`,
+`ParallaxScenery`) a carrier holds beside its pattern, chosen by
+`BackdropKind` through `withBackdrop`, and lent an id, a box and a track as
+a `Carried`.
+
+**How a stage is drawn.** `paintStage`
+(`render/stage3d/stage3d_painter.dart`) draws the set through the camera it
+is handed: in 3D where the picture source keeps stages
+(`CanvasStageSource`, a scene a stage, `stage3d_scene.dart`: the floor from
+`floorTexture`, the wall from `wallTexture`), else as a sketch (`_sketch`:
+sky and wall in their colours, the floor's texture laid through the camera
+by `_layFloor`); then the light's colour over the whole (`_light`). Where a
+stage point lands on the page is `StageView` (`stage3d_view.dart`).
+
+**How an element stands on it.** Its `StageSpot` (`model/stage_spot.dart`,
+on its base) names the stage by id and says where and how it stands
+(`SpotStand`). A frame's `Staging` (`stage3d_staging.dart`) is where
+everything standing on a stage is on that frame: the stages by id, made
+once (`stageNamed` asks the same rule once), and each element's `Staged`
+(its corners, box, depth, foot, shadow and the matrix a flat is drawn
+through; `_character` or `_flat`), worked out once and asked again by the
+drawing, the order things are drawn in (`Staging.inOrder`: each stage's
+figures just after it, furthest first), the editor's marks over the page
+(the painter's own `Staging`) and a press (`StageHitTest.staging`), so a
+press lands where a figure is drawn whichever camera sees it. `stagedIn`
+is one answer asked away from a frame being drawn. `paintElement`
+(`render/scene_renderer.dart`) draws it, under the light's tint
+(`lightFilter`): its shadow (`Staged.shadow`, pushed by
+`StageLight.shadowSlant`), then a flat through `Staged.matrix`, or a 3D
+character or model through its own scene, handed the `Staged`. Stage
+metres are a `StagePoint` record (`x`, `y`, `z`), with the arithmetic on it
+(`StageMetres`, `stage3d_view.dart`) and `inScene`, the point in a 3D
+scene's mirrored coordinates; where one is seen on the page is a
+`SeenPoint`.
+
+**Keys and the Camera.** A stage's camera is keyed on its carrier's track,
+a channel a setting (`cameraChannel`); an element's spot on the element's
+own track (`StageSpot.channels`, read back by `spotAt`); scenery's camera
+on its carrier's track. A stage is seen through a `StageCameraOf`: its own
+camera (`ownCamera`), or, where the page is played, exported or looked
+through, what its scene's Camera makes of it (`cameraDirecting`,
+`render/camera_3d.dart`). Whoever draws a frame works that out from the
+document and hands it on: `paintCanvasDocument`'s `stageCamera`, to
+`paintStage` for the stage and into the frame's `Staging`.
+
+**How scenery scrolls.** `paintParallax` (`render/parallax_painter.dart`)
+draws each shown layer moved by `layerShift` (the camera times the layer's
+share, plus its drift, which `loopedDrift` evens to whole tiles a timeline
+loop), grown about the page's middle by `layerZoom`, and tiled over what is
+seen (`_tileRange`: not drawn past 4096 tiles, or where a number
+overflows). A drawn kind is paths made once a look and tile size
+(`_sceneryOf`; `_scenery`, a function a `SceneryKind`); a picture or a
+pattern is an image laid tile by tile with unsmoothed edges, so tiles meet
+without a seam (`_drawTiled`). A still pattern's tile is made at the pixels
+it is seen at (the canvas's scale and the screen's ratio, up to the next
+quarter of a doubling) and its `ProceduralDetail`, and kept while a page
+drawn lately uses it (`_patterns`, `_pages`: the canvas and each layer's
+row in the panel); a moving one is made once a frame.
+
+**Panels.** `stage_settings.dart` (camera: shots, where it is, what it
+looks at, keys; set; light; each tile drawn from the stage itself, a
+shot's without the stage's camera, so orbiting it draws only the floors
+and lights again) and `parallax_settings.dart` (layers, scenes, camera, and
+the picked layer's look, picture or pattern, depth and placing), both
+under `backdropSettings`.
+
+**Adding a floor pattern.**
+
+1. A value of `FloorPattern` with its label (saved by name).
+2. Its shading in `floorTexture` (`stage3d_scene.dart`, asked): the 3D
+   set and the sketch both lay it.
+3. Its pictures: `backdropStates` draws a stage on each floor; make them
+   (`BACKGROUND_PICTURES`) and the panel keys (`PANEL_KEYS`).
+
+**Adding a light.**
+
+1. A value of `StageLight` with its label, tint and strength (saved by
+   name).
+2. Its `shadowSlant` where it is not the default, and `shadows` where it
+   throws none.
+3. Its pictures, as for a floor (`backdropStates` draws each light).
+
+**Adding a scenery kind.**
+
+1. A value of `SceneryKind` with its label (saved by name); say in `drawn`
+   and `silhouette` what it is.
+2. Its drawing, a function of the layer and the tile, and its case in
+   `_scenery` (asked).
+3. A new layer's settings in `parallaxLayerStart`
+   (`presets/parallax_looks.dart`, asked).
+4. Its Look help and colour labels in `_LayerEdit.look`
+   (`parallax_settings.dart`; a wildcard covers it until then).
+5. Its pictures (`backdropStates` draws each kind) and panel keys.
 
 ### Its tests
 

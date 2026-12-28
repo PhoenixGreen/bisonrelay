@@ -16,6 +16,8 @@ import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
 import 'package:bruig/plugin_system/canvas/model/stage_set.dart';
 import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart';
+import 'package:bruig/plugin_system/canvas/render/raster_cache.dart'
+    show pixelCanvas;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 
 // background_states.dart is every way a generated background can be drawn:
@@ -219,7 +221,8 @@ Future<ui.Image> drawBackdrop(BackdropState state, double time,
   var doc =
       CanvasDocument(frames: 96, frameRate: rate).addElement(state.element);
   var recorder = ui.PictureRecorder();
-  var canvas = ui.Canvas(recorder)..scale(state.zoom);
+  // A picture of its own pixels, as a frame on the screen is.
+  var canvas = pixelCanvas(recorder)..scale(state.zoom);
   paintElement(canvas, state.element, (time * rate).round(),
       frameRate: rate, images: images, document: doc);
   var picture = recorder.endRecording();

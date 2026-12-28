@@ -176,12 +176,19 @@ List<Object?> layersFrom(ImageElement e, List<ImageLayer> layers) => [
 /// recording a picture for another (recordedFor) answers for that other,
 /// since its own transform says nothing of where its picture will be drawn.
 double deviceScaleOf(ui.Canvas canvas) {
+  var scale = canvasScaleOf(canvas);
+  if (_recordedAt[canvas] case var outer?) return scale * outer;
+  var dpr = ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1;
+  return scale * math.max(1.0, dpr);
+}
+
+/// canvasScaleOf is how many units of [canvas]'s own picture one unit drawn
+/// on it now covers, along its longer axis: its transform alone.
+double canvasScaleOf(ui.Canvas canvas) {
   var m = canvas.getTransform();
   var sx = math.sqrt(m[0] * m[0] + m[1] * m[1]);
   var sy = math.sqrt(m[4] * m[4] + m[5] * m[5]);
-  if (_recordedAt[canvas] case var outer?) return math.max(sx, sy) * outer;
-  var dpr = ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1;
-  return math.max(sx, sy) * math.max(1.0, dpr);
+  return math.max(sx, sy);
 }
 
 /// _maxRasterSide and _maxRasterPixels are the largest a picture is

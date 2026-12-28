@@ -107,7 +107,8 @@ class ProceduralDetail {
   /// unit, up to 4096 a side. At the editor's 448, a 1920-wide export would
   /// blow each point up to four pixels, and the metal would come out
   /// blotchy and grainy.
-  const ProceduralDetail.export(this._perUnit) : _most = 4096;
+  const ProceduralDetail.export(this._perUnit) : _most = _exportMost;
+  static const _exportMost = 4096;
 
   /// latticeSize is how many lattice points the lit surfaces take across and
   /// down [rect], and no coarser: a feature under two cells across cannot be
@@ -118,11 +119,23 @@ class ProceduralDetail {
         (rect.height * _perUnit).round().clamp(8, _most),
       );
 
+  /// exporting is whether this is an export's detail: its canvas is in the
+  /// frame's own pixels, with no screen's pixel ratio over it.
+  bool get exporting => _most == _exportMost;
+
   /// drawn is the detail a draw that names none is worked out at: the one
   /// [atDetail] is running with, or the editor's.
-  @visibleForTesting
   static ProceduralDetail get drawn => _scoped ?? _editor;
   static ProceduralDetail? _scoped;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProceduralDetail &&
+      other._perUnit == _perUnit &&
+      other._most == _most;
+
+  @override
+  int get hashCode => Object.hash(_perUnit, _most);
 }
 
 /// atDetail runs [draw] with every background in it worked out at [detail]

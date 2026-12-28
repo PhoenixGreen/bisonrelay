@@ -881,8 +881,8 @@ final Set<String> backgroundSweepPressed = {};
 
 /// backgroundSweepPart is which test file sweeps the group [group] (each
 /// style by its name, "canvas", the canvas's own background in every
-/// style, and a stage and scenery on each): "light", "rings", "tech",
-/// "graphic", "pitch", "canvas", "stage" or "scenery", each
+/// style, and a stage and scenery on each): "light", "rings", "organic",
+/// "tech", "graphic", "pitch", "canvas", "stage" or "scenery", each
 /// canvas_background_sweep_panel_light_test.dart and so on, so that none
 /// runs long.
 /// Every group falls in one.
@@ -896,7 +896,7 @@ String backgroundSweepPart(String group) {
   }
   return switch (style.family) {
     StyleFamily.light => "light",
-    StyleFamily.organic => "rings",
+    StyleFamily.organic => "organic",
     StyleFamily.tech => "tech",
     StyleFamily.graphic || StyleFamily.surface => "graphic",
     StyleFamily.sport => "pitch",

@@ -83,36 +83,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
             summary: "Parallax · ${layers.length} "
                 "${layers.length == 1 ? "layer" : "layers"}",
             children: [widget.picker, _list(layers, at)]),
-        CanvasSection(
-          key: const ValueKey("parallaxSection-looks"),
-          icon: Icons.landscape_outlined,
-          title: "Scenes",
-          summary: parallaxLooks
-                  .where((l) => listEquals(l.layers, layers))
-                  .firstOrNull
-                  ?.name ??
-              "Your own",
-          remember: "$remember.parallaxLooks",
-          children: [
-            CanvasTiles<int>(
-              label: "Start from",
-              help: "A whole scene, back to front. Every layer can be "
-                  "changed, moved, hidden or taken out afterwards.",
-              columns: 3,
-              previewHeight: 48,
-              tiles: [
-                for (var (i, look) in parallaxLooks.indexed)
-                  CanvasTile(i, look.name,
-                      paint: (canvas, size) => paintParallax(
-                          canvas, Offset.zero & size, look.scenery, 0)),
-              ],
-              selected: (i) => listEquals(parallaxLooks[i].layers, layers),
-              keyOf: (i) => "parallaxLook-${parallaxLooks[i].name}",
-              onPick: (i) => _layers(parallaxLooks[i].layers,
-                  select: parallaxLooks[i].layers.length - 1),
-            ),
-          ],
-        ),
+        _looks(layers, remember),
         CanvasSection(
           key: const ValueKey("parallaxSection-camera"),
           icon: Icons.videocam_outlined,
@@ -138,54 +109,45 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
     );
   }
 
-  Widget _list(List<ParallaxLayer> layers, int? at) {
-    Widget row(int i) {
-      var layer = layers[i];
-      return LayerRow(
-        key: ValueKey("parallaxLayer-$i"),
-        keyPrefix: "parallax",
-        index: i,
-        thumb: SizedBox(
-          width: 44,
-          height: 26,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: CustomPaint(painter: _LayerThumb(layer)),
+  /// _looks are the whole scenes to start from.
+  Widget _looks(List<ParallaxLayer> layers, String remember) => CanvasSection(
+        key: const ValueKey("parallaxSection-looks"),
+        icon: Icons.landscape_outlined,
+        title: "Scenes",
+        summary: parallaxLooks
+                .where((l) => listEquals(l.layers, layers))
+                .firstOrNull
+                ?.name ??
+            "Your own",
+        remember: "$remember.parallaxLooks",
+        children: [
+          CanvasTiles<int>(
+            label: "Start from",
+            help: "A whole scene, back to front. Every layer can be "
+                "changed, moved, hidden or taken out afterwards.",
+            columns: 3,
+            previewHeight: 48,
+            tiles: [
+              for (var (i, look) in parallaxLooks.indexed)
+                CanvasTile(i, look.name,
+                    paint: (canvas, size) => paintParallax(
+                        canvas, Offset.zero & size, look.scenery, 0)),
+            ],
+            selected: (i) => listEquals(parallaxLooks[i].layers, layers),
+            keyOf: (i) => "parallaxLook-${parallaxLooks[i].name}",
+            onPick: (i) => _layers(parallaxLooks[i].layers,
+                select: parallaxLooks[i].layers.length - 1),
           ),
-        ),
-        title: "${layer.title} · ${(layer.scrollX * 100).round()}%",
-        chosen: at == i,
-        onTap: () => setState(() => picked = i),
-        visible: layer.visible,
-        onVisible: () =>
-            _now(p.withLayer(i, layer.copyWith(visible: !layer.visible))),
-        upTooltip: "Nearer: in front of the one above",
-        onUp: i == layers.length - 1
-            ? null
-            : () => _layers(
-                [...layers]
-                  ..insert(i + 2, layers[i])
-                  ..removeAt(i),
-                select: i + 1),
-        downTooltip: "Further: behind the one below",
-        onDown: i == 0
-            ? null
-            : () => _layers(
-                [...layers]
-                  ..removeAt(i)
-                  ..insert(i - 1, layer),
-                select: i - 1),
-        onDelete: () => _layers([...layers]..removeAt(i),
-            select: (i - 1).clamp(0, 1 << 20)),
+        ],
       );
-    }
 
+  Widget _list(List<ParallaxLayer> layers, int? at) {
     var full = layers.length >= maxParallaxLayers;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Front first, as a stack is seen from the camera.
-        for (var i = layers.length - 1; i >= 0; i--) row(i),
+        for (var i = layers.length - 1; i >= 0; i--) _row(layers, i, at),
         const SizedBox(height: 6),
         Align(
           alignment: Alignment.centerLeft,
@@ -210,58 +172,55 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
     );
   }
 
+  /// _row is layer [i] in the list, [at] the one picked.
+  Widget _row(List<ParallaxLayer> layers, int i, int? at) {
+    var layer = layers[i];
+    return LayerRow(
+      key: ValueKey("parallaxLayer-$i"),
+      keyPrefix: "parallax",
+      index: i,
+      thumb: SizedBox(
+        width: 44,
+        height: 26,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: CustomPaint(painter: _LayerThumb(layer)),
+        ),
+      ),
+      title: "${layer.title} · ${(layer.scrollX * 100).round()}%",
+      chosen: at == i,
+      onTap: () => setState(() => picked = i),
+      visible: layer.visible,
+      onVisible: () =>
+          _now(p.withLayer(i, layer.copyWith(visible: !layer.visible))),
+      upTooltip: "Nearer: in front of the one above",
+      onUp: i == layers.length - 1
+          ? null
+          : () => _layers(
+              [...layers]
+                ..insert(i + 2, layers[i])
+                ..removeAt(i),
+              select: i + 1),
+      downTooltip: "Further: behind the one below",
+      onDown: i == 0
+          ? null
+          : () => _layers(
+              [...layers]
+                ..removeAt(i)
+                ..insert(i - 1, layer),
+              select: i - 1),
+      onDelete: () =>
+          _layers([...layers]..removeAt(i), select: (i - 1).clamp(0, 1 << 20)),
+    );
+  }
+
   List<Widget> _camera(ParallaxCamera camera) {
     var animated = controller.document.isAnimated;
     void film(ParallaxCamera next) =>
         widget.write(controller.parallaxFilmed(carried, next));
-    // What each number goes back to on a double click: the camera as made.
-    const start = ParallaxCamera();
     var across = controller.document.size.width * 1.5;
     return [
-      CanvasControlGroup(
-          label: "Where it looks",
-          help: "How far the camera has travelled across and down the "
-              "scene, in the canvas's units, and how far it is zoomed in. "
-              "Each layer moves by its own share of that -- so the far "
-              "hills slide slowly and the near ground keeps up. Hold Option "
-              "and drag on the canvas to pan it by hand.",
-          children: [
-            CanvasStepper(
-              key: const ValueKey("parallaxCamX"),
-              label: "Across",
-              value: camera.x,
-              min: ParallaxAmounts.camera.least,
-              max: ParallaxAmounts.camera.most,
-              step: 50,
-              defaultValue: start.x,
-              onChanged: (v) => film(camera.copyWith(x: v)),
-              onCommit: widget.commit,
-            ),
-            CanvasStepper(
-              key: const ValueKey("parallaxCamY"),
-              label: "Down",
-              value: camera.y,
-              min: ParallaxAmounts.camera.least,
-              max: ParallaxAmounts.camera.most,
-              step: 25,
-              defaultValue: start.y,
-              onChanged: (v) => film(camera.copyWith(y: v)),
-              onCommit: widget.commit,
-            ),
-            CanvasStepper(
-              key: const ValueKey("parallaxCamZoom"),
-              label: "Zoom",
-              value: camera.zoom,
-              min: ParallaxAmounts.zoom.least,
-              max: ParallaxAmounts.zoom.most,
-              step: 0.1,
-              decimals: 2,
-              suffix: "×",
-              defaultValue: start.zoom,
-              onChanged: (v) => film(camera.copyWith(zoom: v)),
-              onCommit: widget.commit,
-            ),
-          ]),
+      _whereItLooks(camera, film),
       cameraKeyGroup(controller, carried,
           keyPrefix: "parallax",
           help: "Key the camera on one frame, move it on a later one, and "
@@ -285,126 +244,201 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
     ];
   }
 
+  /// _whereItLooks is the camera's place and zoom, each change handed to
+  /// [film].
+  Widget _whereItLooks(
+      ParallaxCamera camera, void Function(ParallaxCamera) film) {
+    // What each number goes back to on a double click: the camera as made.
+    const start = ParallaxCamera();
+    return CanvasControlGroup(
+        label: "Where it looks",
+        help: "How far the camera has travelled across and down the "
+            "scene, in the canvas's units, and how far it is zoomed in. "
+            "Each layer moves by its own share of that -- so the far "
+            "hills slide slowly and the near ground keeps up. Hold Option "
+            "and drag on the canvas to pan it by hand.",
+        children: [
+          CanvasStepper(
+            key: const ValueKey("parallaxCamX"),
+            label: "Across",
+            value: camera.x,
+            min: ParallaxAmounts.camera.least,
+            max: ParallaxAmounts.camera.most,
+            step: 50,
+            defaultValue: start.x,
+            onChanged: (v) => film(camera.copyWith(x: v)),
+            onCommit: widget.commit,
+          ),
+          CanvasStepper(
+            key: const ValueKey("parallaxCamY"),
+            label: "Down",
+            value: camera.y,
+            min: ParallaxAmounts.camera.least,
+            max: ParallaxAmounts.camera.most,
+            step: 25,
+            defaultValue: start.y,
+            onChanged: (v) => film(camera.copyWith(y: v)),
+            onCommit: widget.commit,
+          ),
+          CanvasStepper(
+            key: const ValueKey("parallaxCamZoom"),
+            label: "Zoom",
+            value: camera.zoom,
+            min: ParallaxAmounts.zoom.least,
+            max: ParallaxAmounts.zoom.most,
+            step: 0.1,
+            decimals: 2,
+            suffix: "×",
+            defaultValue: start.zoom,
+            onChanged: (v) => film(camera.copyWith(zoom: v)),
+            onCommit: widget.commit,
+          ),
+        ]);
+  }
+
   List<Widget> _layer(BuildContext context, int i, ParallaxLayer layer) {
-    void live(ParallaxLayer next) =>
-        widget.write(carried.withValue(p.withLayer(i, next)));
-    void now(ParallaxLayer next) => _now(p.withLayer(i, next));
-
-    // After a dialog: the layer as it is now, so what changed while the
-    // dialog was open is kept; nothing where it has gone.
-    void picked(String id) {
-      if (!mounted || i >= p.layers.length) return;
-      now(p.layers[i].copyWith(assetId: id));
-    }
-
-    // A number field over [range], shown a hundred times over where it is
-    // [percent]; [reset] is what a double click puts back.
-    const start = ParallaxLayer();
-    CanvasStepper stepper(String key, String label, double value, Amount range,
-        double step, ParallaxLayer Function(double) set,
-        {bool percent = false, double? reset}) {
-      var k = percent ? 100.0 : 1.0;
-      return CanvasStepper(
-        key: ValueKey("parallax-$key"),
-        label: label,
-        value: value * k,
-        min: range.least * k,
-        max: range.most * k,
-        step: step,
-        suffix: percent ? "%" : "",
-        defaultValue: reset == null ? null : reset * k,
-        onChanged: (v) {
-          widget.begin();
-          live(set(v / k));
-        },
-        onCommit: widget.commit,
-      );
-    }
-
+    var edit = _LayerEdit(this, i, layer);
     var kind = layer.kind;
     return [
-      if (kind.drawn)
-        CanvasControlGroup(
-            label: "Look",
-            help: switch (kind) {
-              SceneryKind.sky => "The top of the sky and the horizon; "
-                  "Sun is the size of a sun or moon in it, none at nought.",
-              SceneryKind.clouds =>
-                "The clouds' light and their shade; Amount is how many.",
-              SceneryKind.city => "The buildings and their lit windows; "
-                  "Amount is how many buildings to a page.",
-              SceneryKind.trees => "Amount is how many trees to a page.",
-              _ => "Its colour, and the haze at its top; Height is how "
-                  "tall it stands, Amount how rough.",
-            },
-            children: [
+      if (kind.drawn) edit.look(),
+      if (kind == SceneryKind.picture) edit.picture(context),
+      if (kind == SceneryKind.pattern) edit.pattern(),
+      edit.depth(),
+      edit.placing(),
+    ];
+  }
+}
+
+/// _LayerEdit is the picked layer's settings, a group a method: layer [i]
+/// of [state]'s scenery, as [layer].
+class _LayerEdit {
+  final _ParallaxSettingsState state;
+  final int i;
+  final ParallaxLayer layer;
+  _LayerEdit(this.state, this.i, this.layer);
+
+  ParallaxScenery get p => state.p;
+  SceneryKind get kind => layer.kind;
+
+  /// start is what a double click puts back.
+  static const start = ParallaxLayer();
+
+  void live(ParallaxLayer next) =>
+      state.widget.write(state.carried.withValue(p.withLayer(i, next)));
+  void now(ParallaxLayer next) => state._now(p.withLayer(i, next));
+
+  // After a dialog: the layer as it is now, so what changed while the
+  // dialog was open is kept; nothing where it has gone.
+  void picked(String id) {
+    if (!state.mounted || i >= p.layers.length) return;
+    now(p.layers[i].copyWith(assetId: id));
+  }
+
+  // A number field over [range], shown a hundred times over where it is
+  // [percent]; [reset] is what a double click puts back.
+  CanvasStepper stepper(String key, String label, double value, Amount range,
+      double step, ParallaxLayer Function(double) set,
+      {bool percent = false, double? reset}) {
+    var k = percent ? 100.0 : 1.0;
+    return CanvasStepper(
+      key: ValueKey("parallax-$key"),
+      label: label,
+      value: value * k,
+      min: range.least * k,
+      max: range.most * k,
+      step: step,
+      suffix: percent ? "%" : "",
+      defaultValue: reset == null ? null : reset * k,
+      onChanged: (v) {
+        state.widget.begin();
+        live(set(v / k));
+      },
+      onCommit: state.widget.commit,
+    );
+  }
+
+  Widget look() => CanvasControlGroup(
+          label: "Look",
+          help: switch (kind) {
+            SceneryKind.sky => "The top of the sky and the horizon; "
+                "Sun is the size of a sun or moon in it, none at nought.",
+            SceneryKind.clouds =>
+              "The clouds' light and their shade; Amount is how many.",
+            SceneryKind.city => "The buildings and their lit windows; "
+                "Amount is how many buildings to a page.",
+            SceneryKind.trees => "Amount is how many trees to a page.",
+            _ => "Its colour, and the haze at its top; Height is how "
+                "tall it stands, Amount how rough.",
+          },
+          children: [
+            CanvasColorButton(
+              label: kind == SceneryKind.sky ? "Top" : "Colour",
+              color: layer.color,
+              onChanged: (c) => now(layer.copyWith(color: c)),
+            ),
+            if (kind != SceneryKind.trees)
               CanvasColorButton(
-                label: kind == SceneryKind.sky ? "Top" : "Colour",
-                color: layer.color,
-                onChanged: (c) => now(layer.copyWith(color: c)),
+                label: switch (kind) {
+                  SceneryKind.sky => "Horizon",
+                  SceneryKind.city => "Windows",
+                  SceneryKind.clouds => "Shade",
+                  _ => "Haze",
+                },
+                color: layer.color2,
+                onChanged: (c) => now(layer.copyWith(color2: c)),
               ),
-              if (kind != SceneryKind.trees)
-                CanvasColorButton(
-                  label: switch (kind) {
-                    SceneryKind.sky => "Horizon",
-                    SceneryKind.city => "Windows",
-                    SceneryKind.clouds => "Shade",
-                    _ => "Haze",
-                  },
-                  color: layer.color2,
-                  onChanged: (c) => now(layer.copyWith(color2: c)),
-                ),
-              if (kind.silhouette)
-                stepper("height", "Height", layer.height,
-                    ParallaxAmounts.height, 2, (v) => layer.copyWith(height: v),
-                    percent: true),
-              stepper(
-                  "amount",
-                  kind == SceneryKind.sky ? "Sun" : "Amount",
-                  layer.amount,
-                  ParallaxAmounts.amount,
-                  5,
-                  (v) => layer.copyWith(amount: v),
+            if (kind.silhouette)
+              stepper("height", "Height", layer.height, ParallaxAmounts.height,
+                  2, (v) => layer.copyWith(height: v),
                   percent: true),
-              CanvasIconButton(
-                key: const ValueKey("parallaxShuffle"),
-                icon: Icons.casino_outlined,
-                tooltip: "Try the next variation",
-                onPressed: () => now(layer.copyWith(seed: layer.seed + 1)),
-              ),
-            ]),
-      if (kind == SceneryKind.picture)
-        CanvasControlGroup(
-            label: "Picture",
-            help: "A picture with a see-through sky works best -- a row of "
-                "trees, a skyline -- so the layers behind show through it.",
-            children: [
-              ...pictureChoosers(context, picked,
-                  fileKey: const ValueKey("parallaxPicture"),
-                  fileIcon: Icons.add_photo_alternate_outlined,
-                  fileLabel: layer.assetId.isEmpty
-                      ? "Choose a picture"
-                      : "Change the picture",
-                  libraryKey: const ValueKey("parallaxFromPictures")),
-              // Or one of the library's drawings, as a picture.
-              libraryChooser(context, picked,
-                  key: const ValueKey("parallaxFromVectors"),
-                  drawings: true,
-                  icon: Icons.gesture),
-            ]),
-      if (kind == SceneryKind.pattern)
-        CanvasControlGroup(label: "Pattern", children: [
-          patternStyleDropdown(
-            key: const ValueKey("parallaxPatternStyle"),
-            spec: layer.spec,
-            onChanged: (s) => now(layer.copyWith(spec: s)),
-          ),
-          patternLookDropdown(
-            spec: layer.spec,
-            onChanged: (s) => now(layer.copyWith(spec: s)),
-          ),
-        ]),
-      CanvasControlGroup(
+            stepper(
+                "amount",
+                kind == SceneryKind.sky ? "Sun" : "Amount",
+                layer.amount,
+                ParallaxAmounts.amount,
+                5,
+                (v) => layer.copyWith(amount: v),
+                percent: true),
+            CanvasIconButton(
+              key: const ValueKey("parallaxShuffle"),
+              icon: Icons.casino_outlined,
+              tooltip: "Try the next variation",
+              onPressed: () => now(layer.copyWith(seed: layer.seed + 1)),
+            ),
+          ]);
+
+  Widget picture(BuildContext context) => CanvasControlGroup(
+          label: "Picture",
+          help: "A picture with a see-through sky works best -- a row of "
+              "trees, a skyline -- so the layers behind show through it.",
+          children: [
+            ...pictureChoosers(context, picked,
+                fileKey: const ValueKey("parallaxPicture"),
+                fileIcon: Icons.add_photo_alternate_outlined,
+                fileLabel: layer.assetId.isEmpty
+                    ? "Choose a picture"
+                    : "Change the picture",
+                libraryKey: const ValueKey("parallaxFromPictures")),
+            // Or one of the library's drawings, as a picture.
+            libraryChooser(context, picked,
+                key: const ValueKey("parallaxFromVectors"),
+                drawings: true,
+                icon: Icons.gesture),
+          ]);
+
+  Widget pattern() => CanvasControlGroup(label: "Pattern", children: [
+        patternStyleDropdown(
+          key: const ValueKey("parallaxPatternStyle"),
+          spec: layer.spec,
+          onChanged: (s) => now(layer.copyWith(spec: s)),
+        ),
+        patternLookDropdown(
+          spec: layer.spec,
+          onChanged: (s) => now(layer.copyWith(spec: s)),
+        ),
+      ]);
+
+  Widget depth() => CanvasControlGroup(
           label: "Depth",
           help: "How much of the camera's move this layer makes: 0% stays "
               "put, like a sky; 100% keeps up with the camera, like the "
@@ -434,8 +468,9 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
                 value: layer.loopDrift,
                 onChanged: (v) => now(layer.copyWith(loopDrift: v)),
               ),
-          ]),
-      CanvasControlGroup(
+          ]);
+
+  Widget placing() => CanvasControlGroup(
           label: "Placing",
           help: "Where it sits in the page, how big one tile of it is, and "
               "whether it goes on for ever across or down -- with repeat "
@@ -482,9 +517,7 @@ class _ParallaxSettingsState extends State<ParallaxSettings> {
             stepper("opacity", "Opacity", layer.opacity,
                 ParallaxAmounts.opacity, 5, (v) => layer.copyWith(opacity: v),
                 percent: true, reset: start.opacity),
-          ]),
-    ];
-  }
+          ]);
 }
 
 /// _LayerThumb is one layer by itself, at rest, for its row.

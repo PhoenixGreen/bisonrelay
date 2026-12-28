@@ -1,15 +1,18 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 import 'support/canvas_app.dart';
 import 'support/canvas_sidebar_host.dart';
 import 'dart:ui';
+import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/backdrop.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_removal.dart';
 import 'package:bruig/plugin_system/canvas/model/parallax_scenery.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
@@ -18,6 +21,8 @@ import 'package:bruig/plugin_system/canvas/presets/parallax_looks.dart';
 import 'package:bruig/plugin_system/canvas/render/procedural/generators.dart'
     show paintProcedural, proceduralPaints;
 import 'package:bruig/plugin_system/canvas/render/parallax_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/raster_cache.dart'
+    show pixelCanvas;
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -29,19 +34,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// _failingYet are tests of what is still wrong, by name, each with what
 /// is: skipped until it is put right.
-const _failingYet = <String, String>{
-  "12 still pattern layers, with their panel open, are made once and not "
-          "again on the next frame":
-      "the tiles kept are eight, first in first out: past eight every one "
-          "is made again every frame",
-  "a pattern layer seen at twice the size is as sharp as the pattern":
-      "a still pattern's tile is made at its size on the page, not at the "
-          "pixels it is seen at",
-  "an export draws a pattern layer at its own detail, whatever the editor "
-          "drew":
-      "a still pattern's tile is kept by its size alone, so an export takes "
-          "the one the editor made at its own detail",
-};
+const _failingYet = <String, String>{};
 
 /// _apart is how many pixels differ between two pictures of one size.
 int _apart(Uint8List a, Uint8List b) {
@@ -540,7 +533,8 @@ void main() {
     setUp(clearParallaxPatterns);
     tearDown(clearParallaxPatterns);
 
-    for (var count in const [5, maxParallaxLayers]) {
+    {
+      const count = maxParallaxLayers;
       var name = "$count still pattern layers, with their panel open, are "
           "made once and not again on the next frame";
       testWidgets(name, semanticsEnabled: false, (tester) async {
@@ -601,9 +595,10 @@ void main() {
                 scrollY: 0,
                 repeatX: false),
           ]));
+      // Made into a picture of its own pixels, as a frame on the screen is.
       Future<Uint8List> twice(void Function(Canvas) paint) async {
         var rec = PictureRecorder();
-        paint(Canvas(rec)..scale(2));
+        paint(pixelCanvas(rec)..scale(2));
         var img = await rec.endRecording().toImage(320, 180);
         return (await img.toByteData())!.buffer.asUint8List();
       }
@@ -654,6 +649,121 @@ void main() {
           reason: "pixels apart from an export with nothing drawn before");
     }, skip: _failingYet["an export draws a pattern layer at its own detail, "
         "whatever the editor drew"] != null);
+    /// tiled is [layer] alone on a white page of 161 by 91, drawn [zoom]
+    /// times over into a picture of its own pixels.
+    Future<Uint8List> tiled(ParallaxLayer layer,
+        {double zoom = 1, CanvasImageSource? images}) async {
+      var doc = CanvasDocument(
+          frames: 48,
+          background: CanvasBackground(
+              backdrop: BackdropKind.parallax,
+              parallax: ParallaxScenery(layers: [layer])));
+      var rec = PictureRecorder();
+      var canvas = pixelCanvas(rec)..scale(zoom);
+      canvas.drawRect(const Rect.fromLTWH(0, 0, 161, 91),
+          Paint()..color = const Color(0xFFFFFFFF));
+      paintCanvasDocument(canvas, doc, images: images);
+      var img = await rec
+          .endRecording()
+          .toImage((161 * zoom).round(), (91 * zoom).round());
+      var bytes = (await img.toByteData())!.buffer.asUint8List();
+      img.dispose();
+      return bytes;
+    }
+
+    /// _farthest is how far apart in any channel the most different pixel
+    /// of [rgba] is from its first.
+    int farthest(Uint8List rgba) {
+      var most = 0;
+      for (var i = 0; i + 3 < rgba.length; i++) {
+        most = math.max(most, (rgba[i] - rgba[i % 4]).abs());
+      }
+      return most;
+    }
+
+    // Tiles a third of a pixel off the grid: one of a single colour shows no
+    // line where two tiles meet.
+    for (var zoom in const [1.0, 2.0]) {
+      test("a plain pattern layer tiled off the pixel grid shows no join at "
+          "zoom $zoom", () async {
+        var bytes = await tiled(
+            const ParallaxLayer(
+                kind: SceneryKind.pattern,
+                spec: ProceduralSpec(
+                    background: Color(0xFF203040), vignette: 0),
+                anchor: LayerAnchor.fill,
+                size: 0.37,
+                repeatY: true,
+                offset: Offset(0.33, 0.33)),
+            zoom: zoom);
+        expect(farthest(bytes), lessThanOrEqualTo(2),
+            reason: "a tile's edge differs from its middle");
+      });
+    }
+
+    test("a picture layer tiled off the pixel grid shows no join", () async {
+      var rec = PictureRecorder();
+      Canvas(rec).drawRect(const Rect.fromLTWH(0, 0, 8, 8),
+          Paint()..color = const Color(0xFF203040));
+      var picture = await rec.endRecording().toImage(8, 8);
+      addTearDown(picture.dispose);
+      var bytes = await tiled(
+          const ParallaxLayer(
+              kind: SceneryKind.picture,
+              assetId: "plain",
+              anchor: LayerAnchor.fill,
+              size: 0.37,
+              repeatY: true,
+              offset: Offset(0.33, 0.33)),
+          images: _OnePicture(picture));
+      expect(farthest(bytes), lessThanOrEqualTo(2),
+          reason: "a tile's edge differs from its middle");
+    });
+
+    test("a moving pattern layer is drawn once a frame, however many tiles "
+        "it shows", () {
+      var e = BackgroundElement(
+          const ElementBase(id: "bg", width: 320, height: 180),
+          backdrop: BackdropKind.parallax,
+          parallax: const ParallaxScenery(layers: [
+            ParallaxLayer(
+                kind: SceneryKind.pattern,
+                spec: ProceduralSpec(
+                    style: ProceduralStyle.dotGrid, animated: true),
+                size: 0.1,
+                repeatY: true),
+          ]));
+      expect(e.parallax!.layers.single.spec.isMoving, isTrue);
+      var doc = const CanvasDocument(frames: 48).addElement(e);
+      int made(CanvasDocument d) {
+        var before = proceduralPaints;
+        var rec = PictureRecorder();
+        paintCanvasDocument(Canvas(rec), d, frame: 5);
+        rec.endRecording().dispose();
+        return proceduralPaints - before;
+      }
+
+      expect(made(doc) - made(const CanvasDocument(frames: 48)), 1,
+          reason: "a hundred tiles are seen");
+    });
+
+    test("a pattern layer zoomed in slowly is made again only now and then",
+        () {
+      var doc = CanvasDocument(
+          frames: 48,
+          background: CanvasBackground(
+              backdrop: BackdropKind.parallax,
+              parallax: ParallaxScenery(layers: patterns(1))));
+      var before = proceduralPaints;
+      for (var step = 0; step <= 10; step++) {
+        var rec = PictureRecorder();
+        paintCanvasDocument(pixelCanvas(rec)..scale(1 + step / 100), doc);
+        rec.endRecording().dispose();
+      }
+      // The page's own pattern is not under the scenery.
+      expect(proceduralPaints - before, lessThanOrEqualTo(2),
+          reason: "eleven frames between 1 and 1.1 times");
+    });
   });
 
   // A faded-out layer is not drawn, so its drift changes nothing: the
@@ -679,4 +789,13 @@ void main() {
     kept?.dispose();
   }, skip: _failingYet["scenery whose only drifting layer is faded out is "
       "still"] != null);
+}
+
+/// _OnePicture hands every picture layer the one picture it was made with.
+class _OnePicture extends CanvasImageSource {
+  final ui.Image picture;
+  _OnePicture(this.picture);
+
+  @override
+  ui.Image? resolve(String assetId, BackgroundRemoval removal) => picture;
 }

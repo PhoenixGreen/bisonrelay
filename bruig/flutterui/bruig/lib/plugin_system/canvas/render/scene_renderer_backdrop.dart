@@ -1,7 +1,9 @@
 part of 'scene_renderer.dart';
 
-// The page's own background (colour, gradient, picture, pattern) and the
-// Background element drawn the same way. Part of scene_renderer.dart.
+// The page's own background -- its pattern, or the 3D stage or scenery in
+// the pattern's place, with the picture, the drawing and the video over it
+// -- and the Background element drawn the same way. Part of
+// scene_renderer.dart.
 
 void _paintDocumentBackground(
     ui.Canvas canvas,
@@ -15,33 +17,9 @@ void _paintDocumentBackground(
     VideoShow Function(VideoElement)? videoShow,
     StageCameraOf stageCamera = ownCamera]) {
   // A backdrop handed in is the background rasterised once (ExportBackdrop).
-  if (backdrop != null) {
-    // Drawn unfiltered at one pixel to one, matching the slow road; scaled
-    // under a scene's camera, and filtered like any scaled picture.
-    var m = canvas.getTransform();
-    var across = rect.width * math.sqrt(m[0] * m[0] + m[1] * m[1]);
-    var exact = (across - backdrop.width).abs() < 0.5;
-    canvas.drawImageRect(
-        backdrop,
-        Rect.fromLTWH(
-            0, 0, backdrop.width.toDouble(), backdrop.height.toDouble()),
-        rect,
-        Paint()
-          ..filterQuality = exact ? FilterQuality.none : FilterQuality.medium);
-    return;
-  }
+  if (backdrop != null) return _paintRasterised(canvas, rect, backdrop);
   // The master's own when the shared canvas is on and has one.
   var bg = doc.drawnBackground;
-
-  // The picture, the drawing and the video are elements stretched to the
-  // page, whatever box they were saved with.
-  T onPage<T extends CanvasElement>(T e) => e.rebase(ElementBase(
-      id: e.id,
-      x: rect.left,
-      y: rect.top,
-      width: rect.width,
-      height: rect.height)) as T;
-
   var picture = bg.shownPicture;
   var decoded = picture == null
       ? null
@@ -63,7 +41,41 @@ void _paintDocumentBackground(
     _paintKeptPattern(
         canvas, rect, bg.spec, time, frameRate, images, backgrounds);
   }
-  if (picture != null && decoded != null) {
+  _paintCarried(canvas, rect, bg,
+      images: images, pictureReady: decoded != null, videoShow: videoShow);
+}
+
+/// _paintRasterised draws [backdrop], the background rasterised once, over
+/// [rect]: unfiltered at one pixel to one, matching the slow road; scaled
+/// under a scene's camera, and filtered like any scaled picture.
+void _paintRasterised(ui.Canvas canvas, Rect rect, ui.Image backdrop) {
+  var m = canvas.getTransform();
+  var across = rect.width * math.sqrt(m[0] * m[0] + m[1] * m[1]);
+  var exact = (across - backdrop.width).abs() < 0.5;
+  canvas.drawImageRect(
+      backdrop,
+      Rect.fromLTWH(
+          0, 0, backdrop.width.toDouble(), backdrop.height.toDouble()),
+      rect,
+      Paint()
+        ..filterQuality = exact ? FilterQuality.none : FilterQuality.medium);
+}
+
+/// _paintCarried draws what [bg] carries over its pattern: the picture
+/// (once [pictureReady]), the drawing and the video, each an element
+/// stretched to the page whatever box it was saved with.
+void _paintCarried(ui.Canvas canvas, Rect rect, CanvasBackground bg,
+    {CanvasImageSource? images,
+    required bool pictureReady,
+    VideoShow Function(VideoElement)? videoShow}) {
+  T onPage<T extends CanvasElement>(T e) => e.rebase(ElementBase(
+      id: e.id,
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height)) as T;
+
+  if (bg.shownPicture case var picture? when pictureReady) {
     _paintImage(canvas, rect, onPage(picture), images);
   }
   if (bg.drawing case var drawing? when drawing.hasDrawing) {

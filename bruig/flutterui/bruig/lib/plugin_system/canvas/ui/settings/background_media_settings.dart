@@ -22,8 +22,31 @@ import 'package:flutter/material.dart';
 
 List<Widget> backgroundMediaSettings(
     BuildContext context, CanvasController controller) {
+  var m = _BackgroundMedia(context, controller);
   var bg = controller.document.editedBackground;
-  var page = controller.document.size.size;
+  var sound = bg.sound;
+  return [
+    m.picture(bg.shownPicture),
+    // A drawing behind everything: an .svg, kept sharp at any size. Over
+    // the picture and under the video.
+    m.drawing(bg.drawing),
+    m.video(bg.video),
+    // An existing background sound can be changed or removed here, but none
+    // is offered: soundtracks go on the timeline's channels.
+    if (sound != null) m.sound(sound),
+  ];
+}
+
+/// _BackgroundMedia is one build of the background's media sections: how
+/// each writes the background, and what they share.
+class _BackgroundMedia {
+  final BuildContext context;
+  final CanvasController controller;
+  _BackgroundMedia(this.context, this.controller);
+
+  Size get page => controller.document.size.size;
+  VoidCallback get begin => controller.beginInteraction;
+  VoidCallback get commit => controller.endInteraction;
 
   // Read when writing, not when the panel was built, so a setting written
   // after a file dialog does not restore what was there before it.
@@ -63,149 +86,142 @@ List<Widget> backgroundMediaSettings(
             was.copyWith(assetId: id, viewBox: Rect.zero, clearShapes: true)));
   }
 
-  var picture = bg.shownPicture;
-  var drawing = bg.drawing;
-  var video = bg.video;
-  var sound = bg.sound;
-  var begin = controller.beginInteraction;
-  var commit = controller.endInteraction;
-
-  return [
-    expanderAsSection(
-      Icons.image_outlined,
-      CanvasExpander(
-        key: const ValueKey("backgroundPicture"),
-        label: "Picture",
-        remember: "backgroundPicture",
-        trailing: picture == null ? "None" : null,
-        children: [
-          if (picture == null)
-            CanvasControlGroup(
-                label: "Picture",
-                hideCaption: true,
-                rule: false,
-                children: pictureChoosers(context,
-                    (id) => now(current().copyWith(picture: freshPicture(id))),
-                    fileKey: const ValueKey("backgroundAddPicture"),
-                    fileTooltip: "Put a picture behind everything",
-                    fromFile: () => pickCanvasImage(context, vectors: false)))
-          else ...[
-            remove(
-                "picture", () => now(current().copyWith(clearPicture: true))),
-            ...imageSettings(
-                context,
-                controller,
-                onPage(picture),
-                (e) => write(current().copyWith(picture: e as ImageElement)),
-                begin,
-                commit,
-                background: true),
+  Widget picture(ImageElement? picture) => expanderAsSection(
+        Icons.image_outlined,
+        CanvasExpander(
+          key: const ValueKey("backgroundPicture"),
+          label: "Picture",
+          remember: "backgroundPicture",
+          trailing: picture == null ? "None" : null,
+          children: [
+            if (picture == null)
+              CanvasControlGroup(
+                  label: "Picture",
+                  hideCaption: true,
+                  rule: false,
+                  children: pictureChoosers(
+                      context,
+                      (id) =>
+                          now(current().copyWith(picture: freshPicture(id))),
+                      fileKey: const ValueKey("backgroundAddPicture"),
+                      fileTooltip: "Put a picture behind everything",
+                      fromFile: () => pickCanvasImage(context, vectors: false)))
+            else ...[
+              remove(
+                  "picture", () => now(current().copyWith(clearPicture: true))),
+              ...imageSettings(
+                  context,
+                  controller,
+                  onPage(picture),
+                  (e) => write(current().copyWith(picture: e as ImageElement)),
+                  begin,
+                  commit,
+                  background: true),
+            ],
           ],
-        ],
-      ),
-    ),
-    // A drawing behind everything: an .svg, kept sharp at any size. Over
-    // the picture and under the video.
-    expanderAsSection(
-      Icons.draw_outlined,
-      CanvasExpander(
-        key: const ValueKey("backgroundDrawing"),
-        label: "Drawing",
-        remember: "backgroundDrawing",
-        trailing: drawing == null ? "None" : null,
-        children: [
-          CanvasControlGroup(
-              label: "Drawing",
-              hideCaption: true,
-              rule: false,
-              children: [
-                ...pictureChoosers(context, drawingPicked,
-                    fileKey: const ValueKey("backgroundAddDrawing"),
-                    fileIcon: drawing == null ? Icons.add : Icons.draw_outlined,
-                    fileTooltip: drawing == null
-                        ? "Put a drawing behind everything"
-                        : "Use another drawing",
-                    drawings: true,
-                    fromFile: () => pickCanvasVector(context)),
-                if (drawing != null) ...[
-                  CanvasDropdown<VectorFit>(
-                    key: const ValueKey("backgroundDrawingFit"),
-                    label: "Fit",
-                    value: drawing.fit,
-                    width: 86,
-                    options: [for (var f in VectorFit.values) (f, f.label)],
-                    onChanged: (v) {
-                      var d = current().drawing;
-                      if (d == null) return;
-                      now(current().copyWith(drawing: d.copyWith(fit: v)));
-                    },
-                  ),
-                  remove("drawing",
-                      () => now(current().copyWith(clearDrawing: true))),
-                ],
-              ]),
-        ],
-      ),
-    ),
-    expanderAsSection(
-      Icons.smart_display_outlined,
-      CanvasExpander(
-        key: const ValueKey("backgroundVideo"),
-        label: "Video",
-        remember: "backgroundVideo",
-        trailing: video == null ? "None" : null,
-        children: [
-          if (video == null)
+        ),
+      );
+
+  Widget drawing(VectorElement? drawing) => expanderAsSection(
+        Icons.draw_outlined,
+        CanvasExpander(
+          key: const ValueKey("backgroundDrawing"),
+          label: "Drawing",
+          remember: "backgroundDrawing",
+          trailing: drawing == null ? "None" : null,
+          children: [
             CanvasControlGroup(
-                label: "Video",
+                label: "Drawing",
                 hideCaption: true,
                 rule: false,
                 children: [
-                  CanvasIconButton(
-                    key: const ValueKey("backgroundAddVideo"),
-                    icon: Icons.video_library_outlined,
-                    tooltip: "Put a video behind everything",
-                    onPressed: () async {
-                      var source = await pickCanvasVideo(context, controller);
-                      if (source == null) return;
-                      // Playing by itself and looping, as a moving backdrop
-                      // should; nothing to press.
-                      now(current().copyWith(
-                          video: VideoElement(fresh("Background video"),
-                              controls: const [],
-                              clip: MediaClip(
-                                  playlist: [source],
-                                  volume: 1,
-                                  autoplay: true,
-                                  loop: MediaLoop.all))));
-                    },
-                  ),
-                  const CanvasHint(
-                      "A video behind everything, starting when the canvas "
-                      "plays and going round again. Take a green screen out "
-                      "of it and the pattern and picture show through."),
-                ])
-          else ...[
-            remove("video", () {
-              controller.video.stop(video.id);
-              now(current().copyWith(clearVideo: true));
-            }),
-            ...videoSettings(
-                context,
-                controller,
-                onPage(video),
-                (e) => write(current().copyWith(video: e as VideoElement)),
-                begin,
-                commit,
-                background: true),
+                  ...pictureChoosers(context, drawingPicked,
+                      fileKey: const ValueKey("backgroundAddDrawing"),
+                      fileIcon:
+                          drawing == null ? Icons.add : Icons.draw_outlined,
+                      fileTooltip: drawing == null
+                          ? "Put a drawing behind everything"
+                          : "Use another drawing",
+                      drawings: true,
+                      fromFile: () => pickCanvasVector(context)),
+                  if (drawing != null) ...[
+                    CanvasDropdown<VectorFit>(
+                      key: const ValueKey("backgroundDrawingFit"),
+                      label: "Fit",
+                      value: drawing.fit,
+                      width: 86,
+                      options: [for (var f in VectorFit.values) (f, f.label)],
+                      onChanged: (v) {
+                        var d = current().drawing;
+                        if (d == null) return;
+                        now(current().copyWith(drawing: d.copyWith(fit: v)));
+                      },
+                    ),
+                    remove("drawing",
+                        () => now(current().copyWith(clearDrawing: true))),
+                  ],
+                ]),
           ],
-        ],
-      ),
-    ),
-    // An existing background sound can be changed or removed here, but none
-    // is offered: soundtracks go on the timeline's channels.
-    if (sound != null)
-      expanderAsSection(
+        ),
+      );
+
+  Widget video(VideoElement? video) => expanderAsSection(
+        Icons.smart_display_outlined,
+        CanvasExpander(
+          key: const ValueKey("backgroundVideo"),
+          label: "Video",
+          remember: "backgroundVideo",
+          trailing: video == null ? "None" : null,
+          children: [
+            if (video == null)
+              CanvasControlGroup(
+                  label: "Video",
+                  hideCaption: true,
+                  rule: false,
+                  children: [
+                    CanvasIconButton(
+                      key: const ValueKey("backgroundAddVideo"),
+                      icon: Icons.video_library_outlined,
+                      tooltip: "Put a video behind everything",
+                      onPressed: () async {
+                        var source = await pickCanvasVideo(context, controller);
+                        if (source == null) return;
+                        // Playing by itself and looping, as a moving backdrop
+                        // should; nothing to press.
+                        now(current().copyWith(
+                            video: VideoElement(fresh("Background video"),
+                                controls: const [],
+                                clip: MediaClip(
+                                    playlist: [source],
+                                    volume: 1,
+                                    autoplay: true,
+                                    loop: MediaLoop.all))));
+                      },
+                    ),
+                    const CanvasHint(
+                        "A video behind everything, starting when the canvas "
+                        "plays and going round again. Take a green screen out "
+                        "of it and the pattern and picture show through."),
+                  ])
+            else ...[
+              remove("video", () {
+                controller.video.stop(video.id);
+                now(current().copyWith(clearVideo: true));
+              }),
+              ...videoSettings(
+                  context,
+                  controller,
+                  onPage(video),
+                  (e) => write(current().copyWith(video: e as VideoElement)),
+                  begin,
+                  commit,
+                  background: true),
+            ],
+          ],
+        ),
+      );
+
+  Widget sound(AudioElement sound) => expanderAsSection(
         Icons.library_music_outlined,
         CanvasExpander(
           key: const ValueKey("backgroundSound"),
@@ -228,6 +244,5 @@ List<Widget> backgroundMediaSettings(
                 background: true),
           ],
         ),
-      ),
-  ];
+      );
 }

@@ -10,9 +10,9 @@ import 'package:bruig/plugin_system/canvas/model/stage_camera.dart';
 // way it looks, and where a stage point lands on the page. The stage is in
 // metres: x across, y up from the floor, z towards the camera's start. The
 // camera always looks at a point a metre above the floor's middle (unless
-// panned), swung round it ([yaw]) and raised above it ([pitch]). Position,
-// distance and lens are all there is to set: a free camera with its own aim
-// is easily lost.
+// panned), swung round it ([yaw]) and raised above it ([pitch]). Its swing,
+// height, distance, lens and an aim moved from that point are all there is
+// to set: a camera flown freely is easily lost.
 
 /// _target is the point a camera looks at: a metre above the middle of
 /// the floor.

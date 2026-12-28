@@ -52,10 +52,10 @@ enum StageLight {
   /// shadowSlant is which way and how far the shadows fall, as metres
   /// across the floor for each metre of height.
   double get shadowSlant => switch (this) {
-        goldenHour => 1.2,
-        daylight => 0.35,
-        night => -0.2,
-        _ => 0.15,
+        goldenHour => 0.3,
+        daylight => 0.0875,
+        night => -0.05,
+        _ => 0.0375,
       };
 }
 

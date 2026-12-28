@@ -194,49 +194,47 @@ class Staging {
     var stage = this.stage(spot.stage);
     if (stage == null) return null;
     var view = StageView(stage.box, camera(stage, frame));
-    var set = stage.value;
-    var turn = spot.facing * math.pi / 180;
-    if (e is Character3dElement) {
-      // A card as big as a person with their arms out a little, standing on
-      // the spot turned to the camera: what is picked and outlined, its feet
-      // in the middle of its bottom edge.
-      var r = view.right;
-      var corners = <SeenPoint>[
-        for (var (across, up) in const [
-          (-0.45, 1.75),
-          (0.45, 1.75),
-          (0.45, 0.0),
-          (-0.45, 0.0)
-        ])
-          view.see(spot.x + r.x * across, spot.lift + r.y * across + up,
-              spot.z + r.z * across)
-      ];
-      if (corners.any((p) => p.depth <= StageView.nearest)) return null;
-      var feet = view.see(spot.x, spot.lift, spot.z);
-      return Staged(
-          spot: spot,
-          stage: set,
-          view: view,
-          quad: [for (var p in corners) p.page],
-          depth: feet.depth,
-          foot: feet.page);
-    }
-    // A flat: its own box, longer side as long as the spot says, stood up,
-    // turned to the camera, laid down or hung on the wall. A straight line's
-    // box is given some height or width round its stroke, for a plane.
-    var rect = Rect.fromLTWH(e.x, e.y, e.width, e.height);
-    var thin = e is LineElement ? math.max(e.strokeWidth * 4, 8.0) : 1.0;
-    if (rect.width < thin) {
-      rect = Rect.fromCenter(
-          center: rect.center, width: thin, height: rect.height);
-    }
-    if (rect.height < thin) {
-      rect =
-          Rect.fromCenter(center: rect.center, width: rect.width, height: thin);
-    }
+    return e is Character3dElement
+        ? _character(spot, stage.value, view)
+        : _flat(e, spot, stage.value, view);
+  }
+
+  /// _character is a 3D character on [spot]: a card as big as a person
+  /// with their arms out a little, standing on the spot turned to the
+  /// camera, which is what is picked and outlined, its feet in the middle
+  /// of its bottom edge. Its own scene draws the figure.
+  static Staged? _character(StageSpot spot, StageSet set, StageView view) {
+    var r = view.right;
+    var corners = <SeenPoint>[
+      for (var (across, up) in const [
+        (-0.45, 1.75),
+        (0.45, 1.75),
+        (0.45, 0.0),
+        (-0.45, 0.0)
+      ])
+        view.see(spot.x + r.x * across, spot.lift + r.y * across + up,
+            spot.z + r.z * across)
+    ];
+    if (corners.any((p) => p.depth <= StageView.nearest)) return null;
+    var feet = view.see(spot.x, spot.lift, spot.z);
+    return Staged(
+        spot: spot,
+        stage: set,
+        view: view,
+        quad: [for (var p in corners) p.page],
+        depth: feet.depth,
+        foot: feet.page);
+  }
+
+  /// _flat is [e] on [spot]: its own box, longer side as long as the spot
+  /// says, stood up, turned to the camera, laid down or hung on the wall.
+  static Staged? _flat(
+      CanvasElement e, StageSpot spot, StageSet set, StageView view) {
+    var rect = _plane(e);
     var longest = math.max(rect.width, rect.height);
     var tall = spot.height * rect.height / longest,
         wide = spot.height * rect.width / longest;
+    var turn = spot.facing * math.pi / 180;
     StagePoint across = switch (spot.stand) {
       SpotStand.camera => view.right,
       SpotStand.wall => (x: 1.0, y: 0.0, z: 0.0),
@@ -267,24 +265,8 @@ class Staging {
     var foot = spot.stand == SpotStand.floor
         ? middle.page
         : view.see(f.x, f.y, f.z).page;
-    // Standing, it throws a shadow on the floor under it: as wide as it is,
-    // a little deep, pushed the way the light throws it.
-    Path? shadow;
-    if (set.light.shadows &&
-        (spot.stand == SpotStand.upright || spot.stand == SpotStand.camera)) {
-      var deep = math.max(0.12, math.min(wide, tall) * 0.14);
-      var push = tall * set.light.shadowSlant * 0.25;
-      var points = <Offset>[];
-      for (var k = 0; k < 24; k++) {
-        var a = k / 24 * 2 * math.pi;
-        var side = math.cos(a) * wide * 0.52, depth = math.sin(a) * deep;
-        var p = view.see(f.x + across.x * side - across.z * depth + push, 0,
-            f.z + across.z * side + across.x * depth);
-        if (p.depth <= StageView.nearest) break;
-        points.add(p.page);
-      }
-      if (points.length == 24) shadow = Path()..addPolygon(points, true);
-    }
+    var standing =
+        spot.stand == SpotStand.upright || spot.stand == SpotStand.camera;
     return Staged(
         spot: spot,
         stage: set,
@@ -292,8 +274,45 @@ class Staging {
         quad: [for (var p in seen) p.page],
         depth: middle.depth,
         foot: foot,
-        shadow: shadow,
+        shadow: set.light.shadows && standing
+            ? _shadow(view, set.light, f, across, wide, tall)
+            : null,
         matrix: matrix);
+  }
+
+  /// _plane is [e]'s box as a flat on a stage: a straight line's is given
+  /// some height or width round its stroke.
+  static Rect _plane(CanvasElement e) {
+    var rect = Rect.fromLTWH(e.x, e.y, e.width, e.height);
+    var thin = e is LineElement ? math.max(e.strokeWidth * 4, 8.0) : 1.0;
+    if (rect.width < thin) {
+      rect = Rect.fromCenter(
+          center: rect.center, width: thin, height: rect.height);
+    }
+    if (rect.height < thin) {
+      rect =
+          Rect.fromCenter(center: rect.center, width: rect.width, height: thin);
+    }
+    return rect;
+  }
+
+  /// _shadow is the shadow a flat standing at [foot] throws on the floor
+  /// under it: as wide as it is, a little deep, pushed the way [light]
+  /// throws it; null where any of it is behind the camera.
+  static Path? _shadow(StageView view, StageLight light, StagePoint foot,
+      StagePoint across, double wide, double tall) {
+    var deep = math.max(0.12, math.min(wide, tall) * 0.14);
+    var push = tall * light.shadowSlant;
+    var points = <Offset>[];
+    for (var k = 0; k < 24; k++) {
+      var a = k / 24 * 2 * math.pi;
+      var side = math.cos(a) * wide * 0.52, depth = math.sin(a) * deep;
+      var p = view.see(foot.x + across.x * side - across.z * depth + push, 0,
+          foot.z + across.z * side + across.x * depth);
+      if (p.depth <= StageView.nearest) return null;
+      points.add(p.page);
+    }
+    return Path()..addPolygon(points, true);
   }
 
   /// inOrder is its elements in drawing order: each element standing on a

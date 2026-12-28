@@ -41,6 +41,9 @@ class StageSpot {
   /// facing is which way round it stands, in degrees, before the camera is
   /// taken into account: nought faces where the camera starts.
   final double facing;
+
+  /// stand is how it stands: upright, turned to the camera, laid on the
+  /// floor or hung on the wall.
   final SpotStand stand;
 
   const StageSpot(this.stage,

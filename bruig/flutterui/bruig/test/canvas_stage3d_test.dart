@@ -233,6 +233,32 @@ void main() {
       expect(stageIn(c).value.camera.pitch, greaterThan(const StageCamera().pitch));
     });
 
+    testWidgets("an orbit step draws again the floors and lights, not the "
+        "shots", semanticsEnabled: false, (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var c = CanvasController(CanvasDocument(frames: 48).addElement(stage()));
+      addTearDown(c.dispose);
+      c.selectOnly("st");
+      setTestScreen(tester, const Size(900, 3000));
+      await tester.pumpWidget(host(c));
+      await tester.pumpAndSettle();
+      // Each tile's picture by its slot: a new id is a new picture.
+      Map<String, String> pictures() => {
+            for (var t in tester.widgetList<TileSnapshot>(
+                find.byType(TileSnapshot, skipOffstage: false)))
+              t.slot!: t.id,
+          };
+      var before = pictures();
+      await tap(tester, "stageYaw-more");
+      var after = pictures();
+      var redrawn = {
+        for (var slot in before.keys)
+          if (after[slot] != before[slot]) slot.split("|").last.split(":").first,
+      };
+      expect(redrawn, {"FloorPattern", "StageLight"},
+          reason: "the shots do not show the camera they are seen from");
+    });
+
     const floorTiles = "the Floor tiles each draw their own floor";
     testWidgets(floorTiles, semanticsEnabled: false, (tester) async {
       SharedPreferences.setMockInitialValues({});
