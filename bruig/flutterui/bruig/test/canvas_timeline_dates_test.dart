@@ -39,6 +39,14 @@ void main() {
       expect(gapWords(1), "1 yr");
     });
 
+    test("a year is a whole number from 1000 to 3000, its gaps in years", () {
+      expect([isYear(2030), isYear(2026.5), isYear(30), isYear(1e16)],
+          [true, false, false, false]);
+      expect(inYears(2026.5), isTrue, reason: "a date through the year");
+      expect([yearsWords(0), yearsWords(1), yearsWords(12)],
+          ["same year", "1 yr", "12 yrs"]);
+    });
+
     test("a short span ticked by the month, from the first whole one", () {
       var ticks = monthStarts(
           isoDateYear("2026-01-15")!, isoDateYear("2026-06-20")!, 1);

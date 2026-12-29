@@ -212,10 +212,10 @@ List<ColourSlot> colourSlotsFor(CanvasController controller) {
                     ? "${i + 1}"
                     : c.data.categories[i],
                 ring: false,
-                color: sliceColour(c, i),
+                color: itemColour(c, i),
                 withColour: (x) => c.copyWith(sliceColors: [
                       for (var j = 0; j < c.data.categories.length; j++)
-                        j == i ? (x ?? sliceColour(c, j)) : sliceColour(c, j),
+                        j == i ? (x ?? itemColour(c, j)) : itemColour(c, j),
                     ]),
                 canBeNone: false),
         if (drawn.contains(ChartColourKind.series))

@@ -147,16 +147,10 @@ void main() {
       expect([for (var p in lit.reading.panels) p.colour],
           [const Color(0xFF123456), null, null]);
       // Drawn: a panel each, found where it was drawn.
-      var parts = <ChartPart>[];
-      chartParts = parts;
-      var recorder = ui.PictureRecorder();
-      paintChart(
-          ui.Canvas(recorder),
-          const Rect.fromLTWH(0, 0, 600, 400),
+      var parts = chartPartsOf(
           ChartElement(const ElementBase(id: "c", width: 600, height: 400),
-              type: ChartType.line, data: lit.data, reading: lit.reading));
-      chartParts = null;
-      recorder.endRecording().dispose();
+              type: ChartType.line, data: lit.data, reading: lit.reading),
+          const Rect.fromLTWH(0, 0, 600, 400));
       expect(parts.where((p) => p.kind == ChartPartKind.mark), hasLength(3));
     });
 

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -24,9 +25,6 @@ const _rect = Rect.fromLTWH(0, 0, 400, 260);
 /// _failingYet is the tests that fail today, by name, with the stage that
 /// makes them pass.
 const _failingYet = {
-  "a paint that throws leaves no one collecting parts": "stage 2",
-  "the key's press targets are where it is drawn under live words": "stage 2",
-  "a two-series bullet's key swatches are its marks' colours": "stage 2",
   "with the key on, a way's key lists only colours it draws": "stage 3",
   "pictogram rows and one big icon draw the chosen shape": "stage 3",
   "a waterfall's marks after an empty row are their own categories'": "stage 3",
@@ -66,16 +64,23 @@ int _rgb(ByteData b, Offset p) {
 int _rgbOf(Color c) => c.toARGB32() & 0xFFFFFF;
 
 /// _parts is where [e] draws its parts, as the Charts tab finds them.
-List<ChartPart> _parts(ChartElement e) {
-  var found = chartParts = <ChartPart>[];
-  try {
-    var rec = ui.PictureRecorder();
-    paintChart(ui.Canvas(rec), _rect, e);
-    rec.endRecording().dispose();
-  } finally {
-    chartParts = null;
-  }
-  return found;
+List<ChartPart> _parts(ChartElement e) => chartPartsOf(e, _rect);
+
+/// _Unreadable is values that throw when read: a paint that fails part way.
+class _Unreadable extends ListBase<double> {
+  @override
+  final int length;
+  _Unreadable(this.length);
+  @override
+  set length(int _) => throw UnsupportedError("fixed");
+  @override
+  double operator [](int i) => throw const _Unread();
+  @override
+  void operator []=(int i, double v) => throw UnsupportedError("fixed");
+}
+
+class _Unread implements Exception {
+  const _Unread();
 }
 
 List<ChartPart> _marks(ChartElement e) => [
@@ -161,25 +166,27 @@ void main() {
 
   // The Charts tab, a morph and a camera's aim each collect parts round one
   // paint; a paint that throws must not leave every later paint collecting.
-  // A waffle with an empty cell throws today; once it draws, any paint
-  // that throws will do.
   _test("a paint that throws leaves no one collecting parts", () {
-    var bad = _gapped(plainChart(ChartType.waffle, null));
+    var plain = plainChart(ChartType.pie, null);
+    var bad = plain.copyWith(
+        data: plain.data.copyWith(series: [
+      plain.data.series.first.copyWith(values: _Unreadable(3))
+    ]));
     ui.Canvas canvas() => ui.Canvas(ui.PictureRecorder());
     expect(() => paintMorph(canvas(), _rect, bad, bad, _rect, 0.5),
-        throwsA(anything));
-    expect(chartParts, isNull, reason: "a morph");
-    chartParts = null;
-    expect(() => chartAimRect(bad, "leader", 0, const CanvasDocument()),
-        throwsA(anything));
-    expect(chartParts, isNull, reason: "a camera's aim");
-    chartParts = null;
+        throwsA(isA<_Unread>()));
+    expect(gatheringParts, isFalse, reason: "a morph");
+    expect(() => chartAimRect(bad, "item:Staked", 0, const CanvasDocument()),
+        throwsA(isA<_Unread>()));
+    expect(gatheringParts, isFalse, reason: "a camera's aim");
     var noted = bad.copyWith(showLegend: false, notes: const [
       ChartNote(kind: ChartNoteKind.label, who: "Staked", text: "Most")
     ]);
-    expect(() => paintChart(canvas(), _rect, noted), throwsA(anything));
-    expect(chartParts, isNull, reason: "a chart with notes on its marks");
-    chartParts = null;
+    expect(() => chartPartsOf(noted, _rect), throwsA(isA<_Unread>()));
+    expect(gatheringParts, isFalse, reason: "a chart with notes on its marks");
+    // And the next paint gathers its own parts alone.
+    expect(chartPartsOf(plain, _rect), isNotEmpty);
+    expect(gatheringParts, isFalse);
   });
 
   // A title whose live words wrap differently from its raw text moves the
@@ -216,6 +223,28 @@ void main() {
     for (var m in _marks(e)) {
       expect(_rgb(shot, m.rect.center), _rgbOf(key[m.index].colour),
           reason: "item ${m.index}");
+    }
+  });
+
+  // A design device or a received chart may set the gap past its range:
+  // the bars are drawn as at the widest gap, never inside out.
+  _test("a bar gap past its range draws as the widest gap", () async {
+    for (var (t, w) in everyWay()) {
+      if (!const {
+        ChartType.bar,
+        ChartType.horizontalBar,
+        ChartType.candlestick,
+        ChartType.diverging,
+        ChartType.waterfall,
+        ChartType.pyramid,
+      }.contains(t)) {
+        continue;
+      }
+      var e = plainChart(t, w);
+      expect(e.copyWith(barGap: 5).barShare, closeTo(0.1, 1e-9));
+      var widest = await _shot(e.copyWith(barGap: 0.9));
+      expect(_differing(await _shot(e.copyWith(barGap: 5)), widest), 0,
+          reason: wayName(t, w));
     }
   });
 

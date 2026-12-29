@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -1799,8 +1800,7 @@ KindFit _fitFunnel(Ticked t) {
 }
 
 KindFit _fitTimeline(Ticked t) {
-  var years = t.first.isNotEmpty &&
-      t.first.every((v) => v == v.roundToDouble() && v > 1000 && v < 3000);
+  var years = t.first.isNotEmpty && t.first.every(isYear);
   return !years && t.p.dates.isEmpty
       ? const KindFit(0.4, "Its numbers aren't years or dates.")
       : KindFit.good;

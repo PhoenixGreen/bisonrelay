@@ -52,10 +52,10 @@ Future<Color> _at(ChartElement e, int x, int y) async {
 void main() {
   test("a slice takes its own colour before a series' or the palette's", () {
     var pie = _pie(slices: const [_amber]);
-    expect(sliceColour(pie, 0), _amber);
-    expect(sliceColour(pie, 1), chartPalette[1],
+    expect(itemColour(pie, 0), _amber);
+    expect(itemColour(pie, 1), chartPalette[1],
         reason: "a slice with no colour of its own falls back");
-    expect(sliceColour(_pie(), 0), chartPalette[0]);
+    expect(itemColour(_pie(), 0), chartPalette[0]);
   });
 
   test("nothing is written for a pie with none", () {

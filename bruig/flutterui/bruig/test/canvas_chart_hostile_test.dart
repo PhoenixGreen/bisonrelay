@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 
+import 'canvas_chart_cost_test.dart' show heavyWays;
 import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
 
 // canvas_chart_hostile_test.dart draws every way of every chart type from
@@ -16,17 +17,20 @@ import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
 // budget: a chart is painted every frame, so a slow one stalls the app.
 
 /// _HostileCase is one kind of hostile numbers: how a plain sample is made
-/// hostile, which types it means anything to (all where null), and how
-/// long one draw of it may take: the fastest of three, the second and
-/// third tried only when the first is over, as the suite runs on a loaded
-/// machine.
+/// hostile, which types it means anything to (all where null), the ways
+/// left to another test ([leaves]), and how long one draw of it may take:
+/// the fastest of three, the second and third tried only when the first is
+/// over, as the suite runs on a loaded machine.
 class _HostileCase {
   final String name;
   final Set<ChartType>? types;
+  final Set<String> leaves;
   final ChartElement Function(ChartElement plain) make;
   final Duration budget;
   const _HostileCase(this.name, this.make,
-      {this.types, this.budget = const Duration(milliseconds: 250)});
+      {this.types,
+      this.leaves = const {},
+      this.budget = const Duration(milliseconds: 250)});
 }
 
 /// _reseries is [c] with each series' values from [values] and its
@@ -59,7 +63,8 @@ final _hostileCases = [
                   (i + s).isEven ? 1.7e308 : -1.7e308
               ])),
   // Ten thousand categories, unwritten: what is timed is the layout, not
-  // ten thousand names.
+  // ten thousand names. The heavy ways are timed on many categories, data
+  // new each time, by canvas_chart_cost_test.dart.
   _HostileCase(
       "many",
       (c) => _reseries(
@@ -71,6 +76,7 @@ final _hostileCases = [
           (s) =>
               [for (var i = 0; i < 10000; i++) ((i * 37 + s * 11) % 101) + 1.0],
           categories: [for (var i = 0; i < 10000; i++) "c$i"]),
+      leaves: heavyWays.keys.toSet(),
       budget: const Duration(milliseconds: 750)),
   // A single value in the millions: a sheet of votes for seats, people
   // for icons.
@@ -115,6 +121,7 @@ void main() {
       for (var (t, w) in everyWay()) {
         if (h.types != null && !h.types!.contains(t)) continue;
         var name = wayName(t, w);
+        if (h.leaves.contains(name)) continue;
         test(name, () {
           var e = h.make(plainChart(t, w));
           var fastest = _drawTime(e);

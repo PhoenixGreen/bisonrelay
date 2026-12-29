@@ -2299,10 +2299,12 @@ designs for (an empty cell, ±1.7e308, ten thousand categories, a count of
 five million, a dotted line a millionth wide, every event on one date past
 2^53, two categories too close for a double to step between) and holds
 each draw to not throwing within a time budget, as a chart is painted
-every frame. `test/canvas_chart_cost_test.dart` holds each way whose
-layout grows with the data to a budget at ten thousand categories, from
-data of its own each try, and every way drawn a second time to working
-nothing out again (`keptMadeForTest`). `test/canvas_chart_marks_test.dart`
+every frame; its ten thousand categories leave the heavy ways to
+`test/canvas_chart_cost_test.dart`, which holds each way whose layout
+grows with the data to a budget (`heavyWays`: at the fewest categories
+where the budget is three times its cost and below what it cost when
+worked out every frame), from data of its own each try, and every way
+drawn a second time to working nothing out again (`keptMadeForTest`). `test/canvas_chart_marks_test.dart`
 holds the marks to what the data, key and notes say: an empty cell leaves
 the others drawn, the key's colours and press targets are the marks', a
 note stays on its mark. A check that does not pass yet is skipped in its
@@ -2346,6 +2348,52 @@ A painter runs every frame, so it reads its numbers through
   sheet. A new reading is new data, so nothing kept outlives it.
   `LabelPlacer` files what is placed by the squares of a grid, so a label
   is held only to its neighbours.
+
+### One of each: what every painter shares
+
+The painters agree because they ask `render/chart_common.dart` rather
+than keep a copy each:
+
+- **An item's colour** is `itemColour`, for its marks, its key swatch
+  (`legendEntriesForTest` shows the key's lines), its morph and the colour
+  panels' slice swatches alike: the reading's own colour (a highlight, a
+  colour-by), else a colour the way draws by meaning (up or down, a
+  shade), else the slice colours, and past those the rule its marks have
+  always drawn with, by way: the first series' colour for the infographic
+  types' second ways, series by series on a round chart or parliament of
+  several, the palette otherwise. Words on a fill take `inkOn` (one dark,
+  `chartDarkInk`, or white), or `inkOver` where the fill may be too faint
+  to carry them.
+- **Writing.** `ChartElement.words` is a `ChartWords` kept by the
+  element: the label and value types for each alignment and size made
+  once (`label`, `figure`), so the layout cache finds each by identity;
+  values written as their series writes them (`format`, `formatSeries`;
+  -1 for the chart's own, a stack's total); a muted ink (`quiet`); a box
+  written in (`ChartWords.write`), widths and the room kept for names
+  (`nameRoom`). Words a painter places itself (notes, a line's name at
+  its end, the date while playing, a split chart's panel names) are a
+  `ChartText`: laid out by `layoutText` like any label, so the type's
+  spacing, case and outline hold.
+- **Arrival.** `sliceProgress` is how far one item has come, its size and
+  its fade (a slice, a candle, an infographic's item; bars and lines,
+  which arrive a series at a time, work theirs from each series' own
+  reveal); `chartShowing` is how much of the chart, and `notesArrived` the
+  notes, which follow the marks.
+- **Years.** A number from 1000 to 3000 reads as a year or a date through
+  one (`inYears`, `isYear`, `yearsWords` in `model/decimal_dates.dart`),
+  for the timelines and for the presets that ask whether a sheet is
+  years.
+- **A bar's width** is its slot times `ChartElement.barShare`, the gap
+  held to its range however it was set.
+- **Where things are drawn.** Each painter notes its parts as it draws
+  (`notePart`: the title, the key, the plot, each mark and note), which
+  costs nothing unless someone is gathering them. `chartPartsOf` paints a
+  chart to find them, for the Charts tab, a morph, a camera's aim and the
+  notes bound to marks; it gathers round one paint only (`partsWhile`), so
+  a paint that throws leaves no one collecting, and `gatheringParts` says
+  whether the key's block is worth measuring. The key's press targets
+  (`chartLegendRects`) are measured by the same walk over the stacked
+  title and description that the paint takes, live words and all.
 
 ### What is saved, and what is remade
 

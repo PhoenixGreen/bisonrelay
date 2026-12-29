@@ -6,7 +6,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
-import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/painting.dart';
 
 // chart_timelines.dart is the timeline's other ways: spans packed into
@@ -81,15 +80,12 @@ List<_Ev> _eventsOf(ChartData d) {
   return List.unmodifiable(out);
 }
 
-bool _years(List<_Ev> evs) => evs.every((v) =>
-    v.start == v.start.roundToDouble() && v.start > 1000 && v.start < 3000);
+bool _years(List<_Ev> evs) => evs.every((v) => isYear(v.start));
 
 /// _dated is whether [evs] are dates through the year (2026.45, from a
 /// cell "2026-06-15"; see decimal_dates.dart), not whole years.
 bool _dated(List<_Ev> evs) =>
-    evs.isNotEmpty &&
-    !_years(evs) &&
-    evs.every((v) => v.start > 1000 && v.start < 3000);
+    evs.isNotEmpty && !_years(evs) && evs.every((v) => inYears(v.start));
 
 /// _datedOf is whether [e]'s events are dates through the year, kept by
 /// the data.
@@ -99,51 +95,10 @@ bool _datedOf(ChartElement e) =>
 /// _when writes a date: a year as itself (not "2,016"), a date through the
 /// year as one ("15 Jun 2026", on a timeline of dates), else as its series.
 String _when(ChartElement e, double v, [int s = 0]) {
-  if (v > 1000 && v < 3000) {
-    if (v == v.roundToDouble()) return "${v.round()}";
-    if (_datedOf(e)) return writeDate(v);
-  }
+  if (isYear(v)) return "${v.round()}";
+  if (inYears(v) && _datedOf(e)) return writeDate(v);
   return formatSeries(e, s, v);
 }
-
-Color _colour(ChartElement e, int i) =>
-    e.reading.colourAt(i) ??
-    (i < e.sliceColors.length
-        ? e.sliceColors[i]
-        : chartPalette[i % chartPalette.length]);
-
-Color _quiet(ChartElement e, [double a = 0.3]) =>
-    e.labelSpec.color.withValues(alpha: a);
-
-Color _ink(Color fill) => fill.computeLuminance() > 0.45
-    ? const Color(0xFF1B1B1B)
-    : const Color(0xFFFFFFFF);
-
-TextSpec _lab(ChartElement e,
-        {TextAlignSpec align = TextAlignSpec.center, double? size}) =>
-    e.labelSpec.copyWith(
-        align: align,
-        verticalAlign: VerticalAlignSpec.middle,
-        fontSize: size ?? e.labelSpec.fontSize);
-
-TextSpec _fig(ChartElement e,
-        {TextAlignSpec align = TextAlignSpec.center, double? size}) =>
-    e.valueSpec.copyWith(
-        align: align,
-        verticalAlign: VerticalAlignSpec.middle,
-        fontSize: size ?? e.valueSpec.fontSize);
-
-void _say(ui.Canvas canvas, String s, TextSpec spec, Rect box) {
-  if (s.isEmpty || box.width <= 1 || box.height <= 1) return;
-  paintTextInBox(canvas, s, spec, box);
-}
-
-double _widthOf(String s, TextSpec spec) =>
-    s.isEmpty ? 0 : layoutText(s, spec, maxWidth: double.infinity).width;
-
-/// _drawn is how much of a line drawn on is showing.
-double _drawn(ChartElement e, double reveal) =>
-    e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
 
 /// _Scale places dates across a span of the page.
 class _Scale {
@@ -236,12 +191,13 @@ double _axisHeight(ChartElement e) => e.labelSpec.fontSize * 1.9;
 void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
     double drawn) {
   var line = Paint()
-    ..color = _quiet(e, 0.45)
+    ..color = e.words.quiet(0.45)
     ..strokeWidth = 1.2;
   canvas.drawLine(Offset(sc.left, y),
       Offset(sc.left + (sc.right - sc.left) * drawn, y), line);
-  var spec = _lab(e, size: e.labelSpec.fontSize * 0.85)
-      .copyWith(color: _quiet(e, 0.7));
+  var spec = e.words
+      .label(TextAlignSpec.center, e.labelSpec.fontSize * 0.85)
+      .copyWith(color: e.words.quiet(0.7));
   var room = e.labelSpec.fontSize * 4.5;
   // Evenly spaced: the time between neighbours, in the gaps.
   if (sc.knots.length > 1) {
@@ -250,7 +206,7 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
       var a = sc.x(k[i]), b = sc.x(k[i + 1]);
       if (b > sc.left + (sc.right - sc.left) * drawn) break;
       canvas.drawLine(Offset(a, y), Offset(a, y + 5), line);
-      _say(
+      ChartWords.write(
           canvas,
           _gapWords(k[i + 1] - k[i], years, e),
           spec.copyWith(italic: true),
@@ -273,7 +229,7 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
       var x = sc.x(v);
       if (x > sc.left + (sc.right - sc.left) * drawn) break;
       canvas.drawLine(Offset(x, y), Offset(x, y + 5), line);
-      _say(
+      ChartWords.write(
           canvas,
           monthLabel(v),
           spec,
@@ -292,7 +248,7 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
     var x = sc.x(v);
     if (x > sc.left + (sc.right - sc.left) * drawn) break;
     canvas.drawLine(Offset(x, y), Offset(x, y + 5), line);
-    _say(
+    ChartWords.write(
         canvas,
         _when(e, v),
         spec,
@@ -306,10 +262,7 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
 /// _gapWords is the time between two neighbours: "12 yrs", or as written.
 String _gapWords(double d, bool years, ChartElement e) {
   if (!years && _datedOf(e)) return gapWords(d);
-  if (years) {
-    var n = d.round();
-    return n == 0 ? "same year" : "$n yr${n == 1 ? "" : "s"}";
-  }
+  if (years) return yearsWords(d);
   return "+${formatSeries(e, 0, d)}";
 }
 
@@ -333,11 +286,8 @@ String _gapWords(double d, bool years, ChartElement e) {
 
 /// _gutter is how wide group names are written at the left, capped.
 double _gutter(ChartElement e, List<String> names, double cap) {
-  var spec = _lab(e, align: TextAlignSpec.left);
-  var w = 0.0;
-  for (var n in names) {
-    w = math.max(w, _widthOf(n, spec));
-  }
+  var spec = e.words.label(TextAlignSpec.left);
+  var w = e.words.widest(names, spec);
   return w <= 0 ? 0 : math.min(cap, w + spec.fontSize);
 }
 
@@ -363,14 +313,14 @@ void _spans(
       Rect.fromLTRB(area.left, area.top, area.right, area.bottom - axisH);
   var sc = _scaleOf(evs, plot.left, plot.right, e: e);
   _spanRows(canvas, e, reveal, plot, sc, evs, 0, evs.length);
-  _axis(canvas, e, sc, plot.bottom + 2, _years(evs), _drawn(e, reveal));
+  _axis(canvas, e, sc, plot.bottom + 2, _years(evs), chartShowing(e, reveal));
 }
 
 /// _spanRows draws [evs] as bars packed into rows in [band]; [k0] of [n] on.
 void _spanRows(ui.Canvas canvas, ChartElement e, double reveal, Rect band,
     _Scale sc, List<_Ev> evs, int k0, int n) {
   var fs = e.labelSpec.fontSize;
-  var spec = _lab(e, align: TextAlignSpec.left);
+  var spec = e.words.label(TextAlignSpec.left);
   var pad = fs * 0.5;
   var dia = fs * 0.55;
   // Where each would reach with its name: inside it, past it, or before it
@@ -379,7 +329,8 @@ void _spanRows(ui.Canvas canvas, ChartElement e, double reveal, Rect band,
   var side = <int>[]; // 0 inside, 1 past, -1 before
   for (var v in evs) {
     var l = sc.x(v.start), r = sc.x(v.last);
-    var w = e.showXLabels ? _widthOf(e.data.categories[v.i], spec) : 0.0;
+    var w =
+        e.showXLabels ? ChartWords.width(e.data.categories[v.i], spec) : 0.0;
     var fits = v.end != null && w + pad * 2 <= r - l;
     if (v.end == null) {
       l -= dia;
@@ -405,7 +356,7 @@ void _spanRows(ui.Canvas canvas, ChartElement e, double reveal, Rect band,
   for (var (k, v) in evs.indexed) {
     var p = sliceProgress(e, reveal, k0 + k, n);
     if (p.gone) continue;
-    var colour = p.tint(_colour(e, v.i));
+    var colour = p.tint(itemColour(e, v.i));
     var y = top0 + rowH * rows[k] + (rowH - barH) / 2;
     var l = sc.x(v.start);
     Rect mark;
@@ -438,12 +389,12 @@ void _spanRows(ui.Canvas canvas, ChartElement e, double reveal, Rect band,
       _ => Rect.fromLTRB(
           band.left, y, math.max(band.left, mark.left - pad), y + barH),
     };
-    _say(
+    ChartWords.write(
         canvas,
         name,
         spec.copyWith(
             align: side[k] < 0 ? TextAlignSpec.right : TextAlignSpec.left,
-            color: side[k] == 0 ? _ink(colour) : e.labelSpec.color,
+            color: side[k] == 0 ? inkOn(colour) : e.labelSpec.color,
             fontSize: math.min(fs, barH * 0.7)),
         box);
   }
@@ -462,25 +413,25 @@ void _lanes(
       area.left + gutter, area.top, area.right, area.bottom - axisH);
   var sc = _scaleOf(evs, plot.left + 4, plot.right, e: e);
   var laneH = plot.height / groups.length;
-  var spec = _lab(e, align: TextAlignSpec.left).copyWith(weight: 700);
+  var spec = e.words.label(TextAlignSpec.left).copyWith(weight: 700);
   var k0 = 0;
   for (var (g, name) in groups.indexed) {
     var lane =
         Rect.fromLTWH(plot.left, plot.top + laneH * g, plot.width, laneH);
-    if (g.isOdd) canvas.drawRect(lane, Paint()..color = _quiet(e, 0.06));
-    canvas.drawLine(
-        lane.bottomLeft, lane.bottomRight, Paint()..color = _quiet(e, 0.18));
+    if (g.isOdd) canvas.drawRect(lane, Paint()..color = e.words.quiet(0.06));
+    canvas.drawLine(lane.bottomLeft, lane.bottomRight,
+        Paint()..color = e.words.quiet(0.18));
     var mine = [
       for (var v in evs)
         if (groups.length == 1 || e.reading.groupAt(v.i) == name) v
     ];
-    _say(canvas, name, spec,
+    ChartWords.write(canvas, name, spec,
         Rect.fromLTWH(area.left, lane.top, gutter - 6, lane.height));
     _spanRows(canvas, e, reveal, lane.deflate(laneH * 0.08), sc, mine, k0,
         evs.length);
     k0 += mine.length;
   }
-  _axis(canvas, e, sc, plot.bottom + 2, _years(evs), _drawn(e, reveal));
+  _axis(canvas, e, sc, plot.bottom + 2, _years(evs), chartShowing(e, reveal));
 }
 
 // ------------------------------------------------------------ stems
@@ -497,8 +448,9 @@ void _stemmed(ui.Canvas canvas, ChartElement e, double reveal, Rect band,
   var half = math.min(y - band.top, band.bottom - y) - dot * 2;
   var h0 = (e.showXLabels ? fs * 1.3 : 0) + vs * 1.3;
   var fit = (half / (h0 + 4)).clamp(0.45, 1.0);
-  var labSpec = _lab(e, size: fs * fit);
-  var figSpec = _fig(e, size: vs * fit).copyWith(weight: 800);
+  var labSpec = e.words.label(TextAlignSpec.center, fs * fit);
+  var figSpec =
+      e.words.figure(TextAlignSpec.center, vs * fit).copyWith(weight: 800);
   var labH = e.showXLabels ? fs * 1.3 * fit : 0.0, figH = vs * 1.3 * fit;
   var h = labH + figH;
   var gap = 4.0;
@@ -507,11 +459,11 @@ void _stemmed(ui.Canvas canvas, ChartElement e, double reveal, Rect band,
     var p = sliceProgress(e, reveal, k0 + k, count);
     if (p.gone) continue;
     var x = sc.x(v.start);
-    var colour = p.tint(_colour(e, v.i));
+    var colour = p.tint(itemColour(e, v.i));
     var name = e.data.categories[v.i];
     var w = math.min(
-        math.max(e.showXLabels ? _widthOf(name, labSpec) : 0.0,
-                _widthOf(_when(e, v.start), figSpec)) +
+        math.max(e.showXLabels ? ChartWords.width(name, labSpec) : 0.0,
+                ChartWords.width(_when(e, v.start), figSpec)) +
             8,
         band.width * 0.3);
     Rect? box;
@@ -536,10 +488,13 @@ void _stemmed(ui.Canvas canvas, ChartElement e, double reveal, Rect band,
       canvas.drawLine(
           Offset(x, y), Offset(x, up ? box.bottom : box.top), stemPaint);
       var top = box.top;
-      _say(canvas, _when(e, v.start), figSpec.copyWith(color: colour),
+      ChartWords.write(
+          canvas,
+          _when(e, v.start),
+          figSpec.copyWith(color: colour),
           Rect.fromLTWH(box.left, top, box.width, figH));
       if (e.showXLabels) {
-        _say(canvas, name, labSpec,
+        ChartWords.write(canvas, name, labSpec,
             Rect.fromLTWH(box.left, top + figH, box.width, labH));
       }
     }
@@ -576,22 +531,21 @@ void _eras(
   var plot =
       Rect.fromLTRB(area.left, area.top, area.right, area.bottom - axisH);
   var sc = _scaleOf(evs, plot.left, plot.right, e: e);
-  var spec =
-      _lab(e, align: TextAlignSpec.left, size: fs * 0.9).copyWith(weight: 700);
+  var spec = e.words.label(TextAlignSpec.left, fs * 0.9).copyWith(weight: 700);
   var nameH = fs * 1.5;
   var (rows, count) = _pack([
     for (var v in eras)
       (
         sc.x(v.start),
         math.max(sc.x(v.end!),
-            sc.x(v.start) + _widthOf(e.data.categories[v.i], spec) + 8)
+            sc.x(v.start) + ChartWords.width(e.data.categories[v.i], spec) + 8)
       )
   ], 4);
   var namesH = nameH * count;
   for (var (k, v) in eras.indexed) {
     var p = sliceProgress(e, reveal, k, evs.length);
     if (p.gone) continue;
-    var colour = _colour(e, v.i);
+    var colour = itemColour(e, v.i);
     var l = sc.x(v.start), r = sc.x(v.end!);
     var band = Rect.fromLTRB(
         l, plot.top + nameH * rows[k], l + (r - l) * p.size, plot.bottom);
@@ -601,7 +555,7 @@ void _eras(
         Paint()..color = p.tint(colour));
     notePart(ChartPartKind.mark, band, series: 0, index: v.i);
     if (e.showXLabels && p.size >= 1) {
-      _say(
+      ChartWords.write(
           canvas,
           e.data.categories[v.i],
           spec.copyWith(color: p.tint(colour)),
@@ -612,7 +566,7 @@ void _eras(
   var below =
       Rect.fromLTRB(plot.left, plot.top + namesH, plot.right, plot.bottom);
   var y = below.center.dy;
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   canvas.drawLine(
       Offset(plot.left, y),
       Offset(plot.left + plot.width * drawn, y),
@@ -636,7 +590,7 @@ void _valueLine(
       s <= 0 || d.valueAt(s, v.i).isNaN ? 0 : d.valueAt(s, v.i);
   var fs = e.labelSpec.fontSize;
   // The key: as many columns as fit, a row of each.
-  var keySpec = _lab(e, align: TextAlignSpec.left, size: fs * 0.85);
+  var keySpec = e.words.label(TextAlignSpec.left, fs * 0.85);
   var colW = math.max(fs * 11, area.width / 4);
   var cols = math.max(1, (area.width / colW).floor());
   var keyRows = (evs.length / cols).ceil();
@@ -654,16 +608,17 @@ void _valueLine(
   double yOf(double v) => plot.bottom - chartAlong(v, lo, hi) * plot.height;
   // Three guides, their figures at the left.
   var guide = Paint()
-    ..color = _quiet(e, 0.14)
+    ..color = e.words.quiet(0.14)
     ..strokeWidth = 1;
   var step = _step(hi - lo, 3);
-  var figSpec = _lab(e, align: TextAlignSpec.right, size: fs * 0.8)
-      .copyWith(color: _quiet(e, 0.65));
+  var figSpec = e.words
+      .label(TextAlignSpec.right, fs * 0.8)
+      .copyWith(color: e.words.quiet(0.65));
   for (var v in chartSteps(
       step.isFinite ? (lo / step).ceil() * step : lo, hi + 1e-9, step)) {
     var y = yOf(v);
     canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), guide);
-    _say(canvas, formatSeries(e, s < 0 ? 0 : s, v), figSpec,
+    ChartWords.write(canvas, formatSeries(e, s < 0 ? 0 : s, v), figSpec,
         Rect.fromLTWH(area.left, y - fs, gutter - 6, fs * 2));
   }
   var pts = [for (var v in evs) Offset(sc.x(v.start), yOf(value(v)))];
@@ -671,7 +626,7 @@ void _valueLine(
   for (var (k, p) in pts.indexed) {
     k == 0 ? line.moveTo(p.dx, p.dy) : line.lineTo(p.dx, p.dy);
   }
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   var series = d.series.isEmpty ? null : d.series[math.max(0, s)];
   var lineColour = series?.color ?? e.axisColor;
   for (var m in line.computeMetrics()) {
@@ -685,13 +640,14 @@ void _valueLine(
   }
   _axis(canvas, e, sc, plot.bottom + fs * 0.6, _years(evs), drawn);
   var r = math.max(7.0, fs * 0.72);
-  var numSpec = _fig(e, size: r * 1.1).copyWith(weight: 800);
+  var numSpec =
+      e.words.figure(TextAlignSpec.center, r * 1.1).copyWith(weight: 800);
   var reached =
       pts.isEmpty ? 0.0 : pts.first.dx + (pts.last.dx - pts.first.dx) * drawn;
   for (var (k, v) in evs.indexed) {
     var p = sliceProgress(e, reveal, k, evs.length);
     if (p.gone || pts[k].dx > reached + 0.5) continue;
-    var colour = p.tint(_colour(e, v.i));
+    var colour = p.tint(itemColour(e, v.i));
     var at = pts[k];
     canvas.drawCircle(at, r * p.size.clamp(0.0, 1.0) + 2,
         Paint()..color = e.ground.a > 0 ? e.ground : const Color(0x00000000));
@@ -699,7 +655,7 @@ void _valueLine(
     notePart(ChartPartKind.mark, Rect.fromCircle(center: at, radius: r * 1.4),
         series: 0, index: v.i);
     if (p.size < 1) continue;
-    _say(canvas, "${k + 1}", numSpec.copyWith(color: _ink(colour)),
+    ChartWords.write(canvas, "${k + 1}", numSpec.copyWith(color: inkOn(colour)),
         Rect.fromCircle(center: at, radius: r));
     var col = k ~/ keyRows, row = k % keyRows;
     var cell = Rect.fromLTWH(area.left + col * (area.width / cols),
@@ -707,16 +663,16 @@ void _valueLine(
     var kr = math.min(r, rowH * 0.42);
     var c = Offset(cell.left + kr, cell.center.dy);
     canvas.drawCircle(c, kr, Paint()..color = colour);
-    _say(
+    ChartWords.write(
         canvas,
         "${k + 1}",
-        numSpec.copyWith(color: _ink(colour), fontSize: kr * 1.1),
+        numSpec.copyWith(color: inkOn(colour), fontSize: kr * 1.1),
         Rect.fromCircle(center: c, radius: kr));
     var words = e.showXLabels
         ? "${d.categories[v.i]} · ${_when(e, v.start)}"
         : _when(e, v.start);
     if (s > 0 && e.showValues) words += " · ${formatSeries(e, s, value(v))}";
-    _say(canvas, words, keySpec,
+    ChartWords.write(canvas, words, keySpec,
         Rect.fromLTRB(c.dx + kr + 6, cell.top, cell.right - 6, cell.bottom));
   }
 }
@@ -744,18 +700,18 @@ void _cards(
   var pad = math.min(fs * 0.6, cardH * 0.08);
   var fit = ((cardH - pad * 2) / need).clamp(0.4, 1.0);
   cardH = math.min(cardH, need * fit + pad * 2);
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   canvas.drawLine(
       Offset(spine, area.top),
       Offset(spine, area.top + area.height * drawn),
       Paint()
-        ..color = _quiet(e, 0.35)
+        ..color = e.words.quiet(0.35)
         ..strokeWidth = 2);
   var dot = math.max(4.0, fs * 0.4);
   for (var (k, v) in evs.indexed) {
     var p = sliceProgress(e, reveal, k, n);
     if (p.gone) continue;
-    var colour = _colour(e, v.i);
+    var colour = itemColour(e, v.i);
     var y = n <= 1
         ? area.center.dy
         : area.top + cardH / 2 + (area.height - cardH) * k / (n - 1);
@@ -791,29 +747,31 @@ void _cards(
     var inner = card.deflate(pad).translate(left ? -4 : 4, 0);
     var top = inner.top;
     var figH = vs * 1.6 * fit;
-    _say(
+    ChartWords.write(
         canvas,
         _when(e, v.start) + (v.end == null ? "" : "–${_when(e, v.end!)}"),
-        _fig(e, align: align, size: vs * 1.25 * fit)
+        e.words
+            .figure(align, vs * 1.25 * fit)
             .copyWith(color: colour, weight: 800),
         Rect.fromLTWH(inner.left, top, inner.width, figH));
     top += figH;
     if (e.showXLabels) {
       var h = fs * 1.4 * fit;
-      _say(
+      ChartWords.write(
           canvas,
           e.data.categories[v.i],
-          _lab(e, align: align, size: fs * fit).copyWith(weight: 700),
+          e.words.label(align, fs * fit).copyWith(weight: 700),
           Rect.fromLTWH(inner.left, top, inner.width, h));
       top += h;
     }
     var about = e.reading.pointNameAt(v.i);
     if (about.isNotEmpty && inner.bottom - top > fs * 0.8 * fit) {
-      _say(
+      ChartWords.write(
           canvas,
           about,
-          _lab(e, align: align, size: fs * 0.82 * fit)
-              .copyWith(color: _quiet(e, 0.75))
+          e.words
+              .label(align, fs * 0.82 * fit)
+              .copyWith(color: e.words.quiet(0.75))
               .copyWith(verticalAlign: VerticalAlignSpec.top),
           Rect.fromLTRB(inner.left, top, inner.right, inner.bottom));
     }
@@ -842,14 +800,14 @@ void _bubbles(
   var maxR = math.min(laneH * 0.46, plot.width * 0.07);
   var sc = _scaleOf(evs, plot.left + maxR, plot.right - maxR, e: e);
   var fs = e.labelSpec.fontSize;
-  var laneSpec = _lab(e, align: TextAlignSpec.left).copyWith(weight: 700);
+  var laneSpec = e.words.label(TextAlignSpec.left).copyWith(weight: 700);
   var marks = <(int, Offset, double)>[];
   for (var (g, name) in groups.indexed) {
     var y = plot.top + laneH * (g + 0.5);
     canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y),
-        Paint()..color = _quiet(e, 0.18));
+        Paint()..color = e.words.quiet(0.18));
     if (gutter > 0) {
-      _say(canvas, name, laneSpec,
+      ChartWords.write(canvas, name, laneSpec,
           Rect.fromLTWH(area.left, y - laneH / 2, gutter - 6, laneH));
     }
     for (var (k, v) in evs.indexed) {
@@ -864,7 +822,7 @@ void _bubbles(
     var v = evs[k];
     var p = sliceProgress(e, reveal, k, evs.length);
     if (p.gone) continue;
-    var colour = _colour(e, v.i);
+    var colour = itemColour(e, v.i);
     var rr = r * p.size.clamp(0.0, 1.0);
     canvas.drawCircle(
         at, rr, Paint()..color = colour.withValues(alpha: 0.5 * p.alpha));
@@ -880,7 +838,7 @@ void _bubbles(
   }
   if (e.showXLabels) {
     var placer = LabelPlacer(area);
-    var spec = _lab(e, size: fs * 0.85);
+    var spec = e.words.label(TextAlignSpec.center, fs * 0.85);
     for (var (k, at, r) in marks) {
       if (sliceProgress(e, reveal, k, evs.length).size < 1) continue;
       var v = evs[k];
@@ -893,17 +851,17 @@ void _bubbles(
           ? [Rect.fromCenter(center: at, width: box.width, height: box.height)]
           : LabelPlacer.around(at, box, r));
       if (got == null) continue;
-      _say(
+      ChartWords.write(
           canvas,
           words,
           spec.copyWith(
               color: got.contains(at)
-                  ? _ink(_colour(e, v.i).withValues(alpha: 1))
+                  ? inkOn(itemColour(e, v.i).withValues(alpha: 1))
                   : e.labelSpec.color),
           got);
     }
   }
-  _axis(canvas, e, sc, plot.bottom + 2, _years(evs), _drawn(e, reveal));
+  _axis(canvas, e, sc, plot.bottom + 2, _years(evs), chartShowing(e, reveal));
 }
 
 // ------------------------------------------------------------ serpentine
@@ -942,7 +900,7 @@ void _serpentine(
       run += turn;
     }
   }
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   var reach = run * drawn;
   var line = Paint()
     ..style = PaintingStyle.stroke
@@ -968,7 +926,7 @@ void _serpentine(
     var t = (j + 0.5) / per;
     var x = row.isEven ? left + rowLen * t : right - rowLen * t;
     var y = yOf(row);
-    var colour = p.tint(_colour(e, v.i));
+    var colour = p.tint(itemColour(e, v.i));
     canvas.drawCircle(Offset(x, y), dot + 2, Paint()..color = e.axisColor);
     canvas.drawCircle(
         Offset(x, y), dot * p.size.clamp(0.0, 1.0), Paint()..color = colour);
@@ -978,16 +936,19 @@ void _serpentine(
     if (p.size < 1) continue;
     var top = y + dot * 2;
     var figH = vs * 1.4 * fit;
-    _say(
+    ChartWords.write(
         canvas,
         _when(e, v.start),
-        _fig(e, size: vs * fit).copyWith(weight: 800, color: colour),
+        e.words
+            .figure(TextAlignSpec.center, vs * fit)
+            .copyWith(weight: 800, color: colour),
         Rect.fromLTWH(x - cell * 0.46, top, cell * 0.92, figH));
     if (e.showXLabels) {
-      _say(
+      ChartWords.write(
           canvas,
           e.data.categories[v.i],
-          _lab(e, size: fs * fit)
+          e.words
+              .label(TextAlignSpec.center, fs * fit)
               .copyWith(verticalAlign: VerticalAlignSpec.top),
           Rect.fromLTWH(
               x - cell * 0.46, top + figH, cell * 0.92, fs * 2.6 * fit));
@@ -1020,7 +981,7 @@ void _progress(
       area.left, area.top + pillH + 4, area.right, area.bottom - axisH);
   var sc = _scaleOf(evs, plot.left, plot.right, also: now, e: e);
   var y = plot.center.dy;
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   var xNow = sc.x(now);
   var reach = plot.left + plot.width * drawn;
   var solid = Paint()
@@ -1049,8 +1010,9 @@ void _progress(
           ..color = accent
           ..strokeWidth = 2);
     var said = years ? "Today" : "Latest";
-    var spec = _lab(e, size: fs * 0.85).copyWith(weight: 800);
-    var w = _widthOf(said, spec) + fs;
+    var spec =
+        e.words.label(TextAlignSpec.center, fs * 0.85).copyWith(weight: 800);
+    var w = ChartWords.width(said, spec) + fs;
     var pill = Rect.fromLTWH(
         math.max(area.left, math.min(xNow - w / 2, area.right - w)),
         area.top,
@@ -1058,7 +1020,7 @@ void _progress(
         pillH);
     canvas.drawRRect(RRect.fromRectAndRadius(pill, Radius.circular(pillH / 2)),
         Paint()..color = accent);
-    _say(canvas, said, spec.copyWith(color: _ink(accent)), pill);
+    ChartWords.write(canvas, said, spec.copyWith(color: inkOn(accent)), pill);
   }
   _axis(canvas, e, sc, plot.bottom + 2, years, drawn);
 }
@@ -1105,12 +1067,12 @@ void _zoom(
   var whole = _scaleOf(evs, strip.left + 6, strip.right - 6);
   var (w0, w1) = _window(evs);
   var y0 = strip.top + stripH * 0.42;
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   canvas.drawLine(
       Offset(whole.left, y0),
       Offset(whole.left + (whole.right - whole.left) * drawn, y0),
       Paint()
-        ..color = _quiet(e, 0.5)
+        ..color = e.words.quiet(0.5)
         ..strokeWidth = 1.5);
   var lit = Rect.fromLTRB(whole.x(w0), strip.top + 2, whole.x(w1), y0 + 8);
   var accent = e.data.series.isEmpty ? e.axisColor : e.data.series.first.color;
@@ -1128,14 +1090,16 @@ void _zoom(
         Offset(x, y0 - 6),
         Offset(x, y0 + 6),
         Paint()
-          ..color = _colour(e, v.i)
+          ..color = itemColour(e, v.i)
           ..strokeWidth = 2);
   }
-  var small = _lab(e, size: fs * 0.75).copyWith(color: _quiet(e, 0.7));
-  _say(canvas, _when(e, evs.first.start), small,
+  var small = e.words
+      .label(TextAlignSpec.center, fs * 0.75)
+      .copyWith(color: e.words.quiet(0.7));
+  ChartWords.write(canvas, _when(e, evs.first.start), small,
       Rect.fromLTWH(whole.left, y0 + 8, fs * 4, fs * 1.2));
-  _say(canvas, _when(e, evs.map((v) => v.last).reduce(math.max)), small,
-      Rect.fromLTWH(whole.right - fs * 4, y0 + 8, fs * 4, fs * 1.2));
+  ChartWords.write(canvas, _when(e, evs.map((v) => v.last).reduce(math.max)),
+      small, Rect.fromLTWH(whole.right - fs * 4, y0 + 8, fs * 4, fs * 1.2));
   var axisH = _axisHeight(e);
   var detail = Rect.fromLTRB(
       area.left, strip.bottom + fs * 1.6, area.right, area.bottom - axisH);
@@ -1192,7 +1156,7 @@ void _spiral(
   }
 
   double u(double v) => chartAlong(v, lo, hi).clamp(0.0, 1.0);
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   var path = Path();
   const steps = 240;
   for (var k = 0; k <= steps * drawn; k++) {
@@ -1205,19 +1169,20 @@ void _spiral(
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(2, fs * 0.18)
         ..strokeCap = StrokeCap.round
-        ..color = _quiet(e, 0.45));
+        ..color = e.words.quiet(0.45));
   var dot = math.max(4.0, fs * 0.45);
   var placer = LabelPlacer(area, keepClear: [
     for (var v in evs) Rect.fromCircle(center: at(u(v.start)), radius: dot)
   ]);
-  var labSpec = _lab(e, size: fs * 0.85);
-  var figSpec =
-      _fig(e, size: e.valueSpec.fontSize * 0.85).copyWith(weight: 800);
+  var labSpec = e.words.label(TextAlignSpec.center, fs * 0.85);
+  var figSpec = e.words
+      .figure(TextAlignSpec.center, e.valueSpec.fontSize * 0.85)
+      .copyWith(weight: 800);
   for (var (k, v) in evs.indexed) {
     if (u(v.start) > drawn + 1e-6) continue;
     var p = sliceProgress(e, reveal, k, evs.length);
     if (p.gone) continue;
-    var colour = p.tint(_colour(e, v.i));
+    var colour = p.tint(itemColour(e, v.i));
     var o = at(u(v.start));
     canvas.drawCircle(o, dot * p.size.clamp(0.0, 1.0), Paint()..color = colour);
     notePart(ChartPartKind.mark, Rect.fromCircle(center: o, radius: dot * 1.6),
@@ -1225,7 +1190,9 @@ void _spiral(
     if (p.size < 1) continue;
     var name = e.showXLabels ? e.data.categories[v.i] : "";
     var when = _when(e, v.start);
-    var w = math.max(_widthOf(name, labSpec), _widthOf(when, figSpec)) + 6;
+    var w = math.max(
+            ChartWords.width(name, labSpec), ChartWords.width(when, figSpec)) +
+        6;
     var h =
         (name.isEmpty ? 0 : labSpec.fontSize * 1.3) + figSpec.fontSize * 1.3;
     // Away from the middle first.
@@ -1237,10 +1204,10 @@ void _spiral(
     var got =
         placer.place([first, ...LabelPlacer.around(o, Size(w, h), reach)]);
     if (got == null) continue;
-    _say(canvas, when, figSpec.copyWith(color: colour),
+    ChartWords.write(canvas, when, figSpec.copyWith(color: colour),
         Rect.fromLTWH(got.left, got.top, got.width, figSpec.fontSize * 1.3));
     if (name.isNotEmpty) {
-      _say(
+      ChartWords.write(
           canvas,
           name,
           labSpec,
@@ -1266,11 +1233,11 @@ void _thenNow(
   var cardW = area.width * 0.34;
   var left = Rect.fromLTWH(area.left, area.top, cardW, area.height);
   var right = Rect.fromLTWH(area.right - cardW, area.top, cardW, area.height);
-  var p = _drawn(e, reveal);
+  var p = chartShowing(e, reveal);
   void card(Rect r, _Ev v, String said, int k) {
     var sp = sliceProgress(e, reveal, k, 2);
     if (sp.gone) return;
-    var colour = _colour(e, v.i);
+    var colour = itemColour(e, v.i);
     canvas.saveLayer(
         r.inflate(2),
         Paint()
@@ -1284,25 +1251,38 @@ void _thenNow(
     notePart(ChartPartKind.mark, r, series: 0, index: v.i);
     var inner = r.deflate(math.min(fs, r.width * 0.08));
     var lines = <(String, TextSpec, double)>[
-      (said, _lab(e, size: fs * 0.8).copyWith(color: _quiet(e, 0.7)), 1.3),
+      (
+        said,
+        e.words
+            .label(TextAlignSpec.center, fs * 0.8)
+            .copyWith(color: e.words.quiet(0.7)),
+        1.3
+      ),
       (
         _when(e, v.start),
-        _fig(e, size: vs * 2.4).copyWith(weight: 800, color: colour),
+        e.words
+            .figure(TextAlignSpec.center, vs * 2.4)
+            .copyWith(weight: 800, color: colour),
         1.15
       ),
       if (e.showXLabels)
-        (d.categories[v.i], _lab(e, size: fs * 1.1).copyWith(weight: 700), 1.4),
+        (
+          d.categories[v.i],
+          e.words.label(TextAlignSpec.center, fs * 1.1).copyWith(weight: 700),
+          1.4
+        ),
       if (value(v) case var x?)
         (
           formatSeries(e, s, x),
-          _fig(e, size: vs * 1.3).copyWith(weight: 700),
+          e.words.figure(TextAlignSpec.center, vs * 1.3).copyWith(weight: 700),
           1.4
         ),
       if (e.reading.pointNameAt(v.i).isNotEmpty)
         (
           e.reading.pointNameAt(v.i),
-          _lab(e, size: fs * 0.85)
-              .copyWith(color: _quiet(e, 0.75))
+          e.words
+              .label(TextAlignSpec.center, fs * 0.85)
+              .copyWith(color: e.words.quiet(0.75))
               .copyWith(verticalAlign: VerticalAlignSpec.top),
           3.6
         ),
@@ -1312,7 +1292,10 @@ void _thenNow(
     var y = inner.top + (inner.height - need * fit) / 2;
     for (var (words, spec, h) in lines) {
       var hh = spec.fontSize * h * fit;
-      _say(canvas, words, spec.copyWith(fontSize: spec.fontSize * fit),
+      ChartWords.write(
+          canvas,
+          words,
+          spec.copyWith(fontSize: spec.fontSize * fit),
           Rect.fromLTWH(inner.left, y, inner.width, hh));
       y += hh;
     }
@@ -1328,14 +1311,14 @@ void _thenNow(
       a,
       Offset.lerp(a, b, p)!,
       Paint()
-        ..color = _quiet(e, 0.5)
+        ..color = e.words.quiet(0.5)
         ..strokeWidth = 2);
   var span = last.start - first.start;
   for (var v in evs.skip(1).take(math.max(0, evs.length - 2))) {
     var t = span <= 0 ? 0.5 : chartAlong(v.start, first.start, last.start);
     if (t > p) continue;
     var x = Offset.lerp(a, b, t)!;
-    canvas.drawCircle(x, 3.5, Paint()..color = _colour(e, v.i));
+    canvas.drawCircle(x, 3.5, Paint()..color = itemColour(e, v.i));
     notePart(ChartPartKind.mark, Rect.fromCircle(center: x, radius: 6),
         series: 0, index: v.i);
   }
@@ -1344,15 +1327,21 @@ void _thenNow(
       center: (a + b) / 2 - Offset(0, fs * 1.4),
       width: (b - a).distance,
       height: fs * 1.6);
-  _say(canvas, _gapWords(span, _years(evs), e),
-      _lab(e, size: fs * 0.95).copyWith(weight: 700), mid);
+  ChartWords.write(
+      canvas,
+      _gapWords(span, _years(evs), e),
+      e.words.label(TextAlignSpec.center, fs * 0.95).copyWith(weight: 700),
+      mid);
   if (value(first) case var x0?) {
     if (value(last) case var x1?) {
       var change = x1 - x0;
       var by = x0 != 0 && x1 / x0 >= 2
           ? "×${(x1 / x0).toStringAsFixed(x1 / x0 >= 10 ? 0 : 1)}"
           : "${change >= 0 ? "+" : ""}${formatSeries(e, s, change)}";
-      _say(canvas, by, _fig(e, size: vs * 1.1).copyWith(weight: 800),
+      ChartWords.write(
+          canvas,
+          by,
+          e.words.figure(TextAlignSpec.center, vs * 1.1).copyWith(weight: 800),
           mid.shift(Offset(0, fs * 2.8)));
     }
   }
@@ -1376,7 +1365,7 @@ void _strip(
   var sc = _scaleOf(evs, plot.left, plot.right, e: e);
   var base = plot.top + plot.height * 0.72;
   var tick = plot.height * 0.16;
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   var reach = plot.left + plot.width * drawn;
   // How crowded: a gentle hill from the events near each place.
   var accent = e.data.series.isEmpty ? e.axisColor : e.data.series.first.color;
@@ -1415,7 +1404,7 @@ void _strip(
       Offset(plot.left, base),
       Offset(reach, base),
       Paint()
-        ..color = _quiet(e, 0.5)
+        ..color = e.words.quiet(0.5)
         ..strokeWidth = 1.2);
   for (var (k, v) in evs.indexed) {
     var x = sc.x(v.start);
@@ -1426,7 +1415,7 @@ void _strip(
         Offset(x, base - tick * p.size.clamp(0.0, 1.0)),
         Offset(x, base),
         Paint()
-          ..color = p.tint(_colour(e, v.i)).withValues(alpha: 0.85)
+          ..color = p.tint(itemColour(e, v.i)).withValues(alpha: 0.85)
           ..strokeWidth = math.max(1.5, fs * 0.14));
     notePart(ChartPartKind.mark, Rect.fromLTRB(x - 3, base - tick, x + 3, base),
         series: 0, index: v.i);
@@ -1439,7 +1428,7 @@ void _strip(
     if (!named.contains(v) && value(v) > 0) named.add(v);
   }
   var placer = LabelPlacer(plot);
-  var spec = _lab(e, size: fs * 0.85);
+  var spec = e.words.label(TextAlignSpec.center, fs * 0.85);
   if (drawn >= 1 && e.showXLabels) {
     for (var v in named) {
       var words = "${d.categories[v.i]} ${_when(e, v.start)}";
@@ -1451,14 +1440,15 @@ void _strip(
         Rect.fromLTWH(x - size.width - 4, base + 4, size.width, size.height),
       ]);
       if (got == null) continue;
-      _say(canvas, words, spec, got);
+      ChartWords.write(canvas, words, spec, got);
     }
   }
-  _say(
+  ChartWords.write(
       canvas,
       "${evs.length} events",
-      _lab(e, align: TextAlignSpec.left, size: fs * 0.85)
-          .copyWith(color: _quiet(e, 0.7)),
+      e.words
+          .label(TextAlignSpec.left, fs * 0.85)
+          .copyWith(color: e.words.quiet(0.7)),
       Rect.fromLTWH(area.left, area.top, area.width / 2, fs * 1.4));
   _axis(canvas, e, sc, plot.bottom + 2, _years(evs), drawn);
 }
@@ -1491,25 +1481,25 @@ void _aligned(
   var sc = _Scale(lo - hi * 0.03, math.min(double.maxFinite, hi * 1.04),
       plot.left + 4, plot.right);
   var laneH = plot.height / groups.length;
-  var spec = _lab(e, align: TextAlignSpec.left).copyWith(weight: 700);
+  var spec = e.words.label(TextAlignSpec.left).copyWith(weight: 700);
   var zero = sc.x(0);
   canvas.drawLine(
       Offset(zero, plot.top),
       Offset(zero, plot.bottom),
       Paint()
-        ..color = _quiet(e, 0.5)
+        ..color = e.words.quiet(0.5)
         ..strokeWidth = 1.5);
   var k0 = 0;
   for (var (g, name) in groups.indexed) {
     var lane =
         Rect.fromLTWH(plot.left, plot.top + laneH * g, plot.width, laneH);
-    if (g.isOdd) canvas.drawRect(lane, Paint()..color = _quiet(e, 0.06));
+    if (g.isOdd) canvas.drawRect(lane, Paint()..color = e.words.quiet(0.06));
     var mine = [
       for (var v in moved)
         if (groups.length == 1 || e.reading.groupAt(v.i) == name) v
     ]..sort((a, b) => a.start.compareTo(b.start));
     if (gutter > 0) {
-      _say(canvas, name, spec,
+      ChartWords.write(canvas, name, spec,
           Rect.fromLTWH(area.left, lane.top, gutter - 6, lane.height));
     }
     _spanRows(canvas, e, reveal, lane.deflate(laneH * 0.08), sc, mine, k0,
@@ -1518,14 +1508,15 @@ void _aligned(
   }
   // Its axis in time since the start: "+3 yrs".
   var y = plot.bottom + 2;
-  var drawn = _drawn(e, reveal);
+  var drawn = chartShowing(e, reveal);
   var line = Paint()
-    ..color = _quiet(e, 0.45)
+    ..color = e.words.quiet(0.45)
     ..strokeWidth = 1.2;
   canvas.drawLine(Offset(sc.left, y),
       Offset(sc.left + (sc.right - sc.left) * drawn, y), line);
-  var small = _lab(e, size: e.labelSpec.fontSize * 0.85)
-      .copyWith(color: _quiet(e, 0.7));
+  var small = e.words
+      .label(TextAlignSpec.center, e.labelSpec.fontSize * 0.85)
+      .copyWith(color: e.words.quiet(0.7));
   var room = e.labelSpec.fontSize * 4.5;
   var years = _years(evs);
   var step = _step(hi, ((sc.right - sc.left) / room).floor().clamp(2, 10),
@@ -1533,7 +1524,7 @@ void _aligned(
   for (var v in chartSteps(0, hi + 1e-9, step)) {
     var x = sc.x(v);
     canvas.drawLine(Offset(x, y), Offset(x, y + 5), line);
-    _say(
+    ChartWords.write(
         canvas,
         v == 0 ? "start" : "+${_gapWords(v, years, e).replaceAll("+", "")}",
         small,

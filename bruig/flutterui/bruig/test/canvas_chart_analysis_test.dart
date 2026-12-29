@@ -16,13 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 // box plots, bump lines, marimekkos, sized scatters, tile and world maps.
 
 List<ChartPart> partsOf(ChartElement e) {
-  var found = chartParts = <ChartPart>[];
-  var rec = ui.PictureRecorder();
-  paintChart(ui.Canvas(rec), const Rect.fromLTWH(0, 0, 600, 400), e);
-  rec.endRecording().dispose();
-  chartParts = null;
   return [
-    for (var p in found)
+    for (var p in chartPartsOf(e, const Rect.fromLTWH(0, 0, 600, 400)))
       if (p.kind == ChartPartKind.mark) p
   ];
 }

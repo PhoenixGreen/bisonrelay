@@ -452,7 +452,7 @@ void main() {
         axisNumbers:
             const ChartNumbers(style: NumberStyle.millions, decimals: 1),
       );
-      expect(formatTick(e, 2049000), "2.049M");
+      expect(formatSeries(e, -1, 2049000), "2.049M");
       expect(formatAxis(e, 2049000), "2.0M");
     });
 
@@ -481,7 +481,7 @@ void main() {
       // The axis keeps the chart's own: there is one of it, and it cannot be
       // two things at once.
       expect(formatAxis(e, 290000000), formatAxis(e, 290000000));
-      expect(formatTick(e, 290000000), "290,000,000.00");
+      expect(formatSeries(e, -1, 290000000), "290,000,000.00");
     });
 
     test("a series with nothing of its own saves nothing", () {
@@ -508,8 +508,8 @@ void main() {
 
   group("what goes either side", () {
     test("a currency before and a unit after, in every style", () {
-      const dollars = ChartNumbers(before: "\$", style: NumberStyle.plain,
-          decimals: 0);
+      const dollars =
+          ChartNumbers(before: "\$", style: NumberStyle.plain, decimals: 0);
       expect(at(dollars, 1200), "\$1,200");
       expect(
           at(

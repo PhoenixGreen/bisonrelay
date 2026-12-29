@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/camera_element.dart';
@@ -53,11 +51,7 @@ Rect? chartAimRect(
   }
   // Where the chart draws them: its own parts, as the Charts tab finds them.
   var rect = bounds.deflate(bounds.shortestSide * 0.02);
-  var found = chartParts = <ChartPart>[];
-  var recorder = ui.PictureRecorder();
-  paintChart(ui.Canvas(recorder), rect, e);
-  recorder.endRecording().dispose();
-  chartParts = null;
+  var found = chartPartsOf(e, rect);
   Rect? out;
   for (var p in found) {
     if (p.kind != ChartPartKind.mark || !wanted.contains(p.index)) continue;

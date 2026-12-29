@@ -2,11 +2,15 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
+import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-// chart_common.dart is what chart_cartesian, chart_circular and the legend
-// must agree on: item progress, colours and number formats.
+// chart_common.dart is what every chart painter, the key and the Charts
+// tab share, so they agree: how far an item has arrived, its colour and
+// ink, how values and words are written, how numbers too large or too
+// many are read, and where each part was drawn.
 
 /// SliceProgress is one circular-chart item's progress: its size and solidity.
 class SliceProgress {
@@ -40,16 +44,144 @@ SliceProgress sliceProgress(
   }
 }
 
-/// sliceColour is a circular chart's i-th value colour, painter and legend.
-Color sliceColour(ChartElement e, int i) {
-  // A highlight's or a colour-by's colour first (the reading's own colours).
+/// chartShowing is how much of [e] has arrived at [reveal]: all of it for
+/// a chart with no animation.
+double chartShowing(ChartElement e, double reveal) =>
+    e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
+
+/// notesArrived is how far a chart's notes have come in at [reveal]: they
+/// follow the marks, over the last two fifths of the arrival.
+double notesArrived(ChartElement e, double reveal) =>
+    e.animation.on ? ((reveal - 0.6) / 0.4).clamp(0.0, 1.0) : 1.0;
+
+/// itemColour is what item [i] of [e] is drawn in, its marks, its key
+/// swatch and its morph alike: a highlight's or a colour-by's colour first
+/// (the reading's own), then [own] where the way colours by meaning (up or
+/// down, a shade), then the chart's slice colours. Past those, each way
+/// keeps the rule its marks have always drawn with: the second ways of the
+/// infographic kinds take the first series' colour; a round chart (but
+/// radial bars) and a parliament of several series take series [i]'s; the
+/// rest the palette.
+Color itemColour(ChartElement e, int i, [Color? own]) {
   if (e.reading.colourAt(i) case var mark?) return mark;
+  if (own != null) return own;
   if (i >= 0 && i < e.sliceColors.length) return e.sliceColors[i];
   var series = e.data.series;
-  if (e.type != ChartType.radialBar && series.length > 1 && i < series.length) {
+  if (series.isNotEmpty && _firstSeriesWays.contains(e.way)) {
+    return series.first.color;
+  }
+  var bySeries = e.type == ChartType.parliament ||
+      (e.type.family == ChartFamily.round && e.type != ChartType.radialBar);
+  if (bySeries && series.length > 1 && i < series.length) {
     return series[i].color;
   }
   return chartPalette[i % chartPalette.length];
+}
+
+/// _firstSeriesWays are the ways whose items, past the slice colours, are
+/// drawn in the first series' colour.
+const _firstSeriesWays = {
+  ChartWay.funnelBars,
+  ChartWay.funnelGhost,
+  ChartWay.bubblesRow,
+  ChartWay.bubblesClusters,
+  ChartWay.timelineDown,
+  ChartWay.gaugeBands,
+  ChartWay.gaugeDial,
+  ChartWay.pictogramRows,
+  ChartWay.pictogramBig,
+  ChartWay.shareBarMiddle,
+  ChartWay.shareBarMajority,
+  ChartWay.radialBarRings,
+  ChartWay.radialBarBars,
+  ChartWay.radialBarRose,
+  ChartWay.waffleDots,
+  ChartWay.waffleRising,
+};
+
+/// inkOn is an ink that reads on [fill]: dark on a light one, white on a
+/// dark one. One dark for every chart's words, so they agree.
+Color inkOn(Color fill) =>
+    fill.computeLuminance() > 0.45 ? chartDarkInk : const Color(0xFFFFFFFF);
+
+/// inkOver is inkOn for words over a fill that may be see-through: null on
+/// one too faint to carry them, which keeps the words' own colour, read
+/// against what is behind.
+Color? inkOver(Color fill) => fill.a < 0.6 ? null : inkOn(fill);
+
+/// chartDarkInk is the dark that words on a light fill are written in.
+const chartDarkInk = Color(0xFF1B1B1B);
+
+/// ChartWords is the writing [e]'s painters share: its label and value
+/// types for each alignment and size, each made once and then the same
+/// TextSpec, so the layout cache finds it at once rather than comparing a
+/// fresh copy in full for every label of every frame. Kept by the element
+/// (ChartElement.words).
+class ChartWords {
+  final ChartElement _e;
+  final _specs = <(bool, TextAlignSpec, double), TextSpec>{};
+  ChartWords._(this._e);
+
+  /// label is the labels' type, aligned [align] across and centred down,
+  /// at [size] (its own where null).
+  TextSpec label([TextAlignSpec align = TextAlignSpec.center, double? size]) =>
+      _spec(false, align, size);
+
+  /// figure is label for the values' type.
+  TextSpec figure([TextAlignSpec align = TextAlignSpec.center, double? size]) =>
+      _spec(true, align, size);
+
+  TextSpec _spec(bool figure, TextAlignSpec align, double? size) {
+    var base = figure ? _e.valueSpec : _e.labelSpec;
+    var key = (figure, align, size ?? base.fontSize);
+    // Sizes fitted to a box come in many values: kept to a handful.
+    if (_specs.length >= 64 && !_specs.containsKey(key)) _specs.clear();
+    return _specs[key] ??= base.copyWith(
+        align: align,
+        verticalAlign: VerticalAlignSpec.middle,
+        fontSize: key.$3);
+  }
+
+  /// write draws [s] in [spec] inside [box]; nothing where either is too
+  /// small to read.
+  static void write(ui.Canvas canvas, String s, TextSpec spec, Rect box) {
+    if (s.isEmpty || box.width <= 1 || box.height <= 1) return;
+    paintTextInBox(canvas, s, spec, box);
+  }
+
+  /// format writes [v] as series [s] writes its numbers.
+  String format(double v, [int s = 0]) => formatSeries(_e, s, v);
+
+  /// quiet is a muted ink for connectors and tracks, from the labels'.
+  Color quiet([double alpha = 0.3]) =>
+      _e.labelSpec.color.withValues(alpha: alpha);
+
+  /// width is how wide [s] is written in [spec] on one line.
+  static double width(String s, TextSpec spec) =>
+      s.isEmpty ? 0 : layoutText(s, spec, maxWidth: double.infinity).width;
+
+  /// widest is how wide the widest of [names] is written in [spec].
+  double widest(Iterable<String> names, TextSpec spec) {
+    var w = 0.0;
+    for (var n in names) {
+      w = math.max(w, width(n, spec));
+    }
+    return w;
+  }
+
+  /// nameRoom is the room kept beside the marks for [names] as labels,
+  /// at most [cap]: none while the labels are off.
+  double nameRoom(Iterable<String> names, double cap) {
+    if (!_e.showXLabels) return 0;
+    var spec = label(TextAlignSpec.right);
+    return math.min(cap, widest(names, spec) + spec.fontSize * 0.6);
+  }
+}
+
+/// ChartWriting gives a chart the writing its painters share.
+extension ChartWriting on ChartElement {
+  /// words is this chart's ChartWords, kept by it.
+  ChartWords get words => keptBy(this, "words", null, () => ChartWords._(this));
 }
 
 /// barsTakeColours is whether [e] is bars of one series, which can take a
@@ -76,10 +208,9 @@ ui.Shader? seriesShader(ChartSeries series, Rect area, {double alpha = 1}) =>
 ui.Color underShader(ui.Color flat, ui.Shader? shader) =>
     shader == null ? flat : const ui.Color(0xFF000000);
 
-String formatTick(ChartElement e, double v) => e.numbers.format(v);
-
 /// formatSeries prints a value of series [s], which may write its numbers
-/// differently from the chart (ChartSeries.numbers).
+/// differently from the chart (ChartSeries.numbers); with [s] no series
+/// (-1: a stack's total, of them all) as the chart writes its own.
 String formatSeries(ChartElement e, int s, double v) {
   var series = s >= 0 && s < e.data.series.length ? e.data.series[s] : null;
   // Whole numbers stay whole part-way between two dates (ChartReading.whole),
@@ -260,28 +391,80 @@ class ChartPart {
   bool contains(Offset p) => path?.contains(p) ?? rect.contains(p);
 }
 
-/// chartParts collects where things are drawn while set: the Charts tab
-/// sets it round one paintChart. Null otherwise, so the canvas pays nothing.
-List<ChartPart>? chartParts;
+/// _gathering is where notePart puts what is drawn while partsWhile runs a
+/// paint; null otherwise, so the canvas pays nothing.
+List<ChartPart>? _gathering;
+
+/// gatheringParts is whether a paint is being watched for its parts: what
+/// only the parts want (the key's block) is measured only then.
+bool get gatheringParts => _gathering != null;
+
+/// partsWhile is the parts [paint] notes, gathered round it alone. What
+/// was gathering before goes on after, whether or not [paint] throws, so a
+/// failed paint leaves no one collecting every later paint's parts.
+List<ChartPart> partsWhile(void Function() paint) {
+  var mine = <ChartPart>[];
+  _gatherInto(mine, paint);
+  return mine;
+}
+
+/// withoutParts runs [paint] noting nothing: a split chart's small charts,
+/// whose parts are not the big one's.
+void withoutParts(void Function() paint) => _gatherInto(null, paint);
+
+void _gatherInto(List<ChartPart>? into, void Function() paint) {
+  var was = _gathering;
+  _gathering = into;
+  try {
+    paint();
+  } finally {
+    _gathering = was;
+  }
+}
 
 void notePart(ChartPartKind kind, Rect rect,
     {int series = -1, int index = -1, Path? path}) {
-  chartParts
+  _gathering
       ?.add(ChartPart(kind, rect, series: series, index: index, path: path));
 }
 
-/// chartNoteWords is a note's [text] on [e], laid out bold at [size] in
-/// [colour] and the labels' font: the bound notes and the notes on the
-/// axes write alike.
-TextPainter chartNoteWords(
+/// noteParts passes [parts] gathered on their own to any gathering going.
+void noteParts(List<ChartPart> parts) => _gathering?.addAll(parts);
+
+/// chartNoteWords is a note's [text] on [e], written bold at [size] in
+/// [colour] in the labels' type: the bound notes and the notes on the axes
+/// write alike.
+ChartText chartNoteWords(
         ChartElement e, double size, String text, Color colour) =>
-    TextPainter(
-        text: TextSpan(
-            text: text,
-            style: TextStyle(
-                fontSize: size,
-                fontWeight: FontWeight.w700,
-                color: colour,
-                fontFamily: e.labelSpec.fontFamily)),
-        textDirection: TextDirection.ltr)
-      ..layout();
+    ChartText(
+        text, e.labelSpec.copyWith(fontSize: size, weight: 700, color: colour));
+
+/// ChartText is words a chart places itself (a note, a line's name, a
+/// split chart's panel names), measured before they are drawn. Laid out
+/// through layoutText as every label is, so the type's spacing and case
+/// apply, and drawn with its outline and shadow (paintTextInBox).
+class ChartText {
+  final String _text;
+  final TextSpec _spec;
+  final Size _size;
+  const ChartText._(this._text, this._spec, this._size);
+
+  /// ChartText lays [text] out in [spec], wrapped at [maxWidth], to be
+  /// drawn from its top left.
+  factory ChartText(String text, TextSpec spec,
+      {double maxWidth = double.infinity}) {
+    var at = spec.copyWith(
+        align: TextAlignSpec.left, verticalAlign: VerticalAlignSpec.top);
+    return ChartText._(text, at, layoutText(text, at, maxWidth: maxWidth).size);
+  }
+
+  double get width => _size.width;
+  double get height => _size.height;
+
+  /// paint draws the words with their top left at [at]. A pixel over their
+  /// width, so laying them out again at it wraps them no differently.
+  void paint(ui.Canvas canvas, Offset at) {
+    paintTextInBox(canvas, _text, _spec,
+        Rect.fromLTWH(at.dx, at.dy, _size.width + 1, _size.height));
+  }
+}

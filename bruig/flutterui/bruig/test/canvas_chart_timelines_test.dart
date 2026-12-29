@@ -65,17 +65,10 @@ const history = [
 
 const area = Rect.fromLTWH(0, 0, 800, 450);
 
-List<ChartPart> marksOf(ChartElement e) {
-  var found = chartParts = <ChartPart>[];
-  var rec = ui.PictureRecorder();
-  paintChart(ui.Canvas(rec), area, e);
-  rec.endRecording().dispose();
-  chartParts = null;
-  return [
-    for (var p in found)
-      if (p.kind == ChartPartKind.mark) p
-  ];
-}
+List<ChartPart> marksOf(ChartElement e) => [
+      for (var p in chartPartsOf(e, area))
+        if (p.kind == ChartPartKind.mark) p
+    ];
 
 /// timeline is the history as a timeline drawn [mode]'s way, its second
 /// series the ends (or, with [prices], the prices), grouped by its track.
@@ -192,11 +185,10 @@ void main() {
   test("a serpentine draws on: half way, the later events not yet there", () {
     var e = timeline("serpentine").copyWith(
         animation: const ChartAnimation(preset: ChartAnimationPreset.drawOn));
-    var found = chartParts = <ChartPart>[];
     var rec = ui.PictureRecorder();
-    paintChart(ui.Canvas(rec), area, e, reveal: 0.4);
+    var found =
+        partsWhile(() => paintChart(ui.Canvas(rec), area, e, reveal: 0.4));
     rec.endRecording().dispose();
-    chartParts = null;
     var shown = {
       for (var p in found)
         if (p.kind == ChartPartKind.mark) p.index

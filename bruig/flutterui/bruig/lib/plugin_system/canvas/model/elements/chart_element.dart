@@ -246,7 +246,7 @@ class ChartElement extends CanvasElement implements SheetView {
 
   /// sliceColors are the colours by category, for the ways that draw them
   /// (ChartType.coloursDrawn: a pie's slices, a funnel's stages); past its
-  /// end, the series' or the palette's. See sliceColour.
+  /// end, the way's own fallback. See itemColour.
   final List<Color> sliceColors;
 
   /// box is the card the chart is drawn on: its fill, border and corners
@@ -466,6 +466,10 @@ class ChartElement extends CanvasElement implements SheetView {
   /// way is which of its type's ways it is drawn ([design]'s mode), or null
   /// for a type drawn one way.
   ChartWay? get way => ChartWay.of(type, design.mode);
+
+  /// barShare is the share of its slot a bar fills: what barGap leaves, the
+  /// gap held to 0-0.9 however it was set (a design device writes any value).
+  double get barShare => 1 - barGap.clamp(0.0, 0.9);
 
   /// showAxisLabels is whether there is any writing on the axes, tick values
   /// or titles, which the gutters round the plot are kept for.

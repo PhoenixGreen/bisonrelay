@@ -85,3 +85,16 @@ String gapWords(double d) {
   var y = "$years yr${years == 1 ? "" : "s"}";
   return rest == 0 ? y : "$y $rest mo";
 }
+
+/// inYears is whether [v] reads as a year or a date through one, 1000 to
+/// 3000: a timeline's dates, not a count.
+bool inYears(double v) => v > 1000 && v < 3000;
+
+/// isYear is whether [v] is a whole year.
+bool isYear(double v) => inYears(v) && v == v.roundToDouble();
+
+/// yearsWords is a gap of [d] whole years: "same year", "1 yr", "12 yrs".
+String yearsWords(double d) {
+  var n = d.round();
+  return n == 0 ? "same year" : "$n yr${n == 1 ? "" : "s"}";
+}

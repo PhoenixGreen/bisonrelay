@@ -27,30 +27,10 @@ void paintAnalysis(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   }
 }
 
-TextSpec _lab(ChartElement e, TextAlignSpec align, [double? size]) =>
-    e.labelSpec.copyWith(
-        align: align,
-        verticalAlign: VerticalAlignSpec.middle,
-        fontSize: size ?? e.labelSpec.fontSize);
-
-void _say(ui.Canvas canvas, String s, TextSpec spec, Rect box) {
-  if (s.isEmpty || box.width <= 1 || box.height <= 1) return;
-  paintTextInBox(canvas, s, spec, box);
-}
-
-Color _ink(Color fill) => fill.computeLuminance() > 0.45
-    ? const Color(0xFF1B1B1B)
-    : const Color(0xFFFFFFFF);
-
-Color _quiet(ChartElement e, [double a = 0.3]) =>
-    e.labelSpec.color.withValues(alpha: a);
-
-String _num(ChartElement e, double v, [int s = 0]) => formatSeries(e, s, v);
-
 /// _scale writes a few values up [plot]'s left, [lo] to [hi], lines across.
 void _scale(ui.Canvas canvas, Rect plot, ChartElement e, double lo, double hi,
     double left) {
-  var spec = _lab(e, TextAlignSpec.right, e.labelSpec.fontSize * 0.85);
+  var spec = e.words.label(TextAlignSpec.right, e.labelSpec.fontSize * 0.85);
   for (var k = 0; k <= 4; k++) {
     var v = lo + (hi - lo) * k / 4;
     var y = plot.bottom - plot.height * k / 4;
@@ -59,7 +39,7 @@ void _scale(ui.Canvas canvas, Rect plot, ChartElement e, double lo, double hi,
           Paint()..color = e.gridColor);
     }
     if (e.showYLabels) {
-      _say(
+      ChartWords.write(
           canvas,
           formatAxis(e, v),
           spec,
@@ -189,16 +169,19 @@ void _boxPlot(
         Rect.fromLTRB(cx - w / 2, y(g.last), cx + w / 2, y(g.first)),
         series: s, index: s);
     if (e.showValues && p.size >= 1) {
-      _say(
+      ChartWords.write(
           canvas,
-          _num(e, med, s),
+          e.words.format(med, s),
           e.valueSpec.copyWith(
               align: TextAlignSpec.left,
               verticalAlign: VerticalAlignSpec.middle),
           Rect.fromLTWH(cx + w / 2 + 4, y(med) - fs, slot / 2 - w / 2, fs * 2));
     }
     if (e.showXLabels) {
-      _say(canvas, d.series[s].name, _lab(e, TextAlignSpec.center),
+      ChartWords.write(
+          canvas,
+          d.series[s].name,
+          e.words.label(TextAlignSpec.center),
           Rect.fromLTWH(cx - slot / 2, plot.bottom + 4, slot, fs * 1.8));
     }
   }
@@ -236,7 +219,7 @@ void _bump(
       .whereType<int>()
       .fold(n, (a, b) => math.max(a, b));
   var fs = e.labelSpec.fontSize;
-  var spec = _lab(e, TextAlignSpec.left);
+  var spec = e.words.label(TextAlignSpec.left);
   var nameW = e.showXLabels
       ? math.min(
           area.width * 0.22,
@@ -254,16 +237,16 @@ void _bump(
   double y(int place) =>
       plot.top + (most == 1 ? 0 : plot.height * (place - 1) / (most - 1));
   for (var t = 0; t < periods; t++) {
-    _say(
+    ChartWords.write(
         canvas,
         d.categories[t],
-        _lab(e, TextAlignSpec.center, fs * 0.85),
+        e.words.label(TextAlignSpec.center, fs * 0.85),
         Rect.fromCenter(
             center: Offset(x(t), area.top + fs * 0.7),
             width: fs * 6,
             height: fs * 1.6));
   }
-  var p0 = e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
+  var p0 = chartShowing(e, reveal);
   for (var s = 0; s < n; s++) {
     var colour = d.series[s].color;
     var pts = [
@@ -294,14 +277,14 @@ void _bump(
         Rect.fromPoints(pts.first, pts.last).inflate(fs * 0.5),
         series: s, index: s);
     if (e.showXLabels) {
-      _say(
+      ChartWords.write(
           canvas,
           d.series[s].name,
           spec.copyWith(align: TextAlignSpec.right, color: colour),
           Rect.fromLTRB(area.left, pts.first.dy - fs, plot.left - fs * 0.5,
               pts.first.dy + fs));
       if (p0 >= 1) {
-        _say(
+        ChartWords.write(
             canvas,
             d.series[s].name,
             spec.copyWith(color: colour),
@@ -336,8 +319,8 @@ void _marimekko(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var whole = totals.fold(0.0, (a, b) => a + b);
   if (whole <= 0) return;
   var fs = e.labelSpec.fontSize;
-  var plot = Rect.fromLTRB(area.left, area.top + (e.showLegend ? 0 : 0),
-      area.right, area.bottom - (e.showXLabels ? fs * 2.2 : 0));
+  var plot = Rect.fromLTRB(area.left, area.top, area.right,
+      area.bottom - (e.showXLabels ? fs * 2.2 : 0));
   var gap = math.max(1.5, plot.width * 0.004);
   var x = plot.left;
   for (var i = 0; i < n; i++) {
@@ -357,11 +340,11 @@ void _marimekko(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
             p.size >= 1 &&
             r.width > fs * 2.4 &&
             r.height > fs * 1.4) {
-          _say(
+          ChartWords.write(
               canvas,
               "${(v / totals[i] * 100).round()}%",
               e.valueSpec.copyWith(
-                  color: _ink(fill),
+                  color: inkOn(fill),
                   align: TextAlignSpec.center,
                   verticalAlign: VerticalAlignSpec.middle),
               r);
@@ -370,11 +353,14 @@ void _marimekko(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       }
     }
     if (e.showXLabels) {
-      _say(canvas, d.categories[i], _lab(e, TextAlignSpec.center, fs * 0.85),
+      ChartWords.write(
+          canvas,
+          d.categories[i],
+          e.words.label(TextAlignSpec.center, fs * 0.85),
           Rect.fromLTWH(x, plot.bottom + 4, w, fs * 1.8));
     }
     x += w;
   }
   canvas.drawLine(
-      plot.bottomLeft, plot.bottomRight, Paint()..color = _quiet(e));
+      plot.bottomLeft, plot.bottomRight, Paint()..color = e.words.quiet());
 }

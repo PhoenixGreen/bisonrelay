@@ -122,7 +122,7 @@ void main() {
       var box = Rect.fromCenter(center: area.center, width: side, height: side);
       var p = box.topLeft + Offset(side / 20, side / 20);
       var at = (p.dy.round() * 200 + p.dx.round()) * 4;
-      var colour = sliceColour(e, 0);
+      var colour = itemColour(e, 0);
       expect(bytes.getUint8(at), closeTo((colour.r * 255).round(), 3));
       expect(bytes.getUint8(at + 1), closeTo((colour.g * 255).round(), 3));
       if (const String.fromEnvironment("OUT").isNotEmpty) {

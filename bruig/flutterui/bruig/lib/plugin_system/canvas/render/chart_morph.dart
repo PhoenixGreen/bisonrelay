@@ -35,15 +35,10 @@ ChartElement? morphFrom(ChartElement e, CanvasDocument doc) {
 /// _marks is each item [e] draws in [rect], by name: its outline (a
 /// slice's own shape, else its box), and its colour.
 Map<String, (Path, Color)> _marks(ChartElement e, Rect rect) {
-  var found = chartParts = <ChartPart>[];
-  var recorder = ui.PictureRecorder();
-  paintChart(
-      ui.Canvas(recorder),
-      rect,
+  var found = chartPartsOf(
       e.copyWith(
-          animation: e.animation.copyWith(preset: ChartAnimationPreset.none)));
-  recorder.endRecording().dispose();
-  chartParts = null;
+          animation: e.animation.copyWith(preset: ChartAnimationPreset.none)),
+      rect);
   var d = e.data;
   var out = <String, (Path, Color)>{};
   for (var p in found) {
@@ -51,7 +46,7 @@ Map<String, (Path, Color)> _marks(ChartElement e, Rect rect) {
     if (p.index >= d.categories.length || p.series > 0) continue;
     var name = d.categories[p.index];
     var colour = !e.type.hasAxes
-        ? sliceColour(e, p.index)
+        ? itemColour(e, p.index)
         : e.reading.colourAt(p.index) ??
             (d.series.isEmpty ? const Color(0xFF888888) : d.series.first.color);
     // Several parts of one item (a stack's): their box together.

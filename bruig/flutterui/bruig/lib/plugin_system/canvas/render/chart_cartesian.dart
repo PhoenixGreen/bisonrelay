@@ -6,13 +6,10 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_notes.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart'
-    show inkOn;
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/painting.dart';
-import 'package:bruig/plugin_system/canvas/export/vector_canvas.dart';
 
 // chart_cartesian.dart draws every chart with an x and a y axis: bars,
 // grouped, stacked and horizontal bars, lines, areas and scatter. The value
@@ -343,17 +340,8 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   var nameRoom = 0.0;
   for (var i in e.reading.named) {
     if (i < 0 || i >= data.series.length) continue;
-    var tp = TextPainter(
-        text: TextSpan(
-            text: data.series[i].name,
-            style: TextStyle(
-                fontSize: e.labelSpec.fontSize * 0.9,
-                fontWeight: FontWeight.w700,
-                fontFamily: e.labelSpec.fontFamily)),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    nameRoom = math.max(nameRoom, tp.width + 12);
-    tp.dispose();
+    nameRoom = math.max(
+        nameRoom, ChartWords.width(data.series[i].name, _lineNameSpec(e)) + 12);
   }
   nameRoom = math.min(nameRoom, area.width * 0.3);
   var plot = Rect.fromLTRB(left, area.top + topAir * 0.6,
@@ -368,19 +356,15 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   _grid(canvas, plot, range, e, horizontal);
   // The date a chart playing through dates shows, large and faint behind it.
   if (e.reading.at.isNotEmpty) {
-    var tp = TextPainter(
-        text: TextSpan(
-            text: e.reading.at,
-            style: TextStyle(
-                fontSize: math.min(plot.height * 0.16, 80),
-                fontWeight: FontWeight.w800,
-                color: e.titleSpec.color.withValues(alpha: 0.16),
-                fontFamily: e.titleSpec.fontFamily)),
-        textDirection: TextDirection.ltr)
-      ..layout(maxWidth: plot.width);
-    paintTp(tp, canvas,
-        Offset(plot.right - tp.width - 8, plot.bottom - tp.height - 4));
-    tp.dispose();
+    var tp = ChartText(
+        e.reading.at,
+        e.titleSpec.copyWith(
+            fontSize: math.min(plot.height * 0.16, 80),
+            weight: 800,
+            color: e.titleSpec.color.withValues(alpha: 0.16)),
+        maxWidth: plot.width);
+    tp.paint(
+        canvas, Offset(plot.right - tp.width - 8, plot.bottom - tp.height - 4));
   }
   if (e.showAxisLabels) {
     _axisLabels(
@@ -431,8 +415,7 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   _lineNames(canvas, plot, range, e);
   // Notes bound to the data draw on once the data has arrived.
   _notes(canvas, plot, range, e, horizontal,
-      behind: false,
-      arrived: e.animation.on ? ((reveal - 0.6) / 0.4).clamp(0.0, 1.0) : 1.0);
+      behind: false, arrived: notesArrived(e, reveal));
 }
 
 /// _lineNames writes the named lines' names (ChartReading.named) past each
@@ -442,7 +425,7 @@ void _lineNames(
   var data = e.data;
   var n = data.categories.length;
   if (e.reading.named.isEmpty || n == 0) return;
-  var placed = <(double, TextPainter)>[];
+  var placed = <(double, ChartText)>[];
   for (var s in e.reading.named) {
     if (s < 0 || s >= data.series.length) continue;
     var series = data.series[s];
@@ -457,27 +440,22 @@ void _lineNames(
     if (at < 0) continue;
     var y = plot.bottom -
         plot.height * range.fraction(series.values[at]).clamp(0.0, 1.0);
-    var tp = TextPainter(
-        text: TextSpan(
-            text: series.name,
-            style: TextStyle(
-                fontSize: e.labelSpec.fontSize * 0.9,
-                fontWeight: FontWeight.w700,
-                color: series.color,
-                fontFamily: e.labelSpec.fontFamily)),
-        textDirection: TextDirection.ltr)
-      ..layout();
+    var tp =
+        ChartText(series.name, _lineNameSpec(e).copyWith(color: series.color));
     placed.add((y - tp.height / 2, tp));
   }
   placed.sort((a, b) => a.$1.compareTo(b.$1));
   var last = double.negativeInfinity;
   for (var (y, tp) in placed) {
     var top = math.max(y, last);
-    paintTp(tp, canvas, Offset(plot.right + 6, top));
+    tp.paint(canvas, Offset(plot.right + 6, top));
     last = top + tp.height;
-    tp.dispose();
   }
 }
+
+/// _lineNameSpec is the type a line's name is written in at its end.
+TextSpec _lineNameSpec(ChartElement e) =>
+    e.labelSpec.copyWith(fontSize: e.labelSpec.fontSize * 0.9, weight: 700);
 
 /// _notes draws a chart's notes (ChartNote): with [behind], its bands as a
 /// wash; otherwise its lines across the plot and its words over a mark.
@@ -490,7 +468,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   var slot = (horizontal ? plot.height : plot.width) / n;
   var size = math.max(9.0, e.labelSpec.fontSize * 0.85);
 
-  TextPainter words(String text, Color colour) =>
+  ChartText words(String text, Color colour) =>
       chartNoteWords(e, size, text, colour);
 
   String number(double v) =>
@@ -544,13 +522,11 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
             r, Paint()..color = note.colour.withValues(alpha: 0.18));
         if (note.text.isNotEmpty) {
           var tp = words(liveWords(e.shown, note.text), note.colour);
-          paintTp(
-              tp,
+          tp.paint(
               canvas,
               horizontal
                   ? Offset(r.right - tp.width - 4, r.top + 2)
                   : Offset(r.center.dx - tp.width / 2, r.top + 3));
-          tp.dispose();
         }
         notePart(ChartPartKind.note, r, index: k);
 
@@ -590,14 +566,12 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
             ? number(v)
             : "${liveWords(e.shown, note.text)} ${number(v)}";
         var tp = words(said, note.colour);
-        paintTp(
-            tp,
+        tp.paint(
             canvas,
             horizontal
                 ? Offset(hit.center.dx + 4, plot.top)
                 : Offset(
                     plot.right - tp.width - 2, hit.center.dy - tp.height - 3));
-        tp.dispose();
         notePart(ChartPartKind.note, hit, index: k);
 
       case ChartNoteKind.label:
@@ -607,7 +581,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         var f = range.fraction(data.valueAt(0, i)).clamp(0.0, 1.0);
         var tp = words(
             note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
-            const Color(0xFF1D2127));
+            chartDarkInk);
         var at = horizontal
             ? Offset(plot.left + plot.width * f + 8,
                 plot.top + slot * (i + 0.5) - tp.height / 2)
@@ -618,8 +592,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         canvas.drawRRect(
             RRect.fromRectAndRadius(pill, const Radius.circular(5)),
             Paint()..color = note.colour);
-        paintTp(tp, canvas, at);
-        tp.dispose();
+        tp.paint(canvas, at);
         notePart(ChartPartKind.note, pill, index: k);
 
       case ChartNoteKind.callout || ChartNoteKind.arrow:
@@ -628,7 +601,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         if (to == null) continue;
         var tp = words(
             note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
-            inkOn(note.colour) ?? const Color(0xFF1D2127));
+            inkOver(note.colour) ?? chartDarkInk);
         var box = Size(tp.width + 14, tp.height + 8);
         var arrow = note.kind == ChartNoteKind.arrow;
         // A callout close by; an arrow's words further off, room for the arrow.
@@ -649,7 +622,6 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         paintNoteLine(canvas, at, to, note.colour,
             arrow: arrow, line: line, size: size, short: 4);
         paintNotePill(canvas, tp, at, note.colour, shown);
-        tp.dispose();
         notePart(ChartPartKind.note, at, index: k);
 
       case ChartNoteKind.bracket:
@@ -682,8 +654,7 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
           hit = Rect.fromLTRB(x0, y - 6, x1, y + size * 1.4);
           if (grow >= 1) {
             var tp = words(said, note.colour);
-            paintTp(tp, canvas, Offset(mid - tp.width / 2, y + 2));
-            tp.dispose();
+            tp.paint(canvas, Offset(mid - tp.width / 2, y + 2));
           }
         } else {
           var x = math.max(a.dx, b.dx) + slot * 0.42;
@@ -698,9 +669,8 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
           var tp = words(said, note.colour);
           hit = Rect.fromLTWH(x - 6, y0, tp.width + 12, y1 - y0);
           if (grow >= 1) {
-            paintTp(tp, canvas, Offset(x + 4, mid - tp.height / 2));
+            tp.paint(canvas, Offset(x + 4, mid - tp.height / 2));
           }
-          tp.dispose();
         }
         notePart(ChartPartKind.note, hit, index: k);
     }
@@ -935,7 +905,7 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   if (slots == 0 || e.data.series.length < 4) return;
 
   var slotSize = plot.width / slots;
-  var bodyWidth = math.max(1.0, slotSize * (1 - e.barGap.clamp(0.0, 0.9)));
+  var bodyWidth = math.max(1.0, slotSize * e.barShare);
   // A fraction of the body, so hundreds of candles do not merge into wicks.
   var wickWidth = math.max(1.0, math.min(bodyWidth * 0.18, e.strokeWidth));
 
@@ -950,29 +920,14 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
     }
 
     var centre = plot.left + slotSize * (i + 0.5);
-    var colour = ohlc.rose ? e.riseColor : e.fallColor;
+    // Grown about its middle: from the axis it would cross prices never
+    // traded.
+    var slice = sliceProgress(e, reveal, i, slots);
+    if (slice.gone) continue;
+    var arrived = slice.size.clamp(0.0, 1.0);
 
-    var arrived = 1.0;
-    if (e.animation.on && reveal < 1) {
-      var p = e.animation.progressAt(reveal, i, slots);
-      if (p <= 0) continue;
-      switch (e.animation.preset) {
-        case ChartAnimationPreset.fadeIn || ChartAnimationPreset.morph:
-          colour = colour.withValues(alpha: colour.a * p.clamp(0.0, 1.0));
-        case ChartAnimationPreset.grow:
-        case ChartAnimationPreset.popIn:
-        case ChartAnimationPreset.random:
-        case ChartAnimationPreset.drawOn:
-          // About its middle: from the axis it would cross prices never traded.
-          arrived = p.clamp(0.0, 1.0);
-        case ChartAnimationPreset.none:
-        case ChartAnimationPreset.wipe:
-        case ChartAnimationPreset.sweep:
-          break;
-      }
-    }
-
-    var paint = Paint()..color = colour;
+    var paint = Paint()
+      ..color = slice.tint(ohlc.rose ? e.riseColor : e.fallColor);
     // Its way: candles; print mono (up hollow, down
     // solid, one ink); price bars (a tick each side for open and close); or
     // a range, high to low with a dot at the close.
@@ -1084,7 +1039,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   var seriesCount = grouped ? which.length : 1;
 
   var slotSize = (horizontal ? plot.height : plot.width) / slots;
-  var barSpan = slotSize * (1 - e.barGap.clamp(0.0, 0.9));
+  var barSpan = slotSize * e.barShare;
   var barSize = barSpan / seriesCount;
   var zero = range.fraction(0).clamp(0.0, 1.0);
 
@@ -1312,7 +1267,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
           var room = horizontal ? bar.width : bar.height;
           var need = horizontal ? fs * (label.length * 0.62 + 0.6) : fs * 1.25;
           if (room >= need) {
-            labels.add((label, bar, TextAlignSpec.center, _inkOn(colour)));
+            labels.add((label, bar, TextAlignSpec.center, inkOn(colour)));
           }
           if (v >= 0) {
             posEnd = bar;
@@ -1334,11 +1289,8 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
           // Inside its end, in an ink that reads on it (ChartDesign).
           var pad = fs * 0.45;
           var box = horizontal
-              ? (v < 0
-                  ? Rect.fromLTWH(
-                      bar.left + pad, bar.top, bar.width - pad * 2, bar.height)
-                  : Rect.fromLTWH(
-                      bar.left + pad, bar.top, bar.width - pad * 2, bar.height))
+              ? Rect.fromLTWH(
+                  bar.left + pad, bar.top, bar.width - pad * 2, bar.height)
               : Rect.fromLTWH(bar.left, bar.top + pad, bar.width, fs * 1.3);
           labels.add((
             label,
@@ -1346,7 +1298,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
             horizontal
                 ? (v < 0 ? TextAlignSpec.left : TextAlignSpec.right)
                 : TextAlignSpec.center,
-            _inkOn(colour)
+            inkOn(colour)
           ));
         } else {
           labels.add((
@@ -1363,7 +1315,7 @@ void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         if (end == null || total == 0) continue;
         // One part alone already says it.
         labels.add((
-          formatTick(e, total * stackArrived),
+          formatSeries(e, -1, total * stackArrived),
           _pastEnd(end, horizontal, total < 0, fs),
           _alongEnd(horizontal, total < 0),
           null
@@ -1406,11 +1358,6 @@ Rect _pastEnd(Rect bar, bool horizontal, bool negative, double fs) => horizontal
 TextAlignSpec _alongEnd(bool horizontal, bool negative) => horizontal
     ? (negative ? TextAlignSpec.right : TextAlignSpec.left)
     : TextAlignSpec.center;
-
-/// _inkOn is black or white, whichever reads on [fill].
-Color _inkOn(Color fill) => fill.computeLuminance() > 0.45
-    ? const Color(0xFF111111)
-    : const Color(0xFFFFFFFF);
 
 /// _lines draws the line, area and scatter types for the series in [which],
 /// each by its own type, so one can be an area and the next a scatter.
@@ -1614,7 +1561,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
                 next);
         if (next >= 0 && settled > 0) {
           var pair = _bandPath(
-            data, next, seated, whole, n, xAt, yAt, double.infinity,
+            data, next, seated, whole, n, xAt, yAt,
             // Each edge curved as its line is.
             series.smoothOn(e.smooth) && kind.usesSmooth,
             data.series[next].smoothOn(e.smooth) &&
@@ -1702,7 +1649,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
       }
     }
 
-    if (chartParts != null) {
+    if (gatheringParts) {
       for (var i = 0; i < points.length; i++) {
         if (present[i]) {
           notePart(
@@ -1857,7 +1804,6 @@ Path? _bandPath(
   int n,
   double Function(int) xAt,
   double Function(double) yAt,
-  double drawnTo,
   bool topSmooth,
   bool bottomSmooth,
 ) {
@@ -1885,7 +1831,7 @@ Path? _bandPath(
 
   for (var i = 0; i < n; i++) {
     // Both sides, and only as far as the drawing has got.
-    if (present[i] && data.hasValueAt(other, i) && points[i].dx <= drawnTo) {
+    if (present[i] && data.hasValueAt(other, i)) {
       run.add(i);
       continue;
     }

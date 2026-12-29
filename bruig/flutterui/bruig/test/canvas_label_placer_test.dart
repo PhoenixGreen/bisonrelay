@@ -91,10 +91,9 @@ void main() {
             data: ChartData.parse(tsv), notes: notes);
     Future<List<Rect>> parts(ChartElement c, {double reveal = 1}) async {
       var rec = ui.PictureRecorder();
-      var found = chartParts = <ChartPart>[];
-      paintChart(ui.Canvas(rec), const Rect.fromLTWH(0, 0, 300, 200), c,
-          reveal: reveal);
-      chartParts = null;
+      var found = partsWhile(() => paintChart(
+          ui.Canvas(rec), const Rect.fromLTWH(0, 0, 300, 200), c,
+          reveal: reveal));
       rec.endRecording().dispose();
       return [
         for (var p in found)
@@ -126,11 +125,7 @@ void main() {
           type: t,
           data: ChartData.parse("N\tV\nA\t3\nB\t9\nC\t5"),
           notes: notes);
-      var found = chartParts = <ChartPart>[];
-      var rec = ui.PictureRecorder();
-      paintChart(ui.Canvas(rec), const Rect.fromLTWH(0, 0, 300, 200), c);
-      rec.endRecording().dispose();
-      chartParts = null;
+      var found = chartPartsOf(c, const Rect.fromLTWH(0, 0, 300, 200));
       expect(found.where((p) => p.kind == ChartPartKind.note), hasLength(3),
           reason: t.name);
       expect(found.where((p) => p.kind == ChartPartKind.mark), hasLength(3),

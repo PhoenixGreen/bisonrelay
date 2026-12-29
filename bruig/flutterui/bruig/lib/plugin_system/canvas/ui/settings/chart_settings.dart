@@ -394,13 +394,13 @@ List<PanelBit> _chartBits(
                       key: ValueKey("chartSlice$i"),
                       label: name.isEmpty ? "${i + 1}" : name,
                       color:
-                          !e.type.hasAxes ? sliceColour(e, i) : barColour(e, i),
+                          !e.type.hasAxes ? itemColour(e, i) : barColour(e, i),
                       onChanged: (c) => now(e.copyWith(sliceColors: [
                         for (var j = 0; j < e.data.categories.length; j++)
                           j == i
                               ? c
                               : !e.type.hasAxes
-                                  ? sliceColour(e, j)
+                                  ? itemColour(e, j)
                                   : barColour(e, j),
                       ])),
                     ),

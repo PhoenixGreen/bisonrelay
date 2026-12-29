@@ -10,32 +10,34 @@ import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
 
 // canvas_chart_cost_test.dart holds the ways whose work grows with the data
-// to what a frame can afford: each drawn from ten thousand categories (two
-// thousand bubbles), its data new each try so nothing kept is drawn on,
+// to what a frame can afford: each drawn from thousands of categories (a few
+// hundred bubbles), its data new each try so nothing kept is drawn on,
 // inside a budget well below what it took when its layout was worked out
 // every frame; and every way drawn a second time works nothing out again.
+// The hostile sweep leaves its many categories for these ways to this.
 
 const _rect = Rect.fromLTWH(0, 0, 400, 260);
 
-/// _budgets is each heavy way's budget for one draw, in milliseconds: the
-/// fastest of three on a loaded machine, at least three times what it takes
-/// now and below what it took before.
-const _budgets = {
-  "sankeyFlows": 250,
-  "sankeyMoney": 250,
-  "beeswarmSwarm": 600,
-  "timelineSpiral": 1000,
-  "timelineZoom": 250,
-  "timelineValue": 900,
-  "timelineCards": 700,
-  "timelineSerpentine": 600,
-  "timelineProgress": 250,
-  "timelineEras": 250,
-  "timelineLine": 250,
-  "timelineDown": 250,
-  "parliamentRows": 150,
-  "bubblesPacked": 2500,
-  "bubblesClusters": 2500,
+/// heavyWays is each heavy way's size and budget for one draw, in
+/// milliseconds: the fastest of three on a loaded machine, at least three
+/// times what it takes now and below what it took before, at the fewest
+/// categories where the two lie that far apart.
+const heavyWays = {
+  "sankeyFlows": (3000, 100),
+  "sankeyMoney": (3000, 100),
+  "beeswarmSwarm": (3000, 150),
+  "timelineSpiral": (3000, 100),
+  "timelineZoom": (3000, 40),
+  "timelineDown": (3000, 30),
+  "parliamentRows": (3000, 40),
+  "timelineLine": (6000, 60),
+  "timelineProgress": (6000, 100),
+  "timelineEras": (6000, 120),
+  "timelineValue": (10000, 900),
+  "timelineCards": (10000, 700),
+  "timelineSerpentine": (10000, 600),
+  "bubblesPacked": (600, 900),
+  "bubblesClusters": (600, 900),
 };
 
 /// _many is [c] with [n] unwritten categories in each series.
@@ -71,17 +73,18 @@ Duration _drawTime(ChartElement e) {
 void main() {
   for (var (t, w) in everyWay()) {
     var name = wayName(t, w);
-    var budget = _budgets[name];
-    if (budget == null) continue;
-    test("$name draws ten thousand categories in ${budget}ms", () {
-      var e =
-          _many(plainChart(t, w), name.startsWith("bubbles") ? 2000 : 10000);
+    var (size, budget) = heavyWays[name] ?? (0, 0);
+    if (size == 0) continue;
+    test("$name draws $size categories in ${budget}ms", () {
+      var e = _many(plainChart(t, w), size);
+      // The second and third tried only when the first is over.
       var fastest = _drawTime(e);
-      for (var i = 1; i < 3; i++) {
+      var limit = Duration(milliseconds: budget);
+      for (var i = 1; i < 3 && fastest >= limit; i++) {
         var again = _drawTime(e);
         if (again < fastest) fastest = again;
       }
-      expect(fastest, lessThan(Duration(milliseconds: budget)));
+      expect(fastest, lessThan(limit));
     });
   }
 

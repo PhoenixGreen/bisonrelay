@@ -1,4 +1,3 @@
-export 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -10,7 +9,6 @@ import 'package:bruig/plugin_system/canvas/render/chart_notes.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
 import 'package:bruig/plugin_system/canvas/model/world_map.dart';
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
-import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/painting.dart';
 
 // chart_extra.dart draws diverging bars, dumbbell, waterfall, heatmap, big
@@ -47,52 +45,8 @@ void paintExtra(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ shared bits
 
-/// _col is item [i]'s highlight or colour-by colour if it has one, else [or].
-Color _col(ChartElement e, int i, Color or) => e.reading.colourAt(i) ?? or;
-
-TextSpec _lab(ChartElement e, TextAlignSpec align, [double? size]) =>
-    e.labelSpec.copyWith(
-        align: align,
-        verticalAlign: VerticalAlignSpec.middle,
-        fontSize: size ?? e.labelSpec.fontSize);
-
-TextSpec _fig(ChartElement e, TextAlignSpec align, [double? size]) =>
-    e.valueSpec.copyWith(
-        align: align,
-        verticalAlign: VerticalAlignSpec.middle,
-        fontSize: size ?? e.valueSpec.fontSize);
-
-void _say(ui.Canvas canvas, String s, TextSpec spec, Rect box) {
-  if (s.isEmpty || box.width <= 1 || box.height <= 1) return;
-  paintTextInBox(canvas, s, spec, box);
-}
-
-double _width(String s, TextSpec spec) =>
-    s.isEmpty ? 0 : layoutText(s, spec, maxWidth: double.infinity).width;
-
-String _num(ChartElement e, double v, [int s = 0]) => formatSeries(e, s, v);
-
-Color _ink(Color fill) => fill.computeLuminance() > 0.45
-    ? const Color(0xFF1B1B1B)
-    : const Color(0xFFFFFFFF);
-
-/// _quiet is a muted ink for connectors and tracks, from the labels'.
-Color _quiet(ChartElement e, [double a = 0.3]) =>
-    e.labelSpec.color.withValues(alpha: a);
-
 Color _shade(Color lo, Color hi, double f) =>
     Color.lerp(lo, hi, f.clamp(0.0, 1.0)) ?? hi;
-
-/// _nameRoom is how wide the widest of [names] is written, capped.
-double _nameRoom(ChartElement e, Iterable<String> names, double cap) {
-  if (!e.showXLabels) return 0;
-  var spec = _lab(e, TextAlignSpec.right);
-  var w = 0.0;
-  for (var n in names) {
-    w = math.max(w, _width(n, spec));
-  }
-  return math.min(cap, w + spec.fontSize * 0.6);
-}
 
 // ------------------------------------------------------------ diverging
 
@@ -112,7 +66,7 @@ void _diverging(
     var plot = Rect.fromLTRB(
         area.left, area.top + fs * 1.4, area.right, area.bottom - labelH);
     var mid = plot.center.dy, half = plot.height / 2 - fs * 1.2;
-    var slot = plot.width / n, bw = slot * (1 - e.barGap.clamp(0.0, 0.9));
+    var slot = plot.width / n, bw = slot * e.barShare;
     for (var i = 0; i < n; i++) {
       var v = values[i];
       if (v.isNaN) continue;
@@ -121,17 +75,17 @@ void _diverging(
       var h = v / most * half * p.size;
       var r = Rect.fromLTWH(plot.left + slot * i + (slot - bw) / 2,
           math.min(mid, mid - h), bw, h.abs());
-      var c = p.tint(_col(e, i, v >= 0 ? e.riseColor : e.fallColor));
+      var c = p.tint(itemColour(e, i, v >= 0 ? e.riseColor : e.fallColor));
       notePart(ChartPartKind.mark, r, series: 0, index: i);
       canvas.drawRRect(
           RRect.fromRectAndRadius(
               r, Radius.circular(math.min(e.barRadius, bw / 2))),
           Paint()..color = c);
       if (e.showValues && p.size > 0.9) {
-        _say(
+        ChartWords.write(
             canvas,
-            "${v > 0 ? "+" : ""}${_num(e, v)}",
-            _fig(e, TextAlignSpec.center),
+            "${v > 0 ? "+" : ""}${e.words.format(v)}",
+            e.words.figure(TextAlignSpec.center),
             Rect.fromCenter(
                 center: Offset(r.center.dx,
                     v >= 0 ? r.top - fs * 0.7 : r.bottom + fs * 0.7),
@@ -139,10 +93,10 @@ void _diverging(
                 height: fs * 1.4));
       }
       if (e.showXLabels && (n <= 16 || i % (n ~/ 8) == 0)) {
-        _say(
+        ChartWords.write(
             canvas,
             d.categories[i],
-            _lab(e, TextAlignSpec.center),
+            e.words.label(TextAlignSpec.center),
             Rect.fromLTWH(
                 plot.left + slot * i - slot, plot.bottom, slot * 3, labelH));
       }
@@ -157,8 +111,8 @@ void _diverging(
   }
   // Bars either side of a line at zero; each name on the far side of it.
   var rowH = area.height / n;
-  var bh = rowH * (1 - e.barGap.clamp(0.0, 0.9));
-  var nameW = _nameRoom(e, d.categories, area.width * 0.3);
+  var bh = rowH * e.barShare;
+  var nameW = e.words.nameRoom(d.categories, area.width * 0.3);
   var valueW = e.showValues ? fs * 3.2 : 0.0;
   var zero = area.center.dx;
   var half = area.width / 2 - math.max(nameW, valueW) - 4;
@@ -171,7 +125,7 @@ void _diverging(
     var w = v / most * half * p.size;
     var y = area.top + rowH * i + (rowH - bh) / 2;
     var r = Rect.fromLTWH(math.min(zero, zero + w), y, w.abs(), bh);
-    var c = p.tint(_col(e, i, v >= 0 ? e.riseColor : e.fallColor));
+    var c = p.tint(itemColour(e, i, v >= 0 ? e.riseColor : e.fallColor));
     notePart(ChartPartKind.mark, r, series: 0, index: i);
     canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -181,15 +135,21 @@ void _diverging(
       var box = v >= 0
           ? Rect.fromLTRB(area.left, y, zero - 6, y + bh)
           : Rect.fromLTRB(zero + 6, y, area.right, y + bh);
-      _say(canvas, d.categories[i],
-          _lab(e, v >= 0 ? TextAlignSpec.right : TextAlignSpec.left), box);
+      ChartWords.write(
+          canvas,
+          d.categories[i],
+          e.words.label(v >= 0 ? TextAlignSpec.right : TextAlignSpec.left),
+          box);
     }
     if (e.showValues && p.size > 0.9) {
       var box = v >= 0
           ? Rect.fromLTWH(r.right + 4, y, valueW, bh)
           : Rect.fromLTWH(r.left - 4 - valueW, y, valueW, bh);
-      _say(canvas, "${v > 0 ? "+" : ""}${_num(e, v)}",
-          _fig(e, v >= 0 ? TextAlignSpec.left : TextAlignSpec.right), box);
+      ChartWords.write(
+          canvas,
+          "${v > 0 ? "+" : ""}${e.words.format(v)}",
+          e.words.figure(v >= 0 ? TextAlignSpec.left : TextAlignSpec.right),
+          box);
     }
   }
   canvas.drawLine(
@@ -203,14 +163,14 @@ void _diverging(
 /// _likert is survey answers (series, least to most agreeing), centred.
 void _likert(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var d = e.data, n = d.categories.length, k = d.series.length;
-  var nameW = _nameRoom(e, d.categories, area.width * 0.35);
+  var nameW = e.words.nameRoom(d.categories, area.width * 0.35);
   var plot =
       Rect.fromLTRB(area.left + nameW, area.top, area.right, area.bottom);
   var rowH = plot.height / n, bh = rowH * 0.66;
   var centre = plot.center.dx;
   // Disagree is the fall colour, agree the rise, the middle a quiet grey.
   Color answer(int s) {
-    if (k.isOdd && s == k ~/ 2) return _quiet(e, 0.35);
+    if (k.isOdd && s == k ~/ 2) return e.words.quiet(0.35);
     var f = s < k / 2 ? 1 - s / (k / 2) : (s - (k - 1) / 2) / (k / 2);
     var base = s < k / 2 ? e.fallColor : e.riseColor;
     return base.withValues(alpha: 0.45 + 0.55 * f.clamp(0.0, 1.0));
@@ -254,17 +214,21 @@ void _likert(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       notePart(ChartPartKind.mark, r, series: s, index: i);
       canvas.drawRect(r, Paint()..color = c);
       if (e.showValues && w > e.valueSpec.fontSize * 2.4) {
-        _say(
+        ChartWords.write(
             canvas,
-            _num(e, vals[s], s),
-            _fig(e, TextAlignSpec.center)
-                .copyWith(color: _ink(c.withValues(alpha: 1))),
+            e.words.format(vals[s], s),
+            e.words
+                .figure(TextAlignSpec.center)
+                .copyWith(color: inkOn(c.withValues(alpha: 1))),
             r);
       }
       x += w;
     }
     if (e.showXLabels) {
-      _say(canvas, d.categories[i], _lab(e, TextAlignSpec.right),
+      ChartWords.write(
+          canvas,
+          d.categories[i],
+          e.words.label(TextAlignSpec.right),
           Rect.fromLTRB(area.left, y, plot.left - 6, y + bh));
     }
   }
@@ -290,7 +254,7 @@ void _dumbbell(
       chartPadded(all.reduce(math.min), all.reduce(math.max), 0.08, plus: 1e-9);
   var fs = e.labelSpec.fontSize;
   var head = fs * 1.6;
-  var nameW = _nameRoom(e, d.categories, area.width * 0.3);
+  var nameW = e.words.nameRoom(d.categories, area.width * 0.3);
   var plot = Rect.fromLTRB(
       area.left + nameW, area.top + head, area.right - 6, area.bottom);
   double x(double v) => plot.left + chartAlong(v, lo, hi) * plot.width;
@@ -304,7 +268,7 @@ void _dumbbell(
         Rect.fromLTWH(area.left, area.top, area.width, head),
         gap: fs * 0.6);
     for (var (k, colour) in [(0, a), (1, b)]) {
-      var spec = _lab(e, TextAlignSpec.center).copyWith(color: colour);
+      var spec = e.words.label(TextAlignSpec.center).copyWith(color: colour);
       var size = labelSize(d.series[k].name, spec);
       var cx = x(chartValue(e, k, 0)), cy = area.top + head / 2;
       Rect box(double left) =>
@@ -317,7 +281,9 @@ void _dumbbell(
         box(away ? cx : cx - size.width),
         box(away ? area.left : area.right - size.width),
       ]);
-      if (at != null) _say(canvas, d.series[k].name, spec, at.inflate(1));
+      if (at != null) {
+        ChartWords.write(canvas, d.series[k].name, spec, at.inflate(1));
+      }
     }
   }
   for (var i = 0; i < n; i++) {
@@ -335,7 +301,10 @@ void _dumbbell(
         series: 1,
         index: i);
     if (e.showXLabels) {
-      _say(canvas, d.categories[i], _lab(e, TextAlignSpec.right),
+      ChartWords.write(
+          canvas,
+          d.categories[i],
+          e.words.label(TextAlignSpec.right),
           Rect.fromLTRB(area.left, y - rowH / 2, plot.left - 6, y + rowH / 2));
     }
     switch (way) {
@@ -373,7 +342,7 @@ void _dumbbell(
             Offset(x0, y),
             Offset(x1, y),
             Paint()
-              ..color = p.tint(_quiet(e, 0.35))
+              ..color = p.tint(e.words.quiet(0.35))
               ..strokeWidth = math.max(2, dot * 0.5)
               ..strokeCap = StrokeCap.round);
         canvas.drawCircle(Offset(x0, y), dot,
@@ -383,10 +352,10 @@ void _dumbbell(
     }
     if (e.showValues && p.size > 0.9) {
       var right = x1 >= x0;
-      _say(
+      ChartWords.write(
           canvas,
-          _num(e, v1, 1),
-          _fig(e, right ? TextAlignSpec.left : TextAlignSpec.right),
+          e.words.format(v1, 1),
+          e.words.figure(right ? TextAlignSpec.left : TextAlignSpec.right),
           right
               ? Rect.fromLTWH(
                   x1 + dot + 3, y - rowH / 2, e.valueSpec.fontSize * 4, rowH)
@@ -433,26 +402,26 @@ void _waterfall(
   }
   if (hi - lo <= 0) return;
   var n = steps.length, fs = e.valueSpec.fontSize;
-  var totalColour = _quiet(e, 0.55);
+  var totalColour = e.words.quiet(0.55);
   Color colourOf(int i) {
     var s = steps[i];
     var c = s.$4 ? totalColour : (s.$3 >= s.$2 ? e.riseColor : e.fallColor);
-    return i < d.categories.length ? _col(e, i, c) : c;
+    return i < d.categories.length ? itemColour(e, i, c) : c;
   }
 
   String says(int i) {
     var s = steps[i];
-    if (s.$4) return _num(e, s.$3);
+    if (s.$4) return e.words.format(s.$3);
     var ch = s.$3 - s.$2;
-    return "${ch >= 0 ? "+" : "−"}${_num(e, ch.abs())}";
+    return "${ch >= 0 ? "+" : "−"}${e.words.format(ch.abs())}";
   }
 
   if (way == ChartWay.waterfallDown) {
-    var nameW = _nameRoom(e, steps.map((s) => s.$1), area.width * 0.3);
+    var nameW = e.words.nameRoom(steps.map((s) => s.$1), area.width * 0.3);
     var plot = Rect.fromLTRB(
         area.left + nameW, area.top, area.right - fs * 3.5, area.bottom);
     double x(double v) => plot.left + (v - lo) / (hi - lo) * plot.width;
-    var rowH = plot.height / n, bh = rowH * (1 - e.barGap.clamp(0.0, 0.9));
+    var rowH = plot.height / n, bh = rowH * e.barShare;
     for (var i = 0; i < n; i++) {
       var p = sliceProgress(e, reveal, i, n);
       if (p.gone) continue;
@@ -463,11 +432,11 @@ void _waterfall(
       notePart(ChartPartKind.mark, r, series: 0, index: i);
       canvas.drawRect(r, Paint()..color = p.tint(colourOf(i)));
       if (e.showXLabels) {
-        _say(canvas, s.$1, _lab(e, TextAlignSpec.right),
+        ChartWords.write(canvas, s.$1, e.words.label(TextAlignSpec.right),
             Rect.fromLTRB(area.left, y, plot.left - 6, y + bh));
       }
       if (e.showValues && p.size > 0.9) {
-        _say(canvas, says(i), _fig(e, TextAlignSpec.left),
+        ChartWords.write(canvas, says(i), e.words.figure(TextAlignSpec.left),
             Rect.fromLTWH(r.right + 4, y, fs * 3.4, bh));
       }
     }
@@ -477,9 +446,9 @@ void _waterfall(
   var plot = Rect.fromLTRB(
       area.left, area.top + fs * 1.5, area.right, area.bottom - labelH);
   double y(double v) => plot.bottom - (v - lo) / (hi - lo) * plot.height;
-  var slot = plot.width / n, bw = slot * (1 - e.barGap.clamp(0.0, 0.9));
+  var slot = plot.width / n, bw = slot * e.barShare;
   var connector = Paint()
-    ..color = _quiet(e, 0.45)
+    ..color = e.words.quiet(0.45)
     ..strokeWidth = 1;
   for (var i = 0; i < n; i++) {
     var p = sliceProgress(e, reveal, i, n);
@@ -503,17 +472,17 @@ void _waterfall(
           Offset(x + bw, level), Offset(x + slot, level), connector);
     }
     if (e.showValues && p.size > 0.9) {
-      _say(
+      ChartWords.write(
           canvas,
           says(i),
-          _fig(e, TextAlignSpec.center),
+          e.words.figure(TextAlignSpec.center),
           Rect.fromCenter(
               center: Offset(x + bw / 2, top - fs * 0.8),
               width: slot * 1.2,
               height: fs * 1.4));
     }
     if (e.showXLabels) {
-      _say(canvas, s.$1, _lab(e, TextAlignSpec.center),
+      ChartWords.write(canvas, s.$1, e.words.label(TextAlignSpec.center),
           Rect.fromLTWH(x - (slot - bw) / 2, plot.bottom + 2, slot, labelH));
     }
   }
@@ -554,19 +523,19 @@ void _heatmap(
       var r = Rect.fromLTWH(area.left + w * i, area.top, w + 0.6,
           (area.height - labelH) * p.size);
       notePart(ChartPartKind.mark, r, series: 0, index: i);
-      canvas.drawRect(r, Paint()..color = _col(e, i, c));
+      canvas.drawRect(r, Paint()..color = itemColour(e, i, c));
     }
     if (e.showXLabels) {
-      _say(
+      ChartWords.write(
           canvas,
           d.categories.first,
-          _lab(e, TextAlignSpec.left),
+          e.words.label(TextAlignSpec.left),
           Rect.fromLTWH(
               area.left, area.bottom - labelH, area.width / 2, labelH));
-      _say(
+      ChartWords.write(
           canvas,
           d.categories.last,
-          _lab(e, TextAlignSpec.right),
+          e.words.label(TextAlignSpec.right),
           Rect.fromLTWH(
               area.center.dx, area.bottom - labelH, area.width / 2, labelH));
     }
@@ -594,23 +563,26 @@ void _heatmap(
           center: r.center,
           width: r.width * p.size.clamp(0.0, 1.0),
           height: r.height * p.size.clamp(0.0, 1.0));
-      var c = v.isNaN ? _quiet(e, 0.08) : _shade(loC, hiC, f(v));
+      var c = v.isNaN ? e.words.quiet(0.08) : _shade(loC, hiC, f(v));
       notePart(ChartPartKind.mark, r, series: 0, index: i);
       canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(cell * 0.18)),
-          Paint()..color = p.tint(_col(e, i, c)));
+          Paint()..color = p.tint(itemColour(e, i, c)));
     }
     return;
   }
   // A grid: a row per category, a column per series.
   var headH = e.showXLabels ? e.labelSpec.fontSize * 1.8 : 0.0;
-  var nameW = _nameRoom(e, d.categories, area.width * 0.3);
+  var nameW = e.words.nameRoom(d.categories, area.width * 0.3);
   var grid = Rect.fromLTRB(
       area.left + nameW, area.top + headH, area.right, area.bottom);
   var cw = grid.width / k, ch = grid.height / n;
   var gap = math.max(1.0, math.min(cw, ch) * 0.06);
   for (var s = 0; s < k; s++) {
     if (e.showXLabels) {
-      _say(canvas, d.series[s].name, _lab(e, TextAlignSpec.center),
+      ChartWords.write(
+          canvas,
+          d.series[s].name,
+          e.words.label(TextAlignSpec.center),
           Rect.fromLTWH(grid.left + cw * s, area.top, cw, headH));
     }
   }
@@ -618,10 +590,10 @@ void _heatmap(
     var p = sliceProgress(e, reveal, i, n);
     if (p.gone) continue;
     if (e.showXLabels) {
-      _say(
+      ChartWords.write(
           canvas,
           d.categories[i],
-          _lab(e, TextAlignSpec.right),
+          e.words.label(TextAlignSpec.right),
           Rect.fromLTRB(area.left, grid.top + ch * i, grid.left - 6,
               grid.top + ch * (i + 1)));
     }
@@ -633,7 +605,7 @@ void _heatmap(
       var grown = p.size.clamp(0.0, 1.0);
       r = Rect.fromCenter(
           center: r.center, width: r.width * grown, height: r.height * grown);
-      var c = v.isNaN ? _quiet(e, 0.06) : _shade(loC, hiC, f(v));
+      var c = v.isNaN ? e.words.quiet(0.06) : _shade(loC, hiC, f(v));
       c = p.tint(i < d.categories.length && e.reading.colourAt(i) != null
           ? e.reading.colourAt(i)!
           : c);
@@ -646,8 +618,8 @@ void _heatmap(
           !v.isNaN &&
           p.size > 0.9 &&
           ch > e.valueSpec.fontSize * 1.2) {
-        _say(canvas, _num(e, v, s),
-            _fig(e, TextAlignSpec.center).copyWith(color: _ink(c)), r);
+        ChartWords.write(canvas, e.words.format(v, s),
+            e.words.figure(TextAlignSpec.center).copyWith(color: inkOn(c)), r);
       }
     }
   }
@@ -659,7 +631,7 @@ void _bigNumber(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   var head = e.titleSpec;
-  var arrived = e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
+  var arrived = chartShowing(e, reveal);
   if (way == ChartWay.bigNumberTiles) {
     var tiles = math.min(4, n);
     var cols = tiles <= 2 ? tiles : 2, rows = (tiles / cols).ceil();
@@ -674,26 +646,30 @@ void _bigNumber(
       canvas.drawRRect(
           RRect.fromRectAndRadius(
               r, Radius.circular(math.min(12, e.barRadius + 4))),
-          Paint()..color = p.tint(_quiet(e, 0.08)));
+          Paint()..color = p.tint(e.words.quiet(0.08)));
       var v = chartValue(e, 0, i);
-      _say(canvas, d.categories[i], _lab(e, TextAlignSpec.left),
-          Rect.fromLTWH(r.left + 10, r.top + 6, r.width - 20, r.height * 0.3));
-      _say(
+      ChartWords.write(
           canvas,
-          v.isNaN ? "–" : _num(e, v * p.size.clamp(0.0, 1.0)),
+          d.categories[i],
+          e.words.label(TextAlignSpec.left),
+          Rect.fromLTWH(r.left + 10, r.top + 6, r.width - 20, r.height * 0.3));
+      ChartWords.write(
+          canvas,
+          v.isNaN ? "–" : e.words.format(v * p.size.clamp(0.0, 1.0)),
           head.copyWith(
               align: TextAlignSpec.left,
               verticalAlign: VerticalAlignSpec.middle,
               fontSize: math.min(r.height * 0.38, r.width / 4),
-              color: _col(e, i, head.color)),
+              color: itemColour(e, i, head.color)),
           Rect.fromLTWH(r.left + 10, r.top + r.height * 0.32, r.width - 20,
               r.height * 0.5));
       if (d.series.length > 1 && !chartValue(e, 1, i).isNaN) {
         var ch = chartValue(e, 1, i);
-        _say(
+        ChartWords.write(
             canvas,
-            "${ch >= 0 ? "▲" : "▼"} ${_num(e, ch.abs(), 1)}",
-            _fig(e, TextAlignSpec.right)
+            "${ch >= 0 ? "▲" : "▼"} ${e.words.format(ch.abs(), 1)}",
+            e.words
+                .figure(TextAlignSpec.right)
                 .copyWith(color: ch >= 0 ? e.riseColor : e.fallColor),
             Rect.fromLTWH(r.left + 10, r.bottom - r.height * 0.28, r.width - 20,
                 r.height * 0.24));
@@ -718,29 +694,29 @@ void _bigNumber(
               : 0.62);
   var numberBox = Rect.fromLTWH(area.left, area.top, area.width, numberH);
   // It grows as it counts up, arriving.
-  var size = math.min(
-          numberH * 0.9, area.width / math.max(3, _num(e, v).length * 0.62)) *
+  var size = math.min(numberH * 0.9,
+          area.width / math.max(3, e.words.format(v).length * 0.62)) *
       (0.5 + 0.5 * arrived);
   notePart(ChartPartKind.mark, numberBox, series: 0, index: last);
-  _say(
+  ChartWords.write(
       canvas,
-      _num(e, v * arrived),
+      e.words.format(v * arrived),
       head.copyWith(
           align: TextAlignSpec.center,
           verticalAlign: VerticalAlignSpec.middle,
           fontSize: size,
           weight: 800,
-          color: _col(e, last, head.color)),
+          color: itemColour(e, last, head.color)),
       numberBox);
   var caption =
       d.series.first.name.isNotEmpty ? d.series.first.name : d.categories[last];
   var capH = e.labelSpec.fontSize * 2;
   var y = numberBox.bottom;
   if (e.showXLabels) {
-    _say(
+    ChartWords.write(
         canvas,
         caption,
-        _lab(e, TextAlignSpec.center, e.labelSpec.fontSize * 1.15),
+        e.words.label(TextAlignSpec.center, e.labelSpec.fontSize * 1.15),
         Rect.fromLTWH(area.left, y, area.width, capH));
     y += capH;
   }
@@ -748,11 +724,13 @@ void _bigNumber(
     var prev = chartValue(e, 0, last - 1);
     if (!prev.isNaN && prev != 0) {
       var ch = v - prev, pct = ch / prev.abs() * 100;
-      _say(
+      ChartWords.write(
           canvas,
           "${ch >= 0 ? "▲" : "▼"} ${pct.abs().toStringAsFixed(1)}% on ${d.categories[last - 1]}",
-          _fig(e, TextAlignSpec.center, e.valueSpec.fontSize * 1.2).copyWith(
-              color: ch >= 0 ? e.riseColor : e.fallColor, weight: 700),
+          e.words
+              .figure(TextAlignSpec.center, e.valueSpec.fontSize * 1.2)
+              .copyWith(
+                  color: ch >= 0 ? e.riseColor : e.fallColor, weight: 700),
           Rect.fromLTWH(area.left, y, area.width, capH * 1.1));
     }
   }
@@ -806,7 +784,7 @@ void _beeswarm(
     hi += 1;
   }
   var nameW = k > 1
-      ? _nameRoom(e, d.series.map((s) => s.name), area.width * 0.25)
+      ? e.words.nameRoom(d.series.map((s) => s.name), area.width * 0.25)
       : 0.0;
   var axisH = e.showYLabels ? e.labelSpec.fontSize * 1.8 : 0.0;
   // In from both edges by about a dot, so the end ones aren't cut.
@@ -837,10 +815,10 @@ void _beeswarm(
   for (var s = 0; s < k; s++) {
     var cy = plot.top + rowH * (s + 0.5);
     if (k > 1 && e.showXLabels) {
-      _say(
+      ChartWords.write(
           canvas,
           d.series[s].name,
-          _lab(e, TextAlignSpec.right),
+          e.words.label(TextAlignSpec.right),
           Rect.fromLTRB(
               area.left, cy - rowH / 2, plot.left - 6, cy + rowH / 2));
     }
@@ -859,7 +837,7 @@ void _beeswarm(
       if (v.isNaN) continue;
       var p = sliceProgress(e, reveal, i, n);
       if (p.gone) continue;
-      var c = p.tint(_col(
+      var c = p.tint(itemColour(
           e,
           i,
           d.series[s].color
@@ -881,20 +859,26 @@ void _beeswarm(
     }
   }
   if (e.showYLabels) {
-    var spec = _lab(e, TextAlignSpec.center);
+    var spec = e.words.label(TextAlignSpec.center);
     // The ends kept inside the box: the first written rightward, the last left.
     var y0 = area.bottom - axisH;
-    _say(canvas, _num(e, lo), spec.copyWith(align: TextAlignSpec.left),
-        Rect.fromLTWH(plot.left, y0, 80, axisH));
-    _say(
+    ChartWords.write(
         canvas,
-        _num(e, (lo + hi) / 2),
+        e.words.format(lo),
+        spec.copyWith(align: TextAlignSpec.left),
+        Rect.fromLTWH(plot.left, y0, 80, axisH));
+    ChartWords.write(
+        canvas,
+        e.words.format((lo + hi) / 2),
         spec,
         Rect.fromCenter(
             center: Offset(x((lo + hi) / 2), y0 + axisH / 2),
             width: 80,
             height: axisH));
-    _say(canvas, _num(e, hi), spec.copyWith(align: TextAlignSpec.right),
+    ChartWords.write(
+        canvas,
+        e.words.format(hi),
+        spec.copyWith(align: TextAlignSpec.right),
         Rect.fromLTWH(plot.right - 80, y0, 80, axisH));
     canvas.drawLine(
         Offset(plot.left, plot.bottom),
@@ -986,7 +970,7 @@ void _parliament(
           ..close();
         notePart(ChartPartKind.mark, path.getBounds(),
             series: 0, index: i, path: path);
-        canvas.drawPath(path, Paint()..color = p.tint(sliceColour(e, i)));
+        canvas.drawPath(path, Paint()..color = p.tint(itemColour(e, i)));
       }
       a += sweep;
     }
@@ -1020,7 +1004,7 @@ void _parliament(
     var at = 0;
     for (var i = 0; i < n; i++) {
       var p = sliceProgress(e, reveal, i, n);
-      var c = p.tint(sliceColour(e, i));
+      var c = p.tint(itemColour(e, i));
       var first = at;
       for (var j = 0; j < seats[i] && at < spots.length; j++, at++) {
         if (!p.gone) {
@@ -1046,7 +1030,7 @@ void _parliament(
       Paint()
         ..color = e.axisColor
         ..strokeWidth = 1.4);
-  _say(
+  ChartWords.write(
       canvas,
       "$total",
       e.titleSpec.copyWith(
@@ -1060,11 +1044,11 @@ void _parliament(
           height: inner * 0.56));
   if (e.showValues) {
     // Under the total, inside the arch, clear of a title above.
-    _say(
+    ChartWords.write(
         canvas,
         "$need for a majority",
-        _lab(e, TextAlignSpec.center,
-            math.min(e.labelSpec.fontSize, inner * 0.2)),
+        e.words.label(
+            TextAlignSpec.center, math.min(e.labelSpec.fontSize, inner * 0.2)),
         Rect.fromCenter(
             center: centre - Offset(0, inner * 0.06),
             width: inner * 1.9,
@@ -1072,15 +1056,15 @@ void _parliament(
   }
   if (!e.showLegend && e.showXLabels) {
     // A key underneath: each party and its seats.
-    var spec = _lab(e, TextAlignSpec.left);
+    var spec = e.words.label(TextAlignSpec.left);
     var x = area.left, y = area.bottom - keyH * 0.6;
     for (var i = 0; i < n; i++) {
       var text = "${d.categories[i]} ${seats[i]}";
-      var w = _width(text, spec) + spec.fontSize * 1.8;
+      var w = ChartWords.width(text, spec) + spec.fontSize * 1.8;
       if (x + w > area.right) break;
       canvas.drawCircle(Offset(x + spec.fontSize * 0.45, y),
-          spec.fontSize * 0.4, Paint()..color = sliceColour(e, i));
-      _say(
+          spec.fontSize * 0.4, Paint()..color = itemColour(e, i));
+      ChartWords.write(
           canvas,
           text,
           spec,
@@ -1156,7 +1140,8 @@ void _tileMap(
         cx * cell +
         (way == ChartWay.tileMapHex && cy.isOdd ? cell / 2 : 0);
     var r = Rect.fromLTWH(x, top + cy * cell, cell, cell).deflate(cell * 0.05);
-    var c = p.tint(_col(e, i, v.isNaN ? _quiet(e, 0.1) : _shade(loC, hiC, f)));
+    var c = p.tint(
+        itemColour(e, i, v.isNaN ? e.words.quiet(0.1) : _shade(loC, hiC, f)));
     notePart(ChartPartKind.mark, r, series: 0, index: i);
     switch (way) {
       case ChartWay.tileMapHex:
@@ -1171,11 +1156,11 @@ void _tileMap(
       case ChartWay.tileMapCircles:
         canvas.drawRRect(
             RRect.fromRectAndRadius(r, Radius.circular(cell * 0.12)),
-            Paint()..color = _quiet(e, 0.08));
+            Paint()..color = e.words.quiet(0.08));
         canvas.drawCircle(
             r.center,
             r.width * 0.48 * math.sqrt(f.clamp(0.05, 1)) * p.size,
-            Paint()..color = _col(e, i, hiC));
+            Paint()..color = itemColour(e, i, hiC));
       default:
         canvas.drawRRect(
             RRect.fromRectAndRadius(
@@ -1186,22 +1171,24 @@ void _tileMap(
                 Radius.circular(math.min(e.barRadius + 2, cell * 0.2))),
             Paint()..color = c);
     }
-    var ink = way == ChartWay.tileMapCircles ? e.labelSpec.color : _ink(c);
+    var ink = way == ChartWay.tileMapCircles ? e.labelSpec.color : inkOn(c);
     if (e.showXLabels) {
-      _say(
+      ChartWords.write(
           canvas,
           d.categories[i],
-          _lab(e, TextAlignSpec.center,
+          e.words
+              .label(TextAlignSpec.center,
                   math.min(e.labelSpec.fontSize, cell * 0.3))
               .copyWith(color: ink, weight: 700),
           Rect.fromLTWH(r.left, r.top + r.height * (e.showValues ? 0.12 : 0.25),
               r.width, r.height * 0.45));
     }
     if (e.showValues && !v.isNaN && way != ChartWay.tileMapCircles) {
-      _say(
+      ChartWords.write(
           canvas,
-          _num(e, v),
-          _fig(e, TextAlignSpec.center,
+          e.words.format(v),
+          e.words
+              .figure(TextAlignSpec.center,
                   math.min(e.valueSpec.fontSize, cell * 0.24))
               .copyWith(color: ink),
           Rect.fromLTWH(
@@ -1274,7 +1261,7 @@ void _drawnMap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     if (p.gone) continue;
     var v = vals[i];
     var f = v.isNaN || hi - lo <= 0 ? 0.5 : (v - lo) / (hi - lo);
-    var fill = p.tint(_col(e, i, _shade(loC, hiC, f)));
+    var fill = p.tint(itemColour(e, i, _shade(loC, hiC, f)));
     var path = pathOf(c);
     canvas.drawPath(
         path,
@@ -1290,13 +1277,14 @@ void _drawnMap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     if (p.size >= 1 && (e.showXLabels || e.showValues)) {
       var words = [
         if (e.showXLabels) c.a2,
-        if (e.showValues && !v.isNaN) _num(e, v),
+        if (e.showValues && !v.isNaN) e.words.format(v),
       ].join(" ");
-      var spec = _lab(e, TextAlignSpec.center, e.labelSpec.fontSize * 0.75)
-          .copyWith(color: _ink(fill), weight: 700);
-      if (_width(words, spec) < box.width * 0.9 &&
+      var spec = e.words
+          .label(TextAlignSpec.center, e.labelSpec.fontSize * 0.75)
+          .copyWith(color: inkOn(fill), weight: 700);
+      if (ChartWords.width(words, spec) < box.width * 0.9 &&
           box.height > spec.fontSize * 1.4) {
-        _say(canvas, words, spec, box);
+        ChartWords.write(canvas, words, spec, box);
       }
     }
   }
@@ -1313,7 +1301,7 @@ void _pyramid(
   var fs = e.labelSpec.fontSize;
   var headH = fs * 1.8;
   var mid = e.showXLabels
-      ? _nameRoom(e, d.categories, area.width * 0.3) + fs
+      ? e.words.nameRoom(d.categories, area.width * 0.3) + fs
       : fs * 0.6;
   var valueW = butterfly && e.showValues ? e.valueSpec.fontSize * 3 : 0.0;
   var most = 0.0;
@@ -1329,12 +1317,13 @@ void _pyramid(
   var half = (plot.width - mid) / 2 - valueW;
   var cx = plot.center.dx;
   var rowH = plot.height / n;
-  var bh = butterfly ? rowH * (1 - e.barGap.clamp(0.0, 0.9)) : rowH * 0.96;
+  var bh = butterfly ? rowH * e.barShare : rowH * 0.96;
   for (var s = 0; s < 2; s++) {
-    _say(
+    ChartWords.write(
         canvas,
         d.series[s].name,
-        _lab(e, s == 0 ? TextAlignSpec.right : TextAlignSpec.left)
+        e.words
+            .label(s == 0 ? TextAlignSpec.right : TextAlignSpec.left)
             .copyWith(color: d.series[s].color, weight: 700),
         s == 0
             ? Rect.fromLTWH(
@@ -1357,19 +1346,22 @@ void _pyramid(
       canvas.drawRRect(
           RRect.fromRectAndRadius(r,
               Radius.circular(butterfly ? math.min(e.barRadius, bh / 2) : 0)),
-          Paint()..color = p.tint(_col(e, i, d.series[s].color)));
+          Paint()..color = p.tint(itemColour(e, i, d.series[s].color)));
       if (butterfly && e.showValues && p.size > 0.9) {
-        _say(
+        ChartWords.write(
             canvas,
-            _num(e, v, s),
-            _fig(e, s == 0 ? TextAlignSpec.right : TextAlignSpec.left),
+            e.words.format(v, s),
+            e.words.figure(s == 0 ? TextAlignSpec.right : TextAlignSpec.left),
             s == 0
                 ? Rect.fromLTWH(r.left - valueW - 3, y, valueW, bh)
                 : Rect.fromLTWH(r.right + 3, y, valueW, bh));
       }
     }
     if (e.showXLabels) {
-      _say(canvas, d.categories[i], _lab(e, TextAlignSpec.center),
+      ChartWords.write(
+          canvas,
+          d.categories[i],
+          e.words.label(TextAlignSpec.center),
           Rect.fromLTWH(cx - mid / 2, y, mid, bh));
     }
   }

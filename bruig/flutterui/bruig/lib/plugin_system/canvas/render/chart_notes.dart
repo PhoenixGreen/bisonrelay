@@ -7,7 +7,6 @@ import 'package:bruig/plugin_system/canvas/model/outline_points.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
 import 'package:flutter/painting.dart';
-import 'package:bruig/plugin_system/canvas/export/vector_canvas.dart';
 
 // chart_notes.dart is notes bound to the data on the kinds without axes (a
 // pie, a treemap, bubbles, a waffle). Each finds its item where the chart
@@ -45,7 +44,7 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
     return r;
   }
 
-  TextPainter words(String text, Color colour) =>
+  ChartText words(String text, Color colour) =>
       chartNoteWords(e, size, text, colour);
 
   var placer = LabelPlacer(area, keepClear: [
@@ -56,13 +55,11 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
   var line = (arrived / 0.6).clamp(0.0, 1.0);
   var shown = ((arrived - 0.4) / 0.6).clamp(0.0, 1.0);
 
-  void pill(TextPainter tp, Rect at, Color colour) =>
+  void pill(ChartText tp, Rect at, Color colour) =>
       paintNotePill(canvas, tp, at, colour, shown);
 
   for (var (k, note) in notes) {
-    var ink = note.colour.computeLuminance() > 0.45
-        ? const Color(0xFF1D2127)
-        : const Color(0xFFFFFFFF);
+    var ink = inkOn(note.colour);
     switch (note.kind) {
       case ChartNoteKind.label:
         var r = markOf(note.who);
@@ -73,7 +70,6 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
             center: r.center, width: tp.width + 14, height: tp.height + 8);
         pill(tp, at, note.colour);
         notePart(ChartPartKind.note, at, index: k);
-        tp.dispose();
       case ChartNoteKind.callout || ChartNoteKind.arrow:
         var r = markOf(note.who);
         if (r == null) continue;
@@ -92,7 +88,6 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
             arrow: arrow, line: line, size: size);
         pill(tp, at, note.colour);
         notePart(ChartPartKind.note, at, index: k);
-        tp.dispose();
       case ChartNoteKind.bracket:
         var a = markOf(note.who), b = markOf(note.whom);
         if (a == null || b == null) continue;
@@ -128,7 +123,6 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
             center: top, width: tp.width + 14, height: tp.height + 8);
         pill(tp, at, note.colour);
         notePart(ChartPartKind.note, at, index: k);
-        tp.dispose();
       default:
         break;
     }
@@ -138,13 +132,13 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
 /// paintNotePill draws a note's words [tp] on a pill of [colour] at [at],
 /// faded in [shown] of the way.
 void paintNotePill(
-    ui.Canvas canvas, TextPainter tp, Rect at, Color colour, double shown) {
+    ui.Canvas canvas, ChartText tp, Rect at, Color colour, double shown) {
   if (shown <= 0) return;
   canvas.saveLayer(
       at.inflate(2), Paint()..color = Color.fromRGBO(0, 0, 0, shown));
   canvas.drawRRect(RRect.fromRectAndRadius(at, const Radius.circular(5)),
       Paint()..color = colour);
-  paintTp(tp, canvas, Offset(at.left + 7, at.top + 4));
+  tp.paint(canvas, Offset(at.left + 7, at.top + 4));
   canvas.restore();
 }
 

@@ -43,11 +43,11 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       var named = e.showXLabels && !e.showLegend;
       if (named) radius *= 0.72;
       var inner = e.type == ChartType.donut ? radius * e.innerRadius : 0.0;
-      var names = <(double, double, String, bool)>[];
+      var names = <(double, String)>[];
 
       for (var i = 0; i < values.length; i++) {
         var sweep = values[i] / total * turn;
-        var color = sliceColour(e, i);
+        var color = itemColour(e, i);
 
         // Each slice opens out of the middle in turn; a sweep clips instead.
         var slice = sliceProgress(e, reveal, i, values.length);
@@ -94,7 +94,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
         }
         if (named && i < data.categories.length && slice.size > 0.5) {
           var mid = start + sweep / 2;
-          names.add((mid, sweep, data.categories[i], true));
+          names.add((mid, data.categories[i]));
         }
         start += sweep;
       }
@@ -124,7 +124,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       var fs = e.valueSpec.fontSize;
       for (var i = 0; i < values.length; i++) {
         var r = radius - ring * i - ring / 2;
-        var color = sliceColour(e, i);
+        var color = itemColour(e, i);
         var slice = sliceProgress(e, reveal, i, values.length);
         if (slice.gone) continue;
         color = slice.tint(color);
@@ -172,7 +172,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
                   r;
           paintTextInBox(
               canvas,
-              formatTick(e, value * slice.size.clamp(0.0, 1.0)),
+              formatSeries(e, 0, value * slice.size.clamp(0.0, 1.0)),
               e.valueSpec.copyWith(
                   fontSize: size,
                   align: TextAlignSpec.center,
@@ -189,7 +189,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       var gap = cell * 0.12;
       var k = 0;
       for (var (i, n) in shares.indexed) {
-        var colour = sliceColour(e, i);
+        var colour = itemColour(e, i);
         for (var j = 0; j < n && k < 100; j++, k++) {
           var slice = sliceProgress(e, reveal, k, 100);
           if (slice.gone) continue;
@@ -336,7 +336,7 @@ void _paintCentreLabel(ui.Canvas canvas, Offset centre, double radius,
 /// _sliceNames writes each slice's name outside the pie of [radius], on a
 /// short line from its middle, nudged apart where neighbours would overlap.
 void _sliceNames(ui.Canvas canvas, Offset centre, double radius, ChartElement e,
-    List<(double, double, String, bool)> names) {
+    List<(double, String)> names) {
   var spec = e.labelSpec;
   var fs = spec.fontSize;
   var line = Paint()
@@ -350,7 +350,7 @@ void _sliceNames(ui.Canvas canvas, Offset centre, double radius, ChartElement e,
     // Each below the last; where the last runs past the foot, the side is
     // moved back up (the shared label rule's keep-inside).
     var ys = <double>[];
-    for (var (mid, _, _, _) in side) {
+    for (var (mid, _) in side) {
       var elbow = centre + Offset(math.cos(mid), math.sin(mid)) * radius * 1.12;
       ys.add(math.max(
           elbow.dy, ys.isEmpty ? -double.infinity : ys.last + fs * 1.3));
@@ -360,7 +360,7 @@ void _sliceNames(ui.Canvas canvas, Offset centre, double radius, ChartElement e,
       var limit = k == ys.length - 1 ? foot : ys[k + 1] - fs * 1.3;
       if (ys[k] > limit) ys[k] = limit;
     }
-    for (var (k, (mid, _, name, _)) in side.indexed) {
+    for (var (k, (mid, name)) in side.indexed) {
       var edge = centre + Offset(math.cos(mid), math.sin(mid)) * radius;
       var elbow = centre + Offset(math.cos(mid), math.sin(mid)) * radius * 1.12;
       var y = ys[k];

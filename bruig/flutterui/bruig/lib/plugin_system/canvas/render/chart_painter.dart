@@ -16,16 +16,11 @@ import 'package:bruig/plugin_system/canvas/export/vector_canvas.dart';
 
 // chart_painter.dart draws a ChartElement's frame: the title, description,
 // legend and empty placeholder, and the room they leave for the picture,
-// drawn by chart_cartesian.dart (x and y axes) or chart_circular.dart (round
-// a centre). What they share with the legend (item progress, colours,
-// number formats) is in chart_common.dart, so the key matches the picture.
+// drawn by chart_cartesian.dart (x and y axes), chart_circular.dart (round
+// a centre) or chart_infographic.dart (the rest). What they share with the
+// legend (item progress, colours, writing) is in chart_common.dart, so the
+// key matches the picture.
 
-/// paintChart draws [e] filling [rect]. [reveal] is how much has arrived,
-/// 0 to 1 (KeyframeChannel.reveal); 1 for a chart with no animation.
-/// [close] is how far through leaving it is (KeyframeChannel.close): above
-/// zero the closing preset runs in reverse. [seriesReveal] is reveal per
-/// series offset by ChartSeries.delay, or null; the renderer works it out
-/// (see chartSeriesReveal) because the delay is in seconds.
 /// chartInner is where a chart in [rect] lays out its title, key and plot:
 /// inside its card's padding (ChartElement.box).
 Rect chartInner(ChartElement e, Rect rect) =>
@@ -69,6 +64,12 @@ ChartData _areaShares(ChartData d) {
   return d.copyWith(series: stacked.reversed.toList());
 }
 
+/// paintChart draws [e] filling [rect]. [reveal] is how much has arrived,
+/// 0 to 1 (KeyframeChannel.reveal); 1 for a chart with no animation.
+/// [close] is how far through leaving it is (KeyframeChannel.close): above
+/// zero the closing preset runs in reverse. [seriesReveal] is reveal per
+/// series offset by ChartSeries.delay, or null; the renderer works it out
+/// (see chartSeriesReveal) because the delay is in seconds.
 void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     {double reveal = 1, double close = 0, List<double>? seriesReveal}) {
   // The card behind it all, then everything inside its padding.
@@ -115,7 +116,7 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   }
 
   var animation = e.animation;
-  var showing = animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
+  var showing = chartShowing(e, reveal);
   // The furthest on: a series brought forward arrives before the chart does.
   var furthest = showing;
   for (var r in seriesReveal ?? const <double>[]) {
@@ -145,31 +146,18 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   // taking none and drawn after it so they stay readable.
   var floating = e.floatingLabels;
   if (!floating) {
-    var was = area;
-    area = _flowLabel(canvas, area, body, liveWords(e.shown, e.title),
-        e.titleBox, e.titleSpec);
-    if (area.top > was.top) {
-      notePart(ChartPartKind.title,
-          Rect.fromLTRB(was.left, was.top, was.right, area.top));
-    }
-    was = area;
-    area = _flowLabel(canvas, area, body, liveWords(e.shown, e.description),
-        e.descriptionBox, _descriptionSpec(e));
-    if (area.top > was.top) {
-      notePart(ChartPartKind.description,
-          Rect.fromLTRB(was.left, was.top, was.right, area.top));
-    }
+    area = _labelsStacked(canvas, e, body);
     // A one-series chart gets a legend too. A legend dragged off its slot
     // takes no room and is drawn over the plot below.
-    if (e.showLegend && data.series.isNotEmpty && !e.legend.hasPlace) {
-      was = area;
+    if (e.showLegend && !e.legend.hasPlace) {
+      var was = area;
       area = _legend(canvas, area, e, showing);
       // Measured again only while the parts are being gathered.
-      if (chartParts != null) {
+      if (gatheringParts) {
         notePart(ChartPartKind.legend, _legendBlock(e, was, 1));
       }
     }
-  } else if (chartParts != null) {
+  } else if (gatheringParts) {
     for (var MapEntry(:key, :value) in _labelPlaces(e, rect).entries) {
       notePart(
           switch (key) {
@@ -200,13 +188,11 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   // Notes bound to the data on an axisless kind find their items where it
   // draws them (chart_notes.dart), added to any gathering already going.
   var axisless = e.reading.panels.isEmpty && !e.type.hasAxes;
-  var noting = axisless && boundNotes(e).isNotEmpty;
-  var gathering = chartParts;
-  var mine = <ChartPart>[];
-  if (noting) chartParts = mine;
-  if (e.reading.panels.isNotEmpty) {
-    _paintPanels(canvas, area, e);
-  } else {
+  void picture() {
+    if (e.reading.panels.isNotEmpty) {
+      _paintPanels(canvas, area, e);
+      return;
+    }
     switch (e.type.family) {
       case ChartFamily.infographic:
         paintInfographic(canvas, area, e, showing);
@@ -216,11 +202,13 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
         paintCartesian(canvas, area, e, showing, seriesReveal);
     }
   }
-  if (noting) {
-    chartParts = gathering;
-    gathering?.addAll(mine);
-    paintBoundNotes(canvas, area, e, mine,
-        animation.on ? ((showing - 0.6) / 0.4).clamp(0.0, 1.0) : 1.0);
+
+  if (axisless && boundNotes(e).isNotEmpty) {
+    var mine = partsWhile(picture);
+    noteParts(mine);
+    paintBoundNotes(canvas, area, e, mine, notesArrived(e, showing));
+  } else {
+    picture();
   }
 
   if (clipping) canvas.restore();
@@ -235,12 +223,25 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
         e.descriptionBox,
         defaultDescriptionPlacement(e.titleBox, e.title.isNotEmpty),
         _descriptionSpec(e));
-    if (e.showLegend && data.series.isNotEmpty) {
+    if (e.showLegend) {
       _legend(canvas, rect, e, showing);
     }
-  } else if (e.showLegend && data.series.isNotEmpty && e.legend.hasPlace) {
+  } else if (e.showLegend && e.legend.hasPlace) {
     // A key dragged off its slot on a chart with stacked labels.
     _legend(canvas, rect, e, showing);
+  }
+}
+
+/// chartPartsOf is where [e] draws its parts in [rect] (its marks, labels
+/// and notes), as the Charts tab, a morph and a camera's aim find them:
+/// drawn on [canvas] where given, else on one thrown away.
+List<ChartPart> chartPartsOf(ChartElement e, Rect rect, {ui.Canvas? canvas}) {
+  if (canvas != null) return partsWhile(() => paintChart(canvas, rect, e));
+  var recorder = ui.PictureRecorder();
+  try {
+    return partsWhile(() => paintChart(ui.Canvas(recorder), rect, e));
+  } finally {
+    recorder.endRecording().dispose();
   }
 }
 
@@ -283,18 +284,46 @@ TextSpec _descriptionSpec(ChartElement e) => e.descriptionText.copyWith(
       verticalAlign: VerticalAlignSpec.top,
     );
 
-/// _flowLabel draws a label the chart lays out itself, and returns what is
-/// left below it. A hidden, empty or placed label takes no room here.
-Rect _flowLabel(ui.Canvas canvas, Rect area, Rect rect, String text,
+/// _labelsStacked draws the title and description stacked above the chart
+/// in [body], noting each, and returns what they leave below. With no
+/// [canvas] it only measures: the one walk the key's press targets share
+/// with the paint, live words and all, so they cannot drift.
+Rect _labelsStacked(ui.Canvas? canvas, ChartElement e, Rect body) {
+  var area = body;
+  for (var (kind, text, box, spec) in [
+    (ChartPartKind.title, e.title, e.titleBox, e.titleSpec),
+    (
+      ChartPartKind.description,
+      e.description,
+      e.descriptionBox,
+      _descriptionSpec(e)
+    ),
+  ]) {
+    var was = area;
+    area = _flowLabel(canvas, area, body, liveWords(e.shown, text), box, spec);
+    if (area.top > was.top) {
+      notePart(kind, Rect.fromLTRB(was.left, was.top, was.right, area.top));
+    }
+  }
+  return area;
+}
+
+/// _flowLabel draws a label the chart lays out itself (or, with no
+/// [canvas], measures it), and returns what is left below it. A hidden,
+/// empty or placed label takes no room here.
+Rect _flowLabel(ui.Canvas? canvas, Rect area, Rect rect, String text,
     ChartLabel box, TextSpec spec) {
   if (!box.show || text.isEmpty) return area;
   // Top-aligned: the box is the rest of the area; a TextSpec would centre.
-  var h = paintTextInBox(
-      canvas,
-      text,
-      spec.copyWith(verticalAlign: VerticalAlignSpec.top),
-      Rect.fromLTWH(area.left, area.top, area.width, area.height),
-      clip: true);
+  var top = spec.copyWith(verticalAlign: VerticalAlignSpec.top);
+  var at = Rect.fromLTWH(area.left, area.top, area.width, area.height);
+  var h = canvas != null
+      ? paintTextInBox(canvas, text, top, at, clip: true)
+      : at.width <= 0
+          ? 0.0
+          : layOutWords(text, top,
+                  parts: const [], maxWidth: at.width, fillWidth: true)
+              .height;
   return Rect.fromLTRB(
       area.left, area.top + h + rect.height * 0.02, area.right, area.bottom);
 }
@@ -377,7 +406,7 @@ List<LegendEntry> _legendEntries(ChartElement e, double reveal) {
   return [
     for (var i = 0; i < values.length; i++)
       LegendEntry(
-        sliceColour(e, i),
+        itemColour(e, i),
         _legendName(
             e, i, values[i], sliceProgress(e, reveal, i, values.length)),
       ),
@@ -404,7 +433,7 @@ List<LegendEntry> legendEntriesForTest(ChartElement e, double reveal) =>
 /// taken its share: a bitmap test would find the swatches, not the bars.
 @visibleForTesting
 Rect legendLeavesForTest(ChartElement e, Rect area) =>
-    _legend(ui.Canvas(ui.PictureRecorder()), area, e, 1);
+    _leftBy(e, area, _measureLegend(e, area, 1));
 
 /// _LegendLayout is the key measured but not yet drawn: its rows and size.
 /// Shared by drawing, layout and the stage's hit-testing.
@@ -515,15 +544,11 @@ List<(int, Rect)> chartLegendRects(ChartElement e, Rect bounds) {
 }
 
 /// _legendArea is the rectangle the key is laid out in: the whole box once
-/// it floats, else what the stacked title and description leave. Found by
-/// the painter's own walk into a throwaway canvas.
+/// it floats, else what the stacked title and description leave, measured
+/// by the painter's own walk.
 Rect _legendArea(ChartElement e, Rect bounds) {
   if (e.floatingLabels || e.legend.hasPlace) return bounds;
-  var body = e.body.rectIn(bounds);
-  var scratch = ui.Canvas(ui.PictureRecorder());
-  var area = _flowLabel(scratch, body, body, e.title, e.titleBox, e.titleSpec);
-  return _flowLabel(scratch, area, body, e.description, e.descriptionBox,
-      _descriptionSpec(e));
+  return _labelsStacked(null, e, e.body.rectIn(bounds));
 }
 
 Offset _legendOrigin(ChartElement e, Rect area, Size size) {
@@ -589,9 +614,13 @@ Rect _legend(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     }
     y += layout.rowHeight + layout.rowGap;
   }
+  return _leftBy(e, area, layout);
+}
 
-  // Floating, it takes no room.
-  if (e.floatingLabels) return area;
+/// _leftBy is what the key laid out as [layout] leaves of [area] for the
+/// chart: all of it while floating, or where the key would leave too little.
+Rect _leftBy(ChartElement e, Rect area, _LegendLayout? layout) {
+  if (layout == null || e.floatingLabels) return area;
 
   var pad = e.labelSpec.fontSize * 0.5;
   var left = switch (e.legend.placement) {
@@ -641,20 +670,11 @@ void _paintPanels(ui.Canvas canvas, Rect area, ChartElement e) {
   var size = math.max(8.0, e.labelSpec.fontSize * 0.9);
 
   void write(String text, Color colour, Offset at, {bool right = false}) {
-    var tp = TextPainter(
-        text: TextSpan(
-            text: text,
-            style: TextStyle(
-                fontSize: size,
-                fontWeight: FontWeight.w700,
-                color: colour,
-                fontFamily: e.labelSpec.fontFamily)),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: "…")
-      ..layout(maxWidth: math.max(1.0, w * 0.6));
-    paintTp(tp, canvas, right ? at - Offset(tp.width, 0) : at);
-    tp.dispose();
+    var tp = _oneLine(
+        text,
+        e.labelSpec.copyWith(fontSize: size, weight: 700, color: colour),
+        math.max(1.0, w * 0.6));
+    tp.paint(canvas, right ? at - Offset(tp.width, 0) : at);
   }
 
   for (var (i, p) in panels.indexed) {
@@ -708,14 +728,26 @@ void _paintPanels(ui.Canvas canvas, Rect area, ChartElement e) {
         notes: const [],
       );
       // The small chart's own parts are not the big one's.
-      var noting = chartParts;
-      chartParts = null;
-      try {
-        paintChart(canvas, inner, mini);
-      } finally {
-        chartParts = noting;
-      }
+      withoutParts(() => paintChart(canvas, inner, mini));
     }
     notePart(ChartPartKind.mark, cell, series: 0, index: i);
   }
+}
+
+/// _oneLine is [text] in [spec] on one line at most [room] wide: cut short
+/// with an ellipsis where it is wider.
+ChartText _oneLine(String text, TextSpec spec, double room) {
+  var whole = ChartText(text, spec);
+  if (whole.width <= room) return whole;
+  // The most letters that fit with the ellipsis, found by halves.
+  var lo = 0, hi = text.length;
+  while (lo < hi) {
+    var mid = (lo + hi + 1) ~/ 2;
+    if (ChartText("${text.substring(0, mid)}…", spec).width <= room) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ChartText("${text.substring(0, lo)}…", spec);
 }

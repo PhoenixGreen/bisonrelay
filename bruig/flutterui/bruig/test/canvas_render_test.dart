@@ -2040,7 +2040,7 @@ void _chartTests() {
       var entries = legendEntriesForTest(e, 1);
       expect(entries.map((k) => k.name), ["One", "Two", "Three"]);
       expect(entries.map((k) => k.colour),
-          [for (var i = 0; i < 3; i++) sliceColour(e, i)],
+          [for (var i = 0; i < 3; i++) itemColour(e, i)],
           reason: "the swatches are the colours the slices are drawn in");
     });
 

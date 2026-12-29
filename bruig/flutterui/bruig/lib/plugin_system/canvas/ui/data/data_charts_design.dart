@@ -559,13 +559,7 @@ class _ChartStage extends CustomPainter {
     canvas.drawRRect(
         RRect.fromRectAndRadius(rect.inflate(10), const Radius.circular(8)),
         Paint()..color = ground);
-    var parts = <ChartPart>[];
-    chartParts = parts;
-    try {
-      paintChart(canvas, rect, e);
-    } finally {
-      chartParts = null;
-    }
+    var parts = chartPartsOf(e, rect, canvas: canvas);
     onParts(parts);
 
     List<ChartPart> partsOf(ChartPick p) => switch (p.kind) {

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -281,16 +280,10 @@ void main() {
 
   test("lines slide between places, as bars do", () {
     List<double> xs(ChartData d, [ChartReading r = const ChartReading()]) {
-      var parts = <ChartPart>[];
-      chartParts = parts;
-      var recorder = ui.PictureRecorder();
-      paintChart(
-          ui.Canvas(recorder),
-          const Rect.fromLTWH(0, 0, 600, 400),
+      var parts = chartPartsOf(
           ChartElement(const ElementBase(id: "c", width: 600, height: 400),
-              type: ChartType.line, data: d, reading: r));
-      chartParts = null;
-      recorder.endRecording().dispose();
+              type: ChartType.line, data: d, reading: r),
+          const Rect.fromLTWH(0, 0, 600, 400));
       return [
         for (var p in parts.where((p) => p.kind == ChartPartKind.mark))
           p.rect.center.dx

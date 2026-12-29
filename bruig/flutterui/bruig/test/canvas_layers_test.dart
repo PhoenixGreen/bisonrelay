@@ -72,8 +72,6 @@ const _exceptions = <String>{
   "$_canvas/render/picture_shaders.dart: ${_package}presets/film_tables.dart",
   // VectorCanvas is a drawing surface the painters draw to, kept with the
   // export that reads it back.
-  "$_canvas/render/chart_cartesian.dart: ${_package}export/vector_canvas.dart",
-  "$_canvas/render/chart_notes.dart: ${_package}export/vector_canvas.dart",
   "$_canvas/render/chart_painter.dart: ${_package}export/vector_canvas.dart",
   "$_canvas/render/paint_util.dart: ${_package}export/vector_canvas.dart",
   "$_canvas/render/play_task_painter.dart: "
