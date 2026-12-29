@@ -57,39 +57,52 @@ const leaksYet = <String, String>{};
 /// frame, and the same code runs whatever the size. A filled background is
 /// drawn at a quarter of the page for the same reason: its glow, blur and
 /// layers are worked over every pixel of every frame. With [onePerKind],
-/// only the first sample of each kind.
-CanvasDocument everything({bool onePerKind = false}) {
+/// only the first sample of each kind, or with [asUsed] too, the last: the
+/// one filled in, where a kind has one. With it, the ids of the elements the
+/// editor picks: the first of each kind and each filled in, since the other
+/// sorts of a kind (each chart, each synth module) show what the first does
+/// when picked.
+(CanvasDocument, Set<String>) everything(
+    {bool onePerKind = false, bool asUsed = false}) {
   var doc = const CanvasDocument(frames: 96, frameRate: 24);
   var k = 0;
   var kinds = <ElementKind>{};
-  for (var (name, e) in [...elementSamples(), ...filledSamples()]) {
+  var picked = <String>{};
+  var filled = filledSamples();
+  var samples = [...elementSamples(), ...filled];
+  for (var (i, (name, e)) in (asUsed ? samples.reversed : samples).indexed) {
     if (e.kind == ElementKind.character3d) continue;
     if (slowYet.containsKey(name) || leaksYet.containsKey(name)) continue;
-    if (onePerKind && !kinds.add(e.kind)) continue;
+    var first = kinds.add(e.kind);
+    if (onePerKind && !first) continue;
     var side = (e is ImageElement && e.stack.length > 1) ||
             (e is BackgroundElement && e.spec.layers.isNotEmpty)
         ? 0.25
         : 1.0;
+    var id = "e${k++}";
+    if (first || !asUsed && i >= samples.length - filled.length) {
+      picked.add(id);
+    }
     doc = doc.addElement(e.rebase(e.base.copyWith(
-        id: "e${k++}",
+        id: id,
         x: 40.0 + (k % 8) * 150,
         y: 40.0 + (k ~/ 8) * 120,
         width: e.base.width * side,
         height: e.base.height * side)));
   }
-  return doc;
+  return (doc, picked);
 }
 
-/// editor opens the whole editor, picks each element in turn, plays a
-/// second, undoes and redoes, and shuts it. Each frame draws the whole page,
-/// so picking each element costs as the square of the samples; with
+/// editor opens the whole editor, picks elements in turn (see [everything]),
+/// plays a second, undoes and redoes, and shuts it. Each frame draws the
+/// whole page, so picking costs as the samples times those picked; with
 /// [onePerKind] (see [everything]) a sixth as long.
 Future<void> editor(WidgetTester tester, {bool onePerKind = false}) async {
   SharedPreferences.setMockInitialValues({});
   CanvasScreen.framedForTest = (page) => page;
   setTestScreen(tester, const Size(1600, 1000));
-  var controller = CanvasController(everything(onePerKind: onePerKind),
-      audioEngine: FakeEngine({}));
+  var (page, picked) = everything(onePerKind: onePerKind);
+  var controller = CanvasController(page, audioEngine: FakeEngine({}));
   var prefs = CanvasPreferences()
     ..timeline = true
     ..sidebars = const SidebarLayout(mode: SidebarMode.hidden);
@@ -98,6 +111,7 @@ Future<void> editor(WidgetTester tester, {bool onePerKind = false}) async {
   ]));
   await tester.pump(const Duration(milliseconds: 500));
   for (var e in controller.document.elements) {
+    if (!picked.contains(e.id)) continue;
     controller.selectOnly(e.id);
     await tester.pump(const Duration(milliseconds: 16));
   }
@@ -122,13 +136,17 @@ Future<void> editor(WidgetTester tester, {bool onePerKind = false}) async {
 /// adjustments and textures as the editor would. Without [layeredActions],
 /// a picture of layers shows its Actions shut: each of their tiles draws the
 /// whole picture, and a plain picture's show them made and let go of all
-/// the same.
-Future<void> settings(WidgetTester tester, {bool layeredActions = true}) async {
+/// the same. With [onePerKind], one element of each kind, the one filled
+/// in where there is one (see [everything]).
+Future<void> settings(WidgetTester tester,
+    {bool layeredActions = true, bool onePerKind = false}) async {
   await tester
       .runAsync(() => Future.wait([for (var s in pictureShaders) s.load()]));
   SharedPreferences.setMockInitialValues({});
   CanvasSection.openAll = true;
-  var controller = CanvasController(everything(), audioEngine: FakeEngine({}));
+  var controller = CanvasController(
+      everything(onePerKind: onePerKind, asUsed: onePerKind).$1,
+      audioEngine: FakeEngine({}));
   await pumpCanvasApp(tester, designSidebar(controller),
       size: const Size(420, 1000));
   for (var e in controller.document.elements) {

@@ -74,12 +74,22 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   /// settle turns the real event loop, because the raster happens on it while
-  /// a widget test runs in a fake one.
-  Future<void> settle(WidgetTester tester) async {
+  /// a widget test runs in a fake one: forty turns, or until [until] holds.
+  Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
     for (var i = 0; i < 40; i++) {
+      if (until?.call() ?? false) return;
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 5)));
     }
+  }
+
+  /// nextRaster settles until [cache] has finished a raster.
+  Future<void> nextRaster(WidgetTester tester, ProceduralCache cache) async {
+    var done = false;
+    void heard() => done = true;
+    cache.addListener(heard);
+    await settle(tester, until: () => done);
+    cache.removeListener(heard);
   }
 
   group("the background is generated once", () {
@@ -95,7 +105,7 @@ void main() {
       // cost what it used to cost.
       expect(cache.imageFor(banner.background.spec, size), isNull);
 
-      await settle(tester);
+      await nextRaster(tester, cache);
       var ready = cache.imageFor(banner.background.spec, size);
       expect(ready, isNotNull, reason: "the raster should have finished");
       expect(ready!.width, size.width.round());
@@ -114,7 +124,7 @@ void main() {
       const size = Size(400, 225);
 
       cache.imageFor(spec, size);
-      await settle(tester);
+      await nextRaster(tester, cache);
       var first = cache.imageFor(spec, size);
       expect(first, isNotNull);
 
@@ -128,7 +138,7 @@ void main() {
       expect(cache.imageFor(edited, size), same(first),
           reason: "a raster behind, which is not something anybody can see");
 
-      await settle(tester);
+      await nextRaster(tester, cache);
       var next = cache.imageFor(edited, size);
       expect(next, isNotNull);
       expect(next, isNot(same(first)), reason: "and then it is the new one");
@@ -156,7 +166,7 @@ void main() {
       var specs = [for (var i = 0; i < 7; i++) spec.copyWith(seed: 100 + i)];
       for (var one in specs) {
         cache.imageFor(one, size);
-        await settle(tester);
+        await nextRaster(tester, cache);
       }
 
       // The last six are held and answer at once.
@@ -168,7 +178,7 @@ void main() {
       // stand-in of the right size -- which is how a cache miss looks from
       // outside -- and the real one arrives a raster later.
       expect(cache.imageFor(specs.first, size), same(held.last));
-      await settle(tester);
+      await nextRaster(tester, cache);
       var again = cache.imageFor(specs.first, size);
       expect(again, isNot(same(held.last)));
       expect(again, isNotNull);
@@ -181,7 +191,7 @@ void main() {
       var spec = bannerCanvas().background.spec;
 
       cache.imageFor(spec, const Size(400, 225));
-      await settle(tester);
+      await nextRaster(tester, cache);
       expect(cache.imageFor(spec, const Size(400, 225)), isNotNull);
       expect(cache.imageFor(spec, const Size(800, 450)), isNull);
     });
@@ -237,7 +247,7 @@ void main() {
         // Warm it, then draw again from the picture.
         await lit(banner, cache: cache);
       });
-      await settle(tester);
+      await nextRaster(tester, cache);
       await tester.runAsync(() async {
         cached = await lit(banner, cache: cache);
       });

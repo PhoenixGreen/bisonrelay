@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
@@ -15,6 +17,11 @@ import 'support/panel_keys_keep.dart';
 // and with each of its tools in hand, kept and compared in the PANEL_KEYS
 // folder as canvas_panel_keys_test.dart keeps every other kind's: a file of
 // its own so neither runs long.
+//
+// The states are only registered when keeping: in an ordinary run each
+// would only build a state the picture's sweeps
+// (support/image_sections_sweep.dart) put up in every run, checking it
+// throws nothing and pressing each of its controls.
 
 const _doc = CanvasDocument(frames: 96, frameRate: 24);
 
@@ -87,6 +94,11 @@ void main() {
   });
   tearDownAll(() => CanvasSection.openAll = false);
 
+  test("every state has a name of its own", () {
+    var names = [for (var s in _pictureStates()) s.name];
+    expect(names.toSet().length, names.length);
+  });
+  if ((Platform.environment["PANEL_KEYS"] ?? "").isEmpty) return;
   for (var state in _pictureStates()) {
     testWidgets("${state.name}: what its settings show",
         semanticsEnabled: false, (tester) async {

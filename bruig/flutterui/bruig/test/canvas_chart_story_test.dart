@@ -120,13 +120,18 @@ void main() {
     CanvasScene scene(ChartElement e) =>
         CanvasScene(id: "a", frames: 4000, elements: [e]);
 
+    // The fastest of three tries: a busy machine slows one try, not all.
     Duration frames(ChartElement e, CanvasDocument doc, int n) {
       chartShownAt(e, doc, 0);
-      var clock = Stopwatch()..start();
-      for (var f = 0; f < n; f++) {
-        chartShownAt(e, doc, 1000 + f);
+      Duration? best;
+      for (var t = 0; t < 3; t++) {
+        var clock = Stopwatch()..start();
+        for (var f = 0; f < n; f++) {
+          chartShownAt(e, doc, 1000 + f);
+        }
+        if (best == null || clock.elapsed < best) best = clock.elapsed;
       }
-      return clock.elapsed;
+      return best!;
     }
 
     test("steps following the words said: the words read once", () {

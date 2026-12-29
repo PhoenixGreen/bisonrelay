@@ -200,12 +200,12 @@ void main() {
   // small and inflate to gigabytes.
   test("an XLSX or ODS that unpacks past what a sheet can hold is refused", () {
     // A sheet as Calc writes it, with a hundred megabytes of spaces in it.
-    var huge = Uint8List(101 << 20)..fillRange(0, 101 << 20, 32);
-    var xml = [
-      ...utf8.encode('<?xml version="1.0" encoding="UTF-8"?><a>'),
-      ...huge,
-      ...utf8.encode("</a>"),
-    ];
+    var head = utf8.encode('<?xml version="1.0" encoding="UTF-8"?><a>');
+    var tail = utf8.encode("</a>");
+    var xml = Uint8List(head.length + (101 << 20) + tail.length)
+      ..setAll(0, head)
+      ..fillRange(head.length, head.length + (101 << 20), 32);
+    xml.setAll(xml.length - tail.length, tail);
     var a = Archive()..addFile(ArchiveFile("content.xml", xml.length, xml));
     var bytes = ZipEncoder().encode(a);
     expect(bytes.length, lessThan(1 << 20), reason: "a small file");

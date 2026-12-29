@@ -53,10 +53,11 @@ import 'panel_controls.dart';
 // shows that those before it did not, every style's beside Plain's, so a
 // control shown in every state is pressed once. A state's panel is built
 // once and its controls pressed in turn, each put back by its own undo
-// (which is checked); a press that may change what the panel shows as well
-// as the background, or one found wrong, has the state taken up again,
-// and one found wrong is tried again from a fresh controller, then from a
-// panel built afresh, before it is said.
+// (which is checked); a press that changes only what the panel shows, or
+// one found wrong, has the state taken up again, and one found wrong is
+// tried again from a fresh controller, then from a panel built afresh,
+// before it is said. A state only looked over, not pressed, is put in the
+// panel already up.
 
 // ---- The states ----------------------------------------------------------
 
@@ -329,7 +330,7 @@ class _Lands {
   final bool whole;
 
   /// afresh is a press that may pick another scenery layer, after which
-  /// the panel is built again, its first layer picked as it was.
+  /// the panel is given a new controller and its layer picked again.
   final bool afresh;
   const _Lands(this.at, this.what,
       [this.places = const [], this.whole = false, this.afresh = false]);
@@ -753,9 +754,10 @@ CanvasDocument _showing(_State state, BackgroundElement shows) {
 /// layer, and builds the panel with every section and "more" group open.
 /// With [fresh] false the panel already up is given the new controller,
 /// which costs a fraction of building it afresh; what its widgets hold of
-/// their own (the layer picked) stays.
+/// their own (the layer picked) stays, unless [repick] picks the scenery
+/// layer again.
 Future<CanvasController> _enter(WidgetTester tester, _State state,
-    {bool fresh = true}) async {
+    {bool fresh = true, bool repick = false}) async {
   if (fresh) await tester.pumpWidget(const SizedBox());
   SharedPreferences.setMockInitialValues({});
   forgetPanelsForTest();
@@ -765,11 +767,16 @@ Future<CanvasController> _enter(WidgetTester tester, _State state,
   if (!state.canvas) c.selectOnly("bg");
   await tester.pumpWidget(canvasApp(settingsSidebar(c)));
   await _settle(tester);
-  if (fresh && state.scenery != null) {
+  var scenery = fresh
+      ? state.scenery
+      : repick
+          ? state.picked
+          : null;
+  if (scenery != null) {
     tester
         .widget<InkWell>(find
             .descendant(
-                of: find.byKey(ValueKey("parallaxLayer-${state.scenery}")),
+                of: find.byKey(ValueKey("parallaxLayer-$scenery")),
                 matching: find.byType(InkWell))
             .first)
         .onTap!();
@@ -859,16 +866,6 @@ Future<String?> _pressIn(WidgetTester tester, CanvasController c, _State state,
   return null;
 }
 
-/// _tryRow presses [control] in [state], in a panel built afresh or, with
-/// [fresh] false, the one already up given a new controller, and says what
-/// was wrong, or nothing.
-Future<String?> _tryRow(
-    WidgetTester tester, _State state, String section, String control,
-    {required bool fresh}) async {
-  var c = await _enter(tester, state, fresh: fresh);
-  return _pressIn(tester, c, state, section, control);
-}
-
 /// BackgroundSweep is one group's sweep: [title] names its test, and [run]
 /// is the test, made with testWidgets. It reads no semantics, so its test
 /// is made with semanticsEnabled false.
@@ -934,7 +931,7 @@ List<BackgroundSweep> setUpBackgroundSweeps(bool Function(String group) which) {
       seen = shownNow();
     }
     for (var state in group.states) {
-      var c = await _enter(tester, state);
+      var c = await _enter(tester, state, fresh: state.pressed);
       if (tester.takeException() case var thrown?) {
         problems.add("${state.name}: building the panel threw $thrown");
       }
@@ -962,16 +959,16 @@ List<BackgroundSweep> setUpBackgroundSweeps(bool Function(String group) which) {
           continue;
         }
         var problem = await _pressIn(tester, c, state, section, control);
+        // Tried again in the panel up, given a new controller, then in one
+        // built afresh; the panel goes on with the last controller given.
         for (var again in const [false, true]) {
           if (problem == null) break;
-          problem =
-              await _tryRow(tester, state, section, control, fresh: again);
+          c = await _enter(tester, state, fresh: again);
+          problem = await _pressIn(tester, c, state, section, control);
         }
         if (lands.afresh) {
-          c = await _enter(tester, state);
-        } else if (problem != null ||
-            lands.at == _At.shown ||
-            lands.at == _At.anything) {
+          c = await _enter(tester, state, fresh: false, repick: true);
+        } else if (problem != null || lands.at == _At.shown) {
           c = await _enter(tester, state, fresh: false);
         }
         if (lands.at != _At.asks) backgroundSweepPressed.add(control);

@@ -2014,7 +2014,8 @@ under `backdropSettings`.
   families to a file (`canvas_background_sweep_panel_light_test.dart` and
   so on, by `backgroundSweepPart`). `canvas_background_panel_keys_test.dart`
   keeps what each style's panel shows (`PANEL_KEYS`), in the same folder as
-  `canvas_panel_keys_test.dart`.
+  `canvas_panel_keys_test.dart`; unset, it builds only the states the sweep
+  does not put up.
 
 ### Adding a style
 
@@ -2970,7 +2971,8 @@ somebody hostile. The rules below and where they are kept:
   `canvas_image_sweep_layers_test.dart` (fill, texture, paint) and
   `canvas_image_sweep_adjustments_test.dart`.
   `canvas_picture_panel_keys_test.dart` keeps what the same states show, in
-  the same folder as `canvas_panel_keys_test.dart`.
+  the same folder as `canvas_panel_keys_test.dart`; unset, it builds
+  nothing, the sweep putting up the same states.
 - **A drawing's panel.** `test/support/vector_sections_sweep.dart` does the
   same for `fullDrawing`, a drawing with every part of one in use: each tool
   in hand, nothing in hand, a shape picked, the words picked, and the
