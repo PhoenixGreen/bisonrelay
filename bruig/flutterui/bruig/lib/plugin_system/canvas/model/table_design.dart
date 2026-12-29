@@ -8,55 +8,92 @@ import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 
 // table_design.dart is what the Data Studio's Table tab says about a
 // table's rules, which it calls styles: what part was clicked, what each
-// style reaches, what to call it, and whether it changes anything visible.
+// rule reaches, what to call it, and whether it changes anything visible.
 // Words rather than the rule language: "Points column · bold" stands for
 // {col: "Points", style: {weight: 700}}.
 
-enum TablePartKind { table, header, column, row, cell, style }
-
 /// TablePart is one part of a table: the whole of it, its header row, a
-/// column, a row, a cell, or one of its styles. Rows count as the table's
+/// column, a row, a cell, or one of its rules. Rows count as the table's
 /// own rows do, the header (if it has one) being row 0.
-class TablePart {
-  final TablePartKind kind;
-  final int row, col, style;
-  const TablePart._(this.kind, {this.row = -1, this.col = -1, this.style = -1});
+sealed class TablePart {
+  const TablePart();
 
-  static const table = TablePart._(TablePartKind.table);
-  static const header = TablePart._(TablePartKind.header);
-  const TablePart.column(int col) : this._(TablePartKind.column, col: col);
-  const TablePart.row(int row) : this._(TablePartKind.row, row: row);
-  const TablePart.cell(int row, int col)
-      : this._(TablePartKind.cell, row: row, col: col);
-  const TablePart.style(int style) : this._(TablePartKind.style, style: style);
+  static const table = WholeTablePart._();
+  static const header = HeaderPart._();
+  const factory TablePart.column(int col) = ColumnPart;
+  const factory TablePart.row(int row) = RowPart;
+  const factory TablePart.cell(int row, int col) = CellPart;
+  const factory TablePart.rule(int index) = RulePart;
+}
+
+/// WholeTablePart is the whole table; there is one ([TablePart.table]).
+final class WholeTablePart extends TablePart {
+  const WholeTablePart._();
+}
+
+/// HeaderPart is the header row; there is one ([TablePart.header]).
+final class HeaderPart extends TablePart {
+  const HeaderPart._();
+}
+
+final class ColumnPart extends TablePart {
+  final int col;
+  const ColumnPart(this.col);
+
+  @override
+  bool operator ==(Object other) => other is ColumnPart && other.col == col;
+
+  @override
+  int get hashCode => Object.hash(ColumnPart, col);
+}
+
+final class RowPart extends TablePart {
+  final int row;
+  const RowPart(this.row);
+
+  @override
+  bool operator ==(Object other) => other is RowPart && other.row == row;
+
+  @override
+  int get hashCode => Object.hash(RowPart, row);
+}
+
+final class CellPart extends TablePart {
+  final int row, col;
+  const CellPart(this.row, this.col);
 
   @override
   bool operator ==(Object other) =>
-      other is TablePart &&
-      other.kind == kind &&
-      other.row == row &&
-      other.col == col &&
-      other.style == style;
+      other is CellPart && other.row == row && other.col == col;
 
   @override
-  int get hashCode => Object.hash(kind, row, col, style);
-
-  @override
-  String toString() => "TablePart($kind, $row, $col, $style)";
+  int get hashCode => Object.hash(CellPart, row, col);
 }
 
-/// _styleShows is whether a style changes anything you would see: a fill, a
+/// RulePart is rule [index] of the table's [TableElement.rules].
+final class RulePart extends TablePart {
+  final int index;
+  const RulePart(this.index);
+
+  @override
+  bool operator ==(Object other) => other is RulePart && other.index == index;
+
+  @override
+  int get hashCode => Object.hash(RulePart, index);
+}
+
+/// _lookShows is whether a look changes anything you would see: a fill, a
 /// border, its words' colour, size, weight, spacing or place, or hiding
 /// them. Corners, insets and nudges change nothing on their own.
-bool _styleShows(TableCellStyle s) =>
+bool _lookShows(TableCellStyle s) =>
     s.paintsBox ||
     s.changesType ||
     s.letterWidth != 0 ||
     s.textPad != 0 ||
     s.redact;
 
-/// styleCells is every (row, column) [rule] reaches in [t], on or off.
-List<(int, int)> styleCells(TableElement t, TableRule rule) {
+/// ruleCells is every (row, column) [rule] reaches in [t], on or off.
+List<(int, int)> ruleCells(TableElement t, TableRule rule) {
   var columns = rule.columnsOf(t, t.columnCount);
   return [
     for (var r = 0; r < t.rows.length; r++)
@@ -71,34 +108,34 @@ List<(int, int)> styleCells(TableElement t, TableRule rule) {
 bool _finds(TableElement t, TableRule rule, int r, int c) =>
     rule.match.isEmpty || rule.runsIn(t.cell(r, c)).isNotEmpty;
 
-/// styleIdle says why a style does nothing, or null when it does something:
+/// ruleIdle says why a rule does nothing, or null when it does something:
 /// it finds no cell (its words are nowhere in the table, or its rows or
 /// column are not there), or nothing about its look shows.
-String? styleIdle(TableElement t, TableRule rule) {
-  if (styleCells(t, rule).isEmpty) {
+String? ruleIdle(TableElement t, TableRule rule) {
+  if (ruleCells(t, rule).isEmpty) {
     return rule.match.isNotEmpty
         ? "“${rule.match}” is nowhere it looks"
         : "It reaches no cells";
   }
-  if (!_styleShows(rule.style)) return "It changes nothing you can see";
+  if (!_lookShows(rule.look)) return "It changes nothing you can see";
   return null;
 }
 
-/// stylesAt is the styles on one cell in applying order: later ones win.
-List<int> stylesAt(TableElement t, int row, int col) => [
+/// rulesAt is the rules on one cell in applying order: later ones win.
+List<int> rulesAt(TableElement t, int row, int col) => [
       for (var (i, rule) in t.rules.indexed)
         if (rule.reaches(t, row, col) && _finds(t, rule, row, col)) i
     ];
 
-/// stylesOnColumn and stylesOnRow are the styles reaching a column or row.
-List<int> stylesOnColumn(TableElement t, int col) => [
+/// rulesOnColumn and rulesOnRow are the rules reaching a column or row.
+List<int> rulesOnColumn(TableElement t, int col) => [
       for (var (i, rule) in t.rules.indexed)
         if (rule.matchesColumn(t, col) &&
             Iterable.generate(t.rows.length)
                 .any((r) => rule.reachesRow(t, r) && _finds(t, rule, r, col)))
           i
     ];
-List<int> stylesOnRow(TableElement t, int row) => [
+List<int> rulesOnRow(TableElement t, int row) => [
       for (var (i, rule) in t.rules.indexed)
         if (rule.reachesRow(t, row) &&
             rule
@@ -150,8 +187,8 @@ String _ordinal(int n) {
   return "$n$end";
 }
 
-/// styleReach says what [rule] reaches: its column, its rows and its words.
-String styleReach(TableElement t, TableRule rule) {
+/// ruleReach says what [rule] reaches: its column, its rows and its words.
+String ruleReach(TableElement t, TableRule rule) {
   var col = rule.column.trim();
   var colWords = col.isEmpty
       ? "every column"
@@ -178,7 +215,7 @@ String styleReach(TableElement t, TableRule rule) {
   return parts.join(" · ");
 }
 
-/// _keysWords says the rows a style follows: "Arsenal", "Arsenal and
+/// _keysWords says the rows a rule follows: "Arsenal", "Arsenal and
 /// Chelsea", "Arsenal, Chelsea and 2 more".
 String _keysWords(List<String> keys) {
   if (keys.isEmpty) return "";
@@ -229,8 +266,8 @@ String _colourWord(Color c) {
           : name;
 }
 
-/// _styleLook says what [s] does, shortly: "green fill, bold, larger".
-String _styleLook(TableCellStyle s) {
+/// _lookWords says what [s] does, shortly: "green fill, bold, larger".
+String _lookWords(TableCellStyle s) {
   var out = <String>[];
   if (s.redact) out.add("words hidden");
   if (s.background.a > 0) {
@@ -259,11 +296,11 @@ String _styleLook(TableCellStyle s) {
   return out.isEmpty ? "no change" : out.join(", ");
 }
 
-/// styleName is style [index]'s own name, else its reach and look in words.
-String styleName(TableElement t, int index) {
+/// ruleName is rule [index]'s own name, else its reach and look in words.
+String ruleName(TableElement t, int index) {
   var rule = t.rules[index];
   if (rule.name.trim().isNotEmpty) return rule.name.trim();
-  var look = _styleLook(rule.style);
+  var look = _lookWords(rule.look);
   if (rule.match.isNotEmpty) {
     var col = rule.column.trim();
     return "“${rule.match}”${col.isEmpty ? "" : " in ${_short(t, col)}"} · $look";
@@ -289,10 +326,10 @@ String _short(TableElement t, String col) =>
 String _capital(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// styleGroups puts [t]'s styles under headings, as the Table tab lists
+/// ruleGroups puts [t]'s rules under headings, as the Table tab lists
 /// them: those about whole rows; a group for each column with three or more;
-/// the other columns together; then words. Each style once, in order.
-List<(String, List<int>)> styleGroups(TableElement t) {
+/// the other columns together; then words. Each rule once, in order.
+List<(String, List<int>)> ruleGroups(TableElement t) {
   var rows = <int>[], words = <int>[], byCol = <String, List<int>>{};
   for (var (i, rule) in t.rules.indexed) {
     if (rule.column.trim().isEmpty && rule.match.isEmpty) {
@@ -328,7 +365,7 @@ List<(String, List<int>)> styleGroups(TableElement t) {
 }
 
 /// keyColumnOf is the column that names a table's rows -- a team, a player,
-/// a coin -- for styles that follow a row as it moves: one headed as names
+/// a coin -- for rules that follow a row as it moves: one headed as names
 /// are, else the column of the longest distinct words. -1 when none is.
 int keyColumnOf(TableElement t) {
   var head = t.header;
@@ -356,7 +393,7 @@ int keyColumnOf(TableElement t) {
   return best;
 }
 
-/// ReachOption is one answer to "what should the new style reach?", offered
+/// ReachOption is one answer to "what should the new rule reach?", offered
 /// from what was clicked: its words, and the rule it starts as.
 class ReachOption {
   final String label;
@@ -371,7 +408,7 @@ String columnKey(TableElement t, int col) {
   return name.isEmpty ? "${col + 1}" : name;
 }
 
-/// reachOptions is what a new style could reach, from a click on [from]: a
+/// reachOptions is what a new rule could reach, from a click on [from]: a
 /// cell offers that team's cell or row (following it), the row by place
 /// (staying put), the column, a number condition from the cell, and each
 /// short word in it; a row tab, the team's row or the place; a column tab,
@@ -402,9 +439,8 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
     return out;
   }
 
-  switch (from.kind) {
-    case TablePartKind.cell:
-      var row = from.row, col = from.col;
+  switch (from) {
+    case CellPart(:var row, :var col):
       var colKey = columnKey(t, col), colName = t.columnName(col);
       if (!body(row)) {
         out.add(ReachOption(
@@ -448,36 +484,34 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
               TableRule(column: colKey, match: w, how: TableMatch.word)));
         }
       }
-    case TablePartKind.row:
-      var who = keyAt(from.row);
+    case RowPart(:var row):
+      var who = keyAt(row);
       if (who.isNotEmpty) {
         out.add(ReachOption("$who's row, wherever $who is",
             TableRule(keys: [who], keyColumn: columnKey(t, k))));
       }
-      out.add(ReachOption("The ${place(from.row)} row, whoever is there",
-          TableRule(rows: "${from.row + 1}")));
-    case TablePartKind.column:
-      out.add(ReachOption(
-          "The ${t.columnName(from.col)} column",
-          TableRule(
-              column: columnKey(t, from.col), rows: t.headerRow ? ">1" : "")));
+      out.add(ReachOption("The ${place(row)} row, whoever is there",
+          TableRule(rows: "${row + 1}")));
+    case ColumnPart(:var col):
+      out.add(ReachOption("The ${t.columnName(col)} column",
+          TableRule(column: columnKey(t, col), rows: t.headerRow ? ">1" : "")));
       if (t.headerRow) {
-        out.add(ReachOption("Its heading",
-            TableRule(column: columnKey(t, from.col), rows: "1")));
+        out.add(ReachOption(
+            "Its heading", TableRule(column: columnKey(t, col), rows: "1")));
       }
-    case TablePartKind.header:
+    case HeaderPart():
       out.add(const ReachOption("The header row", TableRule(rows: "1")));
-    case TablePartKind.table:
+    case WholeTablePart():
       out.add(ReachOption(
           t.headerRow ? "Every row but the header" : "Every row",
           TableRule(rows: t.headerRow ? ">1" : "")));
-    case TablePartKind.style:
+    case RulePart():
       break;
   }
   return out;
 }
 
-/// lookFor is the look a new style starts with, so it shows at once: a pale
+/// lookFor is the look a new rule starts with, so it shows at once: a pale
 /// gold fill for rows and cells, a gold box round words.
 TableCellStyle lookFor(TableRule rule) => rule.match.isNotEmpty
     ? const TableCellStyle(background: highlightColour, hug: true, inset: 2)

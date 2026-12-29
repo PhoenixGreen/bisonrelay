@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/table_design.dart';
 import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
@@ -17,6 +20,7 @@ import 'package:bruig/plugin_system/canvas/render/image_store.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart' show CanvasHint;
+import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_style_picker.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart'
@@ -25,9 +29,6 @@ import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart'
     show fontOptions;
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 part 'table_gallery.dart';
 part 'table_stage.dart';
@@ -119,13 +120,14 @@ class _TableDesignState extends State<TableDesign> {
     super.dispose();
   }
 
-  bool _stillThere(TablePart p) => switch (p.kind) {
-        TablePartKind.style => p.style < t.rules.length,
-        TablePartKind.column => p.col < t.columnCount,
-        TablePartKind.row => p.row < t.rows.length,
-        TablePartKind.cell => p.row < t.rows.length && p.col < t.columnCount,
-        TablePartKind.header => t.headerRow,
-        TablePartKind.table => true,
+  bool _stillThere(TablePart p) => switch (p) {
+        RulePart(:var index) => index < t.rules.length,
+        ColumnPart(:var col) => col < t.columnCount,
+        RowPart(:var row) => row < t.rows.length,
+        CellPart(:var row, :var col) =>
+          row < t.rows.length && col < t.columnCount,
+        HeaderPart() => t.headerRow,
+        WholeTablePart() => true,
       };
 
   // Writing: one change is one undo step; a drag is one too.
@@ -167,7 +169,7 @@ class _TableDesignState extends State<TableDesign> {
         _pointing = false;
         _options = null;
         _optionHover = null;
-        if (p.kind != TablePartKind.row) _rows = const [];
+        if (p is! RowPart) _rows = const [];
       });
 
   /// _offer opens the New style's first step with [options].
@@ -179,7 +181,7 @@ class _TableDesignState extends State<TableDesign> {
 
   /// _make makes the chosen option's style with a visible look, opened.
   void _make(ReachOption o) {
-    _newStyle(o.rule.copyWith(style: lookFor(o.rule)));
+    _newStyle(o.rule.copyWith(look: lookFor(o.rule)));
     setState(() => _made = true);
   }
 
@@ -192,8 +194,8 @@ class _TableDesignState extends State<TableDesign> {
   /// _up is Esc: up to the table.
   void _up() {
     if (_pointing || _options != null) return _cancelNew();
-    _pick(switch (_picked.kind) {
-      TablePartKind.cell => TablePart.column(_picked.col),
+    _pick(switch (_picked) {
+      CellPart(:var col) => TablePart.column(col),
       _ => TablePart.table,
     });
   }
@@ -201,7 +203,7 @@ class _TableDesignState extends State<TableDesign> {
   /// _newStyle adds [rule] at the end and opens it.
   void _newStyle(TableRule rule) {
     _set(t.copyWith(rules: [...t.rules, rule]));
-    _pick(TablePart.style(t.rules.length));
+    _pick(TablePart.rule(t.rules.length));
   }
 
   // Names for the parts, as the sheet names them when there is one.
@@ -219,13 +221,14 @@ class _TableDesignState extends State<TableDesign> {
         : "${link.range.r0 + row + 1}";
   }
 
-  String _partName(TablePart p) => switch (p.kind) {
-        TablePartKind.table => "Table",
-        TablePartKind.header => "Header row",
-        TablePartKind.column => "Column · ${t.columnName(p.col)}",
-        TablePartKind.row => "Row ${_rowLabel(p.row)}",
-        TablePartKind.cell => "Cell ${_columnLetter(p.col)}${_rowLabel(p.row)}",
-        TablePartKind.style => "Style · ${styleName(t, p.style)}",
+  String _partName(TablePart p) => switch (p) {
+        WholeTablePart() => "Table",
+        HeaderPart() => "Header row",
+        ColumnPart(:var col) => "Column · ${t.columnName(col)}",
+        RowPart(:var row) => "Row ${_rowLabel(row)}",
+        CellPart(:var row, :var col) =>
+          "Cell ${_columnLetter(col)}${_rowLabel(row)}",
+        RulePart(:var index) => "Style · ${ruleName(t, index)}",
       };
 
   @override
@@ -389,17 +392,15 @@ class _Geom {
   }
 
   /// rectsOf is where [part] is drawn, to outline it.
-  List<Rect> rectsOf(TablePart part, TableElement t) => switch (part.kind) {
-        TablePartKind.table => [tableRect],
-        TablePartKind.header => h.isEmpty ? [] : [rowRect(0), rowTab(0)],
-        TablePartKind.column =>
-          part.col < w.length ? [colRect(part.col), colTab(part.col)] : [],
-        TablePartKind.row =>
-          part.row < h.length ? [rowRect(part.row), rowTab(part.row)] : [],
-        TablePartKind.cell => part.row < h.length && part.col < w.length
-            ? [cellRect(part.row, part.col)]
-            : [],
-        TablePartKind.style => [],
+  List<Rect> rectsOf(TablePart part, TableElement t) => switch (part) {
+        WholeTablePart() => [tableRect],
+        HeaderPart() => h.isEmpty ? [] : [rowRect(0), rowTab(0)],
+        ColumnPart(:var col) =>
+          col < w.length ? [colRect(col), colTab(col)] : [],
+        RowPart(:var row) => row < h.length ? [rowRect(row), rowTab(row)] : [],
+        CellPart(:var row, :var col) =>
+          row < h.length && col < w.length ? [cellRect(row, col)] : [],
+        RulePart() => [],
       };
 }
 
@@ -447,10 +448,12 @@ class _StagePainter extends CustomPainter {
     bool isHover(TablePart p) => hover == p;
     void tabAt(Rect r, String label, TablePart p) {
       var on = isPicked(p) ||
-          (picked.kind == TablePartKind.cell &&
-              ((p.kind == TablePartKind.column && p.col == picked.col) ||
-                  (p.kind == TablePartKind.row && p.row == picked.row) ||
-                  (p.kind == TablePartKind.header && picked.row == 0)));
+          switch ((picked, p)) {
+            (CellPart(:var col), ColumnPart(col: var c)) => c == col,
+            (CellPart(:var row), RowPart(row: var r)) => r == row,
+            (CellPart(:var row), HeaderPart()) => row == 0,
+            _ => false,
+          };
       canvas.drawRRect(
           RRect.fromRectAndRadius(r, const Radius.circular(5)),
           Paint()

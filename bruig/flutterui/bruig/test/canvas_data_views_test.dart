@@ -1,21 +1,22 @@
 import 'dart:convert';
 
-import 'support/canvas_app.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/export/epub_layers.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/data_samples.dart';
 
@@ -94,8 +95,8 @@ void main() {
       var link = fullLink("s", const CellRange(0, 0, 4, 3));
       var json = jsonDecode(jsonEncode(link.toJson())) as Map<String, dynamic>;
       // Each field set away from its default writes a key of its own: the
-      // sheet and range, and nineteen more.
-      expect(json, hasLength(21));
+      // sheet and range, and twenty more.
+      expect(json, hasLength(22));
       var back = SheetLink.fromJson(json)!;
       expect(back, link);
       expect(back.hashCode, link.hashCode);

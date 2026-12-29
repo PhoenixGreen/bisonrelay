@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
@@ -9,7 +11,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/page_style.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
@@ -41,7 +42,7 @@ void main() {
     expect(body.textSpec.color, broadcast.ink);
     expect(source.textSpec.color, broadcast.dim, reason: "small print");
     expect((page[3] as ChartElement).style, "Broadcast");
-    expect((page[4] as TableElement).style, "Broadcast");
+    expect((page[4] as TableElement).dataStyle, "Broadcast");
   });
 
   test("layouts fill the area, apart, and never overlap", () {

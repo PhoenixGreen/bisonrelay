@@ -11,12 +11,15 @@ extension _TableStage on _TableDesignState {
       var g = _Geom.of(t, box.maxWidth);
       var lit = <(int, int)>[];
       var litStyle = _hoverStyle ??
-          (_picked.kind == TablePartKind.style ? _picked.style : null);
+          switch (_picked) {
+            RulePart(:var index) => index,
+            _ => null,
+          };
       var options = _options, oh = _optionHover;
       if (options != null && oh != null && oh < options.length) {
-        lit = styleCells(t, options[oh].rule);
+        lit = ruleCells(t, options[oh].rule);
       } else if (litStyle != null && litStyle < t.rules.length) {
-        lit = styleCells(t, t.rules[litStyle]);
+        lit = ruleCells(t, t.rules[litStyle]);
       }
       return Container(
         color: colors.surfaceContainerLowest,
@@ -106,12 +109,10 @@ extension _TableStage on _TableDesignState {
     _focus.requestFocus();
     var p = g.partAt(at, t) ?? TablePart.table;
     var shift = HardwareKeyboard.instance.isShiftPressed;
-    if (shift && p.kind == TablePartKind.row) {
+    if (p case RowPart(:var row) when shift) {
       var rows = [..._rows];
-      if (rows.isEmpty && _picked.kind == TablePartKind.row) {
-        rows.add(_picked.row);
-      }
-      rows.contains(p.row) ? rows.remove(p.row) : rows.add(p.row);
+      if (_picked case RowPart(row: var was) when rows.isEmpty) rows.add(was);
+      rows.contains(row) ? rows.remove(row) : rows.add(row);
       rows.sort();
       setState(() {
         _rows = rows;
@@ -127,13 +128,13 @@ extension _TableStage on _TableDesignState {
     if (_pointing) {
       setState(() {
         _picked = p;
-        _rows = p.kind == TablePartKind.row ? [p.row] : const [];
+        _rows = p is RowPart ? [p.row] : const [];
         _options = reachOptions(t, p);
         _pointing = false;
       });
       return;
     }
     _pick(p);
-    if (p.kind == TablePartKind.row) setState(() => _rows = [p.row]);
+    if (p is RowPart) setState(() => _rows = [p.row]);
   }
 }

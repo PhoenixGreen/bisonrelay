@@ -116,16 +116,16 @@ void main() {
             ["Name", "Note"],
             ["Long", "x" * 2000000],
           ]));
-  for (var (kind, label) in tableCellKinds) {
+  for (var kind in TableCellKind.values) {
     _case(
-        "values no one designs for, as ${label.toLowerCase()}",
+        "values no one designs for, as ${kind.label.toLowerCase()}",
         () => TableElement(const ElementBase(id: "t", width: 400, height: 260),
                 rows: [
                   ["Name", "Value"],
                   for (var v in _hostile) ["Row", v],
                 ],
                 columnKinds: {
-                  if (kind.isNotEmpty) 1: kind
+                  if (kind != TableCellKind.words) 1: kind
                 }));
   }
   _case(
@@ -135,7 +135,7 @@ void main() {
               TableRule(
                   column: "${i % 8 + 1}",
                   match: "$i",
-                  style: const TableCellStyle(background: Color(0xFF2E7D32))),
+                  look: const TableCellStyle(background: Color(0xFF2E7D32))),
           ]));
   _case("cards at 10,000 rows",
       () => _rows(10000).copyWith(cards: true, picked: 2, ribbon: "Most"));

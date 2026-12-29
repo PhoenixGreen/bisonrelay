@@ -6,7 +6,7 @@ part of 'data_table_design.dart';
 
 extension _TablePartPanels on _TableDesignState {
   (List<Widget>, List<Widget>) _headerPanel(BuildContext context) {
-    var onHeader = stylesOnRow(t, 0);
+    var onHeader = rulesOnRow(t, 0);
     return (
       [
         studioRow([
@@ -88,8 +88,8 @@ extension _TablePartPanels on _TableDesignState {
   (List<Widget>, List<Widget>) _columnPanel(BuildContext context, int col) {
     var g = _Geom.of(t, 1000);
     var widths = g.w;
-    var stylesHere = stylesOnColumn(t, col);
-    var kind = t.columnKinds[col] ?? "";
+    var stylesHere = rulesOnColumn(t, col);
+    var kind = t.columnKinds[col] ?? TableCellKind.words;
     return (
       [
         studioRow([
@@ -100,15 +100,15 @@ extension _TablePartPanels on _TableDesignState {
             _live(t.copyWith(columnWidths: next));
           }),
           // Drawn rather than written (TableElement.columnKinds).
-          studioDrop<String>(
+          studioDrop<TableCellKind>(
               key: const ValueKey("tableColumnKind"),
               label: "Its cells show",
               value: kind,
-              options: [for (var (k, says) in tableCellKinds) (k, says)],
+              options: [for (var k in TableCellKind.values) (k, k.label)],
               onChanged: (k) => _set(t.copyWith(columnKinds: {
                     for (var MapEntry(:key, :value) in t.columnKinds.entries)
                       if (key != col) key: value,
-                    if (k.isNotEmpty) col: k,
+                    if (k != TableCellKind.words) col: k,
                   }))),
         ], flex: [
           2,
@@ -116,18 +116,20 @@ extension _TablePartPanels on _TableDesignState {
         ]),
         const SizedBox(height: 6),
         _note(switch (kind) {
-          "spark" =>
+          TableCellKind.spark =>
             "Each cell's numbers, like “3, 5, 4, 8”, as a small line ending on a dot.",
-          "ticks" =>
+          TableCellKind.ticks =>
             "Yes, true or 1 a tick; no, false or 0 a cross; blank a dash.",
-          "harvey" =>
+          TableCellKind.harvey =>
             "0 to 4, a share up to 1, or a percentage, as a part-filled circle.",
-          "change" => "Up green with ▲, down red with ▼, by the size of it.",
-          "merge" =>
+          TableCellKind.change =>
+            "Up green with ▲, down red with ▼, by the size of it.",
+          TableCellKind.merge =>
             "The same value in the rows below runs on as one tall cell.",
-          "heat" =>
+          TableCellKind.heat =>
             "Shaded by its size among the column's numbers, the number written over it.",
-          _ => "Written as typed. The other columns make room for its width.",
+          TableCellKind.words =>
+            "Written as typed. The other columns make room for its width.",
         }),
       ],
       [
@@ -138,7 +140,7 @@ extension _TablePartPanels on _TableDesignState {
             count: stylesHere.length,
             summary: stylesHere.isEmpty
                 ? "None"
-                : [for (var i in stylesHere) styleName(t, i)].join(", "),
+                : [for (var i in stylesHere) ruleName(t, i)].join(", "),
             open: true,
             children: [
               studioGroup("", [
@@ -161,25 +163,25 @@ extension _TablePartPanels on _TableDesignState {
   /// so their boxes, size and corners are set side by side.
   List<Widget> _wordsGuide(BuildContext context, int col) {
     var words = [
-      for (var i in stylesOnColumn(t, col))
+      for (var i in rulesOnColumn(t, col))
         if (t.rules[i].match.isNotEmpty && t.rules[i].column.trim().isNotEmpty)
           i
     ];
     if (words.length < 2) return const [];
     var boxed = [
       for (var i in words)
-        if (t.rules[i].style.background.a > 0) i
+        if (t.rules[i].look.background.a > 0) i
     ];
     void all(TableCellStyle Function(TableCellStyle) change) {
       var rules = [...t.rules];
       for (var i in boxed) {
-        rules[i] = rules[i].copyWith(style: change(rules[i].style));
+        rules[i] = rules[i].copyWith(look: change(rules[i].look));
       }
       _live(t.copyWith(rules: rules));
     }
 
-    var size = boxed.isEmpty ? 0.0 : t.rules[boxed.first].style.minWidth;
-    var corners = boxed.isEmpty ? 0.0 : t.rules[boxed.first].style.radius;
+    var size = boxed.isEmpty ? 0.0 : t.rules[boxed.first].look.minWidth;
+    var corners = boxed.isEmpty ? 0.0 : t.rules[boxed.first].look.radius;
     return [
       studioSection(
           remember: "table.words",
@@ -195,20 +197,19 @@ extension _TablePartPanels on _TableDesignState {
                   _swatches(
                       "tableWordBox-$i",
                       "Box",
-                      t.rules[i].style.background,
+                      t.rules[i].look.background,
                       (v) => _setRule(
                           i,
                           t.rules[i].copyWith(
-                              style:
-                                  t.rules[i].style.copyWith(background: v)))),
+                              look: t.rules[i].look.copyWith(background: v)))),
                   _swatches(
                       "tableWordInk-$i",
                       "Words",
-                      t.rules[i].style.textColor,
+                      t.rules[i].look.textColor,
                       (v) => _setRule(
                           i,
                           t.rules[i].copyWith(
-                              style: t.rules[i].style.copyWith(textColor: v)))),
+                              look: t.rules[i].look.copyWith(textColor: v)))),
                 ]),
               ]),
             if (boxed.isNotEmpty)
@@ -225,7 +226,7 @@ extension _TablePartPanels on _TableDesignState {
   }
 
   (List<Widget>, List<Widget>) _rowPanel(BuildContext context, int row) {
-    var stylesHere = stylesOnRow(t, row);
+    var stylesHere = rulesOnRow(t, row);
     return (
       const <Widget>[],
       [
@@ -254,7 +255,7 @@ extension _TablePartPanels on _TableDesignState {
 
   (List<Widget>, List<Widget>) _cellPanel(
       BuildContext context, int row, int col) {
-    var on = stylesAt(t, row, col);
+    var on = rulesAt(t, row, col);
     return (
       [
         studioButtons([
@@ -273,7 +274,7 @@ extension _TablePartPanels on _TableDesignState {
                 key: const ValueKey("tableCellMake"), onPressed: () {
               var o = reachOptions(t, TablePart.cell(row, col)).firstOrNull;
               if (o == null) return;
-              _newStyle(o.rule.copyWith(style: t.lookAt(row, col).style));
+              _newStyle(o.rule.copyWith(look: t.lookAt(row, col).style));
             }),
           studioButton("Its column",
               key: const ValueKey("tableCellColumn"),

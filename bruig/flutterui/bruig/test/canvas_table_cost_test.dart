@@ -67,14 +67,17 @@ void main() {
       "200 rows of 9": _rows(200, 9, height: 4000),
       "cards": _rows(200, 6, height: 3000)
           .copyWith(cards: true, picked: 2, ribbon: "Most"),
-      "drawn kinds and headings": _rows(200, 9).copyWith(
-          columnKinds: {1: "heat", 2: "merge", 3: "spark"}, groupRows: true),
+      "drawn kinds and headings": _rows(200, 9).copyWith(columnKinds: {
+        1: TableCellKind.heat,
+        2: TableCellKind.merge,
+        3: TableCellKind.spark
+      }, groupRows: true),
       "rules": _rows(60, 9).copyWith(rules: [
         for (var i = 0; i < 100; i++)
           TableRule(
               column: "Head ${i % 9}",
               match: "$i v",
-              style: const TableCellStyle(background: Color(0xFF2E7D32))),
+              look: const TableCellStyle(background: Color(0xFF2E7D32))),
       ]),
       for (var turn in [TableTurn.rows, TableTurn.columns])
         "arriving by ${turn.name}": _rows(60, 9).copyWith(
@@ -103,14 +106,17 @@ void main() {
           TableRule(
               column: "Head ${i % 9}",
               match: "$i v",
-              style: const TableCellStyle(background: Color(0xFF2E7D32))),
+              look: const TableCellStyle(background: Color(0xFF2E7D32))),
       ]),
       30
     ),
     (
       "2,000 rows of drawn kinds and headings",
-      _rows(2000, 9).copyWith(
-          columnKinds: {1: "heat", 2: "merge", 3: "spark"}, groupRows: true),
+      _rows(2000, 9).copyWith(columnKinds: {
+        1: TableCellKind.heat,
+        2: TableCellKind.merge,
+        3: TableCellKind.spark
+      }, groupRows: true),
       60
     ),
   ]) {

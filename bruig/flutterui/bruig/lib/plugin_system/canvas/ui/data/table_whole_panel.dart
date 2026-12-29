@@ -6,7 +6,7 @@ part of 'data_table_design.dart';
 
 extension _TableWholePanel on _TableDesignState {
   (List<Widget>, List<Widget>) _tablePanel(BuildContext context) {
-    var st = dataStyleNamed(t.style);
+    var st = dataStyleNamed(t.dataStyle);
     var link = linkOf(t);
     var linked = link != null && c.sheetById(link.sheet) != null;
     var padSaid = t.evenPadding
@@ -97,7 +97,7 @@ extension _TableWholePanel on _TableDesignState {
                 : "${t.rules.where((r) => !r.off).length} on · hover one to see what it reaches",
             open: true,
             children: [
-              for (var (name, indices) in styleGroups(t))
+              for (var (name, indices) in ruleGroups(t))
                 studioGroup(
                     "$name · ${indices.length}", _styleList(context, indices)),
               studioGroup("", [
@@ -361,14 +361,13 @@ extension _TableWholePanel on _TableDesignState {
                     onChanged: (v) => _set(t.copyWith(cards: v))),
                 if (t.cards && t.columnCount > 1)
                   studioRow([
-                    studioDrop<int>(
+                    studioDrop<int?>(
                         key: const ValueKey("tablePicked"),
                         label: "Raised card",
-                        value: t.picked > 0 && t.picked < t.columnCount
-                            ? t.picked
-                            : -1,
+                        value:
+                            (t.picked ?? 0) < t.columnCount ? t.picked : null,
                         options: [
-                          (-1, "None"),
+                          (null, "None"),
                           for (var col = 1; col < t.columnCount; col++)
                             (
                               col,
@@ -377,8 +376,9 @@ extension _TableWholePanel on _TableDesignState {
                                   : t.cell(0, col).trim()
                             ),
                         ],
-                        onChanged: (v) => _set(t.copyWith(picked: v))),
-                    if (t.picked > 0)
+                        onChanged: (v) =>
+                            _set(t.copyWith(picked: v, noPicked: v == null))),
+                    if (t.picked != null)
                       studioText(
                           key: const ValueKey("tableRibbon"),
                           label: "Its ribbon",
@@ -425,15 +425,12 @@ extension _TableWholePanel on _TableDesignState {
               studioGroup(
                   "",
                   [
-                    studioSeg<String>(
+                    studioSeg<TableTurn>(
                         id: "tableTurn",
                         label: "Arrives",
-                        value: t.turn.name,
-                        options: [
-                          for (var v in TableTurn.values) (v.name, v.label)
-                        ],
-                        onChanged: (v) =>
-                            _set(t.copyWith(turn: TableTurn.fromName(v)))),
+                        value: t.turn,
+                        options: [for (var v in TableTurn.values) (v, v.label)],
+                        onChanged: (v) => _set(t.copyWith(turn: v))),
                   ],
                   help: "Whole, or a row or a column at a time, as it "
                       "arrives on the canvas."),

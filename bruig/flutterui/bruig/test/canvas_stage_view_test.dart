@@ -1,51 +1,54 @@
-import 'dart:math' as math;
-import 'support/canvas_app.dart';
-import 'dart:ui' as ui;
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/play.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/canvas_text_editor.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/canvas_cell_editor.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/counter_input.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
-import 'package:bruig/plugin_system/canvas/render/counter_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
-import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_guides.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_rulers.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/line_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/player_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
 import 'package:bruig/plugin_system/canvas/model/instances.dart';
 import 'package:bruig/plugin_system/canvas/model/motion.dart';
-import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
+import 'package:bruig/plugin_system/canvas/model/play.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/counter_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_placement.dart';
+import 'package:bruig/plugin_system/canvas/render/motion_document.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
-import 'package:bruig/plugin_system/canvas/ui/screen/play_bar.dart';
+import 'package:bruig/plugin_system/canvas/ui/motion/motion_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/screen/page_keys.dart';
-import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/screen/play_bar.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_cell_editor.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/canvas_stage_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/stage/stage_rulers.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/canvas_text_editor.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/counter_input.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_geometry.dart';
 import 'package:bruig/plugin_system/canvas/ui/stage/stage_parts.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:bruig/plugin_system/canvas/ui/stage/stage_rulers.dart';
+
+import 'support/canvas_app.dart';
 
 // canvas_stage_view_test.dart is about the view, not the document: where the
 // canvas is drawn and how far it can be moved.
@@ -834,7 +837,7 @@ void main() {
         cornerRadius: 8,
         columnWidths: const [0.7, 0.3],
         rules: const [
-          TableRule(column: "Points", style: TableCellStyle(inset: 6)),
+          TableRule(column: "Points", look: TableCellStyle(inset: 6)),
         ],
       );
       var controller =
@@ -857,7 +860,7 @@ void main() {
       expect(after.cellPadding, closeTo(6, 0.2));
       expect(after.gridWidth, closeTo(2, 0.1));
       expect(after.cornerRadius, closeTo(4, 0.2));
-      expect(after.rules.single.style.inset, closeTo(3, 0.2));
+      expect(after.rules.single.look.inset, closeTo(3, 0.2));
       expect(after.columnWidths, const [0.7, 0.3],
           reason: "fractions of the box are already proportional");
     });

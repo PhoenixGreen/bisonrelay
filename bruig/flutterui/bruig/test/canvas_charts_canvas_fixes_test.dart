@@ -1,8 +1,12 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
@@ -10,14 +14,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
     show columnKinds, ColumnKind;
-import 'package:flutter/painting.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_charts_canvas_fixes_test.dart is what building the Charts canvas
 // found (the owner, 2026-11-17: "test all of the table and chart designs ... look
@@ -261,9 +262,10 @@ void main() {
         plain.presets.firstWhere((p) => p.name == "One row lit"), t);
     var right = [
       for (var r in lit.rules)
-        if (r.style.align == TextAlignSpec.right) r.column
+        if (r.look.align == TextAlignSpec.right) r.column
     ];
     expect(right, ["2024", "2025"]);
-    expect(TableShape(t).lead, "Matchday", reason: "not the heading Income");
+    expect([for (var r in lit.rules) ...r.keys], ["Matchday"],
+        reason: "not the heading Income");
   });
 }

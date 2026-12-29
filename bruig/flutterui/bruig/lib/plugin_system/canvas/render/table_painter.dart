@@ -87,15 +87,15 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   // Row fills first, so the grid and text land on top of them.
   for (var r = r0; r < r1; r++) {
     var isHeader = e.isHeaderRow(r);
-    Color? fill;
+    var across = Rect.fromLTWH(rect.left, tops[r], rect.width, heights[r]);
     if (isHeader) {
-      fill = e.headerFill;
-    } else if (e.zebra && ((e.headerRow ? r - 1 : r).isOdd)) {
-      fill = e.zebraFill;
-    }
-    if (fill != null && (fill.a > 0 || (isHeader && header != null))) {
-      canvas.drawRect(Rect.fromLTWH(rect.left, tops[r], rect.width, heights[r]),
-          isHeader ? headerPaint.into(Paint(), rect) : (Paint()..color = fill));
+      if (e.headerFill.a > 0 || header != null) {
+        canvas.drawRect(across, headerPaint.into(Paint(), rect));
+      }
+    } else if (e.zebra &&
+        e.zebraFill.a > 0 &&
+        (e.headerRow ? r - 1 : r).isOdd) {
+      _paintStripe(canvas, cells, r, across, lefts, e.zebraFill);
     }
   }
 
@@ -111,10 +111,10 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   for (var (rule, box) in at.bands) {
     // A band's box reaches past its cells by its inset and border.
     if (band != null &&
-        !band.overlaps(box.inflate(200 + rule.style.borderWidth))) {
+        !band.overlaps(box.inflate(200 + rule.look.borderWidth))) {
       continue;
     }
-    _paintStyleBox(canvas, box, rule.style);
+    _paintStyleBox(canvas, box, rule.look);
   }
 
   // Words, the room round them and the styles' sizes shrink together where
@@ -145,8 +145,10 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
       var cell = Rect.fromLTWH(x, y, w, h);
       var isHeader = e.isHeaderCell(r, c);
       var spec = isHeader ? e.headerSpec : e.cellSpec;
-      var kind = isHeader ? "" : (e.columnKinds[c] ?? "");
-      if (kind == "merge") {
+      var kind = isHeader
+          ? TableCellKind.words
+          : e.columnKinds[c] ?? TableCellKind.words;
+      if (kind == TableCellKind.merge) {
         // A run is drawn with its first row, or with the band's first where
         // it began above the band.
         var start = cells.runStart(r, c);
@@ -154,13 +156,10 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
         var run = cells.runLength(start, c);
         var top = tops[start];
         var tall = heights.skip(start).take(run).fold(0.0, (a, b) => a + b);
-        if (run > 1) {
-          // Over the rows it spans, hiding their own fills.
+        // Over the rows it spans, hiding what was drawn across them.
+        if (run > 1 && e.cellFill.a > 0) {
           canvas.drawRect(
-              Rect.fromLTWH(x, top, w, tall),
-              Paint()
-                ..color =
-                    e.cellFill.a > 0 ? e.cellFill : const Color(0x00000000));
+              Rect.fromLTWH(x, top, w, tall), Paint()..color = e.cellFill);
         }
         if (tall < _minWrittenRow) continue;
         var merged = spec.copyWith(verticalAlign: VerticalAlignSpec.middle);
@@ -172,30 +171,16 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
       }
       // Shaded by its size among its column's numbers, then written in an
       // ink that reads on the shade (a heatmap table).
-      if (kind == "heat") {
-        var v = tableNumber(e.cell(r, c));
-        var (lo, hi) = cells.ranges[c]!;
-        if (v != null && hi >= lo) {
-          var f = hi - lo <= 0 ? 0.5 : (v - lo) / (hi - lo);
-          var high = cells.style?.palette.first ?? tableHeat;
-          var low = Color.lerp(
-              e.cellFill.a > 0 ? e.cellFill : const Color(0xFFFFFFFF),
-              high,
-              0.07)!;
-          var fill = Color.lerp(low, high, f.clamp(0.0, 1.0))!;
-          canvas.drawRect(cell, Paint()..color = fill);
-          spec = spec.copyWith(color: inkOn(fill));
-        }
-        kind = "";
+      if (kind == TableCellKind.heat) {
+        spec = _paintHeat(canvas, e, cells, r, c, cell, spec);
       }
       // Too thin a row to write in: its sheet's colours only.
       if (!writes) {
         _paintSheetLook(canvas, e, r, c, cell, spec);
         continue;
       }
-      if (kind.isNotEmpty &&
-          paintCellKind(
-              canvas, kind, e.cell(r, c), spec, _padded(cell, e), e)) {
+      if (paintCellKind(
+          canvas, kind, e.cell(r, c), spec, _padded(cell, e), e)) {
         continue;
       }
 
@@ -309,6 +294,50 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   }
 }
 
+/// _paintStripe draws drawn row [r]'s stripe across [across], all but its
+/// merged cells: a merged cell is one cell, its rows' stripes not drawn
+/// through it, as the grid is not.
+void _paintStripe(ui.Canvas canvas, _TableCells cells, int r, Rect across,
+    List<double> lefts, Color fill) {
+  var paint = Paint()..color = fill;
+  if (!cells.merges) {
+    canvas.drawRect(across, paint);
+    return;
+  }
+  // Each run of unmerged columns as one piece, from the table's edge.
+  double? from = across.left;
+  for (var c = 0; c <= cells.cols; c++) {
+    var merged = c < cells.cols && cells.merged(r, c);
+    var end = c == cells.cols ? across.right : lefts[c];
+    if ((merged || c == cells.cols) && from != null && end > from) {
+      canvas.drawRect(
+          Rect.fromLTRB(from, across.top, end, across.bottom), paint);
+    }
+    if (merged) {
+      from = null;
+    } else if (from == null && c < cells.cols) {
+      from = lefts[c];
+    }
+  }
+}
+
+/// _paintHeat shades cell [r], [c] of a heat column by its number's place
+/// among the column's, returning [spec] in an ink that reads on the shade;
+/// a cell with no number is left alone.
+TextSpec _paintHeat(ui.Canvas canvas, TableElement e, _TableCells cells, int r,
+    int c, Rect cell, TextSpec spec) {
+  var v = tableNumber(e.cell(r, c));
+  var (lo, hi) = cells.ranges[c]!;
+  if (v == null || hi < lo) return spec;
+  var f = hi - lo <= 0 ? 0.5 : (v - lo) / (hi - lo);
+  var high = cells.style?.palette.first ?? tableHeat;
+  var low = Color.lerp(
+      e.cellFill.a > 0 ? e.cellFill : const Color(0xFFFFFFFF), high, 0.07)!;
+  var fill = Color.lerp(low, high, f.clamp(0.0, 1.0))!;
+  canvas.drawRect(cell, Paint()..color = fill);
+  return spec.copyWith(color: inkOn(fill));
+}
+
 /// _paintSheetLook draws what cell [r], [c]'s sheet colour rules make of it
 /// (Data element) in [cell]: a colour behind, a bar under the words. It is
 /// [spec] made dark where light words would not read on the colour.
@@ -384,7 +413,7 @@ String _seen(String text, TextSpec spec, Size room) {
     TableElement e, Rect rect, int cols, TableElement inner) {
   var gap = math.max(4.0, rect.width * 0.025);
   var top = _tableCardRoom(e, rect, cols);
-  var lift = e.picked > 0 && e.picked < cols ? top.lift : 0.0;
+  var lift = top.lift;
   var innerRect =
       Rect.fromLTRB(rect.left, rect.top + top.room, rect.right, rect.bottom);
   var widths = _columnWidths(inner, innerRect);
@@ -406,7 +435,8 @@ String _seen(String text, TextSpec spec, Size room) {
 /// card's [lift] and half its ribbon. Nothing when drawn plain.
 ({double room, double lift}) _tableCardRoom(
     TableElement e, Rect rect, int cols) {
-  if (!e.cards || cols < 2 || e.picked <= 0 || e.picked >= cols) {
+  var picked = e.picked;
+  if (!e.cards || cols < 2 || picked == null || picked >= cols) {
     return (room: 0, lift: 0);
   }
   var lift = math.min(rect.height * 0.04, 10.0);
@@ -436,9 +466,7 @@ void _paintCards(ui.Canvas canvas, Rect rect, TableElement e, int cols,
       e, "tableCards", rect, () => _tableCardLayout(e, rect, cols, inner));
   var round = Radius.circular(math.max(e.cornerRadius, 6));
   var accent = _cellsOf(e).style?.accent ?? highlightColour;
-  var edge = e.gridColor.a > 0
-      ? e.gridColor
-      : e.cellSpec.color.withValues(alpha: 0.25);
+  var edge = e.edgeColour;
   var ribbonH = e.headerSpec.fontSize * 1.5;
   for (var c = 0; c < cols; c++) {
     var card = at.to[c];
@@ -595,10 +623,10 @@ void _paintCellVector(ui.Canvas canvas, CanvasVector vector, Rect box) {
 void _paintChips(ui.Canvas canvas, TableCellLook look, String text,
     TextSpec spec, Rect textBox, Rect cell, List<Rect>? slots) {
   for (var (rule, runs) in look.words) {
-    if (!rule.style.paintsBox) continue;
+    if (!rule.look.paintsBox) continue;
 
     for (var (from, to) in runs) {
-      var box = !rule.style.hug
+      var box = !rule.look.hug
           ? cell
           // On a fixed pitch the box is the slots themselves.
           : (slots != null
@@ -606,7 +634,7 @@ void _paintChips(ui.Canvas canvas, TableCellLook look, String text,
               : (textRunBox(text, spec, textBox, from, to) ??
                   _wordsIn(text, spec, textBox)));
       if (box == null) continue;
-      _paintStyleBox(canvas, box, rule.style, hug: rule.style.hug);
+      _paintStyleBox(canvas, box, rule.look, hug: rule.look.hug);
     }
   }
 }
@@ -664,9 +692,8 @@ void _paintSlots(ui.Canvas canvas, TableCellLook look, String text,
   for (var i = 0; i < text.length && i < slots.length; i++) {
     if (text[i].trim().isEmpty) continue;
     var rule = look.ruleAt(i);
-    var nudge = rule == null
-        ? Offset.zero
-        : Offset(rule.style.nudgeX, rule.style.nudgeY);
+    var nudge =
+        rule == null ? Offset.zero : Offset(rule.look.nudgeX, rule.look.nudgeY);
     paintTextInBox(
         canvas,
         text[i],
@@ -808,8 +835,8 @@ double _textFit(TableElement e, _TableCells cells, List<double> widths,
       var text = e.cell(r, c).trim();
       if (text.isEmpty || TableElement.pictureIn(text) != null) continue;
       var isHeader = e.isHeaderCell(r, c);
-      var kind = isHeader ? "" : (e.columnKinds[c] ?? "");
-      if (kind.isNotEmpty && kind != "heat") continue;
+      var kind = isHeader ? null : e.columnKinds[c];
+      if (kind != null && kind != TableCellKind.heat) continue;
       var spec = isHeader || group ? e.headerSpec : e.cellSpec;
       // The room round the words shrinks with them, so it counts with them:
       // a 33-wide column with 31 of padding leaves nothing for a "4".
@@ -904,7 +931,7 @@ _Edges _edgesOf(TableElement e, Rect rect) => keptBy(e, "tableEdges", rect, () {
         tops: tops,
         bands: [
           for (var (i, rule) in e.rules.indexed)
-            if (!rule.off && rule.banded && rule.style.paintsBox)
+            if (!rule.off && rule.banded && rule.look.paintsBox)
               for (var box in _bandsFor(cells, i, lefts, tops)) (rule, box),
         ],
       );
@@ -1073,7 +1100,7 @@ class _TableCells {
     var ranges = <int, (double, double)>{};
     for (var MapEntry(key: c, value: kind) in e.columnKinds.entries) {
       if (c < 0 || c >= cols) continue;
-      if (kind == "merge") {
+      if (kind == TableCellKind.merge) {
         // A run continues while a row says what the one above it does.
         var at = List.filled(shown, 0);
         for (var r = 0; r < shown; r++) {
@@ -1087,7 +1114,7 @@ class _TableCells {
           at[r] = continues ? at[r - 1] : r;
         }
         starts[c] = at;
-      } else if (kind == "heat") {
+      } else if (kind == TableCellKind.heat) {
         var lo = double.infinity, hi = double.negativeInfinity;
         for (var r = e.headerRow ? 1 : 0; r < shown; r++) {
           if (groupRow(r)) continue;
@@ -1121,7 +1148,7 @@ class _TableCells {
                   ]),
     ];
     return _TableCells._(cols, shown, group, starts, ranges, ruleColumns,
-        columnRules, ruleRows, dataStyleNamed(e.style));
+        columnRules, ruleRows, dataStyleNamed(e.dataStyle));
   }
 
   _TableCells._(this.cols, this.shown, this._group, this._starts, this.ranges,
@@ -1136,6 +1163,13 @@ class _TableCells {
 
   /// continues is whether cell [r], [c] continues a merged run from above.
   bool continues(int r, int c) => runStart(r, c) != r;
+
+  /// merges is whether any column is drawn as "merge".
+  bool get merges => _starts.isNotEmpty;
+
+  /// merged is whether cell [r], [c] is in a run of more than one row.
+  bool merged(int r, int c) =>
+      continues(r, c) || (r + 1 < shown && continues(r + 1, c));
 
   /// runLength is how many drawn rows the run begun at [r] spans.
   int runLength(int r, int c) {
@@ -1163,129 +1197,153 @@ class _TableCells {
 
 /// paintCellKind draws [text] in [box] as its column's kind says
 /// (TableElement.columnKinds), returning whether it did: a cell that can't
-/// be read that way is written as words instead. Public for the design
+/// be read that way, or a kind drawn with its table rather than its cell
+/// (words, merge, heat), is written as words instead. Public for the design
 /// tests, which draw one kind of cell on its own.
 @visibleForTesting
-bool paintCellKind(ui.Canvas canvas, String kind, String text, TextSpec spec,
-    Rect box, TableElement e) {
-  var style = keptBy(e, "tableStyle", e.style, () => dataStyleNamed(e.style));
-  var ink = spec.color;
-  var accent = style?.accent ?? ink;
-  var quiet = ink.withValues(alpha: ink.a * 0.32);
+bool paintCellKind(ui.Canvas canvas, TableCellKind kind, String text,
+    TextSpec spec, Rect box, TableElement e) {
+  var style =
+      keptBy(e, "tableStyle", e.dataStyle, () => dataStyleNamed(e.dataStyle));
   var t = text.trim();
-  switch (kind) {
-    case "spark":
-      var nums = [
-        for (var part in tableListParts(t))
-          if (tableNumber(part) case var v?) v
-      ];
-      if (nums.length < 2) return false;
-      var lo = nums.reduce(math.min), hi = nums.reduce(math.max);
-      var line = Rect.fromCenter(
-          center: box.center,
-          width: box.width,
-          height: math.min(box.height, spec.fontSize * 1.6));
-      var pts = [
-        for (var i = 0; i < nums.length; i++)
-          Offset(
-              line.left + line.width * i / (nums.length - 1),
-              line.bottom -
-                  (hi - lo <= 0 ? 0.5 : (nums[i] - lo) / (hi - lo)) *
-                      line.height)
-      ];
-      var path = Path()..moveTo(pts.first.dx, pts.first.dy);
-      for (var q in pts.skip(1)) {
-        path.lineTo(q.dx, q.dy);
-      }
-      canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1.2, spec.fontSize * 0.09)
-            ..strokeJoin = StrokeJoin.round
-            ..color = ink.withValues(alpha: ink.a * 0.75));
-      canvas.drawCircle(
-          pts.last, math.max(2, spec.fontSize * 0.16), Paint()..color = accent);
-      return true;
-    case "ticks":
-      if (t.isEmpty || t == "-" || t == "—") {
-        paintTextInBox(canvas, "—",
-            spec.copyWith(align: TextAlignSpec.center, color: quiet), box,
-            clip: true);
-        return true;
-      }
-      var yes = tableYesNo(t);
-      if (yes == null) return false;
-      var s = math.min(box.height, spec.fontSize * 1.1) * 0.5;
-      var c = box.center;
-      var paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.6, s * 0.28)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = yes ? accent : quiet;
-      canvas.drawPath(
-          yes
-              ? (Path()
-                ..moveTo(c.dx - s * 0.8, c.dy)
-                ..lineTo(c.dx - s * 0.2, c.dy + s * 0.6)
-                ..lineTo(c.dx + s * 0.9, c.dy - s * 0.7))
-              : (Path()
-                ..moveTo(c.dx - s * 0.6, c.dy - s * 0.6)
-                ..lineTo(c.dx + s * 0.6, c.dy + s * 0.6)
-                ..moveTo(c.dx + s * 0.6, c.dy - s * 0.6)
-                ..lineTo(c.dx - s * 0.6, c.dy + s * 0.6)),
-          paint);
-      return true;
-    case "harvey":
-      var v = tableNumber(t);
-      if (v == null) return false;
-      // A share: whole steps out of 4 (a Harvey ball), a fraction of 1, or a
-      // percentage.
-      var f = t.contains("%") || v > 4
-          ? v / 100
-          : v == v.roundToDouble()
-              ? v / 4
-              : v;
-      f = f.clamp(0.0, 1.0);
-      var r = math.min(box.height, spec.fontSize * 1.2) * 0.5;
-      var c = box.center;
-      canvas.drawCircle(
-          c,
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1, r * 0.14)
-            ..color = ink);
-      if (f > 0) {
-        canvas.drawArc(Rect.fromCircle(center: c, radius: r), -math.pi / 2,
-            math.pi * 2 * f, true, Paint()..color = ink);
-      }
-      return true;
-    case "change":
-      var v = tableNumber(t);
-      if (v == null) return false;
-      var up = v > 0, down = v < 0;
-      var colour = up
-          ? (style?.rise ?? tableRise)
-          : down
-              ? (style?.fall ?? tableFall)
-              : quiet;
-      var size = v.abs();
-      var said = size == size.roundToDouble()
-          ? size.toStringAsFixed(0)
-          : size.toString();
-      paintTextInBox(
-          canvas,
-          up
-              ? "▲ $said"
-              : down
-                  ? "▼ $said"
-                  : "–",
-          spec.copyWith(color: colour, weight: 700),
-          box,
-          clip: true);
-      return true;
+  return switch (kind) {
+    TableCellKind.words || TableCellKind.merge || TableCellKind.heat => false,
+    TableCellKind.spark => _paintSpark(canvas, t, spec, box, style),
+    TableCellKind.ticks => _paintTicks(canvas, t, spec, box, style),
+    TableCellKind.harvey => _paintHarvey(canvas, t, spec, box),
+    TableCellKind.change => _paintChange(canvas, t, spec, box, style),
+  };
+}
+
+/// _quiet is [ink] faint: a cross, a dash, no change.
+Color _quiet(Color ink) => ink.withValues(alpha: ink.a * 0.32);
+
+/// _paintSpark draws a list cell's numbers ("3, 5, 4, 8") as a small line
+/// ending on a dot in the accent.
+bool _paintSpark(
+    ui.Canvas canvas, String t, TextSpec spec, Rect box, DataStyle? style) {
+  var ink = spec.color;
+  var nums = [
+    for (var part in tableListParts(t))
+      if (tableNumber(part) case var v?) v
+  ];
+  if (nums.length < 2) return false;
+  var lo = nums.reduce(math.min), hi = nums.reduce(math.max);
+  var line = Rect.fromCenter(
+      center: box.center,
+      width: box.width,
+      height: math.min(box.height, spec.fontSize * 1.6));
+  var pts = [
+    for (var i = 0; i < nums.length; i++)
+      Offset(
+          line.left + line.width * i / (nums.length - 1),
+          line.bottom -
+              (hi - lo <= 0 ? 0.5 : (nums[i] - lo) / (hi - lo)) * line.height)
+  ];
+  var path = Path()..moveTo(pts.first.dx, pts.first.dy);
+  for (var q in pts.skip(1)) {
+    path.lineTo(q.dx, q.dy);
   }
-  return false;
+  canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.2, spec.fontSize * 0.09)
+        ..strokeJoin = StrokeJoin.round
+        ..color = ink.withValues(alpha: ink.a * 0.75));
+  canvas.drawCircle(pts.last, math.max(2, spec.fontSize * 0.16),
+      Paint()..color = style?.accent ?? ink);
+  return true;
+}
+
+/// _paintTicks draws yes as a tick in the accent and no as a faint cross;
+/// an empty cell or a dash, a faint dash.
+bool _paintTicks(
+    ui.Canvas canvas, String t, TextSpec spec, Rect box, DataStyle? style) {
+  var ink = spec.color;
+  if (t.isEmpty || t == "-" || t == "—") {
+    paintTextInBox(canvas, "—",
+        spec.copyWith(align: TextAlignSpec.center, color: _quiet(ink)), box,
+        clip: true);
+    return true;
+  }
+  var yes = tableYesNo(t);
+  if (yes == null) return false;
+  var s = math.min(box.height, spec.fontSize * 1.1) * 0.5;
+  var c = box.center;
+  var paint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = math.max(1.6, s * 0.28)
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = yes ? style?.accent ?? ink : _quiet(ink);
+  canvas.drawPath(
+      yes
+          ? (Path()
+            ..moveTo(c.dx - s * 0.8, c.dy)
+            ..lineTo(c.dx - s * 0.2, c.dy + s * 0.6)
+            ..lineTo(c.dx + s * 0.9, c.dy - s * 0.7))
+          : (Path()
+            ..moveTo(c.dx - s * 0.6, c.dy - s * 0.6)
+            ..lineTo(c.dx + s * 0.6, c.dy + s * 0.6)
+            ..moveTo(c.dx + s * 0.6, c.dy - s * 0.6)
+            ..lineTo(c.dx - s * 0.6, c.dy + s * 0.6)),
+      paint);
+  return true;
+}
+
+/// _paintHarvey draws a share as a part-filled circle: whole steps out of
+/// 4 (a Harvey ball), a fraction of 1, or a percentage.
+bool _paintHarvey(ui.Canvas canvas, String t, TextSpec spec, Rect box) {
+  var ink = spec.color;
+  var v = tableNumber(t);
+  if (v == null) return false;
+  var f = t.contains("%") || v > 4
+      ? v / 100
+      : v == v.roundToDouble()
+          ? v / 4
+          : v;
+  f = f.clamp(0.0, 1.0);
+  var r = math.min(box.height, spec.fontSize * 1.2) * 0.5;
+  var c = box.center;
+  canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, r * 0.14)
+        ..color = ink);
+  if (f > 0) {
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r), -math.pi / 2,
+        math.pi * 2 * f, true, Paint()..color = ink);
+  }
+  return true;
+}
+
+/// _paintChange writes a change as an arrow and its size, a rise and a
+/// fall in their colours, no change as a faint dash.
+bool _paintChange(
+    ui.Canvas canvas, String t, TextSpec spec, Rect box, DataStyle? style) {
+  var v = tableNumber(t);
+  if (v == null) return false;
+  var up = v > 0, down = v < 0;
+  var colour = up
+      ? (style?.rise ?? tableRise)
+      : down
+          ? (style?.fall ?? tableFall)
+          : _quiet(spec.color);
+  var size = v.abs();
+  var said =
+      size == size.roundToDouble() ? size.toStringAsFixed(0) : size.toString();
+  paintTextInBox(
+      canvas,
+      up
+          ? "▲ $said"
+          : down
+              ? "▼ $said"
+              : "–",
+      spec.copyWith(color: colour, weight: 700),
+      box,
+      clip: true);
+  return true;
 }

@@ -1721,9 +1721,10 @@ Canvas is read but the Data enums (`ReshapeKind`, `Aggregate`,
 `CellFormatKind`, `SheetRuleKind`, `DataKind`, `DataShape`) and some of
 the chart's and the type's (`ChartLineStyle`, `ChartBackdropGrow`,
 `ChartReach`, `LegendPlacement`, `NumberStyle`, `TextCase`,
-`TextFillKind`, `ChartType`, `PictoShape`, `ChartStepsFollow`), which have
-no `fromName` and are read through `jsonEnum`, and their menus offer the
-values themselves.
+`TextFillKind`, `ChartType`, `PictoShape`, `ChartStepsFollow`) and the
+table's (`TableGrid`, `TableTurn`, `TableMatch`, `TableCellKind`), which
+have no `fromName` and are read through `jsonEnum`, and their menus offer
+the values themselves.
 
 Whether a pattern moves is said by its style and, where its kinds differ,
 its kind (`ProceduralSpec.moves`, an exhaustive switch): crosshatch, evenly
@@ -2086,7 +2087,9 @@ Three things view a sheet:
 - **tables and charts**, through `SheetView` (`TableElement`,
   `ChartElement`). Each holds a `SheetLink`: the sheet, the range it shows
   (first row the headings), a chart's label and series columns, and how
-  its rows are read: filtered, sorted and cut to a top (`viewRows`), or as
+  its rows are read: filtered, sorted by a column and up to two more that
+  break its ties (`sortBy`, `thenBy`), a table's first column kept in its
+  place while they move (`numbering`), and cut to a top (`viewRows`), or as
   only a chart reads them, grouped, one date at a time, coloured or split
   by a column, binned (`SheetLink.charted`, `_Charted`). `linkOf`,
   `withLink` and `isDataView` reach every viewing kind; how each kind is
@@ -2131,9 +2134,13 @@ TODAY() turns at midnight.
   `mapData`; a preset's second request; `collectPictures`; the rows the
   source keeps) and `receiveSheet` puts the rows in
   (`sheetFromSource`, growing the views that showed the whole sheet,
-  `viewsRegrown`). A large answer is decoded off the UI thread. A source an
-  older file kept on a table or chart moves onto its sheet as the file
-  opens (`ownSourcesIn`, `sourcesAdopted`).
+  `viewsRegrown`). A large answer is decoded off the UI thread; a view's
+  order is its own, so a refresh keeps it. A source an older file kept on
+  a table or chart moves onto its sheet as the file opens (`ownSourcesIn`,
+  `sourcesAdopted`), and so does an order an older file kept on a table,
+  onto its view (`ownSortsIn`, `sortsAdopted`: its levels the view's
+  `sortBy` and `thenBy`, its pinned first column `numbering`), after the
+  tables without a sheet are given one (`dataAdopted`).
 
 Every writer, these and a made sheet, holds a sheet to
 `DataSheet.maxCells` through `DataSheet.capped`; an import says so where
@@ -2595,10 +2602,18 @@ it or the round trip loses it.
 ## Tables
 
 A table (`TableElement`, `model/elements/table_element.dart`) is a grid of
-strings that views a sheet (see Data), its looks in rules (`TableRule`, a
-`TableCellStyle` over the cells a column, rows and match reach) and its
-columns drawn as words or as `columnKinds`. `render/table_painter.dart`
-draws it every frame, so:
+strings that views a sheet (see Data), its order its view's (`sortBy`,
+`thenBy`), its looks in rules (`TableRule`, its `look` a `TableCellStyle`
+over the cells a column, rows and match reach) and its columns drawn as
+words or as a `TableCellKind` (`columnKinds`; `paintCellKind` is a switch
+with no default, a function a kind). Its data style's name is `dataStyle`.
+A design from the gallery (`table_presets.dart`) is a `_Design` laid over
+the table whole (`_laid`), every field a design sets set by each, and its
+own rules flagged (`TableRule.fromDesign`), so the next design replaces
+them and only them; a design reads the columns beside the one naming the
+rows (`keyColumnOf`), and follows a row by its name there. The Table tab's words (`table_design.dart`) name what
+is clicked as a `TablePart`: the table, its header, a column, a row, a cell
+or a rule. `render/table_painter.dart` draws it every frame, so:
 
 - **What depends only on the table and its size is kept with it**, by
   `keptBy` as a chart's is: which rules reach which columns and rows, its
@@ -2622,7 +2637,7 @@ draws it every frame, so:
 - **What a received table is bounded to**: its rows as a sheet's cells are
   read (`DataSheet.cellsFromJson`: at most `DataSheet.maxCells`, a list or
   object in a cell reading as empty), its lists to a sheet's columns or
-  their own limits (rules, a rule's keys, sort levels), its lengths through
+  their own limits (rules, a rule's keys), its lengths through
   `jsonLength`, its header's height to a range about the panel's, and its
   names through `jsonLabel`.
 
@@ -2631,10 +2646,11 @@ One of each, so a table reads and draws a thing one way:
 - **A cell is read** as a number by `tableNumber` (a real minus or a
   plus, a currency sign, thousands commas, a percent sign; finite only)
   and as yes or no by `tableYesNo`: heat, rise and fall, ticks, circles,
-  sparks (`tableListParts`), the sort, a rule's number condition, the
-  designs and the Table tab's words all go through them. A sheet's own
-  numbers are `cellNumber`'s (`model/tabular_text.dart`), which formulas
-  and charts share.
+  sparks (`tableListParts`), a rule's number condition, the designs and
+  the Table tab's words all go through them, and a view's sort reads a
+  cell's words through it (`viewRows`). A sheet's own numbers are
+  `cellNumber`'s (`model/tabular_text.dart`), which formulas and charts
+  share.
 - **A rule reaches a cell** by `TableRule.reaches` (its rows by
   `reachesRow`, its place and what the row says; its column by
   `matchesColumn`, a heading found by `TableElement.columnByName`). The
@@ -3236,15 +3252,13 @@ somebody hostile. The rules below and where they are kept:
   (`test/support/table_samples.dart`) is a table with every field away from
   its default. `canvas_table_pictures_test.dart` keeps, in the folder
   `TABLE_PICTURES` names, every design in `tableKinds` on a league in one
-  data style, every way of drawing a cell (`tableCellKinds`) over values
+  data style, every way of drawing a cell (`TableCellKind`) over values
   each can and cannot read, cards, each `TableGrid`, each `TableTurn` half
   arrived, and `fullTable`; unset, it only checks each has a name of its
   own. `canvas_table_hostile_test.dart` draws ten thousand rows, a 2 MB
   cell, numbers past a double's range, ten thousand rules, cards and each
-  turn at ten thousand rows, each inside a budget. What a table does not
-  do yet is a test skipped in its file's `_failingYet`, saying what is
-  wrong and the stage that puts it right. Painter tests that need a picture
-  store use `HeldPictures` (`test/support/held_pictures.dart`).
+  turn at ten thousand rows, each inside a budget. Painter tests that need
+  a picture store use `HeldPictures` (`test/support/held_pictures.dart`).
 
 ## Writing the code
 

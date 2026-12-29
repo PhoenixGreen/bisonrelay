@@ -30,7 +30,7 @@ const _rules = [
       column: "Pts",
       rows: ">1",
       name: "Points",
-      style: TableCellStyle(
+      look: TableCellStyle(
           background: Color(0xFF203A60),
           textColor: Color(0xFFFFD54F),
           fontScale: 1.2,
@@ -53,44 +53,52 @@ const _rules = [
   TableRule(
       match: "Chelsea",
       how: TableMatch.word,
-      style: TableCellStyle(background: Color(0xFF1565C0), radius: 6)),
+      look: TableCellStyle(background: Color(0xFF1565C0), radius: 6)),
   TableRule(
       column: "TV",
       rows: "2:6",
       match: "es",
       how: TableMatch.anywhere,
-      style: TableCellStyle(borderColor: Color(0xFFEF5350), borderWidth: 1)),
+      look: TableCellStyle(borderColor: Color(0xFFEF5350), borderWidth: 1)),
   TableRule(
       column: "2",
       match: "A",
-      style: TableCellStyle(background: Color(0x5543A047))),
+      look: TableCellStyle(background: Color(0x5543A047))),
   TableRule(
       keys: ["Arsenal", "Villa"],
       keyColumn: "Club",
       name: "Followed",
-      style: TableCellStyle(background: Color(0x33F2B33D), hug: false)),
+      look: TableCellStyle(background: Color(0x33F2B33D), hug: false)),
   TableRule(
       column: "Pts",
       rows: "<6",
       when: TableWhen("Pts", CompareOp.atLeast, 40),
-      style: TableCellStyle(weight: 900)),
+      look: TableCellStyle(weight: 900)),
   TableRule(
       column: "Cover",
       rows: "5",
-      style: TableCellStyle(redact: true, textColor: Color(0xFFB0BEC5))),
+      look: TableCellStyle(redact: true, textColor: Color(0xFFB0BEC5))),
   TableRule(
       column: "3:4",
       rows: "3",
       off: true,
       name: "Switched off",
       when: TableWhen("Moved", CompareOp.under, 0),
-      style: TableCellStyle(background: Color(0xFFE53935))),
+      look: TableCellStyle(background: Color(0xFFE53935))),
+  TableRule(
+      rows: "1",
+      name: "A rule under the header",
+      fromDesign: true,
+      look: TableCellStyle(
+          borderColor: Color(0x55B0BEC5),
+          borderWidth: 1,
+          sides: [false, false, true, false])),
 ];
 
 /// fullTable is [table] with every field a table saves away from what a
 /// new one has: a league drawn as cards with every kind of drawn column,
-/// rules of every kind, a sort of two levels, a hidden heading, padding of
-/// its own on each side, fades, a turn and an arrival.
+/// rules of every kind (one a design's), a hidden heading, padding of its
+/// own on each side, fades, a turn and an arrival.
 ///
 /// Its header row stays on: it is written whether on or off, and the
 /// hidden heading and the rules about row 1 mean something only with it.
@@ -130,23 +138,19 @@ TableElement fullTable(TableElement table) => table.copyWith(
       columnWidths: const [2, 1, 2, 1, 1, 1, 1, 1.5],
       headerHeightRatio: 1.4,
       rules: _rules,
-      sort: const TableSort(levels: [
-        TableSortLevel(column: 6),
-        TableSortLevel(column: 0, descending: false),
-      ], pinFirstColumn: false),
       hiddenHeaders: const [7],
       animation: const ElementAnimation(
           preset: ElementAnimationPreset.fadeUp,
           exit: ElementAnimationPreset.slideLeft),
       turn: TableTurn.rows,
-      style: "Broadcast",
+      dataStyle: "Broadcast",
       columnKinds: const {
-        1: "merge",
-        2: "spark",
-        3: "ticks",
-        4: "harvey",
-        5: "change",
-        6: "heat"
+        1: TableCellKind.merge,
+        2: TableCellKind.spark,
+        3: TableCellKind.ticks,
+        4: TableCellKind.harvey,
+        5: TableCellKind.change,
+        6: TableCellKind.heat
       },
       groupRows: true,
       cards: true,

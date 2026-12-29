@@ -42,22 +42,6 @@ void main() {
   Rect at(WidgetTester tester, Finder f) => tester.getRect(f);
 
   group("a section's heading", () {
-    testWidgets("keeps its arrow at the far right, its buttons beside it",
-        (tester) async {
-      // Reported on a table's Order: the refresh sat right of the arrow and
-      // lower than it. The arrow is the heading's last thing, whatever
-      // buttons a section has, and they stand level with it.
-      // Order is a fold of the table's Content now (batch 3): its button
-      // at the right end of its heading, level with it.
-      await panel(tester, ElementKind.table);
-      var heading =
-          at(tester, find.byKey(const ValueKey("expander-tableSort")));
-      var refresh = at(tester, find.byKey(const ValueKey("tableSortApply")));
-      expect(refresh.left, greaterThanOrEqualTo(heading.right - 0.5));
-      expect(refresh.center.dy, closeTo(heading.center.dy, 1));
-      expect(tester.takeException(), isNull);
-    });
-
     testWidgets("carries the data source's refresh, not the panel under it",
         (tester) async {
       var controller = await panel(tester, ElementKind.table);
@@ -113,30 +97,6 @@ void main() {
         expect(controller.document.sheets, isEmpty);
       });
     }
-
-    testWidgets("an Order's help is beside Order by, not on the heading",
-        (tester) async {
-      await panel(tester, ElementKind.table);
-      var heading = find.byKey(const ValueKey("expander-tableSort"));
-      var headingRow =
-          find.ancestor(of: heading, matching: find.byType(Row)).first;
-      expect(
-          find.descendant(
-              of: headingRow,
-              matching: find.byWidgetPredicate(
-                  (w) => w is CanvasHint && w.message.contains("league"))),
-          findsNothing);
-      // Inside the Order fold, its caption in small capitals (batch 3).
-      await openFold(tester, "tableSort", shows: find.text("ORDER BY"));
-      var card = find.ancestor(
-          of: find.text("ORDER BY"), matching: find.byType(CanvasControlGroup));
-      expect(
-          find.descendant(
-              of: card,
-              matching: find.byWidgetPredicate(
-                  (w) => w is CanvasHint && w.message.contains("league"))),
-          findsOneWidget);
-    });
   });
 
   group("a control alone on its line", () {

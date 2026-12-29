@@ -2,18 +2,19 @@ import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
-import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
-import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
-import 'package:flutter/foundation.dart' show listEquals;
 
 // data_sync.dart keeps every Data element (a table or a chart) in step with
 // the sheet it views (data_sheet.dart), so there is one set of numbers. A
@@ -1181,7 +1182,16 @@ typedef OwnSource = (DataSource, Map<String, dynamic>?);
 /// ownSourcesIn is, by element id, the source each element of saved canvas
 /// [json] kept of its own, wherever it is (each scene, the master, the
 /// Cast): read only for [sourcesAdopted] to move, never written again.
-Map<String, OwnSource> ownSourcesIn(Map<String, dynamic> json) {
+Map<String, OwnSource> ownSourcesIn(Map<String, dynamic> json) => {
+      for (var e in _savedElements(json))
+        if (jsonSpec(e["source"], DataSource.fromJson, null) case var source?
+            when source.on)
+          jsonString(e["id"], ""): (source, jsonMap(e["fromSource"])),
+    };
+
+/// _savedElements is every element of saved canvas [json] as saved,
+/// wherever it is: each scene, the master, the Cast.
+Iterable<Map<String, dynamic>> _savedElements(Map<String, dynamic> json) sync* {
   var lists = [
     json["elements"],
     if (json["scenes"] case List scenes)
@@ -1189,15 +1199,63 @@ Map<String, OwnSource> ownSourcesIn(Map<String, dynamic> json) {
     jsonMap(json["master"])?["elements"],
     json["cast"],
   ];
-  return {
-    for (var list in lists)
-      if (list is List)
-        for (var e in list.take(maxSceneElements))
-          if (jsonMap(e) case var e?)
-            if (jsonSpec(e["source"], DataSource.fromJson, null)
-                case var source? when source.on)
-              jsonString(e["id"], ""): (source, jsonMap(e["fromSource"])),
-  };
+  for (var list in lists) {
+    if (list is! List) continue;
+    for (var e in list.take(maxSceneElements)) {
+      if (jsonMap(e) case var e?) yield e;
+    }
+  }
+}
+
+/// OwnSort is the order a table kept of its own, from before a table's
+/// order lived on its view of a sheet: the columns it sorted by, and
+/// whether its first column kept its place (as SheetLink.numbering does).
+typedef OwnSort = ({List<SortLevel> levels, bool pinned});
+
+/// ownSortsIn is, by element id, the order each table of saved canvas
+/// [json] kept of its own ("sort": levels of a column "c", highest first
+/// unless "d" is false, and "pin"): read only for [sortsAdopted] to move,
+/// never written again.
+Map<String, OwnSort> ownSortsIn(Map<String, dynamic> json) => {
+      for (var e in _savedElements(json))
+        if (jsonMap(e["sort"]) case var sort?)
+          jsonString(e["id"], ""): (
+            levels: jsonList(sort["levels"], (l) {
+              var c = jsonNum(jsonMap(l)?["c"]);
+              return c == null || c < 0
+                  ? null
+                  : (column: c.toInt(), descending: jsonMap(l)?["d"] != false);
+            }, most: SheetLink.maxThenBy + 1),
+            pinned: sort["pin"] != false,
+          ),
+    };
+
+/// sortsAdopted is [doc] with each table's own order ([own], by id) on its
+/// view of its sheet, which owns the order so a refresh keeps it: its first
+/// level the view's sort column, the rest its levels after, its pinned
+/// first column the view's numbering. A level past the table's last column
+/// sorted nothing and is left out. A view that sorts already keeps its own
+/// order. [doc] itself when nothing moves.
+CanvasDocument sortsAdopted(CanvasDocument doc, Map<String, OwnSort> own) {
+  if (own.isEmpty) return doc;
+  return _mapViews(doc, (e) {
+    var link = linkOf(e);
+    var mine = own[e.id];
+    if (e is! TableElement || link == null || mine == null) return e;
+    if (link.sortBy >= 0) return e;
+    var levels = [
+      for (var l in mine.levels)
+        if (l.column < link.range.cols) l
+    ];
+    if (levels.isEmpty) return e;
+    return withLink(
+        e,
+        link.copyWith(
+            sortBy: levels.first.column,
+            descending: levels.first.descending,
+            thenBy: levels.skip(1).toList(),
+            numbering: mine.pinned));
+  });
 }
 
 /// sourcesAdopted is [doc] with each element's own source ([own], by id)

@@ -221,7 +221,7 @@ ChartElement chartInStyle(ChartElement e, DataStyle s, {bool ground = true}) {
 /// tableInStyle is [t] in style [s]: header, cells, rules, stripes, corners
 /// and type.
 TableElement tableInStyle(TableElement t, DataStyle s) => t.copyWith(
-      style: s.name,
+      dataStyle: s.name,
       flatHeader: true,
       flatCells: true,
       headerFill: s.headFill,
@@ -242,7 +242,7 @@ TableElement tableInStyle(TableElement t, DataStyle s) => t.copyWith(
 /// and ribbon would otherwise still be drawn in.
 TableElement tableInColours(TableElement e, CanvasColours colours) =>
     e.copyWith(
-      style: "",
+      dataStyle: "",
       headerFill: colours.accent,
       flatHeader: true,
       cellFill: const Color(0x00000000),

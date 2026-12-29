@@ -7,10 +7,10 @@ part of 'data_table_design.dart';
 extension _TableStylePanel on _TableDesignState {
   (List<Widget>, List<Widget>) _stylePanel(BuildContext context, int i) {
     var rule = t.rules[i];
-    var s = rule.style;
+    var s = rule.look;
     void look(TableCellStyle next, {bool live = false}) =>
-        _setRule(i, rule.copyWith(style: next), live: live);
-    var idle = styleIdle(t, rule);
+        _setRule(i, rule.copyWith(look: next), live: live);
+    var idle = ruleIdle(t, rule);
     var columns = <(String, String)>[
       ("", "Every column"),
       for (var col = 0; col < t.columnCount; col++)
@@ -85,7 +85,7 @@ extension _TableStylePanel on _TableDesignState {
             key: ValueKey("tableStyleName-$i"),
             label: "Name",
             value: rule.name,
-            hint: styleName(t.copyWith(rules: [rule.copyWith(name: "")]), 0),
+            hint: ruleName(t.copyWith(rules: [rule.copyWith(name: "")]), 0),
             onChanged: (v) => _setRule(i, rule.copyWith(name: v), live: true),
           ),
         ]),
@@ -110,7 +110,7 @@ extension _TableStylePanel on _TableDesignState {
                 rule.copyWith(
                     name: rule.name.isEmpty ? "" : "${rule.name} (copy)"));
             _set(t.copyWith(rules: rules));
-            _pick(TablePart.style(i + 1));
+            _pick(TablePart.rule(i + 1));
           }),
           studioButton("Earlier",
               key: const ValueKey("tableStyleEarlier"),
@@ -135,7 +135,7 @@ extension _TableStylePanel on _TableDesignState {
             remember: "table.styleReach",
             icon: Icons.place_outlined,
             title: "What it reaches",
-            summary: styleReach(t, rule),
+            summary: ruleReach(t, rule),
             open: true,
             children: [
               studioGroup("", [
@@ -501,6 +501,6 @@ extension _TableStylePanel on _TableDesignState {
     var r = rules.removeAt(i);
     rules.insert(i + by, r);
     _set(t.copyWith(rules: rules));
-    _pick(TablePart.style(i + by));
+    _pick(TablePart.rule(i + by));
   }
 }

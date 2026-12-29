@@ -93,8 +93,8 @@ extension CanvasDataSheets on CanvasController {
 
   /// receiveSheet puts what a refresh of [source] brought ([rows], header
   /// first) into sheet [id] as one undo step, every table and chart that
-  /// showed it whole resized to fit and every table kept in an order put
-  /// back in it, and returns the cells that changed.
+  /// showed it whole resized to fit, and returns the cells that changed. A
+  /// view's order is its own (SheetLink.sortBy), so a refresh keeps it.
   Set<(int, int)> receiveSheet(
       String id, List<List<String>> rows, DataSource source) {
     var s = sheetById(id);
@@ -106,13 +106,6 @@ extension CanvasDataSheets on CanvasController {
     var mine = _interaction == null;
     if (mine) beginInteraction();
     apply(viewsRegrown(doc, id, s.used, next.used));
-    // What came is in the source's order; a sorted view writes its order
-    // back into the sheet, so the next refresh starts from it too.
-    for (var e in _document.elements) {
-      if (e is! TableElement || e.sheet?.sheet != id) continue;
-      var sorted = e.sorted();
-      if (!identical(sorted, e)) apply(_document.withElement(sorted));
-    }
     if (mine) endInteraction();
     return changedCells(s.cells, sheetById(id)?.cells ?? next.cells);
   }

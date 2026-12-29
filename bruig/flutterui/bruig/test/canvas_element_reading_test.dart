@@ -137,8 +137,8 @@ void main() {
     expect(t.topPad, 0);
     expect(t.headerHeightRatio, greaterThan(0));
     expect(t.columnWidths, [0, maxDesignLength]);
-    expect([t.style.length, t.ribbon.length], everyElement(maxLabelLength));
-    expect(t.picked, lessThanOrEqualTo(DataSheet.maxColumns));
+    expect([t.dataStyle.length, t.ribbon.length], everyElement(maxLabelLength));
+    expect(t.picked, isNull, reason: "past the last column there is none");
     var rule = t.rules.single;
     expect([
       for (var s in [rule.column, rule.rows, rule.match, rule.name]) s.length,
@@ -147,7 +147,7 @@ void main() {
       rule.when!.column.length,
     ], everyElement(maxLabelLength));
     expect(rule.when!.value, 0);
-    var look = rule.style;
+    var look = rule.look;
     expect([
       look.letterSpacing,
       look.letterWidth,

@@ -73,12 +73,12 @@ List<(String, TablePreset)> presetNames() => [
 
 /// _kindTable is [_values] beside their row names, the column drawn as
 /// [kind].
-TableElement _kindTable(String kind) =>
+TableElement _kindTable(TableCellKind kind) =>
     TableElement(const ElementBase(id: "t", width: 240, height: 360),
         rows: [
           for (var (i, v) in _values.indexed) [i == 0 ? "Row" : "Row $i", v]
         ],
-        columnKinds: {if (kind.isNotEmpty) 1: kind},
+        columnKinds: {if (kind != TableCellKind.words) 1: kind},
         grid: TableGrid.all);
 
 const _size = Size(480, 240);
@@ -102,14 +102,11 @@ Future<void> _keepTable(String name, TableElement e, {Size size = _size}) =>
     _keep(name, (c, r) => paintTable(c, r, e), size: size);
 
 void main() {
-  test("every design and every way of drawing a cell has a name of its own",
-      () {
+  test("every design has a name of its own", () {
     var names = [for (var (n, _) in presetNames()) n];
     expect(names.toSet(), hasLength(names.length));
     expect(names,
         hasLength(tableKinds.fold<int>(0, (n, k) => n + k.presets.length)));
-    var kinds = [for (var (k, _) in tableCellKinds) k];
-    expect(kinds.toSet(), hasLength(kinds.length));
     expect(dataStyleNamed(_style), isNotNull);
   });
   // Only registered when keeping, so an ordinary run does not list a
@@ -120,8 +117,8 @@ void main() {
     test("design $name",
         () => _keepTable("design-$name", presetTable(p, styled)));
   }
-  for (var (kind, _) in tableCellKinds) {
-    var name = kind.isEmpty ? "words" : kind;
+  for (var kind in TableCellKind.values) {
+    var name = kind.name;
     test(
         "cells as $name",
         () => _keepTable("kind-$name", _kindTable(kind),

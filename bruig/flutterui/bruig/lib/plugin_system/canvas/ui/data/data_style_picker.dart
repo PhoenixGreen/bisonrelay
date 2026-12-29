@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -7,7 +9,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
 
 // data_style_picker.dart is the Studio's Style row: the element drawn in
 // each of the six styles, its own outlined.
@@ -20,7 +21,7 @@ class DataStylePicker extends StatelessWidget {
 
   String get _current => switch (element) {
         ChartElement c => c.style,
-        TableElement t => t.style,
+        TableElement t => t.dataStyle,
         _ => "",
       };
 

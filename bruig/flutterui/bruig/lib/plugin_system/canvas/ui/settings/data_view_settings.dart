@@ -1,14 +1,15 @@
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart'
-    show panelRow, cell;
 import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart'
     show sheetColumnName;
-import 'package:flutter/material.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart'
+    show panelRow, cell;
 
 // data_view_settings.dart is the top of a Data element's quick settings:
 // table or chart, and which canvas sheet.
@@ -63,6 +64,16 @@ Widget dataStudioButton(CanvasController controller, CanvasElement e) {
   );
 }
 
+/// _thenBy is [levels] with level [i] set to [level], or with it and the
+/// levels after it taken off where [level] is null.
+List<SortLevel> _thenBy(List<SortLevel> levels, int i, SortLevel? level) => [
+      for (var (j, l) in levels.indexed)
+        if (j < i) l,
+      if (level != null) level,
+      for (var (j, l) in levels.indexed)
+        if (j > i && level != null) l,
+    ];
+
 /// dataRowsGroup is which rows of its range [e] shows, in its own order,
 /// the sheet untouched (a table of 20 clubs, a chart of the top 5).
 Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
@@ -102,6 +113,37 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
               ),
               flex: 3),
       ]),
+      // Each decides only the rows the one before left equal: a league's
+      // goal difference, then goals scored.
+      if (link.sortBy >= 0)
+        for (var i = 0; i < SheetLink.maxThenBy && i <= link.thenBy.length; i++)
+          panelRow([
+            cell(
+                CanvasDropdown<int>(
+                  key: ValueKey("dataRowsThen-$i"),
+                  label: "Then by",
+                  value: i < link.thenBy.length
+                      ? link.thenBy[i].column.clamp(-1, link.range.cols - 1)
+                      : -1,
+                  options: [(-1, "—"), ...columns],
+                  onChanged: (c) => set(link.copyWith(
+                      thenBy: _thenBy(link.thenBy, i,
+                          c < 0 ? null : (column: c, descending: true)))),
+                ),
+                flex: 3),
+            if (i < link.thenBy.length)
+              cell(
+                  CanvasSegmented<bool>(
+                    key: ValueKey("dataRowsThenOrder-$i"),
+                    value: link.thenBy[i].descending,
+                    options: const [(true, "Largest"), (false, "Smallest")],
+                    keyOf: (d) => "dataRowsThenOrder-$i-$d",
+                    onChanged: (d) => set(link.copyWith(
+                        thenBy: _thenBy(link.thenBy, i,
+                            (column: link.thenBy[i].column, descending: d)))),
+                  ),
+                  flex: 3),
+          ]),
       // A table's positions stay 1, 2, 3 while its rows are sorted.
       if (e is TableElement && link.sortBy >= 0)
         CanvasToggle(

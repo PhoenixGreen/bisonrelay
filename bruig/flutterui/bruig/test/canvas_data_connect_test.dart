@@ -1,23 +1,24 @@
 import 'dart:convert';
-import 'support/canvas_app.dart';
 import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 
 // canvas_data_connect_test.dart is Connect data (the owner, 2026-11-15: "how do
@@ -96,17 +97,16 @@ void main() {
   });
 
   group("the sheet owns the connection", () {
-    test("a refresh puts a sorted table's rows back in its order, one step",
-        () {
+    test("a refresh keeps a sorted table's order, one step", () {
       var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
-        TableElement(const ElementBase(id: "t"),
-            rows: league,
-            sort: const TableSort(
-                levels: [TableSortLevel(column: 1)], pinFirstColumn: false)),
+        TableElement(const ElementBase(id: "t"), rows: league),
       ]).toJson());
       var c = CanvasController(doc, audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
       var id = c.document.sheets.single.id;
+      var shown = c.document.elementById("t") as TableElement;
+      c.replaceElement(withLink(shown, shown.sheet!.copyWith(sortBy: 1)));
+      var before = (c.document.elementById("t") as TableElement).rows;
       c.receiveSheet(
           id,
           [
@@ -121,10 +121,10 @@ void main() {
         ["Chelsea", "12"],
         ["Arsenal", "9"],
       ]);
-      expect(c.sheetById(id)!.cells[1][0], "Chelsea",
-          reason: "the sheet holds the order, so the next sync keeps it");
+      expect(c.sheetById(id)!.cells[1][0], "Arsenal",
+          reason: "the order is the view's: the sheet holds the source's");
       c.undo();
-      expect((c.document.elementById("t") as TableElement).rows, league);
+      expect((c.document.elementById("t") as TableElement).rows, before);
     });
 
     test("a refresh grows the tables that showed the sheet whole, one step",

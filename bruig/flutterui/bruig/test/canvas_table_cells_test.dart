@@ -22,16 +22,6 @@ import 'support/held_pictures.dart';
 // word, the slots of a fixed pitch, pictures in cells, the header column
 // and the outline, and the words a table is typed in as.
 
-/// _failingYet are the tests here of what the app does not draw yet, each
-/// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "Three rules draws a rule under the header":
-      "the design sets no grid, so no line is drawn at all (stage 3)",
-  "stripes do not show through a merged cell":
-      "a merged cell paints the clear cell fill over its rows "
-          "(stage 3)",
-};
-
 /// pixels is [e] drawn on a [width] x [height] picture, as bytes.
 Future<Uint8List> pixels(TableElement e,
     {int width = 400, int height = 200}) async {
@@ -141,7 +131,7 @@ void main() {
         TableRule(
             column: "Form",
             match: "W",
-            style: TableCellStyle(background: Color(0xFF2E7D32))),
+            look: TableCellStyle(background: Color(0xFF2E7D32))),
       ]);
 
       expect(e.lookAt(1, 1).style?.background, const Color(0xFF2E7D32));
@@ -160,7 +150,7 @@ void main() {
         TableRule(
             column: "Form",
             match: "W",
-            style: TableCellStyle(background: Color(0xFF2E7D32))),
+            look: TableCellStyle(background: Color(0xFF2E7D32))),
       ]);
       expect(strict.lookAt(1, 0).style, isNull);
 
@@ -178,7 +168,7 @@ void main() {
 
       // A column on its own restyles the column, header included.
       var bigger = e.copyWith(rules: const [
-        TableRule(column: "Points", style: TableCellStyle(fontScale: 1.3)),
+        TableRule(column: "Points", look: TableCellStyle(fontScale: 1.3)),
       ]);
       expect(bigger.lookAt(1, 1).style?.fontScale, 1.3);
       expect(bigger.lookAt(1, 0).style, isNull);
@@ -187,7 +177,7 @@ void main() {
       // rather than cell by cell -- as is a column, not a box round each of
       // its cells.
       var highlighted = e.copyWith(rules: const [
-        TableRule(rows: "2", style: TableCellStyle(borderWidth: 3)),
+        TableRule(rows: "2", look: TableCellStyle(borderWidth: 3)),
       ]);
       expect(highlighted.rules.single.banded, isTrue);
       expect(highlighted.lookAt(1, 0).style?.borderWidth, 3);
@@ -268,7 +258,7 @@ void main() {
 
       const red =
           TableCellStyle(borderColor: Color(0xFFFF0000), borderWidth: 2);
-      expect(await borderRows(const TableRule(column: "Name", style: red)), 2,
+      expect(await borderRows(const TableRule(column: "Name", look: red)), 2,
           reason: "a top and a bottom, once");
     });
 
@@ -293,7 +283,7 @@ void main() {
               TableRule(
                   column: "Form",
                   match: "W",
-                  style: TableCellStyle(
+                  look: TableCellStyle(
                       background: const Color(0xFF00FF00), hug: hug)),
             ]));
         var image = await recorder.endRecording().toImage(400, 200);
@@ -337,8 +327,8 @@ void main() {
       );
 
       const right = TableRule(
-          column: "Value", style: TableCellStyle(align: TextAlignSpec.right));
-      expect(right.style.changesType, isTrue);
+          column: "Value", look: TableCellStyle(align: TextAlignSpec.right));
+      expect(right.look.changesType, isTrue);
       expect(e.copyWith(rules: const [right]).lookAt(1, 1).style?.align,
           TextAlignSpec.right);
       expect(e.copyWith(rules: const [right]).lookAt(1, 0).style, isNull);
@@ -386,7 +376,7 @@ void main() {
               TableRule(
                   column: "Points",
                   rows: "2",
-                  style: TableCellStyle(
+                  look: TableCellStyle(
                       align: TextAlignSpec.right, textPad: space)),
             ]));
         var image = await recorder.endRecording().toImage(400, 100);
@@ -485,11 +475,11 @@ void main() {
 
       const green = TableCellStyle(background: Color(0xFF00FF00));
       var word = await greenBox(const TableRule(
-          column: "Form", match: "W", how: TableMatch.word, style: green));
+          column: "Form", match: "W", how: TableMatch.word, look: green));
       // A rule with no word to look for hugs the whole of the cell's text,
       // which is what the word chip has to be smaller than.
       var wholeLine =
-          await greenBox(const TableRule(column: "Form", style: green));
+          await greenBox(const TableRule(column: "Form", look: green));
 
       expect(word, isNot(Rect.zero));
       expect(word.width, lessThan(wholeLine.width),
@@ -513,7 +503,7 @@ void main() {
               column: "Form",
               match: "W",
               how: TableMatch.word,
-              style: TableCellStyle(background: Color(0xFF00FF00), inset: 1)),
+              look: TableCellStyle(background: Color(0xFF00FF00), inset: 1)),
         ],
       );
 
@@ -566,7 +556,7 @@ void main() {
             e.copyWith(rules: [
               TableRule(
                   column: "Name",
-                  style: TableCellStyle(
+                  look: TableCellStyle(
                       borderColor: const Color(0xFFFF0000),
                       borderWidth: 3,
                       sides: sides)),
@@ -604,10 +594,10 @@ void main() {
         ["Points"],
         ["6"],
       ], rules: const [
-        TableRule(column: "Points", style: TableCellStyle(fontScale: 1.4)),
+        TableRule(column: "Points", look: TableCellStyle(fontScale: 1.4)),
         TableRule(
             column: "Points",
-            style: TableCellStyle(background: Color(0xFF2E7D32))),
+            look: TableCellStyle(background: Color(0xFF2E7D32))),
       ]);
 
       var style = e.lookAt(1, 0).style!;
@@ -622,7 +612,7 @@ void main() {
         ["Team", "Points"],
         ["Hull", "6"],
       ], rules: const [
-        TableRule(column: "Pionts", style: TableCellStyle(fontScale: 2)),
+        TableRule(column: "Pionts", look: TableCellStyle(fontScale: 2)),
       ]);
       expect(e.lookAt(1, 0).style, isNull);
       expect(e.lookAt(1, 1).style, isNull);
@@ -641,7 +631,7 @@ void main() {
           e
               .copyWith(rules: [
                 TableRule(
-                    column: column, style: const TableCellStyle(fontScale: 2))
+                    column: column, look: const TableCellStyle(fontScale: 2))
               ])
               .lookAt(1, col)
               .style !=
@@ -675,7 +665,7 @@ void main() {
         rules: const [
           TableRule(
               column: "2:3",
-              style: TableCellStyle(background: Color(0xFF00FF00), inset: 0)),
+              look: TableCellStyle(background: Color(0xFF00FF00), inset: 0)),
         ],
       );
 
@@ -723,7 +713,7 @@ void main() {
         TableRule(
             column: "Points",
             match: "6",
-            style: TableCellStyle(
+            look: TableCellStyle(
                 background: Color(0xFF2E7D32), radius: 6, inset: 4)),
       ]);
       expect(await pixels(plain), isNot(orderedEquals(await pixels(ruled))));
@@ -930,19 +920,19 @@ void main() {
               column: "Form",
               match: "W",
               how: TableMatch.word,
-              style: TableCellStyle(
+              look: TableCellStyle(
                   background: Color(0xFF00FF00), inset: 2, radius: 0)),
           TableRule(
               column: "Form",
               match: "D",
               how: TableMatch.word,
-              style: TableCellStyle(
+              look: TableCellStyle(
                   background: Color(0xFF0000FF), inset: 2, radius: 0)),
           TableRule(
               column: "Form",
               match: "L",
               how: TableMatch.word,
-              style: TableCellStyle(
+              look: TableCellStyle(
                   background: Color(0xFFFF0000), inset: 2, radius: 0)),
         ],
       );
@@ -989,11 +979,11 @@ void main() {
               // A column-wide rule with a radius of its own, merged first.
               const TableRule(
                   column: "Form",
-                  style: TableCellStyle(fontScale: 1, radius: 20)),
+                  look: TableCellStyle(fontScale: 1, radius: 20)),
               TableRule(
                   column: "Form",
                   match: "W",
-                  style: TableCellStyle(
+                  look: TableCellStyle(
                       background: const Color(0xFF00FF00),
                       minWidth: 60,
                       minHeight: 40,
@@ -1082,20 +1072,20 @@ void main() {
         rules: const [
           TableRule(
               column: "Form",
-              style: TableCellStyle(letterWidth: 30, letterSpacing: 10)),
+              look: TableCellStyle(letterWidth: 30, letterSpacing: 10)),
           // Anywhere, since the letters are written without spaces between
           // them -- a fixed pitch is what puts the space there.
           TableRule(
               column: "Form",
               match: "W",
               how: TableMatch.anywhere,
-              style: TableCellStyle(
+              look: TableCellStyle(
                   background: Color(0xFF00FF00), inset: 0, radius: 0)),
           TableRule(
               column: "Form",
               match: "L",
               how: TableMatch.anywhere,
-              style: TableCellStyle(
+              look: TableCellStyle(
                   background: Color(0xFFFF0000), inset: 0, radius: 0)),
         ],
       );
@@ -1147,12 +1137,12 @@ void main() {
         ],
         cellSpec: const TextSpec(fontSize: 16, align: TextAlignSpec.left),
         rules: const [
-          TableRule(column: "Form", style: TableCellStyle(letterWidth: 30)),
+          TableRule(column: "Form", look: TableCellStyle(letterWidth: 30)),
           TableRule(
               column: "Form",
               match: "W",
               how: TableMatch.anywhere,
-              style: TableCellStyle(
+              look: TableCellStyle(
                   background: Color(0xFF00FF00), inset: 0, radius: 0)),
         ],
       );
@@ -1187,8 +1177,7 @@ void main() {
 
       var taller = await chipHeight(e.copyWith(rules: [
         e.rules.first,
-        e.rules.last
-            .copyWith(style: e.rules.last.style.copyWith(minHeight: 60)),
+        e.rules.last.copyWith(look: e.rules.last.look.copyWith(minHeight: 60)),
       ]));
       expect(taller, greaterThan(natural));
     });
@@ -1209,12 +1198,12 @@ void main() {
         rules: const [
           TableRule(
               column: "1",
-              style: TableCellStyle(letterWidth: 30, letterSpacing: 8)),
+              look: TableCellStyle(letterWidth: 30, letterSpacing: 8)),
           TableRule(
               column: "1",
               match: "W",
               how: TableMatch.anywhere,
-              style: TableCellStyle(
+              look: TableCellStyle(
                   background: Color(0xFF00FF00),
                   inset: 6,
                   radius: 0,
@@ -1263,7 +1252,7 @@ void main() {
 
       var (nudgedBox, nudgedInk) = await centres(e.copyWith(rules: [
         e.rules.first,
-        e.rules.last.copyWith(style: e.rules.last.style.copyWith(nudgeX: 6)),
+        e.rules.last.copyWith(look: e.rules.last.look.copyWith(nudgeX: 6)),
       ]));
       expect(nudgedInk, closeTo(ink + 6, 1));
       expect(nudgedBox, closeTo(box, 1), reason: "the box has not moved");
@@ -1283,7 +1272,7 @@ void main() {
             column: "Form",
             match: "-",
             how: TableMatch.anywhere,
-            style: TableCellStyle(fontScale: 1.4, weight: 700)),
+            look: TableCellStyle(fontScale: 1.4, weight: 700)),
       ]);
 
       // Not on the cell.
@@ -1298,7 +1287,7 @@ void main() {
       // A rule about the column still sizes the whole cell, which is what a
       // rule about a column is for.
       var column = e.copyWith(rules: const [
-        TableRule(column: "Form", style: TableCellStyle(fontScale: 1.4)),
+        TableRule(column: "Form", look: TableCellStyle(fontScale: 1.4)),
       ]);
       expect(column.lookAt(1, 0).style?.fontScale, 1.4);
       expect(column.lookAt(1, 0).typeAt(0), isNull);
@@ -1340,7 +1329,7 @@ void main() {
             column: "Form",
             match: "-",
             how: TableMatch.anywhere,
-            style: TableCellStyle(fontScale: 2)),
+            look: TableCellStyle(fontScale: 2)),
       ]);
       expect(plain, isNot(orderedEquals(mixed)));
     });
@@ -1359,7 +1348,7 @@ void main() {
             column: "Form",
             match: "D",
             how: TableMatch.anywhere,
-            style: TableCellStyle(letterWidth: 20, letterSpacing: 5)),
+            look: TableCellStyle(letterWidth: 20, letterSpacing: 5)),
       ]);
       expect(fromLetter.lookAt(1, 0).style?.letterWidth, 0);
       expect(fromLetter.lookAt(1, 0).style?.letterSpacing, 0);
@@ -1367,7 +1356,7 @@ void main() {
       var fromColumn = e.copyWith(rules: const [
         TableRule(
             column: "Form",
-            style: TableCellStyle(letterWidth: 20, letterSpacing: 5)),
+            look: TableCellStyle(letterWidth: 20, letterSpacing: 5)),
       ]);
       expect(fromColumn.lookAt(1, 0).style?.letterWidth, 20);
       expect(fromColumn.lookAt(1, 0).style?.letterSpacing, 5);
@@ -1394,8 +1383,8 @@ void main() {
       );
 
       const spread =
-          TableRule(column: "Form", style: TableCellStyle(letterSpacing: 14));
-      expect(spread.style.changesType, isTrue);
+          TableRule(column: "Form", look: TableCellStyle(letterSpacing: 14));
+      expect(spread.look.changesType, isTrue);
       expect(
           e.copyWith(rules: const [spread]).lookAt(1, 0).style?.letterSpacing,
           14);
@@ -1448,7 +1437,7 @@ void main() {
                 TableRule(
                     column: "Form",
                     match: letter,
-                    style: TableCellStyle(
+                    look: TableCellStyle(
                         background: const Color(0xFF00FF00),
                         minWidth: minWidth)),
             ]));
@@ -1621,7 +1610,7 @@ void main() {
             ["Spurs", "−1"],
           ],
           columnKinds: {
-            1: "change"
+            1: TableCellKind.change
           });
       var drawn = await pixels(e);
       expect(count(drawn, fall), greaterThan(0));
@@ -1649,10 +1638,9 @@ void main() {
     });
   });
 
-  group("what a table should draw and does not yet", () {
+  group("a design's lines and a merged cell's stripes", () {
     // The academic table: no lines at all but the one under the header.
-    var name = "Three rules draws a rule under the header";
-    test(name, () async {
+    test("Three rules draws a rule under the header", () async {
       var plain = tableKinds.firstWhere((k) => k.id == "plain");
       var three = plain.presets.firstWhere((p) => p.name == "Three rules");
       var e = presetTable(
@@ -1674,12 +1662,18 @@ void main() {
         if (drawn[i + 3] > 0) lit++;
       }
       expect(lit, greaterThan(200));
-    }, skip: _failingYet[name]);
+      // Between the rows below it, nothing.
+      var between = (heights[0] + heights[1]).round();
+      var stray = 0;
+      for (var x = 0; x < 400; x++) {
+        if (drawn[(between * 400 + x) * 4 + 3] > 0) stray++;
+      }
+      expect(stray, 0);
+    });
 
     // A merged cell is one cell: the stripes of the rows it spans are not
     // drawn through it, as the grid is not.
-    name = "stripes do not show through a merged cell";
-    test(name, () async {
+    test("stripes do not show through a merged cell", () async {
       const stripe = Color(0xFFFF0000);
       var e = const TableElement(ElementBase(id: "t", width: 400, height: 200),
           rows: [
@@ -1688,7 +1682,7 @@ void main() {
             ["Sat", "C v D"],
             ["Sat", "E v F"],
           ],
-          columnKinds: {0: "merge"},
+          columnKinds: {0: TableCellKind.merge},
           columnWidths: [1, 1],
           zebraFill: stripe,
           cornerRadius: 0);
@@ -1704,6 +1698,6 @@ void main() {
       var j = (y * 400 + 390) * 4;
       expect([drawn[j], drawn[j + 1], drawn[j + 2], drawn[j + 3]],
           [255, 0, 0, 255]);
-    }, skip: _failingYet[name]);
+    });
   });
 }

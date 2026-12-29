@@ -5,7 +5,8 @@ part of 'data_table_design.dart';
 
 extension _TableGallery on _TableDesignState {
   Color get _ground =>
-      dataStyleNamed(t.style)?.ground ?? c.document.background.spec.background;
+      dataStyleNamed(t.dataStyle)?.ground ??
+      c.document.background.spec.background;
 
   TableKind get _kindOpen => tableKinds.firstWhere((k) => k.id == _galleryKind);
 

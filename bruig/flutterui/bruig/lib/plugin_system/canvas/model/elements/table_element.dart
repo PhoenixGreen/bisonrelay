@@ -7,13 +7,11 @@ import 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 
-// Exported so that importing table_element.dart brings the sort and a
-// rule's comparisons too.
+// Exported so that importing table_element.dart brings a rule's
+// comparisons too.
 export 'package:bruig/plugin_system/canvas/model/compare_op.dart';
-export 'package:bruig/plugin_system/canvas/model/elements/table_sort.dart';
 
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_sort.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
 /// TableGrid is which rules a table draws between its cells.
@@ -26,9 +24,6 @@ enum TableGrid {
 
   final String label;
   const TableGrid(this.label);
-
-  static TableGrid fromName(String? name) => values
-      .firstWhere((g) => g.name == name, orElse: () => TableGrid.horizontal);
 
   bool get drawsHorizontal => this == all || this == horizontal;
   bool get drawsVertical => this == all || this == vertical;
@@ -45,9 +40,6 @@ enum TableTurn {
   final String label;
   const TableTurn(this.label);
 
-  static TableTurn fromName(String? name) => values
-      .firstWhere((t) => t.name == name, orElse: () => TableTurn.together);
-
   /// revealOf is how far piece [index] of [count] is in when the arrival is
   /// [through] in: a cascade, each starting before the one before ends.
   static double revealOf(double through, int index, int count) {
@@ -56,6 +48,34 @@ enum TableTurn {
     var start = index * (1 - length) / (count - 1);
     return ((through - start) / length).clamp(0.0, 1.0).toDouble();
   }
+}
+
+/// TableCellKind is how a column's cells are drawn (see
+/// [TableElement.columnKinds]): written as words, or drawn from what they
+/// say. Saved by name; words, what a column is without one, is never saved.
+enum TableCellKind {
+  words("Words"),
+
+  /// spark is a small line of the cell's numbers ("3, 5, 4, 8").
+  spark("A small line"),
+
+  /// ticks is a tick or a cross for yes or no.
+  ticks("Ticks and crosses"),
+
+  /// harvey is a part-filled circle: 0 to 4, or a share.
+  harvey("Part-filled circles"),
+
+  /// change is an arrow and a size, up or down.
+  change("Up or down"),
+
+  /// merge is a run of one value down the column as one tall cell.
+  merge("Repeats as one"),
+
+  /// heat is the cell shaded by its size among the column's numbers.
+  heat("Shaded by size");
+
+  final String label;
+  const TableCellKind(this.label);
 }
 
 /// _maxTableRules is the most rules a table is read with: each is a row in
@@ -445,9 +465,6 @@ enum TableMatch {
 
   final String label;
   const TableMatch(this.label);
-
-  static TableMatch fromName(String? name) =>
-      values.firstWhere((m) => m.name == name, orElse: () => TableMatch.cell);
 }
 
 /// TableWhen is a number a row must have for a rule to reach it: "Points 9
@@ -495,7 +512,8 @@ class TableRule {
 
   final TableMatch how;
 
-  final TableCellStyle style;
+  /// look is how the cells it reaches are drawn (saved as "style").
+  final TableCellStyle look;
 
   /// name is what the Data Studio's Table tab calls this rule; empty is
   /// named from what it reaches (see table_design.dart).
@@ -505,24 +523,30 @@ class TableRule {
   final bool off;
 
   /// keys are rows this rule follows by what they say in [keyColumn], so a
-  /// style stays with its team as the team moves. Empty is rows by place
+  /// rule stays with its team as the team moves. Empty is rows by place
   /// only; both apply if both are set.
   final List<String> keys;
   final String keyColumn;
 
   final TableWhen? when;
 
+  /// fromDesign is whether a design (table_presets.dart) made this rule, so
+  /// the next design replaces it; a person's own rules stay, whatever they
+  /// are called.
+  final bool fromDesign;
+
   const TableRule({
     this.column = "",
     this.rows = "",
     this.match = "",
     this.how = TableMatch.cell,
-    this.style = const TableCellStyle(),
+    this.look = const TableCellStyle(),
     this.name = "",
     this.off = false,
     this.keys = const [],
     this.keyColumn = "",
     this.when,
+    this.fromDesign = false,
   });
 
   /// _defaults is one as made: what a saved one means by leaving a
@@ -652,31 +676,33 @@ class TableRule {
     String? rows,
     String? match,
     TableMatch? how,
-    TableCellStyle? style,
+    TableCellStyle? look,
     String? name,
     bool? off,
     List<String>? keys,
     String? keyColumn,
     TableWhen? when,
     bool noWhen = false,
+    bool? fromDesign,
   }) =>
       TableRule(
         column: column ?? this.column,
         rows: rows ?? this.rows,
         match: match ?? this.match,
         how: how ?? this.how,
-        style: style ?? this.style,
+        look: look ?? this.look,
         name: name ?? this.name,
         off: off ?? this.off,
         keys: keys ?? this.keys,
         keyColumn: keyColumn ?? this.keyColumn,
         when: noWhen ? null : when ?? this.when,
+        fromDesign: fromDesign ?? this.fromDesign,
       );
 
   /// mapColours maps the rule's style, hidden while the rule is off.
   TableRule mapColours(ColourMap f) {
-    var next = style.mapColours(f.shownOnlyIf(!off));
-    return identical(next, style) ? this : copyWith(style: next);
+    var next = look.mapColours(f.shownOnlyIf(!off));
+    return identical(next, look) ? this : copyWith(look: next);
   }
 
   Map<String, dynamic> toJson() => {
@@ -684,29 +710,41 @@ class TableRule {
         if (rows.isNotEmpty) "rows": rows,
         if (match.isNotEmpty) "match": match,
         if (how != _defaults.how) "how": how.name,
-        "style": style.toJson(),
+        "style": look.toJson(),
         if (name.isNotEmpty) "name": name,
         if (off) "off": true,
         if (keys.isNotEmpty) "keys": keys,
         if (keys.isNotEmpty) "keyCol": keyColumn,
         if (when != null) "when": when!.toJson(),
+        // A person's rule whose name begins as a design's once did says it
+        // is not one: a rule without the flag is read by its name, as one
+        // saved before the flag is.
+        if (fromDesign || name.startsWith(_olderDesignPrefix))
+          "design": fromDesign,
       };
 
-  factory TableRule.fromJson(Map<String, dynamic> json) => TableRule(
+  /// _olderDesignPrefix began the name of a rule a design made, before a
+  /// rule said so itself ([fromDesign]): read only from files saved then.
+  static const _olderDesignPrefix = "Design: ";
+
+  factory TableRule.fromJson(Map<String, dynamic> json) {
+    var name = jsonLabel(json["name"], _defaults.name);
+    var older = json["design"] == null && name.startsWith(_olderDesignPrefix);
+    return TableRule(
         column: jsonLabel(json["col"], _defaults.column),
         rows: jsonLabel(json["rows"], _defaults.rows),
         match: jsonLabel(json["match"], _defaults.match),
-        how: TableMatch.fromName(jsonStr(json["how"])),
-        style:
-            jsonSpec(json["style"], TableCellStyle.fromJson, _defaults.style),
-        name: jsonLabel(json["name"], _defaults.name),
+        how: jsonEnum(TableMatch.values, json["how"], _defaults.how),
+        look: jsonSpec(json["style"], TableCellStyle.fromJson, _defaults.look),
+        name: older ? name.substring(_olderDesignPrefix.length) : name,
         off: json["off"] == true,
         keys: jsonList(
             json["keys"], (k) => k is String ? jsonLabel(k, "") : null,
             most: _maxRuleKeys),
         keyColumn: jsonLabel(json["keyCol"], _defaults.keyColumn),
         when: TableWhen.fromJson(json["when"]),
-      );
+        fromDesign: older || json["design"] == true);
+  }
 }
 
 /// TableCellLook is all the rules say about one cell, worked out in one
@@ -737,7 +775,7 @@ class TableCellLook {
   /// does.
   TableCellStyle? typeAt(int index) {
     var rule = ruleAt(index);
-    return rule != null && rule.style._changesWords ? rule.style : null;
+    return rule != null && rule.look._changesWords ? rule.look : null;
   }
 }
 
@@ -752,7 +790,7 @@ class TableElement extends CanvasElement implements SheetView {
   final bool headerColumn;
 
   /// hiddenHeaders are columns whose header is not drawn; the text stays as
-  /// the column's name for the data mapping and the sort.
+  /// the column's name for the data mapping and the rules.
   final List<int> hiddenHeaders;
 
   /// showOutline is the rule round the table, apart from [grid].
@@ -771,9 +809,6 @@ class TableElement extends CanvasElement implements SheetView {
 
   final bool zebra;
   final Color zebraFill;
-
-  /// sort is the order last applied, kept to reapply after the data changes.
-  final TableSort sort;
 
   final TableGrid grid;
   final double gridWidth;
@@ -806,25 +841,24 @@ class TableElement extends CanvasElement implements SheetView {
   /// turn is how the arrival brings it in; leaving is always whole.
   final TableTurn turn;
 
-  /// style is the name of the style last given (data_styles.dart), or empty.
-  /// A name, whose colours are the app's: not put through mapColours.
-  final String style;
+  /// dataStyle is the name of the data style last given (data_styles.dart),
+  /// or empty: saved as "style". A name, whose colours are the app's: not
+  /// put through mapColours.
+  final String dataStyle;
 
-  /// columnKinds is how some columns' cells are drawn rather than written:
-  /// "spark" a small line of the cell's numbers ("3, 5, 4, 8"); "ticks" a
-  /// tick or cross; "harvey" a part-filled circle (0-4, or a share); "change"
-  /// an arrow and size; "merge" a run of one value as one tall cell. See
-  /// tableCellKinds.
-  final Map<int, String> columnKinds;
+  /// columnKinds is how some columns' cells are drawn rather than written
+  /// (see [TableCellKind]); a column not in it is words.
+  final Map<int, TableCellKind> columnKinds;
 
   /// groupRows draws a row with only its first cell filled as a heading.
   final bool groupRows;
 
   /// cards draws each column after the first as a card of its own; [picked]
-  /// is the column raised above the rest (-1 for none), with [ribbon]'s
-  /// words on a band across its top.
+  /// is the column raised above the rest (null for none: the first column,
+  /// the rows' names, has no card), with [ribbon]'s words on a band across
+  /// its top.
   final bool cards;
-  final int picked;
+  final int? picked;
   final String ribbon;
 
   /// sheet is the canvas sheet range this table shows (data_sheet.dart), kept
@@ -856,6 +890,12 @@ class TableElement extends CanvasElement implements SheetView {
 
   bool get evenColumns => columnWidths.isEmpty;
 
+  /// edgeColour is what a line of its own (a card's edge, a design's rule)
+  /// is drawn in: the grid's colour, or its words' faintly where the grid
+  /// has none.
+  Color get edgeColour =>
+      gridColor.a > 0 ? gridColor : cellSpec.color.withValues(alpha: 0.25);
+
   const TableElement(
     super.base, {
     this.rows = const [],
@@ -885,15 +925,14 @@ class TableElement extends CanvasElement implements SheetView {
     this.columnWidths = const [],
     this.headerHeightRatio = 1.15,
     this.rules = const [],
-    this.sort = const TableSort(),
     this.hiddenHeaders = const [],
     this.animation = const ElementAnimation(),
     this.turn = TableTurn.together,
-    this.style = "",
+    this.dataStyle = "",
     this.columnKinds = const {},
     this.groupRows = false,
     this.cards = false,
-    this.picked = -1,
+    this.picked,
     this.ribbon = "",
     this.sheet,
     this.sheetLooks = const [],
@@ -969,7 +1008,7 @@ class TableElement extends CanvasElement implements SheetView {
         if (runs.isEmpty) continue;
         words.add((rule, runs));
       }
-      style = rule.style._over(style ?? const TableCellStyle(),
+      style = rule.look._over(style ?? const TableCellStyle(),
           wholeCell: rule.match.isEmpty);
     }
     return style == null && words.isEmpty
@@ -1020,7 +1059,7 @@ class TableElement extends CanvasElement implements SheetView {
         gridWidth: gridWidth * by,
         cornerRadius: cornerRadius * by,
         rules: [
-          for (var rule in rules) rule.copyWith(style: rule.style._scaledBy(by))
+          for (var rule in rules) rule.copyWith(look: rule.look._scaledBy(by))
         ],
       );
 
@@ -1053,15 +1092,15 @@ class TableElement extends CanvasElement implements SheetView {
     List<double>? columnWidths,
     double? headerHeightRatio,
     List<TableRule>? rules,
-    TableSort? sort,
     List<int>? hiddenHeaders,
     ElementAnimation? animation,
     TableTurn? turn,
-    String? style,
-    Map<int, String>? columnKinds,
+    String? dataStyle,
+    Map<int, TableCellKind>? columnKinds,
     bool? groupRows,
     bool? cards,
     int? picked,
+    bool noPicked = false,
     String? ribbon,
     SheetLink? sheet,
     List<List<SheetCellLook?>>? sheetLooks,
@@ -1095,15 +1134,15 @@ class TableElement extends CanvasElement implements SheetView {
           columnWidths: columnWidths,
           headerHeightRatio: headerHeightRatio,
           rules: rules,
-          sort: sort,
           hiddenHeaders: hiddenHeaders,
           animation: animation,
           turn: turn,
-          style: style,
+          dataStyle: dataStyle,
           columnKinds: columnKinds,
           groupRows: groupRows,
           cards: cards,
           picked: picked,
+          noPicked: noPicked,
           ribbon: ribbon,
           sheet: sheet,
           sheetLooks: sheetLooks);
@@ -1173,15 +1212,15 @@ class TableElement extends CanvasElement implements SheetView {
     List<double>? columnWidths,
     double? headerHeightRatio,
     List<TableRule>? rules,
-    TableSort? sort,
     List<int>? hiddenHeaders,
     ElementAnimation? animation,
     TableTurn? turn,
-    String? style,
-    Map<int, String>? columnKinds,
+    String? dataStyle,
+    Map<int, TableCellKind>? columnKinds,
     bool? groupRows,
     bool? cards,
     int? picked,
+    bool noPicked = false,
     String? ribbon,
     SheetLink? sheet,
     List<List<SheetCellLook?>>? sheetLooks,
@@ -1212,15 +1251,14 @@ class TableElement extends CanvasElement implements SheetView {
           columnWidths: columnWidths ?? this.columnWidths,
           headerHeightRatio: headerHeightRatio ?? this.headerHeightRatio,
           rules: rules ?? this.rules,
-          sort: sort ?? this.sort,
           hiddenHeaders: hiddenHeaders ?? this.hiddenHeaders,
           animation: animation ?? this.animation,
           turn: turn ?? this.turn,
-          style: style ?? this.style,
+          dataStyle: dataStyle ?? this.dataStyle,
           columnKinds: columnKinds ?? this.columnKinds,
           groupRows: groupRows ?? this.groupRows,
           cards: cards ?? this.cards,
-          picked: picked ?? this.picked,
+          picked: noPicked ? null : picked ?? this.picked,
           ribbon: ribbon ?? this.ribbon,
           sheet: sheet ?? this.sheet,
           sheetLooks: sheetLooks ?? this.sheetLooks);
@@ -1252,19 +1290,18 @@ class TableElement extends CanvasElement implements SheetView {
         if (columnWidths.isNotEmpty) "cols": columnWidths,
         "headerRatio": headerHeightRatio,
         if (rules.isNotEmpty) "rules": [for (var rule in rules) rule.toJson()],
-        if (sort.on || !sort.pinFirstColumn) "sort": sort.toJson(),
         if (hiddenHeaders.isNotEmpty) "hiddenHeaders": hiddenHeaders,
         if (animation.any) "anim": animation.toJson(),
         if (turn != _defaults.turn) "turn": turn.name,
-        if (style.isNotEmpty) "style": style,
+        if (dataStyle.isNotEmpty) "style": dataStyle,
         if (columnKinds.isNotEmpty)
           "columnKinds": {
             for (var MapEntry(:key, :value) in columnKinds.entries)
-              "$key": value
+              "$key": value.name
           },
         if (groupRows) "groupRows": true,
         if (cards) "cards": true,
-        if (picked >= 0) "picked": picked,
+        if (picked != null) "picked": picked,
         if (ribbon.isNotEmpty) "ribbon": ribbon,
         if (sheet != null) "sheet": sheet!.toJson(),
       };
@@ -1296,7 +1333,7 @@ class TableElement extends CanvasElement implements SheetView {
             : null,
         zebra: jsonBool(json["zebra"], true),
         zebraFill: colorFromJson(json["zebraFill"], _defaults.zebraFill),
-        grid: TableGrid.fromName(jsonStr(json["grid"])),
+        grid: jsonEnum(TableGrid.values, json["grid"], _defaults.grid),
         gridWidth: jsonLength(json["gridWidth"], _defaults.gridWidth),
         gridColor: colorFromJson(json["gridColor"], _defaults.gridColor),
         cellPadding: jsonLength(json["pad"], _defaults.cellPadding),
@@ -1315,47 +1352,30 @@ class TableElement extends CanvasElement implements SheetView {
             _defaults.headerHeightRatio, _minHeaderRatio, _maxHeaderRatio),
         rules: jsonObjects(json["rules"], TableRule.fromJson,
             most: _maxTableRules),
-        sort: jsonSpec(json["sort"], TableSort.fromJson, _defaults.sort),
         hiddenHeaders: jsonList(
             json["hiddenHeaders"], (c) => jsonNum(c)?.toInt(),
             most: DataSheet.maxColumns),
         animation: jsonSpec(
             json["anim"], ElementAnimation.fromJson, _defaults.animation),
-        turn: TableTurn.fromName(jsonStr(json["turn"])),
-        style: jsonLabel(json["style"], _defaults.style),
+        turn: jsonEnum(TableTurn.values, json["turn"], _defaults.turn),
+        dataStyle: jsonLabel(json["style"], _defaults.dataStyle),
         columnKinds: {
           if (json["columnKinds"] case Map m)
             for (var MapEntry(:key, :value)
                 in m.entries.take(DataSheet.maxColumns))
               if (int.tryParse("$key") case var c?
-                  when value is String && c >= 0 && c < DataSheet.maxColumns)
-                c: jsonId(value, ""),
+                  when c >= 0 && c < DataSheet.maxColumns)
+                if (jsonEnum(TableCellKind.values, value, null) case var kind?
+                    when kind != TableCellKind.words)
+                  c: kind,
         },
         groupRows: json["groupRows"] == true,
         cards: json["cards"] == true,
-        picked: jsonInt(json["picked"], _defaults.picked)
-            .clamp(-1, DataSheet.maxColumns),
+        picked: switch (jsonInt(json["picked"], 0)) {
+          var c when c > 0 && c < DataSheet.maxColumns => c,
+          _ => null,
+        },
         ribbon: jsonLabel(json["ribbon"], _defaults.ribbon),
         sheet: SheetLink.fromJson(json["sheet"]));
   }
-
-  /// sorted is this table in [sort]'s order, or this same table when there
-  /// is nothing to do, so it can be applied unconditionally.
-  TableElement sorted() {
-    if (!sort.on) return this;
-    var next = sortTableRows(rows, sort, headerRow: headerRow);
-    return identical(next, rows) ? this : copyWith(rows: next);
-  }
 }
-
-/// tableCellKinds is the ways a column's cells can be drawn (see
-/// TableElement.columnKinds), as (name, label); "" writes them.
-const tableCellKinds = [
-  ("", "Words"),
-  ("spark", "A small line"),
-  ("ticks", "Ticks and crosses"),
-  ("harvey", "Part-filled circles"),
-  ("change", "Up or down"),
-  ("merge", "Repeats as one"),
-  ("heat", "Shaded by size"),
-];

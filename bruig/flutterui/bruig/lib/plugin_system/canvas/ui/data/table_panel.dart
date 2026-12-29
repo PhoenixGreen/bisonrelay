@@ -9,9 +9,7 @@ extension _TablePanel on _TableDesignState {
   /// _trail is the way to what is picked, from the table.
   List<TablePart> get _trail {
     var trail = <TablePart>[TablePart.table];
-    if (_picked.kind == TablePartKind.cell) {
-      trail.add(TablePart.column(_picked.col));
-    }
+    if (_picked case CellPart(:var col)) trail.add(TablePart.column(col));
     if (_picked != TablePart.table) trail.add(_picked);
     return trail;
   }
@@ -39,36 +37,42 @@ extension _TablePanel on _TableDesignState {
         ? "New style"
         : several
             ? "${_rows.length} rows"
-            : switch (p.kind) {
-                TablePartKind.table =>
-                  t.name.isEmpty ? "The whole table" : t.name,
-                TablePartKind.header => "Header row",
-                TablePartKind.column => t.columnName(p.col),
-                TablePartKind.row => "Row ${_rowLabel(p.row)}",
-                TablePartKind.cell =>
-                  "Cell ${_columnLetter(p.col)}${_rowLabel(p.row)}",
-                TablePartKind.style => styleName(t, p.style),
+            : switch (p) {
+                WholeTablePart() => t.name.isEmpty ? "The whole table" : t.name,
+                HeaderPart() => "Header row",
+                ColumnPart(:var col) => t.columnName(col),
+                RowPart(:var row) => "Row ${_rowLabel(row)}",
+                CellPart(:var row, :var col) =>
+                  "Cell ${_columnLetter(col)}${_rowLabel(row)}",
+                RulePart(:var index) => ruleName(t, index),
               };
     var key = drafting
         ? "new"
         : several
             ? "rows"
-            : p.kind.name;
+            : switch (p) {
+                WholeTablePart() => "table",
+                HeaderPart() => "header",
+                ColumnPart() => "column",
+                RowPart() => "row",
+                CellPart() => "cell",
+                RulePart() => "style",
+              };
     var (quick, body) = drafting
         ? _newPanel(context)
         : several
             ? _rowsPanel(context)
-            : switch (p.kind) {
-                TablePartKind.table => _tablePanel(context),
-                TablePartKind.header => _headerPanel(context),
-                TablePartKind.column => _columnPanel(context, p.col),
-                TablePartKind.row => _rowPanel(context, p.row),
-                TablePartKind.cell => _cellPanel(context, p.row, p.col),
-                TablePartKind.style => _stylePanel(context, p.style),
+            : switch (p) {
+                WholeTablePart() => _tablePanel(context),
+                HeaderPart() => _headerPanel(context),
+                ColumnPart(:var col) => _columnPanel(context, col),
+                RowPart(:var row) => _rowPanel(context, row),
+                CellPart(:var row, :var col) => _cellPanel(context, row, col),
+                RulePart(:var index) => _stylePanel(context, index),
               };
     return StudioSide(
       header: StudioSideHeader(
-        icon: p.kind == TablePartKind.style && !drafting
+        icon: p is RulePart && !drafting
             ? Icons.auto_fix_high
             : Icons.table_chart_outlined,
         crumbs: crumbs,
@@ -168,7 +172,7 @@ extension _TablePanel on _TableDesignState {
 
   /// _styleColours are the colours of the table's style, offered first.
   List<Color> get _styleColours {
-    var s = dataStyleNamed(t.style);
+    var s = dataStyleNamed(t.dataStyle);
     if (s == null) {
       return [
         for (var c in [
@@ -231,21 +235,21 @@ extension _TablePanel on _TableDesignState {
         for (var i in indices)
           StudioItem(
             key: ValueKey("tableStyle-$i"),
-            mark: studioDot(t.rules[i].style.background.a > 0
-                ? t.rules[i].style.background
-                : t.rules[i].style.textColor.a > 0
-                    ? t.rules[i].style.textColor
+            mark: studioDot(t.rules[i].look.background.a > 0
+                ? t.rules[i].look.background
+                : t.rules[i].look.textColor.a > 0
+                    ? t.rules[i].look.textColor
                     : const Color(0xFF59606B)),
-            title: styleName(t, i),
-            subtitle: styleReach(t, t.rules[i]),
+            title: ruleName(t, i),
+            subtitle: ruleReach(t, t.rules[i]),
             off: t.rules[i].off,
-            tag: styleIdle(t, t.rules[i]) != null ? "does nothing" : null,
+            tag: ruleIdle(t, t.rules[i]) != null ? "does nothing" : null,
             tagKey: ValueKey("tableStyleIdle-$i"),
             lit: _hoverStyle == i,
             onHover: (h) => setState(() => _hoverStyle = h ? i : null),
             onEye: () => _setRule(i, t.rules[i].copyWith(off: !t.rules[i].off)),
             eyeKey: ValueKey("tableStyleEye-$i"),
-            onTap: () => _pick(TablePart.style(i)),
+            onTap: () => _pick(TablePart.rule(i)),
           ),
       ];
 

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
@@ -38,13 +39,13 @@ const league = [
 ];
 
 const rules = [
-  TableRule(column: "Pts", rows: ">1", style: TableCellStyle(weight: 700)),
+  TableRule(column: "Pts", rows: ">1", look: TableCellStyle(weight: 700)),
   TableRule(
-      match: "Chelsea", style: TableCellStyle(background: Color(0xFFE8645A))),
+      match: "Chelsea", look: TableCellStyle(background: Color(0xFFE8645A))),
   TableRule(
       column: "GD",
       match: "99",
-      style: TableCellStyle(textColor: Color(0xFF2FE08A))),
+      look: TableCellStyle(textColor: Color(0xFF2FE08A))),
 ];
 
 TableElement table0() => const TableElement(
@@ -55,37 +56,25 @@ TableElement table0() => const TableElement(
 CanvasDocument opened() =>
     CanvasDocument.fromJson(CanvasDocument(elements: [table0()]).toJson());
 
-/// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a design over another leaves nothing of the first":
-      "_fresh resets neither the corners (Broadcast standings, Cards, "
-          "Ticks, one lit) nor the turn (Broadcast standings, Podium) "
-          "(stage 3)",
-  "One club lit follows the club when the table is sorted":
-      "the design follows column 0, the places, not the names column "
-          "(stage 3)",
-};
-
 void main() {
   group("styles in words", () {
     test("what each reaches and looks like, and a name from both", () {
       var t = table0();
-      expect(styleReach(t, t.rules[0]), "Pts column · every row");
-      expect(styleName(t, 0), "Pts · bold");
-      expect(styleName(t, 1), "“Chelsea” · red box");
-      expect(styleName(t, 2), "“99” in GD · green words");
+      expect(ruleReach(t, t.rules[0]), "Pts column · every row");
+      expect(ruleName(t, 0), "Pts · bold");
+      expect(ruleName(t, 1), "“Chelsea” · red box");
+      expect(ruleName(t, 2), "“99” in GD · green words");
       var named = t.copyWith(rules: [rules[0].copyWith(name: "Points bold")]);
-      expect(styleName(named, 0), "Points bold");
+      expect(ruleName(named, 0), "Points bold");
     });
 
     test("a style that finds nothing, or shows nothing, is said to", () {
       var t = table0();
-      expect(styleIdle(t, t.rules[0]), isNull);
-      expect(styleIdle(t, t.rules[2]), "“99” is nowhere it looks");
-      expect(styleIdle(t, const TableRule(column: "Pts")),
+      expect(ruleIdle(t, t.rules[0]), isNull);
+      expect(ruleIdle(t, t.rules[2]), "“99” is nowhere it looks");
+      expect(ruleIdle(t, const TableRule(column: "Pts")),
           "It changes nothing you can see");
-      expect(styleIdle(t, const TableRule(rows: "40")), "It reaches no cells");
+      expect(ruleIdle(t, const TableRule(rows: "40")), "It reaches no cells");
     });
 
     test("rows as words, the header counted as row 1", () {
@@ -115,13 +104,13 @@ void main() {
 
     test("the styles on a cell in the order they apply; grouped", () {
       var t = table0();
-      expect(stylesAt(t, 3, 4), [0]);
-      expect(stylesAt(t, 3, 0), [1]);
-      expect(stylesAt(t, 0, 4), isEmpty, reason: "the header is not >1");
-      expect(stylesOnColumn(t, 4), [0]);
-      expect(stylesOnRow(t, 3), [0, 1]);
-      expect(styleCells(t, t.rules[1]), [(3, 0)]);
-      expect([for (var (n, i) in styleGroups(t)) "$n $i"],
+      expect(rulesAt(t, 3, 4), [0]);
+      expect(rulesAt(t, 3, 0), [1]);
+      expect(rulesAt(t, 0, 4), isEmpty, reason: "the header is not >1");
+      expect(rulesOnColumn(t, 4), [0]);
+      expect(rulesOnRow(t, 3), [0, 1]);
+      expect(ruleCells(t, t.rules[1]), [(3, 0)]);
+      expect([for (var (n, i) in ruleGroups(t)) "$n $i"],
           ["Columns [0, 2]", "Words anywhere [1]"]);
     });
 
@@ -140,7 +129,7 @@ void main() {
         const TableRule(
             keys: ["Liverpool"],
             keyColumn: "Club",
-            style: TableCellStyle(background: Color(0xFF2FE08A))),
+            look: TableCellStyle(background: Color(0xFF2FE08A))),
       ]);
       expect(t.lookAt(2, 1).style?.background, const Color(0xFF2FE08A));
       expect(t.lookAt(1, 1).style, isNull);
@@ -148,9 +137,9 @@ void main() {
           t.copyWith(rows: [league[0], league[2], league[1], league[3]]);
       expect(moved.lookAt(1, 1).style?.background, const Color(0xFF2FE08A));
       expect(moved.lookAt(2, 1).style, isNull);
-      expect(styleReach(t, t.rules[0]),
-          "every column · Liverpool, wherever it is");
-      expect(styleName(t, 0), "Liverpool's row · green box");
+      expect(
+          ruleReach(t, t.rules[0]), "every column · Liverpool, wherever it is");
+      expect(ruleName(t, 0), "Liverpool's row · green box");
     });
 
     test("a number condition reaches only the rows that have it", () {
@@ -158,12 +147,12 @@ void main() {
         const TableRule(
             column: "Pts",
             when: TableWhen("Pts", CompareOp.atLeast, 44),
-            style: TableCellStyle(weight: 700)),
+            look: TableCellStyle(weight: 700)),
       ]);
-      expect(styleCells(t, t.rules[0]), [(1, 4), (2, 4)]);
-      expect(styleReach(t, t.rules[0]),
+      expect(ruleCells(t, t.rules[0]), [(1, 4), (2, 4)]);
+      expect(ruleReach(t, t.rules[0]),
           "Pts column · every row · where Pts is 44 or more");
-      expect(styleName(t, 0), "Pts is 44 or more · bold");
+      expect(ruleName(t, 0), "Pts is 44 or more · bold");
     });
 
     // A real minus is what a typed "−1" holds: the sort and a number
@@ -176,16 +165,14 @@ void main() {
         ["Chelsea", "3"],
         ["Spurs", "−1"],
       ]);
-      var sorted = t
-          .copyWith(
-              sort: const TableSort(
-                  levels: [TableSortLevel(column: 1, descending: false)]))
-          .sorted();
-      expect([for (var r in sorted.rows.skip(1)) r[1]], ["−5", "−1", "3"]);
+      var sheet = DataSheet(id: "s", name: "S", cells: t.rows);
+      var order = viewRows(sheet,
+          SheetLink("s", CellRange.of(4, 2), sortBy: 1, descending: false));
+      expect([for (var r in order) sheet.raw(r, 1)], ["−5", "−1", "3"]);
       var below = t.copyWith(rules: const [
         TableRule(when: TableWhen("GD", CompareOp.atMost, -1)),
       ]);
-      expect({for (var (r, _) in styleCells(below, below.rules[0])) r}, {1, 3});
+      expect({for (var (r, _) in ruleCells(below, below.rules[0])) r}, {1, 3});
     });
 
     test("a cell reads as a number or a yes however it is written", () {
@@ -354,7 +341,7 @@ void main() {
       await tester.ensureVisible(fill);
       await tester.tap(fill);
       await tester.pumpAndSettle();
-      expect(table().rules[3].style.background, const Color(0xFF2FE08A));
+      expect(table().rules[3].look.background, const Color(0xFF2FE08A));
       expect(table().lookAt(1, 3).style?.background, const Color(0xFF2FE08A));
       expect(title(tester), "GD · green fill");
 
@@ -483,7 +470,7 @@ void main() {
       expect(jsonEncode(table().toJson()), isNot(before),
           reason: "its colours taken from the canvas");
       // How it arrives.
-      await tap("studioPill-tableTurn-rows");
+      await tap("studioPill-tableTurn-${TableTurn.rows}");
       expect(table().turn, TableTurn.rows);
       // The header's typeface, from the header picked.
       await tester.tapAt(at(tester, 0, -1));
@@ -502,7 +489,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(poster);
       await tester.pumpAndSettle();
-      expect(table().style, "Poster");
+      expect(table().dataStyle, "Poster");
       expect(table().headerFill, const Color(0xFF2667FF));
       expect(table().headerSpec.color, const Color(0xFFFFFFFF));
       expect(table().cornerRadius, 8);
@@ -523,11 +510,11 @@ void main() {
             ["Rest", "Spurs", "nothing", "maybe", "?", "0"],
           ],
           columnKinds: {
-            0: "merge",
-            2: "spark",
-            3: "ticks",
-            4: "harvey",
-            5: "change"
+            0: TableCellKind.merge,
+            2: TableCellKind.spark,
+            3: TableCellKind.ticks,
+            4: TableCellKind.harvey,
+            5: TableCellKind.change
           },
           groupRows: true,
           grid: TableGrid.all);
@@ -543,12 +530,20 @@ void main() {
       var canvas = ui.Canvas(ui.PictureRecorder());
       const box = Rect.fromLTWH(0, 0, 80, 20);
       var spec = t.cellSpec;
-      expect(paintCellKind(canvas, "spark", "3, 4, 7", spec, box, t), isTrue);
-      expect(paintCellKind(canvas, "spark", "nothing", spec, box, t), isFalse);
-      expect(paintCellKind(canvas, "ticks", "maybe", spec, box, t), isFalse);
-      expect(paintCellKind(canvas, "ticks", "", spec, box, t), isTrue);
-      expect(paintCellKind(canvas, "harvey", "?", spec, box, t), isFalse);
-      expect(paintCellKind(canvas, "change", "-1", spec, box, t), isTrue);
+      expect(
+          paintCellKind(canvas, TableCellKind.spark, "3, 4, 7", spec, box, t),
+          isTrue);
+      expect(
+          paintCellKind(canvas, TableCellKind.spark, "nothing", spec, box, t),
+          isFalse);
+      expect(paintCellKind(canvas, TableCellKind.ticks, "maybe", spec, box, t),
+          isFalse);
+      expect(
+          paintCellKind(canvas, TableCellKind.ticks, "", spec, box, t), isTrue);
+      expect(paintCellKind(canvas, TableCellKind.harvey, "?", spec, box, t),
+          isFalse);
+      expect(paintCellKind(canvas, TableCellKind.change, "-1", spec, box, t),
+          isTrue);
     });
 
     testWidgets("a column's cells shown as ticks; rows as headings across",
@@ -563,7 +558,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text("Part-filled circles").last);
       await tester.pumpAndSettle();
-      expect(table().columnKinds, {2: "harvey"});
+      expect(table().columnKinds, {2: TableCellKind.harvey});
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       final groups =
@@ -618,7 +613,11 @@ void main() {
       var plans = tableKinds.firstWhere((k) => k.id == "plans");
       var made = presetTable(plans.presets.first, t);
       expect((made.cards, made.picked, made.ribbon), (true, 2, "Most popular"));
-      expect(made.columnKinds, {1: "ticks", 2: "ticks", 3: "ticks"});
+      expect(made.columnKinds, {
+        1: TableCellKind.ticks,
+        2: TableCellKind.ticks,
+        3: TableCellKind.ticks
+      });
       // Another design takes the cards off.
       expect(presetTable(plans.presets.last, made).cards, isFalse);
 
@@ -629,7 +628,7 @@ void main() {
       var plain = tableRowHeights(t, box), carded = tableRowHeights(made, box);
       expect(carded.fold(0.0, (a, b) => a + b), closeTo(300, 0.01));
       expect(carded.first, greaterThan(plain.first));
-      expect(tableRowHeights(made.copyWith(picked: -1), box), plain);
+      expect(tableRowHeights(made.copyWith(noPicked: true), box), plain);
       // Its ribbon's words drawn: each style's cards are drawn by the test
       // of every design.
       var full = ui.PictureRecorder();
@@ -669,7 +668,7 @@ void main() {
           "Heatmap table · Shaded by column");
       await tester.tap(find.byKey(const ValueKey("tableGalleryApply")));
       await tester.pumpAndSettle();
-      expect(table().columnKinds.values.toSet(), {"heat"});
+      expect(table().columnKinds.values.toSet(), {TableCellKind.heat});
       expect(table().rules, hasLength(before), reason: "its own styles kept");
       expect(table().rows, league, reason: "the cells kept");
       // A league design adds its own styles, named; another replaces them.
@@ -681,12 +680,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey("tableGalleryApply")));
       await tester.pumpAndSettle();
-      expect(table().rules.where((r) => r.name.startsWith(designPrefix)),
-          hasLength(1));
+      expect(table().rules.where((r) => r.fromDesign), hasLength(1));
       expect(table().columnKinds, isEmpty, reason: "the heat design replaced");
       c.undo();
       await tester.pumpAndSettle();
-      expect(table().columnKinds.values.toSet(), {"heat"});
+      expect(table().columnKinds.values.toSet(), {TableCellKind.heat});
       expect(tester.takeException(), isNull);
     });
 
@@ -697,7 +695,11 @@ void main() {
         ["Chelsea", "0", "off"],
         ["Spurs", "1", "on"],
       ]);
-      expect(TableShape(t).yesNo, [2]);
+      var ticks = tableKinds
+          .firstWhere((k) => k.id == "compare")
+          .presets
+          .firstWhere((p) => p.name == "Ticks");
+      expect(presetTable(ticks, t).columnKinds, {2: TableCellKind.ticks});
     });
 
     test("every design applies to a table of every kind of column, and draws",
@@ -710,12 +712,22 @@ void main() {
             ["Spurs", "D L L", "yes", "0", "0", "6, 5, 3", "29"],
           ]);
       var shape = TableShape(t);
-      expect(shape.results, [1]);
-      expect(shape.yesNo, [2]);
-      expect(shape.smallSteps, [3]);
-      expect(shape.changes, contains(4));
-      expect(shape.lists, [5]);
-      expect(shape.lastNumber, 6);
+      TableElement made(String kind, String name) => presetTable(
+          tableKinds
+              .firstWhere((k) => k.id == kind)
+              .presets
+              .firstWhere((p) => p.name == name),
+          t);
+      // Each design finds the column it is for.
+      expect({for (var r in made("league", "With form").rules) r.column},
+          {"Form", "Pts"});
+      expect(made("compare", "Ticks").columnKinds, {2: TableCellKind.ticks});
+      expect(
+          made("compare", "How much").columnKinds, {3: TableCellKind.harvey});
+      expect(made("charts", "Up and down").columnKinds.keys, contains(4));
+      expect(
+          made("charts", "Sparklines").columnKinds, {5: TableCellKind.spark});
+      expect(made("league", "Newspaper").rules.single.column, "Pts");
       for (var k in tableKinds) {
         for (var p in k.presets) {
           expect(p.needs?.call(shape), isNull, reason: "${k.name} · ${p.name}");
@@ -732,7 +744,8 @@ void main() {
     });
 
     test("a style gives its name, and a chart its own ground", () {
-      expect(tableInStyle(table0(), dataStyleNamed("Report")!).style, "Report");
+      expect(tableInStyle(table0(), dataStyleNamed("Report")!).dataStyle,
+          "Report");
       var ch = chartInStyle(const ChartElement(ElementBase(id: "c")),
           dataStyleNamed("Broadcast")!);
       expect(ch.style, "Broadcast");
@@ -761,7 +774,7 @@ void main() {
       var made = table().rules.last;
       expect(made.keys, ["Liverpool"]);
       expect(made.keyColumn, "Club");
-      expect(made.style.background.a, greaterThan(0),
+      expect(made.look.background.a, greaterThan(0),
           reason: "it shows at once");
       expect(find.byKey(const ValueKey("tableNewDone")), findsOneWidget);
       // Kept to its place instead, then followed again.
@@ -814,7 +827,7 @@ void main() {
       await tester.enterText(value, "45");
       await tester.pumpAndSettle(const Duration(milliseconds: 500));
       expect(table().rules[made].when?.value, 45);
-      expect(styleCells(table(), table().rules[made]).map((p) => p.$1).toSet(),
+      expect(ruleCells(table(), table().rules[made]).map((p) => p.$1).toSet(),
           {1});
 
       // Its look copied onto the bold Pts style.
@@ -832,8 +845,8 @@ void main() {
       await tester.ensureVisible(paste);
       await tester.tap(paste);
       await tester.pumpAndSettle();
-      expect(table().rules[0].style.background,
-          table().rules[made].style.background);
+      expect(table().rules[0].look.background,
+          table().rules[made].look.background);
       expect(tester.takeException(), isNull);
     });
 
@@ -879,18 +892,16 @@ void main() {
 
   // A chart in a style titles itself in the style's weight; a table in the
   // same style heads its columns in it too, so the two match on a page.
-  var name = "a table in a style heads its columns in the style's weight";
-  test(name, () {
+  test("a table in a style heads its columns in the style's weight", () {
     for (var style in dataStyles) {
       expect(tableInStyle(table0(), style).headerSpec.weight, style.headWeight,
           reason: style.name);
     }
-  }, skip: _failingYet[name]);
+  });
 
   // jsonDecode reads 1e999 as infinity, and so does a cell's number: the
   // Table tab says either, as it says any other number.
-  name = "infinity in a cell or a number condition is said, never thrown";
-  test(name, () {
+  test("infinity in a cell or a number condition is said, never thrown", () {
     const big = TableWhen("Pts", CompareOp.atLeast, double.infinity);
     expect(whenWords(big), contains("Pts"));
     var t = table0().copyWith(rows: [
@@ -899,25 +910,23 @@ void main() {
     ], rules: [
       const TableRule(column: "Pts", when: big)
     ]);
-    expect(styleName(t, 0), isNotEmpty);
-    expect(styleReach(t, t.rules[0]), isNotEmpty);
+    expect(ruleName(t, 0), isNotEmpty);
+    expect(ruleReach(t, t.rules[0]), isNotEmpty);
     expect(reachOptions(t, const TablePart.cell(4, 4)), isNotEmpty);
-  }, skip: _failingYet[name]);
+  });
 
   // Heat, ticks, the ribbon and rises and falls read their colours from
   // the table's data style: matched to the canvas, it has none left.
-  name = "a table matched to the canvas's colours keeps no data style's";
-  test(name, () {
+  test("a table matched to the canvas's colours keeps no data style's", () {
     var styled = tableInStyle(table0(), dataStyleNamed("Broadcast")!);
     var matched = tableInColours(
         styled, const CanvasColours(Color(0xFFEEEEEE), Color(0xFFE91E63)));
-    expect(dataStyleNamed(matched.style), isNull);
-  }, skip: _failingYet[name]);
+    expect(dataStyleNamed(matched.dataStyle), isNull);
+  });
 
   // A design says how the table looks, the next design replaces it: none
   // of the first's choices are left under the second.
-  name = "a design over another leaves nothing of the first";
-  test(name, () {
+  test("a design over another leaves nothing of the first", () {
     const t =
         TableElement(ElementBase(id: "t", width: 600, height: 300), rows: [
       ["Club", "Form", "Live", "Cover", "Moved", "Trend", "Pts"],
@@ -939,12 +948,60 @@ void main() {
       }
     }
     expect(left, isEmpty);
-  }, skip: _failingYet[name]);
+  });
+
+  group("a design's own rules", () {
+    const t = TableElement(ElementBase(id: "t"), rows: [
+      ["Club", "Pts"],
+      ["Arsenal", "46"],
+      ["Chelsea", "40"],
+    ]);
+    TablePreset design(String kind, String name) => tableKinds
+        .firstWhere((k) => k.id == kind)
+        .presets
+        .firstWhere((p) => p.name == name);
+    var newspaper = design("league", "Newspaper");
+    var podium = design("leaderboard", "Podium");
+
+    test("a person's rule named as a design's stays under the next design", () {
+      const mine = TableRule(
+          name: "Design: mine",
+          column: "Club",
+          look: TableCellStyle(weight: 700));
+      var made = presetTable(
+          podium, presetTable(newspaper, t.copyWith(rules: const [mine])));
+      expect(
+          made.rules.where((r) => !r.fromDesign).single.name, "Design: mine");
+      // Saved and opened again, it is still the person's.
+      var again = TableRule.fromJson(jsonDecode(jsonEncode(mine.toJson())));
+      expect((again.name, again.fromDesign), ("Design: mine", false));
+    });
+
+    test("a design's rule renamed is still the design's: the next replaces it",
+        () {
+      var made = presetTable(newspaper, t);
+      var renamed =
+          made.copyWith(rules: [made.rules.single.copyWith(name: "Points")]);
+      expect(presetTable(podium, renamed).rules.map((r) => r.name),
+          ["The first 3 larger"]);
+    });
+
+    test("a design's rule saved says so; an older file's is known by its name",
+        () {
+      expect(presetTable(newspaper, t).rules.single.toJson()["design"], true);
+      expect(const TableRule(name: "Mine").toJson(), isNot(contains("design")));
+      var older = TableRule.fromJson(const {
+        "name": "Design: Pts in bold",
+        "col": "Pts",
+        "style": {"weight": 800},
+      });
+      expect((older.name, older.fromDesign), ("Pts in bold", true));
+    });
+  });
 
   // A tinted row follows its club, not its place, so sorting the table
   // moves the tint with the club even where the first column is places.
-  name = "One club lit follows the club when the table is sorted";
-  test(name, () {
+  test("One club lit follows the club when the table is sorted", () {
     var league = tableKinds.firstWhere((k) => k.id == "league");
     var lit = league.presets.firstWhere((p) => p.name == "One club lit");
     var made = presetTable(
@@ -956,13 +1013,15 @@ void main() {
               ["2", "Chelsea", "40"],
               ["3", "Spurs", "29"],
             ]));
-    var sorted = made
-        .copyWith(
-            sort: const TableSort(
-                levels: [TableSortLevel(column: 2, descending: false)]))
-        .sorted();
+    // Its view sorted by points, lowest first, the places kept.
+    var sorted = made.copyWith(rows: const [
+      ["Pos", "Club", "Pts"],
+      ["1", "Spurs", "29"],
+      ["2", "Chelsea", "40"],
+      ["3", "Arsenal", "46"],
+    ]);
     expect(sorted.cell(3, 1), "Arsenal");
     expect(sorted.lookAt(3, 1).style?.background.a, greaterThan(0));
     expect(sorted.lookAt(1, 1).style?.background.a ?? 0, 0);
-  }, skip: _failingYet[name]);
+  });
 }

@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
@@ -8,8 +11,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
-import 'package:flutter/painting.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_table_turns_redact_test.dart is a table arriving a row or a column
 // at a time, and a cell rule that blacks its words out.
@@ -90,10 +91,10 @@ void main() {
         ["Satoshi"],
       ];
       var whole = TableElement(const ElementBase(id: "t"),
-          rows: rows, rules: const [TableRule(rows: "2", style: style)]);
+          rows: rows, rules: const [TableRule(rows: "2", look: style)]);
       expect(whole.lookAt(1, 0).style?.redact, isTrue);
       var word = TableElement(const ElementBase(id: "t"), rows: rows, rules: [
-        const TableRule(match: "Satoshi", how: TableMatch.word, style: style),
+        const TableRule(match: "Satoshi", how: TableMatch.word, look: style),
       ]);
       expect(word.lookAt(1, 0).style?.redact, isFalse);
     });
@@ -113,7 +114,7 @@ void main() {
                 color: Color(0xFFFFFFFF),
                 align: TextAlignSpec.left),
             rules: [
-              TableRule(style: TableCellStyle(redact: redact)),
+              TableRule(look: TableCellStyle(redact: redact)),
             ],
           );
       // The test font draws every letter as a solid box, a space as

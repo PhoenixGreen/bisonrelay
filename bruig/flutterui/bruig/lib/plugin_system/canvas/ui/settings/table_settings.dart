@@ -155,90 +155,6 @@ List<PanelBit> _tableBits(
       PanelBit(PanelSection.content, children: [
         _sheetSource(context, controller, e),
       ]),
-    // Sorting, about the data not the look. Only with no sheet: a sheet's
-    // table takes its order from Rows shown.
-    if (e.sheet == null)
-      PanelBit(PanelSection.content, children: [
-        CanvasExpander(
-          key: const ValueKey("fold-tableSort"),
-          label: "Order",
-          remember: "tableSort",
-          trailing: _sortSummary(e),
-          // In the heading, so re-sorting a table is one press.
-          action: CanvasIconButton(
-            key: const ValueKey("tableSortApply"),
-            // On the section's heading, level with its arrow.
-            tight: true,
-            icon: Icons.refresh,
-            tooltip: e.sort.on
-                ? "Put the rows back in this order"
-                : "Choose a column to order by first",
-            onPressed: e.sort.on
-                ? () {
-                    begin();
-                    write(e.sorted());
-                    commit();
-                  }
-                : null,
-          ),
-          children: [
-            for (var level = 0; level < 3; level++)
-              CanvasControlGroup(
-                label: level == 0 ? "Order by" : "Then by",
-                // Beside the first heading, not the section's: it is about
-                // these three, not the numbering under them.
-                help: level == 0
-                    ? "Choose a column to order the rows by. The second and "
-                        "third only decide the rows the one before them left "
-                        "equal — for a league table that is points, then goal "
-                        "difference, then goals scored. The rows are put in "
-                        "order when you press the refresh button on this "
-                        "section's heading, not as you type."
-                    : null,
-                children: [
-                  CanvasDropdown<int>(
-                    label: "Column",
-                    value: e.sort.at(level).column,
-                    width: 132,
-                    options: [
-                      (-1, "—"),
-                      for (var c = 0; c < e.columnCount; c++)
-                        (c, e.columnName(c)),
-                    ],
-                    onChanged: (v) => _setLevel(e, write, begin, commit, level,
-                        e.sort.at(level).copyWith(column: v)),
-                  ),
-                  if (e.sort.at(level).on)
-                    CanvasDropdown<bool>(
-                      label: "Direction",
-                      value: e.sort.at(level).descending,
-                      width: 116,
-                      options: const [
-                        (true, "Highest first"),
-                        (false, "Lowest first"),
-                      ],
-                      onChanged: (v) => _setLevel(e, write, begin, commit,
-                          level, e.sort.at(level).copyWith(descending: v)),
-                    ),
-                ],
-              ),
-            CanvasControlGroup(label: "First column", children: [
-              CanvasToggle(
-                label: "Keep the numbering",
-                value: e.sort.pinFirstColumn,
-                onChanged: (v) {
-                  begin();
-                  write(e.copyWith(sort: e.sort.copyWith(pinFirstColumn: v)));
-                  commit();
-                },
-              ),
-              const CanvasHint("A league table's first column is the position, "
-                  "which belongs to the place rather than to the team in it — "
-                  "so it stays reading 1, 2, 3 while everything else moves."),
-            ]),
-          ],
-        )
-      ]),
     // One mechanism for three asks: a chip where a column says W, a
     // highlighted row, a larger points column.
     PanelBit(PanelSection.content, children: [
@@ -259,7 +175,7 @@ List<PanelBit> _tableBits(
                 write(e.copyWith(rules: [
                   ...e.rules,
                   const TableRule(
-                      style: TableCellStyle(background: Color(0xFF2E7D32))),
+                      look: TableCellStyle(background: Color(0xFF2E7D32))),
                 ]));
                 commit();
               },
@@ -633,8 +549,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
     commit();
   }
 
-  var style = rule.style;
-  void styled(TableCellStyle next) => now(rule.copyWith(style: next));
+  var style = rule.look;
+  void styled(TableCellStyle next) => now(rule.copyWith(look: next));
 
   return CanvasExpander(
     // Named for what it does, not "Rule 3", so the list reads unopened.
@@ -701,8 +617,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           max: 80,
           decimals: 1,
           width: 54,
-          onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(radius: v))),
+          onChanged: (v) => put(rule.copyWith(look: style.copyWith(radius: v))),
           onCommit: commit,
         ),
         CanvasColorButton(
@@ -724,7 +639,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           decimals: 2,
           width: 54,
           onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(fontScale: v))),
+              put(rule.copyWith(look: style.copyWith(fontScale: v))),
           onCommit: commit,
         ),
         // A list, not a number: weight has nine values, and a scrubbed field
@@ -747,7 +662,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           decimals: 1,
           width: 58,
           onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(borderWidth: v))),
+              put(rule.copyWith(look: style.copyWith(borderWidth: v))),
           onCommit: commit,
         ),
         const CanvasLineBreak(),
@@ -759,7 +674,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           decimals: 1,
           width: 62,
           onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(minWidth: v))),
+              put(rule.copyWith(look: style.copyWith(minWidth: v))),
           onCommit: commit,
         ),
         CanvasNumberField(
@@ -770,7 +685,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           decimals: 1,
           width: 66,
           onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(minHeight: v))),
+              put(rule.copyWith(look: style.copyWith(minHeight: v))),
           onCommit: commit,
         ),
         // Only on a whole-cell rule: the pitch lays out the whole cell, so a
@@ -784,7 +699,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
             decimals: 1,
             width: 66,
             onChanged: (v) =>
-                put(rule.copyWith(style: style.copyWith(letterWidth: v))),
+                put(rule.copyWith(look: style.copyWith(letterWidth: v))),
             onCommit: commit,
           ),
           CanvasNumberField(
@@ -795,7 +710,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
             decimals: 1,
             width: 66,
             onChanged: (v) =>
-                put(rule.copyWith(style: style.copyWith(letterSpacing: v))),
+                put(rule.copyWith(look: style.copyWith(letterSpacing: v))),
             onCommit: commit,
           ),
         ],
@@ -806,8 +721,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           max: 100,
           decimals: 1,
           width: 58,
-          onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(nudgeX: v))),
+          onChanged: (v) => put(rule.copyWith(look: style.copyWith(nudgeX: v))),
           onCommit: commit,
         ),
         CanvasNumberField(
@@ -817,8 +731,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           max: 100,
           decimals: 1,
           width: 58,
-          onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(nudgeY: v))),
+          onChanged: (v) => put(rule.copyWith(look: style.copyWith(nudgeY: v))),
           onCommit: commit,
         ),
         CanvasNumberField(
@@ -829,7 +742,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           decimals: 1,
           width: 62,
           onChanged: (v) =>
-              put(rule.copyWith(style: style.copyWith(textPad: v))),
+              put(rule.copyWith(look: style.copyWith(textPad: v))),
           onCommit: commit,
         ),
         CanvasNumberField(
@@ -839,7 +752,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           max: 60,
           decimals: 1,
           width: 54,
-          onChanged: (v) => put(rule.copyWith(style: style.copyWith(inset: v))),
+          onChanged: (v) => put(rule.copyWith(look: style.copyWith(inset: v))),
           onCommit: commit,
         ),
         const CanvasLineBreak(),
@@ -941,22 +854,6 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
       ]),
     ],
   );
-}
-
-/// _sortSummary is the shut section's one line.
-String _sortSummary(TableElement e) {
-  var named = [
-    for (var level in e.sort.levels)
-      if (level.on) e.columnName(level.column),
-  ];
-  return named.isEmpty ? "Not sorted" : named.join(", then ");
-}
-
-void _setLevel(TableElement e, SettingsWrite write, VoidCallback begin,
-    VoidCallback commit, int level, TableSortLevel value) {
-  begin();
-  write(e.copyWith(sort: e.sort.withLevel(level, value)));
-  commit();
 }
 
 /// _sheetSource is where a table's numbers come from while its sheet is

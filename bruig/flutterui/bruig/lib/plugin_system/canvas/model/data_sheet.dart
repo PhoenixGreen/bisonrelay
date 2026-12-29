@@ -7,6 +7,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart'
+    show tableNumber;
 import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
@@ -126,6 +128,10 @@ abstract interface class SheetView {
   CanvasElement withLink(SheetLink link);
 }
 
+/// SortLevel is a column a view's rows are put in order by, counted from
+/// its range's first, and which way.
+typedef SortLevel = ({int column, bool descending});
+
 /// SheetLink is a Data element's view of a sheet: which sheet, the range it
 /// shows (its first row the headings), and for a chart which of its
 /// columns label the axis and which are its series, counted from the
@@ -144,6 +150,11 @@ class SheetLink {
   /// COUNTIF criterion: ">5", "Arsenal", "<>0"); the first [top] (0, all).
   final int sortBy;
   final bool descending;
+
+  /// thenBy are the columns that decide, in turn, the rows [sortBy] and the
+  /// levels before left equal: a league's goal difference, then goals
+  /// scored. At most [maxThenBy]; nothing without [sortBy].
+  final List<SortLevel> thenBy;
   final int top;
   final int whereColumn;
   final String where;
@@ -197,6 +208,7 @@ class SheetLink {
       this.series = const [],
       this.sortBy = -1,
       this.descending = true,
+      this.thenBy = const [],
       this.top = 0,
       this.whereColumn = -1,
       this.where = "",
@@ -241,6 +253,7 @@ class SheetLink {
           List<int>? series,
           int? sortBy,
           bool? descending,
+          List<SortLevel>? thenBy,
           int? top,
           int? whereColumn,
           String? where,
@@ -262,6 +275,7 @@ class SheetLink {
           series: series ?? this.series,
           sortBy: sortBy ?? this.sortBy,
           descending: descending ?? this.descending,
+          thenBy: thenBy ?? this.thenBy,
           top: top ?? this.top,
           whereColumn: whereColumn ?? this.whereColumn,
           where: where ?? this.where,
@@ -296,6 +310,10 @@ class SheetLink {
             if (at(p) case var q?) q
         ],
         sortBy: other(sortBy),
+        thenBy: [
+          for (var l in thenBy)
+            if (at(l.column) case var c?) (column: c, descending: l.descending)
+        ],
         whereColumn: other(whereColumn),
         colourBy: other(colourBy),
         through: other(through),
@@ -310,6 +328,11 @@ class SheetLink {
         if (series.isNotEmpty) "series": series,
         if (sortBy >= 0) "sortBy": sortBy,
         if (sortBy >= 0 && !descending) "ascending": true,
+        if (sortBy >= 0 && thenBy.isNotEmpty)
+          "thenBy": [
+            for (var l in thenBy)
+              {"c": l.column, if (!l.descending) "ascending": true}
+          ],
         if (top > 0) "top": top,
         if (whereColumn >= 0 && where.isNotEmpty) "whereColumn": whereColumn,
         if (whereColumn >= 0 && where.isNotEmpty) "where": where,
@@ -327,6 +350,19 @@ class SheetLink {
         if (pointNames >= 0) "pointNames": pointNames,
       };
 
+  /// maxThenBy is the most levels after the first a view sorts by: three
+  /// in all, as a league breaks its ties.
+  static const maxThenBy = 2;
+
+  /// _sortLevel is a saved level after the first, or null where it names
+  /// no column.
+  static SortLevel? _sortLevel(Object? j) {
+    if (j is! Map) return null;
+    var c = jsonNum(j["c"]);
+    if (c == null || c < 0 || c >= DataSheet.maxColumns) return null;
+    return (column: c.toInt(), descending: j["ascending"] != true);
+  }
+
   static SheetLink? fromJson(Object? j) {
     if (j is! Map) return null;
     var id = jsonId(j["id"], ""),
@@ -338,6 +374,7 @@ class SheetLink {
         series: jsonColumns(j["series"]),
         sortBy: n("sortBy", -1),
         descending: j["ascending"] != true,
+        thenBy: jsonList(j["thenBy"], _sortLevel, most: maxThenBy),
         top: n("top", 0),
         whereColumn: n("whereColumn", -1),
         where: jsonString(j["where"], ""),
@@ -364,6 +401,7 @@ class SheetLink {
       listEquals(other.series, series) &&
       other.sortBy == sortBy &&
       other.descending == descending &&
+      listEquals(other.thenBy, thenBy) &&
       other.top == top &&
       other.whereColumn == whereColumn &&
       other.where == where &&
@@ -388,6 +426,7 @@ class SheetLink {
         Object.hashAll(series),
         sortBy,
         descending,
+        Object.hashAll(thenBy),
         top,
         whereColumn,
         where,
@@ -1182,9 +1221,14 @@ final Expando<Map<CellRange, (List<double>, double)>> _ruleNumbersOf =
       return (out..sort(), out.fold<double>(0, (a, b) => a + b) / out.length);
     });
 
+/// _sortValue is [v] as a view sorts it: words a table reads as a number
+/// ("−5", "£1,200") that number, so a table sorts what it draws as a fall
+/// as one.
+Object? _sortValue(Object? v) => v is String ? tableNumber(v) ?? v : v;
+
 /// viewRows is the sheet rows view [link] shows of [sheet] under its
 /// headings, in order: filtered by its [SheetLink.where], sorted by its
-/// column, cut to its top.
+/// column and the levels after it, cut to its top.
 List<int> viewRows(DataSheet sheet, SheetLink link) {
   var g = link.range;
   // Rows past the sheet's last are empty: a view of "A1:A1000000" over
@@ -1201,9 +1245,19 @@ List<int> viewRows(DataSheet sheet, SheetLink link) {
     ];
   }
   if (link.sortBy >= 0) {
-    var c = g.c0 + link.sortBy;
-    rows = sortedCells(rows, (r) => sheetValue(sheet, r, c),
-        descending: link.descending);
+    // Each sort keeps the order of the rows it finds equal, so sorting by
+    // the last level first leaves each level deciding only the ties of the
+    // one before. A level past the range's last column reads nothing.
+    var levels = [
+      (column: link.sortBy, descending: link.descending),
+      ...link.thenBy,
+    ];
+    for (var l in levels.reversed) {
+      if (l.column >= g.cols) continue;
+      rows = sortedCells(
+          rows, (r) => _sortValue(sheetValue(sheet, r, g.c0 + l.column)),
+          descending: l.descending);
+    }
   }
   if (link.top > 0 && rows.length > link.top) rows = rows.sublist(0, link.top);
   return rows;

@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:bruig/plugin_system/canvas/model/audio_settings.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_background.dart';
-import 'package:bruig/plugin_system/canvas/model/dialogue.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_estimate.dart';
@@ -13,9 +12,11 @@ import 'package:bruig/plugin_system/canvas/model/canvas_guides.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_pages.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/devices.dart';
+import 'package:bruig/plugin_system/canvas/model/dialogue.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/background_element.dart';
@@ -32,7 +33,6 @@ import 'package:bruig/plugin_system/canvas/model/responsive_layout.dart';
 import 'package:bruig/plugin_system/canvas/model/session.dart';
 import 'package:bruig/plugin_system/canvas/model/text_fields.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
 // What a document is made of and read with, so whatever imports a document
 // has them: its background, its limits, and reading an element by kind.
@@ -1323,70 +1323,76 @@ class CanvasDocument {
     }
 
     // Tables and charts saved without sheets are given sheets of their own,
-    // and a source one kept of its own goes onto its sheet.
-    return dataRefreshed(sourcesAdopted(
-        dataAdopted(CanvasDocument(
-          title: jsonString(json["title"], _defaults.title),
-          size: jsonSpec(json["size"], CanvasSize.fromJson, _defaults.size),
-          background: jsonSpec(json["background"], CanvasBackground.fromJson,
-              _defaults.background),
-          guides:
-              jsonSpec(json["guides"], CanvasGuides.fromJson, _defaults.guides),
-          elements: elements,
-          estimate: jsonSpec(
-              json["estimate"], CanvasEstimate.fromJson, _defaults.estimate),
-          frames: frames,
-          frameRate: jsonInt(json["frameRate"], _defaults.frameRate)
-              .clamp(minFrameRate, maxFrameRate),
-          actions: actions,
-          scenes: scenes,
-          sceneAt: jsonInt(json["sceneAt"], _defaults.sceneAt),
-          kind: CanvasKind.fromName(jsonStr(json["kind"])),
-          pages: jsonSpec(json["pages"], PagesSpec.fromJson, _defaults.pages),
-          masterMix: jsonSpec(
-              json["masterMix"], MasterMix.fromJson, _defaults.masterMix),
-          scenesBus: jsonSpec(json["scenesBus"], ChannelMix.fromJson, null) ??
-              _olderScenesBus(json) ??
-              _defaults.scenesBus,
-          audio: AudioSettings.fromJson(json["audio"]),
-          hasCanvas: json["noCanvas"] != true,
-          returns: json["returns"] is List
-              ? jsonList(json["returns"], ReturnChannel.fromJson,
-                  most: maxReturns)
-              : defaultReturns,
-          session: SessionGrid.fromJson(json["session"]),
-          game: json["game"] == true,
-          gameStart: jsonString(json["gameStart"], _defaults.gameStart),
-          masterOver: json["masterOver"] == true,
-          playerControls: {
-            if (json["playerControls"] case Map raw)
-              for (var MapEntry(key: p, value: list) in raw.entries)
-                if (int.tryParse("$p") case var n? when n >= 2 && n <= 4)
-                  if (list is List) n: jsonList(list, ControlAction.fromJson),
-          },
-          counts: jsonList(json["counts"], GameCount.fromJson),
-          controls: json["controls"] is List
-              ? jsonList(json["controls"], ControlAction.fromJson)
-              : null,
-          master: jsonSpec(json["master"], CanvasScene.fromJson, null),
-          masterOn: jsonBool(json["masterOn"], false),
-          cast: jsonObjects(json["cast"], elementFromJson,
-              most: maxSceneElements),
-          // Only where there is a master, switched on, to be on.
-          onMaster: jsonBool(json["onMaster"], false) &&
-              jsonBool(json["masterOn"], false) &&
-              json["master"] is Map<String, dynamic>,
-          targets: jsonList(json["targets"], jsonStr),
-          cues: jsonList(json["cues"], TimelineCue.fromJson)
-            ..sort((a, b) => a.frame.compareTo(b.frame)),
-          words: jsonList(json["words"], SpokenWord.fromJson)
-            ..sort((a, b) => a.frame.compareTo(b.frame)),
-          dialogue: DialogueSpec.fromJson(json["dialogue"]),
-          textStyles: jsonList(json["textStyles"], NamedTextStyle.fromJson),
-          scores: jsonObjects(json["scores"], MusicScore.fromJson),
-          sheets: DataSheet.listFromJson(json["sheets"]),
-        )),
-        ownSourcesIn(json)));
+    // and a source or a table's order one kept of its own goes onto its
+    // sheet or its view of it.
+    return dataRefreshed(sortsAdopted(
+        sourcesAdopted(
+            dataAdopted(CanvasDocument(
+              title: jsonString(json["title"], _defaults.title),
+              size: jsonSpec(json["size"], CanvasSize.fromJson, _defaults.size),
+              background: jsonSpec(json["background"],
+                  CanvasBackground.fromJson, _defaults.background),
+              guides: jsonSpec(
+                  json["guides"], CanvasGuides.fromJson, _defaults.guides),
+              elements: elements,
+              estimate: jsonSpec(json["estimate"], CanvasEstimate.fromJson,
+                  _defaults.estimate),
+              frames: frames,
+              frameRate: jsonInt(json["frameRate"], _defaults.frameRate)
+                  .clamp(minFrameRate, maxFrameRate),
+              actions: actions,
+              scenes: scenes,
+              sceneAt: jsonInt(json["sceneAt"], _defaults.sceneAt),
+              kind: CanvasKind.fromName(jsonStr(json["kind"])),
+              pages:
+                  jsonSpec(json["pages"], PagesSpec.fromJson, _defaults.pages),
+              masterMix: jsonSpec(
+                  json["masterMix"], MasterMix.fromJson, _defaults.masterMix),
+              scenesBus:
+                  jsonSpec(json["scenesBus"], ChannelMix.fromJson, null) ??
+                      _olderScenesBus(json) ??
+                      _defaults.scenesBus,
+              audio: AudioSettings.fromJson(json["audio"]),
+              hasCanvas: json["noCanvas"] != true,
+              returns: json["returns"] is List
+                  ? jsonList(json["returns"], ReturnChannel.fromJson,
+                      most: maxReturns)
+                  : defaultReturns,
+              session: SessionGrid.fromJson(json["session"]),
+              game: json["game"] == true,
+              gameStart: jsonString(json["gameStart"], _defaults.gameStart),
+              masterOver: json["masterOver"] == true,
+              playerControls: {
+                if (json["playerControls"] case Map raw)
+                  for (var MapEntry(key: p, value: list) in raw.entries)
+                    if (int.tryParse("$p") case var n? when n >= 2 && n <= 4)
+                      if (list is List)
+                        n: jsonList(list, ControlAction.fromJson),
+              },
+              counts: jsonList(json["counts"], GameCount.fromJson),
+              controls: json["controls"] is List
+                  ? jsonList(json["controls"], ControlAction.fromJson)
+                  : null,
+              master: jsonSpec(json["master"], CanvasScene.fromJson, null),
+              masterOn: jsonBool(json["masterOn"], false),
+              cast: jsonObjects(json["cast"], elementFromJson,
+                  most: maxSceneElements),
+              // Only where there is a master, switched on, to be on.
+              onMaster: jsonBool(json["onMaster"], false) &&
+                  jsonBool(json["masterOn"], false) &&
+                  json["master"] is Map<String, dynamic>,
+              targets: jsonList(json["targets"], jsonStr),
+              cues: jsonList(json["cues"], TimelineCue.fromJson)
+                ..sort((a, b) => a.frame.compareTo(b.frame)),
+              words: jsonList(json["words"], SpokenWord.fromJson)
+                ..sort((a, b) => a.frame.compareTo(b.frame)),
+              dialogue: DialogueSpec.fromJson(json["dialogue"]),
+              textStyles: jsonList(json["textStyles"], NamedTextStyle.fromJson),
+              scores: jsonObjects(json["scores"], MusicScore.fromJson),
+              sheets: DataSheet.listFromJson(json["sheets"]),
+            )),
+            ownSourcesIn(json)),
+        ownSortsIn(json)));
   }
 
   /// decode returns null rather than throwing, so a file that will not parse

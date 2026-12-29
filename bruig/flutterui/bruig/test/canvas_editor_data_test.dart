@@ -1,33 +1,36 @@
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/table_data_editor.dart';
-import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/sidebar/layers_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/motion/own_style.dart'
     show OwnStyle;
-import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bruig/plugin_system/canvas/ui/sidebar/layers_panel.dart';
+
+import 'support/canvas_app.dart';
 import 'support/canvas_panel_helpers.dart';
-import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
-import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_editor_data_test.dart is a table's and a chart's settings: their
 // look, numbers, animation and own data source.
@@ -344,24 +347,23 @@ void main() {
 
     testWidgets("the panel is ordered by what it is about",
         semanticsEnabled: false, (tester) async {
-      // The cells, then where they come from, then their order -- what the
-      // table says -- and only after that how it looks. The look is two sets
-      // of type controls and a dozen colour rows, which is what pushed the
-      // data and the order off the bottom of the panel.
+      // The cells, then where they come from -- what the table says -- and
+      // only after that how it looks. The look is two sets of type controls
+      // and a dozen colour rows, which is what pushed the data off the bottom
+      // of the panel. The order is the view's, set with the view.
       await panel(tester);
       // Presets is not among them: it is one uncaptioned line at the top of
       // the panel rather than a section that has to be opened to find one
       // button.
       expect(find.byKey(const ValueKey("elementPresets")), findsOneWidget);
       // Batch 3 of the rebuild: the Text panel's sections, and in its
-      // Content the cells, where they come from, their order and its
-      // special cells, in that order.
+      // Content the cells, where they come from and its special cells, in
+      // that order.
       expect(sections(tester), ["Content", "Look", "Layout", "Motion", "More"]);
       double top(String fold) =>
           tester.getTopLeft(find.byKey(ValueKey("expander-$fold"))).dy;
       expect(top("tableCells"), lessThan(top("tableSource")));
-      expect(top("tableSource"), lessThan(top("tableSort")));
-      expect(top("tableSort"), lessThan(top("tableRules")));
+      expect(top("tableSource"), lessThan(top("tableRules")));
     });
 
     testWidgets("the two sets of type controls fold away inside Style",
@@ -435,10 +437,8 @@ void main() {
       // means opening it, finding the button, and closing it again, every
       // time.
       var controller = await panel(tester);
-      controller.replaceElement((tableIn(controller)).copyWith(
-        headerRow: true,
-        sort: const TableSort(levels: [TableSortLevel(column: 1)]),
-      ));
+      controller
+          .replaceElement((tableIn(controller)).copyWith(headerRow: true));
       await tester.pumpAndSettle();
 
       // A table showing a sheet reads its rows from it at every change: the
