@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Rect;
 
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 import 'support/data_samples.dart';
 import 'support/element_samples.dart';
@@ -60,18 +62,6 @@ const hugeOnlyIn = {
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
 const samplesFailingYet = <String, Map<String, String>>{
-  "Table": _tableRowsKept,
-  "Table, filled": _tableRowsKept,
-  "Table, every part used": {
-    "a field of the wrong type falls back, never throws":
-        "a sort's levels are cast to a List (TableSort.fromJson, stage 1)",
-    "a received file cannot make it huge":
-        "a table's column widths, rules, sort levels and cell kinds are read "
-            "at any length (stage 1)",
-    "a received list of a million good entries is cut":
-        "a table's rows, column widths, rules, hidden headings and sort "
-            "levels are read at any number (stage 1)",
-  },
   "Background, a 3D stage with every setting": {
     "a received file cannot make it huge":
         "a track's keyframes are read at any number (ElementTrack.fromJson)",
@@ -80,40 +70,97 @@ const samplesFailingYet = <String, Map<String, String>>{
   },
 };
 
-/// _failingYet are the tests here of what reading does not do yet, each
-/// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "a table whose hidden heading is infinity still opens":
-      "Infinity.toInt() throws in TableElement.fromJson (stage 1)",
-  "a table whose sort's levels are not a list still opens":
-      "TableSort.fromJson casts its levels to a List (stage 1)",
-};
-
-/// _opens is the test [name]: a new table, saved and then spoilt by
-/// [spoil], is still read.
-void _opens(String name, void Function(Map<String, dynamic> json) spoil) {
-  test(name, () {
-    var json = written(const TableElement(ElementBase(id: "t")));
-    spoil(json);
-    expect(elementFromJson(json), isA<TableElement>());
-  }, skip: _failingYet[name]);
-}
-
-/// _tableRowsKept is what a table sample with only rows still fails.
-const _tableRowsKept = {
-  "a received list of a million good entries is cut":
-      "a table's rows are read at any number (TableElement.fromJson, "
-          "stage 1)",
-};
+/// _tableRowsKept is how many of a million rows like [entry] a table keeps:
+/// as many as a sheet holds cells for, as it views one.
+int _tableRowsKept(String key, Object? entry) =>
+    key == "rows" && entry is List && entry.isNotEmpty
+        ? DataSheet.maxCells ~/ entry.length
+        : 300000;
 
 void main() {
   // jsonDecode reads 1e999 as infinity, which no whole number is: a whole
   // document's numbers are made finite as it is decoded (finiteJson), but
   // an element preset's file or a script's element is read as it came.
-  _opens("a table whose hidden heading is infinity still opens",
-      (json) => json["hiddenHeaders"] = [double.infinity]);
-  _opens("a table whose sort's levels are not a list still opens",
-      (json) => json["sort"] = {"levels": 5});
+  test("a table whose hidden heading is infinity still opens", () {
+    var json = written(const TableElement(ElementBase(id: "t")));
+    json["hiddenHeaders"] = [double.infinity];
+    expect(elementFromJson(json), isA<TableElement>());
+  });
+
+  // A received table is held to what can be drawn: lengths to what a page
+  // holds, its header's height above none, names as names, and a cell as
+  // a sheet's cell is read, a list or object in one as empty.
+  test(
+      "a received table's lengths, names and cells are held to what can be "
+      "drawn", () {
+    var long = "x" * 100000;
+    var big = <String, Object>{
+      for (var k in ["ls", "lw", "bw", "r", "pad", "minw", "minh", "nx"])
+        k: 1e9,
+      "inset": -1e9,
+      "ny": -1e9,
+      "weight": 1e9,
+    };
+    var t = elementFromJson({
+      "kind": "table",
+      "id": "t",
+      "rows": [
+        [
+          "a",
+          {"b": 1},
+          [2],
+          3,
+          true
+        ]
+      ],
+      "pad": 1e9,
+      "padTop": -5,
+      "gridWidth": 1e9,
+      "cr": 1e9,
+      "headerRatio": -2,
+      "cols": [-1, 1e9],
+      "style": long,
+      "ribbon": long,
+      "picked": 1e12,
+      "rules": [
+        {
+          for (var k in ["col", "rows", "match", "name", "keyCol"]) k: long,
+          "keys": [long],
+          "when": {"col": long, "op": ">=", "v": double.infinity},
+          "style": big,
+        }
+      ],
+    }) as TableElement;
+    expect(t.rows.single, ["a", "", "", "3", "true"]);
+    expect([t.cellPadding, t.gridWidth, t.cornerRadius],
+        everyElement(maxDesignLength));
+    expect(t.topPad, 0);
+    expect(t.headerHeightRatio, greaterThan(0));
+    expect(t.columnWidths, [0, maxDesignLength]);
+    expect([t.style.length, t.ribbon.length], everyElement(maxLabelLength));
+    expect(t.picked, lessThanOrEqualTo(DataSheet.maxColumns));
+    var rule = t.rules.single;
+    expect([
+      for (var s in [rule.column, rule.rows, rule.match, rule.name]) s.length,
+      rule.keyColumn.length,
+      rule.keys.single.length,
+      rule.when!.column.length,
+    ], everyElement(maxLabelLength));
+    expect(rule.when!.value, 0);
+    var look = rule.style;
+    expect([
+      look.letterSpacing,
+      look.letterWidth,
+      look.borderWidth,
+      look.radius,
+      look.textPad,
+      look.minWidth,
+      look.minHeight,
+      look.nudgeX,
+    ], everyElement(maxDesignLength));
+    expect([look.inset, look.nudgeY], everyElement(-maxDesignLength));
+    expect(look.weight, 1000);
+  });
 
   // No build put a stage or scenery on the page by itself, but a file may
   // still name one: it opens as a placeholder, as a kind from a newer build
@@ -155,6 +202,7 @@ void main() {
         own: (i, _, __) => i == 0 ? own : const {},
         ownHuge: (i, _, __) => i == 0 && !unbounded ? own : const {},
         failing: samplesFailingYet[name] ?? const {},
+        mostKept: element is TableElement ? _tableRowsKept : null,
         skipMillion: unboundedYet[element.kind]);
   }
 }

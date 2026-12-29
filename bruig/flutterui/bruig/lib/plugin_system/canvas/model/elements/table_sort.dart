@@ -37,6 +37,9 @@ class TableSortLevel {
       );
 }
 
+/// _maxSortLevels is the most columns a sort orders by, as the panel offers.
+const _maxSortLevels = 3;
+
 /// TableSort is the whole order: up to three columns, and the first column.
 class TableSort {
   /// levels are tried in turn: each decides only the rows the last left equal.
@@ -75,10 +78,8 @@ class TableSort {
       };
 
   factory TableSort.fromJson(Map<String, dynamic> json) => TableSort(
-        levels: [
-          for (var l in (json["levels"] as List? ?? const []))
-            if (l is Map<String, dynamic>) TableSortLevel.fromJson(l),
-        ],
+        levels: jsonObjects(json["levels"], TableSortLevel.fromJson,
+            most: _maxSortLevels),
         pinFirstColumn: jsonBool(json["pin"], true),
       );
 }

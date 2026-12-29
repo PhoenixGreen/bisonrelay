@@ -1,23 +1,30 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/element_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_table_hostile_test.dart draws tables a sheet or a received canvas
-// may hold but no one designs for: ten thousand rows, a cell of two million
-// characters, numbers past what a double holds, nested JSON where a number
-// should be, ten thousand rules, every way of drawing a cell on values it
-// cannot read, cards and each turn at ten thousand rows. Each must draw
-// without throwing, inside a budget: a table is painted every frame, so a
-// slow one stalls the app.
+// may hold but no one designs for: a cell of two million characters,
+// numbers past what a double holds, nested JSON where a number should be,
+// ten thousand rules, every way of drawing a cell on values it cannot read,
+// cards and each turn at ten thousand rows. Each must draw without
+// throwing, inside a budget: a table is painted every frame, so a slow one
+// stalls the app. Ten thousand rows drawn plain are held to a tighter
+// budget in canvas_table_cost_test, and the panel of a table too big to
+// draw whole is here.
 
 /// _budget is how long one draw may take: the fastest of three, the second
 /// and third tried only when the first is over, as the suite runs on a
@@ -25,30 +32,6 @@ import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 const _budget = Duration(milliseconds: 250);
 
 const _rect = Rect.fromLTWH(0, 0, 400, 260);
-
-/// _failingYet are the cases that are over their budget or never finish
-/// today, each with what it takes now and when it is put right: skipped
-/// until then. Each runs under a timeout, so one that hangs is stopped.
-const _failingYet = <String, String>{
-  "10,000 rows of 8 columns":
-      "every cell is drawn, rows under a pixel included: 1.8 s a draw "
-          "(stage 1)",
-  "a cell of two million characters":
-      "its width is measured by laying it out whole: more than three "
-          "minutes (stage 1)",
-  "10,000 rules":
-      "each rule's reach is worked out again for every cell: 340 ms a "
-          "draw (stage 1)",
-  "cards at 10,000 rows":
-      "the whole table is drawn once per card: 18 s a draw (stage 1)",
-  "10,000 rows half arrived, together":
-      "every cell is drawn, as plain: 1.8 s a draw (stage 1)",
-  "10,000 rows half arrived, rows":
-      "the whole table is drawn once per row in: hours a draw (stage 1)",
-  "10,000 rows half arrived, columns":
-      "the whole table is drawn once per column in: 12 s a draw "
-          "(stage 1)",
-};
 
 /// _hostile are values a cell may hold that no way of drawing one reads:
 /// numbers past a double's range either way, infinity spelled out, a
@@ -105,11 +88,28 @@ void _case(String name, TableElement Function() make, {bool arriving = false}) {
       if (again < fastest) fastest = again;
     }
     expect(fastest, lessThan(_budget));
-  }, skip: _failingYet[name], timeout: const Timeout(Duration(seconds: 20)));
+  }, timeout: const Timeout(Duration(seconds: 20)));
 }
 
 void main() {
-  _case("10,000 rows of 8 columns", () => _rows(10000));
+  // Past maxDrawnCells, rows are left undrawn (canvas_table_cells_test):
+  // the panel says so, or the empty foot of the table looks like a fault.
+  testWidgets("a table too big to draw whole says in its panel how much is",
+      semanticsEnabled: false, (tester) async {
+    var controller = CanvasController(
+        const CanvasDocument().addElement(_rows(1000, cols: 8)));
+    addTearDown(controller.dispose);
+    controller.selectOnly("t");
+    await pumpCanvasApp(tester, settingsSidebar(controller),
+        size: const Size(1400, 900));
+    var note = find.byKey(const ValueKey("tableRowsDrawn"));
+    expect(note, findsOneWidget);
+    expect(
+        find.descendant(
+            of: note, matching: find.textContaining("625 of its 1001 rows")),
+        findsOneWidget);
+  });
+
   _case(
       "a cell of two million characters",
       () => _rows(3).copyWith(rows: [

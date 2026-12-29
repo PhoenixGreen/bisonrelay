@@ -281,7 +281,10 @@ that decides where a glyph goes: the words (it applies the case), the type
 outline, or shadow and glow) and, for a fade, the box. It answers its size,
 its lines, the boxes of a range of characters, the character at a point, how
 many characters fit in a height, and draws itself. Laid-out paragraphs are
-kept in one cache keyed by those inputs.
+kept in one cache keyed by those inputs, the oldest let go first past
+`_layoutCap`: more than a table draws (`maxDrawnCells`) with the page's
+other words beside it, since a table read in order every frame past the
+cap finds none of its cells and lays every one out again.
 
 **The rule:** whatever draws or measures a text's words asks
 `layOutWords`, and the parts are a required argument (an empty list where
@@ -2586,6 +2589,45 @@ Where a step carries it, `asStep` and `showingStep`. Then its control
 `ui/settings/chart_settings.dart`) and `fullChart`;
 `test/canvas_chart_received_test.dart` fails if `copyWith` cannot change
 it or the round trip loses it.
+
+## Tables
+
+A table (`TableElement`, `model/elements/table_element.dart`) is a grid of
+strings that views a sheet (see Data), its looks in rules (`TableRule`, a
+`TableCellStyle` over the cells a column, rows and match reach) and its
+columns drawn as words or as `columnKinds`. `render/table_painter.dart`
+draws it every frame, so:
+
+- **What depends only on the table and its size is kept with it**, by
+  `keptBy` as a chart's is: which rules reach which columns and rows, its
+  group rows, merged runs and heat ranges (`_TableCells`); its column
+  widths, row heights, text fit and the table scaled to that fit
+  (`_laidOut`); its edges and its banded rules' boxes where it is drawn
+  (`_edgesOf`); what the rules make of each cell, the first time it is
+  drawn; and a card table's lowered table and layout. A changed table is a
+  new element, so nothing kept outlives it.
+- **It draws at most `maxDrawnCells` cells.** The rows past them keep
+  their room, undrawn, and its panel says how many are drawn
+  (`tableRowsDrawn`). A row under two pixels tall gets its colours only, no
+  words or marks; a cell's text is cut to what its box could ever show
+  before it is laid out (`_seen`).
+- **A band of it can be drawn alone**: `paintTable`'s `band` is a stretch
+  of rows or columns, and only the cells it crosses (and their neighbours,
+  for a clip's part-pixel edge) are drawn. An arrival a row or a column at
+  a time (`paintTableInTurn`, `TableTurn`) draws each band so, clipped to
+  it, the rows past those drawn coming in as one; a card table draws each
+  card's own column so.
+- **What a received table is bounded to**: its rows as a sheet's cells are
+  read (`DataSheet.cellsFromJson`: at most `DataSheet.maxCells`, a list or
+  object in a cell reading as empty), its lists to a sheet's columns or
+  their own limits (rules, a rule's keys, sort levels), its lengths through
+  `jsonLength`, its header's height to a range about the panel's, and its
+  names through `jsonLabel`.
+
+`canvas_table_cost_test.dart` holds a table drawn again to laying out no
+paragraph and working nothing out, and its heavy cases to a budget;
+`canvas_table_hostile_test.dart` holds the tables no one designs for (see
+Tests).
 
 ## The editor
 

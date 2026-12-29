@@ -24,9 +24,6 @@ import 'support/held_pictures.dart';
 /// _failingYet are the tests here of what the app does not draw yet, each
 /// with what is wrong and when it is put right: skipped until then.
 const _failingYet = <String, String>{
-  "an arrival row by row costs about one drawing of the table":
-      "each row in draws the whole table clipped to it: 900 ms against "
-          "22 ms at 100 rows (stage 1)",
   "a fall written with a real minus is drawn as a fall":
       "the change kind strips the minus as a stray character, drawing a "
           "rise of one (stage 2)",
@@ -39,6 +36,22 @@ const _failingYet = <String, String>{
       "a merged cell paints the clear cell fill over its rows "
           "(stage 3)",
 };
+
+/// pixels is [e] drawn on a [width] x [height] picture, as bytes.
+Future<Uint8List> pixels(TableElement e,
+    {int width = 400, int height = 200}) async {
+  var recorder = ui.PictureRecorder();
+  paintTable(ui.Canvas(recorder),
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), e);
+  var image = await recorder.endRecording().toImage(width, height);
+  try {
+    return (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
+        .buffer
+        .asUint8List();
+  } finally {
+    image.dispose();
+  }
+}
 
 void main() {
   group("a table", () {
@@ -59,22 +72,6 @@ void main() {
           cellSpec:
               cell ?? const TextSpec(fontSize: 14, align: TextAlignSpec.left),
         );
-
-    Future<Uint8List> pixels(TableElement e,
-        {int width = 400, int height = 200}) async {
-      var recorder = ui.PictureRecorder();
-      paintTable(ui.Canvas(recorder),
-          Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), e);
-      var image = await recorder.endRecording().toImage(width, height);
-      try {
-        return (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-      } finally {
-        image.dispose();
-      }
-    }
 
     test("the header column is drawn, not merely typed", () async {
       // The switch changed the type in column one and nothing else, so on a
@@ -1520,26 +1517,92 @@ void main() {
         ["Hull, City", "6"],
       ]);
     });
+
+    // A row in turn is that row drawn, not the whole table clipped to it:
+    // halfway in, an arrival row by row draws about one table's worth.
+    test("an arrival row by row costs about one drawing of the table", () {
+      var e = TableElement(const ElementBase(id: "t", width: 400, height: 260),
+          rows: [
+            for (var r = 0; r < 100; r++)
+              [for (var c = 0; c < 8; c++) "${r * 8 + c}"]
+          ],
+          turn: TableTurn.rows,
+          animation:
+              const ElementAnimation(preset: ElementAnimationPreset.fadeIn));
+      const box = Rect.fromLTWH(0, 0, 400, 260);
+      Duration once(void Function(ui.Canvas) draw) {
+        var clock = Stopwatch()..start();
+        var rec = ui.PictureRecorder();
+        draw(ui.Canvas(rec));
+        rec.endRecording().dispose();
+        return clock.elapsed;
+      }
+
+      void drawPlain(ui.Canvas c) => paintTable(c, box, e);
+      void drawInTurn(ui.Canvas c) => paintTableInTurn(
+          c,
+          box,
+          e,
+          const Keyframe(frame: 0, values: {KeyframeChannel.reveal: 0.5}),
+          null);
+      // Timed rather than counted (a drawing drops what its clip hides, so
+      // what it holds says nothing of the work), the fastest of three each
+      // way, as the suite runs on a loaded machine.
+      once(drawPlain);
+      var plain = [once(drawPlain), once(drawPlain), once(drawPlain)]
+          .reduce((a, b) => a < b ? a : b);
+      var inTurn = once(drawInTurn);
+      for (var i = 1; i < 3 && inTurn >= plain * 3; i++) {
+        var again = once(drawInTurn);
+        if (again < inTurn) inTurn = again;
+      }
+      expect(inTurn, lessThan(plain * 3));
+    });
+
+    // Below two pixels no letter can be made out, and a sheet's thousand
+    // rows in a small box were each written every frame regardless.
+    test("a row under two pixels tall has nothing written in it", () async {
+      var e = TableElement(const ElementBase(id: "t", width: 400, height: 260),
+          rows: [
+            for (var r = 0; r < 150; r++) ["Row $r", "$r"]
+          ],
+          headerRow: false,
+          zebra: false,
+          grid: TableGrid.none,
+          showOutline: false,
+          cellSpec: const TextSpec(fontSize: 14, color: Color(0xFF000000)));
+      var px = await pixels(e, height: 260);
+      expect(
+          [for (var i = 3; i < px.length; i += 4) px[i]].every((a) => a == 0),
+          isTrue);
+    });
+
+    // A table draws at most maxDrawnCells: the rows past them keep their
+    // room, undrawn, so a sheet of a million cells draws in a frame.
+    test("rows past the cells a table draws are left undrawn", () async {
+      var e = TableElement(const ElementBase(id: "t", width: 400, height: 4000),
+          rows: [
+            for (var r = 0; r < 2000; r++) ["", "", "", ""]
+          ],
+          headerRow: false,
+          zebraFill: const Color(0xFFFF0000),
+          grid: TableGrid.none,
+          showOutline: false);
+      expect(tableRowsDrawn(e), maxDrawnCells ~/ 4);
+      var px = await pixels(e, height: 4000);
+      // Every second row striped, each about two pixels tall.
+      var heights = tableRowHeights(e, const Rect.fromLTWH(0, 0, 400, 4000));
+      int alphaInRow(int r) {
+        var y = heights.take(r).fold(0.0, (a, b) => a + b) + heights[r] / 2;
+        return px[(y.floor() * 400 + 200) * 4 + 3];
+      }
+
+      expect(alphaInRow(1249), 255, reason: "the last row drawn");
+      expect(alphaInRow(1251), 0, reason: "a row past them");
+    });
   });
 
   group("what a table should draw and does not yet", () {
-    /// rgba is [e] drawn on a [width] x [height] picture, as bytes.
-    Future<Uint8List> rgba(TableElement e,
-        {int width = 400, int height = 200}) async {
-      var recorder = ui.PictureRecorder();
-      paintTable(ui.Canvas(recorder),
-          Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), e);
-      var image = await recorder.endRecording().toImage(width, height);
-      try {
-        return (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-      } finally {
-        image.dispose();
-      }
-    }
-
     /// count is how many pixels of [bytes] are [colour], to within a step.
     int count(Uint8List bytes, Color colour) {
       int at(double v) => (v * 255).round();
@@ -1568,7 +1631,7 @@ void main() {
           columnKinds: {
             1: "change"
           });
-      var drawn = await rgba(e);
+      var drawn = await pixels(e);
       expect(count(drawn, fall), greaterThan(0));
       expect(count(drawn, rise), 0);
     }, skip: _failingYet[name]);
@@ -1610,7 +1673,7 @@ void main() {
               gridColor: Color(0xFFFF0000)));
       var heights = tableRowHeights(e, const Rect.fromLTWH(0, 0, 400, 210));
       var under = heights.first.round();
-      var drawn = await rgba(e, width: 400, height: 210);
+      var drawn = await pixels(e, width: 400, height: 210);
       // The rule's row, between the cells' padding: nothing else is there.
       var lit = 0;
       for (var x = 0; x < 400; x++) {
@@ -1640,7 +1703,7 @@ void main() {
       // The second row below the header is striped; its merged cell's far
       // corner holds no words.
       var y = (heights[0] + heights[1] + 3).round();
-      var drawn = await rgba(e);
+      var drawn = await pixels(e);
       var i = (y * 400 + 190) * 4;
       expect([drawn[i], drawn[i + 1], drawn[i + 2], drawn[i + 3]],
           isNot([255, 0, 0, 255]));
@@ -1648,48 +1711,6 @@ void main() {
       var j = (y * 400 + 390) * 4;
       expect([drawn[j], drawn[j + 1], drawn[j + 2], drawn[j + 3]],
           [255, 0, 0, 255]);
-    }, skip: _failingYet[name]);
-
-    // A row in turn is that row drawn, not the whole table clipped to it:
-    // halfway in, an arrival row by row draws about one table's worth.
-    name = "an arrival row by row costs about one drawing of the table";
-    test(name, () {
-      var e = TableElement(const ElementBase(id: "t", width: 400, height: 260),
-          rows: [
-            for (var r = 0; r < 100; r++)
-              [for (var c = 0; c < 8; c++) "${r * 8 + c}"]
-          ],
-          turn: TableTurn.rows,
-          animation:
-              const ElementAnimation(preset: ElementAnimationPreset.fadeIn));
-      const box = Rect.fromLTWH(0, 0, 400, 260);
-      Duration once(void Function(ui.Canvas) draw) {
-        var clock = Stopwatch()..start();
-        var rec = ui.PictureRecorder();
-        draw(ui.Canvas(rec));
-        rec.endRecording().dispose();
-        return clock.elapsed;
-      }
-
-      void drawPlain(ui.Canvas c) => paintTable(c, box, e);
-      void drawInTurn(ui.Canvas c) => paintTableInTurn(
-          c,
-          box,
-          e,
-          const Keyframe(frame: 0, values: {KeyframeChannel.reveal: 0.5}),
-          null);
-      // Timed rather than counted (a drawing drops what its clip hides, so
-      // what it holds says nothing of the work), the fastest of three each
-      // way, as the suite runs on a loaded machine.
-      once(drawPlain);
-      var plain = [once(drawPlain), once(drawPlain), once(drawPlain)]
-          .reduce((a, b) => a < b ? a : b);
-      var inTurn = once(drawInTurn);
-      for (var i = 1; i < 3 && inTurn >= plain * 3; i++) {
-        var again = once(drawInTurn);
-        if (again < inTurn) inTurn = again;
-      }
-      expect(inTurn, lessThan(plain * 3));
     }, skip: _failingYet[name]);
   });
 }

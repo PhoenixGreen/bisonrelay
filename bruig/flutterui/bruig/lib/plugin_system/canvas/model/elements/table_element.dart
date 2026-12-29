@@ -1,7 +1,7 @@
-import 'package:bruig/components/paint_spec.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
@@ -58,6 +58,19 @@ enum TableTurn {
     return ((through - start) / length).clamp(0.0, 1.0).toDouble();
   }
 }
+
+/// _maxTableRules is the most rules a table is read with: each is a row in
+/// the Table tab and a person makes a handful, while each is tried against
+/// every cell drawn.
+const _maxTableRules = 1000;
+
+/// _maxRuleKeys is the most rows a rule follows by what they say (see
+/// [TableRule.keys]): far more than a table a person reads has.
+const _maxRuleKeys = 1000;
+
+/// _minHeaderRatio and _maxHeaderRatio bound a header's height against a
+/// row's as read: wider than the panel offers, and never none or below.
+const _minHeaderRatio = 0.1, _maxHeaderRatio = 10.0;
 
 /// TableCellStyle is a look one rule paints onto the cells it matches.
 /// Every field has a "leave it alone" value: a rule is an exception.
@@ -260,9 +273,10 @@ class TableCellStyle {
         textColor: colorFromJson(json["fg"], _defaults.textColor),
         fontScale:
             jsonDouble(json["scale"], _defaults.fontScale).clamp(0.2, 6.0),
-        weight: jsonInt(json["weight"], _defaults.weight),
-        letterSpacing: jsonDouble(json["ls"], _defaults.letterSpacing),
-        letterWidth: jsonDouble(json["lw"], _defaults.letterWidth),
+        weight: jsonInt(json["weight"], _defaults.weight).clamp(0, 1000),
+        letterSpacing:
+            jsonLength(json["ls"], _defaults.letterSpacing, signed: true),
+        letterWidth: jsonLength(json["lw"], _defaults.letterWidth),
         align: json["align"] is String
             ? TextAlignSpec.fromName(jsonStr(json["align"]))
             : null,
@@ -270,19 +284,19 @@ class TableCellStyle {
             ? VerticalAlignSpec.fromName(jsonStr(json["valign"]))
             : null,
         borderColor: colorFromJson(json["bc"], _defaults.borderColor),
-        borderWidth: jsonDouble(json["bw"], _defaults.borderWidth),
+        borderWidth: jsonLength(json["bw"], _defaults.borderWidth),
         sides: json["sides"] is List && (json["sides"] as List).length == 4
             ? [for (var v in json["sides"] as List) v == true]
             : const [true, true, true, true],
-        radius: jsonDouble(json["r"], _defaults.radius),
-        inset: jsonDouble(json["inset"], _defaults.inset),
+        radius: jsonLength(json["r"], _defaults.radius),
+        inset: jsonLength(json["inset"], _defaults.inset, signed: true),
         hug: !jsonBool(json["fill"], false),
         redact: jsonBool(json["redact"], false),
-        textPad: jsonDouble(json["pad"], _defaults.textPad),
-        minWidth: jsonDouble(json["minw"], _defaults.minWidth),
-        minHeight: jsonDouble(json["minh"], _defaults.minHeight),
-        nudgeX: jsonDouble(json["nx"], _defaults.nudgeX),
-        nudgeY: jsonDouble(json["ny"], _defaults.nudgeY),
+        textPad: jsonLength(json["pad"], _defaults.textPad, signed: true),
+        minWidth: jsonLength(json["minw"], _defaults.minWidth),
+        minHeight: jsonLength(json["minh"], _defaults.minHeight),
+        nudgeX: jsonLength(json["nx"], _defaults.nudgeX, signed: true),
+        nudgeY: jsonLength(json["ny"], _defaults.nudgeY, signed: true),
       );
 }
 
@@ -355,9 +369,8 @@ class TableWhen {
 
   static TableWhen? fromJson(dynamic json) {
     if (json is! Map) return null;
-    var v = json["v"];
-    return TableWhen(jsonString(json["col"], ""),
-        CompareOp.fromSymbol(json["op"]), v is num ? v.toDouble() : 0);
+    return TableWhen(jsonLabel(json["col"], ""),
+        CompareOp.fromSymbol(json["op"]), jsonDouble(json["v"], 0));
   }
 
   @override
@@ -454,11 +467,16 @@ class TableRule {
   static int _columnIndexOf(String spec, List<String> header) {
     var s = spec.trim();
     if (s.isEmpty) return -1;
-    var byName =
-        header.indexWhere((h) => h.trim().toLowerCase() == s.toLowerCase());
+    var byName = _headed(s, header);
     if (byName >= 0) return byName;
     var n = int.tryParse(s);
     return n == null ? -1 : n - 1;
+  }
+
+  /// _headed is the column headed [spec] (trimmed), case aside; -1 if none.
+  static int _headed(String spec, List<String> header) {
+    var wanted = spec.toLowerCase();
+    return header.indexWhere((h) => h.trim().toLowerCase() == wanted);
   }
 
   /// _spans caches parsed ranges: read once per cell per rule per frame, and
@@ -481,11 +499,21 @@ class TableRule {
   bool matchesColumn(int index, List<String> header) {
     var spec = column.trim();
     if (spec.isEmpty) return true;
-
-    var byName =
-        header.indexWhere((h) => h.trim().toLowerCase() == spec.toLowerCase());
+    var byName = _headed(spec, header);
     if (byName >= 0) return byName == index;
     return _spanMatches(spec, index);
+  }
+
+  /// columnsOf is every one of [count] columns [matchesColumn] picks, in
+  /// order: the heading looked for once, not once a column.
+  List<int> columnsOf(List<String> header, int count) {
+    var spec = column.trim();
+    var byName = spec.isEmpty ? -1 : _headed(spec, header);
+    if (byName >= 0) return [if (byName < count) byName];
+    return [
+      for (var c = 0; c < count; c++)
+        if (spec.isEmpty || _spanMatches(spec, c)) c
+    ];
   }
 
   /// _lowered caches each rule text lowered, kept to a few hundred entries:
@@ -573,20 +601,18 @@ class TableRule {
       };
 
   factory TableRule.fromJson(Map<String, dynamic> json) => TableRule(
-        column: jsonString(json["col"], _defaults.column),
-        rows: jsonString(json["rows"], _defaults.rows),
-        match: jsonString(json["match"], _defaults.match),
+        column: jsonLabel(json["col"], _defaults.column),
+        rows: jsonLabel(json["rows"], _defaults.rows),
+        match: jsonLabel(json["match"], _defaults.match),
         how: TableMatch.fromName(jsonStr(json["how"])),
         style:
             jsonSpec(json["style"], TableCellStyle.fromJson, _defaults.style),
-        name: jsonString(json["name"], _defaults.name),
+        name: jsonLabel(json["name"], _defaults.name),
         off: json["off"] == true,
-        keys: [
-          if (json["keys"] is List)
-            for (var k in json["keys"] as List)
-              if (k is String) k
-        ],
-        keyColumn: jsonString(json["keyCol"], _defaults.keyColumn),
+        keys: jsonList(
+            json["keys"], (k) => k is String ? jsonLabel(k, "") : null,
+            most: _maxRuleKeys),
+        keyColumn: jsonLabel(json["keyCol"], _defaults.keyColumn),
         when: TableWhen.fromJson(json["when"]),
       );
 }
@@ -820,21 +846,29 @@ class TableElement extends CanvasElement implements SheetView {
 
   TableCellLook lookAt(int row, int col) {
     if (rules.isEmpty) return TableCellLook._nothing;
-
     var head = header;
+    return lookAmong(row, col, [
+      for (var rule in rules)
+        if (!rule.off &&
+            rule.matchesRow(row) &&
+            (!rule.readsRows ||
+                rule.reachesRow(row, head, (c) => cell(row, c))) &&
+            rule.matchesColumn(col, head))
+          rule
+    ]);
+  }
+
+  /// lookAmong is [lookAt] given the rules known to reach the cell, in
+  /// written order: the painter keeps which rules reach which cells rather
+  /// than ask every rule of every cell each frame.
+  TableCellLook lookAmong(int row, int col, List<TableRule> reaching) {
+    if (reaching.isEmpty) return TableCellLook._nothing;
     var text = cell(row, col);
     String? lower;
     TableCellStyle? style;
     var words = <(TableRule, List<(int, int)>)>[];
 
-    for (var rule in rules) {
-      if (rule.off) continue;
-      if (!rule.matchesRow(row)) continue;
-      if (rule.readsRows && !rule.reachesRow(row, head, (c) => cell(row, c))) {
-        continue;
-      }
-      if (!rule.matchesColumn(col, head)) continue;
-
+    for (var rule in reaching) {
       if (rule.match.isNotEmpty) {
         var runs = rule.runsIn(text, lower ??= text.toLowerCase());
         if (runs.isEmpty) continue;
@@ -1194,16 +1228,14 @@ class TableElement extends CanvasElement implements SheetView {
         if (sheet != null) "sheet": sheet!.toJson(),
       };
 
+  /// fromJson reads a table as a sheet's cells are read
+  /// (DataSheet.cellsFromJson: a nested list or object in a cell reads as
+  /// empty), and every list to what a sheet has columns for.
   factory TableElement.fromJson(Map<String, dynamic> json, ElementBase b) {
-    var raw = json["rows"];
-    var cols = json["cols"];
+    double? side(Object? v) =>
+        jsonNum(v) == null ? null : jsonLength(v, _defaults.cellPadding);
     return TableElement(b,
-        rows: raw is List
-            ? [
-                for (var r in raw)
-                  if (r is List) [for (var c in r) "$c"],
-              ]
-            : const [],
+        rows: DataSheet.cellsFromJson(json["rows"]),
         headerRow: jsonBool(json["headerRow"], true),
         headerColumn: jsonBool(json["headerCol"], false),
         showOutline: !jsonBool(json["noOutline"], false),
@@ -1224,52 +1256,45 @@ class TableElement extends CanvasElement implements SheetView {
         zebra: jsonBool(json["zebra"], true),
         zebraFill: colorFromJson(json["zebraFill"], _defaults.zebraFill),
         grid: TableGrid.fromName(jsonStr(json["grid"])),
-        gridWidth: jsonDouble(json["gridWidth"], _defaults.gridWidth),
+        gridWidth: jsonLength(json["gridWidth"], _defaults.gridWidth),
         gridColor: colorFromJson(json["gridColor"], _defaults.gridColor),
-        cellPadding: jsonDouble(json["pad"], _defaults.cellPadding),
-        padTop:
-            json["padTop"] is num ? (json["padTop"] as num).toDouble() : null,
-        padRight: json["padRight"] is num
-            ? (json["padRight"] as num).toDouble()
-            : null,
-        padBottom: json["padBottom"] is num
-            ? (json["padBottom"] as num).toDouble()
-            : null,
-        padLeft:
-            json["padLeft"] is num ? (json["padLeft"] as num).toDouble() : null,
-        cornerRadius: jsonDouble(json["cr"], _defaults.cornerRadius),
+        cellPadding: jsonLength(json["pad"], _defaults.cellPadding),
+        padTop: side(json["padTop"]),
+        padRight: side(json["padRight"]),
+        padBottom: side(json["padBottom"]),
+        padLeft: side(json["padLeft"]),
+        cornerRadius: jsonLength(json["cr"], _defaults.cornerRadius),
         pictureScale: jsonDouble(json["picScale"], _defaults.pictureScale)
             .clamp(0.05, 1.0),
-        columnWidths: cols is List
-            ? [for (var c in cols) c is num ? c.toDouble() : 1.0]
-            : const [],
-        headerHeightRatio:
-            jsonDouble(json["headerRatio"], _defaults.headerHeightRatio),
-        rules: [
-          if (json["rules"] case List raw)
-            for (var rule in raw)
-              if (rule is Map<String, dynamic>) TableRule.fromJson(rule),
-        ],
+        // A share of the width: a negative one is none, as a drag makes.
+        columnWidths: jsonList(
+            json["cols"], (c) => jsonIn(c, 1.0, 0, maxDesignLength),
+            most: DataSheet.maxColumns),
+        headerHeightRatio: jsonIn(json["headerRatio"],
+            _defaults.headerHeightRatio, _minHeaderRatio, _maxHeaderRatio),
+        rules: jsonObjects(json["rules"], TableRule.fromJson,
+            most: _maxTableRules),
         sort: jsonSpec(json["sort"], TableSort.fromJson, _defaults.sort),
-        hiddenHeaders: [
-          if (json["hiddenHeaders"] case List raw)
-            for (var c in raw)
-              if (c is num) c.toInt(),
-        ],
+        hiddenHeaders: jsonList(
+            json["hiddenHeaders"], (c) => jsonNum(c)?.toInt(),
+            most: DataSheet.maxColumns),
         animation: jsonSpec(
             json["anim"], ElementAnimation.fromJson, _defaults.animation),
         turn: TableTurn.fromName(jsonStr(json["turn"])),
-        style: jsonStr(json["style"]) ?? "",
+        style: jsonLabel(json["style"], _defaults.style),
         columnKinds: {
           if (json["columnKinds"] case Map m)
-            for (var MapEntry(:key, :value) in m.entries)
-              if (int.tryParse("$key") case var c? when value is String)
-                c: value,
+            for (var MapEntry(:key, :value)
+                in m.entries.take(DataSheet.maxColumns))
+              if (int.tryParse("$key") case var c?
+                  when value is String && c >= 0 && c < DataSheet.maxColumns)
+                c: jsonId(value, ""),
         },
         groupRows: json["groupRows"] == true,
         cards: json["cards"] == true,
-        picked: json["picked"] is int ? json["picked"] as int : -1,
-        ribbon: jsonString(json["ribbon"], _defaults.ribbon),
+        picked: jsonInt(json["picked"], _defaults.picked)
+            .clamp(-1, DataSheet.maxColumns),
+        ribbon: jsonLabel(json["ribbon"], _defaults.ribbon),
         sheet: SheetLink.fromJson(json["sheet"]));
   }
 

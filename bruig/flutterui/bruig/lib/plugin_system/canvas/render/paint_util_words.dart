@@ -189,9 +189,11 @@ final _glyphKeys = Expando<String>();
 String _partsKey(List<TextPart> parts) =>
     [for (var p in parts) p.toJson()].toString();
 
-/// _layoutCap is the number of paragraphs kept (a busy table is a few
-/// hundred cells); the oldest inserted go first.
-const _layoutCap = 512;
+/// _layoutCap is the number of paragraphs kept; the oldest inserted go
+/// first. More than a table draws (maxDrawnCells), with the page's other
+/// words beside it: a table read in order every frame, past the cap, finds
+/// none of its cells and lays every one out again.
+const _layoutCap = 8192;
 
 /// layOutWords is [text] laid out in [spec] with its [parts], wrapped at
 /// [maxWidth] (infinite for one line): the one place a paragraph is laid

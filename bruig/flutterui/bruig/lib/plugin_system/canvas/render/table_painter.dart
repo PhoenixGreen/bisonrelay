@@ -1,38 +1,71 @@
-import 'package:bruig/components/paint_spec.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
-import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
+import 'package:bruig/components/paint_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_common.dart'
+    show keptBy;
+import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
+
 // table_painter.dart draws a TableElement. Columns are sized by contents,
-// capped so one long cell cannot squeeze the others to nothing.
+// capped so one long cell cannot squeeze the others to nothing. What
+// depends only on the table and its size (its layout, which rules reach
+// which cells, merged runs, heat ranges) is kept with the element by
+// keptBy, so a frame after the first only draws.
+
+/// maxDrawnCells is the most cells a table draws: more than a page shows
+/// legibly, and few enough to draw within a frame. Rows past it keep their
+/// room but are left undrawn, and the table's panel says so.
+const maxDrawnCells = 5000;
+
+/// _minWrittenRow is the least height a row's cells are written in: below
+/// it no letter or mark can be made out, so only its colours are drawn.
+const _minWrittenRow = 2.0;
+
+/// tableRowsDrawn is how many of [e]'s rows are drawn: all of them, or the
+/// whole rows [maxDrawnCells] holds, the header among them.
+int tableRowsDrawn(TableElement e) => _cellsOf(e).shown;
 
 /// paintTable draws [e] filling [rect]. [images] supplies cell pictures;
 /// without it (or while loading) such cells get the missing-picture mark,
-/// never their asset id as text.
+/// never their asset id as text. [band] is a stretch of rows or columns
+/// to draw alone (a row arriving, a card): only the cells it crosses are
+/// drawn, and the caller clips to it.
 void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
-    {CanvasImageSource? images}) {
+    {CanvasImageSource? images, Rect? band}) {
   if (rect.width <= 4 || rect.height <= 4 || e.rows.isEmpty) {
     if (e.rows.isEmpty) _placeholder(canvas, rect, e);
     return;
   }
 
-  var cols = e.columnCount;
+  var cells = _cellsOf(e);
+  var cols = cells.cols;
   if (cols == 0) return;
   if (e.cards && cols > 1) {
-    _paintCards(canvas, rect, e, cols, images);
+    _paintCards(canvas, rect, e, cols, images, band);
     return;
   }
 
-  var widths = _columnWidths(e, rect, cols);
-  var heights = _rowHeights(e, rect);
+  var laid = _laidOut(e, rect.size);
+  var at = _edgesOf(e, rect);
+  var widths = laid.widths, heights = laid.heights;
+  var lefts = at.lefts, tops = at.tops;
+  var shown = cells.shown;
+  // A band's neighbours too: a clip's edge on a part of a pixel lets a part
+  // of what lies just past it show.
+  var near = band?.inflate(1);
+  var (r0, r1) =
+      near == null ? (0, shown) : _crossed(tops, near.top, near.bottom);
+  var (c0, c1) =
+      near == null ? (0, cols) : _crossed(lefts, near.left, near.right);
   var radius = Radius.circular(e.cornerRadius);
   var outer = RRect.fromRectAndRadius(rect, radius);
 
@@ -51,9 +84,7 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   }
 
   // Row fills first, so the grid and text land on top of them.
-  var y = rect.top;
-  for (var r = 0; r < e.rows.length; r++) {
-    var h = heights[r];
+  for (var r = r0; r < r1; r++) {
     var isHeader = e.headerRow && r == 0;
     Color? fill;
     if (isHeader) {
@@ -62,10 +93,9 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
       fill = e.zebraFill;
     }
     if (fill != null && (fill.a > 0 || (isHeader && header != null))) {
-      canvas.drawRect(Rect.fromLTWH(rect.left, y, rect.width, h),
+      canvas.drawRect(Rect.fromLTWH(rect.left, tops[r], rect.width, heights[r]),
           isHeader ? headerPaint.into(Paint(), rect) : (Paint()..color = fill));
     }
-    y += h;
   }
 
   if (e.headerColumn && headerPaint.shows && widths.isNotEmpty) {
@@ -77,89 +107,83 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
 
   // A rule with no word to look for draws one box round all it picks out: a
   // row is a band across, a column a band down, both the crossing cell.
-  for (var rule in e.rules) {
-    if (rule.off || !rule.banded || !rule.style.paintsBox) continue;
-    for (var box in _bandsFor(e, rule, rect, widths, heights, cols)) {
-      _paintStyleBox(canvas, box, rule.style);
+  for (var (rule, box) in at.bands) {
+    // A band's box reaches past its cells by its inset and border.
+    if (band != null &&
+        !band.overlaps(box.inflate(200 + rule.style.borderWidth))) {
+      continue;
     }
+    _paintStyleBox(canvas, box, rule.style);
   }
 
   // Words, the room round them and the styles' sizes shrink together where
   // a row is too short or a word too wide for its column; otherwise they
   // are cut to slivers or broken mid-word. Lines and corners are kept.
-  var fit = _textFit(e, rect.size, widths, heights);
-  if (fit < 1) {
-    var whole = e;
-    e = (e.scaledBy(fit) as TableElement)
-        .copyWith(gridWidth: whole.gridWidth, cornerRadius: whole.cornerRadius);
-  }
-  var drawn = _DrawnCells(e);
-  y = rect.top;
-  for (var r = 0; r < e.rows.length; r++) {
-    var h = heights[r];
-    var x = rect.left;
+  e = laid.drawn;
+  for (var r = r0; r < r1; r++) {
+    var y = tops[r], h = heights[r];
+    var writes = h >= _minWrittenRow;
     // A heading across the table (TableElement.groupRows).
-    if (drawn.groupRow(r)) {
-      var band = Rect.fromLTWH(rect.left, y, rect.width, h);
+    if (cells.groupRow(r)) {
+      var across = Rect.fromLTWH(rect.left, y, rect.width, h);
       canvas.drawRect(
-          band,
+          across,
           Paint()
             ..color = e.headerFill.withValues(alpha: e.headerFill.a * 0.55));
-      paintTextInBox(
-          canvas,
-          e.cell(r, 0),
-          e.headerSpec.copyWith(align: TextAlignSpec.left, weight: 700),
-          Rect.fromLTWH(
-              rect.left + e.leftPad,
-              y + e.topPad,
-              math.max(1, rect.width - e.leftPad - e.rightPad),
-              math.max(1, h - e.topPad - e.bottomPad)),
-          clip: true);
-      y += h;
+      if (writes) {
+        var spec =
+            e.headerSpec.copyWith(align: TextAlignSpec.left, weight: 700);
+        var box = Rect.fromLTWH(
+            rect.left + e.leftPad,
+            y + e.topPad,
+            math.max(1, rect.width - e.leftPad - e.rightPad),
+            math.max(1, h - e.topPad - e.bottomPad));
+        paintTextInBox(canvas, _seen(e.cell(r, 0), spec, box.size), spec, box,
+            clip: true);
+      }
       continue;
     }
-    for (var c = 0; c < cols; c++) {
-      var w = widths[c];
+    for (var c = c0; c < c1; c++) {
+      var x = lefts[c], w = widths[c];
       var isHeader = (e.headerRow && r == 0) || (e.headerColumn && c == 0);
       var spec = isHeader ? e.headerSpec : e.cellSpec;
       var kind = isHeader ? "" : (e.columnKinds[c] ?? "");
       if (kind == "merge") {
-        if (drawn.continues(r, c)) {
-          x += w;
-          continue;
-        }
-        var run = drawn.runLength(r, c);
-        var tall = heights.skip(r).take(run).fold(0.0, (a, b) => a + b);
+        // A run is drawn with its first row, or with the band's first where
+        // it began above the band.
+        var start = cells.runStart(r, c);
+        if (start != r && r != r0) continue;
+        var run = cells.runLength(start, c);
+        var top = tops[start];
+        var tall = heights.skip(start).take(run).fold(0.0, (a, b) => a + b);
         if (run > 1) {
           // Over the rows it spans, hiding their own fills.
           canvas.drawRect(
-              Rect.fromLTWH(x, y, w, tall),
+              Rect.fromLTWH(x, top, w, tall),
               Paint()
                 ..color =
                     e.cellFill.a > 0 ? e.cellFill : const Color(0x00000000));
         }
+        if (tall < _minWrittenRow) continue;
+        var merged = spec.copyWith(verticalAlign: VerticalAlignSpec.middle);
+        var box = Rect.fromLTWH(
+            x + e.leftPad,
+            top + e.topPad,
+            math.max(1, w - e.leftPad - e.rightPad),
+            math.max(1, tall - e.topPad - e.bottomPad));
         paintTextInBox(
-            canvas,
-            e.cell(r, c),
-            spec.copyWith(verticalAlign: VerticalAlignSpec.middle),
-            Rect.fromLTWH(
-                x + e.leftPad,
-                y + e.topPad,
-                math.max(1, w - e.leftPad - e.rightPad),
-                math.max(1, tall - e.topPad - e.bottomPad)),
+            canvas, _seen(e.cell(start, c), merged, box.size), merged, box,
             clip: true);
-        x += w;
         continue;
       }
       // Shaded by its size among its column's numbers, then written in an
       // ink that reads on the shade (a heatmap table).
       if (kind == "heat") {
         var v = _number(e.cell(r, c));
-        var (lo, hi) = drawn.range(c);
+        var (lo, hi) = cells.ranges[c]!;
         if (v != null && hi >= lo) {
           var f = hi - lo <= 0 ? 0.5 : (v - lo) / (hi - lo);
-          var high =
-              dataStyleNamed(e.style)?.palette.first ?? const Color(0xFF2667FF);
+          var high = cells.style?.palette.first ?? const Color(0xFF2667FF);
           var low = Color.lerp(
               e.cellFill.a > 0 ? e.cellFill : const Color(0xFFFFFFFF),
               high,
@@ -173,16 +197,18 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
         }
         kind = "";
       }
+      // Too thin a row to write in: its sheet's colours only.
+      if (!writes) {
+        _paintSheetLook(canvas, e, r, c, Rect.fromLTWH(x, y, w, h), spec);
+        continue;
+      }
       if (kind.isNotEmpty) {
         var box = Rect.fromLTWH(
             x + e.leftPad,
             y + e.topPad,
             math.max(1, w - e.leftPad - e.rightPad),
             math.max(1, h - e.topPad - e.bottomPad));
-        if (paintCellKind(canvas, kind, e.cell(r, c), spec, box, e)) {
-          x += w;
-          continue;
-        }
+        if (paintCellKind(canvas, kind, e.cell(r, c), spec, box, e)) continue;
       }
 
       // A picture, if the cell names one: centred inside the padding, so a
@@ -209,11 +235,10 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
             _paintMissingPicture(canvas, box, e);
           }
         }
-        x += w;
         continue;
       }
 
-      var look = e.lookAt(r, c);
+      var look = cells.lookAt(laid, r, c);
       var style = look.style;
       if (style != null) {
         if (style.changesType) {
@@ -229,28 +254,7 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
           );
         }
       }
-      // Its sheet's colour rules (Data element): a colour behind, a bar under
-      // the words.
-      if (e.sheetLookAt(r, c) case var sl?) {
-        var box = Rect.fromLTWH(x, y, w, h);
-        if (sl.fill case var fill?) {
-          canvas.drawRect(box, Paint()..color = fill.withValues(alpha: 0.85));
-          // Light words on a light colour can't be read: dark ones there.
-          if (fill.computeLuminance() > 0.45 &&
-              spec.color.computeLuminance() > 0.45) {
-            spec = spec.copyWith(color: const Color(0xFF1D2127));
-          }
-        }
-        if (sl.bar case var bar? when bar > 0) {
-          var inner = box.deflate(math.min(w, h) * 0.14);
-          canvas.drawRRect(
-              RRect.fromRectAndRadius(
-                  Rect.fromLTWH(
-                      inner.left, inner.top, inner.width * bar, inner.height),
-                  Radius.circular(inner.height * 0.2)),
-              Paint()..color = sl.barColour.withValues(alpha: 0.55));
-        }
-      }
+      spec = _paintSheetLook(canvas, e, r, c, Rect.fromLTWH(x, y, w, h), spec);
       // Padding plus a rule's own (without it a side alignment hits the edge).
       var extra = style?.textPad ?? 0;
       var left = e.leftPad + extra, right = e.rightPad + extra;
@@ -260,84 +264,73 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
 
       // A hidden header (TableElement.hiddenHeaders) keeps its background,
       // rules and width; only the writing is left out.
-      if (!e.shows(r, c)) {
-        x += w;
-        continue;
-      }
+      if (!e.shows(r, c)) continue;
 
+      var text = _seen(e.cell(r, c), spec, textBox.size);
       // Chips round the words, before the words. Each word rule draws its own
       // chips in its own style, so "D L W" with a rule per letter gets three
       // colours.
-      var slots = _slotsIn(e.cell(r, c), spec, textBox, style?.letterWidth ?? 0,
+      var slots = _slotsIn(text, spec, textBox, style?.letterWidth ?? 0,
           style?.letterSpacing ?? 0);
-      _paintChips(canvas, look, e.cell(r, c), spec, textBox,
-          Rect.fromLTWH(x, y, w, h), slots);
+      _paintChips(
+          canvas, look, text, spec, textBox, Rect.fromLTWH(x, y, w, h), slots);
 
       // Kept back: a bar over each line where the words would be.
       if (style?.redact ?? false) {
-        _paintRedacted(canvas, e.cell(r, c), spec, textBox);
-        x += w;
+        _paintRedacted(canvas, text, spec, textBox);
         continue;
       }
 
       // On a fixed pitch, a slot per character so the boxes line up.
       if (slots != null) {
-        _paintSlots(canvas, look, e.cell(r, c), spec, slots);
-        x += w;
+        _paintSlots(canvas, look, text, spec, slots);
         continue;
       }
 
       // Rule-styled parts are laid out as one paragraph of styled runs, so
       // the line still aligns as a whole.
-      var runs = _runsOf(look, e.cell(r, c), spec);
+      var runs = _runsOf(look, text, spec);
       if (runs != null) {
         paintRunsInBox(canvas, runs, spec, textBox, clip: true);
-        x += w;
         continue;
       }
 
       // The spec's own vertical alignment (middle is its default, not forced).
-      paintTextInBox(
-        canvas,
-        e.cell(r, c),
-        spec,
-        textBox,
-        clip: true,
-      );
-      x += w;
+      paintTextInBox(canvas, text, spec, textBox, clip: true);
     }
-    y += h;
   }
 
   if (e.grid != TableGrid.none && e.gridWidth > 0) {
     var paint = Paint()
       ..color = e.gridColor
       ..strokeWidth = e.gridWidth;
+    // A line drawn on an edge reaches past it by half its width.
+    var reach = near?.inflate(e.gridWidth);
 
     // Each line in pieces where a merged cell or a group heading crosses it.
     if (e.grid.drawsHorizontal) {
-      var ry = rect.top;
-      for (var r = 0; r < e.rows.length - 1; r++) {
-        ry += heights[r];
-        var rx = rect.left;
-        for (var c = 0; c < cols; c++) {
-          if (!drawn.continues(r + 1, c)) {
-            canvas.drawLine(Offset(rx, ry), Offset(rx + widths[c], ry), paint);
+      var (g0, g1) =
+          reach == null ? (0, shown) : _crossed(tops, reach.top, reach.bottom);
+      for (var r = math.max(0, g0 - 1); r < math.min(g1, shown - 1); r++) {
+        var ry = tops[r + 1];
+        for (var c = c0; c < c1; c++) {
+          if (!cells.continues(r + 1, c)) {
+            canvas.drawLine(
+                Offset(lefts[c], ry), Offset(lefts[c] + widths[c], ry), paint);
           }
-          rx += widths[c];
         }
       }
     }
     if (e.grid.drawsVertical) {
-      var rx = rect.left;
-      for (var c = 0; c < cols - 1; c++) {
-        rx += widths[c];
-        var ry = rect.top;
-        for (var r = 0; r < e.rows.length; r++) {
-          if (!drawn.groupRow(r)) {
-            canvas.drawLine(Offset(rx, ry), Offset(rx, ry + heights[r]), paint);
+      var (g0, g1) =
+          reach == null ? (0, cols) : _crossed(lefts, reach.left, reach.right);
+      for (var c = math.max(0, g0 - 1); c < math.min(g1, cols - 1); c++) {
+        var rx = lefts[c + 1];
+        for (var r = r0; r < r1; r++) {
+          if (!cells.groupRow(r)) {
+            canvas.drawLine(
+                Offset(rx, tops[r]), Offset(rx, tops[r] + heights[r]), paint);
           }
-          ry += heights[r];
         }
       }
     }
@@ -355,6 +348,73 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   }
 }
 
+/// _paintSheetLook draws what cell [r], [c]'s sheet colour rules make of it
+/// (Data element) in [cell]: a colour behind, a bar under the words. It is
+/// [spec] made dark where light words would not read on the colour.
+TextSpec _paintSheetLook(
+    ui.Canvas canvas, TableElement e, int r, int c, Rect cell, TextSpec spec) {
+  var sl = e.sheetLookAt(r, c);
+  if (sl == null) return spec;
+  if (sl.fill case var fill?) {
+    canvas.drawRect(cell, Paint()..color = fill.withValues(alpha: 0.85));
+    // Light words on a light colour can't be read: dark ones there.
+    if (fill.computeLuminance() > 0.45 &&
+        spec.color.computeLuminance() > 0.45) {
+      spec = spec.copyWith(color: const Color(0xFF1D2127));
+    }
+  }
+  if (sl.bar case var bar? when bar > 0) {
+    var inner = cell.deflate(math.min(cell.width, cell.height) * 0.14);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+                inner.left, inner.top, inner.width * bar, inner.height),
+            Radius.circular(inner.height * 0.2)),
+        Paint()..color = sl.barColour.withValues(alpha: 0.55));
+  }
+  return spec;
+}
+
+/// _crossed is the pieces (rows or columns) a stretch from [from] to [to]
+/// crosses, as first and one past the last, of those whose edges are
+/// [edges] (each piece's start, then the last one's end).
+(int, int) _crossed(List<double> edges, double from, double to) {
+  var n = edges.length - 1;
+  // The first piece ending past [from], and the first starting at [to] or on.
+  int firstWhere(bool Function(int i) past) {
+    var lo = 0, hi = n;
+    while (lo < hi) {
+      var mid = (lo + hi) ~/ 2;
+      if (past(mid)) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return lo;
+  }
+
+  var first = firstWhere((i) => edges[i + 1] > from);
+  var end = firstWhere((i) => edges[i] >= to);
+  return (first, math.max(first, end));
+}
+
+/// _seen is [text] cut to what a box of [room] could ever show in [spec],
+/// with four boxes' worth to spare, so words that overflow their cell are
+/// drawn as they would be whole: no letter is narrower than a fifth of the
+/// type's size, nor a line shorter than half of it. A cell of millions of
+/// letters takes minutes to lay out whole.
+String _seen(String text, TextSpec spec, Size room) {
+  var size = math.max(spec.fontSize, 1.0);
+  var most =
+      4 * (room.width / (size * 0.2) + 1) * (room.height / (size * 0.5) + 1);
+  if (text.length <= most) return text;
+  var end = most.ceil();
+  // Not between the halves of a letter outside the basic plane.
+  if (end > 0 && (text.codeUnitAt(end - 1) & 0xFC00) == 0xD800) end--;
+  return text.substring(0, end);
+}
+
 /// _tableCardLayout is where a table drawn as cards (TableElement.cards) puts
 /// its columns: [inner] is the table lowered to leave room for the raised
 /// card and its ribbon, [from] each column's place in it and [to] its
@@ -367,7 +427,7 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   var lift = e.picked > 0 && e.picked < cols ? top.lift : 0.0;
   var innerRect =
       Rect.fromLTRB(rect.left, rect.top + top.room, rect.right, rect.bottom);
-  var widths = _columnWidths(inner, innerRect, cols);
+  var widths = _columnWidths(inner, innerRect);
   var from = <Rect>[], to = <Rect>[];
   var x = innerRect.left;
   for (var c = 0; c < cols; c++) {
@@ -394,25 +454,38 @@ void paintTable(ui.Canvas canvas, Rect rect, TableElement e,
   return (room: lift + ribbonH / 2, lift: lift);
 }
 
-/// _paintCards draws [e] as cards: the table painted once per column, cut to
-/// that column and moved to its card; then each card's edge, the picked one
-/// raised in the accent under its ribbon.
+/// _paintCards draws [e] as cards: each column's own cells, cut to its card
+/// and moved to it; then each card's edge, the picked one raised in the
+/// accent under its ribbon. With a [band], only the cards it crosses, and
+/// of each only the rows it crosses.
 void _paintCards(ui.Canvas canvas, Rect rect, TableElement e, int cols,
-    CanvasImageSource? images) {
-  var inner = e.copyWith(
-      cards: false,
-      cornerRadius: 0,
-      showOutline: false,
-      grid: e.grid.drawsHorizontal ? TableGrid.horizontal : TableGrid.none);
-  var at = _tableCardLayout(e, rect, cols, inner);
+    CanvasImageSource? images, Rect? band) {
+  // Kept with the table, so what is kept with the plain table it is drawn
+  // as is kept too.
+  var inner = keptBy(
+      e,
+      "tableCardInner",
+      null,
+      () => e.copyWith(
+          cards: false,
+          cornerRadius: 0,
+          showOutline: false,
+          grid:
+              e.grid.drawsHorizontal ? TableGrid.horizontal : TableGrid.none));
+  var at = keptBy(
+      e, "tableCards", rect, () => _tableCardLayout(e, rect, cols, inner));
   var round = Radius.circular(math.max(e.cornerRadius, 6));
-  var accent = dataStyleNamed(e.style)?.accent ?? const Color(0xFFF2B33D);
+  var accent = _cellsOf(e).style?.accent ?? const Color(0xFFF2B33D);
   var edge = e.gridColor.a > 0
       ? e.gridColor
       : e.cellSpec.color.withValues(alpha: 0.25);
+  var ribbonH = e.headerSpec.fontSize * 1.5;
   for (var c = 0; c < cols; c++) {
     var card = at.to[c];
+    // The ribbon sits across the card's top edge, half above it.
+    if (band != null && !band.overlaps(card.inflate(ribbonH))) continue;
     var raised = card.top < at.from[c].top;
+    var shift = card.top - at.from[c].top;
     canvas.save();
     if (c == 0) {
       canvas.clipRect(card);
@@ -423,8 +496,11 @@ void _paintCards(ui.Canvas canvas, Rect rect, TableElement e, int cols,
     if (c > 0 && e.cellFill.a > 0) {
       canvas.drawRect(card, Paint()..color = e.cellFill);
     }
-    canvas.translate(0, card.top - at.from[c].top);
-    paintTable(canvas, at.inner, inner, images: images);
+    canvas.translate(0, shift);
+    paintTable(canvas, at.inner, inner,
+        images: images,
+        band: (band == null ? card : card.intersect(band))
+            .shift(Offset(0, -shift)));
     canvas.restore();
     if (c == 0) continue;
     canvas.drawRRect(
@@ -434,7 +510,7 @@ void _paintCards(ui.Canvas canvas, Rect rect, TableElement e, int cols,
           ..strokeWidth = raised ? 2 : 1
           ..color = raised ? accent : edge);
     if (raised && e.ribbon.trim().isNotEmpty) {
-      var h = e.headerSpec.fontSize * 1.5;
+      var h = ribbonH;
       var words = e.ribbon.trim().toUpperCase();
       var size = e.headerSpec.fontSize * 0.7;
       var spec = e.headerSpec.copyWith(
@@ -456,12 +532,12 @@ void _paintCards(ui.Canvas canvas, Rect rect, TableElement e, int cols,
         spec = spec.copyWith(fontSize: math.max(0.0, size * fit));
         w = math.max(0.0, room - h);
       }
-      var band = Rect.fromCenter(
+      var strip = Rect.fromCenter(
           center: Offset(card.center.dx, card.top), width: w + h, height: h);
-      canvas.drawRRect(RRect.fromRectAndRadius(band, Radius.circular(h / 2)),
+      canvas.drawRRect(RRect.fromRectAndRadius(strip, Radius.circular(h / 2)),
           Paint()..color = accent);
       if (spec.fontSize >= 4) {
-        paintTextInBox(canvas, words, spec, band.inflate(2), clip: true);
+        paintTextInBox(canvas, words, spec, strip.inflate(2), clip: true);
       }
     }
   }
@@ -552,40 +628,6 @@ void _paintCellVector(ui.Canvas canvas, CanvasVector vector, Rect box) {
   canvas.scale(scale);
   canvas.drawPicture(vector.picture);
   canvas.restore();
-}
-
-/// _bandsFor is the rectangles a banded rule covers.
-List<Rect> _bandsFor(TableElement e, TableRule rule, Rect rect,
-    List<double> widths, List<double> heights, int cols) {
-  var head = e.header;
-
-  var left = rect.left;
-  double? fromX, toX;
-  for (var c = 0; c < cols; c++) {
-    if (rule.matchesColumn(c, head)) {
-      fromX ??= left;
-      toX = left + widths[c];
-    }
-    left += widths[c];
-  }
-  if (fromX == null || toX == null) return const [];
-
-  var out = <Rect>[];
-  var top = rect.top;
-  double? fromY;
-  for (var r = 0; r <= heights.length; r++) {
-    var reached = r < heights.length &&
-        rule.matchesRow(r) &&
-        (!rule.readsRows || rule.reachesRow(r, head, (c) => e.cell(r, c)));
-    if (reached) {
-      fromY ??= top;
-    } else if (fromY != null) {
-      out.add(Rect.fromLTRB(fromX, fromY, toX, top));
-      fromY = null;
-    }
-    if (r < heights.length) top += heights[r];
-  }
-  return out;
 }
 
 /// _paintChips draws the boxes for every rule naming a word in this cell,
@@ -791,30 +833,22 @@ void _placeholder(ui.Canvas canvas, Rect rect, TableElement e) {
       clip: true);
 }
 
-// Each table's last text fit, at the size it was worked out for: it lays
-// out every word, so it is not done per frame. Per table, or two tables on
-// a page would each throw the other's away every frame.
-final _fits = Expando<(Size, double)>("tableTextFit");
-
 /// tableTextFit is how much smaller [e]'s words are drawn in [rect] so
 /// each fits its cell (see _textFit): 1 where they fit as they are.
 @visibleForTesting
-double tableTextFit(TableElement e, Rect rect) => e.rows.isEmpty
-    ? 1
-    : _textFit(e, rect.size, _columnWidths(e, rect, e.columnCount),
-        _rowHeights(e, rect));
+double tableTextFit(TableElement e, Rect rect) =>
+    e.rows.isEmpty ? 1 : _laidOut(e, rect.size).fit;
 
 /// _textFit is how much smaller [e]'s words must be for each cell's lines to
 /// fit its row and its longest word its column: 1 where they do, never below
 /// a quarter. Drawn cells and pictures are left out; a heading across the
-/// table has the whole width.
-double _textFit(
-    TableElement e, Size size, List<double> widths, List<double> heights) {
-  if (_fits[e] case (var at, var k) when at == size) return k;
-  var drawn = _DrawnCells(e);
+/// table has the whole width. Only the rows drawn are asked.
+double _textFit(TableElement e, _TableCells cells, List<double> widths,
+    List<double> heights) {
+  const least = 0.25;
   var k = 1.0;
-  for (var r = 0; r < e.rows.length && r < heights.length; r++) {
-    var group = drawn.groupRow(r);
+  for (var r = 0; r < cells.shown && r < heights.length && k > least; r++) {
+    var group = cells.groupRow(r);
     for (var c = 0; c < widths.length; c++) {
       var text = e.cell(r, c).trim();
       if (text.isEmpty || TableElement.pictureIn(text) != null) continue;
@@ -832,35 +866,106 @@ double _textFit(
           e.bottomPad;
       if (tall > 0 && needH > tall) k = math.min(k, tall / needH);
       var wide = group ? widths.fold(0.0, (a, b) => a + b) : widths[c];
+      // A word is laid out only as far as can ever be seen: beyond four
+      // times its room, it shrinks the table no further (see [least]).
+      var room = Size(wide, 0);
       var word = 0.0;
-      for (var w in text.split(RegExp(r"\s+"))) {
+      for (var w in text.split(_space)) {
         if (w.isEmpty) continue;
         word = math.max(
-            word, layoutText(w, spec, maxWidth: double.infinity).width);
+            word,
+            layoutText(_seen(w, spec, room), spec, maxWidth: double.infinity)
+                .width);
       }
       word += e.leftPad + e.rightPad;
       if (wide > 0 && word > wide) k = math.min(k, wide / word);
       if (group) break;
     }
   }
-  var fit = k.clamp(0.25, 1.0);
-  _fits[e] = (size, fit);
-  return fit;
+  return k.clamp(least, 1.0);
 }
+
+final _space = RegExp(r"\s+");
+
+/// _Laid is a table laid out at one size: where its columns and rows fall,
+/// how much smaller its words are drawn to fit (see _textFit), the table as
+/// it is drawn at that, and what the rules make of each drawn cell, row by
+/// row, worked out the first time the cell is drawn.
+typedef _Laid = ({
+  List<double> widths,
+  List<double> heights,
+  double fit,
+  TableElement drawn,
+  List<TableCellLook?> looks,
+});
+
+/// _laidOut is [e] laid out at [size], kept with it until either changes.
+_Laid _laidOut(TableElement e, Size size) => keptBy(e, "tableLaid", size, () {
+      var cells = _cellsOf(e);
+      var rect = Offset.zero & size;
+      var widths = _columnWidths(e, rect);
+      var heights = _rowHeights(e, rect);
+      var fit = _textFit(e, cells, widths, heights);
+      var drawn = fit < 1
+          ? (e.scaledBy(fit) as TableElement)
+              .copyWith(gridWidth: e.gridWidth, cornerRadius: e.cornerRadius)
+          : e;
+      return (
+        widths: widths,
+        heights: heights,
+        fit: fit,
+        drawn: drawn,
+        looks: List<TableCellLook?>.filled(cells.shown * cells.cols, null),
+      );
+    });
+
+/// _Edges are where a table's columns and drawn rows start, and its last
+/// one ends, drawn in a box at one place, and its rules' bands there: kept
+/// with the table, as the bands walk every drawn cell.
+typedef _Edges = ({
+  List<double> lefts,
+  List<double> tops,
+  List<(TableRule, Rect)> bands,
+});
+
+/// _edgesOf is [e]'s edges drawn in [rect].
+_Edges _edgesOf(TableElement e, Rect rect) => keptBy(e, "tableEdges", rect, () {
+      var laid = _laidOut(e, rect.size);
+      var cells = _cellsOf(e);
+      // Added up from the box's corner, one piece at a time, as each
+      // piece's edge has always been found, so it falls on the same pixel.
+      List<double> edges(double from, List<double> sizes, int n) {
+        var out = [from];
+        for (var i = 0; i < n; i++) {
+          out.add(out.last + sizes[i]);
+        }
+        return out;
+      }
+
+      var lefts = edges(rect.left, laid.widths, cells.cols);
+      var tops = edges(rect.top, laid.heights, cells.shown);
+      return (
+        lefts: lefts,
+        tops: tops,
+        bands: [
+          for (var (i, rule) in e.rules.indexed)
+            if (!rule.off && rule.banded && rule.style.paintsBox)
+              for (var box in _bandsFor(cells, i, lefts, tops)) (rule, box),
+        ],
+      );
+    });
 
 /// tableColumnWidths is where a table's columns fall. Public so the stage's
 /// divider grips share this calculation rather than drift from it.
 List<double> tableColumnWidths(TableElement e, Rect rect) =>
-    _columnWidths(e, rect, e.columnCount);
-
-// Each table's last content-sized answer, at the width and column count it
-// was worked out for: measuring lays out every cell, so it is not done per
-// frame. Per table, as _fits is.
-final _measured = Expando<(double, int, List<double>)>("tableColumns");
+    _columnWidths(e, rect);
 
 /// _columnWidths sizes the columns to their contents, or to the element's
-/// fractions when it has any.
-List<double> _columnWidths(TableElement e, Rect rect, int cols) {
+/// fractions when it has any. Measured, it is kept with the table at that
+/// width: measuring lays out every drawn cell.
+List<double> _columnWidths(TableElement e, Rect rect) {
+  var cells = _cellsOf(e);
+  var cols = cells.cols;
   if (e.columnWidths.length == cols) {
     var total = e.columnWidths.fold<double>(0, (t, v) => t + v);
     if (total > 0) {
@@ -868,34 +973,30 @@ List<double> _columnWidths(TableElement e, Rect rect, int cols) {
     }
   }
 
-  if (_measured[e] case (var wide, var n, var hit)
-      when wide == rect.width && n == cols) {
-    return hit;
-  }
-
-  // Measured against a third of the table, so one long cell wraps.
-  var cap = rect.width / 3;
-  var natural = List.filled(cols, 0.0);
-  for (var r = 0; r < e.rows.length; r++) {
-    var spec = e.headerRow && r == 0 ? e.headerSpec : e.cellSpec;
-    for (var c = 0; c < cols; c++) {
-      // A hidden header is not measured, or a badge column is as wide as the
-      // unseen word.
-      if (!e.shows(r, c)) continue;
-      var text = e.cell(r, c);
-      if (text.isEmpty) continue;
-      var w = layoutText(text, spec, maxWidth: cap).width;
-      natural[c] = math.max(natural[c], w + e.leftPad + e.rightPad);
+  return keptBy(e, "tableColumns", rect.width, () {
+    // Measured against a third of the table, so one long cell wraps.
+    var cap = rect.width / 3;
+    var natural = List.filled(cols, 0.0);
+    for (var r = 0; r < cells.shown; r++) {
+      var spec = e.headerRow && r == 0 ? e.headerSpec : e.cellSpec;
+      for (var c = 0; c < cols; c++) {
+        // A hidden header is not measured, or a badge column is as wide as
+        // the unseen word.
+        if (!e.shows(r, c)) continue;
+        var text = e.cell(r, c);
+        if (text.isEmpty) continue;
+        var w = layoutText(_seen(text, spec, Size(cap, rect.height)), spec,
+                maxWidth: cap)
+            .width;
+        natural[c] = math.max(natural[c], w + e.leftPad + e.rightPad);
+      }
     }
-  }
 
-  var sum = natural.fold<double>(0, (t, v) => t + v);
-  var out = sum <= 0
-      ? List.filled(cols, rect.width / cols)
-      : [for (var w in natural) rect.width * w / sum];
-
-  _measured[e] = (rect.width, cols, out);
-  return out;
+    var sum = natural.fold<double>(0, (t, v) => t + v);
+    return sum <= 0
+        ? List.filled(cols, rect.width / cols)
+        : [for (var w in natural) rect.width * w / sum];
+  });
 }
 
 /// deflateSides takes each of a cell's four paddings off it.
@@ -912,7 +1013,7 @@ extension on Rect {
 List<double> tableRowHeights(TableElement e, Rect rect) {
   // As cards, the rows lie lower by the room over them, given to the first
   // row so a click on it still finds it.
-  var room = _tableCardRoom(e, rect, e.columnCount).room;
+  var room = _tableCardRoom(e, rect, _cellsOf(e).cols).room;
   if (room <= 0) return _rowHeights(e, rect);
   var inner =
       Rect.fromLTRB(rect.left, rect.top + room, rect.right, rect.bottom);
@@ -932,67 +1033,192 @@ List<double> _rowHeights(TableElement e, Rect rect) {
   ];
 }
 
-/// _DrawnCells is which cells a table draws, given its cell kinds and group
-/// rows.
-class _DrawnCells {
-  final TableElement e;
-  _DrawnCells(this.e);
+/// _bandsFor is the rectangles rule [i] covers drawn as a band: from the
+/// first column it reaches to the last, down each run of drawn rows it
+/// reaches, the columns' edges [lefts] and the rows' [tops].
+List<Rect> _bandsFor(
+    _TableCells cells, int i, List<double> lefts, List<double> tops) {
+  var columns = cells.ruleColumns[i];
+  if (columns == null || columns.isEmpty) return const [];
+  var fromX = lefts[columns.first], toX = lefts[columns.last + 1];
 
-  bool _header(int r) => e.headerRow && r == 0;
-
-  /// groupRow is whether row [r] is a heading across the table: only its
-  /// first cell filled.
-  bool groupRow(int r) {
-    if (!e.groupRows || _header(r) || r >= e.rows.length) return false;
-    if (e.cell(r, 0).trim().isEmpty) return false;
-    for (var c = 1; c < e.columnCount; c++) {
-      if (e.cell(r, c).trim().isNotEmpty) return false;
+  var out = <Rect>[];
+  double? fromY;
+  for (var r = 0; r <= cells.shown; r++) {
+    if (r < cells.shown && cells.reachesRow(i, r)) {
+      fromY ??= tops[r];
+    } else if (fromY != null) {
+      out.add(Rect.fromLTRB(fromX, fromY, toX, tops[r]));
+      fromY = null;
     }
-    return true;
   }
+  return out;
+}
 
-  /// continues is whether cell [r], [c] continues a merged run from above:
-  /// the same value as the cell above, in a "merge" column.
-  bool continues(int r, int c) {
-    if (e.columnKinds[c] != "merge" || r <= 0 || r >= e.rows.length) {
-      return false;
-    }
-    if (_header(r - 1) || groupRow(r) || groupRow(r - 1)) return false;
-    var v = e.cell(r, c).trim();
-    return v.isNotEmpty && v == e.cell(r - 1, c).trim();
-  }
+/// _cellsOf is what [e] draws where, worked out once and kept with it.
+_TableCells _cellsOf(TableElement e) =>
+    keptBy(e, "tableCells", null, () => _TableCells(e));
 
-  final Map<int, (double, double)> _ranges = {};
+/// _TableCells is which cells a table draws and how, given its size alone:
+/// its columns, the rows drawn, its group rows and merged runs, its heat
+/// columns' ranges, and which cells each rule reaches.
+class _TableCells {
+  final int cols;
 
-  /// range is the least and most of column [c]'s numbers below the header.
-  (double, double) range(int c) => _ranges.putIfAbsent(c, () {
+  /// shown is how many rows are drawn (see [maxDrawnCells]).
+  final int shown;
+
+  /// _group is, row by row, whether a drawn row is a heading across the
+  /// table: only its first cell filled. Empty without group rows.
+  final List<bool> _group;
+
+  /// _starts are, for each column drawn as "merge", the row where each
+  /// drawn row's run of one value begins: the row itself where it begins
+  /// one.
+  final Map<int, List<int>> _starts;
+
+  /// ranges are, for each column drawn as "heat", the least and most of its
+  /// numbers below the header.
+  final Map<int, (double, double)> ranges;
+
+  /// ruleColumns are, rule by rule, the columns it reaches, in order; null
+  /// for a rule switched off.
+  final List<List<int>?> ruleColumns;
+
+  /// _columnRules are, column by column, the rules reaching it in written
+  /// order, so a later one draws over an earlier.
+  final List<List<int>> _columnRules;
+
+  /// _ruleRows are, rule by rule, the drawn rows it reaches (1) or not (0),
+  /// or null where it reaches every row.
+  final List<Uint8List?> _ruleRows;
+
+  /// style is the data style the table was last given (TableElement.style).
+  final DataStyle? style;
+
+  factory _TableCells(TableElement e) {
+    var cols = e.columnCount;
+    var shown = cols == 0
+        ? e.rows.length
+        : math.min(e.rows.length, math.max(1, maxDrawnCells ~/ cols));
+    bool header(int r) => e.headerRow && r == 0;
+
+    var group = !e.groupRows
+        ? const <bool>[]
+        : [
+            for (var r = 0; r < shown; r++)
+              !header(r) &&
+                  e.cell(r, 0).trim().isNotEmpty &&
+                  !Iterable.generate(cols - 1, (c) => c + 1)
+                      .any((c) => e.cell(r, c).trim().isNotEmpty),
+          ];
+    bool groupRow(int r) => group.isNotEmpty && group[r];
+
+    var starts = <int, List<int>>{};
+    var ranges = <int, (double, double)>{};
+    for (var MapEntry(key: c, value: kind) in e.columnKinds.entries) {
+      if (c < 0 || c >= cols) continue;
+      if (kind == "merge") {
+        // A run continues while a row says what the one above it does.
+        var at = List.filled(shown, 0);
+        for (var r = 0; r < shown; r++) {
+          var v = e.cell(r, c).trim();
+          var continues = r > 0 &&
+              !header(r - 1) &&
+              !groupRow(r) &&
+              !groupRow(r - 1) &&
+              v.isNotEmpty &&
+              v == e.cell(r - 1, c).trim();
+          at[r] = continues ? at[r - 1] : r;
+        }
+        starts[c] = at;
+      } else if (kind == "heat") {
         var lo = double.infinity, hi = double.negativeInfinity;
-        for (var r = e.headerRow ? 1 : 0; r < e.rows.length; r++) {
+        for (var r = e.headerRow ? 1 : 0; r < shown; r++) {
           if (groupRow(r)) continue;
           var v = _number(e.cell(r, c));
           if (v == null) continue;
           lo = math.min(lo, v);
           hi = math.max(hi, v);
         }
-        return (lo, hi);
-      });
+        ranges[c] = (lo, hi);
+      }
+    }
 
-  /// runLength is how many rows the run begun at [r] spans.
+    var head = e.header;
+    var ruleColumns = [
+      for (var rule in e.rules) rule.off ? null : rule.columnsOf(head, cols)
+    ];
+    var columnRules = List.generate(cols, (_) => <int>[]);
+    for (var (i, columns) in ruleColumns.indexed) {
+      for (var c in columns ?? const <int>[]) {
+        columnRules[c].add(i);
+      }
+    }
+    var ruleRows = [
+      for (var (i, rule) in e.rules.indexed)
+        ruleColumns[i]?.isEmpty ?? true
+            ? null
+            : rule.rows.trim().isEmpty && !rule.readsRows
+                ? null
+                : Uint8List.fromList([
+                    for (var r = 0; r < shown; r++)
+                      rule.matchesRow(r) &&
+                              (!rule.readsRows ||
+                                  rule.reachesRow(r, head, (c) => e.cell(r, c)))
+                          ? 1
+                          : 0
+                  ]),
+    ];
+    return _TableCells._(cols, shown, group, starts, ranges, ruleColumns,
+        columnRules, ruleRows, dataStyleNamed(e.style));
+  }
+
+  _TableCells._(this.cols, this.shown, this._group, this._starts, this.ranges,
+      this.ruleColumns, this._columnRules, this._ruleRows, this.style);
+
+  /// groupRow is whether drawn row [r] is a heading across the table.
+  bool groupRow(int r) => _group.isNotEmpty && _group[r];
+
+  /// runStart is the row where the merged run row [r] is in begins: [r]
+  /// itself where it begins one, or where column [c] merges nothing.
+  int runStart(int r, int c) => _starts[c]?[r] ?? r;
+
+  /// continues is whether cell [r], [c] continues a merged run from above.
+  bool continues(int r, int c) => runStart(r, c) != r;
+
+  /// runLength is how many drawn rows the run begun at [r] spans.
   int runLength(int r, int c) {
     var n = 1;
-    while (continues(r + n, c)) {
+    while (r + n < shown && continues(r + n, c)) {
       n++;
     }
     return n;
   }
+
+  /// reachesRow is whether rule [i] reaches drawn row [r].
+  bool reachesRow(int i, int r) {
+    var rows = _ruleRows[i];
+    return rows == null || rows[r] == 1;
+  }
+
+  /// lookAt is what the rules of [laid]'s table make of cell [r], [c]: the
+  /// rules reaching it asked once, kept for the frames after.
+  TableCellLook lookAt(_Laid laid, int r, int c) =>
+      laid.looks[r * cols + c] ??= laid.drawn.lookAmong(r, c, [
+        for (var i in _columnRules[c])
+          if (reachesRow(i, r)) laid.drawn.rules[i]
+      ]);
 }
 
 /// paintCellKind draws [text] in [box] as its column's kind says
 /// (TableElement.columnKinds), returning whether it did: a cell that can't
-/// be read that way is written as words instead.
+/// be read that way is written as words instead. Public for the design
+/// tests, which draw one kind of cell on its own.
+@visibleForTesting
 bool paintCellKind(ui.Canvas canvas, String kind, String text, TextSpec spec,
     Rect box, TableElement e) {
-  var style = dataStyleNamed(e.style);
+  var style = keptBy(e, "tableStyle", e.style, () => dataStyleNamed(e.style));
   var ink = spec.color;
   var accent = style?.accent ?? ink;
   var quiet = ink.withValues(alpha: ink.a * 0.32);
@@ -1000,10 +1226,8 @@ bool paintCellKind(ui.Canvas canvas, String kind, String text, TextSpec spec,
   switch (kind) {
     case "spark":
       var nums = [
-        for (var part in t.split(RegExp(r"[,;\s]+")))
-          if (double.tryParse(part.replaceAll(RegExp(r"[^0-9.\-]"), ""))
-              case var v?)
-            v
+        for (var part in t.split(_listGap))
+          if (double.tryParse(part.replaceAll(_notNumber, "")) case var v?) v
       ];
       if (nums.length < 2) return false;
       var lo = nums.reduce(math.min), hi = nums.reduce(math.max);
@@ -1040,10 +1264,8 @@ bool paintCellKind(ui.Canvas canvas, String kind, String text, TextSpec spec,
             clip: true);
         return true;
       }
-      var yes = RegExp(r"^(y|yes|true|1|✓|✔|x|on|tick)$", caseSensitive: false)
-          .hasMatch(t);
-      var no = RegExp(r"^(n|no|false|0|✗|✘|off|cross)$", caseSensitive: false)
-          .hasMatch(t);
+      var yes = _yes.hasMatch(t);
+      var no = _no.hasMatch(t);
       if (!yes && !no) return false;
       var s = math.min(box.height, spec.fontSize * 1.1) * 0.5;
       var c = box.center;
@@ -1092,7 +1314,7 @@ bool paintCellKind(ui.Canvas canvas, String kind, String text, TextSpec spec,
       }
       return true;
     case "change":
-      var v = double.tryParse(t.replaceAll(RegExp(r"[^0-9.\-+]"), ""));
+      var v = double.tryParse(t.replaceAll(_notSigned, ""));
       if (v == null) return false;
       var up = v > 0, down = v < 0;
       var colour = up
@@ -1121,6 +1343,13 @@ bool paintCellKind(ui.Canvas canvas, String kind, String text, TextSpec spec,
 
 /// _number is the number [text] says ("£1,200", "45%", "−3"), or null.
 double? _number(String text) {
-  var t = text.trim().replaceAll("−", "-").replaceAll(RegExp(r"[^0-9.\-]"), "");
+  var t = text.trim().replaceAll("−", "-").replaceAll(_notNumber, "");
   return t.isEmpty ? null : double.tryParse(t);
 }
+
+// The patterns cells are read by, made once rather than once a cell.
+final _listGap = RegExp(r"[,;\s]+");
+final _notNumber = RegExp(r"[^0-9.\-]");
+final _notSigned = RegExp(r"[^0-9.\-+]");
+final _yes = RegExp(r"^(y|yes|true|1|✓|✔|x|on|tick)$", caseSensitive: false);
+final _no = RegExp(r"^(n|no|false|0|✗|✘|off|cross)$", caseSensitive: false);

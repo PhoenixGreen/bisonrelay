@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/painting.dart';
+
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
-import 'package:flutter/painting.dart';
 
 // table_design.dart is what the Data Studio's Table tab says about a
 // table's rules, which it calls styles: what part was clicked, what each
@@ -56,14 +57,14 @@ bool _styleShows(TableCellStyle s) =>
 /// styleCells is every (row, column) [rule] reaches in [t], on or off.
 List<(int, int)> styleCells(TableElement t, TableRule rule) {
   var head = t.header;
+  var columns = rule.columnsOf(head, t.columnCount);
   var out = <(int, int)>[];
   for (var r = 0; r < t.rows.length; r++) {
     if (!rule.matchesRow(r)) continue;
     if (rule.readsRows && !rule.reachesRow(r, head, (c) => t.cell(r, c))) {
       continue;
     }
-    for (var c = 0; c < t.columnCount; c++) {
-      if (!rule.matchesColumn(c, head)) continue;
+    for (var c in columns) {
       if (rule.match.isNotEmpty && rule.runsIn(t.cell(r, c)).isEmpty) {
         continue;
       }
@@ -343,7 +344,8 @@ int keyColumnOf(TableElement t) {
   var best = -1;
   var bestLength = 0.0;
   var start = t.headerRow ? 1 : 0;
-  for (var c = 0; c < t.columnCount; c++) {
+  var columns = t.columnCount;
+  for (var c = 0; c < columns; c++) {
     var words = [
       for (var r = start; r < t.rows.length; r++) t.cell(r, c).trim()
     ];
@@ -441,7 +443,7 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
         out.add(ReachOption("Rows where $colName is $v or more",
             TableRule(when: TableWhen(colKey, CompareOp.atLeast, n))));
       }
-      var words = t.cell(row, col).trim().split(RegExp(r"\s+"));
+      var words = t.cell(row, col).trim().split(_space);
       if (words.length > 1) {
         var seen = <String>{};
         for (var w in words) {
@@ -486,3 +488,5 @@ TableCellStyle lookFor(TableRule rule) => rule.match.isNotEmpty
     ? const TableCellStyle(background: Color(0xFFF2B33D), hug: true, inset: 2)
     : const TableCellStyle(
         background: Color(0x40F2B33D), hug: false, inset: 0, radius: 0);
+
+final _space = RegExp(r"\s+");

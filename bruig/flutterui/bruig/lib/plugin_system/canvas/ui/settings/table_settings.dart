@@ -1,15 +1,18 @@
 import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
+import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/table_data_editor.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/data_view_settings.dart';
-import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/data_view_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart';
@@ -108,6 +111,11 @@ List<PanelBit> _tableBits(
         action: sourceRefreshButton(controller, e),
         initiallyOpen: true,
         children: [
+          if (tableRowsDrawn(e) case var drawn when drawn < e.rows.length)
+            CanvasStateNote(
+                "Only the first $drawn of ${e.rows.length} rows are drawn: "
+                "a table draws at most $maxDrawnCells cells.",
+                key: const ValueKey("tableRowsDrawn")),
           TableDataEditor(
             rows: e.rows,
             elementId: e.base.id,

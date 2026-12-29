@@ -1,14 +1,15 @@
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
-import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:flutter/foundation.dart';
+
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
+import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
+import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 
 export 'package:bruig/plugin_system/canvas/model/sheet_formula.dart'
     show SheetError;
@@ -677,7 +678,9 @@ class DataSheet {
   static int cellCount(Iterable<DataSheet> sheets) =>
       sheets.fold(0, (n, s) => s.cells.fold(n, (m, r) => m + r.length));
 
-  static List<List<String>> _cellsFromJson(Object? j, int most) =>
+  /// cellsFromJson reads saved rows of cells as a sheet holds them (see
+  /// [capped]): shared with a table, which saves its rows the same way.
+  static List<List<String>> cellsFromJson(Object? j, {int most = maxCells}) =>
       capped(j is List ? _rowsFromJson(j) : const [], most: most);
 
   static Iterable<List<String>> _rowsFromJson(List j) sync* {
@@ -711,7 +714,7 @@ class DataSheet {
     return DataSheet(
         id: id,
         name: jsonLabel(j["name"], "Sheet"),
-        cells: _cellsFromJson(j["cells"], most),
+        cells: cellsFromJson(j["cells"], most: most),
         formats: {
           if (j["formats"] case Map f)
             for (var MapEntry(:key, :value) in f.entries.take(maxCells))

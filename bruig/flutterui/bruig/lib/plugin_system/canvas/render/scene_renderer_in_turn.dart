@@ -29,20 +29,26 @@ bool _tableInTurn(TableElement e, Keyframe pose) =>
     (pose.values[KeyframeChannel.reveal] ?? 1) < 1;
 
 /// paintTableInTurn draws a table a row or column at a time, each band its
-/// arrival a share behind the last (TableTurn.revealOf) and the whole table
-/// clipped to it, so fills, rules and corners are unbroken at the joins.
+/// arrival a share behind the last (TableTurn.revealOf): the band's own
+/// cells, with the fills, rules and corners across it clipped to it, so
+/// they are unbroken at the joins. Rows past those a table draws
+/// (tableRowsDrawn) come in as one band after the last.
 void paintTableInTurn(ui.Canvas canvas, Rect bounds, TableElement e,
     Keyframe pose, CanvasImageSource? images) {
   var through = pose.values[KeyframeChannel.reveal] ?? 1;
   var byRow = e.turn == TableTurn.rows;
   var sizes = byRow ? tableRowHeights(e, bounds) : tableColumnWidths(e, bounds);
+  var count =
+      byRow ? math.min(sizes.length, tableRowsDrawn(e) + 1) : sizes.length;
   var at = byRow ? bounds.top : bounds.left;
-  for (var (i, size) in sizes.indexed) {
+  for (var i = 0; i < count; i++) {
+    var size =
+        i < count - 1 ? sizes[i] : sizes.skip(i).fold(0.0, (a, b) => a + b);
     var band = byRow
         ? Rect.fromLTWH(bounds.left, at, bounds.width, size)
         : Rect.fromLTWH(at, bounds.top, size, bounds.height);
     at += size;
-    var reveal = TableTurn.revealOf(through, i, sizes.length);
+    var reveal = TableTurn.revealOf(through, i, count);
     if (reveal <= 0) continue;
     paintArriving(canvas, band, e.animation,
         pose.copyWith(values: {...pose.values, KeyframeChannel.reveal: reveal}),
@@ -50,7 +56,7 @@ void paintTableInTurn(ui.Canvas canvas, Rect bounds, TableElement e,
       canvas.save();
       // Out to the outline's own edge, which is drawn over the table's.
       canvas.clipRect(band);
-      paintTable(canvas, bounds, e, images: images);
+      paintTable(canvas, bounds, e, images: images, band: band);
       canvas.restore();
     });
   }

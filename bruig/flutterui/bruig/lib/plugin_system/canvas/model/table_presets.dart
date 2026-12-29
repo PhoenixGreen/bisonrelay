@@ -15,12 +15,15 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 
 /// TableShape is what a table's columns hold, for its designs.
 class TableShape {
-  final TableElement t;
-  TableShape(this.t);
+  final TableElement _t;
+  TableShape(this._t);
+
+  /// _columns is the table's column count, counted once.
+  late final int _columns = _t.columnCount;
 
   List<String> _body(int c) => [
-        for (var r = t.headerRow ? 1 : 0; r < t.rows.length; r++)
-          t.cell(r, c).trim(),
+        for (var r = _t.headerRow ? 1 : 0; r < _t.rows.length; r++)
+          _t.cell(r, c).trim(),
       ].where((v) => v.isNotEmpty).toList();
 
   bool _most(int c, bool Function(String) test) {
@@ -28,59 +31,50 @@ class TableShape {
     return vs.isNotEmpty && vs.where(test).length * 10 >= vs.length * 7;
   }
 
-  static final _num = RegExp(r"^[−\-+£$€]?\d[\d,]*(\.\d+)?%?$");
+  /// _where is every column after the first that [test] says of.
+  List<int> _where(bool Function(int c) test) => [
+        for (var c = 1; c < _columns; c++)
+          if (test(c)) c
+      ];
 
-  List<int> get _numbers => [
-        for (var c = 1; c < t.columnCount; c++)
-          if (_most(c, (v) => _num.hasMatch(v))) c
-      ];
+  List<int> get _numbers => _where((c) => _most(c, _num.hasMatch));
   int? get lastNumber => _numbers.isEmpty ? null : _numbers.last;
-  List<int> get yesNo => [
-        for (var c = 1; c < t.columnCount; c++)
-          if (_most(
-              c,
-              (v) => RegExp(r"^(y|yes|n|no|true|false|✓|✗|x|-)$",
-                      caseSensitive: false)
-                  .hasMatch(v)))
-            c
-      ];
-  List<int> get results => [
-        for (var c = 1; c < t.columnCount; c++)
-          if (_most(c, (v) => RegExp(r"^[WDL][\sWDL]*$").hasMatch(v))) c
-      ];
-  List<int> get lists => [
-        for (var c = 1; c < t.columnCount; c++)
-          if (_most(
-              c,
-              (v) => RegExp(r"^-?\d+(\.\d+)?([,;\s]+-?\d+(\.\d+)?)+$")
-                  .hasMatch(v)))
-            c
-      ];
-  List<int> get changes => [
-        for (var c = 1; c < t.columnCount; c++)
-          if (RegExp(r"chang|moved|move|±|diff|vs|delta", caseSensitive: false)
-                  .hasMatch(columnKey(t, c)) ||
-              _most(c, (v) => RegExp(r"^[+\-−]\d").hasMatch(v) || v == "0"))
-            c
-      ];
+  List<int> get yesNo => _where((c) => _most(c, _yesNo.hasMatch));
+  List<int> get results => _where((c) => _most(c, _result.hasMatch));
+  List<int> get lists => _where((c) => _most(c, _list.hasMatch));
+  List<int> get changes => _where((c) =>
+      _changeHeading.hasMatch(columnKey(_t, c)) ||
+      _most(c, (v) => _change.hasMatch(v) || v == "0"));
   List<int> get smallSteps => [
         for (var c in _numbers)
-          if (_most(c, (v) => RegExp(r"^[0-4]$").hasMatch(v))) c
+          if (_most(c, _step.hasMatch)) c
       ];
 
   /// lead is the first data row's key, for a design that lights one row:
   /// one with figures in it, not a heading over a group of rows.
   String get lead {
-    for (var r = t.headerRow ? 1 : 0; r < t.rows.length; r++) {
+    for (var r = _t.headerRow ? 1 : 0; r < _t.rows.length; r++) {
       var filled = false;
-      for (var c = 1; c < t.columnCount; c++) {
-        if (t.cell(r, c).trim().isNotEmpty) filled = true;
+      for (var c = 1; c < _columns; c++) {
+        if (_t.cell(r, c).trim().isNotEmpty) filled = true;
       }
-      if (filled) return t.cell(r, 0).trim();
+      if (filled) return _t.cell(r, 0).trim();
     }
     return "";
   }
 }
+
+// The patterns a column's values are read by, made once rather than once a
+// value.
+final _num = RegExp(r"^[−\-+£$€]?\d[\d,]*(\.\d+)?%?$");
+final _yesNo =
+    RegExp(r"^(y|yes|n|no|true|false|✓|✗|x|-)$", caseSensitive: false);
+final _result = RegExp(r"^[WDL][\sWDL]*$");
+final _list = RegExp(r"^-?\d+(\.\d+)?([,;\s]+-?\d+(\.\d+)?)+$");
+final _changeHeading =
+    RegExp(r"chang|moved|move|±|diff|vs|delta", caseSensitive: false);
+final _change = RegExp(r"^[+\-−]\d");
+final _step = RegExp(r"^[0-4]$");
 
 /// TablePreset is one starting design for a kind of table.
 class TablePreset {
@@ -89,8 +83,8 @@ class TablePreset {
 
   /// needs, when set, says what the table lacks for it; null, it can.
   final String? Function(TableShape)? needs;
-  final TableElement Function(TableElement t, TableShape s) apply;
-  const TablePreset(this.name, this.says, this.uses, this.apply, {this.needs});
+  final TableElement Function(TableElement t, TableShape s) _apply;
+  const TablePreset(this.name, this.says, this.uses, this._apply, {this.needs});
 }
 
 class TableKind {
@@ -441,4 +435,4 @@ final tableKinds = <TableKind>[
 
 /// presetTable is [preset] on [t]: its design, the cells kept.
 TableElement presetTable(TablePreset preset, TableElement t) =>
-    preset.apply(t, TableShape(t));
+    preset._apply(t, TableShape(t));

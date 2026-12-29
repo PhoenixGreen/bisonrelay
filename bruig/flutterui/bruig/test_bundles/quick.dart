@@ -151,7 +151,7 @@ import '../test/canvas_svg_sniff_test.dart' as t144;
 import '../test/canvas_synth_patch_test.dart' as t145;
 import '../test/canvas_synth_test.dart' as t146;
 import '../test/canvas_table_cells_test.dart' as t147;
-import '../test/canvas_table_hostile_test.dart' as t148;
+import '../test/canvas_table_cost_test.dart' as t148;
 import '../test/canvas_table_pictures_test.dart' as t149;
 import '../test/canvas_table_sort_test.dart' as t150;
 import '../test/canvas_table_turns_redact_test.dart' as t151;
@@ -840,7 +840,7 @@ void main() {
     setUpAll(betweenFiles);
     t147.main();
   });
-  group('canvas_table_hostile_test.dart', () {
+  group('canvas_table_cost_test.dart', () {
     setUpAll(betweenFiles);
     t148.main();
   });
