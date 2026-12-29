@@ -31,6 +31,44 @@ import 'package:bruig/plugin_system/canvas/export/vector_canvas.dart';
 Rect chartInner(ChartElement e, Rect rect) =>
     chartBoxIsPlain(e.box) ? rect : e.box.inner(rect);
 
+/// _sizedScatter is [d] as a sized scatter draws it: its first series, and
+/// each point's size by area from the second, 0..1 of the largest.
+(ChartData, List<double>) _sizedScatter(ChartData d) {
+  var v = [
+    for (var i = 0; i < d.categories.length; i++)
+      d.valueAt(1, i).isNaN ? 0.0 : d.valueAt(1, i).abs()
+  ];
+  var most = v.fold(0.0, math.max);
+  return (
+    d.copyWith(series: [d.series.first]),
+    [for (var x in v) most <= 0 ? 0.0 : math.sqrt(x / most)]
+  );
+}
+
+/// _areaShares is [d] as an area of shares draws it: each series its
+/// running total of the shares of each category, largest first.
+ChartData _areaShares(ChartData d) {
+  var n = d.categories.length, k = d.series.length;
+  var totals = [
+    for (var i = 0; i < n; i++)
+      [for (var s = 0; s < k; s++) d.valueAt(s, i)]
+          .where((v) => !v.isNaN && v > 0)
+          .fold(0.0, (a, b) => a + b)
+  ];
+  var running = List.filled(n, 0.0);
+  var stacked = <ChartSeries>[];
+  for (var s = 0; s < k; s++) {
+    for (var i = 0; i < n; i++) {
+      var v = d.valueAt(s, i);
+      if (!v.isNaN && v > 0 && totals[i] > 0) {
+        running[i] += v / totals[i] * 100;
+      }
+    }
+    stacked.add(d.series[s].copyWith(values: [...running]));
+  }
+  return d.copyWith(series: stacked.reversed.toList());
+}
+
 void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     {double reveal = 1, double close = 0, List<double>? seriesReveal}) {
   // The card behind it all, then everything inside its padding.
@@ -39,47 +77,24 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     rect = e.box.inner(rect);
   }
   // A scatter sized by a third number: its first series drawn, each point
-  // as big as the second says (by area); the second is no axis's.
+  // as big as the second says (by area); the second is no axis's. Worked
+  // out once a reading and kept by the data (_sizedScatter).
   if (e.type == ChartType.scatter &&
       e.way == ChartWay.scatterSized &&
       e.data.series.length > 1) {
-    var v = [
-      for (var i = 0; i < e.data.categories.length; i++)
-        e.data.valueAt(1, i).isNaN ? 0.0 : e.data.valueAt(1, i).abs()
-    ];
-    var most = v.fold(0.0, math.max);
-    e = e.copyWith(
-        data: e.data.copyWith(series: [e.data.series.first]),
-        reading: e.reading.copyWith(
-            sizes: [for (var x in v) most <= 0 ? 0.0 : math.sqrt(x / most)]));
+    var (data, sizes) =
+        keptBy(e.data, "sized scatter", null, () => _sizedScatter(e.data));
+    e = e.copyWith(data: data, reading: e.reading.copyWith(sizes: sizes));
   }
   // An area of shares of the whole: each band its running total of the
   // shares, the largest drawn first so each smaller lies over it.
   if (e.type == ChartType.area &&
       e.way == ChartWay.areaShare &&
       e.data.series.length > 1) {
-    var d = e.data, n = d.categories.length, k = d.series.length;
-    var totals = [
-      for (var i = 0; i < n; i++)
-        [for (var s = 0; s < k; s++) d.valueAt(s, i)]
-            .where((v) => !v.isNaN && v > 0)
-            .fold(0.0, (a, b) => a + b)
-    ];
-    var running = List.filled(n, 0.0);
-    var stacked = <ChartSeries>[];
-    for (var s = 0; s < k; s++) {
-      for (var i = 0; i < n; i++) {
-        var v = d.valueAt(s, i);
-        if (!v.isNaN && v > 0 && totals[i] > 0) {
-          running[i] += v / totals[i] * 100;
-        }
-      }
-      stacked.add(d.series[s].copyWith(values: [...running]));
-    }
     e = e.copyWith(
         yMin: 0,
         yMax: 100,
-        data: d.copyWith(series: stacked.reversed.toList()),
+        data: keptBy(e.data, "area shares", null, () => _areaShares(e.data)),
         reading: e.reading.copyWith(named: const []));
   }
   // A morph is the renderer's (chart_morph.dart); anywhere else (a
@@ -149,7 +164,10 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     if (e.showLegend && data.series.isNotEmpty && !e.legend.hasPlace) {
       was = area;
       area = _legend(canvas, area, e, showing);
-      notePart(ChartPartKind.legend, _legendBlock(e, was, 1));
+      // Measured again only while the parts are being gathered.
+      if (chartParts != null) {
+        notePart(ChartPartKind.legend, _legendBlock(e, was, 1));
+      }
     }
   } else if (chartParts != null) {
     for (var MapEntry(:key, :value) in _labelPlaces(e, rect).entries) {
@@ -385,8 +403,8 @@ List<LegendEntry> legendEntriesForTest(ChartElement e, double reveal) =>
 /// legendLeavesForTest is the area left for the chart once the key has
 /// taken its share: a bitmap test would find the swatches, not the bars.
 @visibleForTesting
-Rect legendLeavesForTest(ChartElement e, Rect area, {double reveal = 1}) =>
-    _legend(ui.Canvas(ui.PictureRecorder()), area, e, reveal);
+Rect legendLeavesForTest(ChartElement e, Rect area) =>
+    _legend(ui.Canvas(ui.PictureRecorder()), area, e, 1);
 
 /// _LegendLayout is the key measured but not yet drawn: its rows and size.
 /// Shared by drawing, layout and the stage's hit-testing.

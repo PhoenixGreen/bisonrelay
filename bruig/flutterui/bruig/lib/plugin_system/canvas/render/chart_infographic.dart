@@ -53,11 +53,6 @@ void paintInfographic(
 
 // ------------------------------------------------------------ shared bits
 
-List<double> _values(ChartElement e, [int s = 0]) => [
-      for (var i = 0; i < e.data.categories.length; i++)
-        s < e.data.series.length ? e.data.valueAt(s, i).abs() : 0.0,
-    ];
-
 /// inkOn is an ink that reads on [fill]: dark on a light one, white on a
 /// dark one; on a see-through fill, null keeps the chart's own.
 Color? inkOn(Color fill) => fill.a < 0.6
@@ -144,7 +139,7 @@ Rect _grown(Rect r, double size) => size >= 1
 /// _gauge is the first value as a share (of the total where there are
 /// several, else of yMax or 100) round a 240-degree dial, number central.
 void _gauge(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var values = _values(e);
+  var values = chartSizes(e);
   var several = values.length > 1;
   var total = several
       ? values.fold<double>(0, (t, v) => t + v)
@@ -213,7 +208,7 @@ void _gauge(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// the values as a waffle's squares are.
 void _pictogram(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var n = e.pictoCount;
-  var values = _values(e);
+  var values = chartSizes(e);
   var shares = waffleCells(values, cells: n);
   // With Values on, each share's name and value along the foot.
   var key = e.showValues ? e.labelSpec.fontSize * 1.9 : 0.0;
@@ -356,11 +351,11 @@ List<SankeyFlow> sankeyFlows(ChartElement e) {
   var source = e.data.series.first.name.trim().isEmpty
       ? "Total"
       : e.data.series.first.name.trim();
-  var values = _values(e);
+  var values = chartSizes(e);
   return [
     for (var (i, c) in e.data.categories.indexed)
       if (values[i] > 0)
-        switch (RegExp(r"\s*(?:->|→|>)\s*").firstMatch(c)) {
+        switch (_flowArrow.firstMatch(c)) {
           var m? => (
               from: c.substring(0, m.start).trim(),
               to: c.substring(m.end).trim(),
@@ -371,26 +366,84 @@ List<SankeyFlow> sankeyFlows(ChartElement e) {
   ];
 }
 
+final _flowArrow = RegExp(r"\s*(?:->|→|>)\s*");
+
 /// _kept is whether a node's name says it is what is left over: a profit,
 /// a surplus, savings (a sankey drawn as where the money goes).
 final _kept = RegExp(r"profit|surplus|sav(ed|ings?)|left|net\b|kept|reserve",
     caseSensitive: false);
 
-void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var flows = sankeyFlows(e);
-  if (flows.isEmpty) return;
-  var names = <String>[];
-  for (var f in flows) {
-    if (!names.contains(f.from)) names.add(f.from);
-    if (!names.contains(f.to)) names.add(f.to);
+/// _SankeyNodes is a sankey's flows and its nodes worked out from them:
+/// each node's name in order of first mention, its column, its size (the
+/// more of what flows in and out), and whether nothing flows out of it.
+/// Kept by the data, as it is sized by the flows.
+class _SankeyNodes {
+  final List<SankeyFlow> flows;
+  final List<String> names = [];
+  final Map<String, int> index = {};
+  late final List<int> column;
+  late final List<double> size;
+  late final List<bool> sink;
+  late final int columns;
+
+  _SankeyNodes(this.flows) {
+    for (var f in flows) {
+      for (var n in [f.from, f.to]) {
+        index.putIfAbsent(n, () {
+          names.add(n);
+          return names.length - 1;
+        });
+      }
+    }
+    // Each node's column: one after the furthest that flows into it, a
+    // pass at a time until none moves (at most a pass a node, round loops).
+    column = List.filled(names.length, 0);
+    for (var pass = 0, moved = true; moved && pass < names.length; pass++) {
+      moved = false;
+      for (var f in flows) {
+        var a = index[f.from]!, b = index[f.to]!;
+        if (column[b] <= column[a]) {
+          column[b] = column[a] + 1;
+          moved = true;
+        }
+      }
+    }
+    columns = column.fold<int>(0, math.max) + 1;
+    var into = List.filled(names.length, 0.0);
+    var out = List.filled(names.length, 0.0);
+    for (var f in flows) {
+      into[index[f.to]!] += f.value;
+      out[index[f.from]!] += f.value;
+    }
+    size = [for (var k = 0; k < names.length; k++) math.max(into[k], out[k])];
+    sink = List.filled(names.length, true);
+    for (var f in flows) {
+      sink[index[f.from]!] = false;
+    }
   }
+
+  /// inColumn is the nodes in column [col], in order.
+  late final List<List<int>> inColumn = [
+    for (var col = 0; col < columns; col++)
+      [
+        for (var k = 0; k < names.length; k++)
+          if (column[k] == col) k
+      ]
+  ];
+}
+
+void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
+  var nodes =
+      keptBy(e.data, "sankey", null, () => _SankeyNodes(sankeyFlows(e)));
+  var flows = nodes.flows, names = nodes.names;
+  if (flows.isEmpty) return;
   // Where the money goes: what comes in one colour, what goes out another,
   // and what is left in the style's accent, rather than a colour each node.
   var money = e.way == ChartWay.sankeyMoney;
   Color pal(int k) =>
       k < e.sliceColors.length ? e.sliceColors[k] : chartPalette[k];
   var accent = dataStyleNamed(e.style)?.accent ?? const Color(0xFFF2B33D);
-  bool sink(String n) => !flows.any((f) => f.from == n);
+  bool sink(String n) => nodes.sink[nodes.index[n]!];
   bool kept(String n) => sink(n) && _kept.hasMatch(n);
   // What goes out: the first of the palette after the first that is not
   // near the accent (Editorial's second is its red).
@@ -410,19 +463,9 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       : sink(to)
           ? out
           : pal(0);
-  // Each node's column: one after the furthest that flows into it.
-  var column = {for (var n in names) n: 0};
-  for (var pass = 0; pass < names.length; pass++) {
-    for (var f in flows) {
-      if (column[f.to]! <= column[f.from]!) column[f.to] = column[f.from]! + 1;
-    }
-  }
-  var columns = column.values.fold<int>(0, math.max) + 1;
-  double inOf(String n) =>
-      flows.where((f) => f.to == n).fold(0, (t, f) => t + f.value);
-  double outOf(String n) =>
-      flows.where((f) => f.from == n).fold(0, (t, f) => t + f.value);
-  var size = {for (var n in names) n: math.max(inOf(n), outOf(n))};
+  var columns = nodes.columns;
+  var column = {for (var (k, n) in names.indexed) n: nodes.column[k]};
+  var size = {for (var (k, n) in names.indexed) n: nodes.size[k]};
   // Labels need room right of every column but the last, and left of that.
   var labelW = e.showXLabels ? area.width * 0.22 : 0.0;
   var nodeW = math.max(6.0, area.width * (money ? 0.04 : 0.025));
@@ -432,7 +475,7 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var gap = area.height * 0.04;
   var scale = double.infinity;
   for (var col = 0; col < columns; col++) {
-    var inCol = names.where((n) => column[n] == col).toList();
+    var inCol = [for (var k in nodes.inColumn[col]) names[k]];
     var total = inCol.fold<double>(0, (t, n) => t + size[n]!);
     if (total > 0) {
       scale = math.min(
@@ -442,7 +485,7 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   if (!scale.isFinite) return;
   var box = <String, Rect>{};
   for (var col = 0; col < columns; col++) {
-    var inCol = names.where((n) => column[n] == col).toList();
+    var inCol = [for (var k in nodes.inColumn[col]) names[k]];
     var height = inCol.fold<double>(0, (t, n) => t + size[n]! * scale) +
         gap * math.max(0, inCol.length - 1);
     var y = area.top + (area.height - height) / 2;
@@ -473,8 +516,7 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       ..close();
     var colour = money
         ? moneyOf(f.to)
-        : _itemColour(
-            e, names.indexOf(f.to) - 1 < 0 ? 0 : names.indexOf(f.to) - 1);
+        : _itemColour(e, math.max(0, nodes.index[f.to]! - 1));
     canvas.drawPath(path,
         Paint()..color = slice.tint(colour.withValues(alpha: colour.a * 0.55)));
   }
@@ -495,7 +537,7 @@ void _sankey(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   // not write over one another, kept inside the chart.
   var lineH = e.labelSpec.fontSize * 2.4;
   for (var col = 0; col < columns; col++) {
-    var inCol = names.where((n) => column[n] == col).toList()
+    var inCol = [for (var k in nodes.inColumn[col]) names[k]]
       ..sort((a, b) => box[a]!.center.dy.compareTo(box[b]!.center.dy));
     var tops = [for (var n in inCol) box[n]!.center.dy - lineH / 2];
     for (var k = 1; k < tops.length; k++) {
@@ -541,14 +583,11 @@ List<Rect> treemapRects(List<double> values, Rect area) {
   var free = area;
   var scale = area.width * area.height / total;
   var row = <int>[];
-  double worst(List<int> items, double side) {
-    var sum = items.fold<double>(0, (t, i) => t + values[i] * scale);
-    var most = items.fold<double>(0, (m, i) => math.max(m, values[i] * scale));
-    var least = items.fold<double>(
-        double.infinity, (m, i) => math.min(m, values[i] * scale));
-    return math.max(
-        side * side * most / (sum * sum), sum * sum / (side * side * least));
-  }
+  // The row's total, largest and least, kept as it grows: a row is not
+  // added up again for each value tried in it.
+  var sum = 0.0, most = 0.0, least = double.infinity;
+  double worst(double sum, double most, double least, double side) => math.max(
+      side * side * most / (sum * sum), sum * sum / (side * side * least));
 
   void lay(List<int> items) {
     var sum = items.fold<double>(0, (t, i) => t + values[i] * scale);
@@ -569,11 +608,17 @@ List<Rect> treemapRects(List<double> values, Rect area) {
 
   for (var i in order) {
     var side = math.min(free.width, free.height);
-    if (row.isEmpty || worst([...row, i], side) <= worst(row, side)) {
+    var v = values[i] * scale;
+    if (row.isEmpty ||
+        worst(sum + v, math.max(most, v), math.min(least, v), side) <=
+            worst(sum, most, least, side)) {
       row.add(i);
+      (sum, most, least) = (sum + v, math.max(most, v), math.min(least, v));
     } else {
       lay(row);
       row = [i];
+      (sum, most, least) =
+          (0.0 + v, math.max(0.0, v), math.min(double.infinity, v));
     }
   }
   if (row.isNotEmpty) lay(row);
@@ -581,7 +626,7 @@ List<Rect> treemapRects(List<double> values, Rect area) {
 }
 
 void _treemap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var values = _values(e);
+  var values = chartSizes(e);
   var rects = treemapRects(values, area);
   var left = <String>[];
   for (var (i, r) in rects.indexed) {
@@ -653,16 +698,23 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var values = [
     for (var i = 0; i < e.data.categories.length; i++) e.data.valueAt(0, i),
   ];
-  var lo = values.reduce(math.min), hi = values.reduce(math.max);
-  if (hi <= lo) hi = lo + 1;
+  // An undated row is left off the line, as the other ways leave it.
+  var rows = [
+    for (var i = 0; i < values.length; i++)
+      if (!values[i].isNaN) i
+  ];
+  if (rows.isEmpty) return;
+  var (lo, hi) = chartSpan(rows.map((i) => values[i]).reduce(math.min),
+      rows.map((i) => values[i]).reduce(math.max));
   var pad = area.width * 0.08;
   // Evenly spaced (ChartDesign.even): the time between written in the gaps.
-  var knots = ({for (var v in values) v}.toList()..sort());
+  var knots = ({for (var i in rows) values[i]}.toList()..sort());
+  var knotAt = {for (var (k, v) in knots.indexed) v: k};
   double xOf(double v) {
     if (!e.design.even || knots.length < 2) {
-      return area.left + pad + (v - lo) / (hi - lo) * (area.width - pad * 2);
+      return area.left + pad + chartAlong(v, lo, hi) * (area.width - pad * 2);
     }
-    var i = knots.indexOf(v);
+    var i = knotAt[v]!;
     return area.left + pad + (area.width - pad * 2) * i / (knots.length - 1);
   }
 
@@ -672,8 +724,7 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     ..strokeWidth = math.max(2, area.height * 0.012)
     ..strokeCap = StrokeCap.round;
   canvas.drawLine(Offset(area.left, y), Offset(area.right, y), axis);
-  var order = [for (var i = 0; i < values.length; i++) i]
-    ..sort((a, b) => values[a].compareTo(values[b]));
+  var order = [...rows]..sort((a, b) => values[a].compareTo(values[b]));
   var dot = math.max(5.0, area.height * 0.035);
   // Kept inside its box: the stem shortens first, then the words shrink.
   var labelH = e.labelSpec.fontSize * 2.4;
@@ -688,12 +739,11 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   if (words * fit + stem > half) stem = math.max(0.0, half - words * fit);
   var labelSpec = _label(e, size: e.labelSpec.fontSize * fit);
   var figureSpec = _figure(e, size: e.valueSpec.fontSize * fit);
-  var room = (area.width - pad * 2) / math.max(1, values.length - 1) * 1.8;
+  var room = (area.width - pad * 2) / math.max(1, rows.length - 1) * 1.8;
   // Dates through the year (from a sheet's "2026-06-15"; decimal_dates
   // .dart) written as dates, a year alone as the year.
-  var dated = values.isNotEmpty &&
-      values.every((v) => v > 1000 && v < 3000) &&
-      !values.every((v) => v == v.roundToDouble());
+  var dated = knots.every((v) => v > 1000 && v < 3000) &&
+      !knots.every((v) => v == v.roundToDouble());
   String figure(double v) => dated ? writeDate(v) : _value(e, v);
   if (e.design.even && knots.length > 1) {
     var years =
@@ -745,7 +795,7 @@ void _timeline(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 /// _funnel is stages top to bottom, each as wide as its value, sloped joins.
 void _funnel(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var values = _values(e);
+  var values = chartSizes(e);
   var most = values.fold<double>(0, math.max);
   if (most <= 0) return;
   var n = values.length;
@@ -794,9 +844,11 @@ void _funnel(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 /// bubbleCircles packs one circle a value, its area by the value, the
 /// largest in the middle and each next as near it as it goes without
-/// overlapping: centres and radii in [area], in the values' order.
-List<(Offset, double)> bubbleCircles(List<double> values, Rect area) {
-  var (placed, r) = bubblePack(values);
+/// overlapping: centres and radii in [area], in the values' order. [pack]
+/// is bubblePack's of [values], where it has been kept.
+List<(Offset, double)> bubbleCircles(List<double> values, Rect area,
+    {(List<Offset?>, List<double>)? pack}) {
+  var (placed, r) = pack ?? bubblePack(values);
   if (placed.every((c) => c == null)) {
     return [for (var _ in values) (area.center, 0.0)];
   }
@@ -814,8 +866,10 @@ List<(Offset, double)> bubbleCircles(List<double> values, Rect area) {
 }
 
 void _bubbles(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var values = _values(e);
-  var circles = bubbleCircles(values, area);
+  var values = chartSizes(e);
+  // Packed once a reading: a pack is sized by the data.
+  var circles = bubbleCircles(values, area,
+      pack: keptBy(e.data, "bubble pack", null, () => bubblePack(values)));
   for (var (i, (c, r)) in circles.indexed) {
     if (r <= 0) continue;
     var slice = sliceProgress(e, reveal, i, circles.length);
@@ -884,8 +938,8 @@ void _bubbles(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// _bullet is a row a category: its value as a bar over three bands (top,
 /// three quarters, half of the scale), the second series as its target.
 void _bullet(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var values = _values(e);
-  var targets = e.data.series.length > 1 ? _values(e, 1) : null;
+  var values = chartSizes(e);
+  var targets = e.data.series.length > 1 ? chartSizes(e, 1) : null;
   // A tenth past the largest, so the largest does not look cut off at the
   // end of its band, unless the top of the scale is set.
   var most = [...values, ...?targets].fold<double>(0, math.max) * 1.1;
@@ -953,10 +1007,9 @@ void _bullet(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// to its second's on the right: what rose, what fell, and by how much.
 void _slope(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   if (e.data.series.length < 2) return;
-  var a = _values(e, 0), b = _values(e, 1);
+  var a = chartSizes(e, 0), b = chartSizes(e, 1);
   var all = [...a, ...b];
-  var lo = all.reduce(math.min), hi = all.reduce(math.max);
-  if (hi <= lo) hi = lo + 1;
+  var (lo, hi) = chartSpan(all.reduce(math.min), all.reduce(math.max));
   var headH = e.labelSpec.fontSize * 2;
   // Room above the top dot and below the bottom, clear of the years.
   var room = math.max(4.0, (area.height - headH) * 0.02) + 4;
@@ -964,7 +1017,7 @@ void _slope(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       area.bottom - math.max(e.labelSpec.fontSize, room));
   var side = plot.width * 0.3;
   var x0 = plot.left + side, x1 = plot.right - side;
-  double yOf(double v) => plot.bottom - (v - lo) / (hi - lo) * plot.height;
+  double yOf(double v) => plot.bottom - chartAlong(v, lo, hi) * plot.height;
   var rule = Paint()
     ..color = e.gridColor
     ..strokeWidth = 1.5;
@@ -1021,7 +1074,7 @@ void _slope(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// _shareBar is one bar the width of the chart, split into the shares, each
 /// named under its piece with its percentage.
 void _shareBar(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var values = _values(e);
+  var values = chartSizes(e);
   var total = values.fold<double>(0, (t, v) => t + v);
   if (total <= 0) return;
   var fs = e.labelSpec.fontSize;
@@ -1102,7 +1155,7 @@ void _shareBar(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// _lollipop is a row a category: a thin stick to its value, a dot on its
 /// end; lighter to read than bars when there are many.
 void _lollipop(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var values = _values(e);
+  var values = chartSizes(e);
   var most = values.fold<double>(0, math.max);
   if (e.yMax.isFinite && e.yMax > 0) most = e.yMax;
   if (most <= 0) return;

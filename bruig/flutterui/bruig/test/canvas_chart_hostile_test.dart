@@ -100,107 +100,6 @@ final _hostileCases = [
       types: const {ChartType.scatter}),
 ];
 
-/// _failingYet is the draws that fail today, by case and way, with the
-/// stage that fixes them and how they fail: a throw, a hang (still going
-/// after half a minute), or the fastest of three over the budget.
-const _failingYet = {
-  // An empty cell: NaN reaches a share, a scale or a count.
-  "gap/candlestickCandles": "stage 1: throws",
-  "gap/candlestickMono": "stage 1: throws",
-  "gap/candlestickBars": "stage 1: throws",
-  "gap/candlestickRange": "stage 1: throws",
-  "gap/pie": "stage 1: throws",
-  "gap/donut": "stage 1: throws",
-  "gap/waffleSquares": "stage 1: throws",
-  "gap/gaugeArc": "stage 1: throws",
-  "gap/pictogramIcons": "stage 1: throws",
-  "gap/treemapTiles": "stage 1: throws",
-  "gap/timelineLine": "stage 1: throws",
-  "gap/funnelTapered": "stage 1: throws",
-  "gap/bubblesPacked": "stage 1: throws",
-  "gap/slopeValues": "stage 1: throws",
-  "gap/bigNumberSpark": "stage 1: throws",
-  // The largest values: their span overflows to infinity.
-  "huge/bar": "stage 1: throws",
-  "huge/groupedBar": "stage 1: throws",
-  "huge/stackedBar": "stage 1: throws",
-  "huge/horizontalBar": "stage 1: throws",
-  "huge/line": "stage 1: throws",
-  "huge/areaFilled": "stage 1: throws",
-  "huge/scatterDots": "stage 1: throws",
-  "huge/scatterSized": "stage 1: throws",
-  "huge/candlestickCandles": "stage 1: throws",
-  "huge/candlestickMono": "stage 1: throws",
-  "huge/candlestickBars": "stage 1: throws",
-  "huge/candlestickRange": "stage 1: throws",
-  "huge/sankeyFlows": "stage 1: throws",
-  "huge/sankeyMoney": "stage 1: throws",
-  "huge/timelineLine": "stage 1: throws",
-  "huge/timelineSpans": "stage 1: throws",
-  "huge/timelineLanes": "stage 1: throws",
-  "huge/timelineEras": "stage 1: throws",
-  "huge/timelineValue": "stage 1: throws",
-  "huge/timelineBubbles": "stage 1: throws",
-  "huge/timelineProgress": "stage 1: throws",
-  "huge/timelineZoom": "stage 1: throws",
-  "huge/timelineThenNow": "stage 1: throws",
-  "huge/timelineStrip": "stage 1: throws",
-  "huge/timelineAligned": "stage 1: throws",
-  "huge/funnelTapered": "stage 1: throws",
-  "huge/funnelBars": "stage 1: throws",
-  "huge/funnelGhost": "stage 1: throws",
-  "huge/slopeValues": "stage 1: throws",
-  "huge/shareBarMajority": "stage 1: throws",
-  "huge/lollipopAverage": "stage 1: throws",
-  "huge/dumbbellGap": "stage 1: throws",
-  "huge/dumbbellArrows": "stage 1: throws",
-  "huge/dumbbellRange": "stage 1: throws",
-  "huge/beeswarmSwarm": "stage 1: throws",
-  "huge/beeswarmStrip": "stage 1: throws",
-  "huge/beeswarmBarcode": "stage 1: throws",
-  "huge/boxPlotBox": "stage 1: throws",
-  "huge/boxPlotViolin": "stage 1: throws",
-  "huge/boxPlotDots": "stage 1: throws",
-  "huge/marimekko": "stage 1: throws",
-  "huge/pictogramRows": "stage 1: hangs",
-  // Ten thousand categories: layouts worked out every frame.
-  "many/sankeyFlows": "stage 1: slow, 5.0 s",
-  "many/sankeyMoney": "stage 1: slow, 7.6 s",
-  "many/timelineLine": "stage 1: slow, 694 ms",
-  "many/timelineDown": "stage 1: slow, 688 ms",
-  "many/timelineEras": "stage 1: slow, 721 ms",
-  "many/timelineValue": "stage 1: slow, 1.0 s",
-  "many/timelineCards": "stage 1: slow, 868 ms",
-  "many/timelineSerpentine": "stage 1: slow, 843 ms",
-  "many/timelineProgress": "stage 1: slow, 720 ms",
-  "many/timelineZoom": "stage 1: slow, 1.3 s",
-  "many/timelineSpiral": "stage 1: slow, 3.1 s",
-  "many/beeswarmSwarm": "stage 1: slow, 4.0 s",
-  "many/parliamentRows": "stage 1: slow, 370 ms",
-  "many/bubblesPacked": "stage 1: hangs",
-  "many/bubblesClusters": "stage 1: hangs",
-  // A count in the millions: a seat each; one event has no then.
-  "count/timelineThenNow": "stage 1: throws",
-  "count/parliamentRows": "stage 1: slow, 3.5 s",
-  // A dash a millionth long: a piece of path for each.
-  "thin/line": "stage 1: hangs",
-  "thin/areaFilled": "stage 1: hangs",
-  "thin/areaShare": "stage 1: hangs",
-  // One late date: a span of nothing.
-  "one late date/timelineLine": "stage 1: throws",
-  "one late date/timelineSpans": "stage 1: throws",
-  "one late date/timelineLanes": "stage 1: throws",
-  "one late date/timelineEras": "stage 1: throws",
-  "one late date/timelineValue": "stage 1: throws",
-  "one late date/timelineBubbles": "stage 1: throws",
-  "one late date/timelineProgress": "stage 1: throws",
-  "one late date/timelineZoom": "stage 1: throws",
-  "one late date/timelineStrip": "stage 1: throws",
-  // A step too small to move a large value, stepped.
-  "close large categories/scatterDots": "stage 1: hangs",
-  "close large categories/scatterSized": "stage 1: hangs",
-};
-
 /// _drawTime is how long [e] takes to draw once.
 Duration _drawTime(ChartElement e) {
   var clock = Stopwatch()..start();
@@ -224,7 +123,7 @@ void main() {
             if (again < fastest) fastest = again;
           }
           expect(fastest, lessThan(h.budget));
-        }, skip: _failingYet["${h.name}/$name"]);
+        });
       }
     });
   }

@@ -95,10 +95,8 @@ void _boxPlot(
   ];
   var all = groups.expand((g) => g).toList();
   if (all.isEmpty) return;
-  var lo = all.reduce(math.min), hi = all.reduce(math.max);
-  var pad = (hi - lo) * 0.08 + 1e-9;
-  lo -= pad;
-  hi += pad;
+  var (lo, hi) =
+      chartPadded(all.reduce(math.min), all.reduce(math.max), 0.08, plus: 1e-9);
   var fs = e.labelSpec.fontSize;
   var left = area.left;
   var plot = Rect.fromLTRB(
@@ -107,7 +105,7 @@ void _boxPlot(
       area.right - 4,
       area.bottom - (e.showXLabels ? fs * 2 : 4));
   _scale(canvas, plot, e, lo, hi, left);
-  double y(double v) => plot.bottom - (v - lo) / (hi - lo) * plot.height;
+  double y(double v) => plot.bottom - chartAlong(v, lo, hi) * plot.height;
   var n = groups.length;
   var slot = plot.width / n;
   var w = math.min(slot * 0.5, fs * 6);
@@ -128,23 +126,24 @@ void _boxPlot(
       ..style = PaintingStyle.stroke;
     if (way == ChartWay.boxPlotViolin) {
       // A gentle shape: how many values lie near each height, mirrored.
-      var bw = (hi - lo) / 12;
+      // In halves, as the span may be more than the largest number.
+      var bw = (hi / 2 - lo / 2) / 6;
       var steps = 40;
       var dens = <double>[];
       for (var k = 0; k <= steps; k++) {
-        var at = lo + (hi - lo) * k / steps;
+        var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
         dens.add(g.fold(
             0.0, (t, v) => t + math.exp(-0.5 * math.pow((v - at) / bw, 2))));
       }
       var most = dens.reduce(math.max);
       var path = Path();
       for (var k = 0; k <= steps; k++) {
-        var at = lo + (hi - lo) * k / steps;
+        var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
         var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
         k == 0 ? path.moveTo(cx + half, y(at)) : path.lineTo(cx + half, y(at));
       }
       for (var k = steps; k >= 0; k--) {
-        var at = lo + (hi - lo) * k / steps;
+        var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
         var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
         path.lineTo(cx - half, y(at));
       }
@@ -319,9 +318,18 @@ void _bump(
 /// parts' shares (the series): market share by region, size and split.
 void _marimekko(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var d = e.data, n = d.categories.length, parts = d.series.length;
+  // Numbers so large their total overflows are scaled alike (chartDown).
+  var most = 0.0;
+  for (var s = 0; s < parts; s++) {
+    for (var i = 0; i < n; i++) {
+      if (d.valueAt(s, i) > most) most = d.valueAt(s, i);
+    }
+  }
+  var down = chartDown(most, n * parts);
+  double value(int s, int i) => d.valueAt(s, i) * down;
   var totals = [
     for (var i = 0; i < n; i++)
-      [for (var s = 0; s < parts; s++) d.valueAt(s, i)]
+      [for (var s = 0; s < parts; s++) value(s, i)]
           .where((v) => !v.isNaN && v > 0)
           .fold(0.0, (a, b) => a + b)
   ];
@@ -338,7 +346,7 @@ void _marimekko(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     if (!p.gone && totals[i] > 0) {
       var y = plot.bottom;
       for (var s = 0; s < parts; s++) {
-        var v = d.valueAt(s, i);
+        var v = value(s, i);
         if (v.isNaN || v <= 0) continue;
         var h = plot.height * v / totals[i] * p.size.clamp(0.0, 1.0);
         var r = Rect.fromLTWH(x + gap / 2, y - h, math.max(0, w - gap), h);

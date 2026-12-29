@@ -99,25 +99,6 @@ ChartElement _fullAs(ChartType t, ChartWay? w) {
 
 const _size = Size(320, 200);
 
-/// _failingYet is the full pictures that cannot be drawn yet, by way, with
-/// the stage that fixes them: the full chart has an empty cell in each
-/// series, and these ways throw on one.
-const _failingYet = {
-  "candlestickCandles": _gap,
-  "candlestickMono": _gap,
-  "candlestickBars": _gap,
-  "candlestickRange": _gap,
-  "pie": _gap,
-  "donut": _gap,
-  "waffleSquares": _gap,
-  "pictogramIcons": _gap,
-  "treemapTiles": _gap,
-  "funnelTapered": _gap,
-  "bubblesPacked": _gap,
-  "slopeValues": _gap,
-};
-const _gap = "stage 1: throws on an empty cell";
-
 Future<void> _keep(String name, ChartElement e, {double reveal = 1}) async {
   var rec = ui.PictureRecorder();
   paintChart(ui.Canvas(rec), Offset.zero & _size, e, reveal: reveal);
@@ -152,8 +133,7 @@ void main() {
   for (var (t, w) in everyWay()) {
     var name = wayName(t, w);
     test("$name plain", () => _keep("$name-plain", plainChart(t, w)));
-    test("$name full", () => _keep("$name-full", _fullAs(t, w)),
-        skip: _failingYet[name]);
+    test("$name full", () => _keep("$name-full", _fullAs(t, w)));
     test(
         "$name half arrived",
         () => _keep(

@@ -47,9 +47,6 @@ void paintExtra(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ shared bits
 
-double _v(ChartElement e, int s, int i) =>
-    s < e.data.series.length ? e.data.valueAt(s, i) : double.nan;
-
 /// _col is item [i]'s highlight or colour-by colour if it has one, else [or].
 Color _col(ChartElement e, int i, Color or) => e.reading.colourAt(i) ?? or;
 
@@ -106,7 +103,7 @@ void _diverging(
     _likert(canvas, area, e, reveal);
     return;
   }
-  var values = [for (var i = 0; i < n; i++) _v(e, 0, i)];
+  var values = [for (var i = 0; i < n; i++) chartValue(e, 0, i)];
   var most = values.fold(0.0, (m, v) => v.isNaN ? m : math.max(m, v.abs()));
   if (most <= 0) return;
   var fs = e.valueSpec.fontSize;
@@ -223,7 +220,8 @@ void _likert(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var widest = 0.0;
   for (var i = 0; i < n; i++) {
     var vals = [
-      for (var s = 0; s < k; s++) _v(e, s, i).isNaN ? 0.0 : _v(e, s, i).abs()
+      for (var s = 0; s < k; s++)
+        chartValue(e, s, i).isNaN ? 0.0 : chartValue(e, s, i).abs()
     ];
     var left = 0.0, right = 0.0;
     for (var s = 0; s < k; s++) {
@@ -239,7 +237,8 @@ void _likert(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     var p = sliceProgress(e, reveal, i, n);
     if (p.gone) continue;
     var vals = [
-      for (var s = 0; s < k; s++) _v(e, s, i).isNaN ? 0.0 : _v(e, s, i).abs()
+      for (var s = 0; s < k; s++)
+        chartValue(e, s, i).isNaN ? 0.0 : chartValue(e, s, i).abs()
     ];
     var left = 0.0;
     for (var s = 0; s < k ~/ 2; s++) {
@@ -284,36 +283,34 @@ void _dumbbell(
   var d = e.data, n = d.categories.length;
   if (d.series.length < 2) return;
   var all = [
-    for (var i = 0; i < n; i++) ...[_v(e, 0, i), _v(e, 1, i)]
+    for (var i = 0; i < n; i++) ...[chartValue(e, 0, i), chartValue(e, 1, i)]
   ].where((v) => !v.isNaN).toList();
   if (all.isEmpty) return;
-  var lo = all.reduce(math.min), hi = all.reduce(math.max);
-  var pad = (hi - lo) * 0.08 + 1e-9;
-  lo -= pad;
-  hi += pad;
+  var (lo, hi) =
+      chartPadded(all.reduce(math.min), all.reduce(math.max), 0.08, plus: 1e-9);
   var fs = e.labelSpec.fontSize;
   var head = fs * 1.6;
   var nameW = _nameRoom(e, d.categories, area.width * 0.3);
   var plot = Rect.fromLTRB(
       area.left + nameW, area.top + head, area.right - 6, area.bottom);
-  double x(double v) => plot.left + (v - lo) / (hi - lo) * plot.width;
+  double x(double v) => plot.left + chartAlong(v, lo, hi) * plot.width;
   var rowH = plot.height / n;
   var dot = math.min(rowH * 0.22, 9.0);
   var a = d.series[0].color, b = d.series[1].color;
   // The key, once, over the first row at its two dots, kept apart where the
   // dots are close (the shared label rule).
-  if (n > 0 && !_v(e, 0, 0).isNaN && !_v(e, 1, 0).isNaN) {
+  if (n > 0 && !chartValue(e, 0, 0).isNaN && !chartValue(e, 1, 0).isNaN) {
     var placer = LabelPlacer(
         Rect.fromLTWH(area.left, area.top, area.width, head),
         gap: fs * 0.6);
     for (var (k, colour) in [(0, a), (1, b)]) {
       var spec = _lab(e, TextAlignSpec.center).copyWith(color: colour);
       var size = labelSize(d.series[k].name, spec);
-      var cx = x(_v(e, k, 0)), cy = area.top + head / 2;
+      var cx = x(chartValue(e, k, 0)), cy = area.top + head / 2;
       Rect box(double left) =>
           Rect.fromLTWH(left, cy - size.height / 2, size.width, size.height);
       // Over its dot; else the side away from the other's.
-      var away = _v(e, k, 0) < _v(e, 1 - k, 0);
+      var away = chartValue(e, k, 0) < chartValue(e, 1 - k, 0);
       var at = placer.place([
         box(cx - size.width / 2),
         box(away ? cx - size.width : cx),
@@ -324,7 +321,7 @@ void _dumbbell(
     }
   }
   for (var i = 0; i < n; i++) {
-    var v0 = _v(e, 0, i), v1 = _v(e, 1, i);
+    var v0 = chartValue(e, 0, i), v1 = chartValue(e, 1, i);
     if (v0.isNaN || v1.isNaN) continue;
     var p = sliceProgress(e, reveal, i, n);
     if (p.gone) continue;
@@ -414,7 +411,7 @@ void _waterfall(
   var steps = <(String, double, double, bool)>[]; // name, from, to, total
   var acc = 0.0;
   for (var i = 0; i < d.categories.length; i++) {
-    var v = _v(e, 0, i);
+    var v = chartValue(e, 0, i);
     if (v.isNaN) continue;
     var name = d.categories[i];
     if (steps.isEmpty) {
@@ -537,7 +534,7 @@ void _heatmap(
   var loC = Color.lerp(
       e.ground.a > 0 ? e.ground : const Color(0xFFF4F4F4), hiC, 0.08)!;
   if (way == ChartWay.heatmapStripes) {
-    var vals = [for (var i = 0; i < n; i++) _v(e, 0, i)];
+    var vals = [for (var i = 0; i < n; i++) chartValue(e, 0, i)];
     var ok = vals.where((v) => !v.isNaN).toList();
     if (ok.isEmpty) return;
     var mean = ok.reduce((a, b) => a + b) / ok.length;
@@ -577,7 +574,7 @@ void _heatmap(
   }
   var all = [
     for (var s = 0; s < k; s++)
-      for (var i = 0; i < n; i++) _v(e, s, i)
+      for (var i = 0; i < n; i++) chartValue(e, s, i)
   ].where((v) => !v.isNaN).toList();
   if (all.isEmpty) return;
   var lo = all.reduce(math.min), hi = all.reduce(math.max);
@@ -588,7 +585,7 @@ void _heatmap(
     var gap = math.max(1.0, cell * 0.12);
     var left = area.left + (area.width - cell * cols) / 2;
     for (var i = 0; i < n; i++) {
-      var v = _v(e, 0, i);
+      var v = chartValue(e, 0, i);
       var p = sliceProgress(e, reveal, i, n);
       if (p.gone) continue;
       var r = Rect.fromLTWH(left + (i ~/ rows) * cell,
@@ -629,7 +626,7 @@ void _heatmap(
               grid.top + ch * (i + 1)));
     }
     for (var s = 0; s < k; s++) {
-      var v = _v(e, s, i);
+      var v = chartValue(e, s, i);
       var r = Rect.fromLTWH(grid.left + cw * s + gap / 2,
           grid.top + ch * i + gap / 2, cw - gap, ch - gap);
       // Each cell grows in from its middle as its row arrives.
@@ -678,7 +675,7 @@ void _bigNumber(
           RRect.fromRectAndRadius(
               r, Radius.circular(math.min(12, e.barRadius + 4))),
           Paint()..color = p.tint(_quiet(e, 0.08)));
-      var v = _v(e, 0, i);
+      var v = chartValue(e, 0, i);
       _say(canvas, d.categories[i], _lab(e, TextAlignSpec.left),
           Rect.fromLTWH(r.left + 10, r.top + 6, r.width - 20, r.height * 0.3));
       _say(
@@ -691,8 +688,8 @@ void _bigNumber(
               color: _col(e, i, head.color)),
           Rect.fromLTWH(r.left + 10, r.top + r.height * 0.32, r.width - 20,
               r.height * 0.5));
-      if (d.series.length > 1 && !_v(e, 1, i).isNaN) {
-        var ch = _v(e, 1, i);
+      if (d.series.length > 1 && !chartValue(e, 1, i).isNaN) {
+        var ch = chartValue(e, 1, i);
         _say(
             canvas,
             "${ch >= 0 ? "▲" : "▼"} ${_num(e, ch.abs(), 1)}",
@@ -706,10 +703,10 @@ void _bigNumber(
   }
   // The latest figure, large; what it is under it.
   var last = n - 1;
-  while (last > 0 && _v(e, 0, last).isNaN) {
+  while (last > 0 && chartValue(e, 0, last).isNaN) {
     last--;
   }
-  var v = _v(e, 0, last);
+  var v = chartValue(e, 0, last);
   if (v.isNaN) return;
   var spark = way == ChartWay.bigNumberSpark && n > 1;
   var delta = way == ChartWay.bigNumberDelta && n > 1;
@@ -748,7 +745,7 @@ void _bigNumber(
     y += capH;
   }
   if (delta) {
-    var prev = _v(e, 0, last - 1);
+    var prev = chartValue(e, 0, last - 1);
     if (!prev.isNaN && prev != 0) {
       var ch = v - prev, pct = ch / prev.abs() * 100;
       _say(
@@ -760,7 +757,7 @@ void _bigNumber(
     }
   }
   if (spark) {
-    var vals = [for (var i = 0; i < n; i++) _v(e, 0, i)];
+    var vals = [for (var i = 0; i < n; i++) chartValue(e, 0, i)];
     var ok = vals.where((x) => !x.isNaN).toList();
     var lo = ok.reduce(math.min), hi = ok.reduce(math.max);
     var box = Rect.fromLTRB(area.left + area.width * 0.18, y + 4,
@@ -775,7 +772,9 @@ void _bigNumber(
                   (hi - lo <= 0 ? 0.5 : (vals[i] - lo) / (hi - lo)) *
                       box.height)
     ];
-    var shown = math.max(2, (pts.length * arrived).ceil());
+    // At least a line's two ends, of as many points as there are.
+    var shown =
+        math.min(pts.length, math.max(2, (pts.length * arrived).ceil()));
     var path = Path()..moveTo(pts.first.dx, pts.first.dy);
     for (var p in pts.take(shown).skip(1)) {
       path.lineTo(p.dx, p.dy);
@@ -798,7 +797,7 @@ void _beeswarm(
   var d = e.data, n = d.categories.length, k = d.series.length;
   var all = [
     for (var s = 0; s < k; s++)
-      for (var i = 0; i < n; i++) _v(e, s, i)
+      for (var i = 0; i < n; i++) chartValue(e, s, i)
   ].where((v) => !v.isNaN).toList();
   if (all.isEmpty) return;
   var lo = all.reduce(math.min), hi = all.reduce(math.max);
@@ -813,7 +812,7 @@ void _beeswarm(
   // In from both edges by about a dot, so the end ones aren't cut.
   var plot = Rect.fromLTRB(
       area.left + nameW + 7, area.top, area.right - 7, area.bottom - axisH);
-  double x(double v) => plot.left + (v - lo) / (hi - lo) * plot.width;
+  double x(double v) => plot.left + chartAlong(v, lo, hi) * plot.width;
   var rowH = plot.height / k;
   var r = math.max(2.0, math.min(rowH / 9, plot.width / (n * 1.4 + 4)));
   // Small enough that the tallest pile of dots fits its row.
@@ -822,7 +821,7 @@ void _beeswarm(
     for (var s = 0; s < k; s++) {
       var piles = <int, int>{};
       for (var i = 0; i < n; i++) {
-        var v = _v(e, s, i);
+        var v = chartValue(e, s, i);
         if (v.isNaN) continue;
         var b = (x(v) / (r * 2)).round();
         piles[b] = (piles[b] ?? 0) + 1;
@@ -845,9 +844,18 @@ void _beeswarm(
           Rect.fromLTRB(
               area.left, cy - rowH / 2, plot.left - 6, cy + rowH / 2));
     }
-    var placed = <Offset>[];
+    // Where each dot of a swarm sits up or down: kept by the data while
+    // the row is the same, not worked out every frame.
+    var swarm = way == ChartWay.beeswarmSwarm
+        ? keptBy(
+            d,
+            "beeswarm $s",
+            (plot, r, cy, n),
+            () => _swarm(
+                [for (var i = 0; i < n; i++) chartValue(e, s, i)], x, cy, r))
+        : const <double>[];
     for (var i = 0; i < n; i++) {
-      var v = _v(e, s, i);
+      var v = chartValue(e, s, i);
       if (v.isNaN) continue;
       var p = sliceProgress(e, reveal, i, n);
       if (p.gone) continue;
@@ -863,22 +871,10 @@ void _beeswarm(
         canvas.drawRect(tick, Paint()..color = c);
         continue;
       }
-      var py = cy;
-      if (way != ChartWay.beeswarmStrip) {
-        // Pushed up and down from the middle until it overlaps nothing.
-        for (var step = 0; step < 60; step++) {
-          var off = (step.isOdd ? 1 : -1) * ((step + 1) ~/ 2) * r * 1.9;
-          var at = Offset(px, cy + off);
-          if (placed.every((q) => (q - at).distance >= r * 2)) {
-            py = cy + off;
-            break;
-          }
-        }
-      } else {
-        py = cy + math.sin(i * 7.31) * rowH * 0.18;
-      }
+      var py = way != ChartWay.beeswarmStrip
+          ? swarm[i]
+          : cy + math.sin(i * 7.31) * rowH * 0.18;
       var at = Offset(px, py - (1 - p.size.clamp(0.0, 1.0)) * rowH * 0.5);
-      placed.add(Offset(px, py));
       notePart(ChartPartKind.mark, Rect.fromCircle(center: at, radius: r),
           series: s, index: i);
       canvas.drawCircle(at, r, Paint()..color = c);
@@ -909,15 +905,66 @@ void _beeswarm(
   }
 }
 
+/// _swarm is how far up or down each of [values] sits, across at [x] of
+/// it, on a row through [cy]: pushed up and down from the middle until it
+/// overlaps no dot of radius [r] before it. A dot need only look at those
+/// in the squares about it, of a grid as wide as a dot.
+List<double> _swarm(
+    List<double> values, double Function(double) x, double cy, double r) {
+  var out = List.filled(values.length, cy);
+  var cell = r * 2;
+  var grid = <(int, int), List<Offset>>{};
+  (int, int) square(Offset p) => ((p.dx / cell).floor(), (p.dy / cell).floor());
+  bool clear(Offset at) {
+    var (gx, gy) = square(at);
+    for (var sx = gx - 1; sx <= gx + 1; sx++) {
+      for (var sy = gy - 1; sy <= gy + 1; sy++) {
+        for (var q in grid[(sx, sy)] ?? const <Offset>[]) {
+          if (!((q - at).distance >= r * 2)) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  for (var (i, v) in values.indexed) {
+    if (v.isNaN) continue;
+    var px = x(v);
+    for (var step = 0; step < 60; step++) {
+      var off = (step.isOdd ? 1 : -1) * ((step + 1) ~/ 2) * r * 1.9;
+      if (clear(Offset(px, cy + off))) {
+        out[i] = cy + off;
+        break;
+      }
+    }
+    var at = Offset(px, out[i]);
+    (grid[square(at)] ??= []).add(at);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------ parliament
+
+/// _parliamentSeats is each party's seats: its value rounded, an empty cell
+/// none, and the shares scaled to [mostSeats] where they come to more.
+List<int> _parliamentSeats(ChartElement e) {
+  var asked = [
+    for (var i = 0; i < e.data.categories.length; i++)
+      switch (chartValue(e, 0, i)) {
+        var v when v > 0 && v.isFinite => v.roundToDouble(),
+        _ => 0.0,
+      }
+  ];
+  if (asked.fold(0.0, (a, b) => a + b) <= mostSeats) {
+    return [for (var v in asked) v.toInt()];
+  }
+  return waffleCells(asked, cells: mostSeats);
+}
 
 void _parliament(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
-  var seats = [
-    for (var i = 0; i < n; i++)
-      math.max(0, _v(e, 0, i).isNaN ? 0 : _v(e, 0, i).round())
-  ];
+  var seats = _parliamentSeats(e);
   var total = seats.fold(0, (a, b) => a + b);
   if (total <= 0) return;
   var keyH = e.showLegend ? 0.0 : e.labelSpec.fontSize * 2.2;
@@ -955,15 +1002,20 @@ void _parliament(
     for (var r = rows - 1; short > 0; r = (r - 1 + rows) % rows, short--) {
       perRow[r]++;
     }
-    var spots = <(double, Offset)>[];
-    for (var r = 0; r < rows; r++) {
-      var m = perRow[r];
-      for (var j = 0; j < m; j++) {
-        var a = math.pi + math.pi * (m == 1 ? 0.5 : j / (m - 1));
-        spots.add((a, centre + Offset(math.cos(a), math.sin(a)) * radii[r]));
+    // Where each seat sits, left to right round the arch: kept by the data
+    // while the seats and the box are the same, not worked out each frame.
+    var spots =
+        keptBy(d, "parliament seats", (total, centre, inner, outer), () {
+      var spots = <(double, Offset)>[];
+      for (var r = 0; r < rows; r++) {
+        var m = perRow[r];
+        for (var j = 0; j < m; j++) {
+          var a = math.pi + math.pi * (m == 1 ? 0.5 : j / (m - 1));
+          spots.add((a, centre + Offset(math.cos(a), math.sin(a)) * radii[r]));
+        }
       }
-    }
-    spots.sort((a, b) => a.$1.compareTo(b.$1));
+      return spots..sort((a, b) => a.$1.compareTo(b.$1));
+    });
     var dot = (outer - inner) / rows * 0.4;
     var at = 0;
     for (var i = 0; i < n; i++) {
@@ -1073,7 +1125,7 @@ void _tileMap(
       area.height / rows);
   var left = area.left + (area.width - cell * cols) / 2,
       top = area.top + (area.height - cell * rows) / 2;
-  var vals = [for (var i = 0; i < n; i++) _v(e, 0, i)];
+  var vals = [for (var i = 0; i < n; i++) chartValue(e, 0, i)];
   var ok = vals.where((v) => !v.isNaN).toList();
   if (ok.isEmpty) return;
   var lo = ok.reduce(math.min), hi = ok.reduce(math.max);
@@ -1193,7 +1245,7 @@ void _drawnMap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     return path;
   }
 
-  var vals = [for (var i = 0; i < n; i++) _v(e, 0, i)];
+  var vals = [for (var i = 0; i < n; i++) chartValue(e, 0, i)];
   var ok = vals.where((v) => !v.isNaN).toList();
   var lo = ok.isEmpty ? 0.0 : ok.reduce(math.min);
   var hi = ok.isEmpty ? 1.0 : ok.reduce(math.max);
@@ -1267,7 +1319,7 @@ void _pyramid(
   var most = 0.0;
   for (var i = 0; i < n; i++) {
     for (var s = 0; s < 2; s++) {
-      var v = _v(e, s, i);
+      var v = chartValue(e, s, i);
       if (!v.isNaN) most = math.max(most, v.abs());
     }
   }
@@ -1295,7 +1347,7 @@ void _pyramid(
     if (p.gone) continue;
     var y = plot.top + rowH * i + (rowH - bh) / 2;
     for (var s = 0; s < 2; s++) {
-      var v = _v(e, s, i);
+      var v = chartValue(e, s, i);
       if (v.isNaN) continue;
       var w = v.abs() / most * half * p.size;
       var r = s == 0

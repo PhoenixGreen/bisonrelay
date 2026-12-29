@@ -26,8 +26,8 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   switch (e.type) {
     case ChartType.pie:
     case ChartType.donut:
-      var values = data.series.first.values;
-      var total = values.fold<double>(0, (t, v) => t + v.abs());
+      var values = chartSizes(e);
+      var total = values.fold<double>(0, (t, v) => t + v);
       if (total <= 0) return;
       // An arch (ChartDesign.half): half a turn from nine o'clock, standing
       // on the bottom of the box, for shares of seats.
@@ -46,7 +46,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       var names = <(double, double, String, bool)>[];
 
       for (var i = 0; i < values.length; i++) {
-        var sweep = values[i].abs() / total * turn;
+        var sweep = values[i] / total * turn;
         var color = sliceColour(e, i);
 
         // Each slice opens out of the middle in turn; a sweep clips instead.
@@ -85,7 +85,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
               Offset(math.cos(mid), math.sin(mid)) * (radius + inner) / 2;
           paintTextInBox(
               canvas,
-              "${(values[i].abs() / total * 100 * slice.size.clamp(0.0, 1.0)).round()}%",
+              "${(values[i] / total * 100 * slice.size.clamp(0.0, 1.0)).round()}%",
               e.valueSpec.copyWith(
                   align: TextAlignSpec.center,
                   verticalAlign: VerticalAlignSpec.middle),
@@ -115,8 +115,8 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
       // Bars bent round three quarters of a turn, to the chart's top value
       // or the largest; the quarter left over holds each bar's name at its
       // start, and its value follows its end.
-      var values = data.series.first.values;
-      var maxV = values.fold<double>(0, (m, v) => math.max(m, v.abs()));
+      var values = chartSizes(e);
+      var maxV = values.fold<double>(0, math.max);
       if (e.yMax.isFinite && e.yMax > 0) maxV = e.yMax;
       if (maxV <= 0) return;
       const most = math.pi * 1.5;
@@ -134,7 +134,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
           ..color = e.gridColor;
         var bounds = Rect.fromCircle(center: centre, radius: r);
         canvas.drawArc(bounds, -math.pi / 2, most, false, track);
-        var share = (values[i].abs() / maxV).clamp(0.0, 1.0);
+        var share = (values[i] / maxV).clamp(0.0, 1.0);
         var sweep = most * share * slice.size;
         canvas.drawArc(
             bounds,
@@ -161,7 +161,9 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
               clip: true);
         }
         // Its value, just past where it ends, counting up as it grows.
-        if (e.showValues) {
+        // An empty cell has no value to write.
+        var value = chartValue(e, 0, i);
+        if (e.showValues && !value.isNaN) {
           var size = math.min(fs, ring * 0.75);
           var past = sweep + (ring * 0.35 + size * 1.4) / r;
           var at = centre +
@@ -170,7 +172,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
                   r;
           paintTextInBox(
               canvas,
-              formatTick(e, values[i] * slice.size.clamp(0.0, 1.0)),
+              formatTick(e, value * slice.size.clamp(0.0, 1.0)),
               e.valueSpec.copyWith(
                   fontSize: size,
                   align: TextAlignSpec.center,
@@ -182,8 +184,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     case ChartType.waffle:
       // Ten rows of ten, filled a category at a time from the top left,
       // each square its category's colour; each square arriving in turn.
-      var values = data.series.first.values;
-      var shares = waffleCells(values);
+      var shares = waffleCells(chartSizes(e));
       var cell = box.width / 10;
       var gap = cell * 0.12;
       var k = 0;
@@ -208,11 +209,12 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     case ChartType.radar:
       var axes = data.categories.length;
       if (axes < 3) return;
+      var sizes = [
+        for (var s = 0; s < data.series.length; s++) chartSizes(e, s)
+      ];
       var maxV = 0.0;
-      for (var s in data.series) {
-        for (var v in s.values) {
-          maxV = math.max(maxV, v.abs());
-        }
+      for (var s in sizes) {
+        maxV = s.fold(maxV, math.max);
       }
       if (maxV <= 0) return;
 
@@ -282,8 +284,7 @@ void paintCircular(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
         var path = Path();
         for (var i = 0; i <= axes; i++) {
-          var p = spoke(
-              i % axes, data.valueAt(s, i % axes).abs() / maxV * slice.size);
+          var p = spoke(i % axes, sizes[s][i % axes] / maxV * slice.size);
           i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
         }
         path.close();
@@ -311,7 +312,7 @@ void _paintCentreLabel(ui.Canvas canvas, Offset centre, double radius,
   var arrived = 0.0;
   for (var i = 0; i < values.length; i++) {
     var slice = sliceProgress(e, reveal, i, values.length);
-    if (!slice.gone) arrived += values[i].abs() * slice.size.clamp(0.0, 1.0);
+    if (!slice.gone) arrived += values[i] * slice.size.clamp(0.0, 1.0);
   }
   // {total} counts up as the slices arrive; other words in braces are
   // worked out from the numbers (chart_words.dart), as the title's are.

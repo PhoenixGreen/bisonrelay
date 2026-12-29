@@ -24,7 +24,6 @@ const _rect = Rect.fromLTWH(0, 0, 400, 260);
 /// _failingYet is the tests that fail today, by name, with the stage that
 /// makes them pass.
 const _failingYet = {
-  "an empty cell leaves the other values drawn": "stage 1",
   "a paint that throws leaves no one collecting parts": "stage 2",
   "the key's press targets are where it is drawn under live words": "stage 2",
   "a two-series bullet's key swatches are its marks' colours": "stage 2",

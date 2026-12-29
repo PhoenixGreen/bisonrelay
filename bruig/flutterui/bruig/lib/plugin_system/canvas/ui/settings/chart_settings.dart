@@ -783,6 +783,8 @@ List<PanelBit> _chartBits(
                 "target.",
             ChartType.slope => "The first series is the left end, the second "
                 "the right.",
+            ChartType.parliament => "Each value is a party's seats; past "
+                "$mostSeats in all, the shares are drawn in $mostSeats.",
             _ => null,
           }
               case var how?)

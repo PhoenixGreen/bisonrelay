@@ -59,9 +59,12 @@ class _Ev {
   double get last => end ?? start;
 }
 
-/// _events is [e]'s events by start; those without a date left out.
-List<_Ev> _events(ChartElement e) {
-  var d = e.data;
+/// _events is [e]'s events by start; those without a date left out. Kept
+/// by the data: every date and gap written asks for them.
+List<_Ev> _events(ChartElement e) =>
+    keptBy(e.data, "timeline events", null, () => _eventsOf(e.data));
+
+List<_Ev> _eventsOf(ChartData d) {
   var out = <_Ev>[];
   for (var i = 0; i < d.categories.length; i++) {
     if (d.series.isEmpty) break;
@@ -75,7 +78,7 @@ List<_Ev> _events(ChartElement e) {
     out.add(_Ev(i, s, end));
   }
   out.sort((a, b) => a.start.compareTo(b.start));
-  return out;
+  return List.unmodifiable(out);
 }
 
 bool _years(List<_Ev> evs) => evs.every((v) =>
@@ -88,12 +91,17 @@ bool _dated(List<_Ev> evs) =>
     !_years(evs) &&
     evs.every((v) => v.start > 1000 && v.start < 3000);
 
+/// _datedOf is whether [e]'s events are dates through the year, kept by
+/// the data.
+bool _datedOf(ChartElement e) =>
+    keptBy(e.data, "timeline dated", null, () => _dated(_events(e)));
+
 /// _when writes a date: a year as itself (not "2,016"), a date through the
 /// year as one ("15 Jun 2026", on a timeline of dates), else as its series.
 String _when(ChartElement e, double v, [int s = 0]) {
   if (v > 1000 && v < 3000) {
     if (v == v.roundToDouble()) return "${v.round()}";
-    if (_dated(_events(e))) return writeDate(v);
+    if (_datedOf(e)) return writeDate(v);
   }
   return formatSeries(e, s, v);
 }
@@ -141,9 +149,9 @@ double _drawn(ChartElement e, double reveal) =>
 class _Scale {
   final double lo, hi, left, right;
   _Scale(double lo, double hi, this.left, this.right)
-      : lo = lo,
-        hi = hi > lo ? hi : lo + 1;
-  double x(double v) => left + (v - lo) / (hi - lo) * (right - left);
+      : lo = chartSpan(lo, hi).$1,
+        hi = chartSpan(lo, hi).$2;
+  double x(double v) => left + chartAlong(v, lo, hi) * (right - left);
 
   /// knots are the dates an even scale spaces evenly; empty for one by date.
   List<double> get knots => const [];
@@ -202,14 +210,15 @@ _Scale _scaleOf(List<_Ev> evs, double left, double right,
     lo = math.min(lo, also);
     hi = math.max(hi, also);
   }
-  if (hi <= lo) hi = lo + 1;
-  var pad = (hi - lo) * 0.04;
-  return _Scale(lo - pad, hi + pad, left, right);
+  (lo, hi) = chartPadded(chartSpan(lo, hi).$1, chartSpan(lo, hi).$2, 0.04);
+  return _Scale(lo, hi, left, right);
 }
 
 /// _step is a round gap between ticks, for at most [most] across [span].
 double _step(double span, int most, {bool whole = false}) {
   var raw = span / math.max(1, most);
+  // A span past counting has no round step: the ticks fall back on none.
+  if (!(raw > 0) || !raw.isFinite) return double.infinity;
   var mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
   var step = 10 * mag;
   for (var m in const [1.0, 2.0, 2.5, 5.0, 10.0]) {
@@ -255,7 +264,7 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
   }
   // Dates within a few years: a tick a month (or every second, third or
   // sixth), the year written at January.
-  if (sc.hi - sc.lo < 4 && _dated(_events(e))) {
+  if (sc.hi - sc.lo < 4 && _datedOf(e)) {
     var fits = ((sc.right - sc.left) / (e.labelSpec.fontSize * 3)).floor();
     var months = ((sc.hi - sc.lo) * 12).ceil();
     var every = const [1, 2, 3, 6, 12]
@@ -278,8 +287,8 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
   var step = _step(
       sc.hi - sc.lo, ((sc.right - sc.left) / room).floor().clamp(2, 12),
       whole: years);
-  var first = (sc.lo / step).ceil() * step;
-  for (var v = first; v <= sc.hi + 1e-9; v += step) {
+  for (var v in chartSteps(step.isFinite ? (sc.lo / step).ceil() * step : sc.lo,
+      sc.hi + 1e-9, step)) {
     var x = sc.x(v);
     if (x > sc.left + (sc.right - sc.left) * drawn) break;
     canvas.drawLine(Offset(x, y), Offset(x, y + 5), line);
@@ -296,7 +305,7 @@ void _axis(ui.Canvas canvas, ChartElement e, _Scale sc, double y, bool years,
 
 /// _gapWords is the time between two neighbours: "12 yrs", or as written.
 String _gapWords(double d, bool years, ChartElement e) {
-  if (!years && _dated(_events(e))) return gapWords(d);
+  if (!years && _datedOf(e)) return gapWords(d);
   if (years) {
     var n = d.round();
     return n == 0 ? "same year" : "$n yr${n == 1 ? "" : "s"}";
@@ -640,9 +649,9 @@ void _valueLine(
       area.bottom - keyH - axisH - fs * 0.6);
   var sc = _scaleOf(evs, plot.left, plot.right, e: e);
   var vals = evs.map(value).toList();
-  var lo = math.min(0.0, vals.reduce(math.min)), hi = vals.reduce(math.max);
-  if (hi <= lo) hi = lo + 1;
-  double yOf(double v) => plot.bottom - (v - lo) / (hi - lo) * plot.height;
+  var (lo, hi) =
+      chartSpan(math.min(0.0, vals.reduce(math.min)), vals.reduce(math.max));
+  double yOf(double v) => plot.bottom - chartAlong(v, lo, hi) * plot.height;
   // Three guides, their figures at the left.
   var guide = Paint()
     ..color = _quiet(e, 0.14)
@@ -650,7 +659,8 @@ void _valueLine(
   var step = _step(hi - lo, 3);
   var figSpec = _lab(e, align: TextAlignSpec.right, size: fs * 0.8)
       .copyWith(color: _quiet(e, 0.65));
-  for (var v = (lo / step).ceil() * step; v <= hi + 1e-9; v += step) {
+  for (var v in chartSteps(
+      step.isFinite ? (lo / step).ceil() * step : lo, hi + 1e-9, step)) {
     var y = yOf(v);
     canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), guide);
     _say(canvas, formatSeries(e, s < 0 ? 0 : s, v), figSpec,
@@ -1059,19 +1069,30 @@ void _progress(
 (double, double) _window(List<_Ev> evs) {
   var lo = evs.first.start, hi = evs.map((v) => v.last).reduce(math.max);
   var span = hi - lo;
-  if (span <= 0) return (lo - 1, hi + 1);
+  if (span <= 0) return chartSpan(lo - 1, hi + 1);
   var w = span / 3;
   var best = (lo, lo + w), most = -1;
+  // The events are in order of start: those in each window run from the
+  // first starting where it starts to the last starting by its end.
+  var from = 0, to = 0;
   for (var v in evs) {
     var a = v.start, b = v.start + w;
-    var n = evs.where((x) => x.start >= a && x.start <= b).length;
-    if (n > most) {
-      most = n;
+    while (evs[from].start < a) {
+      from++;
+    }
+    while (to < evs.length && evs[to].start <= b) {
+      to++;
+    }
+    if (to - from > most) {
+      most = to - from;
       best = (a, b);
     }
   }
-  // A little room either side of what is in it.
-  return (best.$1 - w * 0.08, best.$2 + w * 0.08);
+  // A little room either side of what is in it, within the numbers there are.
+  return (
+    math.max(-double.maxFinite, best.$1 - w * 0.08),
+    math.min(double.maxFinite, best.$2 + w * 0.08)
+  );
 }
 
 /// _zoom is the whole story along a thin strip at the top, its busiest stretch
@@ -1142,7 +1163,7 @@ void _zoom(
   _stemmed(canvas, e, reveal, detail, y, sc, inside);
   // Those outside it still noted, as marks the Charts tab can find.
   for (var v in evs) {
-    if (inside.contains(v)) continue;
+    if (v.start >= w0 && v.start <= w1) continue;
     notePart(ChartPartKind.mark,
         Rect.fromCircle(center: Offset(whole.x(v.start), y0), radius: 6),
         series: 0, index: v.i);
@@ -1157,8 +1178,8 @@ void _zoom(
 /// it is for the look, not for comparing.
 void _spiral(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, List<_Ev> evs) {
-  var lo = evs.first.start, hi = evs.map((v) => v.last).reduce(math.max);
-  if (hi <= lo) hi = lo + 1;
+  var (lo, hi) =
+      chartSpan(evs.first.start, evs.map((v) => v.last).reduce(math.max));
   var c = area.center;
   var fs = e.labelSpec.fontSize;
   var outer = area.shortestSide / 2 - fs * 2.2;
@@ -1170,7 +1191,7 @@ void _spiral(
     return c + Offset(math.cos(a), math.sin(a)) * r;
   }
 
-  double u(double v) => ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
+  double u(double v) => chartAlong(v, lo, hi).clamp(0.0, 1.0);
   var drawn = _drawn(e, reveal);
   var path = Path();
   const steps = 240;
@@ -1310,8 +1331,8 @@ void _thenNow(
         ..color = _quiet(e, 0.5)
         ..strokeWidth = 2);
   var span = last.start - first.start;
-  for (var v in evs.skip(1).take(evs.length - 2)) {
-    var t = span <= 0 ? 0.5 : (v.start - first.start) / span;
+  for (var v in evs.skip(1).take(math.max(0, evs.length - 2))) {
+    var t = span <= 0 ? 0.5 : chartAlong(v.start, first.start, last.start);
     if (t > p) continue;
     var x = Offset.lerp(a, b, t)!;
     canvas.drawCircle(x, 3.5, Paint()..color = _colour(e, v.i));
@@ -1458,7 +1479,8 @@ void _aligned(
       starts[groups.length == 1 ? "" : e.reading.groupAt(v.i)] ?? v.start;
   var moved = [
     for (var v in evs)
-      _Ev(v.i, v.start - from(v), v.end == null ? null : v.end! - from(v))
+      _Ev(v.i, math.min(double.maxFinite, v.start - from(v)),
+          v.end == null ? null : math.min(double.maxFinite, v.end! - from(v)))
   ];
   var axisH = _axisHeight(e);
   var gutter = groups.length > 1 ? _gutter(e, groups, area.width * 0.26) : 0.0;
@@ -1466,7 +1488,8 @@ void _aligned(
       area.left + gutter, area.top, area.right, area.bottom - axisH);
   var lo = 0.0, hi = moved.map((v) => v.last).reduce(math.max);
   if (hi <= 0) hi = 1;
-  var sc = _Scale(lo - hi * 0.03, hi * 1.04, plot.left + 4, plot.right);
+  var sc = _Scale(lo - hi * 0.03, math.min(double.maxFinite, hi * 1.04),
+      plot.left + 4, plot.right);
   var laneH = plot.height / groups.length;
   var spec = _lab(e, align: TextAlignSpec.left).copyWith(weight: 700);
   var zero = sc.x(0);
@@ -1507,7 +1530,7 @@ void _aligned(
   var years = _years(evs);
   var step = _step(hi, ((sc.right - sc.left) / room).floor().clamp(2, 10),
       whole: years);
-  for (var v = 0.0; v <= hi + 1e-9; v += step) {
+  for (var v in chartSteps(0, hi + 1e-9, step)) {
     var x = sc.x(v);
     canvas.drawLine(Offset(x, y), Offset(x, y + 5), line);
     _say(

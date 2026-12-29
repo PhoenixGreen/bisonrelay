@@ -2299,11 +2299,53 @@ designs for (an empty cell, ±1.7e308, ten thousand categories, a count of
 five million, a dotted line a millionth wide, every event on one date past
 2^53, two categories too close for a double to step between) and holds
 each draw to not throwing within a time budget, as a chart is painted
-every frame. `test/canvas_chart_marks_test.dart` holds the marks to what
-the data, key and notes say: an empty cell leaves the others drawn, the
-key's colours and press targets are the marks', a note stays on its mark.
-A check that does not pass yet is skipped in its file, with the reason
-and the step of work that will make it pass.
+every frame. `test/canvas_chart_cost_test.dart` holds each way whose
+layout grows with the data to a budget at ten thousand categories, from
+data of its own each try, and every way drawn a second time to working
+nothing out again (`keptMadeForTest`). `test/canvas_chart_marks_test.dart`
+holds the marks to what the data, key and notes say: an empty cell leaves
+the others drawn, the key's colours and press targets are the marks', a
+note stays on its mark. A check that does not pass yet is skipped in its
+file, with the reason and the step of work that will make it pass.
+
+### Drawing every frame: numbers, gaps and data-sized work
+
+A painter runs every frame, so it reads its numbers through
+`render/chart_common.dart` and leaves alone what the data alone decides:
+
+- **Values and gaps.** An empty cell is `missingValue` (NaN).
+  `chartValue` reads one value as it is, and the ways that draw positions
+  (bars, lines, areas, candles, dots, timelines) leave a gap at NaN.
+  `chartSizes` reads a series as sizes, what shares, slices, tiles, icons
+  and round charts are drawn from: each value's magnitude, an empty cell
+  0 (a share of nothing there), and numbers whose total would overflow
+  scaled alike by a power of two (`chartDown`). `waffleCells` takes an
+  empty cell or a number past counting as a share of nothing.
+- **Extreme numbers.** A scale divides through `chartSpan` (ends that
+  meet widened, by one or by as little as moves a number past 2^53),
+  `chartPadded` and `chartAlong`, worked in halves so ends either side of
+  ±1.7e308 still place; a span whose difference overflows is ruled at its
+  two ends on axes (`_niceRange`) and not at all on a timeline (`_step`),
+  as no round step fits it. Ticks are counted
+  (`chartSteps`), never stepped until past the end. A dash and its gap
+  are at least a pixel together (`_dashed`), and a series width below 0.1
+  reads as unset (`ChartSeries.widthOn`). Counts drawn one per unit are
+  bounded: a parliament draws at most `mostSeats` seats (shares scaled
+  past that, `_parliamentSeats`, and its panel says so), pictogram rows as
+  many icons in all.
+- **Work sized by the data** is worked out once a reading and kept on
+  the `ChartData` (or `ChartSeries`) with `keptBy`, never per paint: a
+  sankey's nodes and columns (`_SankeyNodes`), bubble packs
+  (`bubblePack`, its neighbours found by a grid), a beeswarm's places
+  (`_swarm`), a parliament's seats, the timeline's events (`_events`) and
+  whether they are dates, whether a series is whole numbers
+  (`formatSeries`), and the reshaped data of a sized scatter and an area
+  of shares (`_sizedScatter`, `_areaShares`, which `paintChart` draws in
+  place of the chart's own). These are kept by the data rather than made
+  in `chartDataOf`, as a chart typed in by hand is never read from a
+  sheet. A new reading is new data, so nothing kept outlives it.
+  `LabelPlacer` files what is placed by the squares of a grid, so a label
+  is held only to its neighbours.
 
 ### What is saved, and what is remade
 

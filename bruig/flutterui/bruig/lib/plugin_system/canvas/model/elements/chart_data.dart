@@ -247,8 +247,10 @@ class ChartSeries {
   /// paint is the colour and gradient together, for the picker and painters.
   PaintSpec get paint => PaintSpec(color, gradient: gradient);
 
-  /// widthOn is this series' thickness on a chart stroked [chartWidth].
-  double widthOn(double chartWidth) => width > 0 ? width : chartWidth;
+  /// widthOn is this series' thickness on a chart stroked [chartWidth]. A
+  /// width too thin to see reads as unset: it would cut a dotted line
+  /// into more pieces than a frame can draw.
+  double widthOn(double chartWidth) => width >= 0.1 ? width : chartWidth;
 
   /// cornerOn and the four beside it are like [widthOn]: this series' own
   /// value where set, else the chart's.

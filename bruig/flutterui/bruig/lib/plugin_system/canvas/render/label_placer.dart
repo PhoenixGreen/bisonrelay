@@ -17,11 +17,44 @@ class LabelPlacer {
 
   final double gap;
 
-  final List<Rect> _taken = [];
+  /// _taken is what is placed or kept clear, filed by the squares of a
+  /// grid over the box each overlaps, so a label is held only to its
+  /// neighbours: a chart of thousands of marks has thousands kept clear.
+  final List<List<Rect>> _taken = List.generate(_side * _side, (_) => <Rect>[]);
 
   LabelPlacer(this._bounds,
       {this.gap = 2, Iterable<Rect> keepClear = const []}) {
-    _taken.addAll(keepClear);
+    keepClear.forEach(_take);
+  }
+
+  static const _side = 16;
+
+  /// _cells is the grid squares [r] overlaps, across then down; every one
+  /// for a rect without finite sides.
+  Iterable<int> _cells(Rect r) sync* {
+    int at(double v, double from, double size) => !size.isFinite || size <= 0
+        ? 0
+        : ((v - from) / size * _side).clamp(0.0, _side - 1.0).floor();
+    var whole = !(r.left.isFinite &&
+        r.right.isFinite &&
+        r.top.isFinite &&
+        r.bottom.isFinite);
+    var b = _bounds;
+    var x0 = whole ? 0 : at(r.left, b.left, b.width),
+        x1 = whole ? _side - 1 : at(r.right, b.left, b.width),
+        y0 = whole ? 0 : at(r.top, b.top, b.height),
+        y1 = whole ? _side - 1 : at(r.bottom, b.top, b.height);
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        yield y * _side + x;
+      }
+    }
+  }
+
+  void _take(Rect r) {
+    for (var c in _cells(r)) {
+      _taken[c].add(r);
+    }
   }
 
   /// _fits is whether [r] is inside the chart and clear of every label.
@@ -33,14 +66,14 @@ class LabelPlacer {
       return false;
     }
     var padded = r.inflate(gap / 2);
-    return !_taken.any((t) => t.overlaps(padded));
+    return !_cells(padded).any((c) => _taken[c].any((t) => t.overlaps(padded)));
   }
 
   /// place is the first of [candidates] that fits, taken; null if none does.
   Rect? place(Iterable<Rect> candidates) {
     for (var r in candidates) {
       if (_fits(r)) {
-        _taken.add(r);
+        _take(r);
         return r;
       }
     }
@@ -49,8 +82,8 @@ class LabelPlacer {
 
   /// around is the places for a label of [size] beside a point [at] of radius
   /// [r], in the usual order: above, right, below, left, then the four corners.
-  static List<Rect> around(Offset at, Size size, double r, {double gap = 3}) {
-    var w = size.width, h = size.height, d = r + gap;
+  static List<Rect> around(Offset at, Size size, double r) {
+    var w = size.width, h = size.height, d = r + 3;
     return [
       Rect.fromLTWH(at.dx - w / 2, at.dy - d - h, w, h),
       Rect.fromLTWH(at.dx + d, at.dy - h / 2, w, h),
@@ -71,7 +104,7 @@ Size labelSize(String text, TextSpec spec) {
 }
 
 /// AxisNames is how a row of names under (or beside) slots is written when
-/// they don't all fit: smaller, down to [minScale], and then only every
+/// they don't all fit: smaller, down to [_minScale], and then only every
 /// [every]th of them, so none is cut to a few letters.
 class AxisNames {
   final double scale;
@@ -82,9 +115,11 @@ class AxisNames {
       every <= 1 || i % every == 0 || (i == n - 1 && (n - 1) % every == 0);
 
   /// of is how [names] fit slots [slot] wide in [spec]: full size if the
-  /// widest fits, else down to [minScale], else every second, third... name.
-  static AxisNames of(List<String> names, TextSpec spec, double slot,
-      {double minScale = 0.75}) {
+  /// widest fits, else down to [_minScale], else every second, third... name.
+  /// _minScale is the smallest a name is written before some are left out.
+  static const _minScale = 0.75;
+
+  static AxisNames of(List<String> names, TextSpec spec, double slot) {
     if (names.isEmpty || slot <= 0) return const AxisNames(1, 1);
     var widest = 0.0;
     for (var n in names) {
@@ -94,9 +129,9 @@ class AxisNames {
     var need = widest + spec.fontSize * 0.6;
     if (need <= slot) return const AxisNames(1, 1);
     var scale = slot / need;
-    if (scale >= minScale) return AxisNames(scale, 1);
-    var every = (need * minScale / slot).ceil();
+    if (scale >= _minScale) return AxisNames(scale, 1);
+    var every = (need * _minScale / slot).ceil();
     // Shown every [every] slots, a name has that much room.
-    return AxisNames(minScale, math.max(2, every));
+    return AxisNames(_minScale, math.max(2, every));
   }
 }

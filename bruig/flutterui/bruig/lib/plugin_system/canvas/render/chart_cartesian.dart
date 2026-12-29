@@ -30,13 +30,11 @@ class _ValueRange {
 
   const _ValueRange(this.min, this.max, this.ticks, {this.log = false});
 
-  double get span => max - min == 0 ? 1 : max - min;
-
   /// fraction is where [v] sits along the axis, 0 at the bottom. On a log
   /// axis zero and below sit at the bottom, not at minus infinity: a bar's
   /// base is asked for as fraction(0) whatever the data.
   double fraction(double v) {
-    if (!log) return (v - min) / span;
+    if (!log) return max == min ? v - min : chartAlong(v, min, max);
     if (v <= 0 || min <= 0 || max <= min) return 0;
     return (math.log(v) - math.log(min)) / (math.log(max) - math.log(min));
   }
@@ -53,8 +51,9 @@ _ValueRange? _acrossRangeOf(ChartElement e) {
   if (hi <= lo) return null;
   var step = _stepFor(lo, hi, 6);
   var start = (lo / step).floor() * step, end = (hi / step).ceil() * step;
+  var ticks = chartSteps(start, end + step * 1e-6, step);
   return _ValueRange(start, end, [
-    for (var t = start; t <= end + step * 1e-6; t += step)
+    for (var t in ticks.isEmpty ? [start, end] : ticks)
       double.parse(t.toStringAsFixed(10)),
   ]);
 }
@@ -154,10 +153,8 @@ _ValueRange _logRange(double lo, double hi, {int want = 0}) {
 /// at. A test seam, like legendEntriesForTest.
 @visibleForTesting
 List<double> axisTicksForTest(double lo, double hi,
-        {int want = 0, bool log = false, bool fromZero = true}) =>
-    (log
-            ? _logRange(lo, hi, want: want)
-            : _niceRange(lo, hi, fromZero: fromZero, want: want))
+        {int want = 0, bool log = false}) =>
+    (log ? _logRange(lo, hi, want: want) : _niceRange(lo, hi, want: want))
         .ticks;
 
 /// _niceRange picks an axis that ends on round numbers: the rough step
@@ -171,6 +168,9 @@ _ValueRange _niceRange(double lo, double hi,
     lo = fromZero ? math.min(0, base) : base * 0.9;
     hi = base == 0 ? 1 : base * 1.2;
   }
+  // Ends either side of the largest numbers, too far apart to step
+  // between: the axis is its ends.
+  if (!(hi - lo).isFinite) return _ValueRange(lo, hi, [lo, hi]);
   if (fromZero) {
     if (lo > 0) lo = 0; // Bars must start from zero or they lie about ratios.
     if (hi < 0) hi = 0;
@@ -497,8 +497,13 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
       v == v.roundToDouble() ? "${v.round()}" : v.toStringAsFixed(1);
 
   // Where a named mark is, by name, so a note follows it through a re-sort.
+  // Each name's first place, found once rather than searched for per name.
+  var first = <String, int>{};
+  for (var (i, c) in data.categories.indexed) {
+    first.putIfAbsent(c, () => i);
+  }
   Offset? anchorOf(String who) {
-    var i = data.categories.indexOf(who);
+    var i = first[who] ?? -1;
     if (i < 0 || data.series.isEmpty || !data.hasValueAt(0, i)) return null;
     var f = range.fraction(data.valueAt(0, i)).clamp(0.0, 1.0);
     var mid = slot * (e.reading.slotAt(i) + 0.5);
@@ -938,7 +943,11 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
 
   for (var i = 0; i < slots; i++) {
     var ohlc = e.data.ohlcAt(i);
-    if (ohlc == null) continue;
+    // A period with an empty cell is a gap, as a bar's is.
+    if (ohlc == null ||
+        [ohlc.open, ohlc.high, ohlc.low, ohlc.close].any((v) => v.isNaN)) {
+      continue;
+    }
 
     var centre = plot.left + slotSize * (i + 0.5);
     var colour = ohlc.rose ? e.riseColor : e.fallColor;
@@ -1910,6 +1919,9 @@ Path _dashed(Path path, double weight,
   if (weight <= 0) return path;
   var on = pattern[0] * weight, off = pattern[1] * weight;
   if (on + off <= 0) return path;
+  // A dash and its gap at least a pixel together, its share kept: a finer
+  // one cuts a line into more pieces than a frame can draw.
+  if (on + off < 1) (on, off) = (on / (on + off), off / (on + off));
   var out = Path();
   for (var metric in path.computeMetrics()) {
     var at = 0.0;

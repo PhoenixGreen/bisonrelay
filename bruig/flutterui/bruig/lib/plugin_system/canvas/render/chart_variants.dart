@@ -65,14 +65,6 @@ bool paintVariant(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ shared bits
 
-double _val(ChartElement e, int s, int i) =>
-    s < e.data.series.length ? e.data.valueAt(s, i) : double.nan;
-
-List<double> _vals(ChartElement e, [int s = 0]) => [
-      for (var i = 0; i < e.data.categories.length; i++)
-        _val(e, s, i).isNaN ? 0.0 : _val(e, s, i).abs()
-    ];
-
 Color _item(ChartElement e, int i) =>
     e.reading.colourAt(i) ??
     (i < e.sliceColors.length ? e.sliceColors[i] : e.data.series.first.color);
@@ -120,7 +112,7 @@ double _names(ChartElement e, double cap) {
 /// as a pale bar behind, so what was lost shows.
 void _funnelBars(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     {required bool ghost}) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var most = v.fold(0.0, math.max);
   if (most <= 0) return;
   var nameW = _names(e, area.width * 0.32);
@@ -163,32 +155,146 @@ void _funnelBars(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
 
 /// bubblePack packs one circle a value, radius its square root, the largest
 /// in the middle and each next as near as it goes without overlapping:
-/// centres (null for nothing) and radii, unscaled, about the origin.
+/// centres (null for nothing) and radii, unscaled, about the origin. Each
+/// tries 72 places round every circle already placed and takes the nearest
+/// the middle that touches none. Those it might touch are looked for only
+/// in the grid squares about it, and a circle whose places are all further
+/// out than the nearest found is not tried. Past [_packedExactly] circles,
+/// only the [_triedPast] reaching nearest the middle are tried, and one
+/// with no room round it is not tried again: packing thousands would
+/// otherwise take minutes.
 (List<Offset?>, List<double>) bubblePack(List<double> values) {
-  var order = [for (var i = 0; i < values.length; i++) i]
+  var n = values.length;
+  var order = [for (var i = 0; i < n; i++) i]
     ..sort((a, b) => values[b].compareTo(values[a]));
   var r = [for (var v in values) math.sqrt(math.max(0, v))];
-  var placed = <int, Offset>{};
-  for (var i in order) {
-    if (r[i] <= 0) continue;
-    if (placed.isEmpty) {
-      placed[i] = Offset.zero;
-      continue;
+  var placed = List<Offset?>.filled(n, null);
+  if (n == 0 || !(r[order.first] > 0)) return (placed, r);
+  var inTurn = <int>[];
+  // A square as wide as the largest circle twice and more, so any circle a
+  // place could touch has its centre in the nine squares round it.
+  var cell = r[order.first] * 2 + 1;
+  // The squares, side by side from -half to half each way; grown when a
+  // circle lands outside them, to a limit past which it is listed as far.
+  var half = 8;
+  var far = <int>[];
+  var grid = List<List<int>?>.filled((half * 2) * (half * 2), null);
+  int? square(double x, double y) {
+    var gx = (x / cell).floor() + half, gy = (y / cell).floor() + half;
+    if (gx < 0 || gy < 0 || gx >= half * 2 || gy >= half * 2) return null;
+    return gy * half * 2 + gx;
+  }
+
+  void file(int i) {
+    var at = placed[i]!;
+    while (square(at.dx, at.dy) == null) {
+      if (half >= 1024) {
+        far.add(i);
+        return;
+      }
+      half *= 2;
+      grid = List<List<int>?>.filled((half * 2) * (half * 2), null);
+      for (var o in inTurn) {
+        if (o == i || far.contains(o)) continue;
+        var at = square(placed[o]!.dx, placed[o]!.dy);
+        at == null ? far.add(o) : (grid[at] ??= []).add(o);
+      }
+      far = far.toSet().toList();
     }
-    Offset? best;
-    for (var (j, c) in placed.entries.map((x) => (x.key, x.value))) {
-      for (var a = 0; a < 72; a++) {
-        var ang = a * math.pi / 36;
-        var p = c + Offset(math.cos(ang), math.sin(ang)) * (r[j] + r[i] + 0.5);
-        var clear = placed.entries
-            .every((o) => (o.value - p).distance >= r[o.key] + r[i] + 0.01);
-        if (clear && (best == null || p.distance < best.distance)) best = p;
+    (grid[square(at.dx, at.dy)!] ??= []).add(i);
+  }
+
+  bool touches(int o, double px, double py, double ri) {
+    var c = placed[o]!;
+    var ox = c.dx - px, oy = c.dy - py;
+    return !(math.sqrt(ox * ox + oy * oy) >= r[o] + ri + 0.01);
+  }
+
+  bool clear(double px, double py, double ri) {
+    var gx = (px / cell).floor() + half, gy = (py / cell).floor() + half;
+    var side = half * 2;
+    for (var y = math.max(0, gy - 1); y <= gy + 1 && y < side; y++) {
+      for (var x = math.max(0, gx - 1); x <= gx + 1 && x < side; x++) {
+        for (var o in grid[y * side + x] ?? const <int>[]) {
+          if (touches(o, px, py, ri)) return false;
+        }
       }
     }
-    placed[i] = best ?? Offset(placed.length * r[i] * 2, 0);
+    return !far.any((o) => touches(o, px, py, ri));
   }
-  return ([for (var i = 0; i < values.length; i++) placed[i]], r);
+
+  // The 72 ways out from a circle, worked out once.
+  var ways = [
+    for (var a = 0; a < 72; a++)
+      (math.cos(a * math.pi / 36), math.sin(a * math.pi / 36))
+  ];
+  // The circles placed, in turn; past the first few hundred, those that may
+  // have room round them by how near the middle they reach.
+  var front = <int>[];
+  var reach0 = List<double>.filled(n, 0);
+  var full = List<bool>.filled(n, false);
+  var count = 0;
+  for (var i in order) {
+    if (r[i] <= 0) continue;
+    var exact = count <= _packedExactly;
+    double? bx, by, bd;
+    var tried = 0;
+    for (var j in exact ? inTurn : front) {
+      if (full[j]) continue;
+      // Past the first few hundred, the few that reach nearest the middle.
+      if (!exact && ++tried > _triedPast && bd != null) break;
+      var c = placed[j]!, reach = r[j] + r[i] + 0.5;
+      var d = c.distance;
+      // Every place round it further out than the nearest found already.
+      if (bd != null && d - reach > bd + 1e-9 * (d + reach)) {
+        if (exact) continue;
+        break;
+      }
+      var room = false;
+      for (var (wx, wy) in ways) {
+        var px = c.dx + wx * reach, py = c.dy + wy * reach;
+        var pd = math.sqrt(px * px + py * py);
+        var nearer = bd == null || pd < bd;
+        if ((nearer || !exact && !room) && clear(px, py, r[i])) {
+          room = true;
+          if (nearer) (bx, by, bd) = (px, py, pd);
+        }
+      }
+      if (!exact && !room) full[j] = true;
+    }
+    var at = count == 0
+        ? Offset.zero
+        : bd == null
+            ? Offset(count * r[i] * 2, 0)
+            : Offset(bx!, by!);
+    placed[i] = at;
+    count++;
+    inTurn.add(i);
+    file(i);
+    // Kept in order of how near the middle its places reach, full ones
+    // dropped as it goes.
+    reach0[i] = at.distance - r[i];
+    if (front.length > 64 &&
+        front.where((j) => full[j]).length > front.length ~/ 2) {
+      front.removeWhere((j) => full[j]);
+    }
+    var lo = 0, hi = front.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (reach0[front[mid]] <= reach0[i]) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    front.insert(lo, i);
+  }
+  return (placed, r);
 }
+
+/// _packedExactly is how many circles bubblePack places trying every one,
+/// and _triedPast how many it tries round past that.
+const _packedExactly = 200, _triedPast = 24;
 
 Rect bubbleBounds(List<Offset?> placed, List<double> r) =>
     [
@@ -206,7 +312,7 @@ void _bubbleClusters(
   // Each cluster: its name and its members as (category, series, value).
   var clusters = <(String, List<(int, int, double)>)>[];
   if (e.reading.groups.any((g) => g.isNotEmpty)) {
-    var v = _vals(e);
+    var v = chartSizes(e);
     var names = <String>[];
     for (var i = 0; i < n; i++) {
       var group = e.reading.groupAt(i);
@@ -223,7 +329,7 @@ void _bubbleClusters(
     }
   } else if (d.series.length > 1) {
     for (var s = 0; s < d.series.length; s++) {
-      var v = _vals(e, s);
+      var v = chartSizes(e, s);
       clusters.add((
         d.series[s].name,
         [
@@ -233,7 +339,7 @@ void _bubbleClusters(
       ));
     }
   } else {
-    var v = _vals(e);
+    var v = chartSizes(e);
     clusters.add((
       "",
       [
@@ -244,9 +350,14 @@ void _bubbleClusters(
   }
   clusters.removeWhere((c) => c.$2.isEmpty);
   if (clusters.isEmpty) return;
-  var packs = [
-    for (var c in clusters) bubblePack([for (var m in c.$2) m.$3])
-  ];
+  // Packed once a reading: a pack is sized by the data.
+  var packs = keptBy(
+      e.data,
+      "bubble clusters",
+      e.reading.groups,
+      () => [
+            for (var c in clusters) bubblePack([for (var m in c.$2) m.$3])
+          ]);
   var bounds = [for (var p in packs) bubbleBounds(p.$1, p.$2)];
   // Laid out in a row, or a grid past three; one scale for them all.
   var cols = clusters.length <= 3
@@ -315,7 +426,7 @@ void _bubbleClusters(
 
 /// _bubbleRow is the circles side by side on one floor, so sizes compare.
 void _bubbleRow(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var most = v.fold(0.0, math.max);
   if (most <= 0) return;
   var labelH = e.showXLabels ? e.labelSpec.fontSize * 1.8 : 0.0;
@@ -381,7 +492,7 @@ void _timelineDown(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
     var box = Rect.fromLTWH(
         line + dot * 2.5, y - rowH / 2, area.right - line - dot * 2.5, rowH);
     notePart(ChartPartKind.mark, box, series: 0, index: i);
-    var v = _val(e, 0, i);
+    var v = chartValue(e, 0, i);
     var when = v.isNaN ? "" : _num(e, v);
     _say(
         canvas,
@@ -400,7 +511,7 @@ void _timelineDown(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// ticked dial open at the bottom: the first value as a share, as _gauge.
 void _gaugeNeedle(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     {required bool dial}) {
-  var v = _vals(e);
+  var v = chartSizes(e);
   // Its top as the dial's: the axis's top where set, else the values'
   // total where there are several, else a hundred.
   var total = e.yMax.isFinite && e.yMax > 0
@@ -501,12 +612,17 @@ Path _person(Rect b) {
 /// _pictoRows is a row of icons per category, a icon a unit, so the rows'
 /// lengths compare like bars (Isotype).
 void _pictoRows(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var most = v.fold(0.0, math.max);
   if (most <= 0) return;
   var nameW = _names(e, area.width * 0.3);
   var rowH = area.height / n;
-  var per = math.max(1, (most / 20).ceil());
+  // At most twenty to a row, and as many in all as a parliament's seats:
+  // worked in doubles, as an int past the largest there is stops short and
+  // the rows run on without end.
+  var per = math.max(1.0, (most / 20).ceilToDouble());
+  var all = v.fold(0.0, (a, b) => a + b);
+  if (all / per > mostSeats) per = (all / mostSeats).ceilToDouble();
   var size = math.min(rowH * 0.78,
       (area.width - nameW - e.valueSpec.fontSize * 4) / (most / per + 1));
   for (var i = 0; i < n; i++) {
@@ -540,7 +656,7 @@ void _pictoRows(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 /// _pictoBig is one large figure filled to the first share, as a glass fills.
 void _pictoBig(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = _vals(e);
+  var v = chartSizes(e);
   var total = v.fold(0.0, (a, b) => a + b);
   if (total <= 0) return;
   var share =
@@ -583,9 +699,10 @@ void _pictoBig(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// _market is a market map: tiles sized by the first series, coloured by
 /// the second's sign (rise or fall), stronger the bigger the change.
 void _market(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var change = [
-    for (var i = 0; i < n; i++) _val(e, e.data.series.length > 1 ? 1 : 0, i)
+    for (var i = 0; i < n; i++)
+      chartValue(e, e.data.series.length > 1 ? 1 : 0, i)
   ];
   var spread = change.fold(0.0, (m, c) => c.isNaN ? m : math.max(m, c.abs()));
   var order = [for (var i = 0; i < n; i++) i]
@@ -658,7 +775,7 @@ void _market(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// _fromMiddle is two sides growing out from a centre line (the first half
 /// of the shares one way, the rest the other): a tug of war.
 void _fromMiddle(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var total = v.fold(0.0, (a, b) => a + b);
   if (total <= 0) return;
   var p0 = e.animation.on ? reveal.clamp(0.0, 1.0) : 1.0;
@@ -709,7 +826,7 @@ void _fromMiddle(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// mark, and how many make a majority under it (an election).
 void _shareMajority(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var total = v.fold(0.0, (a, b) => a + b);
   if (total <= 0) return;
   var bh = math.min(area.height * 0.32, 72.0);
@@ -762,23 +879,21 @@ void _shareMajority(
 void _lollies(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     {required bool big}) {
   var d = e.data, n = d.categories.length;
-  var v = [for (var i = 0; i < n; i++) _val(e, 0, i)];
+  var v = [for (var i = 0; i < n; i++) chartValue(e, 0, i)];
   var ok = v.where((x) => !x.isNaN).toList();
   if (ok.isEmpty) return;
   var avg = ok.reduce((a, b) => a + b) / ok.length;
+  // Numbers whose total overflows: each taken as its share first.
+  if (!avg.isFinite) avg = ok.fold(0.0, (a, b) => a + b / ok.length);
   var nameW = _names(e, area.width * 0.3);
   var plot =
       Rect.fromLTRB(area.left + nameW, area.top, area.right - 8, area.bottom);
   var rowH = plot.height / n;
   var dot = big ? math.min(rowH * 0.42, 22.0) : math.min(rowH * 0.2, 7.0);
   var lo = big ? 0.0 : ok.reduce(math.min), hi = ok.reduce(math.max);
-  if (!big) {
-    var pad = (hi - lo) * 0.1 + 1e-9;
-    lo -= pad;
-    hi += pad;
-  }
+  if (!big) (lo, hi) = chartPadded(lo, hi, 0.1, plus: 1e-9);
   double x(double t) =>
-      plot.left + dot + (t - lo) / (hi - lo) * (plot.width - dot * 2);
+      plot.left + dot + chartAlong(t, lo, hi) * (plot.width - dot * 2);
   var from = big ? x(lo) : x(avg);
   if (!big) {
     canvas.drawLine(
@@ -842,7 +957,7 @@ void _slopeRank(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   if (d.series.length < 2) return;
   List<int> places(int s) {
     var order = [for (var i = 0; i < n; i++) i]
-      ..sort((a, b) => _val(e, s, b).compareTo(_val(e, s, a)));
+      ..sort((a, b) => chartValue(e, s, b).compareTo(chartValue(e, s, a)));
     var at = List.filled(n, 0);
     for (var (k, i) in order.indexed) {
       at[i] = k;
@@ -917,7 +1032,7 @@ void _slopeRank(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 /// category with its area matching its value.
 void _radialWays(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var most = v.fold(0.0, math.max);
   if (most <= 0) return;
   if (e.yMax.isFinite && e.yMax > 0) most = e.yMax;
@@ -1013,7 +1128,7 @@ void _radarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   var R = math.min(area.width, area.height) * 0.38;
   var most = 0.0;
   for (var s = 0; s < d.series.length; s++) {
-    for (var v in _vals(e, s)) {
+    for (var v in chartSizes(e, s)) {
       most = math.max(most, v);
     }
   }
@@ -1057,7 +1172,7 @@ void _radarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   ];
   for (var s in order) {
     var col = d.series[s].color;
-    var vs = _vals(e, s);
+    var vs = chartSizes(e, s);
     var pts = [for (var i = 0; i < n; i++) at(i, vs[i] / most * p0)];
     var path = Path()..moveTo(pts.first.dx, pts.first.dy);
     for (var q in pts.skip(1)) {
@@ -1104,7 +1219,7 @@ void _radarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
 /// filling from the bottom up in columns, so the share rises like a bar.
 void _waffleWays(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
-  var v = _vals(e), n = v.length;
+  var v = chartSizes(e), n = v.length;
   var total = v.fold(0.0, (a, b) => a + b);
   if (total <= 0) return;
   var side = math.min(area.width, area.height);
