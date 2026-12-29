@@ -16,6 +16,14 @@ import 'package:flutter_test/flutter_test.dart';
 // mark an estimated year: those say "this figure was worked out", this says
 // "this line is a different kind of thing from the one beside it" -- a
 // projection against a measurement, a target against a total.
+//
+// A line being drawn on is traced from its start: at half way, the left
+// half of the plot has a line in it and the right half has none. A dashed
+// or dotted line is one path per stretch -- that is how a run of dashes is
+// told from the solid part either side of it -- and trimming each of those
+// by the fraction drew a fraction of every stretch at once, so the whole
+// line appeared sparse and then filled in rather than arriving from the
+// left.
 
 const int _w = 300, _h = 200;
 const Rect _rect = Rect.fromLTWH(0, 0, 300, 200);
@@ -50,21 +58,30 @@ ChartElement _chart({
       ),
     );
 
-/// _ink is how much of the line's colour was laid down.
-Future<double> _weight(ChartElement e) async {
+/// _weight is how much of the line's colour was laid down at [reveal],
+/// between columns [from] and [to].
+Future<double> _weight(ChartElement e,
+    {double reveal = 1, int from = 0, int to = _w}) async {
   var recorder = ui.PictureRecorder();
   var canvas = ui.Canvas(recorder);
   canvas.drawRect(_rect, Paint()..color = const Color(0xFF000000));
-  paintChart(canvas, _rect, e);
+  paintChart(canvas, _rect, e, reveal: reveal);
   var image = await recorder.endRecording().toImage(_w, _h);
   var bytes = (await image.toByteData())!;
   image.dispose();
   var total = 0.0;
-  for (var i = 0; i < bytes.lengthInBytes; i += 4) {
-    total += (bytes.getUint32(i) >> 8) & 0xFF;
+  for (var y = 0; y < _h; y++) {
+    for (var x = from; x < to; x++) {
+      total += (bytes.getUint32((y * _w + x) * 4) >> 8) & 0xFF;
+    }
   }
   return total;
 }
+
+/// _drawnOn is a [style] line drawn on from its start, evenly.
+ChartElement _drawnOn(ChartLineStyle style) => _chart(style: style).copyWith(
+    animation: const ChartAnimation(
+        preset: ChartAnimationPreset.drawOn, ease: ChartEase.linear));
 
 void main() {
   group("a series drawn as dashes or dots", () {
@@ -75,7 +92,8 @@ void main() {
       expect(_chart().data.series.single.toJson().containsKey("line"), isFalse);
     });
 
-    testWidgets("lays down less ink than a solid one", (tester) async {
+    testWidgets("lays down less ink than a solid one", semanticsEnabled: false,
+        (tester) async {
       late double solid, dashed, dotted;
       await tester.runAsync(() async {
         solid = await _weight(_chart());
@@ -90,7 +108,8 @@ void main() {
           reason: "a dot is a dash of almost no length, not nothing at all");
     });
 
-    testWidgets("stays dotted across an estimated stretch", (tester) async {
+    testWidgets("stays dotted across an estimated stretch",
+        semanticsEnabled: false, (tester) async {
       // The two marks would otherwise fight: a dotted series whose estimated
       // years turned into dashes would read as a different series there.
       // Faintness carries the estimate instead.
@@ -107,7 +126,35 @@ void main() {
     });
   });
 
-  testWidgets("it is set on the series, from its own button", (tester) async {
+  for (var style in ChartLineStyle.values) {
+    testWidgets("a ${style.label.toLowerCase()} line arrives from its start",
+        semanticsEnabled: false, (tester) async {
+      late (double, double) half, whole;
+      await tester.runAsync(() async {
+        var e = _drawnOn(style);
+        Future<(double, double)> halves(double reveal) async => (
+              await _weight(e, reveal: reveal, to: _w ~/ 2),
+              await _weight(e, reveal: reveal, from: _w ~/ 2)
+            );
+        half = await halves(0.5);
+        whole = await halves(1);
+      });
+
+      expect(whole.$1, greaterThan(0));
+      expect(whole.$2, greaterThan(0), reason: "all of it, at the end");
+
+      // Half way: the left half is drawn and the right half is not. Not "less
+      // ink overall" -- a line that appeared everywhere at a third of its
+      // dashes would pass that and is exactly the fault this is about.
+      expect(half.$1, greaterThan(whole.$1 * 0.8),
+          reason: "the left half is there: ${half.$1} of ${whole.$1}");
+      expect(half.$2, lessThan(whole.$2 * 0.1),
+          reason: "and the right half is not: ${half.$2} of ${whole.$2}");
+    });
+  }
+
+  testWidgets("it is set on the series, from its own button",
+      semanticsEnabled: false, (tester) async {
     var element = ChartElement(
       const ElementBase(id: "c", width: 400, height: 300),
       type: ChartType.line,
@@ -119,7 +166,7 @@ void main() {
     controller.selectOnly("c");
 
     setTestScreen(tester, const Size(1400, 900));
-    await tester.pumpWidget(canvasApp(designSidebar(controller)));
+    await tester.pumpWidget(canvasApp(settingsSidebar(controller)));
     await tester.pumpAndSettle();
 
     var more = find.byKey(const ValueKey("seriesMore0"));

@@ -99,7 +99,8 @@ void main() {
       expect(data.isEstimated(0), isFalse);
     });
 
-    testWidgets("is marked a row at a time, from the grid", (tester) async {
+    testWidgets("is marked a row at a time, from the grid",
+        semanticsEnabled: false, (tester) async {
       // A control that does nothing when it is pressed is what a model-only
       // test cannot see.
       var element = ChartElement(
@@ -112,7 +113,7 @@ void main() {
       controller.selectOnly("c");
 
       setTestScreen(tester, const Size(1400, 900));
-      await tester.pumpWidget(canvasApp(designSidebar(controller)));
+      await tester.pumpWidget(canvasApp(settingsSidebar(controller)));
       await tester.pumpAndSettle();
 
       ChartData dataIn() =>
@@ -148,7 +149,7 @@ void main() {
     });
 
     testWidgets("draws an estimated bar fainter than a sourced one",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late double sourced, estimated;
       await tester.runAsync(() async {
         // The same value in the same place, marked and unmarked. A quarter of
@@ -169,7 +170,7 @@ void main() {
     });
 
     testWidgets("and lays down less ink along an estimated stretch of line",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late double solid, broken;
       await tester.runAsync(() async {
         solid =
@@ -183,7 +184,7 @@ void main() {
     });
 
     testWidgets("and leaves a chart with no marks exactly as it was",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late double before, after;
       await tester.runAsync(() async {
         before = await _weight(_chart(estimated: const []));

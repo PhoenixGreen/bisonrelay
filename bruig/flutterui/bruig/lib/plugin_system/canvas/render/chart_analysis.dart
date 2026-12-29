@@ -44,13 +44,22 @@ double _q(List<double> v, double p) {
   return v[lo] + (v[hi] - v[lo]) * (at - lo);
 }
 
-/// paintBoxPlot is a box for each series (each column of numbers, its rows the
-/// samples): the middle half, the median, whiskers to the furthest within
-/// one and a half box heights, dots beyond. As a violin, the spread's shape
-/// mirrored; with "dots", every value over a faint box.
-void paintBoxPlot(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
-  var d = e.data;
+/// _Spreads is each series' values in order on the scale they share, [lo]
+/// to [hi], and for a violin how many lie near each height: worked out once
+/// a reading, as putting thousands of values in order is most of a frame.
+class _Spreads {
+  final List<List<double>> groups;
+  final double lo, hi;
+
+  _Spreads(this.groups, this.lo, this.hi);
+
+  late final List<List<double>> density = [
+    for (var g in groups) _density(g, lo, hi)
+  ];
+}
+
+/// _spreadsOf is [d]'s spreads, or null when no series has a value.
+_Spreads? _spreadsOf(ChartData d) {
   var groups = [
     for (var s = 0; s < d.series.length; s++)
       [
@@ -58,10 +67,40 @@ void paintBoxPlot(
           if (!d.valueAt(s, i).isNaN) d.valueAt(s, i)
       ]..sort(),
   ];
-  var all = groups.expand((g) => g).toList();
-  if (all.isEmpty) return;
-  var (lo, hi) =
-      chartPadded(all.reduce(math.min), all.reduce(math.max), 0.08, plus: 1e-9);
+  var shown = groups.where((g) => g.isNotEmpty);
+  if (shown.isEmpty) return null;
+  var (lo, hi) = chartPadded(shown.map((g) => g.first).reduce(math.min),
+      shown.map((g) => g.last).reduce(math.max), 0.08,
+      plus: 1e-9);
+  return _Spreads(groups, lo, hi);
+}
+
+/// _violinSteps is how many heights a violin's shape is worked out at.
+const _violinSteps = 40;
+
+/// _density is how many of [g] lie near each of a violin's heights, [lo] to
+/// [hi]. Worked in halves, as the span may be more than the largest number.
+List<double> _density(List<double> g, double lo, double hi) {
+  var bw = (hi / 2 - lo / 2) / 6;
+  return [
+    for (var k = 0; k <= _violinSteps; k++)
+      switch (lo + (hi / 2 - lo / 2) * k / _violinSteps * 2) {
+        var at => g.fold(
+            0.0, (t, v) => t + math.exp(-0.5 * math.pow((v - at) / bw, 2))),
+      }
+  ];
+}
+
+/// paintBoxPlot is a box for each series (each column of numbers, its rows the
+/// samples): the middle half, the median, whiskers to the furthest within
+/// one and a half box heights, dots beyond. As a violin, the spread's shape
+/// mirrored; with "dots", every value over a faint box.
+void paintBoxPlot(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
+  var d = e.data;
+  var spreads = keptBy(d, "box plot", null, () => _spreadsOf(d));
+  if (spreads == null) return;
+  var (lo, hi) = (spreads.lo, spreads.hi);
   var fs = e.labelSpec.fontSize;
   var left = area.left;
   var plot = Rect.fromLTRB(
@@ -71,10 +110,10 @@ void paintBoxPlot(
       area.bottom - (e.showXLabels ? fs * 2 : 4));
   _scale(canvas, plot, e, lo, hi, left);
   double y(double v) => plot.bottom - chartAlong(v, lo, hi) * plot.height;
-  var n = groups.length;
+  var n = spreads.groups.length;
   var slot = plot.width / n;
   var w = math.min(slot * 0.5, fs * 6);
-  for (var (s, g) in groups.indexed) {
+  for (var (s, g) in spreads.groups.indexed) {
     if (g.isEmpty) continue;
     var p = sliceProgress(e, reveal, s, n);
     if (p.gone) continue;
@@ -86,7 +125,8 @@ void paintBoxPlot(
       ..strokeWidth = 1.6
       ..style = PaintingStyle.stroke;
     if (way == ChartWay.boxPlotViolin) {
-      _violin(canvas, g, cx, w, lo, hi, y, med, p, colour, line);
+      _violin(
+          canvas, spreads.density[s], cx, w, lo, hi, y, med, p, colour, line);
     } else {
       _box(canvas, e, g, cx, w, y, p, colour, line,
           dots: way == ChartWay.boxPlotDots);
@@ -113,12 +153,11 @@ void paintBoxPlot(
   }
 }
 
-/// _violin is [g]'s spread as a gentle shape, how many values lie near each
-/// height mirrored about [cx], its median across it. Worked in halves, as
-/// the span may be more than the largest number.
+/// _violin is a spread as a gentle shape, its [dens] at each height mirrored
+/// about [cx], its median across it.
 void _violin(
     ui.Canvas canvas,
-    List<double> g,
+    List<double> dens,
     double cx,
     double w,
     double lo,
@@ -128,23 +167,15 @@ void _violin(
     SliceProgress p,
     Color colour,
     Paint line) {
-  var bw = (hi / 2 - lo / 2) / 6;
-  var steps = 40;
-  var dens = <double>[];
-  for (var k = 0; k <= steps; k++) {
-    var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
-    dens.add(
-        g.fold(0.0, (t, v) => t + math.exp(-0.5 * math.pow((v - at) / bw, 2))));
-  }
   var most = dens.reduce(math.max);
   var path = Path();
-  for (var k = 0; k <= steps; k++) {
-    var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
+  for (var k = 0; k <= _violinSteps; k++) {
+    var at = lo + (hi / 2 - lo / 2) * k / _violinSteps * 2;
     var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
     k == 0 ? path.moveTo(cx + half, y(at)) : path.lineTo(cx + half, y(at));
   }
-  for (var k = steps; k >= 0; k--) {
-    var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
+  for (var k = _violinSteps; k >= 0; k--) {
+    var at = lo + (hi / 2 - lo / 2) * k / _violinSteps * 2;
     var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
     path.lineTo(cx - half, y(at));
   }
@@ -165,6 +196,7 @@ void _box(ui.Canvas canvas, ChartElement e, List<double> g, double cx, double w,
     {required bool dots}) {
   var q1 = _q(g, 0.25), med = _q(g, 0.5), q3 = _q(g, 0.75);
   var iqr = q3 - q1;
+  // In order, so each search stops a few values in.
   var low = g.firstWhere((v) => v >= q1 - 1.5 * iqr, orElse: () => g.first);
   var high = g.lastWhere((v) => v <= q3 + 1.5 * iqr, orElse: () => g.last);
   double grow(double v) => med + (v - med) * p.size.clamp(0.0, 1.0);

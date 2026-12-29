@@ -73,7 +73,7 @@ void main() {
           isFalse);
     });
 
-    testWidgets("is not drawn", (tester) async {
+    testWidgets("is not drawn", semanticsEnabled: false, (tester) async {
       late int on, off;
       await tester.runAsync(() async {
         on = await _ink(_chart(), _red);
@@ -86,7 +86,8 @@ void main() {
       expect(off, lessThan(on ~/ 4), reason: "$off against $on");
     });
 
-    testWidgets("and the axis is re-scaled to what is left", (tester) async {
+    testWidgets("and the axis is re-scaled to what is left",
+        semanticsEnabled: false, (tester) async {
       // Which is the point of switching one off. A pot worth two hundred
       // against a stream worth six hundred is a flat line until the stream is
       // out of the way; if the axis still reached six hundred, taking it away

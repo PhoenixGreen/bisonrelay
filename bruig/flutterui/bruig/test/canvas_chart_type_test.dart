@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -95,11 +95,56 @@ Future<Uint8List> _shot(ChartElement e) async {
 
 bool _same(Uint8List a, Uint8List b) {
   if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
+  // Eight bytes at a time: the pictures are a whole number of pixel pairs.
+  var x = a.buffer.asUint64List(a.offsetInBytes, a.length ~/ 8),
+      y = b.buffer.asUint64List(b.offsetInBytes, b.length ~/ 8);
+  for (var i = 0; i < x.length; i++) {
+    if (x[i] != y[i]) return false;
   }
   return true;
 }
+
+/// _chartsOf is [_charts] of each kind, built once for every test here.
+final _chartsOf = <ChartType, List<ChartElement>>{};
+List<ChartElement> _chartsFor(ChartKind k) => _chartsOf[k.type] ??= _charts(k);
+
+/// _keyed is chart [i] of [k] drawn [way] in its own colours, its key on.
+ChartElement _keyed(ChartKind k, ChartWay? way, int i) =>
+    _dressed(_chartsFor(k)[i], way).copyWith(showLegend: true);
+
+/// _keyedShots are [_keyed] pictures the first test to draw one keeps for
+/// the other, which takes it.
+final _keyedShots = <(ChartType, ChartWay?, int), Uint8List>{};
+
+Future<Uint8List> _keyedShot(ChartKind k, ChartWay? way, int i,
+    {bool keep = false}) async {
+  var at = (k.type, way, i);
+  var kept = keep ? _keyedShots[at] : _keyedShots.remove(at);
+  if (kept != null) return kept;
+  var shot = await _shot(_keyed(k, way, i));
+  if (keep) _keyedShots[at] = shot;
+  return shot;
+}
+
+/// _apart is whether chart [i] of [k] is drawn differently [a] and [b]: with
+/// the key on where both keys list the same, so only the marks can differ;
+/// without it where they do not.
+Future<bool> _apart(ChartKind k, ChartWay a, ChartWay b, int i) async {
+  if (listEquals(legendEntriesForTest(_keyed(k, a, i), 1),
+      legendEntriesForTest(_keyed(k, b, i), 1))) {
+    return !_same(await _keyedShot(k, a, i, keep: true),
+        await _keyedShot(k, b, i, keep: true));
+  }
+  return !_same(await _bareShot(k, a, i), await _bareShot(k, b, i));
+}
+
+/// _bareShots are pictures of chart [i] of [k] drawn [way] without its key,
+/// kept by whichever test draws one first for the other.
+final _bareShots = <(ChartType, ChartWay?, int), Uint8List>{};
+
+Future<Uint8List> _bareShot(ChartKind k, ChartWay? way, int i) async =>
+    _bareShots[(k.type, way, i)] ??=
+        await _shot(_dressed(_chartsFor(k)[i], way));
 
 /// _ways is each way of [t], or null for a type drawn one way.
 List<ChartWay?> _ways(ChartType t) => t.ways.isEmpty ? [null] : t.ways;
@@ -152,63 +197,69 @@ void main() {
   // A way its painter does not know is drawn as the type's first, and
   // nothing else would say so.
   test("every way draws its own picture, not its type's first", () async {
-    await TestWidgetsFlutterBinding.ensureInitialized().runAsync(() async {
-      var alike = <String>[];
-      for (var k in chartKinds) {
-        if (k.type.ways.length < 2) continue;
-        var charts = _charts(k);
-        var firsts = [
-          for (var c in charts) await _shot(_dressed(c, k.type.ways.first))
-        ];
-        for (var w in k.type.ways.skip(1)) {
-          var differs = false;
-          for (var (i, c) in charts.indexed) {
-            if (!_same(firsts[i], await _shot(_dressed(c, w)))) {
-              differs = true;
-              break;
-            }
-          }
-          if (!differs) alike.add(w.name);
+    var alike = <String>[];
+    for (var k in chartKinds) {
+      if (k.type.ways.length < 2) continue;
+      var charts = _chartsFor(k);
+      for (var w in k.type.ways.skip(1)) {
+        var differs = false;
+        for (var i = 0; i < charts.length && !differs; i++) {
+          differs = await _apart(k, k.type.ways.first, w, i);
         }
+        if (!differs) alike.add(w.name);
       }
-      expect(alike, isEmpty);
-    });
+    }
+    expect(alike, isEmpty);
   });
 
   test("the colours a way says it draws are the ones its painter reads",
       () async {
-    await TestWidgetsFlutterBinding.ensureInitialized().runAsync(() async {
-      var wrong = <String>[];
-      for (var k in chartKinds) {
-        var charts = _charts(k);
-        for (var w in _ways(k.type)) {
-          var read = <ChartColourKind>{};
-          for (var base in charts) {
-            // With the key on: what it lists is drawn too.
-            var c = _dressed(base, w).copyWith(showLegend: true);
-            var before = await _shot(c);
-            for (var kind in ChartColourKind.values) {
-              if (read.contains(kind)) continue;
-              if (!_same(before, await _shot(_repainted(c, kind)))) {
-                read.add(kind);
-              }
+    var wrong = <String>[];
+    for (var k in chartKinds) {
+      for (var w in _ways(k.type)) {
+        var read = <ChartColourKind>{};
+        for (var i = 0; i < _chartsFor(k).length; i++) {
+          // With the key on: what it lists is drawn too.
+          var c = _keyed(k, w, i);
+          var before = await _keyedShot(k, w, i);
+          for (var kind in ChartColourKind.values) {
+            if (read.contains(kind)) continue;
+            if (!_same(before, await _shot(_repainted(c, kind)))) {
+              read.add(kind);
             }
           }
-          var said = k.type.coloursDrawn(w);
-          if (!setEquals(read, said)) {
-            wrong.add("${w?.name ?? k.type.name}: draws $read, says $said");
+        }
+        var said = k.type.coloursDrawn(w);
+        if (!setEquals(read, said)) {
+          wrong.add("${w?.name ?? k.type.name}: draws $read, says $said");
+        }
+        // Without the key: the marks draw each colour it says, not the key
+        // alone. Only what it says is tried; with the key on the rest were
+        // already seen not to be read.
+        var marks = <ChartColourKind>{};
+        for (var i = 0; i < _chartsFor(k).length; i++) {
+          if (marks.length == said.length) break;
+          var c = _dressed(_chartsFor(k)[i], w);
+          var before = await _bareShot(k, w, i);
+          for (var kind in said.difference(marks)) {
+            if (!_same(before, await _shot(_repainted(c, kind)))) {
+              marks.add(kind);
+            }
           }
         }
+        if (!setEquals(marks, said)) {
+          wrong.add("${w?.name ?? k.type.name}: marks draw $marks, says $said");
+        }
       }
-      expect(wrong, isEmpty);
-    });
+    }
+    expect(wrong, isEmpty);
   });
 
   test("the colour panel offers the colours a chart's way draws, no others",
       () {
     var wrong = <String>[];
     for (var k in chartKinds) {
-      var base = _charts(k).first;
+      var base = _chartsFor(k).first;
       for (var w in _ways(k.type)) {
         var e = _dressed(base, w);
         var drawn = k.type.coloursDrawn(w);
@@ -229,7 +280,7 @@ void main() {
 
   test("a colour count sees a chart's colours only where they are drawn", () {
     for (var k in chartKinds) {
-      var base = _charts(k).first;
+      var base = _chartsFor(k).first;
       for (var w in _ways(k.type)) {
         var e = _dressed(base, w);
         var seen = <int>{};
@@ -256,7 +307,7 @@ void main() {
     // The key lists only what the marks draw: no up and down for candles
     // printed in one ink.
     var mono = _dressed(
-        _charts(chartKinds.firstWhere((k) => k.type.isCandles))
+        _chartsFor(chartKinds.firstWhere((k) => k.type.isCandles))
             .firstWhere((c) => c.data.series.length >= 4),
         ChartWay.candlestickMono);
     bool seesRise(ChartElement e) {

@@ -47,7 +47,7 @@ void main() {
       c.document.elementById("c") as ChartElement;
 
   testWidgets("pressing a key entry switches that series off and on",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var controller = chart();
     addTearDown(controller.dispose);
     var stage = await pump(tester, controller);
@@ -73,7 +73,8 @@ void main() {
     expect(chartIn(controller).data.series[1].hidden, isFalse);
   });
 
-  testWidgets("but not until the chart is the thing selected", (tester) async {
+  testWidgets("but not until the chart is the thing selected",
+      semanticsEnabled: false, (tester) async {
     // A press anywhere on a chart that is not selected selects it, the same
     // way a button element and a counter's own buttons behave.
     var controller = chart();
@@ -89,7 +90,8 @@ void main() {
     expect(controller.selection, ["c"], reason: "it selected it instead");
   });
 
-  testWidgets("and dragging from it still moves the chart", (tester) async {
+  testWidgets("and dragging from it still moves the chart",
+      semanticsEnabled: false, (tester) async {
     var controller = chart();
     addTearDown(controller.dispose);
     var stage = await pump(tester, controller);
@@ -111,7 +113,8 @@ void main() {
         reason: "and it did not switch the series off on the way");
   });
 
-  testWidgets("holding a key entry picks the key up instead", (tester) async {
+  testWidgets("holding a key entry picks the key up instead",
+      semanticsEnabled: false, (tester) async {
     // The key a chart lays out for itself has no grip of its own -- it is a
     // few words over the plot, and both ordinary gestures on it are taken:
     // pressing switches a series off and dragging moves the chart. Holding is
@@ -157,7 +160,7 @@ void main() {
   });
 
   testWidgets("and a key that has been placed is dragged directly",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var controller = chart();
     addTearDown(controller.dispose);
     var stage = await pump(tester, controller);

@@ -2332,8 +2332,10 @@ every frame; its ten thousand categories leave the heavy ways to
 `test/canvas_chart_cost_test.dart`, which holds each way whose layout
 grows with the data to a budget (`heavyWays`: at the fewest categories
 where the budget is three times its cost and below what it cost when
-worked out every frame), from data of its own each try, and every way
-drawn a second time to working nothing out again (`keptMadeForTest`). `test/canvas_chart_marks_test.dart`
+worked out every frame), from data of its own each try, a box plot and a
+violin drawn again from ten thousand values to a frame's budget, and every
+way drawn a second time to working nothing out again (`keptMadeForTest`).
+`test/canvas_chart_marks_test.dart`
 holds the marks to what the data, key and notes say: an empty cell leaves
 the others drawn, the key's colours and press targets are the marks', a
 note stays on its mark, and a way draws what its panel offers. A check
@@ -2371,7 +2373,8 @@ what the data alone decides:
   the `ChartData` (or `ChartSeries`) with `keptBy`, never per paint: a
   sankey's nodes and columns (`_SankeyNodes`), bubble packs
   (`_bubblePack`, its neighbours found by a grid), a beeswarm's places
-  (`_swarm`), a parliament's seats, the timeline's events (`_events`) and
+  (`_swarm`), a parliament's seats, a box plot's values in order and a
+  violin's shape (`_Spreads`), the timeline's events (`_events`) and
   whether they are dates, whether a series is whole numbers
   (`formatSeries`), and the reshaped data of a sized scatter and an area
   of shares (`_sizedScatter`, `_areaShares`, which `paintChart` draws in

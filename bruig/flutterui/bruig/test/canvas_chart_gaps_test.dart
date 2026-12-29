@@ -96,7 +96,8 @@ void main() {
       expect(ChartData.parse("Cat\tA\n2019\tn/a").hasValueAt(0, 0), isTrue);
     });
 
-    testWidgets("draws no bar where a reading draws one", (tester) async {
+    testWidgets("draws no bar where a reading draws one",
+        semanticsEnabled: false, (tester) async {
       late int read, gap;
       await tester.runAsync(() async {
         read = _column(await _paint(_chart(const [5, 3, 5, 5, 5])), 1, 5);
@@ -108,7 +109,7 @@ void main() {
     });
 
     testWidgets("and a nought is told apart from it by the least height",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A bar of no height has no pixels, so with no floor a measured nought
       // and a year nobody has a figure for look identical. A sliver says
       // "measured, and it was nothing"; nothing at all says "there is nothing
@@ -129,7 +130,8 @@ void main() {
       expect(gap, 0, reason: "and a blank still draws nothing at all");
     });
 
-    testWidgets("breaks a line rather than drawing across it", (tester) async {
+    testWidgets("breaks a line rather than drawing across it",
+        semanticsEnabled: false, (tester) async {
       late int joined, broken;
       await tester.runAsync(() async {
         joined = _column(
@@ -149,7 +151,8 @@ void main() {
           reason: "the line stops either side of the hole: $broken of $joined");
     });
 
-    testWidgets("leaves the rest of the line alone", (tester) async {
+    testWidgets("leaves the rest of the line alone", semanticsEnabled: false,
+        (tester) async {
       late int before, after;
       await tester.runAsync(() async {
         var lit = await _paint(

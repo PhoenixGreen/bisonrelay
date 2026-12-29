@@ -75,13 +75,13 @@ void main() {
     addTearDown(controller.dispose);
     controller.selectOnly(e.id);
     setTestScreen(tester, const Size(1400, 1600));
-    await tester.pumpWidget(canvasApp(designSidebar(controller)));
+    await tester.pumpWidget(canvasApp(settingsSidebar(controller)));
     await tester.pumpAndSettle();
     return controller;
   }
 
   testWidgets("a pie has a colour button per slice, and it sets that slice",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var controller = await panel(tester, _pie());
     expect(find.byKey(const ValueKey("chartSliceColours")), findsOneWidget);
     var second = find.byKey(const ValueKey("chartSlice1"));
@@ -111,7 +111,7 @@ void main() {
   });
 
   testWidgets("a bar chart of one series has a colour button per bar",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var controller = await panel(tester, _pie().copyWith(type: ChartType.bar));
     var row = find.byKey(const ValueKey("chartSliceColours"));
     expect(row, findsOneWidget);
@@ -129,7 +129,7 @@ void main() {
   });
 
   testWidgets("but bars of several series are coloured by series",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var two = _pie().copyWith(
         type: ChartType.groupedBar,
         data: const ChartData(categories: [

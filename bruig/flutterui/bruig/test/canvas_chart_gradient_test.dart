@@ -70,7 +70,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group("a series in two colours", () {
-    testWidgets("is one colour until a second one is chosen", (tester) async {
+    testWidgets("is one colour until a second one is chosen",
+        semanticsEnabled: false, (tester) async {
       // Null rather than a gradient with a flag turned off: the second
       // colour is set in the picker now, and there either is one or there
       // is not.
@@ -87,7 +88,8 @@ void main() {
           reason: "a series with no second colour is one flat colour");
     });
 
-    testWidgets("runs down the bar by default", (tester) async {
+    testWidgets("runs down the bar by default", semanticsEnabled: false,
+        (tester) async {
       // 180 on a compass is downwards, so the series' own colour is at the
       // top and the second is at the bottom.
       late double top;
@@ -101,7 +103,8 @@ void main() {
           reason: "it is pinker at the bottom than the top");
     });
 
-    testWidgets("and across it when it is pointed across", (tester) async {
+    testWidgets("and across it when it is pointed across",
+        semanticsEnabled: false, (tester) async {
       late List<int> row;
       await tester.runAsync(() async {
         row = await _row(_bars(const GradientSpec(to: _to, angle: 90)), 80);
@@ -188,7 +191,8 @@ void main() {
     bool blue(int r, int g, int b) => b > 0x90 && b > r + 0x40;
     bool amber(int r, int g, int b) => r > 0x90 && g > 0x70 && b < 0x80;
 
-    testWidgets("are off until they are asked for", (tester) async {
+    testWidgets("are off until they are asked for", semanticsEnabled: false,
+        (tester) async {
       late int without;
       late int with_;
       await tester.runAsync(() async {
@@ -200,7 +204,8 @@ void main() {
           reason: "and the dots are ink the line did not have");
     });
 
-    testWidgets("and a bigger one is more ink still", (tester) async {
+    testWidgets("and a bigger one is more ink still", semanticsEnabled: false,
+        (tester) async {
       // Against the line's own ink rather than against nothing: most of the
       // blue in the picture is the line, whatever the dots are doing.
       late int line;
@@ -215,7 +220,8 @@ void main() {
           reason: "three times the radius is a good deal more dot");
     });
 
-    testWidgets("in their own colour where one is given", (tester) async {
+    testWidgets("in their own colour where one is given",
+        semanticsEnabled: false, (tester) async {
       late int dots;
       late int none;
       await tester.runAsync(() async {
@@ -234,7 +240,8 @@ void main() {
       expect(plain.toJson().containsKey("pointSize"), isFalse);
     });
 
-    testWidgets("a series drawn at its own thickness", (tester) async {
+    testWidgets("a series drawn at its own thickness", semanticsEnabled: false,
+        (tester) async {
       // So that a line laid over a set of bars can be heavy enough to read
       // against them without every other line on the chart thickening too.
       ChartElement at(double width) => ChartElement(

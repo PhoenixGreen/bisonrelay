@@ -32,7 +32,7 @@ void main() {
     controller.selectOnly("c");
 
     setTestScreen(tester, const Size(1400, 900));
-    await tester.pumpWidget(canvasApp(designSidebar(controller)));
+    await tester.pumpWidget(canvasApp(settingsSidebar(controller)));
     await tester.pumpAndSettle();
 
     // The numbers open as pasted text; the grid is the other view.
@@ -55,7 +55,8 @@ void main() {
 
   ChartData two() => ChartData.parse("Cat\tOne\tTwo\nx\t1\t10\ny\t2\t20");
 
-  testWidgets("a heading stands over its own numbers", (tester) async {
+  testWidgets("a heading stands over its own numbers", semanticsEnabled: false,
+      (tester) async {
     await panel(tester, two());
 
     // The cells of one column, top to bottom: the heading and the two
@@ -76,7 +77,7 @@ void main() {
   });
 
   testWidgets("a series is moved by the buttons over its column",
-      (tester) async {
+      semanticsEnabled: false, (tester) async {
     var controller = await panel(tester, two());
     ChartData dataIn() =>
         (controller.document.elements.single as ChartElement).data;
@@ -90,7 +91,8 @@ void main() {
     expect(dataIn().series.map((s) => s.name), ["One", "Two"]);
   });
 
-  testWidgets("and a row by the buttons on the end of it", (tester) async {
+  testWidgets("and a row by the buttons on the end of it",
+      semanticsEnabled: false, (tester) async {
     var controller =
         await panel(tester, ChartData.parse("Cat\tA\nx\t1\ny\t2\nz\t3"));
     ChartData dataIn() =>
@@ -105,7 +107,8 @@ void main() {
     expect(dataIn().categories, ["x", "y", "z"]);
   });
 
-  testWidgets("and the estimate mark moves with its row", (tester) async {
+  testWidgets("and the estimate mark moves with its row",
+      semanticsEnabled: false, (tester) async {
     var controller =
         await panel(tester, ChartData.parse("Cat\tA\nx\t1\ny\t2\nz\t3"));
     ChartData dataIn() =>
@@ -121,7 +124,8 @@ void main() {
     expect(dataIn().isEstimated(2), isFalse);
   });
 
-  testWidgets("the From row is not there without a source", (tester) async {
+  testWidgets("the From row is not there without a source",
+      semanticsEnabled: false, (tester) async {
     // A chart of typed numbers has nowhere for a series to come from but the
     // grid itself, so there is nothing to choose.
     await panel(tester, two());

@@ -15,7 +15,8 @@ class LabelPlacer {
   /// _bounds is where labels may go: the chart's own box.
   final Rect _bounds;
 
-  final double gap;
+  /// _gap is the room kept between two labels.
+  final double _gap;
 
   /// _taken is what is placed or kept clear, filed by the squares of a
   /// grid over the box each overlaps, so a label is held only to its
@@ -23,7 +24,8 @@ class LabelPlacer {
   final List<List<Rect>> _taken = List.generate(_side * _side, (_) => <Rect>[]);
 
   LabelPlacer(this._bounds,
-      {this.gap = 2, Iterable<Rect> keepClear = const []}) {
+      {double gap = 2, Iterable<Rect> keepClear = const []})
+      : _gap = gap {
     keepClear.forEach(_take);
   }
 
@@ -65,7 +67,7 @@ class LabelPlacer {
         r.bottom > _bounds.bottom + 0.5) {
       return false;
     }
-    var padded = r.inflate(gap / 2);
+    var padded = r.inflate(_gap / 2);
     return !_cells(padded).any((c) => _taken[c].any((t) => t.overlaps(padded)));
   }
 

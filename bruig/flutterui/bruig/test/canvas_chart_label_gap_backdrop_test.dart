@@ -102,7 +102,7 @@ Future<double> _sideGap(ChartElement e) async {
 void main() {
   group("the values' gap", () {
     testWidgets("moves the writing under the bars away and back",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       late double none, more, less;
       await tester.runAsync(() async {
         none = await _bottomGap(_chart());
@@ -113,7 +113,8 @@ void main() {
       expect(none - less, closeTo(3, 2));
     });
 
-    testWidgets("moves the figures up the side away and back", (tester) async {
+    testWidgets("moves the figures up the side away and back",
+        semanticsEnabled: false, (tester) async {
       late double none, more, less;
       await tester.runAsync(() async {
         none = await _sideGap(_chart());
@@ -124,7 +125,8 @@ void main() {
       expect(none - less, closeTo(3, 2));
     });
 
-    testWidgets("is the side's on a chart drawn sideways too", (tester) async {
+    testWidgets("is the side's on a chart drawn sideways too",
+        semanticsEnabled: false, (tester) async {
       late double none, more;
       await tester.runAsync(() async {
         none = await _sideGap(_chart(horizontal: true));
@@ -141,7 +143,8 @@ void main() {
   group("a series' background", () {
     const red = Color(0xFFFF0000);
 
-    testWidgets("is off unless asked for", (tester) async {
+    testWidgets("is off unless asked for", semanticsEnabled: false,
+        (tester) async {
       late List<Offset> off, on;
       await tester.runAsync(() async {
         off = _where(
@@ -158,7 +161,8 @@ void main() {
       expect(on, isNotEmpty);
     });
 
-    testWidgets("stands behind each bar, as tall as asked", (tester) async {
+    testWidgets("stands behind each bar, as tall as asked",
+        semanticsEnabled: false, (tester) async {
       late List<Offset> bars, panels, half;
       await tester.runAsync(() async {
         var px = await _pixels(_chart(
@@ -181,7 +185,8 @@ void main() {
       expect(halfTop, greaterThan(panelTop + 40), reason: "half as tall");
     });
 
-    testWidgets("grows from the side it is told to", (tester) async {
+    testWidgets("grows from the side it is told to", semanticsEnabled: false,
+        (tester) async {
       Future<(double, double)> spill(ChartBackdropGrow grow) async {
         var px = await _pixels(_chart(
             barGap: 0.6,
@@ -214,7 +219,7 @@ void main() {
     });
 
     testWidgets("hangs from the top, sits on the bottom, or centres",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       Future<(double, double)> extent(ChartBackdropGrow grow) async {
         var px = await _pixels(_chart(
             barGap: 0.5,
@@ -239,7 +244,8 @@ void main() {
       expect(centre.$1, lessThan(bottom.$1));
     });
 
-    testWidgets("can stand taller than the chart", (tester) async {
+    testWidgets("can stand taller than the chart", semanticsEnabled: false,
+        (tester) async {
       late double whole, taller;
       Future<double> topOf(double height) async {
         var px = await _pixels(_chart(
@@ -268,14 +274,15 @@ void main() {
           isFalse);
     });
 
-    testWidgets("is switched on behind the series' own button", (tester) async {
+    testWidgets("is switched on behind the series' own button",
+        semanticsEnabled: false, (tester) async {
       var element = _chart();
       var controller =
           CanvasController(const CanvasDocument().addElement(element));
       addTearDown(controller.dispose);
       controller.selectOnly("c");
       setTestScreen(tester, const Size(1400, 900));
-      await tester.pumpWidget(canvasApp(designSidebar(controller)));
+      await tester.pumpWidget(canvasApp(settingsSidebar(controller)));
       await tester.pumpAndSettle();
 
       Future<void> press(Finder what) async {

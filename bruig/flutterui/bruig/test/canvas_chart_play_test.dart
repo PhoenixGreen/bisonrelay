@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
+
+import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -9,20 +13,23 @@ import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_glides.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_morph.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
-// canvas_chart_play_test.dart is a chart in motion and its live words
-// (prototype v6): words in braces worked out from the numbers, whole ones
-// kept whole part-way; a chart part-way between two dates, bars between
-// their places; playing through its dates without a stop, and through its
-// steps, each held then eased into the next. Steps moved on by the
-// timeline's marks or by the scenes instead of their own pace; a chart
-// gliding to new numbers in the editor; lines sliding between places.
+// canvas_chart_play_test.dart is a chart in motion and its live words:
+// words in braces worked out from the numbers, whole ones kept whole
+// part-way; a chart part-way between two dates, bars between their places;
+// playing through its dates without a stop, and through its steps, each
+// held then eased into the next. Steps moved on by the timeline's marks or
+// by the scenes instead of their own pace; a chart gliding to new numbers
+// in the editor; lines sliding between places; its series arriving one
+// after another; and a chart arriving out of the one before it.
 
 const weeks = [
   ["Date", "Team", "Points"],
@@ -226,7 +233,8 @@ void main() {
       return c;
     }
 
-    testWidgets("eased frame by frame, then let go", (tester) async {
+    testWidgets("eased frame by frame, then let go", semanticsEnabled: false,
+        (tester) async {
       // A frame drawn after [wait], as the stage draws one when asked.
       Future<void> frame([Duration wait = Duration.zero]) async {
         tester.binding.scheduleFrame();
@@ -252,7 +260,7 @@ void main() {
     });
 
     testWidgets("a change of numbers in the editor starts one, on its canvas",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = opened(), other = opened();
       var chart = c.document.elementById("c") as ChartElement;
       c.replaceElement(chart.copyWith(title: "Only words"));
@@ -268,7 +276,7 @@ void main() {
     });
 
     testWidgets("a chart taken out while gliding leaves no glide behind",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       var c = opened();
       var chart = c.document.elementById("c") as ChartElement;
       c.replaceElement(chart.copyWith(data: points([5, 1]).data));
@@ -303,5 +311,88 @@ void main() {
     expect(moving[1], lessThan(still[1]));
     expect(moving[0], closeTo(moving[1], 0.01), reason: "passing each other");
     expect(moving[2], closeTo(still[2], 0.01));
+  });
+
+  group("series in turn", () {
+    test("each its share of the arrival, one after another", () {
+      expect(seriesInTurnReveal(0.25, 0, 2), closeTo(0.5, 1e-9));
+      expect(seriesInTurnReveal(0.25, 1, 2), 0);
+      expect(seriesInTurnReveal(0.75, 0, 2), 1);
+      expect(seriesInTurnReveal(0.75, 1, 2), closeTo(0.5, 1e-9));
+    });
+
+    test("the renderer hands each series its own reveal", () {
+      var e = ChartElement(
+        const ElementBase(id: "c"),
+        data: ChartData.parse("Cat\tA\tB\nx\t1\t2\ny\t3\t4"),
+        animation: const ChartAnimation(
+            preset: ChartAnimationPreset.grow, seriesInTurn: true),
+      );
+      var reveal = chartSeriesReveal(e, 0, 24,
+          poseAt: (_) =>
+              const Keyframe(frame: 0, values: {KeyframeChannel.reveal: 0.25}));
+      expect(reveal, [closeTo(0.5, 1e-9), 0]);
+      // Together, nothing of its own to hand out.
+      expect(
+          chartSeriesReveal(
+              e.copyWith(animation: e.animation.copyWith(seriesInTurn: false)),
+              0,
+              24),
+          isNull);
+    });
+
+    test("kept", () {
+      var a = const ChartAnimation(seriesInTurn: true);
+      expect(ChartAnimation.fromJson(a.toJson()).seriesInTurn, isTrue);
+      expect(
+          const ChartAnimation().toJson().containsKey("seriesInTurn"), isFalse);
+    });
+  });
+
+  test("bars in one scene become a pie in the next", () async {
+    var sheet = const DataSheet(id: "s", cells: [
+      ["Source", "£m"],
+      ["Broadcast", "260"],
+      ["Commercial", "190"],
+      ["Matchday", "110"],
+    ]);
+    var c = CanvasController(
+        CanvasDocument(sheets: [sheet], frames: 72, frameRate: 24),
+        audioEngine: FakeEngine({}));
+    addTearDown(c.dispose);
+    var link = SheetLink("s", sheet.used, labels: 0, series: const [1]);
+    var data = ChartData.parse(
+        "Source\t£m\nBroadcast\t260\nCommercial\t190\nMatchday\t110");
+    c.addElement(ChartElement(
+        const ElementBase(id: "bars", x: 80, y: 80, width: 900, height: 500),
+        type: ChartType.bar,
+        sheet: link,
+        data: data));
+    c.addScene();
+    c.addElement(ChartElement(
+        const ElementBase(id: "pie", x: 300, y: 100, width: 600, height: 520),
+        type: ChartType.pie,
+        sheet: link,
+        data: data));
+    c.applyChartAnimation(c.document.elementById("pie") as ChartElement,
+        ChartAnimationPreset.morph);
+    var doc = c.document;
+    var pie = doc.elementById("pie") as ChartElement;
+    expect(morphFrom(pie, doc)?.id, "bars");
+    Future<List<int>> frame(int f) async {
+      var img =
+          await renderFrame(doc, frame: doc.startOfScene(1) + f, scale: 0.2);
+      return (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!
+          .buffer
+          .asUint8List();
+    }
+
+    var early = await frame(6), late = await frame(60);
+    expect(early, isNot(late), reason: "on its way, then the pie");
+    // In the first scene there is nothing before it: it fades in.
+    c.goToScene(0);
+    expect(
+        morphFrom(c.document.elementById("bars") as ChartElement, c.document),
+        isNull);
   });
 }

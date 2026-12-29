@@ -134,7 +134,8 @@ void main() {
       expect(_chart().data.series.first.toJson().containsKey("band"), isFalse);
     });
 
-    testWidgets("fills the space that was empty", (tester) async {
+    testWidgets("fills the space that was empty", semanticsEnabled: false,
+        (tester) async {
       late int bare, filled;
       await tester.runAsync(() async {
         bare = await _between(_chart());
@@ -145,7 +146,7 @@ void main() {
     });
 
     testWidgets("goes when the line it fills to is switched off",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // A band between a line and something nobody can see is a shape with
       // one visible edge.
       late int filled, alone;
@@ -157,7 +158,8 @@ void main() {
       expect(alone, lessThan(50));
     });
 
-    testWidgets("follows the lines when they are curved", (tester) async {
+    testWidgets("follows the lines when they are curved",
+        semanticsEnabled: false, (tester) async {
       // Both edges were drawn as chords while the lines bowed away from them,
       // so between every pair of readings the band stood clear of its own
       // edge and left a stripe of background between the two.
@@ -175,7 +177,7 @@ void main() {
     });
 
     testWidgets("arrives with its lines rather than under them",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       // Drawing it on with the first line was glitchy in two ways at once.
       // The shape is built out of whole readings, so it stepped across a
       // category at a time under a line moving smoothly -- and the lines are
@@ -195,7 +197,8 @@ void main() {
       expect(whole, greaterThan(2000), reason: "and all of it at the end");
     });
 
-    testWidgets("stops where either line has no reading", (tester) async {
+    testWidgets("stops where either line has no reading",
+        semanticsEnabled: false, (tester) async {
       // A band over a year one of the two has no figure for would be a claim
       // about the distance between a number and nothing.
       late int whole, holed;

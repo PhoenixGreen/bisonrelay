@@ -18,7 +18,8 @@ import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
 // canvas_chart_marks_test.dart is what a chart's marks say held to what its
 // data, key and notes say: an empty cell leaves the other values drawn,
 // the key's colours and press targets are the marks', a note stays on its
-// mark, and a way draws what its panel offers.
+// mark, and a way draws what its panel offers. A waffle's hundred squares
+// are shared out by the largest remainders.
 
 const _rect = Rect.fromLTWH(0, 0, 400, 260);
 
@@ -352,6 +353,14 @@ void main() {
     expect(note.rect.center.dx, closeTo(bar.rect.center.dx, bar.rect.width));
   });
 
+  test("a hundred squares, shared out by the largest remainders", () {
+    var cells = waffleCells([1, 1, 1]);
+    expect(cells.fold<int>(0, (t, n) => t + n), 100);
+    expect(cells, [34, 33, 33]);
+    expect(waffleCells([67, 33]), [67, 33]);
+    expect(waffleCells([0, 0]), [0, 0]);
+  });
+
   test("waffle dots and rising light all hundred for three equal shares",
       () async {
     for (var (w, col, row) in const [
@@ -397,6 +406,13 @@ void main() {
           }
         }
         expect(lit, greaterThan(0), reason: "${w.name} ${m.index}");
+      }
+      if (w == ChartWay.waffleSquares) {
+        // Read from the top left: its first square is the first value's.
+        var grid =
+            marks.map((m) => m.rect).reduce((a, b) => a.expandToInclude(b));
+        var first = grid.topLeft + Offset(grid.width / 20, grid.height / 20);
+        expect(_rgb(shot, first), colours[0], reason: "the first square");
       }
     }
   });

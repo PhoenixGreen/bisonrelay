@@ -13,7 +13,9 @@ import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
 // to what a frame can afford: each drawn from thousands of categories (a few
 // hundred bubbles), its data new each try so nothing kept is drawn on,
 // inside a budget well below what it took when its layout was worked out
-// every frame; and every way drawn a second time works nothing out again.
+// every frame; a box plot and a violin drawn again from ten thousand
+// values, as each frame after the first is; and every way drawn a second
+// time works nothing out again.
 // The hostile sweep leaves its many categories for these ways to this.
 
 const _rect = Rect.fromLTWH(0, 0, 400, 260);
@@ -85,6 +87,27 @@ void main() {
         if (again < fastest) fastest = again;
       }
       expect(fastest, lessThan(limit));
+    });
+  }
+
+  // A box plot puts each series' values in order and a violin weighs every
+  // value at each of its heights: once a reading, so a frame after the
+  // first only draws.
+  for (var (w, budget) in const [
+    (ChartWay.boxPlotBox, 3),
+    (ChartWay.boxPlotViolin, 4),
+  ]) {
+    test("${w.name} drawn again from 10000 values in ${budget}ms", () {
+      var e = _many(plainChart(ChartType.boxPlot, w), 10000);
+      _draw(e);
+      Duration again() {
+        var clock = Stopwatch()..start();
+        _draw(e);
+        return clock.elapsed;
+      }
+
+      var fastest = [again(), again(), again()].reduce((a, b) => a < b ? a : b);
+      expect(fastest, lessThan(Duration(milliseconds: budget)));
     });
   }
 
