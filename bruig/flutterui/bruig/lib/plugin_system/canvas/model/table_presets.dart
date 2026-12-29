@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import 'package:bruig/plugin_system/canvas/model/design_use.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/table_design.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
@@ -37,14 +38,20 @@ class TableShape {
           if (test(c)) c
       ];
 
-  List<int> get _numbers => _where((c) => _most(c, _num.hasMatch));
+  List<int> get _numbers => _where((c) => _most(c, _isNumber));
   int? get lastNumber => _numbers.isEmpty ? null : _numbers.last;
-  List<int> get yesNo => _where((c) => _most(c, _yesNo.hasMatch));
+
+  /// yesNo leaves out 1 and 0: a column of them is more often a count.
+  List<int> get yesNo => _where((c) =>
+      _most(c, (v) => (tableYesNo(v) != null && !_isNumber(v)) || v == "-"));
   List<int> get results => _where((c) => _most(c, _result.hasMatch));
-  List<int> get lists => _where((c) => _most(c, _list.hasMatch));
+  List<int> get lists => _where((c) => _most(c, (v) {
+        var parts = tableListParts(v);
+        return parts.length > 1 && parts.every(_isNumber);
+      }));
   List<int> get changes => _where((c) =>
       _changeHeading.hasMatch(columnKey(_t, c)) ||
-      _most(c, (v) => _change.hasMatch(v) || v == "0"));
+      _most(c, (v) => v == "0" || ("+-−".contains(v[0]) && _isNumber(v))));
   List<int> get smallSteps => [
         for (var c in _numbers)
           if (_most(c, _step.hasMatch)) c
@@ -64,16 +71,16 @@ class TableShape {
   }
 }
 
+bool _isNumber(String v) => tableNumber(v) != null;
+
 // The patterns a column's values are read by, made once rather than once a
 // value.
-final _num = RegExp(r"^[−\-+£$€]?\d[\d,]*(\.\d+)?%?$");
-final _yesNo =
-    RegExp(r"^(y|yes|n|no|true|false|✓|✗|x|-)$", caseSensitive: false);
 final _result = RegExp(r"^[WDL][\sWDL]*$");
-final _list = RegExp(r"^-?\d+(\.\d+)?([,;\s]+-?\d+(\.\d+)?)+$");
 final _changeHeading =
     RegExp(r"chang|moved|move|±|diff|vs|delta", caseSensitive: false);
-final _change = RegExp(r"^[+\-−]\d");
+
+/// _step is a whole step of 0 to 4 as typed, unsigned: a change of +2 is
+/// not a Harvey ball's half.
 final _step = RegExp(r"^[0-4]$");
 
 /// TablePreset is one starting design for a kind of table.
@@ -169,9 +176,9 @@ List<TableRule> _lit(TableElement t, TableShape s, Color tint) => s.lead.isEmpty
 List<TableRule> _form(TableElement t, TableShape s) => [
       for (var c in s.results)
         for (var (w, colour) in const [
-          ("W", Color(0xFF2EA44F)),
-          ("D", Color(0xFF9AA4B2)),
-          ("L", Color(0xFFE5534B)),
+          ("W", tableRise),
+          ("D", tableDraw),
+          ("L", tableFall),
         ])
           _rule(
               "$w in ${columnKey(t, c)}",
@@ -209,7 +216,7 @@ String? _needsSteps(TableShape s) =>
 String? _needsNumbers(TableShape s) =>
     s._numbers.isEmpty ? "a column of numbers" : null;
 
-const _tint = Color(0x33F2B33D);
+final _tint = highlightColour.withAlpha(0x33);
 
 final tableKinds = <TableKind>[
   TableKind(

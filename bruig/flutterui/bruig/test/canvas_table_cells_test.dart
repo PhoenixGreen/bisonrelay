@@ -10,6 +10,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
@@ -24,12 +25,6 @@ import 'support/held_pictures.dart';
 /// _failingYet are the tests here of what the app does not draw yet, each
 /// with what is wrong and when it is put right: skipped until then.
 const _failingYet = <String, String>{
-  "a fall written with a real minus is drawn as a fall":
-      "the change kind strips the minus as a stray character, drawing a "
-          "rise of one (stage 2)",
-  "a header column is measured in the header's type":
-      "column widths measure every body cell in the cell type "
-          "(stage 2)",
   "Three rules draws a rule under the header":
       "the design sets no grid, so no line is drawn at all (stage 3)",
   "stripes do not show through a merged cell":
@@ -51,6 +46,21 @@ Future<Uint8List> pixels(TableElement e,
   } finally {
     image.dispose();
   }
+}
+
+/// count is how many pixels of [bytes] are [colour], to within a step.
+int count(Uint8List bytes, Color colour) {
+  int at(double v) => (v * 255).round();
+  var n = 0;
+  for (var i = 0; i < bytes.length; i += 4) {
+    if ((bytes[i] - at(colour.r)).abs() <= 1 &&
+        (bytes[i + 1] - at(colour.g)).abs() <= 1 &&
+        (bytes[i + 2] - at(colour.b)).abs() <= 1 &&
+        bytes[i + 3] == 255) {
+      n++;
+    }
+  }
+  return n;
 }
 
 void main() {
@@ -1492,19 +1502,19 @@ void main() {
         ["Hull City", "Won 3, drew 0"],
         ["Leeds", 'Said "up"'],
       ];
-      var text = TableElement(const ElementBase(id: "t"), rows: rows).asText();
+      var text = joinTable(rows);
       expect(text.contains('"Won 3, drew 0"'), isTrue);
-      expect(TableElement.parseRows(text), rows);
+      expect(splitTable(text), rows);
     });
 
     test("a table is written with commas, not tabs", () {
       // A tab in a text field is a wide invisible gap that cannot be typed
       // without leaving the field, so a table written with tabs could be read
       // and not edited -- and editing is the one thing that box is for.
-      var text = TableElement(const ElementBase(id: "t"), rows: const [
+      var text = joinTable(const [
         ["Team", "Points"],
         ["Hull City", "6"],
-      ]).asText();
+      ]);
       expect(text.contains("\t"), isFalse);
       expect(text, "Team,Points\nHull City,6");
     });
@@ -1512,7 +1522,7 @@ void main() {
     test("a pasted spreadsheet still arrives on tabs", () {
       // Tabs first, because a spreadsheet paste always uses them and a cell
       // may well contain a comma.
-      expect(TableElement.parseRows("Team\tNote\nHull, City\t6"), [
+      expect(splitTable("Team\tNote\nHull, City\t6"), [
         ["Team", "Note"],
         ["Hull, City", "6"],
       ]);
@@ -1600,28 +1610,10 @@ void main() {
       expect(alphaInRow(1249), 255, reason: "the last row drawn");
       expect(alphaInRow(1251), 0, reason: "a row past them");
     });
-  });
-
-  group("what a table should draw and does not yet", () {
-    /// count is how many pixels of [bytes] are [colour], to within a step.
-    int count(Uint8List bytes, Color colour) {
-      int at(double v) => (v * 255).round();
-      var n = 0;
-      for (var i = 0; i < bytes.length; i += 4) {
-        if ((bytes[i] - at(colour.r)).abs() <= 1 &&
-            (bytes[i + 1] - at(colour.g)).abs() <= 1 &&
-            (bytes[i + 2] - at(colour.b)).abs() <= 1 &&
-            bytes[i + 3] == 255) {
-          n++;
-        }
-      }
-      return n;
-    }
 
     // A real minus is what a typed "−1" holds, and what a sheet's numbers
     // are written with: it is a fall, not a rise of one.
-    var name = "a fall written with a real minus is drawn as a fall";
-    test(name, () async {
+    test("a fall written with a real minus is drawn as a fall", () async {
       const rise = Color(0xFF2EA44F), fall = Color(0xFFE5534B);
       var e = const TableElement(ElementBase(id: "t", width: 400, height: 200),
           rows: [
@@ -1634,12 +1626,11 @@ void main() {
       var drawn = await pixels(e);
       expect(count(drawn, fall), greaterThan(0));
       expect(count(drawn, rise), 0);
-    }, skip: _failingYet[name]);
+    });
 
     // A bold names column measured in the plain type is too narrow, and
     // the fit then shrinks every word in the table to make it fit.
-    name = "a header column is measured in the header's type";
-    test(name, () {
+    test("a header column is measured in the header's type", () {
       var e = const TableElement(ElementBase(id: "t", width: 600, height: 200),
           headerRow: false,
           headerColumn: true,
@@ -1655,10 +1646,12 @@ void main() {
               e.copyWith(headerSpec: const TextSpec(fontSize: 30)), box)
           .first;
       expect(large, greaterThan(plain));
-    }, skip: _failingYet[name]);
+    });
+  });
 
+  group("what a table should draw and does not yet", () {
     // The academic table: no lines at all but the one under the header.
-    name = "Three rules draws a rule under the header";
+    var name = "Three rules draws a rule under the header";
     test(name, () async {
       var plain = tableKinds.firstWhere((k) => k.id == "plain");
       var three = plain.presets.firstWhere((p) => p.name == "Three rules");

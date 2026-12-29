@@ -1,9 +1,9 @@
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:flutter/material.dart';
+
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
 
 // table_data_editor.dart is a table's cells as a grid or pasted text,
 // laid out like a chart's; with no series, row one is like any other.
@@ -142,10 +142,10 @@ class _TableDataEditorState extends State<TableDataEditor> {
 
   /// _raw is the grid as one comma-separated block: see joinTable.
   Widget _raw() => CanvasGridCell(
-        value: TableElement(const ElementBase(id: ""), rows: rows).asText(),
+        value: joinTable(rows),
         multiline: true,
         hint: "Team, Played, Points\nManchester City, 2, 6",
-        onChanged: (text) => widget.onChanged(TableElement.parseRows(text)),
+        onChanged: (text) => widget.onChanged(splitTable(text)),
         onCommit: widget.onCommit,
       );
 

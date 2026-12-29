@@ -5,86 +5,85 @@ part of 'data_table_design.dart';
 // data_table_design.dart.
 
 extension _TablePartPanels on _TableDesignState {
-  (List<Widget>, List<Widget>) _headerPanel(BuildContext context) => (
-        [
-          studioRow([
-            _typeface("tableHeaderFont", t.headerSpec,
-                (spec) => _set(t.copyWith(headerSpec: spec))),
-            _slider(
-                "Size",
-                t.headerSpec.fontSize,
-                6,
-                72,
-                20,
-                (v) => _live(t.copyWith(
-                    headerSpec: t.headerSpec.copyWith(fontSize: v)))),
-          ], flex: [
-            3,
-            2
-          ]),
-          const SizedBox(height: 8),
-          studioRow([
-            studioSeg<int>(
-                id: "tableHeaderWeight",
-                label: "Weight",
-                value: t.headerSpec.weight,
-                options: const [
-                  (300, "Light"),
-                  (400, "Regular"),
-                  (700, "Bold")
-                ],
-                onChanged: (v) => _set(
-                    t.copyWith(headerSpec: t.headerSpec.copyWith(weight: v)))),
-            _swatches(
-                "tableHeaderInk",
-                "Words",
-                t.headerSpec.color,
-                (v) => _set(
-                    t.copyWith(headerSpec: t.headerSpec.copyWith(color: v))),
-                none: false),
-          ], flex: [
-            3,
-            2
-          ]),
-        ],
-        [
-          studioSection(
-              remember: "table.headerLook",
-              icon: Icons.format_color_fill,
-              title: "Its look",
-              summary: [
-                t.headerFill.a > 0 ? "Filled" : "No fill",
-                "${t.headerHeightRatio.toStringAsFixed(2)}× a row",
-              ].join(" · "),
-              open: true,
-              children: [
-                studioGroup(
-                    "",
-                    [
-                      studioRow([
-                        _swatches("tableHeaderFill", "Fill", t.headerFill,
-                            (v) => _set(t.copyWith(headerFill: v))),
-                        _slider("Height", t.headerHeightRatio, 0.5, 3, 1.15,
-                            (v) => _live(t.copyWith(headerHeightRatio: v)),
-                            decimals: 2, step: 0.05, suffix: "×"),
-                      ]),
-                    ],
-                    help: "Its height against a row's."),
+  (List<Widget>, List<Widget>) _headerPanel(BuildContext context) {
+    var onHeader = stylesOnRow(t, 0);
+    return (
+      [
+        studioRow([
+          _typeface("tableHeaderFont", t.headerSpec,
+              (spec) => _set(t.copyWith(headerSpec: spec))),
+          _slider(
+              "Size",
+              t.headerSpec.fontSize,
+              6,
+              72,
+              20,
+              (v) => _live(
+                  t.copyWith(headerSpec: t.headerSpec.copyWith(fontSize: v)))),
+        ], flex: [
+          3,
+          2
+        ]),
+        const SizedBox(height: 8),
+        studioRow([
+          studioSeg<int>(
+              id: "tableHeaderWeight",
+              label: "Weight",
+              value: t.headerSpec.weight,
+              options: const [(300, "Light"), (400, "Regular"), (700, "Bold")],
+              onChanged: (v) => _set(
+                  t.copyWith(headerSpec: t.headerSpec.copyWith(weight: v)))),
+          _swatches(
+              "tableHeaderInk",
+              "Words",
+              t.headerSpec.color,
+              (v) =>
+                  _set(t.copyWith(headerSpec: t.headerSpec.copyWith(color: v))),
+              none: false),
+        ], flex: [
+          3,
+          2
+        ]),
+      ],
+      [
+        studioSection(
+            remember: "table.headerLook",
+            icon: Icons.format_color_fill,
+            title: "Its look",
+            summary: [
+              t.headerFill.a > 0 ? "Filled" : "No fill",
+              "${t.headerHeightRatio.toStringAsFixed(2)}× a row",
+            ].join(" · "),
+            open: true,
+            children: [
+              studioGroup(
+                  "",
+                  [
+                    studioRow([
+                      _swatches("tableHeaderFill", "Fill", t.headerFill,
+                          (v) => _set(t.copyWith(headerFill: v))),
+                      _slider("Height", t.headerHeightRatio, 0.5, 3, 1.15,
+                          (v) => _live(t.copyWith(headerHeightRatio: v)),
+                          decimals: 2, step: 0.05, suffix: "×"),
+                    ]),
+                  ],
+                  help: "Its height against a row's."),
+            ]),
+        studioSection(
+            remember: "table.headerStyles",
+            icon: Icons.auto_fix_high,
+            title: "Styles on it",
+            count: onHeader.length,
+            summary: onHeader.isEmpty ? "None" : "",
+            children: [
+              studioGroup("", [
+                if (onHeader.isEmpty) const StudioNote("None."),
+                ..._styleList(context, onHeader),
               ]),
-          studioSection(
-              remember: "table.headerStyles",
-              icon: Icons.auto_fix_high,
-              title: "Styles on it",
-              count: stylesOnRow(t, 0).length,
-              summary: stylesOnRow(t, 0).isEmpty ? "None" : "",
-              children: [
-                studioGroup("", [
-                  if (stylesOnRow(t, 0).isEmpty) const StudioNote("None."),
-                  ..._styleList(context, stylesOnRow(t, 0)),
-                ]),
-              ]),
-        ]
-      );
+            ]),
+      ]
+    );
+  }
 
   (List<Widget>, List<Widget>) _columnPanel(BuildContext context, int col) {
     var g = _Geom.of(t, 1000);

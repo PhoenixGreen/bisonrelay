@@ -106,7 +106,7 @@ void main() {
     expect(note, findsOneWidget);
     expect(
         find.descendant(
-            of: note, matching: find.textContaining("625 of its 1001 rows")),
+            of: note, matching: find.textContaining("625 of 1001 rows")),
         findsOneWidget);
   });
 

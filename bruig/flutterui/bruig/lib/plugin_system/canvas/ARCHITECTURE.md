@@ -183,8 +183,9 @@ checks see no edit. Three features use it (`model/canvas_palette.dart`):
   own Design value and a 3D character's colours. A colour that is nowhere
   leaves the document identical, and no undo step is made.
 - **The colours in use** (`canvasColoursOf`, for a table matched to the
-  canvas) counts only colours that show, against the backdrop drawn behind
-  the current scene (its own, where it has one).
+  canvas by `tableInColours`, beside `tableInStyle` in
+  `model/data_styles.dart`) counts only colours that show, against the
+  backdrop drawn behind the current scene (its own, where it has one).
 - **The colours counted** (`colourUsesOf`, offered outside as
   `CanvasScripting.colourUses`) are how often each colour that shows is
   used, the elements' apart from the backdrops', for Creative AI's style
@@ -2402,7 +2403,8 @@ than keep a copy each:
   always drawn with, by way: the first series' colour for the infographic
   types' second ways, series by series on a round chart or parliament of
   several, the palette otherwise. Words on a fill take `inkOn` (one dark,
-  `chartDarkInk`, or white), or `inkOver` where the fill may be too faint
+  `darkInk`, or white: in `model/data_styles.dart`, shared with tables),
+  or `inkOver` where the fill may be too faint
   to carry them.
 - **Writing.** `ChartElement.words` is a `ChartWords` kept by the
   element: the label and value types for each alignment and size made
@@ -2623,6 +2625,30 @@ draws it every frame, so:
   their own limits (rules, a rule's keys, sort levels), its lengths through
   `jsonLength`, its header's height to a range about the panel's, and its
   names through `jsonLabel`.
+
+One of each, so a table reads and draws a thing one way:
+
+- **A cell is read** as a number by `tableNumber` (a real minus or a
+  plus, a currency sign, thousands commas, a percent sign; finite only)
+  and as yes or no by `tableYesNo`: heat, rise and fall, ticks, circles,
+  sparks (`tableListParts`), the sort, a rule's number condition, the
+  designs and the Table tab's words all go through them. A sheet's own
+  numbers are `cellNumber`'s (`model/tabular_text.dart`), which formulas
+  and charts share.
+- **A rule reaches a cell** by `TableRule.reaches` (its rows by
+  `reachesRow`, its place and what the row says; its column by
+  `matchesColumn`, a heading found by `TableElement.columnByName`). The
+  painter keeps each rule's columns (`columnsOf`) and rows; the words
+  layer asks the same questions.
+- **Rules lay their looks over each other** by `TableCellStyle._over`,
+  later over earlier, and a look types words by `TableCellStyle.on`: about
+  the whole cell, its type, places and spacing; about a word, its colour,
+  size and weight.
+- **A header's cell** is `isHeaderCell` (the header row, `isHeaderRow`,
+  or the header column): drawn, measured and fitted in `headerSpec`.
+- **Ink on a fill** is `inkOn`, as a chart's is; the rise, draw, fall and
+  heat colours a data style may replace are `tableRise`, `tableDraw`,
+  `tableFall` and `tableHeat`, and the gold is `highlightColour`.
 
 `canvas_table_cost_test.dart` holds a table drawn again to laying out no
 paragraph and working nothing out, and its heavy cases to a budget;

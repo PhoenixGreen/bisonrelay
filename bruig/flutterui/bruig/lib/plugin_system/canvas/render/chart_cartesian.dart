@@ -1,15 +1,16 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_notes.dart';
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
-import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
-import 'package:flutter/painting.dart';
 
 part 'chart_bars.dart';
 part 'chart_lines.dart';
@@ -642,8 +643,8 @@ class _AxesNotes {
   void label(ChartNote note, int k) {
     var to = anchorOf(note.who);
     if (to == null) return;
-    var tp = words(note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
-        chartDarkInk);
+    var tp = words(
+        note.text.isEmpty ? note.who : liveWords(e.shown, note.text), darkInk);
     var at = horizontal
         ? Offset(to.dx + 8, to.dy - tp.height / 2)
         : Offset(to.dx - tp.width / 2, to.dy - tp.height - 12);
@@ -662,7 +663,7 @@ class _AxesNotes {
     var to = anchorOf(note.who);
     if (to == null) return;
     var tp = words(note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
-        inkOver(note.colour) ?? chartDarkInk);
+        inkOver(note.colour) ?? darkInk);
     var box = Size(tp.width + 14, tp.height + 8);
     var arrow = note.kind == ChartNoteKind.arrow;
     // A callout close by; an arrow's words further off, room for the arrow.

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
+import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 
@@ -56,23 +57,19 @@ bool _styleShows(TableCellStyle s) =>
 
 /// styleCells is every (row, column) [rule] reaches in [t], on or off.
 List<(int, int)> styleCells(TableElement t, TableRule rule) {
-  var head = t.header;
-  var columns = rule.columnsOf(head, t.columnCount);
-  var out = <(int, int)>[];
-  for (var r = 0; r < t.rows.length; r++) {
-    if (!rule.matchesRow(r)) continue;
-    if (rule.readsRows && !rule.reachesRow(r, head, (c) => t.cell(r, c))) {
-      continue;
-    }
-    for (var c in columns) {
-      if (rule.match.isNotEmpty && rule.runsIn(t.cell(r, c)).isEmpty) {
-        continue;
-      }
-      out.add((r, c));
-    }
-  }
-  return out;
+  var columns = rule.columnsOf(t, t.columnCount);
+  return [
+    for (var r = 0; r < t.rows.length; r++)
+      if (rule.reachesRow(t, r))
+        for (var c in columns)
+          if (_finds(t, rule, r, c)) (r, c)
+  ];
 }
+
+/// _finds is whether [rule], reaching cell [r], [c], finds its words there:
+/// a rule with none finds every cell it reaches.
+bool _finds(TableElement t, TableRule rule, int r, int c) =>
+    rule.match.isEmpty || rule.runsIn(t.cell(r, c)).isNotEmpty;
 
 /// styleIdle says why a style does nothing, or null when it does something:
 /// it finds no cell (its words are nowhere in the table, or its rows or
@@ -90,22 +87,24 @@ String? styleIdle(TableElement t, TableRule rule) {
 /// stylesAt is the styles on one cell in applying order: later ones win.
 List<int> stylesAt(TableElement t, int row, int col) => [
       for (var (i, rule) in t.rules.indexed)
-        if (rule.matchesRow(row) &&
-            (!rule.readsRows ||
-                rule.reachesRow(row, t.header, (c) => t.cell(row, c))) &&
-            rule.matchesColumn(col, t.header) &&
-            (rule.match.isEmpty || rule.runsIn(t.cell(row, col)).isNotEmpty))
-          i
+        if (rule.reaches(t, row, col) && _finds(t, rule, row, col)) i
     ];
 
 /// stylesOnColumn and stylesOnRow are the styles reaching a column or row.
 List<int> stylesOnColumn(TableElement t, int col) => [
       for (var (i, rule) in t.rules.indexed)
-        if (styleCells(t, rule).any((p) => p.$2 == col)) i
+        if (rule.matchesColumn(t, col) &&
+            Iterable.generate(t.rows.length)
+                .any((r) => rule.reachesRow(t, r) && _finds(t, rule, r, col)))
+          i
     ];
 List<int> stylesOnRow(TableElement t, int row) => [
       for (var (i, rule) in t.rules.indexed)
-        if (styleCells(t, rule).any((p) => p.$1 == row)) i
+        if (rule.reachesRow(t, row) &&
+            rule
+                .columnsOf(t, t.columnCount)
+                .any((c) => _finds(t, rule, row, c)))
+          i
     ];
 
 /// spanWords says a range in the rule language as words. [what] is "row" or
@@ -114,7 +113,7 @@ String spanWords(String spec, String what, {bool header = false}) {
   var text = spec.trim();
   if (text.isEmpty) return "every $what";
   String one(int n) => header && what == "row"
-      ? (n == 1 ? "the header" : ordinal(n - 1))
+      ? (n == 1 ? "the header" : _ordinal(n - 1))
       : "$what $n";
   if (text.startsWith(">")) {
     var n = int.tryParse(text.substring(1).trim());
@@ -133,7 +132,7 @@ String spanWords(String spec, String what, {bool header = false}) {
         b = int.tryParse(parts.last.trim());
     if (a == null || b == null) return "no ${what}s (“$text” can't be read)";
     if (header && what == "row") {
-      return "${ordinal(math.min(a, b) - 1)} to ${ordinal(math.max(a, b) - 1)}";
+      return "${_ordinal(math.min(a, b) - 1)} to ${_ordinal(math.max(a, b) - 1)}";
     }
     return "${what}s ${math.min(a, b)}–${math.max(a, b)}";
   }
@@ -141,8 +140,8 @@ String spanWords(String spec, String what, {bool header = false}) {
   return n == null ? "no ${what}s (“$text” can't be read)" : one(n);
 }
 
-/// ordinal is 1st, 2nd, 3rd, 4th, 11th, 21st.
-String ordinal(int n) {
+/// _ordinal is 1st, 2nd, 3rd, 4th, 11th, 21st.
+String _ordinal(int n) {
   if (n <= 0) return "$n";
   var teen = (n % 100) >= 11 && (n % 100) <= 13;
   var end = teen
@@ -154,10 +153,9 @@ String ordinal(int n) {
 /// styleReach says what [rule] reaches: its column, its rows and its words.
 String styleReach(TableElement t, TableRule rule) {
   var col = rule.column.trim();
-  var head = t.header;
   var colWords = col.isEmpty
       ? "every column"
-      : head.any((h) => h.trim().toLowerCase() == col.toLowerCase())
+      : t.columnByName(col) != null
           ? "$col column"
           : spanWords(col, "column");
   var rowWords = spanWords(rule.rows, "row", header: t.headerRow);
@@ -192,9 +190,8 @@ String _keysWords(List<String> keys) {
 
 /// whenWords says a number condition: "Points is 9 or more".
 String whenWords(TableWhen w) {
-  var v =
-      w.value == w.value.roundToDouble() ? "${w.value.round()}" : "${w.value}";
-  return "${w.column} ${w.op.sentence(v)}";
+  var v = numText(w.value);
+  return "${w.column} ${w.op.sentence(v.isEmpty ? "${w.value}" : v)}";
 }
 
 /// _colourWord names a colour roughly, as you would say it.
@@ -232,8 +229,8 @@ String _colourWord(Color c) {
           : name;
 }
 
-/// styleLook says what [s] does, shortly: "green fill, bold, larger".
-String styleLook(TableCellStyle s) {
+/// _styleLook says what [s] does, shortly: "green fill, bold, larger".
+String _styleLook(TableCellStyle s) {
   var out = <String>[];
   if (s.redact) out.add("words hidden");
   if (s.background.a > 0) {
@@ -266,7 +263,7 @@ String styleLook(TableCellStyle s) {
 String styleName(TableElement t, int index) {
   var rule = t.rules[index];
   if (rule.name.trim().isNotEmpty) return rule.name.trim();
-  var look = styleLook(rule.style);
+  var look = _styleLook(rule.style);
   if (rule.match.isNotEmpty) {
     var col = rule.column.trim();
     return "“${rule.match}”${col.isEmpty ? "" : " in ${_short(t, col)}"} · $look";
@@ -287,9 +284,7 @@ String styleName(TableElement t, int index) {
 }
 
 String _short(TableElement t, String col) =>
-    t.header.any((h) => h.trim().toLowerCase() == col.toLowerCase())
-        ? col
-        : spanWords(col, "column");
+    t.columnByName(col) != null ? col : spanWords(col, "column");
 
 String _capital(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
@@ -314,7 +309,7 @@ List<(String, List<int>)> styleGroups(TableElement t) {
     if (value.length >= 3 && key.isNotEmpty) {
       out.add((
         "${_capital(_short(t, t.rules[value.first].column.trim()))}"
-            "${t.header.any((h) => h.trim().toLowerCase() == key) ? " column" : ""}",
+            "${t.columnByName(key) != null ? " column" : ""}",
         value
       ));
     } else {
@@ -350,7 +345,7 @@ int keyColumnOf(TableElement t) {
       for (var r = start; r < t.rows.length; r++) t.cell(r, c).trim()
     ];
     if (words.isEmpty || words.any((w) => w.isEmpty)) continue;
-    if (words.any((w) => cellNumber(w) != null)) continue;
+    if (words.any((w) => tableNumber(w) != null)) continue;
     if (words.toSet().length != words.length) continue;
     var length = words.fold(0, (a, w) => a + w.length) / words.length;
     if (length > bestLength) {
@@ -387,8 +382,8 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
   var k = keyColumnOf(t);
   var head = t.header;
   String keyAt(int row) => k < 0 ? "" : t.cell(row, k).trim();
-  bool body(int row) => !(t.headerRow && row == 0);
-  String place(int row) => t.headerRow ? ordinal(row) : "row ${row + 1}";
+  bool body(int row) => !t.isHeaderRow(row);
+  String place(int row) => t.headerRow ? _ordinal(row) : "row ${row + 1}";
 
   if (rows.length > 1) {
     var sorted = [...rows]..sort();
@@ -432,9 +427,9 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
           TableRule(rows: "${row + 1}")));
       out.add(ReachOption("The $colName column",
           TableRule(column: colKey, rows: t.headerRow ? ">1" : "")));
-      var n = cellNumber(t.cell(row, col));
+      var n = tableNumber(t.cell(row, col));
       if (n != null && head.isNotEmpty) {
-        var v = n == n.roundToDouble() ? "${n.round()}" : "$n";
+        var v = numText(n);
         out.add(ReachOption(
             "$colName $v or more",
             TableRule(
@@ -485,8 +480,11 @@ List<ReachOption> reachOptions(TableElement t, TablePart from,
 /// lookFor is the look a new style starts with, so it shows at once: a pale
 /// gold fill for rows and cells, a gold box round words.
 TableCellStyle lookFor(TableRule rule) => rule.match.isNotEmpty
-    ? const TableCellStyle(background: Color(0xFFF2B33D), hug: true, inset: 2)
-    : const TableCellStyle(
-        background: Color(0x40F2B33D), hug: false, inset: 0, radius: 0);
+    ? const TableCellStyle(background: highlightColour, hug: true, inset: 2)
+    : TableCellStyle(
+        background: highlightColour.withAlpha(0x40),
+        hug: false,
+        inset: 0,
+        radius: 0);
 
 final _space = RegExp(r"\s+");

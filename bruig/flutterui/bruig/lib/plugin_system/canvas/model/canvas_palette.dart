@@ -4,7 +4,6 @@ import 'dart:ui' show Color;
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 
 // canvas_palette.dart is one colour changed everywhere a document uses it
 // (the saved colours' Replace everywhere; see CanvasController.replaceColour),
@@ -29,14 +28,13 @@ ColourMap replacing(Color from, Color to) {
   };
 }
 
-/// CanvasColours is what a canvas is already dressed in: the [ground]
-/// behind it, the [ink] its words are in, and the [accent] its shapes and
-/// headings stand out in, so a new element such as a table can match.
+/// CanvasColours is what a canvas is already dressed in: the [ink] its
+/// words are in, and the [accent] its shapes and headings stand out in, so
+/// a new element such as a table can match.
 class CanvasColours {
-  final Color ground;
   final Color ink;
   final Color accent;
-  const CanvasColours(this.ground, this.ink, this.accent);
+  const CanvasColours(this.ink, this.accent);
 }
 
 /// canvasColoursOf is what the canvas on screen in [d] is dressed in: the
@@ -50,9 +48,10 @@ CanvasColours canvasColoursOf(CanvasDocument d, {String? except}) =>
     ]);
 
 /// canvasColours reads [ground] -- the background -- and the colours
-/// [elements] use most into a ground, an ink and an accent. Only colours
-/// that show are counted (see ColourMap), and only those meant to be seen:
-/// a faint tint, under three quarters opaque, is a shade, not a choice.
+/// [elements] use most into an ink that reads on it and an accent. Only
+/// colours that show are counted (see ColourMap), and only those meant to
+/// be seen: a faint tint, under three quarters opaque, is a shade, not a
+/// choice.
 CanvasColours canvasColours(Color ground, Iterable<CanvasElement> elements) {
   var counts = <int, int>{};
   Color count(Color c, {required bool shown}) {
@@ -88,7 +87,7 @@ CanvasColours canvasColours(Color ground, Iterable<CanvasElement> elements) {
   }
   ink ??= groundLight > 0.4 ? const Color(0xFF1A1D23) : const Color(0xFFF2F4F7);
   accent ??= Color.lerp(ground, ink, 0.18)!.withValues(alpha: 1);
-  return CanvasColours(ground, ink, accent);
+  return CanvasColours(ink, accent);
 }
 
 /// ColourUses is how often each colour a document shows is used, keyed by
@@ -139,23 +138,4 @@ double _saturation(Color c) {
   var most = math.max(c.r, math.max(c.g, c.b));
   var least = math.min(c.r, math.min(c.g, c.b));
   return most <= 0 ? 0 : (most - least) / most;
-}
-
-/// tableInColours is [e] dressed in [colours]: its header band in the
-/// accent, its words in the ink, its rules and stripes faint ink; nothing
-/// else changes.
-TableElement tableInColours(TableElement e, CanvasColours colours) {
-  var onAccent = colours.accent.computeLuminance() > 0.4
-      ? const Color(0xFF111418)
-      : const Color(0xFFFFFFFF);
-  return e.copyWith(
-    headerFill: colours.accent,
-    flatHeader: true,
-    cellFill: const Color(0x00000000),
-    flatCells: true,
-    zebraFill: colours.ink.withValues(alpha: 0.07),
-    gridColor: colours.ink.withValues(alpha: 0.22),
-    headerSpec: e.headerSpec.copyWith(color: onAccent),
-    cellSpec: e.cellSpec.copyWith(color: colours.ink),
-  );
 }

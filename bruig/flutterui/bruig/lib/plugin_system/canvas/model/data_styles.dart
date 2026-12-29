@@ -1,7 +1,9 @@
+import 'package:flutter/painting.dart';
+
+import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:flutter/painting.dart';
 
 // data_styles.dart is the six styles a table or chart can be given at once:
 // each a family of choices drawn from infographics, explainer video and data
@@ -233,3 +235,28 @@ TableElement tableInStyle(TableElement t, DataStyle s) => t.copyWith(
           : s.axis.withValues(alpha: 0.05),
       cornerRadius: s.round,
     );
+
+/// tableInColours is [e] dressed in [colours]: its header band in the
+/// accent, its words in the ink, its rules and stripes faint ink, and no
+/// data style's name left, whose accent and rise and fall its heat, ticks
+/// and ribbon would otherwise still be drawn in.
+TableElement tableInColours(TableElement e, CanvasColours colours) =>
+    e.copyWith(
+      style: "",
+      headerFill: colours.accent,
+      flatHeader: true,
+      cellFill: const Color(0x00000000),
+      flatCells: true,
+      zebraFill: colours.ink.withValues(alpha: 0.07),
+      gridColor: colours.ink.withValues(alpha: 0.22),
+      headerSpec: e.headerSpec.copyWith(color: inkOn(colours.accent)),
+      cellSpec: e.cellSpec.copyWith(color: colours.ink),
+    );
+
+/// inkOn is an ink that reads on [fill]: dark on a light one, white on a
+/// dark one. One dark for every chart's and table's words, so they agree.
+Color inkOn(Color fill) =>
+    fill.computeLuminance() > 0.45 ? darkInk : const Color(0xFFFFFFFF);
+
+/// darkInk is the dark that words on a light fill are written in.
+const darkInk = Color(0xFF1B1B1B);

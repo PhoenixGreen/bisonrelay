@@ -1,18 +1,19 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
@@ -373,11 +374,13 @@ void main() {
           [ChartHighlight(reach: ChartReach.when, op: op, value: 2)],
           labels,
           values);
+      var table = TableElement(const ElementBase(id: "t"), rows: [
+        ["N"],
+        for (var l in labels) [l]
+      ]);
       var reached = {
         for (var i = 0; i < 3; i++)
-          if (TableRule(when: TableWhen("N", op, 2))
-              .reachesRow(i, ["N"], (_) => labels[i]))
-            i
+          if (TableRule(when: TableWhen("N", op, 2)).reachesRow(table, i + 1)) i
       };
       expect(reached, lit, reason: op.symbol);
       expect(lit, {

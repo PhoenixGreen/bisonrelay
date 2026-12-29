@@ -1,11 +1,16 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+
+import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+
+export 'package:bruig/plugin_system/canvas/model/data_styles.dart'
+    show inkOn, darkInk;
 
 // chart_common.dart is what every chart painter, the key and the Charts
 // tab share, so they agree: how far an item has arrived, its colour and
@@ -107,18 +112,10 @@ const _firstSeriesWays = {
   ChartWay.waffleRising,
 };
 
-/// inkOn is an ink that reads on [fill]: dark on a light one, white on a
-/// dark one. One dark for every chart's words, so they agree.
-Color inkOn(Color fill) =>
-    fill.computeLuminance() > 0.45 ? chartDarkInk : const Color(0xFFFFFFFF);
-
 /// inkOver is inkOn for words over a fill that may be see-through: null on
 /// one too faint to carry them, which keeps the words' own colour, read
 /// against what is behind.
 Color? inkOver(Color fill) => fill.a < 0.6 ? null : inkOn(fill);
-
-/// chartDarkInk is the dark that words on a light fill are written in.
-const chartDarkInk = Color(0xFF1B1B1B);
 
 /// ChartWords is the writing [e]'s painters share: its label and value
 /// types for each alignment and size, each made once and then the same

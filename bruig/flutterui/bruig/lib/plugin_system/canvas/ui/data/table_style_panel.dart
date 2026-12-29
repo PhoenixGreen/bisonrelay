@@ -385,7 +385,7 @@ extension _TableStylePanel on _TableDesignState {
   TableRule _kept(TableRule rule) {
     var rows = [
       for (var r = 0; r < t.rows.length; r++)
-        if (rule.reachesRow(r, t.header, (c) => t.cell(r, c))) r + 1
+        if (rule.reachesRow(t, r)) r + 1
     ];
     var spec = rows.isEmpty
         ? rule.rows

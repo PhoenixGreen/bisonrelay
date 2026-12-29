@@ -1,5 +1,5 @@
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 
 // table_sort.dart puts a table's rows in order: a sort column, more to break
 // ties, and a first column of positions that stays put.
@@ -131,8 +131,8 @@ String _at(List<String> row, int column) =>
 /// _compare orders two cells as numbers when both are ("9" before "10"),
 /// else as case-blind text.
 int _compare(String a, String b) {
-  var x = cellNumber(a);
-  var y = cellNumber(b);
+  var x = tableNumber(a);
+  var y = tableNumber(b);
   if (x != null && y != null) return x.compareTo(y);
   // A number beats no number, so blanks and dashes gather at one end.
   if (x != null) return 1;

@@ -1,7 +1,10 @@
 import 'dart:convert';
-import 'support/canvas_app.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -15,10 +18,8 @@ import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/canvas_panel_helpers.dart';
 
@@ -57,11 +58,6 @@ CanvasDocument opened() =>
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
 const _failingYet = <String, String>{
-  "infinity in a cell or a number condition is said, never thrown":
-      "whenWords and reachOptions round infinity, which throws "
-          "(stage 2)",
-  "a table matched to the canvas's colours keeps no data style's":
-      "tableInColours leaves the last data style's name (stage 2)",
   "a design over another leaves nothing of the first":
       "_fresh resets neither the corners (Broadcast standings, Cards, "
           "Ticks, one lit) nor the turn (Broadcast standings, Podium) "
@@ -76,7 +72,6 @@ void main() {
     test("what each reaches and looks like, and a name from both", () {
       var t = table0();
       expect(styleReach(t, t.rules[0]), "Pts column · every row");
-      expect(styleLook(t.rules[0].style), "bold");
       expect(styleName(t, 0), "Pts · bold");
       expect(styleName(t, 1), "“Chelsea” · red box");
       expect(styleName(t, 2), "“99” in GD · green words");
@@ -101,7 +96,10 @@ void main() {
       expect(spanWords("6", "row", header: true), "5th");
       expect(spanWords("4:6", "column"), "columns 4–6");
       expect(spanWords("x", "row"), contains("can't be read"));
-      expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal).toList(), [
+      expect([
+        for (var n in [1, 2, 3, 4, 11, 12, 13, 21, 22, 101])
+          spanWords("${n + 1}", "row", header: true)
+      ], [
         "1st",
         "2nd",
         "3rd",
@@ -166,6 +164,57 @@ void main() {
       expect(styleReach(t, t.rules[0]),
           "Pts column · every row · where Pts is 44 or more");
       expect(styleName(t, 0), "Pts is 44 or more · bold");
+    });
+
+    // A real minus is what a typed "−1" holds: the sort and a number
+    // condition read it as the drawing does, a number below nought.
+    test("a real minus reads as a minus in the sort and a number condition",
+        () {
+      var t = table0().copyWith(rows: [
+        ["Club", "GD"],
+        ["Arsenal", "−5"],
+        ["Chelsea", "3"],
+        ["Spurs", "−1"],
+      ]);
+      var sorted = t
+          .copyWith(
+              sort: const TableSort(
+                  levels: [TableSortLevel(column: 1, descending: false)]))
+          .sorted();
+      expect([for (var r in sorted.rows.skip(1)) r[1]], ["−5", "−1", "3"]);
+      var below = t.copyWith(rules: const [
+        TableRule(when: TableWhen("GD", CompareOp.atMost, -1)),
+      ]);
+      expect({for (var (r, _) in styleCells(below, below.rules[0])) r}, {1, 3});
+    });
+
+    test("a cell reads as a number or a yes however it is written", () {
+      for (var (said, n) in [
+        ("−3", -3.0),
+        ("+3", 3.0),
+        ("£1,200", 1200.0),
+        ("−\$2.50", -2.5),
+        ("45%", 45.0),
+        (" 7 ", 7.0),
+      ]) {
+        expect(tableNumber(said), n, reason: said);
+      }
+      for (var said in ["Team 2", "3, 5, 8", "1,2", "Infinity", "1e999", ""]) {
+        expect(tableNumber(said), isNull, reason: said);
+      }
+      for (var (said, yes) in [
+        ("Yes", true),
+        ("✔", true),
+        ("on", true),
+        ("1", true),
+        ("no", false),
+        ("✘", false),
+        ("off", false),
+        ("0", false),
+      ]) {
+        expect(tableYesNo(said), yes, reason: said);
+      }
+      expect(tableYesNo("maybe"), isNull);
     });
 
     test("what a click offers", () {
@@ -641,6 +690,16 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    test("a column of ones and noughts is a count, not ticks", () {
+      var t = const TableElement(ElementBase(id: "t"), rows: [
+        ["Club", "Draws", "Live"],
+        ["Arsenal", "1", "on"],
+        ["Chelsea", "0", "off"],
+        ["Spurs", "1", "on"],
+      ]);
+      expect(TableShape(t).yesNo, [2]);
+    });
+
     test("every design applies to a table of every kind of column, and draws",
         () {
       var t = const TableElement(ElementBase(id: "t", width: 600, height: 300),
@@ -851,9 +910,7 @@ void main() {
   test(name, () {
     var styled = tableInStyle(table0(), dataStyleNamed("Broadcast")!);
     var matched = tableInColours(
-        styled,
-        const CanvasColours(
-            Color(0xFF101010), Color(0xFFEEEEEE), Color(0xFFE91E63)));
+        styled, const CanvasColours(Color(0xFFEEEEEE), Color(0xFFE91E63)));
     expect(dataStyleNamed(matched.style), isNull);
   }, skip: _failingYet[name]);
 

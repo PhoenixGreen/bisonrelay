@@ -5,7 +5,6 @@ import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 
 // Exported so that importing table_element.dart brings the sort and a
@@ -71,6 +70,52 @@ const _maxRuleKeys = 1000;
 /// _minHeaderRatio and _maxHeaderRatio bound a header's height against a
 /// row's as read: wider than the panel offers, and never none or below.
 const _minHeaderRatio = 0.1, _maxHeaderRatio = 10.0;
+
+/// tableNumber is the number a cell says, written as a table shows one: a
+/// plus or a minus (a real one, U+2212, or a hyphen), a currency sign,
+/// thousands split by commas and a percent sign ("−£1,200", "+3", "45%").
+/// Null for anything else, a list or a number past every number. The
+/// painter, the sort, the designs and the words all read a cell through it,
+/// so a cell drawn as a fall also sorts and matches as one.
+double? tableNumber(String cell) {
+  var m = _numberCell.firstMatch(cell.trim());
+  if (m == null) return null;
+  var v = double.parse(m[2]!.replaceAll(",", ""));
+  if (!v.isFinite) return null;
+  return m[1]!.isEmpty || m[1] == "+" ? v : -v;
+}
+
+final _numberCell =
+    RegExp(r"^([+\-−]?)[£$€¥]?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d*\.?\d+)%?$");
+
+/// tableYesNo is whether a cell says yes (true) or no (false), in any of the
+/// words and marks a comparison table is written in; null for neither.
+bool? tableYesNo(String cell) {
+  var t = cell.trim();
+  if (_yesCell.hasMatch(t)) return true;
+  if (_noCell.hasMatch(t)) return false;
+  return null;
+}
+
+final _yesCell =
+    RegExp(r"^(y|yes|true|1|✓|✔|x|on|tick)$", caseSensitive: false);
+final _noCell = RegExp(r"^(n|no|false|0|✗|✘|off|cross)$", caseSensitive: false);
+
+/// tableListParts is a list cell ("3, 5, 8") cut at its commas, semicolons
+/// and spaces, for each part to be read by [tableNumber].
+List<String> tableListParts(String cell) => cell.trim().split(_listGap);
+
+final _listGap = RegExp(r"[,;\s]+");
+
+/// tableRise, tableDraw and tableFall are a rise, no change and a fall (a
+/// win, a draw and a loss) where a table's data style gives none.
+const tableRise = Color(0xFF2EA44F),
+    tableDraw = Color(0xFF9AA4B2),
+    tableFall = Color(0xFFE5534B);
+
+/// tableHeat is the shade of a heat column's highest number where a table's
+/// data style gives none.
+const tableHeat = Color(0xFF2667FF);
 
 /// TableCellStyle is a look one rule paints onto the cells it matches.
 /// Every field has a "leave it alone" value: a rule is an exception.
@@ -162,12 +207,64 @@ class TableCellStyle {
       background.a > 0 || (borderColor.a > 0 && borderWidth > 0);
 
   bool get changesType =>
-      textColor.a > 0 ||
-      fontScale != 1 ||
-      weight != 0 ||
+      _changesWords ||
       letterSpacing != 0 ||
       align != null ||
       verticalAlign != null;
+
+  /// _changesWords is whether it changes what a word of its own may: its
+  /// colour, size or weight.
+  bool get _changesWords => textColor.a > 0 || fontScale != 1 || weight != 0;
+
+  /// on is [spec] as this look types it: about the whole cell
+  /// ([wholeCell]), its colour, size, weight, places and spacing; about a
+  /// word, its colour, size and weight alone, as the word shares the
+  /// cell's line.
+  TextSpec on(TextSpec spec, {required bool wholeCell}) {
+    if (!changesType) return spec;
+    return spec.copyWith(
+      fontSize: spec.fontSize * fontScale,
+      weight: weight == 0 ? spec.weight : weight,
+      color: textColor.a > 0 ? textColor : spec.color,
+      align: wholeCell ? align ?? spec.align : spec.align,
+      verticalAlign:
+          wholeCell ? verticalAlign ?? spec.verticalAlign : spec.verticalAlign,
+      letterSpacing:
+          wholeCell && letterSpacing != 0 ? letterSpacing : spec.letterSpacing,
+    );
+  }
+
+  /// _over is this rule's look laid over [earlier], what the rules before it
+  /// made of the cell: each field it sets wins, and the box's shape (its
+  /// corners, inset and hug) is always the later rule's. A rule naming a
+  /// word ([wholeCell] false) describes that word: its type and pitch are
+  /// not the cell's to take. The first rule's is over a look as made.
+  TableCellStyle _over(TableCellStyle earlier, {required bool wholeCell}) =>
+      TableCellStyle(
+        background: background.a > 0 ? background : earlier.background,
+        textColor: wholeCell && textColor.a > 0 ? textColor : earlier.textColor,
+        fontScale: wholeCell && fontScale != 1 ? fontScale : earlier.fontScale,
+        weight: wholeCell && weight != 0 ? weight : earlier.weight,
+        letterSpacing: wholeCell && letterSpacing != 0
+            ? letterSpacing
+            : earlier.letterSpacing,
+        letterWidth:
+            wholeCell && letterWidth != 0 ? letterWidth : earlier.letterWidth,
+        align: align ?? earlier.align,
+        verticalAlign: verticalAlign ?? earlier.verticalAlign,
+        borderColor: borderColor.a > 0 ? borderColor : earlier.borderColor,
+        borderWidth: borderWidth != 0 ? borderWidth : earlier.borderWidth,
+        sides: allSides ? earlier.sides : sides,
+        radius: radius,
+        inset: inset,
+        hug: hug,
+        redact: (wholeCell && redact) || earlier.redact,
+        textPad: textPad != 0 ? textPad : earlier.textPad,
+        nudgeX: nudgeX != 0 ? nudgeX : earlier.nudgeX,
+        nudgeY: nudgeY != 0 ? nudgeY : earlier.nudgeY,
+        minWidth: minWidth != 0 ? minWidth : earlier.minWidth,
+        minHeight: minHeight != 0 ? minHeight : earlier.minHeight,
+      );
 
   TableCellStyle copyWith({
     Color? background,
@@ -442,41 +539,37 @@ class TableRule {
   /// readsRows is whether reaching a row needs what the row says.
   bool get readsRows => keys.isNotEmpty || when != null;
 
-  /// reachesRow is [matchesRow] asking the row's words too: [cellAt] gives
-  /// column [col].
-  bool reachesRow(
-      int index, List<String> header, String Function(int col) cellAt) {
-    if (!matchesRow(index)) return false;
+  /// reaches is whether this rule reaches cell [r], [c] of [t], on or off.
+  bool reaches(TableElement t, int r, int c) =>
+      reachesRow(t, r) && matchesColumn(t, c);
+
+  /// reachesRow is whether this rule reaches row [r] of [t]: by its place,
+  /// and by what the row says where the rule follows keys or a number.
+  bool reachesRow(TableElement t, int r) {
+    if (!matchesRow(r)) return false;
     if (keys.isNotEmpty) {
-      var k = _columnIndexOf(keyColumn, header);
-      if (k < 0) return false;
-      var said = cellAt(k).trim().toLowerCase();
+      var k = _columnIndexOf(keyColumn, t);
+      if (k == null) return false;
+      var said = t.cell(r, k).trim().toLowerCase();
       if (!keys.any((x) => x.trim().toLowerCase() == said)) return false;
     }
     var w = when;
     if (w != null) {
-      var k = _columnIndexOf(w.column, header);
-      if (k < 0) return false;
-      var n = cellNumber(cellAt(k));
+      var k = _columnIndexOf(w.column, t);
+      if (k == null) return false;
+      var n = tableNumber(t.cell(r, k));
       if (n == null || !w.op.holds(n, w.value)) return false;
     }
     return true;
   }
 
-  /// _columnIndexOf finds a column by heading or number from one; -1 if none.
-  static int _columnIndexOf(String spec, List<String> header) {
+  /// _columnIndexOf finds a column of [t] by heading or number from one.
+  static int? _columnIndexOf(String spec, TableElement t) {
     var s = spec.trim();
-    if (s.isEmpty) return -1;
-    var byName = _headed(s, header);
-    if (byName >= 0) return byName;
+    if (s.isEmpty) return null;
+    if (t.columnByName(s) case var named?) return named;
     var n = int.tryParse(s);
-    return n == null ? -1 : n - 1;
-  }
-
-  /// _headed is the column headed [spec] (trimmed), case aside; -1 if none.
-  static int _headed(String spec, List<String> header) {
-    var wanted = spec.toLowerCase();
-    return header.indexWhere((h) => h.trim().toLowerCase() == wanted);
+    return n == null || n < 1 ? null : n - 1;
   }
 
   /// _spans caches parsed ranges: read once per cell per rule per frame, and
@@ -496,20 +589,19 @@ class TableRule {
       (_spans[spec] ??= _spanOf(spec)).covers(index + 1);
 
   /// matchesColumn checks by heading first, else as a range.
-  bool matchesColumn(int index, List<String> header) {
+  bool matchesColumn(TableElement t, int index) {
     var spec = column.trim();
     if (spec.isEmpty) return true;
-    var byName = _headed(spec, header);
-    if (byName >= 0) return byName == index;
+    if (t.columnByName(spec) case var named?) return named == index;
     return _spanMatches(spec, index);
   }
 
-  /// columnsOf is every one of [count] columns [matchesColumn] picks, in
-  /// order: the heading looked for once, not once a column.
-  List<int> columnsOf(List<String> header, int count) {
+  /// columnsOf is every one of [t]'s first [count] columns [matchesColumn]
+  /// picks, in order: the heading looked for once, not once a column.
+  List<int> columnsOf(TableElement t, int count) {
     var spec = column.trim();
-    var byName = spec.isEmpty ? -1 : _headed(spec, header);
-    if (byName >= 0) return [if (byName < count) byName];
+    var named = spec.isEmpty ? null : t.columnByName(spec);
+    if (named != null) return [if (named < count) named];
     return [
       for (var c = 0; c < count; c++)
         if (spec.isEmpty || _spanMatches(spec, c)) c
@@ -640,11 +732,12 @@ class TableCellLook {
     return null;
   }
 
-  /// typeAt is the type change a word-naming rule makes to character
-  /// [index], or null where none does.
+  /// typeAt is the look of the word-naming rule that changes character
+  /// [index]'s type (see [TableCellStyle._changesWords]), or null where none
+  /// does.
   TableCellStyle? typeAt(int index) {
     var rule = ruleAt(index);
-    return rule != null && rule.style.changesType ? rule.style : null;
+    return rule != null && rule.style._changesWords ? rule.style : null;
   }
 }
 
@@ -836,6 +929,15 @@ class TableElement extends CanvasElement implements SheetView {
   List<String> get header =>
       headerRow && rows.isNotEmpty ? rows.first : const [];
 
+  /// columnByName is the column headed [name], trimmed and case aside, or
+  /// null where none is.
+  int? columnByName(String name) {
+    var wanted = name.trim().toLowerCase();
+    if (wanted.isEmpty) return null;
+    var at = header.indexWhere((h) => h.trim().toLowerCase() == wanted);
+    return at < 0 ? null : at;
+  }
+
   /// columnName is the header's text, or the column number when it is empty.
   /// Shared by the settings and the charts so they agree.
   String columnName(int column) {
@@ -844,19 +946,13 @@ class TableElement extends CanvasElement implements SheetView {
     return name.isEmpty ? "Column ${column + 1}" : name;
   }
 
-  TableCellLook lookAt(int row, int col) {
-    if (rules.isEmpty) return TableCellLook._nothing;
-    var head = header;
-    return lookAmong(row, col, [
-      for (var rule in rules)
-        if (!rule.off &&
-            rule.matchesRow(row) &&
-            (!rule.readsRows ||
-                rule.reachesRow(row, head, (c) => cell(row, c))) &&
-            rule.matchesColumn(col, head))
-          rule
-    ]);
-  }
+  /// lookAt is what the rules make of cell [row], [col].
+  TableCellLook lookAt(int row, int col) => rules.isEmpty
+      ? TableCellLook._nothing
+      : lookAmong(row, col, [
+          for (var rule in rules)
+            if (!rule.off && rule.reaches(this, row, col)) rule
+        ]);
 
   /// lookAmong is [lookAt] given the rules known to reach the cell, in
   /// written order: the painter keeps which rules reach which cells rather
@@ -867,72 +963,15 @@ class TableElement extends CanvasElement implements SheetView {
     String? lower;
     TableCellStyle? style;
     var words = <(TableRule, List<(int, int)>)>[];
-
     for (var rule in reaching) {
       if (rule.match.isNotEmpty) {
         var runs = rule.runsIn(text, lower ??= text.toLowerCase());
         if (runs.isEmpty) continue;
         words.add((rule, runs));
       }
-
-      style = style == null
-          ? (rule.match.isEmpty
-              ? rule.style
-              // A rule that names a word describes that word: its type and
-              // pitch are not the cell's to take, first rule or not.
-              : rule.style.copyWith(
-                  letterWidth: 0,
-                  letterSpacing: 0,
-                  fontScale: 1,
-                  weight: 0,
-                  redact: false,
-                  textColor: const Color(0x00000000)))
-          : style.copyWith(
-              background: rule.style.background.a > 0
-                  ? rule.style.background
-                  : style.background,
-              borderColor: rule.style.borderColor.a > 0
-                  ? rule.style.borderColor
-                  : style.borderColor,
-              borderWidth: rule.style.borderWidth != 0
-                  ? rule.style.borderWidth
-                  : style.borderWidth,
-              sides: rule.style.allSides ? style.sides : rule.style.sides,
-              radius: rule.style.radius,
-              inset: rule.style.inset,
-              hug: rule.style.hug,
-              textPad:
-                  rule.style.textPad != 0 ? rule.style.textPad : style.textPad,
-              minWidth: rule.style.minWidth != 0
-                  ? rule.style.minWidth
-                  : style.minWidth,
-              minHeight: rule.style.minHeight != 0
-                  ? rule.style.minHeight
-                  : style.minHeight,
-              nudgeX: rule.style.nudgeX != 0 ? rule.style.nudgeX : style.nudgeX,
-              nudgeY: rule.style.nudgeY != 0 ? rule.style.nudgeY : style.nudgeY,
-              align: rule.style.align ?? style.align,
-              verticalAlign: rule.style.verticalAlign ?? style.verticalAlign,
-              // The type and the pitch only from a rule about the whole cell.
-              textColor: rule.match.isEmpty && rule.style.textColor.a > 0
-                  ? rule.style.textColor
-                  : style.textColor,
-              fontScale: rule.match.isEmpty && rule.style.fontScale != 1
-                  ? rule.style.fontScale
-                  : style.fontScale,
-              weight: rule.match.isEmpty && rule.style.weight != 0
-                  ? rule.style.weight
-                  : style.weight,
-              letterSpacing: rule.match.isEmpty && rule.style.letterSpacing != 0
-                  ? rule.style.letterSpacing
-                  : style.letterSpacing,
-              letterWidth: rule.match.isEmpty && rule.style.letterWidth != 0
-                  ? rule.style.letterWidth
-                  : style.letterWidth,
-              redact: (rule.match.isEmpty && rule.style.redact) || style.redact,
-            );
+      style = rule.style._over(style ?? const TableCellStyle(),
+          wholeCell: rule.match.isEmpty);
     }
-
     return style == null && words.isEmpty
         ? TableCellLook._nothing
         : TableCellLook(style, words);
@@ -941,7 +980,14 @@ class TableElement extends CanvasElement implements SheetView {
   /// shows is false only for a header in [hiddenHeaders]. Its width, rules
   /// and background still apply.
   bool shows(int row, int col) =>
-      !(headerRow && row == 0 && hiddenHeaders.contains(col));
+      !(isHeaderRow(row) && hiddenHeaders.contains(col));
+
+  /// isHeaderRow is whether row [r] is the header row.
+  bool isHeaderRow(int r) => headerRow && r == 0;
+
+  /// isHeaderCell is whether cell [r], [c] is a header's: in the header row
+  /// or the header column, written in [headerSpec].
+  bool isHeaderCell(int r, int c) => isHeaderRow(r) || (headerColumn && c == 0);
 
   /// cell is the string at a position, or "" past a ragged row's end.
   String cell(int row, int col) {
@@ -949,11 +995,6 @@ class TableElement extends CanvasElement implements SheetView {
     var r = rows[row];
     return col >= 0 && col < r.length ? r[col] : "";
   }
-
-  /// asText and parseRows are the quick-entry round trip (see joinTable).
-  String asText() => joinTable(rows);
-
-  static List<List<String>> parseRows(String text) => splitTable(text);
 
   @override
   CanvasElement rebase(ElementBase base) => _copy(base);
