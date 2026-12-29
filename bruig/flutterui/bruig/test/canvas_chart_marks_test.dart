@@ -1,0 +1,349 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/animation.dart' show Curves;
+import 'package:flutter/painting.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/render/camera_aim.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_morph.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
+
+import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
+
+// canvas_chart_marks_test.dart is what a chart's marks say held to what its
+// data, key and notes say: an empty cell leaves the other values drawn,
+// the key's colours and press targets are the marks', a note stays on its
+// mark, and a way draws what its panel offers.
+
+const _rect = Rect.fromLTWH(0, 0, 400, 260);
+
+/// _failingYet is the tests that fail today, by name, with the stage that
+/// makes them pass.
+const _failingYet = {
+  "an empty cell leaves the other values drawn": "stage 1",
+  "a paint that throws leaves no one collecting parts": "stage 2",
+  "the key's press targets are where it is drawn under live words": "stage 2",
+  "a two-series bullet's key swatches are its marks' colours": "stage 2",
+  "with the key on, a way's key lists only colours it draws": "stage 3",
+  "pictogram rows and one big icon draw the chosen shape": "stage 3",
+  "a waterfall's marks after an empty row are their own categories'": "stage 3",
+  "a label note follows its bar while a race re-sorts": "stage 3",
+  "waffle dots and rising light all hundred for three equal shares": "stage 3",
+  "a morph's items end in the colours the chart settles in": "stage 3",
+};
+
+void _test(String name, dynamic Function() body) =>
+    test(name, body, skip: _failingYet[name]);
+
+Future<ByteData> _shot(ChartElement e, {double reveal = 1}) async {
+  var rec = ui.PictureRecorder();
+  paintChart(ui.Canvas(rec), _rect, e, reveal: reveal);
+  var picture = rec.endRecording();
+  var image = await picture.toImage(_rect.width.round(), _rect.height.round());
+  picture.dispose();
+  var b = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+  image.dispose();
+  return b;
+}
+
+int _inked(ByteData b) {
+  var n = 0;
+  for (var i = 3; i < b.lengthInBytes; i += 4) {
+    if (b.getUint8(i) > 0) n++;
+  }
+  return n;
+}
+
+/// _rgb is the colour at [p], without its alpha.
+int _rgb(ByteData b, Offset p) {
+  var i = (p.dy.floor() * _rect.width.round() + p.dx.floor()) * 4;
+  return b.getUint8(i) << 16 | b.getUint8(i + 1) << 8 | b.getUint8(i + 2);
+}
+
+int _rgbOf(Color c) => c.toARGB32() & 0xFFFFFF;
+
+/// _parts is where [e] draws its parts, as the Charts tab finds them.
+List<ChartPart> _parts(ChartElement e) {
+  var found = chartParts = <ChartPart>[];
+  try {
+    var rec = ui.PictureRecorder();
+    paintChart(ui.Canvas(rec), _rect, e);
+    rec.endRecording().dispose();
+  } finally {
+    chartParts = null;
+  }
+  return found;
+}
+
+List<ChartPart> _marks(ChartElement e) => [
+      for (var p in _parts(e))
+        if (p.kind == ChartPartKind.mark) p
+    ];
+
+/// _marksOnly is [e] with nothing written: only its marks ink.
+ChartElement _marksOnly(ChartElement e) => e.copyWith(
+    title: "",
+    showValues: false,
+    showXLabels: false,
+    showYLabels: false,
+    showLegend: false);
+
+/// _gapped is [e] with the middle cell of each series empty, or [missing].
+ChartElement _gapped(ChartElement e, {double missing = missingValue}) =>
+    e.copyWith(
+        data: e.data.copyWith(series: [
+      for (var s in e.data.series)
+        s.copyWith(values: [
+          for (var (i, v) in s.values.indexed)
+            i == s.values.length ~/ 2 ? missing : v
+        ])
+    ]));
+
+/// _differing is how many pixels [a] and [b] differ in.
+int _differing(ByteData a, ByteData b) {
+  var n = 0;
+  for (var i = 0; i < a.lengthInBytes; i += 4) {
+    if (a.getUint32(i) != b.getUint32(i)) n++;
+  }
+  return n;
+}
+
+ChartElement _parse(ChartType t, String tsv, {ChartWay? way}) =>
+    plainChart(t, way).copyWith(data: ChartData.parse(tsv));
+
+const _a = Color(0xFFD03030), _b = Color(0xFF30A040), _c = Color(0xFF3050D0);
+
+void main() {
+  // An empty cell is a share of nothing: the others are drawn as they
+  // would be without it. Ink is counted; where a broken scale still inks
+  // as much (each item drawn its full length), the picture is held to the
+  // one with a zero in that cell, but for a cap or two.
+  _test("an empty cell leaves the other values drawn", () async {
+    var wrong = <String>[];
+    for (var t in const [
+      ChartType.pie,
+      ChartType.donut,
+      ChartType.radar,
+      ChartType.radialBar,
+      ChartType.gauge,
+      ChartType.funnel,
+      ChartType.bullet,
+      ChartType.lollipop,
+      ChartType.shareBar,
+      ChartType.treemap,
+      ChartType.bubbles,
+      ChartType.slope,
+      ChartType.timeline,
+    ]) {
+      var e = _marksOnly(plainChart(t, null));
+      var whole = _inked(await _shot(e));
+      try {
+        var gapped = _inked(await _shot(_gapped(e)));
+        if (gapped < whole * 0.4) wrong.add("${t.name}: $gapped of $whole");
+        if (t == ChartType.radialBar ||
+            t == ChartType.bullet ||
+            t == ChartType.lollipop) {
+          var zero = await _shot(_gapped(e, missing: 0));
+          var apart = _differing(await _shot(_gapped(e)), zero);
+          if (apart > whole * 0.02) {
+            wrong.add("${t.name}: $apart pixels from a zero there");
+          }
+        }
+      } catch (err) {
+        wrong.add("${t.name}: throws");
+      }
+    }
+    expect(wrong, isEmpty);
+  });
+
+  // The Charts tab, a morph and a camera's aim each collect parts round one
+  // paint; a paint that throws must not leave every later paint collecting.
+  // A waffle with an empty cell throws today; once it draws, any paint
+  // that throws will do.
+  _test("a paint that throws leaves no one collecting parts", () {
+    var bad = _gapped(plainChart(ChartType.waffle, null));
+    ui.Canvas canvas() => ui.Canvas(ui.PictureRecorder());
+    expect(() => paintMorph(canvas(), _rect, bad, bad, _rect, 0.5),
+        throwsA(anything));
+    expect(chartParts, isNull, reason: "a morph");
+    chartParts = null;
+    expect(() => chartAimRect(bad, "leader", 0, const CanvasDocument()),
+        throwsA(anything));
+    expect(chartParts, isNull, reason: "a camera's aim");
+    chartParts = null;
+    var noted = bad.copyWith(showLegend: false, notes: const [
+      ChartNote(kind: ChartNoteKind.label, who: "Staked", text: "Most")
+    ]);
+    expect(() => paintChart(canvas(), _rect, noted), throwsA(anything));
+    expect(chartParts, isNull, reason: "a chart with notes on its marks");
+    chartParts = null;
+  });
+
+  // A title whose live words wrap differently from its raw text moves the
+  // key; where it can be pressed must move with it.
+  _test("the key's press targets are where it is drawn under live words", () {
+    var e = plainChart(ChartType.line, null).copyWith(
+        title: List.filled(12, "{count}").join(" "),
+        showLegend: true,
+        legend: const ChartLegend(placement: LegendPlacement.top));
+    // With its live words, and with plain words wrapped as they read.
+    for (var title in [e.title, List.filled(12, "3").join(" ")]) {
+      var c = e.copyWith(title: title);
+      var drawn =
+          _parts(c).firstWhere((p) => p.kind == ChartPartKind.legend).rect;
+      var targets = chartLegendRects(c, _rect);
+      expect(targets, isNotEmpty);
+      expect(targets.first.$2.top, closeTo(drawn.top, 0.5), reason: title);
+    }
+  });
+
+  // Slice colours for fewer categories than it has: the rest fall back,
+  // and the key and the marks must fall back alike.
+  _test("a two-series bullet's key swatches are its marks' colours", () async {
+    var e = _parse(ChartType.bullet,
+            "Cat\tNow\tTarget\nStaked\t62\t50\nMixed\t67\t60\nHeld\t40\t45")
+        .copyWith(sliceColors: const [_a], showLegend: true);
+    e = e.copyWith(
+        data: e.data.copyWith(series: [
+      e.data.series[0].copyWith(color: _b),
+      e.data.series[1].copyWith(color: _c),
+    ]));
+    var key = legendEntriesForTest(e, 1);
+    var shot = await _shot(e);
+    for (var m in _marks(e)) {
+      expect(_rgb(shot, m.rect.center), _rgbOf(key[m.index].colour),
+          reason: "item ${m.index}");
+    }
+  });
+
+  _test("with the key on, a way's key lists only colours it draws", () {
+    var wrong = <String>[];
+    for (var (t, w) in everyWay()) {
+      var plain = plainChart(t, w);
+      var e = plain.copyWith(
+          showLegend: true,
+          riseColor: const Color(0xFF10A010),
+          fallColor: const Color(0xFFA01010),
+          sliceColors: [
+            for (var i = 0; i < plain.data.categories.length; i++)
+              Color(0xFF000000 | (0x203040 + i * 0x101807))
+          ],
+          data: plain.data.copyWith(series: [
+            for (var (i, s) in plain.data.series.indexed)
+              s.copyWith(color: Color(0xFF000000 | (0x405060 + i * 0x0F1A2B)))
+          ]));
+      var drawn = t.coloursDrawn(w);
+      var kinds = {
+        for (var c in e.sliceColors) c: ChartColourKind.slices,
+        for (var s in e.data.series) s.color: ChartColourKind.series,
+        e.riseColor: ChartColourKind.riseFall,
+        e.fallColor: ChartColourKind.riseFall,
+      };
+      for (var entry in legendEntriesForTest(e, 1)) {
+        var kind = kinds[entry.colour];
+        if (kind == null || !drawn.contains(kind)) {
+          wrong.add("${wayName(t, w)}: ${entry.name} in ${kind?.name}");
+          break;
+        }
+      }
+    }
+    expect(wrong, isEmpty);
+  });
+
+  _test("pictogram rows and one big icon draw the chosen shape", () async {
+    for (var w in const [ChartWay.pictogramRows, ChartWay.pictogramBig]) {
+      var e = plainChart(ChartType.pictogram, w);
+      var person = await _shot(e.copyWith(pictoShape: PictoShape.person));
+      var coin = await _shot(e.copyWith(pictoShape: PictoShape.coin));
+      var same = true;
+      for (var i = 0; i < person.lengthInBytes && same; i++) {
+        same = person.getUint8(i) == coin.getUint8(i);
+      }
+      expect(same, isFalse, reason: w.name);
+    }
+  });
+
+  // An empty row is skipped, so the steps are fewer than the categories;
+  // each step's highlight and part are still its own category's.
+  _test("a waterfall's marks after an empty row are their own categories'",
+      () async {
+    var e = _parse(ChartType.waterfall,
+            "Cat\tGBP\nStart\t120\nTickets\t\nWages\t-95\nPrize\t25")
+        .copyWith(highlights: const [ChartHighlight(who: "Prize", colour: _a)]);
+    var marks = _marks(e);
+    // Drawn in order: Start, Wages, Prize, then the End it adds.
+    expect([for (var m in marks.take(3)) m.index], [0, 2, 3]);
+    var shot = await _shot(e);
+    expect(_rgb(shot, marks[2].rect.center), _rgbOf(_a), reason: "Prize lit");
+    expect(_rgb(shot, marks[3].rect.center), isNot(_rgbOf(_a)),
+        reason: "End not lit");
+  });
+
+  _test("a label note follows its bar while a race re-sorts", () {
+    var e = _parse(ChartType.bar, "Cat\tPoints\nA\t40\nB\t30\nC\t20");
+    // Part way through a re-sort: A drawn where C was.
+    e = e.copyWith(
+        showLegend: false,
+        reading: e.reading.copyWith(slots: const [2, 1, 0]),
+        notes: const [ChartNote(kind: ChartNoteKind.label, who: "A")]);
+    var parts = _parts(e);
+    var bar = parts.firstWhere(
+        (p) => p.kind == ChartPartKind.mark && p.index == 0 && p.series == 0);
+    var note = parts.firstWhere((p) => p.kind == ChartPartKind.note);
+    expect(note.rect.center.dx, closeTo(bar.rect.center.dx, bar.rect.width));
+  });
+
+  _test("waffle dots and rising light all hundred for three equal shares",
+      () async {
+    for (var (w, col, row) in const [
+      (ChartWay.waffleDots, 9, 9),
+      (ChartWay.waffleRising, 9, 0),
+    ]) {
+      var e = _marksOnly(
+              _parse(ChartType.waffle, "Cat\tShare\nA\t1\nB\t1\nC\t1", way: w))
+          .copyWith(sliceColors: const [_a, _b, _c]);
+      var square = _marks(e).first.rect;
+      var cell = square.width / 10;
+      // The hundredth square, the last lit.
+      var at = square.topLeft + Offset((col + 0.5) * cell, (row + 0.5) * cell);
+      expect({
+        _rgbOf(_a),
+        _rgbOf(_b),
+        _rgbOf(_c)
+      }, contains(_rgb(await _shot(e), at)), reason: w.name);
+    }
+  });
+
+  // One series of bars in colours of their own: a morph's items travel in
+  // the colours the chart then settles in, so nothing jumps at the end.
+  _test("a morph's items end in the colours the chart settles in", () async {
+    var e = _marksOnly(_parse(ChartType.bar, "Cat\tPoints\nA\t40\nB\t30"))
+        .copyWith(sliceColors: const [_a, _b]);
+    e = e.copyWith(
+        data:
+            e.data.copyWith(series: [e.data.series.first.copyWith(color: _c)]));
+    // Where the items have arrived and the chart has begun to show.
+    var reveal = 0.0;
+    while (Curves.easeInOut.transform(reveal) < 0.8) {
+      reveal += 0.01;
+    }
+    var rec = ui.PictureRecorder();
+    paintMorph(ui.Canvas(rec), _rect, e, e, _rect, reveal);
+    var picture = rec.endRecording();
+    var image =
+        await picture.toImage(_rect.width.round(), _rect.height.round());
+    picture.dispose();
+    // Unpremultiplied: the chart is only part way in.
+    var shot =
+        (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!;
+    image.dispose();
+    var bar = _marks(e).firstWhere((m) => m.index == 0).rect;
+    var b = Color(_rgb(shot, bar.center) | 0xFF000000);
+    expect((b.r - _a.r).abs() + (b.g - _a.g).abs() + (b.b - _a.b).abs(),
+        lessThan(0.05));
+  });
+}

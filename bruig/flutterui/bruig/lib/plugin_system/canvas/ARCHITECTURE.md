@@ -2285,6 +2285,26 @@ to `ChartType.values`); `test/canvas_chart_type_test.dart` holds every way
 to drawing its own picture, and the colours a way says it draws to those
 its painter reads.
 
+Three tests walk every way of every type (`ChartWay.values`, through the
+types that own them), so a way added is in all three without a list to
+grow. `test/canvas_chart_pictures_test.dart` keeps each way's picture to
+the byte in the folder `CHART_PICTURES` names, on a plain sample of its
+type, on `fullChart` made that type (title, key, notes, highlights and an
+empty cell in each series) and on the plain sample half arrived, and
+compares with what is kept there; unset, it only checks that every way is
+walked under a name of its own. It is the proof that a change meant only
+to move or tidy the painters draws what they drew before.
+`test/canvas_chart_hostile_test.dart` draws every way from numbers no one
+designs for (an empty cell, ±1.7e308, ten thousand categories, a count of
+five million, a dotted line a millionth wide, every event on one date past
+2^53, two categories too close for a double to step between) and holds
+each draw to not throwing within a time budget, as a chart is painted
+every frame. `test/canvas_chart_marks_test.dart` holds the marks to what
+the data, key and notes say: an empty cell leaves the others drawn, the
+key's colours and press targets are the marks', a note stays on its mark.
+A check that does not pass yet is skipped in its file, with the reason
+and the step of work that will make it pass.
+
 ### What is saved, and what is remade
 
 `ChartElement.props` writes its type, the settings, `ChartData` (what the chart last
@@ -2988,6 +3008,8 @@ somebody hostile. The rules below and where they are kept:
   as `canvas_panel_keys_test.dart`. Both find and press controls through
   `test/support/panel_controls.dart`.
 - **A background's panel and pictures**: see Backgrounds.
+- **A chart's pictures, and the hostile numbers every way is drawn from**:
+  see Charts.
 
 ## Writing the code
 
