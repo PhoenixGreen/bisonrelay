@@ -4,12 +4,19 @@ import 'package:flutter/painting.dart';
 
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_analysis.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_big_number.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_bubbles.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_cartesian.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_circular.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_extra.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_timelines.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_variants.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_cells.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_compare.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_differences.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_dots.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_flows.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_gauge.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_pictogram.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_round.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_shares.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_timeline.dart';
 
 // chart_ways.dart is the one table from a chart's type and way to what
 // draws it, by family, then way. Both switches name every value with no

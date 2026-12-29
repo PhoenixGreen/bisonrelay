@@ -32,10 +32,13 @@ part 'paint_util_text_on_path.dart';
 part 'paint_util_words.dart';
 
 // paint_util.dart is the drawing every element does the same way: laying
-// out a string, filling a box, turning a shape's name into a path. Every
-// text drawer goes through layoutText, so outline, shadow, spacing and line
-// height are implemented once. Nothing here touches a BuildContext or a
-// theme: an export must not depend on the app's theme.
+// out a string, filling a box, turning a shape's name into a path. Words
+// in a TextSpec are laid out by layoutText (a line of several styles by
+// layOutRuns), so outline, shadow, spacing and line height are implemented
+// once; a label in one plain style (a ruler's number, a lane's name) takes
+// labelPainter's shared layout. A painter with type of its own (music,
+// code, a vector's letters) lays out its own. Nothing here touches a
+// BuildContext or a theme: an export must not depend on the app's theme.
 
 /// _dashed is outlines already cut into dashes, by what they outline and
 /// where: cutting one is dozens of path extractions, and an empty element's

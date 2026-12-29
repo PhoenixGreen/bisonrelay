@@ -4,16 +4,16 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_flows.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_pictogram.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_ways.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_infographic_test.dart is the infographic chart types (the owner,
-// 2026-11-13: "I'd like all 6 suggestions and any other infographic
-// elements you think would be useful"): gauge, pictogram, sankey, treemap,
-// timeline, funnel, bubbles, bullet, slope, share bar and lollipop -- each
-// drawn, arriving an item at a time, and their layouts sound.
+// canvas_chart_infographic_test.dart is the infographic chart types:
+// gauge, pictogram, sankey, treemap, timeline, funnel, bubbles, bullet,
+// slope, share bar and lollipop -- each drawn, arriving an item at a time,
+// and their layouts sound.
 
 const samples = {
   ChartType.gauge: "Cat\tShare\nMined\t84\nTo come\t16",
@@ -28,7 +28,6 @@ const samples = {
   ChartType.slope: "Cat\t2020\t2026\nStaked\t50\t62\nMixed\t20\t67",
   ChartType.shareBar: "Cat\tShare\nPoS\t89\nTreasury\t10\nPoW\t1",
   ChartType.lollipop: "Cat\tYes\nDCP-0012\t99.9\nDCP-0013\t99.98",
-  // The research's new kinds (the owner, 2026-11-17), drawn in chart_extra.dart.
   ChartType.diverging: "Cat\tChange\nA\t8\nB\t-3\nC\t11\nD\t-7",
   ChartType.dumbbell: "Cat\tThen\tNow\nA\t38\t46\nB\t47\t44\nC\t29\t40",
   ChartType.waterfall:
@@ -40,13 +39,15 @@ const samples = {
   ChartType.parliament: "Cat\tSeats\nLeft\t202\nCentre\t72\nRight\t121",
   ChartType.tileMap: "Cat\tFans\nCA\t41\nTX\t58\nNY\t64\nFL\t30",
   ChartType.pyramid: "Cat\tHome\tAway\n65+\t6\t4\n45-64\t12\t10\n18-44\t16\t15",
-  // The analysis kinds (the owner, 2026-11-17), drawn in chart_analysis.dart.
+  // The analysis kinds, drawn in chart_analysis.dart.
   ChartType.boxPlot:
       "Cat\tHome\tAway\nA\t1\t3\nB\t2\t1\nC\t4\t2\nD\t3\t5\nE\t9\t2",
   ChartType.bump:
       "Cat\tArsenal\tSpurs\tChelsea\n2023\t89\t66\t63\n2024\t74\t38\t69\n2025\t79\t52\t66",
   ChartType.marimekko: "Cat\tA\tB\nNorth\t10\t5\nSouth\t4\t8\nWest\t6\t6",
 };
+
+const _box = ui.Rect.fromLTWH(0, 0, 400, 260);
 
 ChartElement chart(ChartType type, String tsv,
         {ChartAnimation animation = const ChartAnimation()}) =>
@@ -102,8 +103,8 @@ void main() {
     }
   });
 
-  // the owner's infographic: a timeline in a short box had its words past the
-  // box's edges, cut -- "Decred 2.0" half gone.
+  // A timeline in a short box keeps all of its words: none past its edges,
+  // cut.
   test("a short timeline keeps its words inside its box", () async {
     var e = ChartElement(const ElementBase(id: "t", width: 400, height: 90),
         type: ChartType.timeline,
@@ -128,17 +129,25 @@ void main() {
 
   test("a treemap's tiles fill its box without overlapping", () {
     var values = <double>[420, 160, 110, 60, 40];
-    var area = const ui.Rect.fromLTWH(0, 0, 400, 260);
-    var rects = treemapRects(values, area);
+    var e = chart(
+        ChartType.treemap,
+        "Cat\tDCR\n${[
+          for (var (i, v) in values.indexed)
+            "${String.fromCharCode(65 + i)}\t$v"
+        ].join("\n")}");
+    var rects = [
+      for (var p in chartPartsOf(e, _box))
+        if (p.kind == ChartPartKind.mark) p.rect
+    ];
+    expect(rects, hasLength(values.length));
+    var area = rects.reduce((a, b) => a.expandToInclude(b));
+    expect(_box.inflate(0.01).contains(area.topLeft), isTrue);
+    expect(_box.inflate(0.01).contains(area.bottomRight), isTrue);
     var total = values.fold<double>(0, (t, v) => t + v);
     for (var (i, r) in rects.indexed) {
       expect(r.width * r.height,
           closeTo(area.width * area.height * values[i] / total, 1),
           reason: "tile $i as big as its share");
-      expect(
-          area.inflate(0.01).contains(r.topLeft) &&
-              area.inflate(0.01).contains(r.bottomRight),
-          isTrue);
       for (var j = i + 1; j < rects.length; j++) {
         var o = r.intersect(rects[j]);
         expect(o.width <= 0.01 || o.height <= 0.01, isTrue,
@@ -149,14 +158,23 @@ void main() {
 
   test("bubbles: areas by value, none overlapping, all in the box", () {
     var values = <double>[62, 67, 4, 20];
-    var area = const ui.Rect.fromLTWH(0, 0, 400, 260);
-    var circles = bubbleCircles(values, area);
+    var e = chart(
+        ChartType.bubbles,
+        "Cat\tDCR\n${[
+          for (var (i, v) in values.indexed)
+            "${String.fromCharCode(65 + i)}\t$v"
+        ].join("\n")}");
+    var circles = [
+      for (var p in chartPartsOf(e, _box))
+        if (p.kind == ChartPartKind.mark) (p.rect.center, p.rect.width / 2)
+    ];
+    expect(circles, hasLength(values.length));
     for (var (i, (c, r)) in circles.indexed) {
       expect(r * r / (circles[0].$2 * circles[0].$2),
           closeTo(values[i] / values[0], 1e-6));
       expect(
-          area.inflate(0.5).contains(c - ui.Offset(r, r)) &&
-              area.inflate(0.5).contains(c + ui.Offset(r, r)),
+          _box.inflate(0.5).contains(c - ui.Offset(r, r)) &&
+              _box.inflate(0.5).contains(c + ui.Offset(r, r)),
           isTrue,
           reason: "bubble $i inside");
       for (var j = i + 1; j < circles.length; j++) {
@@ -168,7 +186,7 @@ void main() {
 
   test("a sankey reads 'From > To', and a lone name from the series", () {
     var flows =
-        sankeyFlows(chart(ChartType.sankey, samples[ChartType.sankey]!));
+        sankeyFlowsForTest(chart(ChartType.sankey, samples[ChartType.sankey]!));
     expect(flows.map((f) => "${f.from}>${f.to}=${f.value}"), [
       "Reward>Stakeholders=89.0",
       "Reward>Treasury=10.0",
@@ -180,7 +198,8 @@ void main() {
   test("a pictogram shares its icons out as a waffle does", () {
     expect(waffleCells([62, 38], cells: 10), [6, 4]);
     for (var s in PictoShape.values) {
-      expect(pictoPath(s, const ui.Rect.fromLTWH(0, 0, 40, 40)).getBounds(),
+      expect(
+          pictoPathForTest(s, const ui.Rect.fromLTWH(0, 0, 40, 40)).getBounds(),
           isNot(ui.Rect.zero),
           reason: s.name);
     }

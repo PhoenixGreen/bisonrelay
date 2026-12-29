@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_timelines.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_timeline.dart';
 
 import 'canvas_chart_infographic_test.dart' show samples;
 import 'support/chart_samples.dart';

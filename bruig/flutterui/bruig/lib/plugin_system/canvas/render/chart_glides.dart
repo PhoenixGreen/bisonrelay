@@ -13,12 +13,12 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 /// drawn with to those after a change: by id, what each was drawn as and
 /// when its glide began (null until first drawn).
 class ChartGlides {
-  /// ask is called after each frame drawn part-way through a glide, so
+  /// _ask is called after each frame drawn part-way through a glide, so
   /// whoever draws charts draws the next. Frames, not a timer: a glide never
   /// outlives what draws it, and runs on a test's clock.
-  final VoidCallback ask;
+  final VoidCallback _ask;
 
-  ChartGlides(this.ask);
+  ChartGlides(this._ask);
 
   final _glides = <String, (ChartShown, Duration?)>{};
 
@@ -67,7 +67,7 @@ class ChartGlides {
       _asking = true;
       SchedulerBinding.instance.addPostFrameCallback((_) {
         _asking = false;
-        ask();
+        _ask();
       });
     }
     return chartBlend(g.$1, now, easeBetween(t));

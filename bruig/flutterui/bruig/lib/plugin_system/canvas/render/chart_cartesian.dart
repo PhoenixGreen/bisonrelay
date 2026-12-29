@@ -11,10 +11,17 @@ import 'package:flutter/foundation.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/painting.dart';
 
+part 'chart_bars.dart';
+part 'chart_lines.dart';
+
 // chart_cartesian.dart draws every chart with an x and a y axis: bars,
-// grouped, stacked and horizontal bars, lines, areas and scatter. The value
-// axis ends on round numbers (_niceRange). The plot is what is left once
-// titles, ticks and names take the room they measure, never a guessed margin.
+// grouped, stacked and horizontal bars, lines, areas, scatter and candles.
+// Here are the value range, the room the labels take, the grid, the axes'
+// labels and the notes; the bars and candles are drawn in its part
+// chart_bars.dart, the lines, areas and scatter in chart_lines.dart. The
+// value axis ends on round numbers (_niceRange). The plot is what is left
+// once titles, ticks and names take the room they measure, never a guessed
+// margin.
 
 /// _ValueRange is the axis and its ticks, worked out together.
 class _ValueRange {
@@ -37,7 +44,7 @@ class _ValueRange {
   }
 }
 
-/// acrossRange is a scatter's numbers across, where every category is a
+/// _acrossRangeOf is a scatter's numbers across, where every category is a
 /// number: a true x-y plot, its points placed on an axis of their own. Null
 /// for any other chart, or where a category is not a number.
 _ValueRange? _acrossRangeOf(ChartElement e) {
@@ -209,7 +216,7 @@ _ValueRange _niceRange(double lo, double hi,
   return _ValueRange(min, max, ticks);
 }
 
-/// ticksWithin is the lines of an axis set to run [lo] to [hi]: at a
+/// _ticksWithin is the lines of an axis set to run [lo] to [hi]: at a
 /// round step, about [want] of them (five when unset), none outside it.
 List<double> _ticksWithin(double lo, double hi, int want) {
   if (!(hi > lo) || !lo.isFinite || !hi.isFinite) return [lo];
@@ -228,14 +235,52 @@ List<double> _ticksWithin(double lo, double hi, int want) {
 List<double> ticksWithinForTest(double lo, double hi, int want) =>
     _ticksWithin(lo, hi, want);
 
+/// paintCartesian draws a chart on axes in [area]: its value range, the
+/// gutters its labels measure, the grid, then its bars, candles and lines
+/// and the notes over them. [seriesReveal] is each series' own arrival.
 void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     [List<double>? seriesReveal]) {
-  var data = e.data;
   var horizontal = e.type == ChartType.horizontalBar;
+  var range = _valueRangeOf(e);
+  var room = _AxesRoom(area, e, range, horizontal);
+  var plot = room.plot;
+  if (plot.width <= 4 || plot.height <= 4) return;
+  notePart(ChartPartKind.plot, plot);
+  notePart(ChartPartKind.xLabels,
+      Rect.fromLTRB(plot.left, plot.bottom, plot.right, area.bottom));
+  notePart(ChartPartKind.yLabels,
+      Rect.fromLTRB(area.left, plot.top, plot.left, plot.bottom));
 
-  // The range covers every visible series, or their running totals when
-  // stacked. Seeded with zero only for types read as lengths; candles and
-  // log axes take their bottom from the data.
+  _grid(canvas, plot, range, e, horizontal);
+  _playingDate(canvas, plot, e);
+  if (e.showAxisLabels) {
+    _axisLabels(canvas, area, plot, range,
+        room.namesAbove ? e.copyWith(showYLabels: false) : e, horizontal, room);
+  }
+  // Bands go behind the marks; lines and words over them (_notes).
+  _notes(canvas, plot, range, e, horizontal, behind: true);
+
+  // Bars, then candles, then lines, so lines are never hidden under them.
+  var (bars, lines) = _seriesByLook(e);
+  if (bars.isNotEmpty) {
+    _bars(canvas, plot, range, e, horizontal, bars, reveal, seriesReveal);
+  }
+  if (e.type.isCandles) _candles(canvas, plot, range, e, reveal);
+  if (lines.isNotEmpty) {
+    _lines(canvas, plot, range, e, lines, reveal, seriesReveal);
+  }
+  _lineNames(canvas, plot, range, e);
+  // Notes bound to the data draw on once the data has arrived.
+  _notes(canvas, plot, range, e, horizontal,
+      behind: false, arrived: notesArrived(e, reveal));
+}
+
+/// _valueRangeOf is [e]'s value axis. It covers every visible series, or
+/// their running totals when stacked. Seeded with zero only for types read
+/// as lengths; candles and log axes take their bottom from the data. A set
+/// minimum or maximum wins, with the ticks inside it.
+_ValueRange _valueRangeOf(ChartElement e) {
+  var data = e.data;
   var fromZero = e.type.startsAtZero && !e.logs;
   var lo = fromZero ? 0.0 : double.infinity;
   var hi = fromZero ? 0.0 : double.negativeInfinity;
@@ -270,125 +315,119 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   var range = e.logs
       ? _logRange(lo, hi, want: e.axisSteps)
       : _niceRange(lo, hi, fromZero: fromZero, want: e.axisSteps);
-  if (!e.yMin.isNaN || !e.yMax.isNaN) {
-    var min = e.yMin.isNaN ? range.min : e.yMin;
-    var max = e.yMax.isNaN ? range.max : e.yMax;
-    // The lines and numbers within the range set, not the one worked out:
-    // an area chart's own starts from zero, so set to 50..70 it kept lines
-    // at 0, 40 and 80, the 80 drawn over the chart above (the owner, 2026-11-25).
-    range = _ValueRange(
-        min,
-        max,
-        range.log
-            ? [
-                for (var t in range.ticks)
-                  if (t >= min - 1e-9 && t <= max + 1e-9) t
-              ]
-            : _ticksWithin(min, max, e.axisSteps),
-        log: range.log);
-  }
+  if (e.yMin.isNaN && e.yMax.isNaN) return range;
+  var min = e.yMin.isNaN ? range.min : e.yMin;
+  var max = e.yMax.isNaN ? range.max : e.yMax;
+  // The lines and numbers within the range set, not the one worked out: an
+  // area chart's own starts from zero, so set to 50..70 it would keep lines
+  // at 0, 40 and 80, the 80 drawn over the chart above.
+  return _ValueRange(
+      min,
+      max,
+      range.log
+          ? [
+              for (var t in range.ticks)
+                if (t >= min - 1e-9 && t <= max + 1e-9) t
+            ]
+          : _ticksWithin(min, max, e.axisSteps),
+      log: range.log);
+}
 
-  // On horizontal bars the categories run up the side and the values along
-  // the bottom. Label switches belong to the axis, so "X labels" means
-  // whatever is written along the bottom either way.
-  var sideSpec = e.yLabels, bottomSpec = e.xLabels;
-  // Names over sideways bars take no gutter: each sits above its bar
-  // (ChartDesign.labelsAbove), written by _bars.
-  var above = horizontal && e.design.labelsAbove;
-  var sideOn = e.showYLabels && !above, bottomOn = e.showXLabels;
+/// _AxesRoom is the room a chart on axes gives its labels, and the plot
+/// left inside them. On horizontal bars the categories run up the side and
+/// the values along the bottom. Label switches belong to the axis, so "X
+/// labels" means whatever is written along the bottom either way.
+class _AxesRoom {
+  late final Rect plot;
 
-  // The value labels' gutter is as wide as the widest of them.
-  var valueGutter = 0.0;
-  var valueSide = horizontal ? bottomOn : sideOn;
-  var valueSpec = horizontal ? bottomSpec : sideSpec;
-  if (valueSide && !horizontal) {
-    for (var t in range.ticks) {
-      var p = layoutText(formatAxis(e, t), valueSpec, maxWidth: area.width / 3);
-      valueGutter = math.max(valueGutter, p.width);
+  /// namesAbove is names over sideways bars, which take no gutter: each
+  /// sits above its bar (ChartDesign.labelsAbove), written by _bars.
+  final bool namesAbove;
+  double valueGutter = 0, axisTitleGutter = 0;
+
+  _AxesRoom(Rect area, ChartElement e, _ValueRange range, bool horizontal)
+      : namesAbove = horizontal && e.design.labelsAbove {
+    var data = e.data;
+    var sideSpec = e.yLabels, bottomSpec = e.xLabels;
+    var sideOn = e.showYLabels && !namesAbove, bottomOn = e.showXLabels;
+
+    // The value labels' gutter is as wide as the widest of them.
+    var valueSide = horizontal ? bottomOn : sideOn;
+    var valueSpec = horizontal ? bottomSpec : sideSpec;
+    if (valueSide && !horizontal) {
+      for (var t in range.ticks) {
+        var p =
+            layoutText(formatAxis(e, t), valueSpec, maxWidth: area.width / 3);
+        valueGutter = math.max(valueGutter, p.width);
+      }
+      valueGutter =
+          math.max(0, valueGutter + valueSpec.fontSize * 0.5 + e.yLabelGap);
     }
-    valueGutter =
-        math.max(0, valueGutter + valueSpec.fontSize * 0.5 + e.yLabelGap);
+
+    // No labels, no gutter: room kept for switched-off labels pushes the
+    // chart off centre. The label gaps widen or narrow each gutter, never
+    // below 0.
+    var categoryGutter =
+        bottomOn ? math.max(0.0, bottomSpec.fontSize * 1.6 + e.xLabelGap) : 0.0;
+    // An axis title sits 1.5 times its height from the plot, plus axisGap.
+    axisTitleGutter = e.axisText.fontSize * 1.5 + math.max(0, e.axisGap);
+
+    var left = area.left +
+        (horizontal
+            ? (sideOn
+                ? math.max(
+                    0.0,
+                    _widestCategory(data.categories, sideSpec, area) +
+                        e.yLabelGap)
+                : 0.0)
+            : valueGutter) +
+        (e.showsYTitle ? axisTitleGutter : 0);
+    // Room follows the title's switch, not whether a title has been typed.
+    var bottom =
+        area.bottom - categoryGutter - (e.showsXTitle ? axisTitleGutter : 0);
+
+    // Air over the top label and past the last, so the edge does not cut
+    // them, only while that axis has labels: otherwise the chart fills its
+    // box.
+    var topAir = sideOn ? sideSpec.fontSize : 0.0;
+    var rightAir = bottomOn ? bottomSpec.fontSize : 0.0;
+    // Room on the right for the names written at the ends of lines.
+    var nameRoom = 0.0;
+    for (var i in e.reading.named) {
+      if (i < 0 || i >= data.series.length) continue;
+      nameRoom = math.max(nameRoom,
+          ChartWords.width(data.series[i].name, _lineNameSpec(e)) + 12);
+    }
+    nameRoom = math.min(nameRoom, area.width * 0.3);
+    plot = Rect.fromLTRB(left, area.top + topAir * 0.6,
+        area.right - rightAir * 0.5 - nameRoom, bottom);
   }
+}
 
-  // No labels, no gutter: room kept for switched-off labels pushes the chart
-  // off centre. The label gaps widen or narrow each gutter, never below 0.
-  var categoryGutter =
-      bottomOn ? math.max(0.0, bottomSpec.fontSize * 1.6 + e.xLabelGap) : 0.0;
-  // An axis title sits 1.5 times its height from the plot, plus axisGap.
-  var axisSpec = e.axisText;
-  var axisTitleGutter = axisSpec.fontSize * 1.5 + math.max(0, e.axisGap);
+/// _playingDate is the date a chart playing through dates shows, large and
+/// faint behind it.
+void _playingDate(ui.Canvas canvas, Rect plot, ChartElement e) {
+  if (e.reading.at.isEmpty) return;
+  var tp = ChartText(
+      e.reading.at,
+      e.titleSpec.copyWith(
+          fontSize: math.min(plot.height * 0.16, 80),
+          weight: 800,
+          color: e.titleSpec.color.withValues(alpha: 0.16)),
+      maxWidth: plot.width);
+  tp.paint(
+      canvas, Offset(plot.right - tp.width - 8, plot.bottom - tp.height - 4));
+}
 
-  var left = area.left +
-      (horizontal
-          ? (sideOn
-              ? math.max(
-                  0.0,
-                  _widestCategory(data.categories, sideSpec, area) +
-                      e.yLabelGap)
-              : 0.0)
-          : valueGutter) +
-      (e.showsYTitle ? axisTitleGutter : 0);
-  // Room follows the title's switch, not whether a title has been typed.
-  var bottom =
-      area.bottom - categoryGutter - (e.showsXTitle ? axisTitleGutter : 0);
-
-  // Air over the top label and past the last, so the edge does not cut them,
-  // only while that axis has labels: otherwise the chart fills its box.
-  var topAir = sideOn ? sideSpec.fontSize : 0.0;
-  var rightAir = bottomOn ? bottomSpec.fontSize : 0.0;
-  // Room on the right for the names written at the ends of lines.
-  var nameRoom = 0.0;
-  for (var i in e.reading.named) {
-    if (i < 0 || i >= data.series.length) continue;
-    nameRoom = math.max(
-        nameRoom, ChartWords.width(data.series[i].name, _lineNameSpec(e)) + 12);
-  }
-  nameRoom = math.min(nameRoom, area.width * 0.3);
-  var plot = Rect.fromLTRB(left, area.top + topAir * 0.6,
-      area.right - rightAir * 0.5 - nameRoom, bottom);
-  if (plot.width <= 4 || plot.height <= 4) return;
-  notePart(ChartPartKind.plot, plot);
-  notePart(ChartPartKind.xLabels,
-      Rect.fromLTRB(plot.left, plot.bottom, plot.right, area.bottom));
-  notePart(ChartPartKind.yLabels,
-      Rect.fromLTRB(area.left, plot.top, plot.left, plot.bottom));
-
-  _grid(canvas, plot, range, e, horizontal);
-  // The date a chart playing through dates shows, large and faint behind it.
-  if (e.reading.at.isNotEmpty) {
-    var tp = ChartText(
-        e.reading.at,
-        e.titleSpec.copyWith(
-            fontSize: math.min(plot.height * 0.16, 80),
-            weight: 800,
-            color: e.titleSpec.color.withValues(alpha: 0.16)),
-        maxWidth: plot.width);
-    tp.paint(
-        canvas, Offset(plot.right - tp.width - 8, plot.bottom - tp.height - 4));
-  }
-  if (e.showAxisLabels) {
-    _axisLabels(
-        canvas,
-        area,
-        plot,
-        range,
-        above ? e.copyWith(showYLabels: false) : e,
-        horizontal,
-        valueGutter,
-        categoryGutter,
-        axisTitleGutter);
-  }
-  // Bands go behind the marks; lines and words over them (_notes).
-  _notes(canvas, plot, range, e, horizontal, behind: true);
-
-  // Split by how each series is drawn, so bars can have a line over them. A
-  // series with no type of its own is drawn as the chart's type.
+/// _seriesByLook is [e]'s shown series split by how each is drawn, bars and
+/// lines, so bars can have a line over them. A series with no type of its
+/// own is drawn as the chart's type; a hidden one keeps its key entry, so
+/// it can be shown again.
+(List<int>, List<int>) _seriesByLook(ChartElement e) {
   var bars = <int>[];
   var lines = <int>[];
   var plainBarTaken = false;
-  for (var i = 0; i < data.series.length; i++) {
-    var series = data.series[i];
-    // Hidden from the key: it keeps its key entry, so it can be shown again.
+  for (var (i, series) in e.data.series.indexed) {
     if (series.hidden) continue;
     var kind = series.typeIn(e.type);
     if (kind.isBar) {
@@ -403,19 +442,7 @@ void paintCartesian(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
       lines.add(i);
     }
   }
-
-  // Bars, then candles, then lines, so lines are never hidden under them.
-  if (bars.isNotEmpty) {
-    _bars(canvas, plot, range, e, horizontal, bars, reveal, seriesReveal);
-  }
-  if (e.type.isCandles) _candles(canvas, plot, range, e, reveal);
-  if (lines.isNotEmpty) {
-    _lines(canvas, plot, range, e, lines, reveal, seriesReveal);
-  }
-  _lineNames(canvas, plot, range, e);
-  // Notes bound to the data draw on once the data has arrived.
-  _notes(canvas, plot, range, e, horizontal,
-      behind: false, arrived: notesArrived(e, reveal));
+  return (bars, lines);
 }
 
 /// _lineNames writes the named lines' names (ChartReading.named) past each
@@ -462,11 +489,66 @@ TextSpec _lineNameSpec(ChartElement e) =>
 void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
     bool horizontal,
     {required bool behind, double arrived = 1}) {
-  var data = e.data;
-  var n = data.categories.length;
-  if (n == 0 || e.notes.isEmpty) return;
-  var slot = (horizontal ? plot.height : plot.width) / n;
-  var size = math.max(9.0, e.labelSpec.fontSize * 0.85);
+  if (e.data.categories.isEmpty || e.notes.isEmpty) return;
+  var on = _AxesNotes(canvas, plot, range, e, horizontal, behind: behind);
+  for (var (k, note) in e.notes.indexed) {
+    if (note.off) continue;
+    switch (note.kind) {
+      case ChartNoteKind.band:
+        if (behind) on.band(note, k);
+      case ChartNoteKind.line:
+        if (!behind) on.line(note, k);
+      case ChartNoteKind.label:
+        if (!behind) on.label(note, k);
+      case ChartNoteKind.callout || ChartNoteKind.arrow:
+        if (!behind && arrived > 0) on.callout(note, k, arrived);
+      case ChartNoteKind.bracket:
+        if (!behind && arrived > 0) on.bracket(note, k, arrived);
+    }
+  }
+}
+
+/// _AxesNotes is where a chart on axes draws its notes: the plot, each
+/// category's slot, and where each named mark is, found by name so a note
+/// follows it through a re-sort. Each kind of note is drawn by its method.
+class _AxesNotes {
+  final ui.Canvas canvas;
+  final Rect plot;
+  final _ValueRange range;
+  final ChartElement e;
+  final bool horizontal;
+  final double slot, size;
+
+  /// first is each name's first place, found once rather than searched for
+  /// per name.
+  final Map<String, int> first = {};
+
+  /// placer keeps notes bound to the data apart and off the marks (the
+  /// shared rule): each bar, or each point.
+  late final LabelPlacer placer;
+
+  _AxesNotes(this.canvas, this.plot, this.range, this.e, this.horizontal,
+      {required bool behind})
+      : slot =
+            (horizontal ? plot.height : plot.width) / e.data.categories.length,
+        size = math.max(9.0, e.labelSpec.fontSize * 0.85) {
+    for (var (i, c) in e.data.categories.indexed) {
+      first.putIfAbsent(c, () => i);
+    }
+    var bars = e.type.isBar;
+    placer = LabelPlacer(plot.inflate(size * 2), keepClear: [
+      if (!behind)
+        for (var c in e.data.categories)
+          if (anchorOf(c) case var at?)
+            bars
+                ? (horizontal
+                    ? Rect.fromLTRB(plot.left, at.dy - slot * 0.32, at.dx,
+                        at.dy + slot * 0.32)
+                    : Rect.fromLTRB(at.dx - slot * 0.32, at.dy,
+                        at.dx + slot * 0.32, plot.bottom))
+                : Rect.fromCircle(center: at, radius: 5),
+    ]);
+  }
 
   ChartText words(String text, Color colour) =>
       chartNoteWords(e, size, text, colour);
@@ -474,13 +556,10 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   String number(double v) =>
       v == v.roundToDouble() ? "${v.round()}" : v.toStringAsFixed(1);
 
-  // Where a named mark is, by name, so a note follows it through a re-sort.
-  // Each name's first place, found once rather than searched for per name.
-  var first = <String, int>{};
-  for (var (i, c) in data.categories.indexed) {
-    first.putIfAbsent(c, () => i);
-  }
+  /// anchorOf is where the mark named [who] is, wherever a re-sort has it;
+  /// null where it has no reading.
   Offset? anchorOf(String who) {
+    var data = e.data;
     var i = first[who] ?? -1;
     if (i < 0 || data.series.isEmpty || !data.hasValueAt(0, i)) return null;
     var f = range.fraction(data.valueAt(0, i)).clamp(0.0, 1.0);
@@ -490,188 +569,172 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
         : Offset(plot.left + mid, plot.bottom - plot.height * f);
   }
 
-  // Notes bound to the data keep their words apart and off the marks (the
-  // shared rule): each bar, or each point.
-  var bars = e.type.isBar;
-  var placer = LabelPlacer(plot.inflate(size * 2), keepClear: [
-    if (!behind)
-      for (var c in data.categories)
-        if (anchorOf(c) case var at?)
-          bars
-              ? (horizontal
-                  ? Rect.fromLTRB(plot.left, at.dy - slot * 0.32, at.dx,
-                      at.dy + slot * 0.32)
-                  : Rect.fromLTRB(at.dx - slot * 0.32, at.dy,
-                      at.dx + slot * 0.32, plot.bottom))
-              : Rect.fromCircle(center: at, radius: 5),
-  ]);
-
-  for (var (k, note) in e.notes.indexed) {
-    if (note.off) continue;
-    switch (note.kind) {
-      case ChartNoteKind.band:
-        if (!behind) continue;
-        var a = note.from.clamp(1, n) - 1;
-        var b = math.max(a + 1, note.to.clamp(1, n));
-        var r = horizontal
-            ? Rect.fromLTRB(
-                plot.left, plot.top + slot * a, plot.right, plot.top + slot * b)
-            : Rect.fromLTRB(plot.left + slot * a, plot.top,
-                plot.left + slot * b, plot.bottom);
-        canvas.drawRect(
-            r, Paint()..color = note.colour.withValues(alpha: 0.18));
-        if (note.text.isNotEmpty) {
-          var tp = words(liveWords(e.shown, note.text), note.colour);
-          tp.paint(
-              canvas,
-              horizontal
-                  ? Offset(r.right - tp.width - 4, r.top + 2)
-                  : Offset(r.center.dx - tp.width / 2, r.top + 3));
-        }
-        notePart(ChartPartKind.note, r, index: k);
-
-      case ChartNoteKind.line:
-        if (behind) continue;
-        var v = note.value;
-        if (v.isNaN) {
-          var values = [
-            if (data.series.isNotEmpty)
-              for (var x in data.series.first.values)
-                if (!x.isNaN) x
-          ];
-          if (values.isEmpty) continue;
-          v = values.fold(0.0, (a, b) => a + b) / values.length;
-        }
-        var f = range.fraction(v).clamp(0.0, 1.0);
-        var paint = Paint()
-          ..color = note.colour
-          ..strokeWidth = 2;
-        Rect hit;
-        if (horizontal) {
-          var x = plot.left + plot.width * f;
-          for (var y = plot.top; y < plot.bottom; y += 10) {
-            canvas.drawLine(
-                Offset(x, y), Offset(x, math.min(plot.bottom, y + 6)), paint);
-          }
-          hit = Rect.fromLTRB(x - 5, plot.top, x + 5, plot.bottom);
-        } else {
-          var y = plot.bottom - plot.height * f;
-          for (var x = plot.left; x < plot.right; x += 10) {
-            canvas.drawLine(
-                Offset(x, y), Offset(math.min(plot.right, x + 6), y), paint);
-          }
-          hit = Rect.fromLTRB(plot.left, y - 5, plot.right, y + 5);
-        }
-        var said = note.text.isEmpty
-            ? number(v)
-            : "${liveWords(e.shown, note.text)} ${number(v)}";
-        var tp = words(said, note.colour);
-        tp.paint(
-            canvas,
-            horizontal
-                ? Offset(hit.center.dx + 4, plot.top)
-                : Offset(
-                    plot.right - tp.width - 2, hit.center.dy - tp.height - 3));
-        notePart(ChartPartKind.note, hit, index: k);
-
-      case ChartNoteKind.label:
-        if (behind) continue;
-        // Over its mark, wherever a re-sort has it.
-        var to = anchorOf(note.who);
-        if (to == null) continue;
-        var tp = words(
-            note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
-            chartDarkInk);
-        var at = horizontal
-            ? Offset(to.dx + 8, to.dy - tp.height / 2)
-            : Offset(to.dx - tp.width / 2, to.dy - tp.height - 12);
-        var pill =
-            Rect.fromLTWH(at.dx - 6, at.dy - 3, tp.width + 12, tp.height + 6);
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(pill, const Radius.circular(5)),
-            Paint()..color = note.colour);
-        tp.paint(canvas, at);
-        notePart(ChartPartKind.note, pill, index: k);
-
-      case ChartNoteKind.callout || ChartNoteKind.arrow:
-        if (behind || arrived <= 0) continue;
-        var to = anchorOf(note.who);
-        if (to == null) continue;
-        var tp = words(
-            note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
-            inkOver(note.colour) ?? chartDarkInk);
-        var box = Size(tp.width + 14, tp.height + 8);
-        var arrow = note.kind == ChartNoteKind.arrow;
-        // A callout close by; an arrow's words further off, room for the arrow.
-        var reach = arrow ? size * 4 : size * 1.6;
-        // Past a sideways bar's end first; over an upright one's top.
-        var places = LabelPlacer.around(to, box, reach);
-        if (horizontal) {
-          places = [places[1], ...places.where((r) => r != places[1])];
-        }
-        var at = placer.place(places) ??
-            Rect.fromCenter(
-                center: to.translate(0, -reach - box.height / 2),
-                width: box.width,
-                height: box.height);
-        // The line first, then the words: drawn on as the chart arrives.
-        var line = (arrived / 0.6).clamp(0.0, 1.0);
-        var shown = ((arrived - 0.4) / 0.6).clamp(0.0, 1.0);
-        paintNoteLine(canvas, at, to, note.colour,
-            arrow: arrow, line: line, size: size, short: 4);
-        paintNotePill(canvas, tp, at, note.colour, shown);
-        notePart(ChartPartKind.note, at, index: k);
-
-      case ChartNoteKind.bracket:
-        if (behind || arrived <= 0) continue;
-        var a = anchorOf(note.who), b = anchorOf(note.whom);
-        if (a == null || b == null) continue;
-        var ia = data.categories.indexOf(note.who);
-        var ib = data.categories.indexOf(note.whom);
-        var gap = data.valueAt(0, ib) - data.valueAt(0, ia);
-        var said = note.text.isEmpty
-            ? "${gap > 0 ? "+" : ""}${number(gap)}"
-            : liveWords(e.shown, note.text);
-        var stroke = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..color = note.colour;
-        // Beside the later of two, spanning their values; grown from its mid.
-        var grow = (arrived / 0.7).clamp(0.0, 1.0);
-        Rect hit;
-        if (horizontal) {
-          var y = math.max(a.dy, b.dy) + slot * 0.42;
-          var x0 = math.min(a.dx, b.dx), x1 = math.max(a.dx, b.dx);
-          var mid = (x0 + x1) / 2, half = (x1 - x0) / 2 * grow;
-          var path = Path()
-            ..moveTo(mid - half, y - 5)
-            ..lineTo(mid - half, y)
-            ..lineTo(mid + half, y)
-            ..lineTo(mid + half, y - 5);
-          canvas.drawPath(path, stroke);
-          hit = Rect.fromLTRB(x0, y - 6, x1, y + size * 1.4);
-          if (grow >= 1) {
-            var tp = words(said, note.colour);
-            tp.paint(canvas, Offset(mid - tp.width / 2, y + 2));
-          }
-        } else {
-          var x = math.max(a.dx, b.dx) + slot * 0.42;
-          var y0 = math.min(a.dy, b.dy), y1 = math.max(a.dy, b.dy);
-          var mid = (y0 + y1) / 2, half = (y1 - y0) / 2 * grow;
-          var path = Path()
-            ..moveTo(x - 5, mid - half)
-            ..lineTo(x, mid - half)
-            ..lineTo(x, mid + half)
-            ..lineTo(x - 5, mid + half);
-          canvas.drawPath(path, stroke);
-          var tp = words(said, note.colour);
-          hit = Rect.fromLTWH(x - 6, y0, tp.width + 12, y1 - y0);
-          if (grow >= 1) {
-            tp.paint(canvas, Offset(x + 4, mid - tp.height / 2));
-          }
-        }
-        notePart(ChartPartKind.note, hit, index: k);
+  /// band is a wash over the categories from note.from to note.to, its
+  /// words at its top.
+  void band(ChartNote note, int k) {
+    var n = e.data.categories.length;
+    var a = note.from.clamp(1, n) - 1;
+    var b = math.max(a + 1, note.to.clamp(1, n));
+    var r = horizontal
+        ? Rect.fromLTRB(
+            plot.left, plot.top + slot * a, plot.right, plot.top + slot * b)
+        : Rect.fromLTRB(
+            plot.left + slot * a, plot.top, plot.left + slot * b, plot.bottom);
+    canvas.drawRect(r, Paint()..color = note.colour.withValues(alpha: 0.18));
+    if (note.text.isNotEmpty) {
+      var tp = words(liveWords(e.shown, note.text), note.colour);
+      tp.paint(
+          canvas,
+          horizontal
+              ? Offset(r.right - tp.width - 4, r.top + 2)
+              : Offset(r.center.dx - tp.width / 2, r.top + 3));
     }
+    notePart(ChartPartKind.note, r, index: k);
+  }
+
+  /// line is a dashed line across the plot at note.value (the first
+  /// series' average where it has none), its words and value at its end.
+  void line(ChartNote note, int k) {
+    var data = e.data;
+    var v = note.value;
+    if (v.isNaN) {
+      var values = [
+        if (data.series.isNotEmpty)
+          for (var x in data.series.first.values)
+            if (!x.isNaN) x
+      ];
+      if (values.isEmpty) return;
+      v = values.fold(0.0, (a, b) => a + b) / values.length;
+    }
+    var f = range.fraction(v).clamp(0.0, 1.0);
+    var paint = Paint()
+      ..color = note.colour
+      ..strokeWidth = 2;
+    Rect hit;
+    if (horizontal) {
+      var x = plot.left + plot.width * f;
+      for (var y = plot.top; y < plot.bottom; y += 10) {
+        canvas.drawLine(
+            Offset(x, y), Offset(x, math.min(plot.bottom, y + 6)), paint);
+      }
+      hit = Rect.fromLTRB(x - 5, plot.top, x + 5, plot.bottom);
+    } else {
+      var y = plot.bottom - plot.height * f;
+      for (var x = plot.left; x < plot.right; x += 10) {
+        canvas.drawLine(
+            Offset(x, y), Offset(math.min(plot.right, x + 6), y), paint);
+      }
+      hit = Rect.fromLTRB(plot.left, y - 5, plot.right, y + 5);
+    }
+    var said = note.text.isEmpty
+        ? number(v)
+        : "${liveWords(e.shown, note.text)} ${number(v)}";
+    var tp = words(said, note.colour);
+    tp.paint(
+        canvas,
+        horizontal
+            ? Offset(hit.center.dx + 4, plot.top)
+            : Offset(plot.right - tp.width - 2, hit.center.dy - tp.height - 3));
+    notePart(ChartPartKind.note, hit, index: k);
+  }
+
+  /// label is a pill over its mark, wherever a re-sort has it.
+  void label(ChartNote note, int k) {
+    var to = anchorOf(note.who);
+    if (to == null) return;
+    var tp = words(note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
+        chartDarkInk);
+    var at = horizontal
+        ? Offset(to.dx + 8, to.dy - tp.height / 2)
+        : Offset(to.dx - tp.width / 2, to.dy - tp.height - 12);
+    var pill =
+        Rect.fromLTWH(at.dx - 6, at.dy - 3, tp.width + 12, tp.height + 6);
+    canvas.drawRRect(RRect.fromRectAndRadius(pill, const Radius.circular(5)),
+        Paint()..color = note.colour);
+    tp.paint(canvas, at);
+    notePart(ChartPartKind.note, pill, index: k);
+  }
+
+  /// callout is words in a pill on a line (or an arrow) to their mark, in
+  /// the first clear place round it; the line first, then the words, drawn
+  /// on as the chart arrives.
+  void callout(ChartNote note, int k, double arrived) {
+    var to = anchorOf(note.who);
+    if (to == null) return;
+    var tp = words(note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
+        inkOver(note.colour) ?? chartDarkInk);
+    var box = Size(tp.width + 14, tp.height + 8);
+    var arrow = note.kind == ChartNoteKind.arrow;
+    // A callout close by; an arrow's words further off, room for the arrow.
+    var reach = arrow ? size * 4 : size * 1.6;
+    // Past a sideways bar's end first; over an upright one's top.
+    var places = LabelPlacer.around(to, box, reach);
+    if (horizontal) {
+      places = [places[1], ...places.where((r) => r != places[1])];
+    }
+    var at = placer.place(places) ??
+        Rect.fromCenter(
+            center: to.translate(0, -reach - box.height / 2),
+            width: box.width,
+            height: box.height);
+    var line = (arrived / 0.6).clamp(0.0, 1.0);
+    var shown = ((arrived - 0.4) / 0.6).clamp(0.0, 1.0);
+    paintNoteLine(canvas, at, to, note.colour,
+        arrow: arrow, line: line, size: size, short: 4);
+    paintNotePill(canvas, tp, at, note.colour, shown);
+    notePart(ChartPartKind.note, at, index: k);
+  }
+
+  /// bracket spans two marks' values beside the later of them, with the
+  /// gap between them written; grown from its middle as the chart arrives.
+  void bracket(ChartNote note, int k, double arrived) {
+    var data = e.data;
+    var a = anchorOf(note.who), b = anchorOf(note.whom);
+    if (a == null || b == null) return;
+    var ia = data.categories.indexOf(note.who);
+    var ib = data.categories.indexOf(note.whom);
+    var gap = data.valueAt(0, ib) - data.valueAt(0, ia);
+    var said = note.text.isEmpty
+        ? "${gap > 0 ? "+" : ""}${number(gap)}"
+        : liveWords(e.shown, note.text);
+    var stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = note.colour;
+    var grow = (arrived / 0.7).clamp(0.0, 1.0);
+    Rect hit;
+    if (horizontal) {
+      var y = math.max(a.dy, b.dy) + slot * 0.42;
+      var x0 = math.min(a.dx, b.dx), x1 = math.max(a.dx, b.dx);
+      var mid = (x0 + x1) / 2, half = (x1 - x0) / 2 * grow;
+      var path = Path()
+        ..moveTo(mid - half, y - 5)
+        ..lineTo(mid - half, y)
+        ..lineTo(mid + half, y)
+        ..lineTo(mid + half, y - 5);
+      canvas.drawPath(path, stroke);
+      hit = Rect.fromLTRB(x0, y - 6, x1, y + size * 1.4);
+      if (grow >= 1) {
+        var tp = words(said, note.colour);
+        tp.paint(canvas, Offset(mid - tp.width / 2, y + 2));
+      }
+    } else {
+      var x = math.max(a.dx, b.dx) + slot * 0.42;
+      var y0 = math.min(a.dy, b.dy), y1 = math.max(a.dy, b.dy);
+      var mid = (y0 + y1) / 2, half = (y1 - y0) / 2 * grow;
+      var path = Path()
+        ..moveTo(x - 5, mid - half)
+        ..lineTo(x, mid - half)
+        ..lineTo(x, mid + half)
+        ..lineTo(x - 5, mid + half);
+      canvas.drawPath(path, stroke);
+      var tp = words(said, note.colour);
+      hit = Rect.fromLTWH(x - 6, y0, tp.width + 12, y1 - y0);
+      if (grow >= 1) {
+        tp.paint(canvas, Offset(x + 4, mid - tp.height / 2));
+      }
+    }
+    notePart(ChartPartKind.note, hit, index: k);
   }
 }
 
@@ -728,38 +791,40 @@ void _grid(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
 }
 
 /// _axisLabels writes the tick values, category names and axis titles.
-void _axisLabels(
-  ui.Canvas canvas,
-  Rect area,
-  Rect plot,
-  _ValueRange range,
-  ChartElement e,
-  bool horizontal,
-  double valueGutter,
-  double categoryGutter,
-  double axisTitleGutter,
-) {
-  // Ticks go on the value axis and names on the other, each in its axis' type.
-  var tickSpec = horizontal ? e.xLabels : e.yLabels;
-  var nameSpec = horizontal ? e.yLabels : e.xLabels;
-  var showTicks = horizontal ? e.showXLabels : e.showYLabels;
-  var showNames = horizontal ? e.showYLabels : e.showXLabels;
-  var categories = e.data.categories;
+/// Ticks go on the value axis and names on the other, each in its axis'
+/// type.
+void _axisLabels(ui.Canvas canvas, Rect area, Rect plot, _ValueRange range,
+    ChartElement e, bool horizontal, _AxesRoom room) {
+  if (horizontal ? e.showXLabels : e.showYLabels) {
+    _tickLabels(canvas, plot, range, e, horizontal, room.valueGutter);
+  }
+  if (horizontal ? e.showYLabels : e.showXLabels) {
+    // A scatter by numbers: its across axis's own marks, not a name a slot.
+    var across = horizontal ? null : _acrossRangeOf(e);
+    if (across != null) {
+      _acrossLabels(canvas, plot, across, e);
+    } else {
+      _categoryNames(canvas, area, plot, e, horizontal);
+    }
+  }
+  _axisTitles(canvas, area, plot, e, room.axisTitleGutter);
+}
 
-  var spec = tickSpec;
-  // Each axis's labels in one type, made once rather than copied for every
+/// _tickLabels writes the value axis' numbers. One that would run into the
+/// one before is left out: a log axis's decades crowd together where the
+/// plot is short. By its letters' rough width across, its line's height up.
+void _tickLabels(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
+    bool horizontal, double valueGutter) {
+  var spec = horizontal ? e.xLabels : e.yLabels;
+  // The axis' labels in one type, made once rather than copied for every
   // label: a fresh copy is hashed and compared in full to find its layout.
   var tickType = horizontal
       ? spec.copyWith(
           align: TextAlignSpec.center, verticalAlign: VerticalAlignSpec.top)
       : spec.copyWith(
           align: TextAlignSpec.right, verticalAlign: VerticalAlignSpec.middle);
-  // A number that would run into the one before is left out: a log axis's
-  // decades crowd together where the plot is short (the crypto video
-  // report, 2026-12-09). By its letters' rough width across, its line's
-  // height up.
   var lastEnd = double.negativeInfinity;
-  for (var t in showTicks ? range.ticks : const <double>[]) {
+  for (var t in range.ticks) {
     var f = range.fraction(t);
     var text = formatAxis(e, t);
     var at = horizontal
@@ -794,47 +859,53 @@ void _axisLabels(
               y + spec.fontSize));
     }
   }
+}
 
-  spec = nameSpec;
-  // A scatter by numbers: its across axis's own marks, not a name a slot.
-  var across = horizontal ? null : _acrossRangeOf(e);
-  if (across != null && showNames) {
-    var acrossType = spec.copyWith(
-        align: TextAlignSpec.center, verticalAlign: VerticalAlignSpec.top);
-    for (var t in across.ticks) {
-      var x = plot.left + plot.width * across.fraction(t);
-      paintTextInBox(
-          canvas,
-          _plain(t),
-          acrossType,
-          Rect.fromLTWH(
-              x - spec.fontSize * 3,
-              plot.bottom + spec.fontSize * 0.35 + e.xLabelGap,
-              spec.fontSize * 6,
-              spec.fontSize * 1.6));
-    }
+/// _acrossLabels writes a scatter by numbers' marks along the bottom.
+void _acrossLabels(
+    ui.Canvas canvas, Rect plot, _ValueRange across, ChartElement e) {
+  var spec = e.xLabels;
+  var acrossType = spec.copyWith(
+      align: TextAlignSpec.center, verticalAlign: VerticalAlignSpec.top);
+  for (var t in across.ticks) {
+    var x = plot.left + plot.width * across.fraction(t);
+    paintTextInBox(
+        canvas,
+        _plain(t),
+        acrossType,
+        Rect.fromLTWH(
+            x - spec.fontSize * 3,
+            plot.bottom + spec.fontSize * 0.35 + e.xLabelGap,
+            spec.fontSize * 6,
+            spec.fontSize * 1.6));
   }
-  var slots = showNames && across == null ? categories.length : 0;
-  // Too many to write in full: smaller, then every second or third, rather
-  // than each cut to a few letters (the shared label rule, label_placer).
-  var names = slots == 0
-      ? const AxisNames(1, 1)
-      : horizontal
-          ? _rowNames(spec, plot.height / slots)
-          : AxisNames.of(categories, spec, plot.width / slots);
-  var nameSpec2 = names.scale < 1
+}
+
+/// _categoryNames writes a name a slot on the category axis, part-way to
+/// a new place while the chart plays (ChartReading.slots). Too many to
+/// write in full: smaller, then every second or third, rather than each
+/// cut to a few letters (the shared label rule, label_placer).
+void _categoryNames(
+    ui.Canvas canvas, Rect area, Rect plot, ChartElement e, bool horizontal) {
+  var spec = horizontal ? e.yLabels : e.xLabels;
+  var categories = e.data.categories;
+  var slots = categories.length;
+  if (slots == 0) return;
+  var names = horizontal
+      ? _rowNames(spec, plot.height / slots)
+      : AxisNames.of(categories, spec, plot.width / slots);
+  var scaled = names.scale < 1
       ? spec.copyWith(fontSize: spec.fontSize * names.scale)
       : spec;
   var nameType = horizontal
-      ? nameSpec2.copyWith(
+      ? scaled.copyWith(
           align: TextAlignSpec.right, verticalAlign: VerticalAlignSpec.middle)
-      : nameSpec2.copyWith(
+      : scaled.copyWith(
           align: TextAlignSpec.center, verticalAlign: VerticalAlignSpec.top);
   for (var i = 0; i < slots; i++) {
     if (!names.shows(i, slots)) continue;
     if (horizontal) {
       var slot = plot.height / slots;
-      // Part-way to a new place while the chart plays (ChartReading.slots).
       var y = plot.top + slot * e.reading.slotAt(i);
       var tall = slot * names.every;
       paintTextInBox(
@@ -863,7 +934,12 @@ void _axisLabels(
           clip: true);
     }
   }
+}
 
+/// _axisTitles writes the axes' own titles: along the bottom, and turned up
+/// the side.
+void _axisTitles(ui.Canvas canvas, Rect area, Rect plot, ChartElement e,
+    double axisTitleGutter) {
   var titleSpec = e.axisText;
   if (e.showsXTitle) {
     paintTextInBox(
@@ -891,1046 +967,4 @@ void _axisLabels(
             center: Offset.zero, width: plot.height, height: axisTitleGutter));
     canvas.restore();
   }
-}
-
-/// _candles draws each period's open, high, low and close as one mark: a
-/// wick from low to high and a body from open to close, coloured by whether
-/// it closed up or down. The numbers come from four series (see
-/// ChartData.ohlcAt). A body of no height is drawn as a line, not nothing.
-void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
-    double reveal) {
-  var slots = e.data.categories.length;
-  if (slots == 0 || e.data.series.length < 4) return;
-
-  var slotSize = plot.width / slots;
-  var bodyWidth = math.max(1.0, slotSize * e.barShare);
-  // A fraction of the body, so hundreds of candles do not merge into wicks.
-  var wickWidth = math.max(1.0, math.min(bodyWidth * 0.18, e.strokeWidth));
-  // Its way: candles; print mono (up hollow, down solid, one ink); price
-  // bars (a tick each side for open and close); or a range, high to low
-  // with a dot at the close.
-  var way = e.way, mono = way == ChartWay.candlestickMono;
-
-  double y(double v) => plot.bottom - plot.height * range.fraction(v);
-
-  for (var i = 0; i < slots; i++) {
-    var ohlc = e.data.ohlcAt(i);
-    // A period with an empty cell is a gap, as a bar's is.
-    if (ohlc == null ||
-        [ohlc.open, ohlc.high, ohlc.low, ohlc.close].any((v) => v.isNaN)) {
-      continue;
-    }
-
-    var centre = plot.left + slotSize * (i + 0.5);
-    // Grown about its middle: from the axis it would cross prices never
-    // traded.
-    var slice = sliceProgress(e, reveal, i, slots);
-    if (slice.gone) continue;
-    var arrived = slice.size.clamp(0.0, 1.0);
-
-    var paint = Paint()
-      ..color = slice.tint(ohlc.rose ? e.riseColor : e.fallColor);
-    if (mono) {
-      paint.color = e.labelSpec.color.withValues(alpha: paint.color.a);
-    }
-    var top = y(ohlc.top);
-    var bottom = y(ohlc.bottom);
-    var middle = (top + bottom) / 2;
-
-    var wickTop = y(ohlc.high);
-    var wickBottom = y(ohlc.low);
-    if (arrived < 1) {
-      var wickMiddle = (wickTop + wickBottom) / 2;
-      wickTop = wickMiddle + (wickTop - wickMiddle) * arrived;
-      wickBottom = wickMiddle + (wickBottom - wickMiddle) * arrived;
-      top = middle + (top - middle) * arrived;
-      bottom = middle + (bottom - middle) * arrived;
-    }
-
-    notePart(
-        ChartPartKind.mark,
-        Rect.fromLTRB(centre - bodyWidth / 2, wickTop, centre + bodyWidth / 2,
-            wickBottom),
-        series: 0,
-        index: i);
-    if (way == ChartWay.candlestickRange) {
-      var thick = math.max(2.0, bodyWidth * 0.5);
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              Rect.fromLTRB(
-                  centre - thick / 2, wickTop, centre + thick / 2, wickBottom),
-              Radius.circular(thick / 2)),
-          Paint()..color = e.labelSpec.color.withValues(alpha: 0.25));
-      var close = y(ohlc.close);
-      canvas.drawCircle(Offset(centre, middle + (close - middle) * arrived),
-          math.max(2.5, thick * 0.6), paint);
-    } else if (way == ChartWay.candlestickBars) {
-      canvas.drawRect(
-          Rect.fromLTRB(centre - wickWidth / 2, wickTop, centre + wickWidth / 2,
-              wickBottom),
-          paint);
-      var tick = Paint()
-        ..color = paint.color
-        ..strokeWidth = wickWidth * 1.4;
-      var open = y(ohlc.open), close = y(ohlc.close);
-      canvas.drawLine(
-          Offset(centre - bodyWidth / 2, middle + (open - middle) * arrived),
-          Offset(centre, middle + (open - middle) * arrived),
-          tick);
-      canvas.drawLine(
-          Offset(centre, middle + (close - middle) * arrived),
-          Offset(centre + bodyWidth / 2, middle + (close - middle) * arrived),
-          tick);
-    } else {
-      canvas.drawRect(
-          Rect.fromLTRB(centre - wickWidth / 2, wickTop, centre + wickWidth / 2,
-              wickBottom),
-          paint);
-
-      var body = Rect.fromLTRB(centre - bodyWidth / 2, top,
-          centre + bodyWidth / 2, math.max(bottom, top + wickWidth));
-      var r = math.min(e.barRadius, math.min(body.width, body.height) / 2);
-      if (mono && ohlc.rose) {
-        // Up candles hollow: an outline on the ground.
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(
-                body.deflate(wickWidth / 2), Radius.circular(math.max(0, r))),
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = wickWidth
-              ..color = paint.color);
-      } else {
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(body, Radius.circular(math.max(0, r))),
-            paint);
-      }
-    }
-
-    if (e.showValues) {
-      // Only the close is written.
-      paintTextInBox(
-          canvas,
-          formatSeries(e, 0, ohlc.close),
-          e.valueSpec.copyWith(
-              align: TextAlignSpec.center,
-              verticalAlign: VerticalAlignSpec.bottom),
-          Rect.fromLTWH(
-              centre - slotSize / 2,
-              wickTop - e.valueSpec.fontSize * 1.5,
-              slotSize,
-              e.valueSpec.fontSize * 1.4));
-    }
-  }
-}
-
-/// _bars draws the bar types for the bar series in [which]. Two or more
-/// share a slot side by side, unless the chart is stacked.
-void _bars(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
-    bool horizontal, List<int> which, double reveal,
-    [List<double>? seriesReveal]) {
-  var data = e.data;
-  var slots = data.categories.length;
-  if (slots == 0 || which.isEmpty) return;
-
-  var stacked = e.type.isStacked && which.length > 1;
-  var grouped = !stacked && which.length > 1;
-  var seriesCount = grouped ? which.length : 1;
-
-  var slotSize = (horizontal ? plot.height : plot.width) / slots;
-  var barSpan = slotSize * e.barShare;
-  var barSize = barSpan / seriesCount;
-  var zero = range.fraction(0).clamp(0.0, 1.0);
-
-  // Every backdrop first, so one wider than its bar sits under its
-  // neighbour. Backdrops are drawn whole; only the bars animate.
-  for (var at = 0; at < which.length; at++) {
-    var back = data.series[which[at]].backdrop;
-    if (back == null || !back.on) continue;
-    var thick = grouped ? barSize : barSpan;
-    var across = thick * back.width;
-    var lead = switch (back.grow) {
-      ChartBackdropGrow.left => 0.0,
-      ChartBackdropGrow.right => thick - across,
-      _ => (thick - across) / 2,
-    };
-    // Along the bars, from the axis, far edge or middle, as a share of length.
-    var length = horizontal ? plot.width : plot.height;
-    var long = length * back.height;
-    var from = switch (back.grow) {
-      ChartBackdropGrow.top => length - long,
-      ChartBackdropGrow.centre => (length - long) / 2,
-      _ => 0.0,
-    };
-    var fill = Paint()..color = back.fill;
-    var edge = back.borderWidth > 0 && back.border.a > 0
-        ? (Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = back.borderWidth
-          ..color = back.border)
-        : null;
-    for (var i = 0; i < slots; i++) {
-      var start = (horizontal ? plot.top : plot.left) +
-          slotSize * e.reading.slotAt(i) +
-          (slotSize - barSpan) / 2 +
-          (grouped ? barSize * at : 0) +
-          lead;
-      var panel = horizontal
-          ? Rect.fromLTWH(plot.left + from, start, long, across)
-          : Rect.fromLTWH(start, plot.bottom - from - long, across, long);
-      var r = math.min(back.radius, math.min(panel.width, panel.height) / 2);
-      var shape =
-          RRect.fromRectAndRadius(panel, Radius.circular(math.max(0, r)));
-      canvas.drawRRect(shape, fill);
-      if (edge != null) {
-        // Inside the panel, so a thick border does not make it bigger.
-        var inner = shape.deflate(back.borderWidth / 2);
-        if (inner.width > 0 && inner.height > 0) canvas.drawRRect(inner, edge);
-      }
-    }
-  }
-
-  // A name over each sideways bar: the bar takes the lower part of its slot
-  // and its name the line above (ChartDesign.labelsAbove).
-  var above = horizontal && e.design.labelsAbove;
-  if (above) {
-    var spec = e.yLabels;
-    for (var i = 0; i < slots; i++) {
-      var top = plot.top + slotSize * e.reading.slotAt(i);
-      paintTextInBox(
-          canvas,
-          data.categories[i],
-          spec.copyWith(
-              align: TextAlignSpec.left,
-              verticalAlign: VerticalAlignSpec.bottom),
-          Rect.fromLTWH(plot.left, top, plot.width, slotSize * 0.46));
-    }
-  }
-  Rect inSlot(Rect bar) => above
-      ? Rect.fromLTWH(
-          bar.left, bar.top + bar.height * 0.42, bar.width, bar.height * 0.58)
-      : bar;
-
-  // A pale full-length track behind each bar (ChartDesign.track): the whole.
-  if (e.design.track && !stacked) {
-    // From the labels' ink, so it shows on a dark ground as on a light one.
-    var track = Paint()..color = e.labelSpec.color.withValues(alpha: 0.16);
-    for (var i = 0; i < slots; i++) {
-      for (var at = 0; at < which.length; at++) {
-        var start = (horizontal ? plot.top : plot.left) +
-            slotSize * e.reading.slotAt(i) +
-            (slotSize - barSpan) / 2 +
-            (grouped ? barSize * at : 0);
-        var thick = grouped ? barSize : barSpan;
-        var rect = inSlot(horizontal
-            ? Rect.fromLTWH(plot.left, start, plot.width, thick)
-            : Rect.fromLTWH(start, plot.top, thick, plot.height));
-        var r = math.min(e.barRadius, math.min(rect.width, rect.height) / 2);
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(rect, Radius.circular(math.max(0, r))),
-            track);
-      }
-    }
-  }
-
-  // Values written after every bar, so a stack's next part does not cover.
-  var labels = <(String, Rect, TextAlignSpec, Color?)>[];
-  var fs = e.valueSpec.fontSize;
-  for (var i = 0; i < slots; i++) {
-    var slotStart =
-        (horizontal ? plot.top : plot.left) + slotSize * e.reading.slotAt(i);
-    var inset = (slotSize - barSpan) / 2;
-
-    var stackPos = 0.0, stackNeg = 0.0;
-    // The stack's ends as drawn, for its totals.
-    Rect? posEnd, negEnd;
-    var posTotal = 0.0, negTotal = 0.0, stackArrived = 1.0;
-    for (var at = 0; at < which.length; at++) {
-      var s = which[at];
-      var series = data.series[s];
-      var v = data.valueAt(s, i);
-      // No bar where there is no reading: an empty cell is not a zero.
-      if (v.isNaN) continue;
-
-      double from, to;
-      if (stacked) {
-        var base = v >= 0 ? stackPos : stackNeg;
-        from = range.fraction(base);
-        to = range.fraction(base + v);
-        v >= 0 ? stackPos += v : stackNeg += v;
-      } else {
-        from = zero;
-        to = range.fraction(v);
-      }
-
-      var lo = math.min(from, to), hi = math.max(from, to);
-      // barFloor gives a zero reading a visible mark, unlike an empty cell.
-      // It grows the way the bar would, so negatives push down.
-      if (e.barFloor > 0) {
-        var span = horizontal ? plot.width : plot.height;
-        var least = span <= 0 ? 0.0 : e.barFloor / span;
-        if (hi - lo < least) {
-          if (to < from) {
-            lo = hi - least;
-          } else {
-            hi = lo + least;
-          }
-        }
-      }
-
-      Rect bar;
-      if (horizontal) {
-        var y = slotStart + inset + (grouped ? barSize * at : 0);
-        bar = inSlot(Rect.fromLTWH(plot.left + plot.width * lo, y,
-            plot.width * (hi - lo), grouped ? barSize : barSpan));
-      } else {
-        var x = slotStart + inset + (grouped ? barSize * at : 0);
-        bar = Rect.fromLTWH(x, plot.bottom - plot.height * hi,
-            grouped ? barSize : barSpan, plot.height * (hi - lo));
-      }
-
-      // A highlight's or colour-by's colour first (its reading's
-      // categoryColours). A bar with its own colour is flat: the series'
-      // gradient is its colour's.
-      var mark = e.reading.colourAt(i);
-      var ownColour =
-          mark != null || (barsTakeColours(e) && i < e.sliceColors.length);
-      var colour = mark ?? (ownColour ? barColour(e, i) : series.color);
-      var arrived = 1.0;
-      if (e.animation.on && (reveal < 1 || seriesReveal != null)) {
-        // Staggered by category, so grouped bars arrive together; the
-        // series' reveal allows for ChartSeries.delay.
-        var p = e.animation
-            .progressAt(_revealOf(seriesReveal, s, reveal), i, slots);
-        if (p <= 0) continue;
-        switch (e.animation.preset) {
-          case ChartAnimationPreset.fadeIn || ChartAnimationPreset.morph:
-            colour = colour.withValues(alpha: colour.a * p.clamp(0.0, 1.0));
-          case ChartAnimationPreset.popIn:
-          case ChartAnimationPreset.random:
-            arrived = p;
-            // About its own centre, not from the axis.
-            bar = Rect.fromCenter(
-                center: bar.center,
-                width: bar.width * p,
-                height: bar.height * p);
-          case ChartAnimationPreset.grow:
-          case ChartAnimationPreset.drawOn:
-            arrived = p;
-            // Out of its own base (for a negative bar, its far edge); an
-            // overshooting ease passes the true length.
-            var down = to < from;
-            bar = horizontal
-                ? (down
-                    ? Rect.fromLTWH(bar.right - bar.width * p, bar.top,
-                        bar.width * p, bar.height)
-                    : Rect.fromLTWH(
-                        bar.left, bar.top, bar.width * p, bar.height))
-                : (down
-                    ? Rect.fromLTWH(
-                        bar.left, bar.top, bar.width, bar.height * p)
-                    : Rect.fromLTWH(bar.left, bar.bottom - bar.height * p,
-                        bar.width, bar.height * p));
-          case ChartAnimationPreset.none:
-          case ChartAnimationPreset.wipe:
-          case ChartAnimationPreset.sweep:
-            break;
-        }
-      }
-
-      if (data.isEstimated(i)) {
-        colour = colour.withValues(alpha: colour.a * _estimatedFade);
-      }
-
-      var r = math.min(
-          series.cornerOn(e.barRadius), math.min(bar.width, bar.height) / 2);
-      // The series gradient runs across each bar, not across the plot.
-      var barShader = ownColour
-          ? null
-          : seriesShader(series, bar,
-              alpha: series.color.a == 0 ? 1 : colour.a / series.color.a);
-      notePart(ChartPartKind.mark, bar, series: s, index: i);
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(bar, Radius.circular(math.max(0, r))),
-          Paint()
-            // See underShader: the ramp already carries the fade.
-            ..color = underShader(colour, barShader)
-            ..shader = barShader);
-
-      if (e.showValues && v != 0) {
-        // Counts up with the bar, clamped so an overshoot never overstates.
-        var label = formatSeries(e, s, v * arrived.clamp(0.0, 1.0));
-        if (stacked) {
-          // Inside its own part where it fits, in an ink that reads on it;
-          // the stack's total goes past its end (below).
-          var room = horizontal ? bar.width : bar.height;
-          var need = horizontal ? fs * (label.length * 0.62 + 0.6) : fs * 1.25;
-          if (room >= need) {
-            labels.add((label, bar, TextAlignSpec.center, inkOn(colour)));
-          }
-          if (v >= 0) {
-            posEnd = bar;
-            posTotal += v;
-          } else {
-            negEnd = bar;
-            negTotal += v;
-          }
-          stackArrived = arrived.clamp(0.0, 1.0);
-        } else if (e.design.valuesInside &&
-            (horizontal ? bar.width : bar.height) >=
-                (horizontal ? fs * (label.length * 0.62 + 1.2) : fs * 1.8) &&
-            // Across too: a narrow column would write a digit a line.
-            (horizontal ||
-                bar.width >=
-                    layoutText(label, e.valueSpec, maxWidth: double.infinity)
-                            .width +
-                        fs * 0.3)) {
-          // Inside its end, in an ink that reads on it (ChartDesign).
-          var pad = fs * 0.45;
-          var box = horizontal
-              ? Rect.fromLTWH(
-                  bar.left + pad, bar.top, bar.width - pad * 2, bar.height)
-              : Rect.fromLTWH(bar.left, bar.top + pad, bar.width, fs * 1.3);
-          labels.add((
-            label,
-            box,
-            horizontal
-                ? (v < 0 ? TextAlignSpec.left : TextAlignSpec.right)
-                : TextAlignSpec.center,
-            inkOn(colour)
-          ));
-        } else {
-          labels.add((
-            label,
-            _pastEnd(bar, horizontal, v < 0, fs),
-            _alongEnd(horizontal, v < 0),
-            null
-          ));
-        }
-      }
-    }
-    if (stacked && e.showValues) {
-      for (var (end, total) in [(posEnd, posTotal), (negEnd, negTotal)]) {
-        if (end == null || total == 0) continue;
-        // One part alone already says it.
-        labels.add((
-          formatSeries(e, -1, total * stackArrived),
-          _pastEnd(end, horizontal, total < 0, fs),
-          _alongEnd(horizontal, total < 0),
-          null
-        ));
-      }
-    }
-  }
-  for (var (text, box, align, ink) in labels) {
-    paintTextInBox(
-        canvas,
-        text,
-        e.valueSpec.copyWith(
-            align: align,
-            verticalAlign: VerticalAlignSpec.middle,
-            color: ink ?? e.valueSpec.color),
-        box);
-  }
-}
-
-/// _pastEnd is where a bar's value goes: past the end it grows to.
-Rect _pastEnd(Rect bar, bool horizontal, bool negative, double fs) => horizontal
-    ? (negative
-        ? Rect.fromLTWH(
-            bar.left - fs * 0.3 - fs * 5, bar.center.dy - fs, fs * 5, fs * 2)
-        : Rect.fromLTWH(
-            bar.right + fs * 0.3, bar.center.dy - fs, fs * 5, fs * 2))
-    // Centred over a column, at least wide enough for a number: a column
-    // still narrow as it arrives would write it a digit a line.
-    : (negative
-        ? Rect.fromCenter(
-            center: Offset(bar.center.dx, bar.bottom + fs * 0.8),
-            width: math.max(bar.width, fs * 4),
-            height: fs * 1.4)
-        : Rect.fromCenter(
-            center: Offset(bar.center.dx, bar.top - fs * 0.8),
-            width: math.max(bar.width, fs * 4),
-            height: fs * 1.4));
-
-/// _alongEnd is how a value past a bar's end is set: away from the bar.
-TextAlignSpec _alongEnd(bool horizontal, bool negative) => horizontal
-    ? (negative ? TextAlignSpec.right : TextAlignSpec.left)
-    : TextAlignSpec.center;
-
-/// _lines draws the line, area and scatter types for the series in [which],
-/// each by its own type, so one can be an area and the next a scatter.
-void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
-    List<int> which, double reveal,
-    [List<double>? seriesReveal]) {
-  var data = e.data;
-  var n = data.categories.length;
-  if (n == 0) return;
-
-  // By its number for a scatter by numbers; else mid-slot, in line with bars.
-  var across = _acrossRangeOf(e);
-  var acrossAt = across == null ? null : _acrossValuesOf(e);
-  double xAt(int i) => acrossAt != null
-      ? plot.left + plot.width * across!.fraction(acrossAt[i])
-      // Part-way to a new place while the chart plays (ChartReading.slots).
-      : plot.left +
-          plot.width * (n == 1 ? 0.5 : (e.reading.slotAt(i) + 0.5) / n);
-  double yAt(double v) =>
-      plot.bottom - plot.height * range.fraction(v).clamp(-0.2, 1.2);
-
-  var animation = e.animation;
-  // An offset series is still arriving after the chart's own reveal has
-  // reached one, so the gate cannot be the chart's reveal alone.
-  var animating = animation.on && (reveal < 1 || seriesReveal != null);
-  // An area of shares of the whole (chart_painter stacks them).
-  var shares = e.way == ChartWay.areaShare;
-
-  for (var at = 0; at < which.length; at++) {
-    var s = which[at];
-    var series = data.series[s];
-    var kind = series.typeIn(e.type);
-    // An empty cell is a hole in the line. [points] stays full length so
-    // indexes match the rows; [present] says which are real.
-    var present = [for (var i = 0; i < n; i++) data.hasValueAt(s, i)];
-    var points = [
-      for (var i = 0; i < n; i++)
-        Offset(xAt(i), yAt(present[i] ? data.valueAt(s, i) : 0)),
-    ];
-    if (points.isEmpty || !present.contains(true)) continue;
-
-    // Lines are staggered by series, except a scatter under a scrambling
-    // preset, where each dot is its own item across all series.
-    var perPoint = animation.preset.scrambles && kind == ChartType.scatter;
-    var mine = _revealOf(seriesReveal, s, reveal);
-    var progress = animating && !perPoint
-        ? animation.progressAt(mine, at, which.length)
-        : 1.0;
-    if (animating && !perPoint && progress <= 0) continue;
-
-    // The settled points, before a preset lifts them: a band is drawn
-    // between two settled lines, since its other edge is never lifted.
-    var seated = points;
-
-    var alpha = 1.0;
-    if (animating) {
-      switch (animation.preset) {
-        case ChartAnimationPreset.fadeIn || ChartAnimationPreset.morph:
-          alpha = progress.clamp(0.0, 1.0);
-        case ChartAnimationPreset.grow:
-        case ChartAnimationPreset.popIn:
-        case ChartAnimationPreset.random:
-          // Up out of the baseline, as bars; a per-point scatter dot by dot.
-          points = [
-            for (var point in points)
-              Offset(
-                  point.dx, plot.bottom - (plot.bottom - point.dy) * progress),
-          ];
-        case ChartAnimationPreset.drawOn:
-        case ChartAnimationPreset.none:
-        case ChartAnimationPreset.wipe:
-        case ChartAnimationPreset.sweep:
-          break;
-      }
-    }
-    var colour = alpha >= 1
-        ? series.color
-        : series.color.withValues(alpha: series.color.a * alpha);
-    var weight = series.widthOn(e.strokeWidth);
-
-    // Runs of readings, a path each, so no line crosses a gap; one is a dot.
-    var runs = <List<int>>[];
-    for (var i = 0; i < n; i++) {
-      if (!present[i]) continue;
-      if (runs.isEmpty || i == 0 || !present[i - 1]) runs.add(<int>[]);
-      runs.last.add(i);
-    }
-
-    // A scatter's extras, under its dots (ChartDesign): its points joined in
-    // row order, a straight trend, and once, dashed lines at the averages.
-    if (kind == ChartType.scatter) {
-      var dots = [
-        for (var i = 0; i < n; i++)
-          if (present[i]) points[i]
-      ];
-      var faint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, weight * 0.6)
-        ..color =
-            colour.withValues(alpha: colour.a * 0.7 * progress.clamp(0.0, 1.0));
-      if (e.design.connect && dots.length > 1) {
-        canvas.drawPath(_linePath(dots, false), faint);
-      }
-      if (e.design.trend && dots.length > 1) {
-        var mx = dots.fold(0.0, (a, p) => a + p.dx) / dots.length;
-        var my = dots.fold(0.0, (a, p) => a + p.dy) / dots.length;
-        var sxx = 0.0, sxy = 0.0;
-        for (var p in dots) {
-          sxx += (p.dx - mx) * (p.dx - mx);
-          sxy += (p.dx - mx) * (p.dy - my);
-        }
-        if (sxx > 0) {
-          var k = sxy / sxx;
-          double yAt(double x) =>
-              (my + k * (x - mx)).clamp(plot.top, plot.bottom);
-          canvas.drawLine(
-              Offset(plot.left, yAt(plot.left)),
-              Offset(plot.right, yAt(plot.right)),
-              faint..strokeWidth = math.max(1.2, weight * 0.7));
-        }
-      }
-      if (e.design.quadrants && at == 0 && dots.isNotEmpty) {
-        var mx = dots.fold(0.0, (a, p) => a + p.dx) / dots.length;
-        var my = dots.fold(0.0, (a, p) => a + p.dy) / dots.length;
-        var dash = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = e.axisColor.withValues(alpha: 0.7);
-        canvas.drawPath(
-            _dashed(
-                Path()
-                  ..moveTo(mx, plot.top)
-                  ..lineTo(mx, plot.bottom),
-                1.4),
-            dash);
-        canvas.drawPath(
-            _dashed(
-                Path()
-                  ..moveTo(plot.left, my)
-                  ..lineTo(plot.right, my),
-                1.4),
-            dash);
-      }
-    }
-
-    if (kind != ChartType.scatter) {
-      // Steps (ChartDesign.step): flat to the next point, then up or down.
-      var stepped = e.design.step && kind == ChartType.line;
-      var smooth = !stepped && series.smoothOn(e.smooth) && kind.usesSmooth;
-      // path is the whole line: the area is closed from it and drawing-on
-      // measures along it. The stroke is split into solid and dashed
-      // stretches, dashed where it touches an estimate.
-      var path = Path();
-      var solid = Path();
-      var dashed = Path();
-      var marks = data.marksEstimates;
-      for (var run in runs) {
-        if (run.length < 2) continue;
-        var pts = [for (var i in run) points[i]];
-        path.addPath(
-            _linePath(stepped ? _stepped(pts) : pts, smooth), Offset.zero);
-        for (var k = 0; k < run.length - 1; k++) {
-          var soft = marks &&
-              (data.isEstimated(run[k]) || data.isEstimated(run[k + 1]));
-          (soft ? dashed : solid).addPath(
-              stepped
-                  ? _linePath(_stepped([pts[k], pts[k + 1]]), false)
-                  : _segmentPath(pts, k, smooth),
-              Offset.zero);
-        }
-      }
-      // Which points have readings, before drawing-on hides the ones not
-      // reached. The band is built from this, and fades in (see _bandFade).
-      var whole = [...present];
-
-      var drawnTo = double.infinity;
-      if (animating &&
-          animation.preset == ChartAnimationPreset.drawOn &&
-          progress < 1) {
-        // Drawn on from the start, the line cut at its tip; the styled
-        // strokes, a path per stretch, are clipped at drawnTo below.
-        path = _trimmed(path, progress);
-        drawnTo = _lastX(path);
-        // A point not reached yet gets no dot or value.
-        for (var i = 0; i < n; i++) {
-          if (points[i].dx > drawnTo) present[i] = false;
-        }
-      }
-      var shader = seriesShader(series, plot, alpha: alpha);
-
-      // The band between this line and the next drawn one, shaded from this
-      // series' colour to the next's, and drawn under both lines.
-      if (series.band) {
-        var next = _nextDrawn(data, s);
-        var settled = !animating
-            ? 1.0
-            : _bandFade(
-                _revealOf(seriesReveal, s, reveal),
-                next < 0 ? 1.0 : _revealOf(seriesReveal, next, reveal),
-                e,
-                which,
-                at,
-                next);
-        if (next >= 0 && settled > 0) {
-          var pair = _bandPath(
-            data, next, seated, whole, n, xAt, yAt,
-            // Each edge curved as its line is.
-            series.smoothOn(e.smooth) && kind.usesSmooth,
-            data.series[next].smoothOn(e.smooth) &&
-                data.series[next].typeIn(e.type).usesSmooth,
-          );
-          if (pair != null) {
-            var wash = 0.30 * alpha * settled;
-            canvas.drawPath(
-                pair,
-                Paint()
-                  ..shader = ui.Gradient.linear(
-                      Offset(0, plot.top), Offset(0, plot.bottom), [
-                    colour.withValues(alpha: colour.a * wash),
-                    data.series[next].color
-                        .withValues(alpha: data.series[next].color.a * wash),
-                  ]));
-          }
-        }
-      }
-
-      if (kind == ChartType.area) {
-        // Closed at the line's tip, not its last point, so the fill keeps pace.
-        var drawn = [
-          for (var i = 0; i < n; i++)
-            if (present[i]) points[i]
-        ];
-        if (drawn.isEmpty) drawn = [points.first];
-        var tip = _pathEnd(path) ?? drawn.last;
-        var fill = Path.from(path)
-          ..lineTo(tip.dx, plot.bottom)
-          ..lineTo(drawn.first.dx, plot.bottom)
-          ..close();
-        // Shares of the whole: solid bands, each over the next (chart_painter
-        // stacks them); else the series' gradient, or a fade to nothing.
-        if (shares) {
-          canvas.drawPath(fill, Paint()..color = colour);
-        } else {
-          canvas.drawPath(
-              fill,
-              Paint()
-                ..shader = shader ??
-                    ui.Gradient.linear(
-                        Offset(0, plot.top), Offset(0, plot.bottom), [
-                      colour.withValues(alpha: 0.45 * alpha),
-                      colour.withValues(alpha: 0.02 * alpha),
-                    ]));
-        }
-      }
-      var stroke = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = weight
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = underShader(colour, shader)
-        // Across the plot, not per segment.
-        ..shader = shader;
-      // The series' own line style. A dashed or dotted series keeps its
-      // pattern over an estimated stretch; faintness alone marks it.
-      var pattern = series.lineStyle.pattern;
-      if (!marks && pattern == null) {
-        canvas.drawPath(path, stroke);
-      } else {
-        var clipped = drawnTo.isFinite;
-        if (clipped) {
-          canvas.save();
-          // Only the tip edge matters; the others are generous.
-          canvas.clipRect(Rect.fromLTRB(plot.left - weight * 2,
-              plot.top - plot.height, drawnTo, plot.bottom + plot.height));
-        }
-        canvas.drawPath(
-            pattern == null ? solid : _dashed(solid, weight, pattern), stroke);
-        canvas.drawPath(
-            _dashed(dashed, weight, pattern ?? _estimatedDash),
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = weight
-              // Round, or a dot (a near-zero dash) is invisible: see pattern.
-              ..strokeCap = pattern == null ? StrokeCap.butt : StrokeCap.round
-              ..strokeJoin = StrokeJoin.round
-              ..color = underShader(
-                  colour.withValues(alpha: colour.a * _estimatedFade * 2),
-                  shader)
-              ..shader = shader);
-        if (clipped) canvas.restore();
-      }
-    }
-
-    if (gatheringParts) {
-      for (var i = 0; i < points.length; i++) {
-        if (present[i]) {
-          notePart(
-              ChartPartKind.mark, Rect.fromCircle(center: points[i], radius: 8),
-              series: s, index: i);
-        }
-      }
-    }
-
-    // Dots for a scatter, for written values, and where points are on.
-    if (kind == ChartType.scatter ||
-        e.showValues ||
-        series.pointsOn(e.showPoints)) {
-      // A scatter's words kept apart and off the dots (the shared label
-      // rule): each in the first clear place round its point, else none.
-      LabelPlacer? placer;
-      if (kind == ChartType.scatter && e.showValues) {
-        var r0 = series.pointSizeOn(e.pointSize) > 0
-            ? series.pointSizeOn(e.pointSize)
-            : math.max(4.5, weight * 2.4);
-        placer = LabelPlacer(plot.inflate(e.valueSpec.fontSize), keepClear: [
-          for (var i = 0; i < points.length; i++)
-            if (present[i]) Rect.fromCircle(center: points[i], radius: r0),
-        ]);
-      }
-      for (var i = 0; i < points.length; i++) {
-        if (!present[i]) continue;
-        var dot = perPoint
-            ? animation.progressAt(mine, at * n + i, which.length * n)
-            : progress;
-        if (animating && dot <= 0) continue;
-
-        var swelling = animating &&
-            (animation.preset == ChartAnimationPreset.popIn ||
-                animation.preset == ChartAnimationPreset.random);
-        var size = series.pointSizeOn(e.pointSize);
-        // A scatter's dots are what it is: bigger by default than a line's.
-        var radius = size > 0
-            ? size
-            : kind == ChartType.scatter
-                ? math.max(4.5, weight * 2.4)
-                : weight * 1.4;
-        // Sized by a third number: from a small dot to six times one, a
-        // little see-through where they overlap.
-        var sizes = e.reading.sizes;
-        var sized = kind == ChartType.scatter && i < sizes.length;
-        if (sized) radius = radius * (0.6 + 5.4 * sizes[i]);
-        // The point colour, or the series'. Either takes the line's arrival
-        // fade, so dot and line come on together.
-        var dotPaint =
-            e.reading.colourAt(i) ?? series.pointColorOn(e.pointColor);
-        var dotColour = dotPaint.a > 0
-            ? dotPaint.withValues(
-                alpha: dotPaint.a *
-                    (colour.a / (series.color.a == 0 ? 1 : series.color.a)))
-            : colour;
-        if (sized) dotColour = dotColour.withValues(alpha: dotColour.a * 0.75);
-        canvas.drawCircle(
-            points[i],
-            radius * (swelling ? dot.clamp(0.0, 1.4) : 1),
-            Paint()
-              ..color = perPoint && dot < 1
-                  ? dotColour.withValues(
-                      alpha: dotColour.a * dot.clamp(0.0, 1.0))
-                  : dotColour);
-        if (e.showValues) {
-          // Counts up while the point grows; drawn on, a passed point is full.
-          var shown = swelling ||
-                  (animating &&
-                      !perPoint &&
-                      animation.preset == ChartAnimationPreset.grow)
-              ? dot.clamp(0.0, 1.0)
-              : 1.0;
-          // A scatter's point written as its name where it has one.
-          var name = kind == ChartType.scatter ? e.reading.pointNameAt(i) : "";
-          if (placer != null) {
-            var words = name.isNotEmpty
-                ? name
-                : formatSeries(e, s, data.valueAt(s, i) * shown);
-            var spec = e.valueSpec.copyWith(
-                align: TextAlignSpec.center,
-                verticalAlign: VerticalAlignSpec.middle);
-            var at = placer.place(
-                LabelPlacer.around(points[i], labelSize(words, spec), radius));
-            if (at != null) {
-              paintTextInBox(canvas, words, spec, at.inflate(1));
-            }
-            continue;
-          }
-          paintTextInBox(
-              canvas,
-              name.isNotEmpty
-                  ? name
-                  : formatSeries(e, s, data.valueAt(s, i) * shown),
-              e.valueSpec.copyWith(
-                  align: TextAlignSpec.center,
-                  verticalAlign: VerticalAlignSpec.bottom),
-              Rect.fromCenter(
-                  center: points[i].translate(0, -e.valueSpec.fontSize * 1.4),
-                  width: e.valueSpec.fontSize * (name.isNotEmpty ? 10 : 6),
-                  height: e.valueSpec.fontSize * 1.6));
-        }
-      }
-    }
-  }
-}
-
-/// _estimatedFade is the share of its alpha a mark keeps where its figure is
-/// estimated. See ChartData.isEstimated.
-const double _estimatedFade = 0.34;
-
-/// _estimatedDash is the on-off pattern an estimated stretch of line is drawn
-/// with, in multiples of the line's own weight.
-const List<double> _estimatedDash = [2.2, 1.8];
-
-/// _nextDrawn is the first unhidden series after [s], or -1: a band's end.
-int _nextDrawn(ChartData data, int s) {
-  for (var i = s + 1; i < data.series.length; i++) {
-    if (!data.series[i].hidden) return i;
-  }
-  return -1;
-}
-
-/// _bandFade is how much of the band between two lines is showing: nought
-/// until both edges are three quarters on, then fading in over the rest of
-/// the slower one. Faded, not drawn on, because the band is built from whole
-/// readings and would step a category at a time.
-double _bandFade(double mine, double other, ChartElement e, List<int> which,
-    int at, int next) {
-  var animation = e.animation;
-  var here = animation.progressAt(mine, at, which.length);
-  // The other edge may be bars, which are not in this stagger.
-  var there = which.indexOf(next);
-  var theirs =
-      there < 0 ? 1.0 : animation.progressAt(other, there, which.length);
-  const from = 0.75;
-  var least = math.min(here, theirs);
-  return least <= from ? 0 : ((least - from) / (1 - from)).clamp(0.0, 1.0);
-}
-
-/// _revealOf is how far through its own arrival series [s] is: its entry in
-/// [seriesReveal] when there is one, else the chart's [reveal].
-double _revealOf(List<double>? seriesReveal, int s, double reveal) =>
-    seriesReveal != null && s < seriesReveal.length ? seriesReveal[s] : reveal;
-
-/// _bandPath is the shape between one line and the next, where both read.
-Path? _bandPath(
-  ChartData data,
-  int other,
-  List<Offset> points,
-  List<bool> present,
-  int n,
-  double Function(int) xAt,
-  double Function(double) yAt,
-  bool topSmooth,
-  bool bottomSmooth,
-) {
-  var path = Path();
-  var any = false;
-  var run = <int>[];
-
-  void close() {
-    if (run.length < 2) {
-      run = [];
-      return;
-    }
-    // Both edges through _linePath, so the band follows the curves.
-    // extendWithPath joins the top edge's end to the bottom's start.
-    var top = _linePath([for (var i in run) points[i]], topSmooth);
-    var bottom = _linePath([
-      for (var i in run.reversed) Offset(xAt(i), yAt(data.valueAt(other, i)))
-    ], bottomSmooth);
-    top.extendWithPath(bottom, Offset.zero);
-    top.close();
-    path.addPath(top, Offset.zero);
-    any = true;
-    run = [];
-  }
-
-  for (var i = 0; i < n; i++) {
-    // Both sides, and only as far as the drawing has got.
-    if (present[i] && data.hasValueAt(other, i)) {
-      run.add(i);
-      continue;
-    }
-    close();
-  }
-  close();
-  return any ? path : null;
-}
-
-/// _segmentPath is the stretch from `points[i]` to `points[i + 1]` with
-/// [_linePath]'s control points, so splitting a smoothed line into solid
-/// and dashed stretches does not change its shape.
-Path _segmentPath(List<Offset> points, int i, bool smooth) {
-  var p1 = points[i], p2 = points[i + 1];
-  var path = Path()..moveTo(p1.dx, p1.dy);
-  if (!smooth || points.length < 3) {
-    path.lineTo(p2.dx, p2.dy);
-    return path;
-  }
-  var p0 = i == 0 ? p1 : points[i - 1];
-  var p3 = i + 2 < points.length ? points[i + 2] : p2;
-  var c1 = p1 + (p2 - p0) / 6;
-  var c2 = p2 - (p3 - p1) / 6;
-  path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
-  return path;
-}
-
-/// _dashed is [path] as dashes or dots, or itself where the weight is bad.
-Path _dashed(Path path, double weight,
-    [List<double> pattern = _estimatedDash]) {
-  if (weight <= 0) return path;
-  var on = pattern[0] * weight, off = pattern[1] * weight;
-  if (on + off <= 0) return path;
-  // A dash and its gap at least a pixel together, its share kept: a finer
-  // one cuts a line into more pieces than a frame can draw.
-  if (on + off < 1) (on, off) = (on / (on + off), off / (on + off));
-  var out = Path();
-  for (var metric in path.computeMetrics()) {
-    var at = 0.0;
-    while (at < metric.length) {
-      out.addPath(metric.extractPath(at, math.min(at + on, metric.length)),
-          Offset.zero);
-      at += on + off;
-    }
-  }
-  return out;
-}
-
-Path _trimmed(Path path, double fraction) {
-  var out = Path();
-  for (var metric in path.computeMetrics()) {
-    var want = metric.length * fraction.clamp(0.0, 1.0);
-    if (want <= 0) continue;
-    out.addPath(metric.extractPath(0, want), Offset.zero);
-  }
-  return out;
-}
-
-/// _lastX is the drawn part's right edge, which decides what has arrived.
-double _lastX(Path path) => path.getBounds().right;
-
-/// _pathEnd is where a path stops, from its metrics: a smoothed line can
-/// overshoot, so the bounding box is not the same.
-Offset? _pathEnd(Path path) {
-  Offset? out;
-  for (var metric in path.computeMetrics()) {
-    var tangent = metric.getTangentForOffset(metric.length);
-    if (tangent != null) out = tangent.position;
-  }
-  return out;
-}
-
-/// _stepped is [points] with a corner before each: flat along to the next
-/// point's place, then up or down to it.
-List<Offset> _stepped(List<Offset> points) => [
-      for (var i = 0; i < points.length; i++) ...[
-        if (i > 0) Offset(points[i].dx, points[i - 1].dy),
-        points[i],
-      ],
-    ];
-
-/// _linePath joins the points, optionally through a Catmull-Rom style
-/// smooth. Control points a sixth of the gap keep overshoot small.
-Path _linePath(List<Offset> points, bool smooth) {
-  var path = Path()..moveTo(points.first.dx, points.first.dy);
-  if (!smooth || points.length < 3) {
-    for (var i = 1; i < points.length; i++) {
-      path.lineTo(points[i].dx, points[i].dy);
-    }
-    return path;
-  }
-  for (var i = 0; i < points.length - 1; i++) {
-    var p0 = i == 0 ? points[i] : points[i - 1];
-    var p1 = points[i];
-    var p2 = points[i + 1];
-    var p3 = i + 2 < points.length ? points[i + 2] : p2;
-    var c1 = p1 + (p2 - p0) / 6;
-    var c2 = p2 - (p3 - p1) / 6;
-    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
-  }
-  return path;
 }

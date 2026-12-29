@@ -6,14 +6,13 @@ import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_timelines.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_timeline.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
     show columnKinds, ColumnKind;
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_timelines_test.dart is the timeline's researched ways (the owner,
-// 2026-11-17: "more designs for the timeline chart"): spans packed into
+// canvas_chart_timelines_test.dart is the timeline's ways: spans packed into
 // rows, swimlanes, eras, a value line, cards, bubbles, a serpentine and
 // "we are here" -- each drawing every event, and the gallery reading
 // starts, ends, groups and words from the ticked columns.
@@ -100,7 +99,9 @@ ChartElement timeline(String mode, {bool prices = false}) {
 }
 
 void main() {
+  var now = timelineNow;
   setUp(() => timelineNow = () => 2022.5);
+  tearDownAll(() => timelineNow = now);
 
   test("every way is offered and draws every event", () {
     for (var way in ChartType.timeline.ways) {

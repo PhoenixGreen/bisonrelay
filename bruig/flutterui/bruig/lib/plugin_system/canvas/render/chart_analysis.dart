@@ -9,8 +9,8 @@ import 'package:flutter/painting.dart';
 
 // chart_analysis.dart is the analysis kinds: a box plot (or violin) of each
 // column's spread, a bump chart of places over many periods, and a
-// marimekko of each row's parts sized by its total. Drawn like the kinds in
-// chart_extra.dart: no axes, arriving an item at a time, noting their marks.
+// marimekko of each row's parts sized by its total. Like every type without
+// axes, each arrives an item at a time and notes its marks.
 
 /// _scale writes a few values up [plot]'s left, [lo] to [hi], lines across.
 void _scale(ui.Canvas canvas, Rect plot, ChartElement e, double lo, double hi,
@@ -80,75 +80,16 @@ void paintBoxPlot(
     if (p.gone) continue;
     var cx = plot.left + slot * (s + 0.5);
     var colour = d.series[s].color;
-    var q1 = _q(g, 0.25), med = _q(g, 0.5), q3 = _q(g, 0.75);
-    var iqr = q3 - q1;
-    var low = g.firstWhere((v) => v >= q1 - 1.5 * iqr, orElse: () => g.first);
-    var high = g.lastWhere((v) => v <= q3 + 1.5 * iqr, orElse: () => g.last);
-    double grow(double v) => med + (v - med) * p.size.clamp(0.0, 1.0);
+    var med = _q(g, 0.5);
     var line = Paint()
       ..color = p.tint(colour)
       ..strokeWidth = 1.6
       ..style = PaintingStyle.stroke;
     if (way == ChartWay.boxPlotViolin) {
-      // A gentle shape: how many values lie near each height, mirrored.
-      // In halves, as the span may be more than the largest number.
-      var bw = (hi / 2 - lo / 2) / 6;
-      var steps = 40;
-      var dens = <double>[];
-      for (var k = 0; k <= steps; k++) {
-        var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
-        dens.add(g.fold(
-            0.0, (t, v) => t + math.exp(-0.5 * math.pow((v - at) / bw, 2))));
-      }
-      var most = dens.reduce(math.max);
-      var path = Path();
-      for (var k = 0; k <= steps; k++) {
-        var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
-        var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
-        k == 0 ? path.moveTo(cx + half, y(at)) : path.lineTo(cx + half, y(at));
-      }
-      for (var k = steps; k >= 0; k--) {
-        var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
-        var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
-        path.lineTo(cx - half, y(at));
-      }
-      path.close();
-      canvas.drawPath(
-          path, Paint()..color = p.tint(colour.withValues(alpha: 0.35)));
-      canvas.drawPath(path, line);
-      canvas.drawLine(Offset(cx - w * 0.18, y(med)),
-          Offset(cx + w * 0.18, y(med)), line..strokeWidth = 2.4);
+      _violin(canvas, g, cx, w, lo, hi, y, med, p, colour, line);
     } else {
-      var box = Rect.fromLTRB(cx - w / 2, y(grow(q3)), cx + w / 2, y(grow(q1)));
-      canvas.drawRect(
-          box,
-          Paint()
-            ..color = p.tint(colour.withValues(
-                alpha: way == ChartWay.boxPlotDots ? 0.12 : 0.3)));
-      canvas.drawRect(box, line);
-      canvas.drawLine(Offset(cx, y(grow(q3))), Offset(cx, y(grow(high))), line);
-      canvas.drawLine(Offset(cx, y(grow(q1))), Offset(cx, y(grow(low))), line);
-      for (var v in [high, low]) {
-        canvas.drawLine(Offset(cx - w * 0.2, y(grow(v))),
-            Offset(cx + w * 0.2, y(grow(v))), line);
-      }
-      canvas.drawLine(
-          Offset(box.left, y(med)),
-          Offset(box.right, y(med)),
-          Paint()
-            ..color = p.tint(colour)
-            ..strokeWidth = 3);
-      // Beyond the whiskers, or (dots) every value, a little apart.
-      var r = math.max(2.5, fs * 0.2);
-      for (var (k, v) in g.indexed) {
-        var out = v < low || v > high;
-        if (!out && way != ChartWay.boxPlotDots) continue;
-        var jitter = way == ChartWay.boxPlotDots
-            ? ((k * 37 % 11) / 10 - 0.5) * w * 0.7
-            : 0.0;
-        canvas.drawCircle(Offset(cx + jitter, y(v)), r,
-            Paint()..color = p.tint(colour.withValues(alpha: out ? 1 : 0.7)));
-      }
+      _box(canvas, e, g, cx, w, y, p, colour, line,
+          dots: way == ChartWay.boxPlotDots);
     }
     notePart(ChartPartKind.mark,
         Rect.fromLTRB(cx - w / 2, y(g.last), cx + w / 2, y(g.first)),
@@ -169,6 +110,87 @@ void paintBoxPlot(
           e.words.label(TextAlignSpec.center),
           Rect.fromLTWH(cx - slot / 2, plot.bottom + 4, slot, fs * 1.8));
     }
+  }
+}
+
+/// _violin is [g]'s spread as a gentle shape, how many values lie near each
+/// height mirrored about [cx], its median across it. Worked in halves, as
+/// the span may be more than the largest number.
+void _violin(
+    ui.Canvas canvas,
+    List<double> g,
+    double cx,
+    double w,
+    double lo,
+    double hi,
+    double Function(double) y,
+    double med,
+    SliceProgress p,
+    Color colour,
+    Paint line) {
+  var bw = (hi / 2 - lo / 2) / 6;
+  var steps = 40;
+  var dens = <double>[];
+  for (var k = 0; k <= steps; k++) {
+    var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
+    dens.add(
+        g.fold(0.0, (t, v) => t + math.exp(-0.5 * math.pow((v - at) / bw, 2))));
+  }
+  var most = dens.reduce(math.max);
+  var path = Path();
+  for (var k = 0; k <= steps; k++) {
+    var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
+    var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
+    k == 0 ? path.moveTo(cx + half, y(at)) : path.lineTo(cx + half, y(at));
+  }
+  for (var k = steps; k >= 0; k--) {
+    var at = lo + (hi / 2 - lo / 2) * k / steps * 2;
+    var half = w / 2 * dens[k] / most * p.size.clamp(0.0, 1.0);
+    path.lineTo(cx - half, y(at));
+  }
+  path.close();
+  canvas.drawPath(
+      path, Paint()..color = p.tint(colour.withValues(alpha: 0.35)));
+  canvas.drawPath(path, line);
+  canvas.drawLine(Offset(cx - w * 0.18, y(med)), Offset(cx + w * 0.18, y(med)),
+      line..strokeWidth = 2.4);
+}
+
+/// _box is [g]'s middle half as a box with its median, whiskers to the
+/// furthest values within one and a half box heights and dots beyond,
+/// grown from the median as it arrives; with [dots], every value a little
+/// apart over a fainter box.
+void _box(ui.Canvas canvas, ChartElement e, List<double> g, double cx, double w,
+    double Function(double) y, SliceProgress p, Color colour, Paint line,
+    {required bool dots}) {
+  var q1 = _q(g, 0.25), med = _q(g, 0.5), q3 = _q(g, 0.75);
+  var iqr = q3 - q1;
+  var low = g.firstWhere((v) => v >= q1 - 1.5 * iqr, orElse: () => g.first);
+  var high = g.lastWhere((v) => v <= q3 + 1.5 * iqr, orElse: () => g.last);
+  double grow(double v) => med + (v - med) * p.size.clamp(0.0, 1.0);
+  var box = Rect.fromLTRB(cx - w / 2, y(grow(q3)), cx + w / 2, y(grow(q1)));
+  canvas.drawRect(box,
+      Paint()..color = p.tint(colour.withValues(alpha: dots ? 0.12 : 0.3)));
+  canvas.drawRect(box, line);
+  canvas.drawLine(Offset(cx, y(grow(q3))), Offset(cx, y(grow(high))), line);
+  canvas.drawLine(Offset(cx, y(grow(q1))), Offset(cx, y(grow(low))), line);
+  for (var v in [high, low]) {
+    canvas.drawLine(Offset(cx - w * 0.2, y(grow(v))),
+        Offset(cx + w * 0.2, y(grow(v))), line);
+  }
+  canvas.drawLine(
+      Offset(box.left, y(med)),
+      Offset(box.right, y(med)),
+      Paint()
+        ..color = p.tint(colour)
+        ..strokeWidth = 3);
+  var r = math.max(2.5, e.labelSpec.fontSize * 0.2);
+  for (var (k, v) in g.indexed) {
+    var out = v < low || v > high;
+    if (!out && !dots) continue;
+    var jitter = dots ? ((k * 37 % 11) / 10 - 0.5) * w * 0.7 : 0.0;
+    canvas.drawCircle(Offset(cx + jitter, y(v)), r,
+        Paint()..color = p.tint(colour.withValues(alpha: out ? 1 : 0.7)));
   }
 }
 

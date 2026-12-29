@@ -12,7 +12,8 @@ import 'package:flutter/painting.dart';
 // ink, how values and words are written, how numbers too large or too
 // many are read, and where each part was drawn.
 
-/// SliceProgress is one circular-chart item's progress: its size and solidity.
+/// SliceProgress is how far one item of a chart without axes (a slice, a
+/// tile, a bubble) has arrived: its size and solidity.
 class SliceProgress {
   final double size;
   final double alpha;
@@ -24,7 +25,8 @@ class SliceProgress {
       alpha >= 1 ? colour : colour.withValues(alpha: colour.a * alpha);
 }
 
-/// sliceProgress works out a slice's progress from the chart's animation.
+/// sliceProgress is item [index] of [count]'s progress at [reveal], by the
+/// chart's animation: grown, faded, or there.
 SliceProgress sliceProgress(
     ChartElement e, double reveal, int index, int count) {
   if (!e.animation.on || reveal >= 1) return const SliceProgress(1, 1);
@@ -54,14 +56,20 @@ double chartShowing(ChartElement e, double reveal) =>
 double notesArrived(ChartElement e, double reveal) =>
     e.animation.on ? ((reveal - 0.6) / 0.4).clamp(0.0, 1.0) : 1.0;
 
+/// chartGrown is [r] grown from its centre to [size] of itself: an item
+/// arriving (SliceProgress.size).
+Rect chartGrown(Rect r, double size) => size >= 1
+    ? r
+    : Rect.fromCenter(
+        center: r.center, width: r.width * size, height: r.height * size);
+
 /// itemColour is what item [i] of [e] is drawn in, its marks, its key
 /// swatch and its morph alike: a highlight's or a colour-by's colour first
 /// (the reading's own), then [own] where the way colours by meaning (up or
-/// down, a shade), then the chart's slice colours. Past those, each way
-/// keeps the rule its marks have always drawn with: the second ways of the
-/// infographic kinds take the first series' colour; a round chart (but
-/// radial bars) and a parliament of several series take series [i]'s; the
-/// rest the palette.
+/// down, a shade), then the chart's slice colours. Past those, by its way:
+/// those in _firstSeriesWays take the first series' colour; a round chart
+/// (but radial bars) and a parliament of several series take series [i]'s;
+/// the rest the palette's in turn.
 Color itemColour(ChartElement e, int i, [Color? own]) {
   if (e.reading.colourAt(i) case var mark?) return mark;
   if (own != null) return own;
@@ -116,7 +124,7 @@ const chartDarkInk = Color(0xFF1B1B1B);
 /// types for each alignment and size, each made once and then the same
 /// TextSpec, so the layout cache finds it at once rather than comparing a
 /// fresh copy in full for every label of every frame. Kept by the element
-/// (ChartElement.words).
+/// (its words, ChartWriting).
 class ChartWords {
   final ChartElement _e;
   final _specs = <(bool, TextAlignSpec, double), TextSpec>{};
@@ -422,6 +430,11 @@ void _gatherInto(List<ChartPart>? into, void Function() paint) {
   }
 }
 
+/// notePart notes that a [kind] part was drawn at [rect] (of [series] and
+/// category [index], outlined by [path] where it is not a box), for the
+/// paint partsWhile is watching; nothing otherwise. Every painter notes its
+/// marks: the Charts tab, bound notes, a morph and a camera's aim find
+/// them here.
 void notePart(ChartPartKind kind, Rect rect,
     {int series = -1, int index = -1, Path? path}) {
   _gathering
@@ -467,4 +480,28 @@ class ChartText {
     paintTextInBox(canvas, _text, _spec,
         Rect.fromLTWH(at.dx, at.dy, _size.width + 1, _size.height));
   }
+}
+
+/// chartCallout writes [words] at [at] on a short line from [from], aligned
+/// away from it: for an item too small to hold its own name.
+void chartCallout(ui.Canvas canvas, ChartElement e, Offset from, Offset at,
+    String words, TextSpec spec,
+    {bool right = true}) {
+  canvas.drawLine(
+      from,
+      at,
+      Paint()
+        ..strokeWidth = 1
+        ..color = e.axisColor.withValues(alpha: 0.8));
+  var w = ChartWords.width(words, spec) + 4;
+  var h = spec.fontSize * 1.6;
+  ChartWords.write(
+      canvas,
+      words,
+      spec.copyWith(
+          align: right ? TextAlignSpec.left : TextAlignSpec.right,
+          verticalAlign: VerticalAlignSpec.middle),
+      right
+          ? Rect.fromLTWH(at.dx + 3, at.dy - h / 2, w, h)
+          : Rect.fromLTWH(at.dx - 3 - w, at.dy - h / 2, w, h));
 }

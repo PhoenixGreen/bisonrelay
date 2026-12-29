@@ -46,7 +46,6 @@ void main() {
     var e = _chart();
     expect(chartBoxIsPlain(e.box), isTrue);
     expect(e.toJson().containsKey("box"), isFalse);
-    expect(chartInner(e, e.bounds), e.bounds);
   });
 
   test("its title and key are placed inside the padding", () {

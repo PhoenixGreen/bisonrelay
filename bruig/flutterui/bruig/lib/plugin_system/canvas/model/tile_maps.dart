@@ -1,6 +1,6 @@
 import 'package:bruig/plugin_system/canvas/model/world_map.dart';
 
-// tile_maps.dart is where places sit on the tile map (chart_extra.dart):
+// tile_maps.dart is where places sit on the tile map (chart_cells.dart):
 // the US states, Europe's countries and the UK's nations and regions, a
 // square each, roughly as they lie. Here, not with the painter, so the
 // gallery can tell which map a sheet's places are on (chart_presets.dart).

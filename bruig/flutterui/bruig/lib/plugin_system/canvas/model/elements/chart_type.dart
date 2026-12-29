@@ -11,13 +11,11 @@ enum ChartFamily {
   axes,
 
   /// round is drawn whole, out of the values' shares, with no axes
-  /// (chart_circular.dart, its other ways chart_variants.dart): a pie, a
-  /// doughnut, a waffle, radial bars, radar.
+  /// (chart_round.dart): a pie, a doughnut, a waffle, radial bars, radar.
   round,
 
-  /// infographic is drawn with no axes by chart_infographic.dart,
-  /// chart_variants.dart, chart_timelines.dart, chart_extra.dart and
-  /// chart_analysis.dart, as the table of ways (chart_ways.dart) says.
+  /// infographic is drawn with no axes, each type in the file named for
+  /// what it draws, as the table of ways (chart_ways.dart) says.
   infographic,
 }
 
@@ -63,7 +61,6 @@ enum ChartType {
   slope("Slope", ChartFamily.infographic),
   shareBar("Share bar", ChartFamily.infographic),
   lollipop("Lollipop", ChartFamily.infographic),
-  // Drawn in chart_extra.dart.
   diverging("Diverging bars", ChartFamily.infographic),
   dumbbell("Dumbbell", ChartFamily.infographic),
   waterfall("Waterfall", ChartFamily.infographic),

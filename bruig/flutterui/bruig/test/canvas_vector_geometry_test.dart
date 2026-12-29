@@ -14,7 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/vector_brush.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_cut.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_geometry.dart';
 import 'package:bruig/plugin_system/canvas/model/vector_shapes.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_pictogram.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:bruig/plugin_system/canvas/render/vector_paths.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
@@ -320,7 +320,8 @@ void main() {
     });
 
     test("a chart's star icon is drawn where it always was", () {
-      var p = pictoPath(PictoShape.star, const Rect.fromLTWH(3, 5, 40, 44));
+      var p =
+          pictoPathForTest(PictoShape.star, const Rect.fromLTWH(3, 5, 40, 44));
       var b = p.getBounds();
       expect([
         b.left,

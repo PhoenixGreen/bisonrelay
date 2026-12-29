@@ -2262,16 +2262,30 @@ name, its label (the one word for it everywhere it is shown), and its
 (`hasAxes`). `paintChart` (`render/chart_painter.dart`) draws the card,
 titles and key, and hands the plot to `paintChartPicture`
 (`render/chart_ways.dart`), the one table from a type and its way to what
-draws it, by family, then way: `paintCartesian`
-(`render/chart_cartesian.dart`) for every axes type and way; for the
-round and infographic ways a painter each in `render/chart_circular.dart`
-(the round types' first ways), `render/chart_infographic.dart` (the
-infographic types' first ways, and the pictogram's),
-`render/chart_variants.dart` (their other ways), `render/chart_timelines.dart` (the timeline's ways
-past the first two), `render/chart_extra.dart` and
-`render/chart_analysis.dart` (types whose one painter draws all their
-ways, told which). Both switches there name every type and every way
-with no default, so one added does not compile until it has its painter.
+draws it: `paintCartesian` (`render/chart_cartesian.dart`, with its parts
+`chart_bars.dart` and `chart_lines.dart`) for every axes type and way;
+else `_byType` for a type drawn one way and `_byWay` for a way, each a
+painter in the file named for what it draws:
+
+| File (`render/`) | Draws |
+|---|---|
+| `chart_round.dart` | pie and donut, waffle, radial bars, radar |
+| `chart_gauge.dart` | the gauge, as an arc or a needle |
+| `chart_pictogram.dart` | icons, in a row, in rows or one big |
+| `chart_flows.dart` | sankey, funnel |
+| `chart_shares.dart` | treemap, share bar |
+| `chart_bubbles.dart` | packed bubbles, a row, clusters |
+| `chart_compare.dart` | bullet, slope, lollipop |
+| `chart_differences.dart` | diverging, dumbbell, waterfall, pyramid |
+| `chart_cells.dart` | heatmap, tile map |
+| `chart_dots.dart` | beeswarm, parliament |
+| `chart_big_number.dart` | the big number |
+| `chart_timeline.dart` | every timeline way (the rarer shapes in its part `chart_timeline_shapes.dart`) |
+| `chart_analysis.dart` | box plot, bump, marimekko |
+
+Where one painter draws several ways, `_byWay` tells it which. Both
+switches name every type and every way with no default, so one added
+does not compile until it has its painter.
 The few ways read outside the table: `paintChart` reshapes the data of
 an area of shares and a sized scatter before drawing (so the key lists
 what is drawn), and `paintCartesian` reads `ChartElement.way` for a
@@ -2328,8 +2342,10 @@ step of work that will make it pass.
 
 ### Drawing every frame: numbers, gaps and data-sized work
 
-A painter runs every frame, so it reads its numbers through
-`render/chart_common.dart` and leaves alone what the data alone decides:
+A painter runs every frame, so anything sized by the data belongs in
+the reading or is kept by the data (below), never worked out per paint.
+It reads its numbers through `render/chart_common.dart` and leaves alone
+what the data alone decides:
 
 - **Values and gaps.** An empty cell is `missingValue` (NaN).
   `chartValue` reads one value as it is, and the ways that draw positions
@@ -2354,7 +2370,7 @@ A painter runs every frame, so it reads its numbers through
 - **Work sized by the data** is worked out once a reading and kept on
   the `ChartData` (or `ChartSeries`) with `keptBy`, never per paint: a
   sankey's nodes and columns (`_SankeyNodes`), bubble packs
-  (`bubblePack`, its neighbours found by a grid), a beeswarm's places
+  (`_bubblePack`, its neighbours found by a grid), a beeswarm's places
   (`_swarm`), a parliament's seats, the timeline's events (`_events`) and
   whether they are dates, whether a series is whole numbers
   (`formatSeries`), and the reshaped data of a sized scatter and an area
@@ -2404,7 +2420,13 @@ than keep a copy each:
   held to its range however it was set.
 - **Where things are drawn.** Each painter notes its parts as it draws
   (`notePart`: the title, the key, the plot, each mark and note), which
-  costs nothing unless someone is gathering them. `chartPartsOf` paints a
+  costs nothing unless someone is gathering them. Every painter must
+  note its marks, each with its series and category: the Charts tab,
+  the notes bound to marks, a morph and a camera's aim find marks only
+  this way. Six ways note none yet (radial arcs, filled radar, the
+  gauge's arc, pictogram icons and both sankeys), and
+  `test/canvas_chart_marks_test.dart` holds every other way to noting
+  some, so a way added that notes none fails it. `chartPartsOf` paints a
   chart to find them, for the Charts tab, a morph, a camera's aim and the
   notes bound to marks; it gathers round one paint only (`partsWhile`), so
   a paint that throws leaves no one collecting, and `gatheringParts` says
@@ -2489,11 +2511,15 @@ In the editor, a chart eased to new numbers after an edit or a refresh is
    with its saved name, words and colours (which also say what its key
    lists). Its facts there as they apply (`isBar`, `isLinear`,
    `usesSmooth`).
-2. Its drawing: a painter for it, or one for each way, in the file of
-   its family's kind (see Types above), and its case or cases in
-   `paintChartPicture` (`render/chart_ways.dart`), which does not compile
-   until it has them; for axes, in `paintCartesian`. Each painter notes
-   its marks (`notePart`) with the category each stands for.
+2. Its drawing: a painter for it, or one for each way, in the
+   `render/` file named for what it draws (the table in Types above; a new
+   file where that one would pass about 1,200 lines); then its case in `_byType`
+   (`render/chart_ways.dart`), or a case for each way in `_byWay` there,
+   neither of which compiles until it has them. An axes type is drawn by
+   `paintCartesian` (`render/chart_cartesian.dart`) and goes in neither.
+   Each painter notes its marks (`notePart`) with the category each
+   stands for, and works out nothing sized by the data per paint (see
+   Drawing every frame).
 3. Its gallery card: a `ChartKind` in `chartKinds`
    (`model/chart_presets.dart`), with `reads`, `columnsWanted`, at least
    one `ChartPreset`, and a fit where some columns suit it badly.
@@ -2501,6 +2527,22 @@ In the editor, a chart eased to new numbers after an edit or a refresh is
    kind, and `test/canvas_chart_type_test.dart` until each of its ways
    draws apart and draws the colours it says; `elementSamples` makes one
    of every type.
+
+**A chart way.**
+1. A value of `ChartWay` (`model/elements/chart_type.dart`) beside its
+   type's others: its type, the name saved in the design's `mode` (never
+   changed afterwards), its words in the panel and the colours it draws.
+   A type's first way is what a mode it does not know reads as.
+2. Its painter in the type's file (the table in Types above), or a way
+   of an existing painter told which; its case in `_byWay`
+   (`render/chart_ways.dart`), which does not compile until it has one.
+   It notes its marks and keeps its data-sized work as a type's do.
+3. Tests: none to list it in. `test/canvas_chart_type_test.dart` fails
+   until it draws apart from its type's first way and draws the colours
+   it says; `test/canvas_chart_pictures_test.dart`,
+   `test/canvas_chart_hostile_test.dart` and
+   `test/canvas_chart_marks_test.dart` walk it with the rest; its pictures
+   are kept the first time the chart pictures are drawn with it.
 
 **A preset.** A `ChartPreset` in its kind's `presets`
 (`model/chart_presets.dart`): its name, what it says, what it suits

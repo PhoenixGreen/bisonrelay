@@ -19,9 +19,9 @@ import 'package:bruig/plugin_system/canvas/export/vector_canvas.dart';
 // progress, colours, writing) is in chart_common.dart, so the key matches
 // the picture.
 
-/// chartInner is where a chart in [rect] lays out its title, key and plot:
+/// _inner is where a chart in [rect] lays out its title, key and plot:
 /// inside its card's padding (ChartElement.box).
-Rect chartInner(ChartElement e, Rect rect) =>
+Rect _inner(ChartElement e, Rect rect) =>
     chartBoxIsPlain(e.box) ? rect : e.box.inner(rect);
 
 /// _sizedScatter is [d] as a sized scatter draws it: its first series, and
@@ -75,33 +75,7 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
     paintBox(canvas, rect, e.box);
     rect = e.box.inner(rect);
   }
-  // A scatter sized by a third number: its first series drawn, each point
-  // as big as the second says (by area); the second is no axis's. Worked
-  // out once a reading and kept by the data (_sizedScatter).
-  if (e.type == ChartType.scatter &&
-      e.way == ChartWay.scatterSized &&
-      e.data.series.length > 1) {
-    var (data, sizes) =
-        keptBy(e.data, "sized scatter", null, () => _sizedScatter(e.data));
-    e = e.copyWith(data: data, reading: e.reading.copyWith(sizes: sizes));
-  }
-  // An area of shares of the whole: each band its running total of the
-  // shares, the largest drawn first so each smaller lies over it.
-  if (e.type == ChartType.area &&
-      e.way == ChartWay.areaShare &&
-      e.data.series.length > 1) {
-    e = e.copyWith(
-        yMin: 0,
-        yMax: 100,
-        data: keptBy(e.data, "area shares", null, () => _areaShares(e.data)),
-        reading: e.reading.copyWith(named: const []));
-  }
-  // A morph is the renderer's (chart_morph.dart); anywhere else (a
-  // thumbnail, the Studio) it comes up as a fade.
-  if (e.animation.preset == ChartAnimationPreset.morph) {
-    e = e.copyWith(
-        animation: e.animation.copyWith(preset: ChartAnimationPreset.fadeIn));
-  }
+  e = _asDrawn(e);
   if (rect.width <= 8 || rect.height <= 8) return;
 
   // Leaving: the exit preset replaces the entrance one for all that follows.
@@ -129,59 +103,15 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
             rect, Radius.circular(math.min(12, rect.shortestSide * 0.04))),
         Paint()..color = e.ground);
   }
-  var data = e.data;
-  if (data.series.isEmpty) {
+  if (e.data.series.isEmpty) {
     _placeholder(canvas, e.body.rectIn(rect), e);
     return;
   }
 
   // Everything but a placed label is drawn in the body, which differs from
   // the box only once a label is dragged outside it. See ChartBody.
-  var body = e.body.rectIn(rect);
-  var area = body;
-
-  // Labels either stack above the chart, taking height, or float over it,
-  // taking none and drawn after it so they stay readable.
-  var floating = e.floatingLabels;
-  if (!floating) {
-    area = _labelsStacked(canvas, e, body);
-    // A one-series chart gets a legend too. A legend dragged off its slot
-    // takes no room and is drawn over the plot below.
-    if (e.showLegend && !e.legend.hasPlace) {
-      var was = area;
-      area = _legend(canvas, area, e, showing);
-      // Measured again only while the parts are being gathered.
-      if (gatheringParts) {
-        notePart(ChartPartKind.legend, _legendBlock(e, was, 1));
-      }
-    }
-  } else if (gatheringParts) {
-    for (var MapEntry(:key, :value) in _labelPlaces(e, rect).entries) {
-      notePart(
-          switch (key) {
-            ChartLabelPart.title => ChartPartKind.title,
-            ChartLabelPart.description => ChartPartKind.description,
-            ChartLabelPart.legend => ChartPartKind.legend,
-          },
-          value);
-    }
-  }
-
-  // Wipe and sweep are a clip round the whole plot; every other preset is
-  // per item, where the items are drawn.
-  var clipping = animation.on &&
-      showing < 1 &&
-      (animation.preset == ChartAnimationPreset.wipe ||
-          animation.preset == ChartAnimationPreset.sweep);
-  if (clipping) {
-    canvas.save();
-    if (animation.preset == ChartAnimationPreset.wipe) {
-      canvas.clipRect(Rect.fromLTWH(area.left, area.top,
-          area.width * animation.ease.apply(showing), area.height));
-    } else {
-      canvas.clipPath(_wedge(area, animation.ease.apply(showing)));
-    }
-  }
+  var area = _labelsAround(canvas, e, rect, showing);
+  var clipping = _clipArriving(canvas, area, animation, showing);
 
   // Notes bound to the data on an axisless kind find their items where it
   // draws them (chart_notes.dart), added to any gathering already going.
@@ -199,8 +129,98 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   }
 
   if (clipping) canvas.restore();
+  _labelsOver(canvas, e, rect, showing);
+}
 
-  if (floating) {
+/// _asDrawn is [e] as its way draws it. A scatter sized by a third number:
+/// its first series drawn, each point as big as the second says (by area);
+/// the second is no axis's. An area of shares of the whole: each band its
+/// running total of the shares, the largest drawn first so each smaller
+/// lies over it. Both worked out once a reading and kept by the data. A
+/// morph is the renderer's (chart_morph.dart); anywhere else (a thumbnail,
+/// the Studio) it comes up as a fade.
+ChartElement _asDrawn(ChartElement e) {
+  if (e.type == ChartType.scatter &&
+      e.way == ChartWay.scatterSized &&
+      e.data.series.length > 1) {
+    var (data, sizes) =
+        keptBy(e.data, "sized scatter", null, () => _sizedScatter(e.data));
+    e = e.copyWith(data: data, reading: e.reading.copyWith(sizes: sizes));
+  }
+  if (e.type == ChartType.area &&
+      e.way == ChartWay.areaShare &&
+      e.data.series.length > 1) {
+    e = e.copyWith(
+        yMin: 0,
+        yMax: 100,
+        data: keptBy(e.data, "area shares", null, () => _areaShares(e.data)),
+        reading: e.reading.copyWith(named: const []));
+  }
+  if (e.animation.preset == ChartAnimationPreset.morph) {
+    e = e.copyWith(
+        animation: e.animation.copyWith(preset: ChartAnimationPreset.fadeIn));
+  }
+  return e;
+}
+
+/// _labelsAround is the area left for the picture in [e]'s body once its
+/// labels have their room. Labels either stack above the chart, taking
+/// height, or float over it, taking none and drawn after it so they stay
+/// readable (_labelsOver). A one-series chart gets a key too; one dragged
+/// off its slot takes no room and is drawn over the plot.
+Rect _labelsAround(
+    ui.Canvas canvas, ChartElement e, Rect rect, double showing) {
+  var body = e.body.rectIn(rect);
+  if (e.floatingLabels) {
+    if (gatheringParts) {
+      for (var MapEntry(:key, :value) in _labelPlaces(e, rect).entries) {
+        notePart(
+            switch (key) {
+              ChartLabelPart.title => ChartPartKind.title,
+              ChartLabelPart.description => ChartPartKind.description,
+              ChartLabelPart.legend => ChartPartKind.legend,
+            },
+            value);
+      }
+    }
+    return body;
+  }
+  var area = _labelsStacked(canvas, e, body);
+  if (e.showLegend && !e.legend.hasPlace) {
+    var was = area;
+    area = _legend(canvas, area, e, showing);
+    // Measured again only while the parts are being gathered.
+    if (gatheringParts) {
+      notePart(ChartPartKind.legend, _legendBlock(e, was, 1));
+    }
+  }
+  return area;
+}
+
+/// _clipArriving clips [area] to how far a wipe or sweep has come, and
+/// says whether it did: those two are a clip round the whole plot; every
+/// other preset is per item, where the items are drawn.
+bool _clipArriving(
+    ui.Canvas canvas, Rect area, ChartAnimation animation, double showing) {
+  var clipping = animation.on &&
+      showing < 1 &&
+      (animation.preset == ChartAnimationPreset.wipe ||
+          animation.preset == ChartAnimationPreset.sweep);
+  if (!clipping) return false;
+  canvas.save();
+  if (animation.preset == ChartAnimationPreset.wipe) {
+    canvas.clipRect(Rect.fromLTWH(area.left, area.top,
+        area.width * animation.ease.apply(showing), area.height));
+  } else {
+    canvas.clipPath(_wedge(area, animation.ease.apply(showing)));
+  }
+  return true;
+}
+
+/// _labelsOver draws what goes over the picture: floating labels where they
+/// are placed, or a key dragged off its slot on a chart with stacked labels.
+void _labelsOver(ui.Canvas canvas, ChartElement e, Rect rect, double showing) {
+  if (e.floatingLabels) {
     _placedLabel(canvas, rect, liveWords(e.shown, e.title), e.titleBox,
         defaultTitlePlacement, e.titleSpec);
     _placedLabel(
@@ -210,11 +230,8 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
         e.descriptionBox,
         defaultDescriptionPlacement(e.titleBox, e.title.isNotEmpty),
         _descriptionSpec(e));
-    if (e.showLegend) {
-      _legend(canvas, rect, e, showing);
-    }
+    if (e.showLegend) _legend(canvas, rect, e, showing);
   } else if (e.showLegend && e.legend.hasPlace) {
-    // A key dragged off its slot on a chart with stacked labels.
     _legend(canvas, rect, e, showing);
   }
 }
@@ -236,7 +253,7 @@ List<ChartPart> chartPartsOf(ChartElement e, Rect rect, {ui.Canvas? canvas}) {
 /// writing, in the element's own coordinates. The stage hit-tests these, so
 /// they come from the painter's own measurement.
 Map<ChartLabelPart, Rect> chartLabelPlaces(ChartElement e, Rect rect) =>
-    _labelPlaces(e, chartInner(e, rect));
+    _labelPlaces(e, _inner(e, rect));
 
 Map<ChartLabelPart, Rect> _labelPlaces(ChartElement e, Rect rect) {
   if (!e.floatingLabels) {
@@ -356,16 +373,16 @@ void _placeholder(ui.Canvas canvas, Rect rect, ChartElement e) {
       clip: true);
 }
 
-/// LegendEntry is one line of the key: its swatch, its name, and [series],
+/// _LegendEntry is one line of the key: its swatch, its name, and [series],
 /// the series it stands for, which makes it pressable (chartLegendRects);
 /// -1 for a pie's categories or what up and down mean.
-class LegendEntry {
+class _LegendEntry {
   final Color colour;
   final String name;
   final int series;
   final bool hidden;
 
-  const LegendEntry(this.colour, this.name,
+  const _LegendEntry(this.colour, this.name,
       {this.series = -1, this.hidden = false});
 }
 
@@ -373,7 +390,7 @@ class LegendEntry {
 /// series, the categories (a pie's slices), or what up and down mean. Radial
 /// bars have no room for numbers on the rings, so their values are written
 /// in the key.
-List<LegendEntry> _legendEntries(ChartElement e, double reveal) {
+List<_LegendEntry> _legendEntries(ChartElement e, double reveal) {
   var data = e.data;
   switch (e.keyShows) {
     case ChartKeyShows.none:
@@ -382,20 +399,20 @@ List<LegendEntry> _legendEntries(ChartElement e, double reveal) {
       // A candle closed up or down; anything else went up or down.
       var candles = e.type.isCandles;
       return [
-        LegendEntry(e.riseColor, candles ? "Closed up" : "Up"),
-        LegendEntry(e.fallColor, candles ? "Closed down" : "Down"),
+        _LegendEntry(e.riseColor, candles ? "Closed up" : "Up"),
+        _LegendEntry(e.fallColor, candles ? "Closed down" : "Down"),
       ];
     case ChartKeyShows.series:
       return [
         for (var (i, s) in data.series.indexed)
-          LegendEntry(s.color, s.name, series: i, hidden: s.hidden),
+          _LegendEntry(s.color, s.name, series: i, hidden: s.hidden),
       ];
     case ChartKeyShows.categories:
       var values =
           data.series.isEmpty ? const <double>[] : data.series.first.values;
       return [
         for (var i = 0; i < values.length; i++)
-          LegendEntry(
+          _LegendEntry(
             itemColour(e, i),
             _legendName(
                 e, i, values[i], sliceProgress(e, reveal, i, values.length)),
@@ -417,8 +434,11 @@ String _legendName(ChartElement e, int i, double value, SliceProgress slice) {
 
 /// legendEntriesForTest is [_legendEntries], for tests.
 @visibleForTesting
-List<LegendEntry> legendEntriesForTest(ChartElement e, double reveal) =>
-    _legendEntries(e, reveal);
+List<({Color colour, String name, int series, bool hidden})>
+    legendEntriesForTest(ChartElement e, double reveal) => [
+          for (var k in _legendEntries(e, reveal))
+            (colour: k.colour, name: k.name, series: k.series, hidden: k.hidden)
+        ];
 
 /// legendLeavesForTest is the area left for the chart once the key has
 /// taken its share: a bitmap test would find the swatches, not the bars.
@@ -429,7 +449,7 @@ Rect legendLeavesForTest(ChartElement e, Rect area) =>
 /// _LegendLayout is the key measured but not yet drawn: its rows and size.
 /// Shared by drawing, layout and the stage's hit-testing.
 class _LegendLayout {
-  final List<List<(LegendEntry, TextPainter)>> rows;
+  final List<List<(_LegendEntry, TextPainter)>> rows;
   final double swatch;
   final double gap;
   final double rowHeight;
@@ -471,8 +491,8 @@ _LegendLayout? _measureLegend(ChartElement e, Rect area, double reveal) {
       ),
   ];
 
-  var rows = <List<(LegendEntry, TextPainter)>>[];
-  var row = <(LegendEntry, TextPainter)>[];
+  var rows = <List<(_LegendEntry, TextPainter)>>[];
+  var row = <(_LegendEntry, TextPainter)>[];
   var used = 0.0;
   for (var item in items) {
     if (legend.vertical) {
@@ -511,7 +531,7 @@ _LegendLayout? _measureLegend(ChartElement e, Rect area, double reveal) {
 List<(int, Rect)> chartLegendRects(ChartElement e, Rect bounds) {
   if (!e.showLegend || e.data.series.isEmpty) return const [];
 
-  var area = _legendArea(e, chartInner(e, bounds));
+  var area = _legendArea(e, _inner(e, bounds));
   var layout = _measureLegend(e, area, 1);
   if (layout == null) return const [];
 
@@ -567,7 +587,7 @@ Rect _legendBlock(ChartElement e, Rect area, double reveal) {
 /// for the stage on a key's first drag, so it does not jump.
 Rect chartLegendBlock(ChartElement e, Rect bounds) {
   if (!e.showLegend || e.data.series.isEmpty) return Rect.zero;
-  return _legendBlock(e, _legendArea(e, chartInner(e, bounds)), 1);
+  return _legendBlock(e, _legendArea(e, _inner(e, bounds)), 1);
 }
 
 /// _legend draws the key and returns what is left for the chart.

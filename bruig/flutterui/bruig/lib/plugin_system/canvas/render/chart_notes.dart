@@ -31,10 +31,47 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
     List<ChartPart> marks, double arrived) {
   var notes = boundNotes(e);
   if (notes.isEmpty || arrived <= 0) return;
-  var d = e.data;
-  var size = math.max(9.0, e.labelSpec.fontSize * 0.85);
+  var on = _BoundNotes(canvas, area, e, marks, arrived);
+  for (var (k, note) in notes) {
+    switch (note.kind) {
+      case ChartNoteKind.label:
+        on.label(note, k);
+      case ChartNoteKind.callout || ChartNoteKind.arrow:
+        on.callout(note, k);
+      case ChartNoteKind.bracket:
+        on.bracket(note, k);
+      case ChartNoteKind.band || ChartNoteKind.line:
+        // Only charts on axes have a plot to lay them across.
+        break;
+    }
+  }
+}
+
+/// _BoundNotes is where the kinds without axes draw their notes: over
+/// [marks], the parts the chart noted, with the words kept clear of them.
+/// The line of a callout or bracket draws on first, then its words.
+class _BoundNotes {
+  final ui.Canvas canvas;
+  final Rect area;
+  final ChartElement e;
+  final List<ChartPart> marks;
+  final double size, line, shown;
+  late final LabelPlacer placer;
+
+  _BoundNotes(this.canvas, this.area, this.e, this.marks, double arrived)
+      : size = math.max(9.0, e.labelSpec.fontSize * 0.85),
+        line = (arrived / 0.6).clamp(0.0, 1.0),
+        shown = ((arrived - 0.4) / 0.6).clamp(0.0, 1.0) {
+    placer = LabelPlacer(area, keepClear: [
+      for (var p in marks)
+        if (p.kind == ChartPartKind.mark)
+          p.rect.deflate(p.rect.shortestSide * 0.2)
+    ]);
+  }
+
+  /// markOf is all of the item named [who] as drawn; null where it was not.
   Rect? markOf(String who) {
-    var i = d.categories.indexOf(who);
+    var i = e.data.categories.indexOf(who);
     if (i < 0) return null;
     Rect? r;
     for (var p in marks) {
@@ -47,85 +84,87 @@ void paintBoundNotes(ui.Canvas canvas, Rect area, ChartElement e,
   ChartText words(String text, Color colour) =>
       chartNoteWords(e, size, text, colour);
 
-  var placer = LabelPlacer(area, keepClear: [
-    for (var p in marks)
-      if (p.kind == ChartPartKind.mark)
-        p.rect.deflate(p.rect.shortestSide * 0.2)
-  ]);
-  var line = (arrived / 0.6).clamp(0.0, 1.0);
-  var shown = ((arrived - 0.4) / 0.6).clamp(0.0, 1.0);
+  ChartText said(ChartNote note) => words(
+      note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
+      inkOn(note.colour));
 
-  void pill(ChartText tp, Rect at, Color colour) =>
-      paintNotePill(canvas, tp, at, colour, shown);
+  void pill(ChartText tp, Rect at, Color colour, int k) {
+    paintNotePill(canvas, tp, at, colour, shown);
+    notePart(ChartPartKind.note, at, index: k);
+  }
 
-  for (var (k, note) in notes) {
-    var ink = inkOn(note.colour);
-    switch (note.kind) {
-      case ChartNoteKind.label:
-        var r = markOf(note.who);
-        if (r == null) continue;
-        var tp = words(
-            note.text.isEmpty ? note.who : liveWords(e.shown, note.text), ink);
-        var at = Rect.fromCenter(
-            center: r.center, width: tp.width + 14, height: tp.height + 8);
-        pill(tp, at, note.colour);
-        notePart(ChartPartKind.note, at, index: k);
-      case ChartNoteKind.callout || ChartNoteKind.arrow:
-        var r = markOf(note.who);
-        if (r == null) continue;
-        var to = r.center;
-        var arrow = note.kind == ChartNoteKind.arrow;
-        var tp = words(
-            note.text.isEmpty ? note.who : liveWords(e.shown, note.text), ink);
-        var box = Size(tp.width + 14, tp.height + 8);
-        var reach = r.shortestSide / 2 + size * (arrow ? 3.2 : 1.4);
-        var at = placer.place(LabelPlacer.around(to, box, reach)) ??
-            Rect.fromCenter(
-                center: to.translate(0, -reach - box.height / 2),
-                width: box.width,
-                height: box.height);
-        paintNoteLine(canvas, at, to, note.colour,
-            arrow: arrow, line: line, size: size);
-        pill(tp, at, note.colour);
-        notePart(ChartPartKind.note, at, index: k);
-      case ChartNoteKind.bracket:
-        var a = markOf(note.who), b = markOf(note.whom);
-        if (a == null || b == null) continue;
-        var ia = d.categories.indexOf(note.who),
-            ib = d.categories.indexOf(note.whom);
-        var gap = d.valueAt(0, ib) - d.valueAt(0, ia);
-        var said = note.text.isEmpty
-            ? "${gap > 0 ? "+" : ""}${formatSeries(e, 0, gap)}"
-            : liveWords(e.shown, note.text);
-        // A curve between them, bowed away from the middle, the gap on it.
-        var p0 = a.center, p1 = b.center;
-        var mid = (p0 + p1) / 2;
-        var away = mid - area.center;
-        var bow = away.distance < 1
-            ? Offset(0, -size * 3)
-            : away / away.distance * size * 3;
-        var c = mid + bow;
-        var path = Path()
-          ..moveTo(p0.dx, p0.dy)
-          ..quadraticBezierTo(c.dx, c.dy, p1.dx, p1.dy);
-        for (var m in path.computeMetrics()) {
-          canvas.drawPath(
-              m.extractPath(0, m.length * line),
-              Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.8
-                ..strokeCap = StrokeCap.round
-                ..color = note.colour);
-        }
-        var tp = words(said, ink);
-        var top = (p0 + p1) / 4 + c / 2;
-        var at = Rect.fromCenter(
-            center: top, width: tp.width + 14, height: tp.height + 8);
-        pill(tp, at, note.colour);
-        notePart(ChartPartKind.note, at, index: k);
-      default:
-        break;
+  /// label is a pill on its item.
+  void label(ChartNote note, int k) {
+    var r = markOf(note.who);
+    if (r == null) return;
+    var tp = said(note);
+    pill(
+        tp,
+        Rect.fromCenter(
+            center: r.center, width: tp.width + 14, height: tp.height + 8),
+        note.colour,
+        k);
+  }
+
+  /// callout is words placed clear of the marks on a line (or an arrow) to
+  /// their item.
+  void callout(ChartNote note, int k) {
+    var r = markOf(note.who);
+    if (r == null) return;
+    var to = r.center;
+    var arrow = note.kind == ChartNoteKind.arrow;
+    var tp = said(note);
+    var box = Size(tp.width + 14, tp.height + 8);
+    var reach = r.shortestSide / 2 + size * (arrow ? 3.2 : 1.4);
+    var at = placer.place(LabelPlacer.around(to, box, reach)) ??
+        Rect.fromCenter(
+            center: to.translate(0, -reach - box.height / 2),
+            width: box.width,
+            height: box.height);
+    paintNoteLine(canvas, at, to, note.colour,
+        arrow: arrow, line: line, size: size);
+    pill(tp, at, note.colour, k);
+  }
+
+  /// bracket is a curve between two items, bowed away from the middle, the
+  /// gap between their values on it.
+  void bracket(ChartNote note, int k) {
+    var d = e.data;
+    var a = markOf(note.who), b = markOf(note.whom);
+    if (a == null || b == null) return;
+    var ia = d.categories.indexOf(note.who),
+        ib = d.categories.indexOf(note.whom);
+    var gap = d.valueAt(0, ib) - d.valueAt(0, ia);
+    var text = note.text.isEmpty
+        ? "${gap > 0 ? "+" : ""}${formatSeries(e, 0, gap)}"
+        : liveWords(e.shown, note.text);
+    var p0 = a.center, p1 = b.center;
+    var mid = (p0 + p1) / 2;
+    var away = mid - area.center;
+    var bow = away.distance < 1
+        ? Offset(0, -size * 3)
+        : away / away.distance * size * 3;
+    var c = mid + bow;
+    var path = Path()
+      ..moveTo(p0.dx, p0.dy)
+      ..quadraticBezierTo(c.dx, c.dy, p1.dx, p1.dy);
+    for (var m in path.computeMetrics()) {
+      canvas.drawPath(
+          m.extractPath(0, m.length * line),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8
+            ..strokeCap = StrokeCap.round
+            ..color = note.colour);
     }
+    var tp = words(text, inkOn(note.colour));
+    var top = (p0 + p1) / 4 + c / 2;
+    pill(
+        tp,
+        Rect.fromCenter(
+            center: top, width: tp.width + 14, height: tp.height + 8),
+        note.colour,
+        k);
   }
 }
 
