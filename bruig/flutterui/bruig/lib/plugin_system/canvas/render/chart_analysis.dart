@@ -12,21 +12,6 @@ import 'package:flutter/painting.dart';
 // marimekko of each row's parts sized by its total. Drawn like the kinds in
 // chart_extra.dart: no axes, arriving an item at a time, noting their marks.
 
-void paintAnalysis(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  if (e.data.series.isEmpty || e.data.categories.isEmpty) return;
-  var way = e.way;
-  switch (e.type) {
-    case ChartType.boxPlot:
-      _boxPlot(canvas, area, e, reveal, way!);
-    case ChartType.bump:
-      _bump(canvas, area, e, reveal, way!);
-    case ChartType.marimekko:
-      _marimekko(canvas, area, e, reveal);
-    default:
-      break;
-  }
-}
-
 /// _scale writes a few values up [plot]'s left, [lo] to [hi], lines across.
 void _scale(ui.Canvas canvas, Rect plot, ChartElement e, double lo, double hi,
     double left) {
@@ -59,11 +44,11 @@ double _q(List<double> v, double p) {
   return v[lo] + (v[hi] - v[lo]) * (at - lo);
 }
 
-/// _boxPlot is a box for each series (each column of numbers, its rows the
+/// paintBoxPlot is a box for each series (each column of numbers, its rows the
 /// samples): the middle half, the median, whiskers to the furthest within
 /// one and a half box heights, dots beyond. As a violin, the spread's shape
 /// mirrored; with "dots", every value over a faint box.
-void _boxPlot(
+void paintBoxPlot(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data;
   var groups = [
@@ -189,10 +174,10 @@ void _boxPlot(
 
 // ------------------------------------------------------------ bump chart
 
-/// _bump is each series' place over the periods (the categories), ranked by
+/// paintBump is each series' place over the periods (the categories), ranked by
 /// value in each, largest first; in its places way the values are already
 /// places, 1 the top. A line each through its places, named at both ends.
-void _bump(
+void paintBump(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, periods = d.categories.length, n = d.series.length;
   if (periods < 1 || n < 2) return;
@@ -297,9 +282,10 @@ void _bump(
 
 // ------------------------------------------------------------ marimekko
 
-/// _marimekko is each row a column as wide as its total, split by its
+/// paintMarimekko is each row a column as wide as its total, split by its
 /// parts' shares (the series): market share by region, size and split.
-void _marimekko(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
+void paintMarimekko(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var d = e.data, n = d.categories.length, parts = d.series.length;
   // Numbers so large their total overflows are scaled alike (chartDown).
   var most = 0.0;

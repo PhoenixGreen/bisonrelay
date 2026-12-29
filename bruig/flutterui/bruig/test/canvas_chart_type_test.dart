@@ -184,7 +184,8 @@ void main() {
         for (var w in _ways(k.type)) {
           var read = <ChartColourKind>{};
           for (var base in charts) {
-            var c = _dressed(base, w);
+            // With the key on: what it lists is drawn too.
+            var c = _dressed(base, w).copyWith(showLegend: true);
             var before = await _shot(c);
             for (var kind in ChartColourKind.values) {
               if (read.contains(kind)) continue;
@@ -252,7 +253,8 @@ void main() {
             reason: "$name: series");
       }
     }
-    // The key draws what the marks may not: a candle's up and down.
+    // The key lists only what the marks draw: no up and down for candles
+    // printed in one ink.
     var mono = _dressed(
         _charts(chartKinds.firstWhere((k) => k.type.isCandles))
             .firstWhere((c) => c.data.series.length >= 4),
@@ -267,6 +269,6 @@ void main() {
     }
 
     expect(seesRise(mono), isFalse);
-    expect(seesRise(mono.copyWith(showLegend: true)), isTrue);
+    expect(seesRise(mono.copyWith(showLegend: true)), isFalse);
   });
 }

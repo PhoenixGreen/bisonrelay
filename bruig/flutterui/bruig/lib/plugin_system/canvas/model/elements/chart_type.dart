@@ -1,21 +1,23 @@
-// chart_type.dart is what each kind of chart is: its name, its family (which
-// painter draws it and whether it has axes), its ways and the colours each
-// way draws. A new type is added here; the compiler then asks for its
-// family, and the tests for its gallery kind and painter.
+// chart_type.dart is what each kind of chart is: its name, its family
+// (whether it has axes, and which painters draw it), its ways and the
+// colours each way draws. A new type or way is added here; the compiler
+// then asks for its family and its painter (render/chart_ways.dart), and
+// the tests for its gallery kind.
 
-/// ChartFamily is which painter draws a type, and so whether it has axes.
+/// ChartFamily is which painters draw a type, and so whether it has axes.
 enum ChartFamily {
   /// axes is drawn on x and y axes (chart_cartesian.dart): bars, lines,
   /// points, candles.
   axes,
 
   /// round is drawn whole, out of the values' shares, with no axes
-  /// (chart_circular.dart): a pie, a doughnut, a waffle, radial bars, radar.
+  /// (chart_circular.dart, its other ways chart_variants.dart): a pie, a
+  /// doughnut, a waffle, radial bars, radar.
   round,
 
-  /// infographic is drawn with no axes by chart_infographic.dart, or by the
-  /// painters it hands to (chart_extra.dart, chart_analysis.dart,
-  /// chart_variants.dart, chart_timelines.dart).
+  /// infographic is drawn with no axes by chart_infographic.dart,
+  /// chart_variants.dart, chart_timelines.dart, chart_extra.dart and
+  /// chart_analysis.dart, as the table of ways (chart_ways.dart) says.
   infographic,
 }
 
@@ -23,6 +25,11 @@ enum ChartFamily {
 /// the series' colours, the colours by category (ChartElement.sliceColors)
 /// and the up and down colours (riseColor, fallColor).
 enum ChartColourKind { series, slices, riseFall }
+
+/// ChartKeyShows is what a chart's key lists: its categories in their
+/// colours (a pie's slices), its series in theirs, what up and down mean,
+/// or nothing, for a way drawn in no colours of its own.
+enum ChartKeyShows { categories, series, riseFall, none }
 
 const _series = ChartColourKind.series;
 const _slices = ChartColourKind.slices;
@@ -95,15 +102,18 @@ enum ChartType {
   /// offers, and what a colour count treats as seen.
   Set<ChartColourKind> coloursDrawn(ChartWay? way) => way?._drawn ?? _drawn;
 
-  /// keysCategories is whether its key lists the categories in their
-  /// colours (a pie's slices) rather than the series in theirs.
-  bool get keysCategories =>
-      (family == ChartFamily.round && this != radar) ||
-      (family == ChartFamily.infographic &&
-          // Coloured by their series (parts, groups, lines), as the key names.
-          this != marimekko &&
-          this != boxPlot &&
-          this != bump);
+  /// keyShows is what the key of a chart of this type, drawn [way], lists:
+  /// only colours its marks draw (coloursDrawn), so the key never names a
+  /// colour the picture lacks. Categories where they are coloured apart,
+  /// but on axes, where they are named along the axis and a bar's own
+  /// colour is beside it; else the series; else up and down.
+  ChartKeyShows keyShows(ChartWay? way) {
+    var drawn = coloursDrawn(way);
+    if (drawn.contains(_slices) && !hasAxes) return ChartKeyShows.categories;
+    if (drawn.contains(_series)) return ChartKeyShows.series;
+    if (drawn.contains(_riseFall)) return ChartKeyShows.riseFall;
+    return ChartKeyShows.none;
+  }
 
   /// isCandles is the one type that reads four series as a single mark.
   bool get isCandles => this == candlestick;

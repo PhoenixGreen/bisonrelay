@@ -467,6 +467,17 @@ class ChartElement extends CanvasElement implements SheetView {
   /// for a type drawn one way.
   ChartWay? get way => ChartWay.of(type, design.mode);
 
+  /// keyShows is what its key lists (ChartType.keyShows): nothing for
+  /// candles short of their four series, which draw no candle.
+  ChartKeyShows get keyShows => type.needsFourSeries && data.series.length < 4
+      ? ChartKeyShows.none
+      : type.keyShows(way);
+
+  /// pictoCounted is whether its way reads [pictoCount]: icons sharing out
+  /// the whole do; a row's icon a unit and one big icon do not, so the
+  /// panels offer How many only here.
+  bool get pictoCounted => way == ChartWay.pictogramIcons;
+
   /// barShare is the share of its slot a bar fills: what barGap leaves, the
   /// gap held to 0-0.9 however it was set (a design device writes any value).
   double get barShare => 1 - barGap.clamp(0.0, 0.9);
@@ -689,19 +700,15 @@ class ChartElement extends CanvasElement implements SheetView {
   /// hidden while they are off, the axis labels' (none is the label type's,
   /// and stays none) while those labels are off, the points' and the ground
   /// while transparent (as they are saved). The series', slices' and up and
-  /// down colours are seen where its way draws them (ChartType.coloursDrawn)
-  /// or its key does.
+  /// down colours are seen where its way draws them (ChartType.coloursDrawn);
+  /// its key lists no others (keyShows).
   @override
   ChartElement mapOwnColours(ColourMap f) {
     var p = ColourPass(f);
     var drawn = type.coloursDrawn(way);
-    var keyed = showLegend && this.data.series.isNotEmpty;
-    var slicesShown = drawn.contains(ChartColourKind.slices) ||
-        (keyed && type.keysCategories);
-    var keysSeries = keyed && !type.keysCategories && !type.isCandles;
+    var slicesShown = drawn.contains(ChartColourKind.slices);
     // A slice without a colour of its own may take its series'.
-    var seriesShown =
-        drawn.contains(ChartColourKind.series) || slicesShown || keysSeries;
+    var seriesShown = drawn.contains(ChartColourKind.series) || slicesShown;
     var data =
         p.part(this.data, (d) => d.mapColours(f.shownOnlyIf(seriesShown)));
     var animation = p.part(this.animation, (a) => a.mapColours(f));
@@ -711,8 +718,7 @@ class ChartElement extends CanvasElement implements SheetView {
     var yLabelColor = p.orNone(this.yLabelColor, shown: showYLabels);
     var gridColor = p(this.gridColor, shown: showGrid);
     var axisColor = p(this.axisColor, shown: showAxes);
-    var riseFallShown =
-        drawn.contains(ChartColourKind.riseFall) || (keyed && type.isCandles);
+    var riseFallShown = drawn.contains(ChartColourKind.riseFall);
     var riseColor = p(this.riseColor, shown: riseFallShown);
     var fallColor = p(this.fallColor, shown: riseFallShown);
     var sliceColors = p.list(this.sliceColors, (c) => p(c, shown: slicesShown));

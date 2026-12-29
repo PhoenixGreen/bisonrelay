@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_analysis.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_notes.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
@@ -16,33 +15,6 @@ import 'package:flutter/painting.dart';
 // kinds they have no axes, arrive an item at a time (sliceProgress), take a
 // highlight's colour, and note their marks. Each way is a ChartWay.
 
-void paintExtra(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  if (e.data.series.isEmpty || e.data.categories.isEmpty) return;
-  var way = e.way;
-  switch (e.type) {
-    case ChartType.diverging:
-      _diverging(canvas, area, e, reveal, way!);
-    case ChartType.dumbbell:
-      _dumbbell(canvas, area, e, reveal, way!);
-    case ChartType.waterfall:
-      _waterfall(canvas, area, e, reveal, way!);
-    case ChartType.heatmap:
-      _heatmap(canvas, area, e, reveal, way!);
-    case ChartType.bigNumber:
-      _bigNumber(canvas, area, e, reveal, way!);
-    case ChartType.beeswarm:
-      _beeswarm(canvas, area, e, reveal, way!);
-    case ChartType.parliament:
-      _parliament(canvas, area, e, reveal, way!);
-    case ChartType.tileMap:
-      _tileMap(canvas, area, e, reveal, way!);
-    case ChartType.pyramid:
-      _pyramid(canvas, area, e, reveal, way!);
-    default:
-      paintAnalysis(canvas, area, e, reveal);
-  }
-}
-
 // ------------------------------------------------------------ shared bits
 
 Color _shade(Color lo, Color hi, double f) =>
@@ -50,7 +22,7 @@ Color _shade(Color lo, Color hi, double f) =>
 
 // ------------------------------------------------------------ diverging
 
-void _diverging(
+void paintDiverging(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   if (way == ChartWay.divergingLikert && d.series.length >= 2) {
@@ -242,7 +214,7 @@ void _likert(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ dumbbell
 
-void _dumbbell(
+void paintDumbbell(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   if (d.series.length < 2) return;
@@ -372,52 +344,63 @@ bool _isTotal(String name) =>
     RegExp(r"total|^end$|^start$|balance", caseSensitive: false)
         .hasMatch(name.trim());
 
-void _waterfall(
+/// _Step is one step of a waterfall: its name, where it runs from and to,
+/// whether it is a running total, and the category it stands for (-1 for
+/// the end it adds), whose highlight and part it takes.
+class _Step {
+  final String name;
+  final double from, to;
+  final bool total;
+  final int category;
+  const _Step(this.name, this.from, this.to, this.total, this.category);
+}
+
+void paintWaterfall(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data;
   // The steps: the first is where it starts, a total-named one is the
-  // running total, and the end is added when it isn't there.
-  var steps = <(String, double, double, bool)>[]; // name, from, to, total
+  // running total, and the end is added when it isn't there. An empty row
+  // is no step.
+  var steps = <_Step>[];
   var acc = 0.0;
   for (var i = 0; i < d.categories.length; i++) {
     var v = chartValue(e, 0, i);
     if (v.isNaN) continue;
     var name = d.categories[i];
     if (steps.isEmpty) {
-      steps.add((name, 0, v, true));
+      steps.add(_Step(name, 0, v, true, i));
       acc = v;
     } else if (_isTotal(name)) {
-      steps.add((name, 0, acc, true));
+      steps.add(_Step(name, 0, acc, true, i));
     } else {
-      steps.add((name, acc, acc + v, false));
+      steps.add(_Step(name, acc, acc + v, false, i));
       acc += v;
     }
   }
   if (steps.isEmpty) return;
-  if (!steps.last.$4) steps.add(("End", 0, acc, true));
+  if (!steps.last.total) steps.add(_Step("End", 0, acc, true, -1));
   var lo = 0.0, hi = 0.0;
   for (var s in steps) {
-    lo = math.min(lo, math.min(s.$2, s.$3));
-    hi = math.max(hi, math.max(s.$2, s.$3));
+    lo = math.min(lo, math.min(s.from, s.to));
+    hi = math.max(hi, math.max(s.from, s.to));
   }
   if (hi - lo <= 0) return;
   var n = steps.length, fs = e.valueSpec.fontSize;
   var totalColour = e.words.quiet(0.55);
-  Color colourOf(int i) {
-    var s = steps[i];
-    var c = s.$4 ? totalColour : (s.$3 >= s.$2 ? e.riseColor : e.fallColor);
-    return i < d.categories.length ? itemColour(e, i, c) : c;
+  Color colourOf(_Step s) {
+    var c =
+        s.total ? totalColour : (s.to >= s.from ? e.riseColor : e.fallColor);
+    return s.category >= 0 ? itemColour(e, s.category, c) : c;
   }
 
-  String says(int i) {
-    var s = steps[i];
-    if (s.$4) return e.words.format(s.$3);
-    var ch = s.$3 - s.$2;
+  String says(_Step s) {
+    if (s.total) return e.words.format(s.to);
+    var ch = s.to - s.from;
     return "${ch >= 0 ? "+" : "−"}${e.words.format(ch.abs())}";
   }
 
   if (way == ChartWay.waterfallDown) {
-    var nameW = e.words.nameRoom(steps.map((s) => s.$1), area.width * 0.3);
+    var nameW = e.words.nameRoom(steps.map((s) => s.name), area.width * 0.3);
     var plot = Rect.fromLTRB(
         area.left + nameW, area.top, area.right - fs * 3.5, area.bottom);
     double x(double v) => plot.left + (v - lo) / (hi - lo) * plot.width;
@@ -427,16 +410,16 @@ void _waterfall(
       if (p.gone) continue;
       var s = steps[i];
       var y = plot.top + rowH * i + (rowH - bh) / 2;
-      var a = x(math.min(s.$2, s.$3)), b = x(math.max(s.$2, s.$3));
+      var a = x(math.min(s.from, s.to)), b = x(math.max(s.from, s.to));
       var r = Rect.fromLTWH(a, y, (b - a) * p.size, bh);
-      notePart(ChartPartKind.mark, r, series: 0, index: i);
-      canvas.drawRect(r, Paint()..color = p.tint(colourOf(i)));
+      notePart(ChartPartKind.mark, r, series: 0, index: s.category);
+      canvas.drawRect(r, Paint()..color = p.tint(colourOf(s)));
       if (e.showXLabels) {
-        ChartWords.write(canvas, s.$1, e.words.label(TextAlignSpec.right),
+        ChartWords.write(canvas, s.name, e.words.label(TextAlignSpec.right),
             Rect.fromLTRB(area.left, y, plot.left - 6, y + bh));
       }
       if (e.showValues && p.size > 0.9) {
-        ChartWords.write(canvas, says(i), e.words.figure(TextAlignSpec.left),
+        ChartWords.write(canvas, says(s), e.words.figure(TextAlignSpec.left),
             Rect.fromLTWH(r.right + 4, y, fs * 3.4, bh));
       }
     }
@@ -455,26 +438,26 @@ void _waterfall(
     if (p.gone) continue;
     var s = steps[i];
     var x = plot.left + slot * i + (slot - bw) / 2;
-    var top = y(math.max(s.$2, s.$3)), bottom = y(math.min(s.$2, s.$3));
+    var top = y(math.max(s.from, s.to)), bottom = y(math.min(s.from, s.to));
     var grow = (bottom - top) * p.size;
     // Down steps hang from their top; the rest stand on their bottom.
-    var r = s.$3 >= s.$2 || s.$4
+    var r = s.to >= s.from || s.total
         ? Rect.fromLTRB(x, bottom - grow, x + bw, bottom)
         : Rect.fromLTRB(x, top, x + bw, top + grow);
-    notePart(ChartPartKind.mark, r, series: 0, index: i);
+    notePart(ChartPartKind.mark, r, series: 0, index: s.category);
     canvas.drawRRect(
         RRect.fromRectAndRadius(
             r, Radius.circular(math.min(e.barRadius, bw / 4))),
-        Paint()..color = p.tint(colourOf(i)));
+        Paint()..color = p.tint(colourOf(s)));
     if (p.size > 0.95 && i < n - 1) {
-      var level = y(s.$3);
+      var level = y(s.to);
       canvas.drawLine(
           Offset(x + bw, level), Offset(x + slot, level), connector);
     }
     if (e.showValues && p.size > 0.9) {
       ChartWords.write(
           canvas,
-          says(i),
+          says(s),
           e.words.figure(TextAlignSpec.center),
           Rect.fromCenter(
               center: Offset(x + bw / 2, top - fs * 0.8),
@@ -482,7 +465,7 @@ void _waterfall(
               height: fs * 1.4));
     }
     if (e.showXLabels) {
-      ChartWords.write(canvas, s.$1, e.words.label(TextAlignSpec.center),
+      ChartWords.write(canvas, s.name, e.words.label(TextAlignSpec.center),
           Rect.fromLTWH(x - (slot - bw) / 2, plot.bottom + 2, slot, labelH));
     }
   }
@@ -496,7 +479,7 @@ void _waterfall(
 
 // ------------------------------------------------------------ heatmap
 
-void _heatmap(
+void paintHeatmap(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length, k = d.series.length;
   var hiC = d.series.first.color;
@@ -627,7 +610,7 @@ void _heatmap(
 
 // ------------------------------------------------------------ big number
 
-void _bigNumber(
+void paintBigNumber(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   var head = e.titleSpec;
@@ -770,7 +753,7 @@ void _bigNumber(
 
 // ------------------------------------------------------------ dot spread
 
-void _beeswarm(
+void paintBeeswarm(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length, k = d.series.length;
   var all = [
@@ -945,7 +928,7 @@ List<int> _parliamentSeats(ChartElement e) {
   return waffleCells(asked, cells: mostSeats);
 }
 
-void _parliament(
+void paintParliament(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   var seats = _parliamentSeats(e);
@@ -1077,7 +1060,7 @@ void _parliament(
 
 // ------------------------------------------------------------ tile map
 
-void _tileMap(
+void paintTileMap(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   if (way == ChartWay.tileMapDrawn) {
     _drawnMap(canvas, area, e, reveal);
@@ -1293,7 +1276,7 @@ void _drawnMap(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ pyramid
 
-void _pyramid(
+void paintPyramid(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var d = e.data, n = d.categories.length;
   if (d.series.length < 2) return;

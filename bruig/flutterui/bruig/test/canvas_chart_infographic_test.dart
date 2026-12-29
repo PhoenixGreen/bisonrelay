@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_ways.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chart_infographic_test.dart is the infographic chart types (the owner,
@@ -112,7 +113,7 @@ void main() {
     var rec = ui.PictureRecorder();
     var canvas = ui.Canvas(rec);
     // Not clipped to its box, so what goes past it shows.
-    paintInfographic(canvas, const ui.Rect.fromLTWH(0, 100, 400, 90), e, 1);
+    paintChartPicture(canvas, const ui.Rect.fromLTWH(0, 100, 400, 90), e, 1);
     var image = await rec.endRecording().toImage(400, 300);
     var b = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
     var outside = 0;

@@ -754,22 +754,25 @@ List<PanelBit> _chartBits(
                     options: [for (var p in PictoShape.values) (p, p.label)],
                     onChanged: (v) => now(e.copyWith(pictoShape: v)),
                   ),
-                  CanvasNumberField(
-                    key: const ValueKey("chartPictoCount"),
-                    label: "How many",
-                    value: e.pictoCount.toDouble(),
-                    min: 1,
-                    max: 200,
-                    decimals: 0,
-                    width: 52,
-                    onChanged: (v) {
-                      begin();
-                      write(e.copyWith(pictoCount: v.round()));
-                    },
-                    onCommit: commit,
-                  ),
-                  const CanvasHint("Each icon is an equal share of the whole: "
-                      "ten, a tenth each."),
+                  if (e.pictoCounted) ...[
+                    CanvasNumberField(
+                      key: const ValueKey("chartPictoCount"),
+                      label: "How many",
+                      value: e.pictoCount.toDouble(),
+                      min: 1,
+                      max: 200,
+                      decimals: 0,
+                      width: 52,
+                      onChanged: (v) {
+                        begin();
+                        write(e.copyWith(pictoCount: v.round()));
+                      },
+                      onCommit: commit,
+                    ),
+                    const CanvasHint(
+                        "Each icon is an equal share of the whole: "
+                        "ten, a tenth each."),
+                  ],
                 ]),
           // How the data is read, where it is read differently.
           if (switch (e.type) {

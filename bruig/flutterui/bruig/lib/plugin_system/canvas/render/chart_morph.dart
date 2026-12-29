@@ -45,10 +45,7 @@ Map<String, (Path, Color)> _marks(ChartElement e, Rect rect) {
     if (p.kind != ChartPartKind.mark || p.index < 0) continue;
     if (p.index >= d.categories.length || p.series > 0) continue;
     var name = d.categories[p.index];
-    var colour = !e.type.hasAxes
-        ? itemColour(e, p.index)
-        : e.reading.colourAt(p.index) ??
-            (d.series.isEmpty ? const Color(0xFF888888) : d.series.first.color);
+    var colour = _colourOf(e, p.index);
     // Several parts of one item (a stack's): their box together.
     var had = out[name]?.$1;
     out[name] = (
@@ -59,6 +56,15 @@ Map<String, (Path, Color)> _marks(ChartElement e, Rect rect) {
     );
   }
   return out;
+}
+
+/// _colourOf is the colour item [i]'s first mark is drawn in, by its way:
+/// its colour by category where the key lists the categories, else its
+/// highlight's, its bar's own (a lone series of bars), or its series'.
+Color _colourOf(ChartElement e, int i) {
+  if (e.keyShows == ChartKeyShows.categories) return itemColour(e, i);
+  if (e.reading.colourAt(i) case var mark?) return mark;
+  return e.data.series.isEmpty ? const Color(0xFF888888) : barColour(e, i);
 }
 
 const _points = 64;

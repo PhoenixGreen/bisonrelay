@@ -4,71 +4,22 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_timelines.dart';
 import 'package:bruig/plugin_system/canvas/render/label_placer.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/painting.dart';
 
 // chart_variants.dart is the other ways the older kinds can be drawn: a
 // funnel as bars, bubble rows and clusters, a timeline down the page, a
-// gauge needle, pictogram rows, a market treemap, share bars, lollipops,
-// slope ranks, radial rings and roses, radar and waffle dots. Each is a
-// ChartWay; a kind's first way is its own painter.
-
-/// paintVariant draws [e] its chosen way, answering whether it did (false:
-/// its first way, which its own painter draws).
-bool paintVariant(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var way = e.way;
-  if (way == null || e.data.series.isEmpty || e.data.categories.isEmpty) {
-    return false;
-  }
-  if (way == e.type.ways.first) return false;
-  switch (way) {
-    case ChartWay.funnelBars || ChartWay.funnelGhost:
-      _funnelBars(canvas, area, e, reveal, ghost: way == ChartWay.funnelGhost);
-    case ChartWay.bubblesRow:
-      _bubbleRow(canvas, area, e, reveal);
-    case ChartWay.bubblesClusters:
-      _bubbleClusters(canvas, area, e, reveal);
-    case ChartWay.timelineDown:
-      _timelineDown(canvas, area, e, reveal);
-    case ChartWay.gaugeBands || ChartWay.gaugeDial:
-      _gaugeNeedle(canvas, area, e, reveal, dial: way == ChartWay.gaugeDial);
-    case ChartWay.pictogramRows:
-      _pictoRows(canvas, area, e, reveal);
-    case ChartWay.pictogramBig:
-      _pictoBig(canvas, area, e, reveal);
-    case ChartWay.treemapMarket:
-      _market(canvas, area, e, reveal);
-    case ChartWay.shareBarMiddle:
-      _fromMiddle(canvas, area, e, reveal);
-    case ChartWay.shareBarMajority:
-      _shareMajority(canvas, area, e, reveal);
-    case ChartWay.lollipopAverage || ChartWay.lollipopBig:
-      _lollies(canvas, area, e, reveal, big: way == ChartWay.lollipopBig);
-    case ChartWay.slopeRank:
-      _slopeRank(canvas, area, e, reveal);
-    case ChartWay.radialBarRings ||
-          ChartWay.radialBarBars ||
-          ChartWay.radialBarRose:
-      _radialWays(canvas, area, e, reveal, way);
-    case ChartWay.radarDots || ChartWay.radarCompare:
-      _radarDots(canvas, area, e, reveal,
-          compare: way == ChartWay.radarCompare);
-    case ChartWay.waffleDots || ChartWay.waffleRising:
-      _waffleWays(canvas, area, e, reveal, way);
-    default:
-      return paintTimelineWay(canvas, area, e, reveal, way);
-  }
-  return true;
-}
+// gauge needle, a market treemap, share bars, lollipops, slope ranks,
+// radial rings and roses, radar dots and waffle dots. Each is a ChartWay,
+// drawn where chart_ways.dart says.
 
 // ------------------------------------------------------------ funnel
 
-/// _funnelBars is each stage a bar from one edge, so lengths compare; the
+/// paintFunnelBars is each stage a bar from one edge, so lengths compare; the
 /// share kept from the stage before beside it, or (ghost) the stage before
 /// as a pale bar behind, so what was lost shows.
-void _funnelBars(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
+void paintFunnelBars(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     {required bool ghost}) {
   var v = chartSizes(e), n = v.length;
   var most = v.fold(0.0, math.max);
@@ -267,10 +218,11 @@ Rect bubbleBounds(List<Offset?> placed, List<double> r) =>
     ].fold<Rect?>(null, (a, b) => a == null ? b : a.expandToInclude(b)) ??
     Rect.zero;
 
-/// _bubbleClusters is the circles packed in a cluster a group, each named above
-/// it, all on one scale so sizes compare. A group is the word in the column the
-/// chart is coloured by; with none, each series is a group; with neither, one.
-void _bubbleClusters(
+/// paintBubbleClusters is the circles packed in a cluster a group, each
+/// named above it, all on one scale so sizes compare. A group is the word in
+/// the column the chart is coloured by; with none, each series is a group;
+/// with neither, one.
+void paintBubbleClusters(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var d = e.data, n = d.categories.length;
   // Each cluster: its name and its members as (category, series, value).
@@ -391,8 +343,9 @@ void _bubbleClusters(
   }
 }
 
-/// _bubbleRow is the circles side by side on one floor, so sizes compare.
-void _bubbleRow(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
+/// paintBubbleRow is the circles side by side on one floor, so sizes compare.
+void paintBubbleRow(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var v = chartSizes(e), n = v.length;
   var most = v.fold(0.0, math.max);
   if (most <= 0) return;
@@ -438,9 +391,10 @@ void _bubbleRow(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ timeline
 
-/// _timelineDown is the events down the page, a dot each on a line at the
+/// paintTimelineDown is the events down the page, a dot each on a line at the
 /// left and its words beside it: for a long story or portrait video.
-void _timelineDown(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
+void paintTimelineDown(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var d = e.data, n = d.categories.length;
   var line = area.left + area.width * 0.08;
   var rowH = area.height / n;
@@ -477,9 +431,10 @@ void _timelineDown(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ gauge
 
-/// _gaugeNeedle is a needle over graduated bands (darker is worse), or a
+/// paintGaugeNeedle is a needle over graduated bands (darker is worse), or a
 /// ticked dial open at the bottom: the first value as a share, as _gauge.
-void _gaugeNeedle(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
+void paintGaugeNeedle(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     {required bool dial}) {
   var v = chartSizes(e);
   // Its top as the dial's: the axis's top where set, else the values'
@@ -565,111 +520,11 @@ void _gaugeNeedle(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
   }
 }
 
-// ------------------------------------------------------------ pictogram
-
-Path _person(Rect b) {
-  var w = b.width, h = b.height;
-  return Path()
-    ..addOval(Rect.fromCircle(
-        center: Offset(b.center.dx, b.top + h * 0.2), radius: w * 0.2))
-    ..addRRect(RRect.fromRectAndCorners(
-        Rect.fromLTWH(b.left + w * 0.18, b.top + h * 0.44, w * 0.64, h * 0.56),
-        topLeft: Radius.circular(w * 0.3),
-        topRight: Radius.circular(w * 0.3)));
-}
-
-/// _pictoRows is a row of icons per category, a icon a unit, so the rows'
-/// lengths compare like bars (Isotype).
-void _pictoRows(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = chartSizes(e), n = v.length;
-  var most = v.fold(0.0, math.max);
-  if (most <= 0) return;
-  var nameW = e.words.nameRoom(e.data.categories, area.width * 0.3);
-  var rowH = area.height / n;
-  // At most twenty to a row, and as many in all as a parliament's seats:
-  // worked in doubles, as an int past the largest there is stops short and
-  // the rows run on without end.
-  var per = math.max(1.0, (most / 20).ceilToDouble());
-  var all = v.fold(0.0, (a, b) => a + b);
-  if (all / per > mostSeats) per = (all / mostSeats).ceilToDouble();
-  var size = math.min(rowH * 0.78,
-      (area.width - nameW - e.valueSpec.fontSize * 4) / (most / per + 1));
-  for (var i = 0; i < n; i++) {
-    var p = sliceProgress(e, reveal, i, n);
-    if (p.gone) continue;
-    var y = area.top + rowH * i + (rowH - size) / 2;
-    var count = (v[i] / per * p.size).round();
-    for (var k = 0; k < count; k++) {
-      canvas.drawPath(
-          _person(Rect.fromLTWH(
-              area.left + nameW + k * size * 1.05, y, size, size)),
-          Paint()..color = itemColour(e, i));
-    }
-    notePart(ChartPartKind.mark,
-        Rect.fromLTWH(area.left + nameW, y, count * size * 1.05, size),
-        series: 0, index: i);
-    if (e.showXLabels) {
-      ChartWords.write(
-          canvas,
-          e.data.categories[i],
-          e.words.label(TextAlignSpec.right),
-          Rect.fromLTRB(area.left, y, area.left + nameW - 6, y + size));
-    }
-    if (e.showValues) {
-      ChartWords.write(
-          canvas,
-          e.words.format(v[i]),
-          e.words.figure(TextAlignSpec.left),
-          Rect.fromLTWH(area.left + nameW + count * size * 1.05 + 4, y,
-              e.valueSpec.fontSize * 4, size));
-    }
-  }
-}
-
-/// _pictoBig is one large figure filled to the first share, as a glass fills.
-void _pictoBig(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
-  var v = chartSizes(e);
-  var total = v.fold(0.0, (a, b) => a + b);
-  if (total <= 0) return;
-  var share = (v.first / total) * (chartShowing(e, reveal));
-  var h = area.height * 0.96, w = h * 0.62;
-  var box = Rect.fromLTWH(
-      area.left + area.width * 0.12, area.top + (area.height - h) / 2, w, h);
-  var shape = _person(box);
-  canvas.drawPath(shape, Paint()..color = e.words.quiet(0.16));
-  canvas.save();
-  canvas.clipRect(
-      Rect.fromLTRB(box.left, box.bottom - h * share, box.right, box.bottom));
-  canvas.drawPath(shape, Paint()..color = itemColour(e, 0));
-  canvas.restore();
-  notePart(ChartPartKind.mark, box, series: 0, index: 0);
-  var text = Rect.fromLTRB(
-      box.right + area.width * 0.06, area.top, area.right, area.bottom);
-  ChartWords.write(
-      canvas,
-      "${(share * 100).round()}%",
-      e.titleSpec.copyWith(
-          align: TextAlignSpec.left,
-          verticalAlign: VerticalAlignSpec.bottom,
-          fontSize: math.min(text.width / 3, area.height * 0.3),
-          weight: 800,
-          color: itemColour(e, 0)),
-      Rect.fromLTWH(text.left, text.top, text.width, text.height * 0.55));
-  if (e.showXLabels) {
-    ChartWords.write(
-        canvas,
-        e.data.categories.first,
-        e.words.label(TextAlignSpec.left, e.labelSpec.fontSize * 1.2),
-        Rect.fromLTWH(text.left, text.top + text.height * 0.56, text.width,
-            text.height * 0.2));
-  }
-}
-
 // ------------------------------------------------------------ treemap
 
-/// _market is a market map: tiles sized by the first series, coloured by
+/// paintMarket is a market map: tiles sized by the first series, coloured by
 /// the second's sign (rise or fall), stronger the bigger the change.
-void _market(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
+void paintMarket(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var v = chartSizes(e), n = v.length;
   var change = [
     for (var i = 0; i < n; i++)
@@ -744,9 +599,10 @@ void _market(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ share bar
 
-/// _fromMiddle is two sides growing out from a centre line (the first half
+/// paintFromMiddle is two sides growing out from a centre line (the first half
 /// of the shares one way, the rest the other): a tug of war.
-void _fromMiddle(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
+void paintFromMiddle(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var v = chartSizes(e), n = v.length;
   var total = v.fold(0.0, (a, b) => a + b);
   if (total <= 0) return;
@@ -799,9 +655,9 @@ void _fromMiddle(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
         ..strokeWidth = 2);
 }
 
-/// _shareMajority is the shares in one bar with a line at the halfway
+/// paintShareMajority is the shares in one bar with a line at the halfway
 /// mark, and how many make a majority under it (an election).
-void _shareMajority(
+void paintShareMajority(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var v = chartSizes(e), n = v.length;
   var total = v.fold(0.0, (a, b) => a + b);
@@ -853,9 +709,9 @@ void _shareMajority(
 
 // ------------------------------------------------------------ lollipop
 
-/// _lollies is lollipops from the average (out either side, rise and fall
+/// paintLollies is lollipops from the average (out either side, rise and fall
 /// colours) or with the value written in a large dot.
-void _lollies(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
+void paintLollies(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
     {required bool big}) {
   var d = e.data, n = d.categories.length;
   var v = [for (var i = 0; i < n; i++) chartValue(e, 0, i)];
@@ -934,8 +790,9 @@ void _lollies(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
 
 // ------------------------------------------------------------ slope
 
-/// _slopeRank is each one from its start place to its end place, named.
-void _slopeRank(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
+/// paintSlopeRank is each one from its start place to its end place, named.
+void paintSlopeRank(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var d = e.data, n = d.categories.length;
   if (d.series.length < 2) return;
   List<int> places(int s) {
@@ -1012,10 +869,10 @@ void _slopeRank(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
 
 // ------------------------------------------------------------ radial
 
-/// _radialWays is radial bars as full rings on pale tracks (activity
+/// paintRadialWays is radial bars as full rings on pale tracks (activity
 /// rings); bars standing out from a centre circle; or a rose, a wedge per
 /// category with its area matching its value.
-void _radialWays(
+void paintRadialWays(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
   var v = chartSizes(e), n = v.length;
   var most = v.fold(0.0, math.max);
@@ -1102,11 +959,11 @@ void _radialWays(
 
 // ------------------------------------------------------------ radar
 
-/// _radarDots is each series' values as dots on the spokes, joined by thin
+/// paintRadarDots is each series' values as dots on the spokes, joined by thin
 /// lines, with no filled area to exaggerate the differences; or, with
 /// [compare], the first series filled and the others grey outlines behind.
-void _radarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
-    {bool compare = false}) {
+void paintRadarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
+    {required bool compare}) {
   var d = e.data, n = d.categories.length;
   if (n < 3) return;
   var c = area.center;
@@ -1200,34 +1057,32 @@ void _radarDots(ui.Canvas canvas, Rect area, ChartElement e, double reveal,
 
 // ------------------------------------------------------------ waffle
 
-/// _waffleWays is the hundred as dots rather than squares, or squares
+/// paintWaffleWays is the hundred as dots rather than squares, or squares
 /// filling from the bottom up in columns, so the share rises like a bar.
-void _waffleWays(
+void paintWaffleWays(
     ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
-  var v = chartSizes(e), n = v.length;
-  var total = v.fold(0.0, (a, b) => a + b);
-  if (total <= 0) return;
+  var cells = waffleCells(chartSizes(e));
+  if (cells.every((c) => c == 0)) return;
   var side = math.min(area.width, area.height);
   var cell = side / 10;
   var left = area.left + (area.width - side) / 2,
       top = area.top + (area.height - side) / 2;
-  // Which category each of the hundred belongs to, in order.
-  var owner = <int>[];
-  for (var i = 0; i < n; i++) {
-    owner.addAll(List.filled((v[i] / total * 100).round(), i));
-  }
-  while (owner.length < 100) {
-    owner.add(-1);
-  }
+  // Which category each of the hundred belongs to, in order: the same
+  // squares as the Squares way lights.
+  var owner = [
+    for (var (i, c) in cells.indexed) ...List.filled(c, i),
+  ];
+  var own = [for (var _ in cells) Path()];
   var p0 = chartShowing(e, reveal);
   for (var k = 0; k < 100; k++) {
     var col = way == ChartWay.waffleRising ? k ~/ 10 : k % 10;
     var row = way == ChartWay.waffleRising ? 9 - k % 10 : k ~/ 10;
-    var o = owner[k];
+    var o = k < owner.length ? owner[k] : -1;
     var lit = o >= 0 && k < 100 * p0;
     var colour = lit ? itemColour(e, o) : e.words.quiet(0.12);
-    var r = Rect.fromLTWH(left + col * cell, top + row * cell, cell, cell)
-        .deflate(cell * 0.08);
+    var square = Rect.fromLTWH(left + col * cell, top + row * cell, cell, cell);
+    if (o >= 0) own[o].addRect(square);
+    var r = square.deflate(cell * 0.08);
     if (way == ChartWay.waffleDots) {
       canvas.drawCircle(r.center, r.width / 2, Paint()..color = colour);
     } else {
@@ -1235,8 +1090,10 @@ void _waffleWays(
           Paint()..color = colour);
     }
   }
-  for (var i = 0; i < n; i++) {
-    notePart(ChartPartKind.mark, Rect.fromLTWH(left, top, side, side),
-        series: 0, index: i);
+  // Each category's part is its own squares.
+  for (var (i, path) in own.indexed) {
+    if (cells[i] == 0) continue;
+    notePart(ChartPartKind.mark, path.getBounds(),
+        series: 0, index: i, path: path);
   }
 }

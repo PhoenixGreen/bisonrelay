@@ -2258,16 +2258,26 @@ and the element's own panel `ui/settings/chart_settings.dart`.
 
 `ChartType` (`model/elements/chart_type.dart`) is every type: its saved
 name, its label (the one word for it everywhere it is shown), and its
-`ChartFamily`, which says which painter draws it and whether it has axes
+`ChartFamily`, which says which painters draw it and whether it has axes
 (`hasAxes`). `paintChart` (`render/chart_painter.dart`) draws the card,
-titles and key, and hands the plot to its family's painter:
-`paintCartesian` (`render/chart_cartesian.dart`) for axes,
-`paintCircular` (`render/chart_circular.dart`) for round, and
-`paintInfographic` (`render/chart_infographic.dart`) for the rest, which
-tries a way's own painter first (`paintVariant`, `render/chart_variants.dart`;
-`paintTimelineWay`, `render/chart_timelines.dart`) and hands the types it
-does not draw to `paintExtra` (`render/chart_extra.dart`) and on to
-`paintAnalysis` (`render/chart_analysis.dart`).
+titles and key, and hands the plot to `paintChartPicture`
+(`render/chart_ways.dart`), the one table from a type and its way to what
+draws it, by family, then way: `paintCartesian`
+(`render/chart_cartesian.dart`) for every axes type and way; for the
+round and infographic ways a painter each in `render/chart_circular.dart`
+(the round types' first ways), `render/chart_infographic.dart` (the
+infographic types' first ways, and the pictogram's),
+`render/chart_variants.dart` (their other ways), `render/chart_timelines.dart` (the timeline's ways
+past the first two), `render/chart_extra.dart` and
+`render/chart_analysis.dart` (types whose one painter draws all their
+ways, told which). Both switches there name every type and every way
+with no default, so one added does not compile until it has its painter.
+The few ways read outside the table: `paintChart` reshapes the data of
+an area of shares and a sized scatter before drawing (so the key lists
+what is drawn), and `paintCartesian` reads `ChartElement.way` for a
+candle's look and an area's solid shares. A split chart
+(`ChartReading.panels`) is drawn as its small charts instead, each
+arriving as the chart does.
 
 A type drawn more than one way lists its ways as `ChartWay` values beside
 it: each with the name saved in the design's `mode` (`saved`, which
@@ -2277,13 +2287,18 @@ type does not know, or none, as its first way; `ChartElement.way` is the
 way a chart is drawn. Which of its own colours a chart draws
 (`ChartType.coloursDrawn`: the series', by category or up and down,
 `ChartColourKind`) is what the colour panel offers and what a colour count
-treats as seen (`mapOwnColours`).
+treats as seen (`mapOwnColours`). Its key lists only those
+(`ChartType.keyShows`, `ChartElement.keyShows`, a `ChartKeyShows`): the
+categories where they are coloured apart (but on axes, which name them),
+else the series, else what up and down mean, else nothing (a mono
+candle, a lone big number), so the key never adds a colour the marks
+lack.
 
 The gallery lists every type once, as a `ChartKind` in `chartKinds`
 (`model/chart_presets.dart`; `test/canvas_chart_presets_test.dart` holds it
 to `ChartType.values`); `test/canvas_chart_type_test.dart` holds every way
 to drawing its own picture, and the colours a way says it draws to those
-its painter reads.
+its painter and its key read.
 
 Three tests walk every way of every type (`ChartWay.values`, through the
 types that own them), so a way added is in all three without a list to
@@ -2307,8 +2322,9 @@ worked out every frame), from data of its own each try, and every way
 drawn a second time to working nothing out again (`keptMadeForTest`). `test/canvas_chart_marks_test.dart`
 holds the marks to what the data, key and notes say: an empty cell leaves
 the others drawn, the key's colours and press targets are the marks', a
-note stays on its mark. A check that does not pass yet is skipped in its
-file, with the reason and the step of work that will make it pass.
+note stays on its mark, and a way draws what its panel offers. A check
+that does not pass yet is skipped in its file, with the reason and the
+step of work that will make it pass.
 
 ### Drawing every frame: numbers, gaps and data-sized work
 
@@ -2355,8 +2371,9 @@ The painters agree because they ask `render/chart_common.dart` rather
 than keep a copy each:
 
 - **An item's colour** is `itemColour`, for its marks, its key swatch
-  (`legendEntriesForTest` shows the key's lines), its morph and the colour
-  panels' slice swatches alike: the reading's own colour (a highlight, a
+  (`legendEntriesForTest` shows the key's lines), its morph (where the key
+  lists categories; else the bar's or series' colour its mark is drawn
+  in) and the colour panels' slice swatches alike: the reading's own colour (a highlight, a
   colour-by), else a colour the way draws by meaning (up or down, a
   shade), else the slice colours, and past those the rule its marks have
   always drawn with, by way: the first series' colour for the infographic
@@ -2469,13 +2486,14 @@ In the editor, a chart eased to new numbers after an edit or a refresh is
 1. A value of `ChartType` (`model/elements/chart_type.dart`): its saved
    name (never changed afterwards), label and `ChartFamily`; the colours
    it draws if it has one way, else its ways as `ChartWay` values, each
-   with its saved name, words and colours. Its facts there as they apply
-   (`keysCategories`, `isBar`, `isLinear`, `usesSmooth`).
-2. Its drawing: for axes, in `render/chart_cartesian.dart`; for round,
-   `render/chart_circular.dart`; otherwise a case in `paintInfographic`
-   (`render/chart_infographic.dart`) or `paintExtra`
-   (`render/chart_extra.dart`), and each way's own in `paintVariant` (a
-   timeline's in `paintTimelineWay`) where it has ways.
+   with its saved name, words and colours (which also say what its key
+   lists). Its facts there as they apply (`isBar`, `isLinear`,
+   `usesSmooth`).
+2. Its drawing: a painter for it, or one for each way, in the file of
+   its family's kind (see Types above), and its case or cases in
+   `paintChartPicture` (`render/chart_ways.dart`), which does not compile
+   until it has them; for axes, in `paintCartesian`. Each painter notes
+   its marks (`notePart`) with the category each stands for.
 3. Its gallery card: a `ChartKind` in `chartKinds`
    (`model/chart_presets.dart`), with `reads`, `columnsWanted`, at least
    one `ChartPreset`, and a fit where some columns suit it badly.

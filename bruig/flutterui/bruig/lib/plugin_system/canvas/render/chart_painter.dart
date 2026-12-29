@@ -4,22 +4,20 @@ import 'dart:ui' as ui;
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_cartesian.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_circular.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_infographic.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_notes.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_ways.dart';
 import 'package:bruig/plugin_system/canvas/render/paint_util.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:bruig/plugin_system/canvas/export/vector_canvas.dart';
 
 // chart_painter.dart draws a ChartElement's frame: the title, description,
-// legend and empty placeholder, and the room they leave for the picture,
-// drawn by chart_cartesian.dart (x and y axes), chart_circular.dart (round
-// a centre) or chart_infographic.dart (the rest). What they share with the
-// legend (item progress, colours, writing) is in chart_common.dart, so the
-// key matches the picture.
+// key and empty placeholder, and the room they leave for the picture,
+// drawn by the painter its type and way name (chart_ways.dart), or as a
+// split chart's small charts. What they share with the key (item
+// progress, colours, writing) is in chart_common.dart, so the key matches
+// the picture.
 
 /// chartInner is where a chart in [rect] lays out its title, key and plot:
 /// inside its card's padding (ChartElement.box).
@@ -188,20 +186,9 @@ void paintChart(ui.Canvas canvas, Rect rect, ChartElement e,
   // Notes bound to the data on an axisless kind find their items where it
   // draws them (chart_notes.dart), added to any gathering already going.
   var axisless = e.reading.panels.isEmpty && !e.type.hasAxes;
-  void picture() {
-    if (e.reading.panels.isNotEmpty) {
-      _paintPanels(canvas, area, e);
-      return;
-    }
-    switch (e.type.family) {
-      case ChartFamily.infographic:
-        paintInfographic(canvas, area, e, showing);
-      case ChartFamily.round:
-        paintCircular(canvas, area, e, showing);
-      case ChartFamily.axes:
-        paintCartesian(canvas, area, e, showing, seriesReveal);
-    }
-  }
+  void picture() => e.reading.panels.isNotEmpty
+      ? _paintPanels(canvas, area, e, showing)
+      : paintChartPicture(canvas, area, e, showing, seriesReveal);
 
   if (axisless && boundNotes(e).isNotEmpty) {
     var mine = partsWhile(picture);
@@ -371,7 +358,7 @@ void _placeholder(ui.Canvas canvas, Rect rect, ChartElement e) {
 
 /// LegendEntry is one line of the key: its swatch, its name, and [series],
 /// the series it stands for, which makes it pressable (chartLegendRects);
-/// -1 for a pie's categories or a candlestick's up and down.
+/// -1 for a pie's categories or what up and down mean.
 class LegendEntry {
   final Color colour;
   final String name;
@@ -382,35 +369,39 @@ class LegendEntry {
       {this.series = -1, this.hidden = false});
 }
 
-/// _legendEntries is the key's lines: series for types drawn as series,
-/// categories for types coloured by value (a pie). Radial bars have no room
-/// for numbers on the rings, so their values are written in the key.
+/// _legendEntries is the key's lines, what its way draws (keyShows): the
+/// series, the categories (a pie's slices), or what up and down mean. Radial
+/// bars have no room for numbers on the rings, so their values are written
+/// in the key.
 List<LegendEntry> _legendEntries(ChartElement e, double reveal) {
   var data = e.data;
-  // A candlestick's colours mean closed up or down, not its four series.
-  if (e.type.isCandles && data.series.length >= 4) {
-    return [
-      LegendEntry(e.riseColor, "Closed up"),
-      LegendEntry(e.fallColor, "Closed down"),
-    ];
+  switch (e.keyShows) {
+    case ChartKeyShows.none:
+      return const [];
+    case ChartKeyShows.riseFall:
+      // A candle closed up or down; anything else went up or down.
+      var candles = e.type.isCandles;
+      return [
+        LegendEntry(e.riseColor, candles ? "Closed up" : "Up"),
+        LegendEntry(e.fallColor, candles ? "Closed down" : "Down"),
+      ];
+    case ChartKeyShows.series:
+      return [
+        for (var (i, s) in data.series.indexed)
+          LegendEntry(s.color, s.name, series: i, hidden: s.hidden),
+      ];
+    case ChartKeyShows.categories:
+      var values =
+          data.series.isEmpty ? const <double>[] : data.series.first.values;
+      return [
+        for (var i = 0; i < values.length; i++)
+          LegendEntry(
+            itemColour(e, i),
+            _legendName(
+                e, i, values[i], sliceProgress(e, reveal, i, values.length)),
+          ),
+      ];
   }
-  if (!e.type.keysCategories) {
-    return [
-      for (var (i, s) in data.series.indexed)
-        LegendEntry(s.color, s.name, series: i, hidden: s.hidden),
-    ];
-  }
-
-  var values =
-      data.series.isEmpty ? const <double>[] : data.series.first.values;
-  return [
-    for (var i = 0; i < values.length; i++)
-      LegendEntry(
-        itemColour(e, i),
-        _legendName(
-            e, i, values[i], sliceProgress(e, reveal, i, values.length)),
-      ),
-  ];
 }
 
 String _legendName(ChartElement e, int i, double value, SliceProgress slice) {
@@ -643,8 +634,9 @@ Rect _leftBy(ChartElement e, Rect area, _LegendLayout? layout) {
 
 /// _paintPanels draws a split chart (ChartReading.panels): a small chart for
 /// each in a grid, all on one scale so they compare, each named at its top
-/// with where it ends and lit in its highlight's colour.
-void _paintPanels(ui.Canvas canvas, Rect area, ChartElement e) {
+/// with where it ends and lit in its highlight's colour. The small charts
+/// arrive as the chart does, [reveal] on.
+void _paintPanels(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
   var panels = e.reading.panels;
   var n = panels.length;
   var cols = math.max(
@@ -728,7 +720,7 @@ void _paintPanels(ui.Canvas canvas, Rect area, ChartElement e) {
         notes: const [],
       );
       // The small chart's own parts are not the big one's.
-      withoutParts(() => paintChart(canvas, inner, mini));
+      withoutParts(() => paintChart(canvas, inner, mini, reveal: reveal));
     }
     notePart(ChartPartKind.mark, cell, series: 0, index: i);
   }

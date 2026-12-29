@@ -15,37 +15,56 @@ import 'package:flutter/painting.dart';
 // (blank for one date); the last, where a way has numbers, is its number.
 // Groups are the column it is coloured by; a card's words its point name.
 
-/// _painterOf is what draws timeline way [way] here, or null for a way drawn
-/// elsewhere (along a line by chart_infographic.dart, down the page by
-/// chart_variants.dart).
-void Function(ui.Canvas, Rect, ChartElement, double, List<_Ev>)? _painterOf(
-        ChartWay way) =>
-    switch (way) {
-      ChartWay.timelineSpans => _spans,
-      ChartWay.timelineLanes => _lanes,
-      ChartWay.timelineEras => _eras,
-      ChartWay.timelineValue => _valueLine,
-      ChartWay.timelineCards => _cards,
-      ChartWay.timelineBubbles => _bubbles,
-      ChartWay.timelineSerpentine => _serpentine,
-      ChartWay.timelineProgress => _progress,
-      ChartWay.timelineZoom => _zoom,
-      ChartWay.timelineSpiral => _spiral,
-      ChartWay.timelineThenNow => _thenNow,
-      ChartWay.timelineStrip => _strip,
-      ChartWay.timelineAligned => _aligned,
-      _ => null,
-    };
+typedef _OverEvents = void Function(
+    ui.Canvas canvas, Rect area, ChartElement e, double reveal, List<_Ev> evs);
 
-/// paintTimelineWay draws timeline [e] its [way], if that is one of these.
-bool paintTimelineWay(
-    ui.Canvas canvas, Rect area, ChartElement e, double reveal, ChartWay way) {
-  var paint = _painterOf(way);
-  if (paint == null) return false;
+/// _over draws [e] by [draw] over its events, where it has any.
+void _over(_OverEvents draw, ui.Canvas canvas, Rect area, ChartElement e,
+    double reveal) {
   var evs = _events(e);
-  if (evs.isNotEmpty) paint(canvas, area, e, reveal, evs);
-  return true;
+  if (evs.isNotEmpty) draw(canvas, area, e, reveal, evs);
 }
+
+// Each timeline way here, as the table of ways (chart_ways.dart) draws it.
+void paintTimelineSpans(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_spans, canvas, area, e, reveal);
+void paintTimelineLanes(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_lanes, canvas, area, e, reveal);
+void paintTimelineEras(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_eras, canvas, area, e, reveal);
+void paintTimelineValueLine(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_valueLine, canvas, area, e, reveal);
+void paintTimelineCards(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_cards, canvas, area, e, reveal);
+void paintTimelineBubbles(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_bubbles, canvas, area, e, reveal);
+void paintTimelineSerpentine(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_serpentine, canvas, area, e, reveal);
+void paintTimelineProgress(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_progress, canvas, area, e, reveal);
+void paintTimelineZoom(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_zoom, canvas, area, e, reveal);
+void paintTimelineSpiral(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_spiral, canvas, area, e, reveal);
+void paintTimelineThenNow(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_thenNow, canvas, area, e, reveal);
+void paintTimelineStrip(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_strip, canvas, area, e, reveal);
+void paintTimelineAligned(
+        ui.Canvas canvas, Rect area, ChartElement e, double reveal) =>
+    _over(_aligned, canvas, area, e, reveal);
 
 // ------------------------------------------------------------ shared bits
 

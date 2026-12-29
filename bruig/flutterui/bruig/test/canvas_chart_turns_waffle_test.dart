@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -125,16 +124,6 @@ void main() {
       var colour = itemColour(e, 0);
       expect(bytes.getUint8(at), closeTo((colour.r * 255).round(), 3));
       expect(bytes.getUint8(at + 1), closeTo((colour.g * 255).round(), 3));
-      if (const String.fromEnvironment("OUT").isNotEmpty) {
-        var png = await image.toByteData(format: ui.ImageByteFormat.png);
-        File(const String.fromEnvironment("OUT"))
-            .writeAsBytesSync(png!.buffer.asUint8List());
-      }
-    });
-
-    test("not drawn against axes", () {
-      expect(ChartType.waffle.hasAxes, isFalse);
-      expect(ChartType.waffle.keysCategories, isTrue);
     });
   });
 }

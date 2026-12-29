@@ -22,20 +22,6 @@ import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
 
 const _rect = Rect.fromLTWH(0, 0, 400, 260);
 
-/// _failingYet is the tests that fail today, by name, with the stage that
-/// makes them pass.
-const _failingYet = {
-  "with the key on, a way's key lists only colours it draws": "stage 3",
-  "pictogram rows and one big icon draw the chosen shape": "stage 3",
-  "a waterfall's marks after an empty row are their own categories'": "stage 3",
-  "a label note follows its bar while a race re-sorts": "stage 3",
-  "waffle dots and rising light all hundred for three equal shares": "stage 3",
-  "a morph's items end in the colours the chart settles in": "stage 3",
-};
-
-void _test(String name, dynamic Function() body) =>
-    test(name, body, skip: _failingYet[name]);
-
 Future<ByteData> _shot(ChartElement e, {double reveal = 1}) async {
   var rec = ui.PictureRecorder();
   paintChart(ui.Canvas(rec), _rect, e, reveal: reveal);
@@ -126,7 +112,7 @@ void main() {
   // would be without it. Ink is counted; where a broken scale still inks
   // as much (each item drawn its full length), the picture is held to the
   // one with a zero in that cell, but for a cap or two.
-  _test("an empty cell leaves the other values drawn", () async {
+  test("an empty cell leaves the other values drawn", () async {
     var wrong = <String>[];
     for (var t in const [
       ChartType.pie,
@@ -166,7 +152,7 @@ void main() {
 
   // The Charts tab, a morph and a camera's aim each collect parts round one
   // paint; a paint that throws must not leave every later paint collecting.
-  _test("a paint that throws leaves no one collecting parts", () {
+  test("a paint that throws leaves no one collecting parts", () {
     var plain = plainChart(ChartType.pie, null);
     var bad = plain.copyWith(
         data: plain.data.copyWith(series: [
@@ -191,7 +177,7 @@ void main() {
 
   // A title whose live words wrap differently from its raw text moves the
   // key; where it can be pressed must move with it.
-  _test("the key's press targets are where it is drawn under live words", () {
+  test("the key's press targets are where it is drawn under live words", () {
     var e = plainChart(ChartType.line, null).copyWith(
         title: List.filled(12, "{count}").join(" "),
         showLegend: true,
@@ -209,7 +195,7 @@ void main() {
 
   // Slice colours for fewer categories than it has: the rest fall back,
   // and the key and the marks must fall back alike.
-  _test("a two-series bullet's key swatches are its marks' colours", () async {
+  test("a two-series bullet's key swatches are its marks' colours", () async {
     var e = _parse(ChartType.bullet,
             "Cat\tNow\tTarget\nStaked\t62\t50\nMixed\t67\t60\nHeld\t40\t45")
         .copyWith(sliceColors: const [_a], showLegend: true);
@@ -228,7 +214,7 @@ void main() {
 
   // A design device or a received chart may set the gap past its range:
   // the bars are drawn as at the widest gap, never inside out.
-  _test("a bar gap past its range draws as the widest gap", () async {
+  test("a bar gap past its range draws as the widest gap", () async {
     for (var (t, w) in everyWay()) {
       if (!const {
         ChartType.bar,
@@ -248,7 +234,7 @@ void main() {
     }
   });
 
-  _test("with the key on, a way's key lists only colours it draws", () {
+  test("with the key on, a way's key lists only colours it draws", () {
     var wrong = <String>[];
     for (var (t, w) in everyWay()) {
       var plain = plainChart(t, w);
@@ -282,7 +268,7 @@ void main() {
     expect(wrong, isEmpty);
   });
 
-  _test("pictogram rows and one big icon draw the chosen shape", () async {
+  test("pictogram rows and one big icon draw the chosen shape", () async {
     for (var w in const [ChartWay.pictogramRows, ChartWay.pictogramBig]) {
       var e = plainChart(ChartType.pictogram, w);
       var person = await _shot(e.copyWith(pictoShape: PictoShape.person));
@@ -295,13 +281,44 @@ void main() {
     }
   });
 
+  // The panel offers How many where the way reads it (pictoCounted): the
+  // icons it shares out, not a row's icon a unit nor the one big icon.
+  test("a pictogram's way reads how many icons where its panel offers it",
+      () async {
+    for (var w in ChartType.pictogram.ways) {
+      var e = plainChart(ChartType.pictogram, w);
+      var ten = await _shot(e.copyWith(pictoCount: 10));
+      var twenty = await _shot(e.copyWith(pictoCount: 20));
+      expect(_differing(ten, twenty) > 0, e.pictoCounted, reason: w.name);
+    }
+  });
+
+  // A split chart's small charts are its marks: they arrive as it does,
+  // not all at once.
+  test("a split chart's small charts arrive with it", () async {
+    var e = _marksOnly(_parse(ChartType.bar, "Cat\tPoints\nA\t40\nB\t30"))
+        .copyWith(
+            animation: const ChartAnimation(preset: ChartAnimationPreset.grow));
+    e = e.copyWith(
+        reading: e.reading.copyWith(panels: [
+      ChartPanel("One", e.data),
+      ChartPanel("Two", e.data),
+    ]));
+    // Each cell is filled behind its chart: the bars differ, not the ink.
+    expect(_differing(await _shot(e, reveal: 0.3), await _shot(e)),
+        greaterThan(0));
+  });
+
   // An empty row is skipped, so the steps are fewer than the categories;
   // each step's highlight and part are still its own category's.
-  _test("a waterfall's marks after an empty row are their own categories'",
+  test("a waterfall's marks after an empty row are their own categories'",
       () async {
     var e = _parse(ChartType.waterfall,
-            "Cat\tGBP\nStart\t120\nTickets\t\nWages\t-95\nPrize\t25")
-        .copyWith(highlights: const [ChartHighlight(who: "Prize", colour: _a)]);
+        "Cat\tGBP\nStart\t120\nTickets\t\nWages\t-95\nPrize\t25");
+    // Prize lit, as a highlight of it reads (marksOf).
+    e = e.copyWith(
+        reading:
+            e.reading.copyWith(categoryColours: const [null, null, null, _a]));
     var marks = _marks(e);
     // Drawn in order: Start, Wages, Prize, then the End it adds.
     expect([for (var m in marks.take(3)) m.index], [0, 2, 3]);
@@ -311,7 +328,7 @@ void main() {
         reason: "End not lit");
   });
 
-  _test("a label note follows its bar while a race re-sorts", () {
+  test("a label note follows its bar while a race re-sorts", () {
     var e = _parse(ChartType.bar, "Cat\tPoints\nA\t40\nB\t30\nC\t20");
     // Part way through a re-sort: A drawn where C was.
     e = e.copyWith(
@@ -325,7 +342,7 @@ void main() {
     expect(note.rect.center.dx, closeTo(bar.rect.center.dx, bar.rect.width));
   });
 
-  _test("waffle dots and rising light all hundred for three equal shares",
+  test("waffle dots and rising light all hundred for three equal shares",
       () async {
     for (var (w, col, row) in const [
       (ChartWay.waffleDots, 9, 9),
@@ -348,7 +365,7 @@ void main() {
 
   // One series of bars in colours of their own: a morph's items travel in
   // the colours the chart then settles in, so nothing jumps at the end.
-  _test("a morph's items end in the colours the chart settles in", () async {
+  test("a morph's items end in the colours the chart settles in", () async {
     var e = _marksOnly(_parse(ChartType.bar, "Cat\tPoints\nA\t40\nB\t30"))
         .copyWith(sliceColors: const [_a, _b]);
     e = e.copyWith(

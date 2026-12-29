@@ -576,17 +576,15 @@ void _notes(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
 
       case ChartNoteKind.label:
         if (behind) continue;
-        var i = data.categories.indexOf(note.who);
-        if (i < 0 || data.series.isEmpty || !data.hasValueAt(0, i)) continue;
-        var f = range.fraction(data.valueAt(0, i)).clamp(0.0, 1.0);
+        // Over its mark, wherever a re-sort has it.
+        var to = anchorOf(note.who);
+        if (to == null) continue;
         var tp = words(
             note.text.isEmpty ? note.who : liveWords(e.shown, note.text),
             chartDarkInk);
         var at = horizontal
-            ? Offset(plot.left + plot.width * f + 8,
-                plot.top + slot * (i + 0.5) - tp.height / 2)
-            : Offset(plot.left + slot * (i + 0.5) - tp.width / 2,
-                plot.bottom - plot.height * f - tp.height - 12);
+            ? Offset(to.dx + 8, to.dy - tp.height / 2)
+            : Offset(to.dx - tp.width / 2, to.dy - tp.height - 12);
         var pill =
             Rect.fromLTWH(at.dx - 6, at.dy - 3, tp.width + 12, tp.height + 6);
         canvas.drawRRect(
@@ -908,6 +906,10 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   var bodyWidth = math.max(1.0, slotSize * e.barShare);
   // A fraction of the body, so hundreds of candles do not merge into wicks.
   var wickWidth = math.max(1.0, math.min(bodyWidth * 0.18, e.strokeWidth));
+  // Its way: candles; print mono (up hollow, down solid, one ink); price
+  // bars (a tick each side for open and close); or a range, high to low
+  // with a dot at the close.
+  var way = e.way, mono = way == ChartWay.candlestickMono;
 
   double y(double v) => plot.bottom - plot.height * range.fraction(v);
 
@@ -928,11 +930,7 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
 
     var paint = Paint()
       ..color = slice.tint(ohlc.rose ? e.riseColor : e.fallColor);
-    // Its way: candles; print mono (up hollow, down
-    // solid, one ink); price bars (a tick each side for open and close); or
-    // a range, high to low with a dot at the close.
-    var way = ChartWay.of(ChartType.candlestick, e.design.mode);
-    if (way == ChartWay.candlestickMono) {
+    if (mono) {
       paint.color = e.labelSpec.color.withValues(alpha: paint.color.a);
     }
     var top = y(ohlc.top);
@@ -992,7 +990,7 @@ void _candles(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
       var body = Rect.fromLTRB(centre - bodyWidth / 2, top,
           centre + bodyWidth / 2, math.max(bottom, top + wickWidth));
       var r = math.min(e.barRadius, math.min(body.width, body.height) / 2);
-      if (way == ChartWay.candlestickMono && ohlc.rose) {
+      if (mono && ohlc.rose) {
         // Up candles hollow: an outline on the ground.
         canvas.drawRRect(
             RRect.fromRectAndRadius(
@@ -1383,6 +1381,8 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
   // An offset series is still arriving after the chart's own reveal has
   // reached one, so the gate cannot be the chart's reveal alone.
   var animating = animation.on && (reveal < 1 || seriesReveal != null);
+  // An area of shares of the whole (chart_painter stacks them).
+  var shares = e.way == ChartWay.areaShare;
 
   for (var at = 0; at < which.length; at++) {
     var s = which[at];
@@ -1596,7 +1596,7 @@ void _lines(ui.Canvas canvas, Rect plot, _ValueRange range, ChartElement e,
           ..close();
         // Shares of the whole: solid bands, each over the next (chart_painter
         // stacks them); else the series' gradient, or a fade to nothing.
-        if (ChartWay.of(ChartType.area, e.design.mode) == ChartWay.areaShare) {
+        if (shares) {
           canvas.drawPath(fill, Paint()..color = colour);
         } else {
           canvas.drawPath(

@@ -128,8 +128,9 @@ extension ChartsMotionPanels on ChartsDesignState {
                   e.pictoShape,
                   [for (var p in PictoShape.values) (p, p.label)],
                   (v) => _set(e.copyWith(pictoShape: v))),
-              _slider("How many", e.pictoCount.toDouble(), 5, 100, 20,
-                  (v) => _live(e.copyWith(pictoCount: v.round()))),
+              if (e.pictoCounted)
+                _slider("How many", e.pictoCount.toDouble(), 5, 100, 20,
+                    (v) => _live(e.copyWith(pictoCount: v.round()))),
             ]),
           ]),
       ];
