@@ -2140,7 +2140,11 @@ TODAY() turns at midnight.
   `sourcesAdopted`), and so does an order an older file kept on a table,
   onto its view (`ownSortsIn`, `sortsAdopted`: its levels the view's
   `sortBy` and `thenBy`, its pinned first column `numbering`), after the
-  tables without a sheet are given one (`dataAdopted`).
+  tables without a sheet are given one (`dataAdopted`). An element or
+  scene preset is read without its canvas, so its tables' orders go onto
+  their views as it is built (`withOwnSort`), a table with no sheet given
+  a view of none; `dataAdopted` keeps a view's order as it gives a table
+  its sheet, as it does for a table pasted from another canvas.
 
 Every writer, these and a made sheet, holds a sheet to
 `DataSheet.maxCells` through `DataSheet.capped`; an import says so where
@@ -2602,46 +2606,129 @@ it or the round trip loses it.
 ## Tables
 
 A table (`TableElement`, `model/elements/table_element.dart`) is a grid of
-strings that views a sheet (see Data), its order its view's (`sortBy`,
-`thenBy`), its looks in rules (`TableRule`, its `look` a `TableCellStyle`
-over the cells a column, rows and match reach) and its columns drawn as
-words or as a `TableCellKind` (`columnKinds`; `paintCellKind` is a switch
-with no default, a function a kind). Its data style's name is `dataStyle`.
-A design from the gallery (`table_presets.dart`) is a `_Design` laid over
-the table whole (`_laid`), every field a design sets set by each, and its
-own rules flagged (`TableRule.fromDesign`), so the next design replaces
-them and only them; a design reads the columns beside the one naming the
-rows (`keyColumnOf`), and follows a row by its name there. The Table tab's words (`table_design.dart`) name what
-is clicked as a `TablePart`: the table, its header, a column, a row, a cell
-or a rule. `render/table_painter.dart` draws it every frame, so:
+strings that views a sheet (see Data) and is drawn from scratch on a
+`ui.Canvas` every frame, like every element, so it exports at any size,
+animates and turns the same way. The model is `table_element.dart`, the
+gallery `model/table_presets.dart` and the Table tab's words
+`model/table_design.dart`; the drawing is `render/table_painter.dart`, its
+arrival a row or column at a time `paintTableInTurn`
+(`render/scene_renderer_in_turn.dart`); the Table tab of the Data Studio is
+`ui/data/table_*.dart` and `ui/data/data_table_design.dart`, and the
+element's own panel `ui/settings/table_settings.dart`.
 
-- **What depends only on the table and its size is kept with it**, by
-  `keptBy` as a chart's is: which rules reach which columns and rows, its
-  group rows, merged runs and heat ranges (`_TableCells`); its column
-  widths, row heights, text fit and the table scaled to that fit
-  (`_laidOut`); its edges and its banded rules' boxes where it is drawn
-  (`_edgesOf`); what the rules make of each cell, the first time it is
-  drawn; and a card table's lowered table and layout. A changed table is a
-  new element, so nothing kept outlives it.
-- **It draws at most `maxDrawnCells` cells.** The rows past them keep
-  their room, undrawn, and its panel says how many are drawn
-  (`tableRowsDrawn`). A row under two pixels tall gets its colours only, no
-  words or marks; a cell's text is cut to what its box could ever show
-  before it is laid out (`_seen`).
+### What a table is made of
+
+- **Its cells** (`rows`), as its view of its sheet (`sheet`, a `SheetLink`)
+  shows them: in the view's order (`sortBy`, `thenBy`, a first column kept
+  in place by `numbering`), header first where `headerRow` is on. A cell
+  naming a picture (`TableElement.pictureCell`, `pictureIn`) draws it.
+- **Its settings**, on `TableElement` itself: header row and column, the
+  two type specs, fills and fades, stripes, grid, outline, padding (one
+  figure or a side each), corners, column shares, the header's height,
+  which headers are hidden, the arrival and its `TableTurn`, groups
+  (`groupRows`), cards (`cards`, `picked`, `ribbon`), and `dataStyle`, the
+  name of the data style last given (`model/data_styles.dart`).
+- **How its columns are drawn** (`columnKinds`): words, or a
+  `TableCellKind` (a small line, ticks, part-filled circles, up or down,
+  repeats as one, shaded by size).
+- **Its rules** (`TableRule`): which cells look different, and how. A rule
+  reaches a column (a heading or a range), rows (a range), rows followed
+  by what they say (`keys` in `keyColumn`) or by a number (`TableWhen`), and
+  words in the cell (`match`, found as `TableMatch` says); its `look` is a
+  `TableCellStyle`. A rule a design made says so (`fromDesign`).
+- **What its sheet's colour rules make of each cell** (`sheetLooks`, a
+  `SheetCellLook` a cell): made with its rows (`model/data_sync.dart`).
+
+### What is saved, and what is worked out
+
+`TableElement.props` writes the cells as its view showed them (so a file
+opened without its sheet still draws), the settings, kinds and rules, and
+the `sheet` link; `TableElement.fromJson` reads them through
+`model/json_read.dart`. It writes thirteen settings even at their defaults
+(header row, both specs, both fills, stripes and their fill, grid, its
+width and colour, padding, corners, the header's height): the table's first
+saved form wrote them all, and every reader there has been falls back to
+the same defaults, so they stay only so a table saves as it always has. A
+look leaves out every field at its default (`TableCellStyle.toJson`); a
+rule's look is saved as "style", and the table's data style as "style" on
+the table.
+
+Never saved: `sheetLooks`, remade from the sheet; and the order, which is
+the view's. On opening, every table is made again from its sheet
+(`dataRefreshed`); an older file's own order (a table's "sort") moves onto
+its view as it opens (`ownSortsIn`, `sortsAdopted`), and a table placed
+from an element or scene preset, read without its canvas, has it put on
+its view as the preset is built (`withOwnSort`, from `ElementPreset.build`
+and `SavedPreset.buildScene`); `dataAdopted` keeps a view's order as it
+gives the table its sheet.
+
+### How it is drawn
+
+`paintTable` draws a plain table in parts, each a function of its own over
+one `_Frame` (the table as given, as drawn at its words' fit, and the rows
+and columns drawn): `_paintFills` (the cells' fill, the header's, the
+stripes, which stop at merged cells, and the header column's; a fade runs
+across the whole table), `_paintBands` (each rule with no words to look
+for, as one box round all it reaches), `_paintCells`, `_paintGrid` (each
+line in pieces where a merged cell or a heading crosses it) and, outside
+the clip, `_paintOutline`. A cell (`_paintCell`) is drawn by the first of
+its ways that draws it: `_paintMerged` (a run of one value as one tall
+cell), a heat column's shade (`_paintHeat`), only its sheet's colours in a
+row too thin to write in (`_paintSheetLook`), its kind (`paintCellKind`),
+`_paintPicture`, and last `_paintWords`: its rules' look and its sheet's
+colours, then chips under the words (`_paintChips`), then a bar a line
+where kept back (`_paintRedacted`), a slot a letter on a fixed pitch
+(`_paintSlots`), styled runs where rules name words (`_paintRuns`), or the
+words plain. A heading across the table is `_paintGroupRow`.
+
+Where a row is too short or a word too wide for its column, the words, the
+room round them and the looks' sizes shrink together (`_textFit`, never
+below a quarter; `tableTextFit`), and the table is drawn as scaled by that
+(`_laidOut`'s `drawn`), its lines and corners kept.
+
+Cards (`_paintCards`) draw each column after the first as a card of its
+own: the plain table's own cells, cut to the card and moved to it, the
+picked card raised in the accent under its ribbon (`_paintRibbon`). Gaps
+come out of the cards' widths, so a click finds the same cell as in the
+plain table (`tableRowHeights` gives the first row the room over it).
+
+Everything that depends only on the table and its size is kept with it,
+by `keptBy` as a chart's is: which rules reach which columns and rows, its
+group rows, merged runs and heat ranges (`_TableCells`); its column widths,
+row heights, text fit and the table scaled to that fit (`_laidOut`); its
+edges and its banded rules' boxes where it is drawn (`_edgesOf`); what the
+rules make of each cell, the first time it is drawn; and a card table's
+lowered table and layout. A changed table is a new element, so nothing
+kept outlives it. Where a table's columns and rows fall
+(`tableColumnWidths`, `tableRowHeights`) is the one calculation the stage's
+parts, the Table tab's design view and an arrival in turn share.
+
 - **A band of it can be drawn alone**: `paintTable`'s `band` is a stretch
   of rows or columns, and only the cells it crosses (and their neighbours,
   for a clip's part-pixel edge) are drawn. An arrival a row or a column at
   a time (`paintTableInTurn`, `TableTurn`) draws each band so, clipped to
   it, the rows past those drawn coming in as one; a card table draws each
   card's own column so.
-- **What a received table is bounded to**: its rows as a sheet's cells are
-  read (`DataSheet.cellsFromJson`: at most `DataSheet.maxCells`, a list or
-  object in a cell reading as empty), its lists to a sheet's columns or
-  their own limits (rules, a rule's keys), its lengths through
-  `jsonLength`, its header's height to a range about the panel's, and its
-  names through `jsonLabel`.
+- **It draws at most `maxDrawnCells` cells.** The rows past them keep
+  their room, undrawn, and its panel says how many are drawn
+  (`tableRowsDrawn`). A row under two pixels tall gets its colours only, no
+  words or marks; a cell's text is cut to what its box could ever show
+  before it is laid out (`_seen`).
 
-One of each, so a table reads and draws a thing one way:
+### What a received table is bounded to
+
+Its rows as a sheet's cells are read (`DataSheet.cellsFromJson`: at most
+`DataSheet.maxCells`, a list or object in a cell reading as empty), its
+lists to a sheet's columns or their own limits (rules, a rule's keys),
+its lengths through `jsonLength`, its header's height to a
+range about the panel's, its kinds to columns a sheet could have, and its
+names through `jsonLabel`. `fullTable` (`test/support/table_samples.dart`)
+sets every field away from its default, every look field in its rules,
+for the round trip and the reading sweeps.
+
+### One of each
+
+So a table reads and draws a thing one way:
 
 - **A cell is read** as a number by `tableNumber` (a real minus or a
   plus, a currency sign, thousands commas, a percent sign; finite only)
@@ -2666,10 +2753,130 @@ One of each, so a table reads and draws a thing one way:
   heat colours a data style may replace are `tableRise`, `tableDraw`,
   `tableFall` and `tableHeat`, and the gold is `highlightColour`.
 
-`canvas_table_cost_test.dart` holds a table drawn again to laying out no
-paragraph and working nothing out, and its heavy cases to a budget;
-`canvas_table_hostile_test.dart` holds the tables no one designs for (see
-Tests).
+### The words layer and the gallery
+
+The Table tab says what a table's rules do in words (`table_design.dart`):
+what was clicked, as a `TablePart` (the table, its header, a column, a
+row, a cell or a rule); what a rule reaches (`ruleCells`, `ruleReach`),
+what to call it (`ruleName`, from its reach and look) and why it does
+nothing (`ruleIdle`); its rules grouped as the tab lists them
+(`ruleGroups`); and what a new rule could reach from a click
+(`reachOptions`: `_shiftOptions` for rows picked with shift, else
+`_cellOptions`, `_rowOptions` or `_columnOptions`), each a `ReachOption`
+whose rule starts with `lookFor`'s look. A rule that follows rows by what
+they say follows the column naming them (`keyColumnOf`).
+
+The gallery (`tableKinds`, a `TableKind` each, `_leagueKind` and the
+rest) holds each kind's designs (`TablePreset`). A design is a `_Design`:
+every field a design sets, each at what a table has under no design until
+the design says otherwise, laid over the table whole by `_laid` (through
+`presetTable`), so the next design leaves nothing of the last. A design's
+own rules are flagged (`TableRule.fromDesign`, saved as `"design": true`;
+an older file's are known by the "Design: " their names began with), so
+the next design replaces them and only them; the user's own rules, the
+cells and the style's colours stay. A design reads the table's columns
+through `TableShape` (numbers, yes and no, results, lists, changes, steps
+of 0 to 4, the first row's name), never the names column (`keyColumnOf`),
+and its `needs` says what the table lacks for it.
+
+### Its tests
+
+`test/canvas_table_pictures_test.dart` keeps, in the folder
+`TABLE_PICTURES` names, every design on a league in one style (each
+named by its kind and its place in it, so a design put in before others
+renames their pictures), every kind over values each can and cannot read,
+cards, each grid, each turn half arrived and `fullTable`.
+`test/canvas_table_hostile_test.dart` draws the tables no one designs for
+(see Tests) and `test/canvas_table_cost_test.dart` holds a table drawn
+again to laying out no paragraph and working nothing out, and its heavy
+cases to a budget. `test/canvas_element_reading_test.dart` holds
+`fullTable` to writing every key a table, its rules and their looks read,
+each setting away from a new table's, and to reading back as it was
+written; `test/canvas_table_cells_test.dart` holds every look field to
+being laid by a rule and every length to growing as the table is scaled;
+`test/canvas_table_design_test.dart` builds and draws every design in
+every style, holds a design over another to leaving nothing of the first,
+and no two designs to making the same table.
+
+### Recipes
+
+**A look field** (what a rule may change about a cell). All in
+`model/elements/table_element.dart` but the last three:
+1. The field on `TableCellStyle` with its comment, its "leave it alone"
+   default in the constructor.
+2. `_over`: how it lays over an earlier rule's, and whether only a rule
+   about the whole cell may set it (`test/canvas_table_cells_test.dart`,
+   "a rule about the whole cell lays every field of its look", fails
+   without it).
+3. `copyWith`; `toJson` (only away from its default) and `fromJson`
+   through `model/json_read.dart`, bounded; `mapColours` if it is a colour,
+   `_scaledBy` if it is a length. Forgotten, they fail in turn: the
+   scaling test in `canvas_table_cells_test.dart` ("scaled, every length
+   ...", for a length's `copyWith` too), "the full table writes every key
+   ..." and "reads back as it was written" in
+   `canvas_element_reading_test.dart`, and the colour sweeps in
+   `canvas_colour_map_test.dart` and `canvas_colour_coverage_test.dart`.
+4. Where it is drawn: `on` (and `changesType`) if it types the words,
+   else the painter's part that draws it (`_paintStyleBox`, `_slotsIn`,
+   `_paintSlots`, `_paintWords`). Its picture is kept the next time the
+   table pictures are drawn with it.
+5. The words layer (`model/table_design.dart`): `_lookShows` if it shows
+   on its own, `_lookWords` to name it. No test fails without them.
+6. Its control in the Table tab (`ui/data/table_style_panel.dart` or
+   `ui/data/table_part_panels.dart`), and the first rule of `fullTable`
+   set to it.
+
+**A table field.** All in `model/elements/table_element.dart`, in order:
+the field with its comment; its default in the constructor; a parameter of
+`copyWith` (the one body, which `rebase` uses too); `props` (away from the
+default); `TableElement.fromJson` through `model/json_read.dart` with a
+limit where a received file could make it huge; `scaledBy` if it is a
+length; `mapOwnColours` if it is a colour (saying whether it shows). Then
+`_Design` and `_laid` (`model/table_presets.dart`) if a design sets it,
+`tableInStyle` and `tableInColours` (`model/data_styles.dart`) if a style
+dresses it; its control (`ui/settings/table_settings.dart` or
+`ui/data/table_whole_panel.dart`); and `fullTable`. Forgotten:
+`fullTable` or a `copyWith` body fails "the full table writes every key
+..." (`canvas_element_reading_test.dart`), `props` the same test,
+`fromJson` "reads back as it was written", `scaledBy` "scaled, every
+length ..." (`canvas_table_cells_test.dart`), `mapOwnColours` the colour
+sweeps; `_laid` fails only where the field was what set two designs apart
+("no two designs ...", `canvas_table_design_test.dart`), and a style's
+dressing fails nothing.
+
+**A rule reach.** A field of `TableRule`: the constructor, `copyWith`,
+`toJson` and `fromJson` (bounded; "the full table writes every key ..."
+and the round trip fail without them), `readsRows` if it reads what a row
+says, and its test in `reachesRow` or `matchesColumn` (and `columnsOf`,
+which must pick the same columns); the painter keeps what it reaches
+through those, so it needs nothing of its own. Then its words in
+`ruleReach`, `ruleName` and `ruleGroups` (`model/table_design.dart`), an
+offer in `reachOptions`' parts where a click could start one, its control
+in `ui/data/table_part_panels.dart`, and a rule of `fullTable` using it.
+
+**A cell kind.** A value of `TableCellKind` (its label; its saved name
+never changed afterwards), and its case in `paintCellKind`'s switch,
+which has no default, so it does not compile until it has its painter: a
+`_paint…` function in `render/table_painter.dart` that returns whether it
+could read the cell (else the cell is written as words). A kind drawn with
+its column rather than its cell (as merge and heat are) returns false
+there and is drawn in `_paintCell`, its column-wide work kept in
+`_TableCells`; `_textFit` leaves out every kind but heat. The Table tab
+lists `TableCellKind.values`, and `canvas_table_pictures_test.dart` and
+`canvas_table_hostile_test.dart` walk them, so it is in all three without
+a list to grow; put it in `fullTable`'s kinds, and in a design through
+`_drawn` and a `TableShape` test where one suits it.
+
+**A preset.** A `TablePreset` in its kind's list (`_leagueKind` and the
+rest, `model/table_presets.dart`): its name, what it says, what it suits
+(`DesignUse`), and its design, a `_Design` from the table and its
+`TableShape`, usually built from the helpers there (`_boldLast`, `_right`,
+`_lit`, `_form`, `_top`, `_underHeader`, `_drawn`); `needs` where it wants
+a column the kind does not. A new kind is a `TableKind` in `tableKinds`.
+`canvas_table_design_test.dart` builds and draws it in every style and
+fails if it makes what another design makes; its picture is kept the next
+time the table pictures are drawn (put at the end of its kind, or the
+pictures after it are renamed).
 
 ## The editor
 

@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/preset_scaling.dart';
 
@@ -39,8 +40,10 @@ class ElementPreset {
   });
 
   /// build is a fresh element from this preset, always under a new id: two
-  /// elements sharing one would be treated as one element.
-  CanvasElement build() => elementFromJson({...element, "id": newElementId()});
+  /// elements sharing one would be treated as one element. A table saved
+  /// with an order of its own has it on its view (see withOwnSort).
+  CanvasElement build() => withOwnSort(
+      elementFromJson({...element, "id": newElementId()}), ownSortOf(element));
 
   /// buildFor is the same element scaled from [madeOn] to a page [on] big
   /// and put in the middle of it. See presetScale.

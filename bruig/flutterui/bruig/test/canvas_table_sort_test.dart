@@ -6,14 +6,17 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/element_preset.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/saved_preset.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 
 // canvas_table_sort_test.dart is about a league table coming out in the right
 // order, which is the case that needs every part of a view's sort: a column
 // to order by, more columns to break the ties, and a first column of
 // positions that must not travel with the rows it numbers. And about the
 // tables saved with an order of their own, which open in the same order
-// with it on their view of a sheet.
+// with it on their view of a sheet, and are placed from a preset so too.
 
 /// _league is Pos, Team, Played, GD, For, Points.
 const _league = [
@@ -479,6 +482,75 @@ void main() {
       });
       expect((t.sheet!.sortBy, t.sheet!.descending, t.sheet!.numbering),
           (4, false, false));
+      expect(t.cell(1, 2), "City", reason: "the lowest goal difference");
+    });
+  });
+
+  group("a table placed from a preset keeps the order it kept of its own", () {
+    /// placed is the one table on a canvas after [place] puts a preset's
+    /// on it, as the presets panel does.
+    TableElement placed(void Function(CanvasController c) place) {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      var controller = CanvasController(const CanvasDocument());
+      addTearDown(controller.dispose);
+      place(controller);
+      return controller.document
+          .everyElement()
+          .whereType<TableElement>()
+          .single;
+    }
+
+    test("an element preset, unlinked", () {
+      var t = placed((c) => c.addElement(ElementPreset(
+              id: "league",
+              name: "League",
+              kind: ElementKind.table,
+              element: _savedTable(_longRows, _longSort))
+          .build()));
+      expect(t.rows, _longOrder);
+      expect(t.sheet!.sortBy, 10);
+      expect(t.sheet!.thenBy,
+          [(column: 9, descending: true), (column: 7, descending: true)]);
+      expect(t.sheet!.numbering, isTrue);
+      expect(t.toJson().containsKey("sort"), isFalse);
+    });
+
+    test("a scene preset, linked to a sheet it does not bring", () {
+      var t = placed((c) => c.addScenes(SavedPreset(
+            id: "scene",
+            name: "Scene",
+            kind: SavedPresetKind.scene,
+            made: DateTime(2000),
+            data: {
+              "id": "a",
+              "elements": [
+                _savedTable(_shortRows, _shortSort,
+                    sheet: {"id": "league", "range": "A1:F7"}),
+              ],
+            },
+          ).buildScenes()));
+      expect(t.rows, _shortOrder);
+      expect((t.sheet!.sortBy, t.sheet!.descending), (5, true));
+      expect(t.sheet!.thenBy, [(column: 4, descending: true)]);
+      expect(t.sheet!.numbering, isTrue);
+    });
+
+    test("a view's own order, saved with it, stays on it", () {
+      var t = placed((c) => c.addElement(ElementPreset(
+              id: "league",
+              name: "League",
+              kind: ElementKind.table,
+              element: {
+                ..._savedTable(_shortRows, const {}),
+                "sort": null,
+                "sheet": {
+                  "id": "league",
+                  "range": "A1:F7",
+                  "sortBy": 4,
+                  "ascending": true,
+                },
+              }).build()));
+      expect((t.sheet!.sortBy, t.sheet!.descending), (4, false));
       expect(t.cell(1, 2), "City", reason: "the lowest goal difference");
     });
   });

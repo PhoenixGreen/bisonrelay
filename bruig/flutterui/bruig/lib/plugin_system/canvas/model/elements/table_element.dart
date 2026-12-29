@@ -95,8 +95,9 @@ const _minHeaderRatio = 0.1, _maxHeaderRatio = 10.0;
 /// plus or a minus (a real one, U+2212, or a hyphen), a currency sign,
 /// thousands split by commas and a percent sign ("−£1,200", "+3", "45%").
 /// Null for anything else, a list or a number past every number. The
-/// painter, the sort, the designs and the words all read a cell through it,
-/// so a cell drawn as a fall also sorts and matches as one.
+/// painter, a view's sort (data_sheet.dart), the designs and the words all
+/// read a cell through it, so a cell drawn as a fall also sorts and matches
+/// as one.
 double? tableNumber(String cell) {
   var m = _numberCell.firstMatch(cell.trim());
   if (m == null) return null;
@@ -153,7 +154,8 @@ class TableCellStyle {
   final int weight;
 
   /// letterWidth sets the characters on a fixed pitch so letter boxes line
-  /// up; zero is natural. Only a rule about the whole cell may set it.
+  /// up; zero is natural. Only a rule about the whole cell may set it (see
+  /// [_over]).
   final double letterWidth;
 
   /// letterSpacing is 0 to keep the type's own.
@@ -191,7 +193,7 @@ class TableCellStyle {
   final bool hug;
 
   /// redact draws a bar over each line of the words, which stay in the cell.
-  /// Only a rule about the whole cell may set it (see [TableElement.lookAt]).
+  /// Only a rule about the whole cell may set it (see [_over]).
   final bool redact;
 
   const TableCellStyle({
@@ -453,6 +455,7 @@ class _Span {
   }
 }
 
+/// TableMatch is how a rule finds its words ([TableRule.match]) in a cell.
 enum TableMatch {
   /// cell wants the whole cell: "W" finds neither "Won" nor "--- W".
   cell("The whole cell"),
@@ -596,8 +599,8 @@ class TableRule {
     return n == null || n < 1 ? null : n - 1;
   }
 
-  /// _spans caches parsed ranges: read once per cell per rule per frame, and
-  /// only a handful are distinct.
+  /// _spans caches parsed ranges: asked of every row and column a rule is
+  /// tried on, and only a handful are distinct.
   static final Map<String, _Span> _spans = {};
 
   /// _spanOf parses [spec], clearing the cache past a few hundred entries.
@@ -779,13 +782,18 @@ class TableCellLook {
   }
 }
 
-/// TableElement is a grid of strings, painted (render/table_painter.dart)
-/// rather than laid out as widgets, so it exports, rotates and animates like
-/// the rest of the canvas. No formulas or column types.
+/// TableElement is a grid of strings, its view of a sheet's cells
+/// (data_sync.dart), painted (render/table_painter.dart) rather than laid
+/// out as widgets, so it exports, rotates and animates like the rest of the
+/// canvas. Its cells are words: what a column is drawn as is [columnKinds],
+/// and any working out is the sheet's.
 class TableElement extends CanvasElement implements SheetView {
-  /// rows is the whole grid including any header; ragged rows are padded.
+  /// rows is the whole grid including any header, as its view shows it; a
+  /// ragged row reads as empty past its end (see [cell]).
   final List<List<String>> rows;
 
+  /// headerRow and headerColumn are whether the first row and the first
+  /// column are headers, written in [headerSpec] on [headerFill].
   final bool headerRow;
   final bool headerColumn;
 
@@ -832,8 +840,10 @@ class TableElement extends CanvasElement implements SheetView {
   /// sum), or empty for columns sized to their contents.
   final List<double> columnWidths;
 
+  /// headerHeightRatio is the header row's height against another row's.
   final double headerHeightRatio;
 
+  /// rules are the looks laid over the cells, later over earlier.
   final List<TableRule> rules;
 
   final ElementAnimation animation;
@@ -888,6 +898,8 @@ class TableElement extends CanvasElement implements SheetView {
       padBottom == null &&
       padLeft == null;
 
+  /// evenColumns is whether the columns are sized to their contents
+  /// rather than given shares ([columnWidths]).
   bool get evenColumns => columnWidths.isEmpty;
 
   /// edgeColour is what a line of its own (a card's edge, a design's rule)
@@ -958,6 +970,7 @@ class TableElement extends CanvasElement implements SheetView {
   /// text, not a map of positions, so it moves with the cell.
   static const String pictureCell = "img:";
 
+  /// pictureIn is the picture a cell names ([pictureCell]), or null.
   static String? pictureIn(String cell) {
     var text = cell.trim();
     return text.startsWith(pictureCell) && text.length > pictureCell.length
@@ -965,6 +978,7 @@ class TableElement extends CanvasElement implements SheetView {
         : null;
   }
 
+  /// header is the header row's cells, or none without one.
   List<String> get header =>
       headerRow && rows.isNotEmpty ? rows.first : const [];
 
@@ -978,7 +992,7 @@ class TableElement extends CanvasElement implements SheetView {
   }
 
   /// columnName is the header's text, or the column number when it is empty.
-  /// Shared by the settings and the charts so they agree.
+  /// Shared by the element's panel and the Table tab so they agree.
   String columnName(int column) {
     var names = header;
     var name = column < names.length ? names[column].trim() : "";
@@ -1036,7 +1050,7 @@ class TableElement extends CanvasElement implements SheetView {
   }
 
   @override
-  CanvasElement rebase(ElementBase base) => _copy(base);
+  CanvasElement rebase(ElementBase base) => copyWith(base: base);
 
   @override
   TableElement withLink(SheetLink link) => copyWith(sheet: link);
@@ -1044,8 +1058,9 @@ class TableElement extends CanvasElement implements SheetView {
   @override
   bool get scalesInside => true;
 
-  /// scaledBy scales the type, padding and rules. Columns and rows are
-  /// fractions of the box and follow it on their own.
+  /// scaledBy scales the type, padding, grid width, corners and rules'
+  /// looks. Columns and rows are fractions of the box and follow it on their
+  /// own.
   @override
   CanvasElement scaledBy(double by) => copyWith(
         cellSpec: cellSpec.scaledBy(by),
@@ -1063,7 +1078,11 @@ class TableElement extends CanvasElement implements SheetView {
         ],
       );
 
+  /// copyWith is this table with the fields given changed, and [base] for
+  /// [rebase]. [flatHeader] and [flatCells] take a fade away, [evenPadding]
+  /// every side's own padding, [noPicked] the picked card.
   TableElement copyWith({
+    ElementBase? base,
     List<List<String>>? rows,
     bool? headerRow,
     bool? headerColumn,
@@ -1105,127 +1124,7 @@ class TableElement extends CanvasElement implements SheetView {
     SheetLink? sheet,
     List<List<SheetCellLook?>>? sheetLooks,
   }) =>
-      _copy(base,
-          rows: rows,
-          headerRow: headerRow,
-          headerColumn: headerColumn,
-          showOutline: showOutline,
-          cellSpec: cellSpec,
-          headerSpec: headerSpec,
-          headerFill: headerFill,
-          cellFill: cellFill,
-          headerFade: headerFade,
-          cellFade: cellFade,
-          flatHeader: flatHeader,
-          flatCells: flatCells,
-          zebra: zebra,
-          zebraFill: zebraFill,
-          grid: grid,
-          gridWidth: gridWidth,
-          gridColor: gridColor,
-          cellPadding: cellPadding,
-          padTop: padTop,
-          padRight: padRight,
-          padBottom: padBottom,
-          padLeft: padLeft,
-          evenPadding: evenPadding,
-          cornerRadius: cornerRadius,
-          pictureScale: pictureScale,
-          columnWidths: columnWidths,
-          headerHeightRatio: headerHeightRatio,
-          rules: rules,
-          hiddenHeaders: hiddenHeaders,
-          animation: animation,
-          turn: turn,
-          dataStyle: dataStyle,
-          columnKinds: columnKinds,
-          groupRows: groupRows,
-          cards: cards,
-          picked: picked,
-          noPicked: noPicked,
-          ribbon: ribbon,
-          sheet: sheet,
-          sheetLooks: sheetLooks);
-
-  /// mapOwnColours maps the table's type, fills, fades, grid and rules: the
-  /// header's fill and type hidden without a header, the stripes' fill
-  /// without stripes, the grid's colour without a grid.
-  @override
-  TableElement mapOwnColours(ColourMap f) {
-    var headed = headerRow || headerColumn;
-    var p = ColourPass(f);
-    var cellSpec = p.part(this.cellSpec, (s) => s.mapColours(f));
-    var headerSpec =
-        p.part(this.headerSpec, (s) => s.mapColours(f.shownOnlyIf(headed)));
-    var headerFill = p(this.headerFill, shown: headed);
-    var cellFill = p(this.cellFill);
-    var headerFade = p.partOrNone(
-        this.headerFade, (g) => g.mapColours(f.shownOnlyIf(headed)));
-    var cellFade = p.partOrNone(this.cellFade, (g) => g.mapColours(f));
-    var zebraFill = p(this.zebraFill, shown: zebra);
-    var gridColor =
-        p(this.gridColor, shown: grid != TableGrid.none && gridWidth > 0);
-    var rules = p.list(this.rules, (r) => r.mapColours(f));
-    var animation = p.part(this.animation, (a) => a.mapColours(f));
-    if (!p.changed) return this;
-    return copyWith(
-      cellSpec: cellSpec,
-      headerSpec: headerSpec,
-      headerFill: headerFill,
-      cellFill: cellFill,
-      headerFade: headerFade,
-      cellFade: cellFade,
-      zebraFill: zebraFill,
-      gridColor: gridColor,
-      rules: rules,
-      animation: animation,
-    );
-  }
-
-  TableElement _copy(
-    ElementBase newBase, {
-    List<List<String>>? rows,
-    bool? headerRow,
-    bool? headerColumn,
-    bool? showOutline,
-    TextSpec? cellSpec,
-    TextSpec? headerSpec,
-    Color? headerFill,
-    Color? cellFill,
-    GradientSpec? headerFade,
-    GradientSpec? cellFade,
-    bool flatHeader = false,
-    bool flatCells = false,
-    bool? zebra,
-    Color? zebraFill,
-    TableGrid? grid,
-    double? gridWidth,
-    Color? gridColor,
-    double? cellPadding,
-    double? padTop,
-    double? padRight,
-    double? padBottom,
-    double? padLeft,
-    bool evenPadding = false,
-    double? cornerRadius,
-    double? pictureScale,
-    List<double>? columnWidths,
-    double? headerHeightRatio,
-    List<TableRule>? rules,
-    List<int>? hiddenHeaders,
-    ElementAnimation? animation,
-    TableTurn? turn,
-    String? dataStyle,
-    Map<int, TableCellKind>? columnKinds,
-    bool? groupRows,
-    bool? cards,
-    int? picked,
-    bool noPicked = false,
-    String? ribbon,
-    SheetLink? sheet,
-    List<List<SheetCellLook?>>? sheetLooks,
-  }) =>
-      TableElement(newBase,
+      TableElement(base ?? this.base,
           rows: rows ?? this.rows,
           headerRow: headerRow ?? this.headerRow,
           headerColumn: headerColumn ?? this.headerColumn,
@@ -1263,6 +1162,47 @@ class TableElement extends CanvasElement implements SheetView {
           sheet: sheet ?? this.sheet,
           sheetLooks: sheetLooks ?? this.sheetLooks);
 
+  /// mapOwnColours maps the table's type, fills, fades, grid and rules: the
+  /// header's fill and type hidden without a header, the stripes' fill
+  /// without stripes, the grid's colour without a grid.
+  @override
+  TableElement mapOwnColours(ColourMap f) {
+    var headed = headerRow || headerColumn;
+    var p = ColourPass(f);
+    var cellSpec = p.part(this.cellSpec, (s) => s.mapColours(f));
+    var headerSpec =
+        p.part(this.headerSpec, (s) => s.mapColours(f.shownOnlyIf(headed)));
+    var headerFill = p(this.headerFill, shown: headed);
+    var cellFill = p(this.cellFill);
+    var headerFade = p.partOrNone(
+        this.headerFade, (g) => g.mapColours(f.shownOnlyIf(headed)));
+    var cellFade = p.partOrNone(this.cellFade, (g) => g.mapColours(f));
+    var zebraFill = p(this.zebraFill, shown: zebra);
+    var gridColor =
+        p(this.gridColor, shown: grid != TableGrid.none && gridWidth > 0);
+    var rules = p.list(this.rules, (r) => r.mapColours(f));
+    var animation = p.part(this.animation, (a) => a.mapColours(f));
+    if (!p.changed) return this;
+    return copyWith(
+      cellSpec: cellSpec,
+      headerSpec: headerSpec,
+      headerFill: headerFill,
+      cellFill: cellFill,
+      headerFade: headerFade,
+      cellFade: cellFade,
+      zebraFill: zebraFill,
+      gridColor: gridColor,
+      rules: rules,
+      animation: animation,
+    );
+  }
+
+  /// props writes thirteen settings even at their defaults (headerRow, both
+  /// specs, both fills, zebra and its fill, grid, its width and colour,
+  /// pad, cr, headerRatio): the table's first saved form wrote them all, and
+  /// every table saved since holds them. Every reader there has been falls
+  /// back to the same defaults, so one left out would read the same; they
+  /// stay so a table saves as it always has.
   @override
   Map<String, dynamic> props() => {
         "rows": rows,
@@ -1312,6 +1252,8 @@ class TableElement extends CanvasElement implements SheetView {
   factory TableElement.fromJson(Map<String, dynamic> json, ElementBase b) {
     double? side(Object? v) =>
         jsonNum(v) == null ? null : jsonLength(v, _defaults.cellPadding);
+    GradientSpec? fade(Object? v) =>
+        v is Map ? GradientSpec.fromJson(v.cast<String, dynamic>()) : null;
     return TableElement(b,
         rows: DataSheet.cellsFromJson(json["rows"]),
         headerRow: jsonBool(json["headerRow"], true),
@@ -1323,14 +1265,8 @@ class TableElement extends CanvasElement implements SheetView {
             json["headerSpec"], TextSpec.fromJson, _defaults.headerSpec),
         headerFill: colorFromJson(json["headerFill"], _defaults.headerFill),
         cellFill: colorFromJson(json["cellFill"], _defaults.cellFill),
-        headerFade: json["headerFade"] is Map
-            ? GradientSpec.fromJson(
-                (json["headerFade"] as Map).cast<String, dynamic>())
-            : null,
-        cellFade: json["cellFade"] is Map
-            ? GradientSpec.fromJson(
-                (json["cellFade"] as Map).cast<String, dynamic>())
-            : null,
+        headerFade: fade(json["headerFade"]),
+        cellFade: fade(json["cellFade"]),
         zebra: jsonBool(json["zebra"], true),
         zebraFill: colorFromJson(json["zebraFill"], _defaults.zebraFill),
         grid: jsonEnum(TableGrid.values, json["grid"], _defaults.grid),
@@ -1359,16 +1295,7 @@ class TableElement extends CanvasElement implements SheetView {
             json["anim"], ElementAnimation.fromJson, _defaults.animation),
         turn: jsonEnum(TableTurn.values, json["turn"], _defaults.turn),
         dataStyle: jsonLabel(json["style"], _defaults.dataStyle),
-        columnKinds: {
-          if (json["columnKinds"] case Map m)
-            for (var MapEntry(:key, :value)
-                in m.entries.take(DataSheet.maxColumns))
-              if (int.tryParse("$key") case var c?
-                  when c >= 0 && c < DataSheet.maxColumns)
-                if (jsonEnum(TableCellKind.values, value, null) case var kind?
-                    when kind != TableCellKind.words)
-                  c: kind,
-        },
+        columnKinds: _kindsFromJson(json["columnKinds"]),
         groupRows: json["groupRows"] == true,
         cards: json["cards"] == true,
         picked: switch (jsonInt(json["picked"], 0)) {
@@ -1378,4 +1305,17 @@ class TableElement extends CanvasElement implements SheetView {
         ribbon: jsonLabel(json["ribbon"], _defaults.ribbon),
         sheet: SheetLink.fromJson(json["sheet"]));
   }
+
+  /// _kindsFromJson reads saved column kinds ({"3": "ticks"}): a column a
+  /// sheet could have, a kind known by name, words (never saved) left out.
+  static Map<int, TableCellKind> _kindsFromJson(Object? json) => {
+        if (json case Map m)
+          for (var MapEntry(:key, :value)
+              in m.entries.take(DataSheet.maxColumns))
+            if (int.tryParse("$key") case var c?
+                when c >= 0 && c < DataSheet.maxColumns)
+              if (jsonEnum(TableCellKind.values, value, null) case var kind?
+                  when kind != TableCellKind.words)
+                c: kind,
+      };
 }

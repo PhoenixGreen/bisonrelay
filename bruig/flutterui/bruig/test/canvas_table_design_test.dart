@@ -15,6 +15,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/table_design.dart';
 import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
@@ -66,6 +67,15 @@ void main() {
       expect(ruleName(t, 2), "“99” in GD · green words");
       var named = t.copyWith(rules: [rules[0].copyWith(name: "Points bold")]);
       expect(ruleName(named, 0), "Points bold");
+    });
+
+    test("a rule that only sets the words' height in the cell says so", () {
+      var t = table0().copyWith(rules: const [
+        TableRule(
+            column: "Pts",
+            look: TableCellStyle(verticalAlign: VerticalAlignSpec.top))
+      ]);
+      expect(ruleName(t, 0), "Pts · to the top");
     });
 
     test("a style that finds nothing, or shows nothing, is said to", () {
@@ -739,6 +749,40 @@ void main() {
                 tableInStyle(made, st));
             recorder.endRecording().dispose();
           }
+        }
+      }
+    });
+
+    test("no two designs make the same table of every kind of table", () {
+      const b = ElementBase(id: "t");
+      var tables = const [
+        TableElement(b, rows: [
+          ["Club", "Form", "Live", "Cover", "Moved", "Trend", "Pts"],
+          ["Arsenal", "W W D", "yes", "4", "+2", "3, 5, 8", "46"],
+          ["Chelsea", "L W W", "no", "2", "-1", "4, 4, 6", "40"],
+        ]),
+        TableElement(b, rows: [
+          ["Item", "2024", "2025", "Change"],
+          ["Income", "", "", ""],
+          ["Sales", "120", "140", "+20"],
+          ["Fees", "30", "25", "-5"],
+        ]),
+        TableElement(b, rows: [
+          ["Measure", "Target", "Now", "vs", "Done"],
+          ["Sales", "100", "110", "+10", "4"],
+          ["Churn", "5", "7", "-2", "1"],
+        ]),
+      ];
+      var made = <String, String>{};
+      for (var k in tableKinds) {
+        for (var p in k.presets) {
+          var key = [
+            for (var t in tables) jsonEncode(presetTable(p, t).toJson())
+          ].join();
+          var name = "${k.name} · ${p.name}";
+          expect(made[key], isNull,
+              reason: "$name makes what ${made[key]} does");
+          made[key] = name;
         }
       }
     });

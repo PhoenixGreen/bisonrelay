@@ -16,6 +16,7 @@ import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 
 import 'support/held_pictures.dart';
+import 'support/table_samples.dart';
 
 // canvas_table_cells_test.dart draws a table's cells and looks at the
 // pixels: the rules that colour, box and space them, the chips round a
@@ -603,6 +604,47 @@ void main() {
       var style = e.lookAt(1, 0).style!;
       expect(style.background, const Color(0xFF2E7D32));
       expect(style.fontScale, 1.4, reason: "kept from the first rule");
+    });
+
+    // Every look field away from its default, in the full table's rules
+    // (support/table_samples.dart): a field a rule cannot lay over another
+    // look, or that does not grow with the table, fails here.
+    test("a rule about the whole cell lays every field of its look", () {
+      var t = fullTable(const TableElement(ElementBase(id: "t")));
+      for (var rule in t.rules.where((r) => r.match.isEmpty)) {
+        expect(t.lookAmong(1, 0, [rule]).style!.toJson(), rule.look.toJson(),
+            reason: rule.name);
+      }
+    });
+
+    test("scaled, every length a table and its rules draw grows with it", () {
+      var t = fullTable(const TableElement(ElementBase(id: "t")));
+      var twice = t.scaledBy(2) as TableElement;
+      var (was, now) = (t.props(), twice.props());
+      // Its colours, its shares, its header's height against a row's and
+      // its picked card are not lengths.
+      const notLengths = {
+        "headerFill", "cellFill", "zebraFill", "gridColor", //
+        "picScale", "headerRatio", "picked",
+      };
+      for (var MapEntry(:key, :value) in was.entries) {
+        if (value is num && !notLengths.contains(key)) {
+          expect(now[key], value * 2, reason: key);
+        }
+      }
+      expect(twice.cellSpec.fontSize, t.cellSpec.fontSize * 2);
+      expect(twice.headerSpec.fontSize, t.headerSpec.fontSize * 2);
+      // A look's colours, its size (which multiplies the type) and its
+      // weight are no lengths.
+      const notLookLengths = {"bg", "fg", "bc", "scale", "weight"};
+      for (var (i, rule) in t.rules.indexed) {
+        var (look, scaled) = (rule.look.toJson(), twice.rules[i].look.toJson());
+        for (var MapEntry(:key, :value) in look.entries) {
+          if (value is num && !notLookLengths.contains(key)) {
+            expect(scaled[key], value * 2, reason: "${rule.name} $key");
+          }
+        }
+      }
     });
 
     test("an unknown column matches nothing rather than everything", () {

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/look_actions.dart';
 import 'package:bruig/plugin_system/canvas/model/preset_scaling.dart';
 
@@ -85,13 +86,18 @@ class SavedPreset {
   LookAction get action => LookAction.fromJson(data);
 
   /// buildScene is a fresh scene from this preset under new ids: things
-  /// sharing an id are one to Go to scene and selection.
+  /// sharing an id are one to Go to scene and selection. A table saved with
+  /// an order of its own has it on its view (see withOwnSort).
   CanvasScene? buildScene({Size? on}) {
     if (kind != SavedPresetKind.scene) return null;
     var scene = CanvasScene.fromJson(data);
+    var own = ownSortsIn(data);
     var fresh = scene.copyWith(
       id: newSceneId(),
-      elements: [for (var e in scene.elements) e.withId(newElementId())],
+      elements: [
+        for (var e in scene.elements)
+          withOwnSort(e, own[e.id]).withId(newElementId())
+      ],
     );
     // Sized to the page it arrives on, where one is given.
     return on == null ? fresh : scaledScene(fresh, presetScale(madeOn, on));

@@ -29,11 +29,13 @@ class TableShape {
   /// none does: a design looks for figures in the others.
   late final int _key = math.max(0, keyColumnOf(_t));
 
+  /// _body is column [c]'s filled cells below the header.
   List<String> _body(int c) => [
         for (var r = _t.headerRow ? 1 : 0; r < _t.rows.length; r++)
           _t.cell(r, c).trim(),
       ].where((v) => v.isNotEmpty).toList();
 
+  /// _most is whether [test] holds of seven in ten of column [c]'s cells.
   bool _most(int c, bool Function(String) test) {
     var vs = _body(c);
     return vs.isNotEmpty && vs.where(test).length * 10 >= vs.length * 7;
@@ -90,7 +92,8 @@ final _changeHeading =
 /// not a Harvey ball's half.
 final _step = RegExp(r"^[0-4]$");
 
-/// TablePreset is one starting design for a kind of table.
+/// TablePreset is one starting design for a kind of table: its name, what
+/// it says it does, what it suits, and the design it lays on a table.
 class TablePreset {
   final String name, says;
   final List<DesignUse> uses;
@@ -102,12 +105,16 @@ class TablePreset {
       {this.needs});
 }
 
+/// TableKind is one kind of table in the gallery: its id (which names its
+/// designs' kept pictures), its name, what it is for, and its designs.
 class TableKind {
   final String id, name, use;
   final List<TablePreset> presets;
   const TableKind(this.id, this.name, this.use, this.presets);
 }
 
+/// _i, _v and _a are what a design suits, shortly: infographics, video and
+/// analysis.
 const _i = DesignUse.infographic, _v = DesignUse.video, _a = DesignUse.analysis;
 
 /// _Design is all a design sets, each field at what a table has under no
@@ -272,219 +279,248 @@ String? _needsSteps(TableShape s) =>
 String? _needsNumbers(TableShape s) =>
     s._numbers.isEmpty ? "a column of numbers" : null;
 
+/// _tint is the pale gold a lit row is filled with.
 final _tint = highlightColour.withAlpha(0x33);
 
+/// tableKinds is the gallery: each kind of table, in the order it lists
+/// them.
 final tableKinds = <TableKind>[
-  TableKind(
-      "league", "League table", "Standings: positions, results and points.", [
-    TablePreset(
-        "Broadcast standings",
-        "Rounded panel, the top four marked, bold points, row by row.",
-        [_v, _i],
-        (t, s) => _Design(cornerRadius: 10, turn: TableTurn.rows, rules: [
-              ..._boldLast(t, s),
-              TableRule(
-                  name: "The top four marked",
-                  rows: "2:5",
-                  column: columnKey(t, 0),
-                  look: const TableCellStyle(
-                      background: Color(0x552F6FDE),
-                      radius: 0,
-                      inset: 0,
-                      hug: false)),
-            ])),
-    TablePreset("Newspaper", "Compact, hairlines only, bold points.", [_a],
-        (t, s) => _Design(gridWidth: 0.6, rules: _boldLast(t, s))),
-    TablePreset(
-        "With form",
-        "The results as W, D and L boxes; striped.",
-        [_a, _i],
-        (t, s) =>
-            _Design(zebra: true, rules: [..._boldLast(t, s), ..._form(t, s)]),
-        needs: _needsResults),
-    TablePreset(
-        "Movers",
-        "Places gained and lost as arrows.",
-        [_v, _a],
-        (t, s) => _Design(
-            rules: _boldLast(t, s),
-            kinds: _drawn(s._changes, TableCellKind.change)),
-        needs: _needsChanges),
-    TablePreset(
-        "One club lit",
-        "The first club's row tinted and bold, wherever it goes.",
-        [_a, _v],
-        (t, s) => _Design(rules: [..._boldLast(t, s), ..._lit(t, s, _tint)])),
-  ]),
-  TableKind(
-      "leaderboard", "Leaderboard", "A ranked list: the top few stand out.", [
-    TablePreset(
-        "Podium",
-        "The top three larger and bold; arriving one by one.",
-        [_i, _v],
-        (t, s) => _Design(
-            grid: TableGrid.none, turn: TableTurn.rows, rules: _top(3))),
-    TablePreset(
-        "Striped",
-        "Stripes for a long list, the last column bold.",
-        [_a, _i],
-        (t, s) =>
-            _Design(zebra: true, grid: TableGrid.none, rules: _boldLast(t, s))),
-    TablePreset(
-        "Results",
-        "Changes up and down beside each.",
-        [_a],
-        (t, s) => _Design(
-            rules: _boldLast(t, s),
-            kinds: _drawn(s._changes, TableCellKind.change)),
-        needs: _needsChanges),
-  ]),
-  TableKind("plain", "Plain and clean",
-      "Newspaper and report tables: few lines, numbers right.", [
-    TablePreset(
-        "Newsroom",
-        "One rule under the header, hairlines, nothing else.",
-        [_a],
-        (t, s) => _Design(gridWidth: 0.6, rules: _right(t, s))),
-    TablePreset(
-        "Three rules",
-        "No lines but under the header: the academic way.",
-        [_a],
-        (t, s) => _Design(
-            grid: TableGrid.none,
-            rules: [..._right(t, s), ..._underHeader(t)])),
-    TablePreset(
-        "One row lit",
-        "The first row tinted and bold.",
-        [_a, _v],
-        (t, s) => _Design(
-            gridWidth: 0.6, rules: [..._right(t, s), ..._lit(t, s, _tint)])),
-    TablePreset(
-        "In groups",
-        "Rows with only a first cell become headings across.",
-        [_a],
-        (t, s) => _Design(groupRows: true, rules: _right(t, s))),
-  ]),
-  TableKind("heat", "Heatmap table", "Each number shaded by how high it is.", [
-    TablePreset(
-        "Shaded by column",
-        "Every column of numbers shaded on its own scale.",
-        [_a],
-        (t, s) => _Design(
-            grid: TableGrid.all,
-            gridWidth: 2,
-            kinds: _drawn(s._numbers, TableCellKind.heat)),
-        needs: _needsNumbers),
-    TablePreset(
-        "Shaded, no lines",
-        "The shades alone, no lines between.",
-        [_i, _a],
-        (t, s) => _Design(
-            grid: TableGrid.none,
-            kinds: _drawn(s._numbers, TableCellKind.heat)),
-        needs: _needsNumbers),
-    TablePreset(
-        "Last column shaded",
-        "Only the column that matters most.",
-        [_a],
-        (t, s) => _Design(
-            kinds:
-                _drawn([if (s._lastNumber case var c?) c], TableCellKind.heat)),
-        needs: _needsNumbers),
-  ]),
-  TableKind("charts", "Table with charts", "A small chart in the cells.", [
-    TablePreset("Sparklines", "Each row's numbers as a small line.", [_a],
-        (t, s) => _Design(kinds: _drawn(s._lists, TableCellKind.spark)),
-        needs: _needsLists),
-    TablePreset("Up and down", "Changes as coloured arrows.", [_a, _v],
-        (t, s) => _Design(kinds: _drawn(s._changes, TableCellKind.change)),
-        needs: _needsChanges),
-  ]),
-  TableKind("accounts", "Accounts", "Statements, budgets and price boards.", [
-    TablePreset(
-        "Statement",
-        "Sections as headings across, the last column bold.",
-        [_a],
-        (t, s) =>
-            _Design(groupRows: true, gridWidth: 0.6, rules: _boldLast(t, s))),
-    TablePreset(
-        "Price board",
-        "Changes in colour with arrows.",
-        [_a, _v],
-        (t, s) => _Design(
-            zebra: true, kinds: _drawn(s._changes, TableCellKind.change)),
-        needs: _needsChanges),
-  ]),
-  TableKind("compare", "Comparison", "Options against features.", [
-    TablePreset(
-        "Ticks",
-        "Yes and no as ticks and crosses.",
-        [_i, _a],
-        (t, s) => _Design(
-            grid: TableGrid.all, kinds: _drawn(s._yesNo, TableCellKind.ticks)),
-        needs: _needsYesNo),
-    TablePreset(
-        "How much",
-        "0 to 4 as part-filled circles.",
-        [_a],
-        (t, s) => _Design(
-            grid: TableGrid.all,
-            kinds: _drawn(s._smallSteps, TableCellKind.harvey)),
-        needs: _needsSteps),
-    TablePreset(
-        "In groups",
-        "Headings across for each group of features.",
-        [_a],
-        (t, s) => _Design(
-            groupRows: true,
-            zebra: true,
-            kinds: _drawn(s._yesNo, TableCellKind.ticks))),
-  ]),
-  TableKind("scorecard", "Scorecard", "Measures against their targets.", [
-    TablePreset("Arrows", "Ahead or behind as arrows.", [_a, _v],
-        (t, s) => _Design(kinds: _drawn(s._changes, TableCellKind.change)),
-        needs: _needsChanges),
-    TablePreset("How far along", "0 to 4 as part-filled circles.", [_i, _a],
-        (t, s) => _Design(kinds: _drawn(s._smallSteps, TableCellKind.harvey)),
-        needs: _needsSteps),
-  ]),
-  TableKind("fixtures", "Fixtures", "Who plays whom, and when.", [
-    TablePreset(
-        "By date",
-        "Dates as headings across, one row a match.",
-        [_i, _v],
-        (t, s) =>
-            const _Design(groupRows: true, grid: TableGrid.none, zebra: true)),
-    TablePreset(
-        "Repeats merged",
-        "A repeated date or group as one tall cell.",
-        [_a],
-        (t, s) => const _Design(
-            grid: TableGrid.all, kinds: {0: TableCellKind.merge})),
-  ]),
-  TableKind("plans", "Plans", "Tiers side by side.", [
-    TablePreset(
-        "Cards",
-        "Each plan a card of its own, the middle one raised with a ribbon.",
-        [_i, _v],
-        (t, s) => _Design(
-            cards: true,
-            picked: t.columnCount > 1 ? math.max(1, t.columnCount ~/ 2) : null,
-            ribbon: "Most popular",
-            cornerRadius: 10,
-            kinds: _drawn(s._yesNo, TableCellKind.ticks))),
-    TablePreset(
-        "Ticks, one lit",
-        "Ticks for what each has; the first row bold.",
-        [_i, _a],
-        (t, s) => _Design(
-            grid: TableGrid.all,
-            cornerRadius: 10,
-            rules: _top(1),
-            kinds: _drawn(s._yesNo, TableCellKind.ticks)),
-        needs: _needsYesNo),
-  ]),
+  _leagueKind,
+  _leaderboardKind,
+  _plainKind,
+  _heatKind,
+  _chartsKind,
+  _accountsKind,
+  _compareKind,
+  _scorecardKind,
+  _fixturesKind,
+  _plansKind,
 ];
+
+final _leagueKind = TableKind(
+    "league", "League table", "Standings: positions, results and points.", [
+  TablePreset(
+      "Broadcast standings",
+      "Rounded panel, the top four marked, bold points, row by row.",
+      [_v, _i],
+      (t, s) => _Design(cornerRadius: 10, turn: TableTurn.rows, rules: [
+            ..._boldLast(t, s),
+            TableRule(
+                name: "The top four marked",
+                rows: "2:5",
+                column: columnKey(t, 0),
+                look: const TableCellStyle(
+                    background: Color(0x552F6FDE),
+                    radius: 0,
+                    inset: 0,
+                    hug: false)),
+          ])),
+  TablePreset("Newspaper", "Compact, hairlines only, bold points.", [_a],
+      (t, s) => _Design(gridWidth: 0.6, rules: _boldLast(t, s))),
+  TablePreset(
+      "With form",
+      "The results as W, D and L boxes; striped.",
+      [_a, _i],
+      (t, s) =>
+          _Design(zebra: true, rules: [..._boldLast(t, s), ..._form(t, s)]),
+      needs: _needsResults),
+  TablePreset(
+      "Movers",
+      "Places gained and lost as arrows.",
+      [_v, _a],
+      (t, s) => _Design(
+          rules: _boldLast(t, s),
+          kinds: _drawn(s._changes, TableCellKind.change)),
+      needs: _needsChanges),
+  TablePreset(
+      "One club lit",
+      "The first club's row tinted and bold, wherever it goes.",
+      [_a, _v],
+      (t, s) => _Design(rules: [..._boldLast(t, s), ..._lit(t, s, _tint)])),
+]);
+
+final _leaderboardKind = TableKind(
+    "leaderboard", "Leaderboard", "A ranked list: the top few stand out.", [
+  TablePreset(
+      "Podium",
+      "The top three larger and bold; arriving one by one.",
+      [_i, _v],
+      (t, s) =>
+          _Design(grid: TableGrid.none, turn: TableTurn.rows, rules: _top(3))),
+  TablePreset(
+      "Striped",
+      "Stripes for a long list, the last column bold.",
+      [_a, _i],
+      (t, s) =>
+          _Design(zebra: true, grid: TableGrid.none, rules: _boldLast(t, s))),
+  TablePreset(
+      "Results",
+      "Changes up and down beside each, no lines.",
+      [_a],
+      (t, s) => _Design(
+          grid: TableGrid.none,
+          rules: _boldLast(t, s),
+          kinds: _drawn(s._changes, TableCellKind.change)),
+      needs: _needsChanges),
+]);
+
+final _plainKind = TableKind("plain", "Plain and clean",
+    "Newspaper and report tables: few lines, numbers right.", [
+  TablePreset("Newsroom", "One rule under the header, hairlines, nothing else.",
+      [_a], (t, s) => _Design(gridWidth: 0.6, rules: _right(t, s))),
+  TablePreset(
+      "Three rules",
+      "No lines but under the header: the academic way.",
+      [_a],
+      (t, s) => _Design(
+          grid: TableGrid.none, rules: [..._right(t, s), ..._underHeader(t)])),
+  TablePreset(
+      "One row lit",
+      "The first row tinted and bold.",
+      [_a, _v],
+      (t, s) => _Design(
+          gridWidth: 0.6, rules: [..._right(t, s), ..._lit(t, s, _tint)])),
+  TablePreset(
+      "In groups",
+      "Rows with only a first cell become headings across.",
+      [_a],
+      (t, s) => _Design(groupRows: true, rules: _right(t, s))),
+]);
+
+final _heatKind = TableKind(
+    "heat", "Heatmap table", "Each number shaded by how high it is.", [
+  TablePreset(
+      "Shaded by column",
+      "Every column of numbers shaded on its own scale.",
+      [_a],
+      (t, s) => _Design(
+          grid: TableGrid.all,
+          gridWidth: 2,
+          kinds: _drawn(s._numbers, TableCellKind.heat)),
+      needs: _needsNumbers),
+  TablePreset(
+      "Shaded, no lines",
+      "The shades alone, no lines between.",
+      [_i, _a],
+      (t, s) => _Design(
+          grid: TableGrid.none, kinds: _drawn(s._numbers, TableCellKind.heat)),
+      needs: _needsNumbers),
+  TablePreset(
+      "Last column shaded",
+      "Only the column that matters most.",
+      [_a],
+      (t, s) => _Design(
+          kinds:
+              _drawn([if (s._lastNumber case var c?) c], TableCellKind.heat)),
+      needs: _needsNumbers),
+]);
+
+final _chartsKind =
+    TableKind("charts", "Table with charts", "A small chart in the cells.", [
+  TablePreset("Sparklines", "Each row's numbers as a small line.", [_a],
+      (t, s) => _Design(kinds: _drawn(s._lists, TableCellKind.spark)),
+      needs: _needsLists),
+  TablePreset("Up and down", "Changes as coloured arrows.", [_a, _v],
+      (t, s) => _Design(kinds: _drawn(s._changes, TableCellKind.change)),
+      needs: _needsChanges),
+]);
+
+final _accountsKind =
+    TableKind("accounts", "Accounts", "Statements, budgets and price boards.", [
+  TablePreset(
+      "Statement",
+      "Sections as headings across, the last column bold.",
+      [_a],
+      (t, s) =>
+          _Design(groupRows: true, gridWidth: 0.6, rules: _boldLast(t, s))),
+  TablePreset(
+      "Price board",
+      "Changes in colour with arrows.",
+      [_a, _v],
+      (t, s) =>
+          _Design(zebra: true, kinds: _drawn(s._changes, TableCellKind.change)),
+      needs: _needsChanges),
+]);
+
+final _compareKind =
+    TableKind("compare", "Comparison", "Options against features.", [
+  TablePreset(
+      "Ticks",
+      "Yes and no as ticks and crosses.",
+      [_i, _a],
+      (t, s) => _Design(
+          grid: TableGrid.all, kinds: _drawn(s._yesNo, TableCellKind.ticks)),
+      needs: _needsYesNo),
+  TablePreset(
+      "How much",
+      "0 to 4 as part-filled circles.",
+      [_a],
+      (t, s) => _Design(
+          grid: TableGrid.all,
+          kinds: _drawn(s._smallSteps, TableCellKind.harvey)),
+      needs: _needsSteps),
+  TablePreset(
+      "In groups",
+      "Headings across for each group of features.",
+      [_a],
+      (t, s) => _Design(
+          groupRows: true,
+          zebra: true,
+          kinds: _drawn(s._yesNo, TableCellKind.ticks))),
+]);
+
+final _scorecardKind =
+    TableKind("scorecard", "Scorecard", "Measures against their targets.", [
+  TablePreset(
+      "Arrows",
+      "Ahead or behind as arrows, the figures lined up on the right.",
+      [_a, _v],
+      (t, s) => _Design(
+          rules: _right(t, s), kinds: _drawn(s._changes, TableCellKind.change)),
+      needs: _needsChanges),
+  TablePreset("How far along", "0 to 4 as part-filled circles.", [_i, _a],
+      (t, s) => _Design(kinds: _drawn(s._smallSteps, TableCellKind.harvey)),
+      needs: _needsSteps),
+]);
+
+final _fixturesKind =
+    TableKind("fixtures", "Fixtures", "Who plays whom, and when.", [
+  TablePreset(
+      "By date",
+      "Dates as headings across, one row a match.",
+      [_i, _v],
+      (t, s) =>
+          const _Design(groupRows: true, grid: TableGrid.none, zebra: true)),
+  TablePreset(
+      "Repeats merged",
+      "A repeated date or group as one tall cell.",
+      [_a],
+      (t, s) =>
+          const _Design(grid: TableGrid.all, kinds: {0: TableCellKind.merge})),
+]);
+
+final _plansKind = TableKind("plans", "Plans", "Tiers side by side.", [
+  TablePreset(
+      "Cards",
+      "Each plan a card of its own, the middle one raised with a ribbon.",
+      [_i, _v],
+      (t, s) => _Design(
+          cards: true,
+          picked: t.columnCount > 1 ? math.max(1, t.columnCount ~/ 2) : null,
+          ribbon: "Most popular",
+          cornerRadius: 10,
+          kinds: _drawn(s._yesNo, TableCellKind.ticks))),
+  TablePreset(
+      "Ticks, one lit",
+      "Ticks for what each has; the first row bold.",
+      [_i, _a],
+      (t, s) => _Design(
+          grid: TableGrid.all,
+          cornerRadius: 10,
+          rules: _top(1),
+          kinds: _drawn(s._yesNo, TableCellKind.ticks)),
+      needs: _needsYesNo),
+]);
 
 /// presetTable is [preset] on [t]: its design, the cells kept.
 TableElement presetTable(TablePreset preset, TableElement t) =>

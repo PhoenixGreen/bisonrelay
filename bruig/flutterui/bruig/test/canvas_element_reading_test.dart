@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Rect;
@@ -14,6 +15,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'support/data_samples.dart';
 import 'support/element_samples.dart';
 import 'support/reading_sweeps.dart';
+import 'support/table_samples.dart';
 
 // canvas_element_reading_test.dart is every kind of element read back from
 // a file: as it was written, and from a file written to break it.
@@ -165,6 +167,33 @@ void main() {
   // No build put a stage or scenery on the page by itself, but a file may
   // still name one: it opens as a placeholder, as a kind from a newer build
   // does, keeping its place and name.
+  // A field a table, a rule or a look reads but never writes, or one its
+  // full sample leaves at a new table's, goes untried by every sweep.
+  test("the full table writes every key a table, its rules and looks read", () {
+    Set<String> readBy(void Function(Map<String, dynamic> json) read) {
+      var reads = _Reads();
+      read(reads);
+      return reads.read;
+    }
+
+    const base = ElementBase(id: "t");
+    var plain = const TableElement(base).props();
+    var full =
+        jsonDecode(jsonEncode(fullTable(const TableElement(base)).props()))
+            as Map<String, dynamic>;
+    // Its view of a sheet is the data samples' (data_samples.dart).
+    expect(readBy((j) => TableElement.fromJson(j, base)).difference({"sheet"}),
+        everyElement(isIn(full.keys)));
+    for (var k in plain.keys.where((k) => k != "headerRow")) {
+      expect(jsonEncode(full[k]), isNot(jsonEncode(plain[k])), reason: k);
+    }
+    var rules = [for (var r in full["rules"] as List) r as Map];
+    expect(readBy(TableRule.fromJson),
+        everyElement(isIn({for (var r in rules) ...r.keys})));
+    expect(readBy(TableCellStyle.fromJson),
+        everyElement(isIn({for (var r in rules) ...(r["style"] as Map).keys})));
+  });
+
   test("a stage or scenery saved alone opens as a placeholder shape", () {
     for (var kind in ["stage", "parallax"]) {
       var read = elementFromJson({
@@ -205,4 +234,28 @@ void main() {
         mostKept: element is TableElement ? _tableRowsKept : null,
         skipMillion: unboundedYet[element.kind]);
   }
+}
+
+/// _Reads is a saved object holding nothing that notes each key read of
+/// it.
+class _Reads extends MapBase<String, dynamic> {
+  final read = <String>{};
+
+  @override
+  Object? operator [](Object? key) {
+    read.add("$key");
+    return null;
+  }
+
+  @override
+  void operator []=(String key, Object? value) {}
+
+  @override
+  void clear() {}
+
+  @override
+  Iterable<String> get keys => const [];
+
+  @override
+  Object? remove(Object? key) => null;
 }

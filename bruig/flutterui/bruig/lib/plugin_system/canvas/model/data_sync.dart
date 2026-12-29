@@ -430,8 +430,9 @@ List<CanvasElement> viewsOf(CanvasDocument doc, String id) => [
     ];
 
 /// dataAdopted is [doc] with every table and chart that has no sheet -- or
-/// names one it doesn't have -- given one made from its own data. [doc]
-/// itself when there is nothing to do.
+/// names one it doesn't have -- given one made from its own data, a table
+/// keeping the order its view had ([_orderKept]). [doc] itself when there
+/// is nothing to do.
 CanvasDocument dataAdopted(CanvasDocument doc) {
   var have = {for (var s in doc.sheets) s.id};
   var orphans = [
@@ -469,14 +470,16 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
   }
 
   for (var e in orphans.whereType<TableElement>()) {
-    made[e.id] = adopt(e, [
-      for (var r in e.rows.isEmpty
-          ? const [
-              <String>[""]
-            ]
-          : e.rows)
-        [...r]
-    ]);
+    made[e.id] = _orderKept(
+        e,
+        adopt(e, [
+          for (var r in e.rows.isEmpty
+              ? const [
+                  <String>[""]
+                ]
+              : e.rows)
+            [...r]
+        ]));
   }
   for (var e in orphans.whereType<ChartElement>()) {
     made[e.id] = adopt(e, _chartCells(e), labels: 0, series: [
@@ -491,6 +494,19 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
     if (link == null) return e;
     return _viewFromSheet(withLink(e, link), byId[link.sheet]!);
   });
+}
+
+/// _orderKept is [link], table [t]'s view of the sheet made for it, in the
+/// order of the view [t] had of a sheet the canvas lacks (a preset's, a
+/// table pasted from another canvas): its rows are that view's columns,
+/// so its levels name the same ones.
+SheetLink _orderKept(TableElement t, SheetLink link) {
+  var had = t.sheet;
+  if (had == null || had.sortBy < 0) return link;
+  return _orderOn(link,
+          [(column: had.sortBy, descending: had.descending), ...had.thenBy],
+          pinned: had.numbering) ??
+      link;
 }
 
 /// _chartCells is chart [e]'s own data as a sheet's cells: its axis label
@@ -1213,49 +1229,79 @@ Iterable<Map<String, dynamic>> _savedElements(Map<String, dynamic> json) sync* {
 typedef OwnSort = ({List<SortLevel> levels, bool pinned});
 
 /// ownSortsIn is, by element id, the order each table of saved canvas
-/// [json] kept of its own ("sort": levels of a column "c", highest first
-/// unless "d" is false, and "pin"): read only for [sortsAdopted] to move,
-/// never written again.
+/// [json] kept of its own: read only for [sortsAdopted] to move, never
+/// written again.
 Map<String, OwnSort> ownSortsIn(Map<String, dynamic> json) => {
       for (var e in _savedElements(json))
-        if (jsonMap(e["sort"]) case var sort?)
-          jsonString(e["id"], ""): (
-            levels: jsonList(sort["levels"], (l) {
-              var c = jsonNum(jsonMap(l)?["c"]);
-              return c == null || c < 0
-                  ? null
-                  : (column: c.toInt(), descending: jsonMap(l)?["d"] != false);
-            }, most: SheetLink.maxThenBy + 1),
-            pinned: sort["pin"] != false,
-          ),
+        if (ownSortOf(e) case var sort?) jsonString(e["id"], ""): sort,
     };
 
+/// ownSortOf is the order saved element [json] kept of its own ("sort":
+/// levels of a column "c", highest first unless "d" is false, and "pin"),
+/// or null where it kept none.
+OwnSort? ownSortOf(Map<String, dynamic> json) {
+  var sort = jsonMap(json["sort"]);
+  if (sort == null) return null;
+  return (
+    levels: jsonList(sort["levels"], (l) {
+      var c = jsonNum(jsonMap(l)?["c"]);
+      return c == null || c < 0
+          ? null
+          : (column: c.toInt(), descending: jsonMap(l)?["d"] != false);
+    }, most: SheetLink.maxThenBy + 1),
+    pinned: sort["pin"] != false,
+  );
+}
+
 /// sortsAdopted is [doc] with each table's own order ([own], by id) on its
-/// view of its sheet, which owns the order so a refresh keeps it: its first
-/// level the view's sort column, the rest its levels after, its pinned
-/// first column the view's numbering. A level past the table's last column
-/// sorted nothing and is left out. A view that sorts already keeps its own
-/// order. [doc] itself when nothing moves.
+/// view of its sheet (see [withOwnSort]). [doc] itself when nothing moves.
 CanvasDocument sortsAdopted(CanvasDocument doc, Map<String, OwnSort> own) {
   if (own.isEmpty) return doc;
-  return _mapViews(doc, (e) {
-    var link = linkOf(e);
-    var mine = own[e.id];
-    if (e is! TableElement || link == null || mine == null) return e;
-    if (link.sortBy >= 0) return e;
-    var levels = [
-      for (var l in mine.levels)
-        if (l.column < link.range.cols) l
-    ];
-    if (levels.isEmpty) return e;
-    return withLink(
-        e,
-        link.copyWith(
-            sortBy: levels.first.column,
-            descending: levels.first.descending,
-            thenBy: levels.skip(1).toList(),
-            numbering: mine.pinned));
-  });
+  return _mapViews(doc, (e) => _withSort(e, own[e.id]));
+}
+
+/// withOwnSort is element [e] with [mine], the order its table kept of its
+/// own ([ownSortOf]), on its view, as [sortsAdopted] puts it as a file
+/// opens. A preset is read without its canvas, so this is how a table
+/// placed from one keeps its order: one viewing no sheet yet is given a
+/// view of none, whose order [dataAdopted] keeps as it gives it a sheet.
+CanvasElement withOwnSort(CanvasElement e, OwnSort? mine) {
+  if (mine == null || e is! TableElement) return e;
+  var viewed = e.sheet == null
+      ? e.withLink(SheetLink("", CellRange.of(e.rows.length, e.columnCount)))
+      : e;
+  var sorted = _withSort(viewed, mine);
+  return identical(sorted, viewed) ? e : sorted;
+}
+
+/// _withSort is [e] with order [mine] on its view, which owns the order so
+/// a refresh keeps it: its first level the view's sort column, the rest its
+/// levels after, its pinned first column the view's numbering. A view that
+/// sorts already keeps its own order; [e] itself when nothing moves.
+CanvasElement _withSort(CanvasElement e, OwnSort? mine) {
+  var link = linkOf(e);
+  if (e is! TableElement || link == null || mine == null) return e;
+  if (link.sortBy >= 0) return e;
+  var sorted = _orderOn(link, mine.levels, pinned: mine.pinned);
+  return sorted == null ? e : withLink(e, sorted);
+}
+
+/// _orderOn is [link] ordered by [levels], first to last, its first column
+/// kept in place where [pinned]; null where no level names one of its
+/// range's columns. A level past its range's last column sorted nothing and
+/// is left out.
+SheetLink? _orderOn(SheetLink link, List<SortLevel> levels,
+    {required bool pinned}) {
+  var kept = [
+    for (var l in levels)
+      if (l.column < link.range.cols) l
+  ];
+  if (kept.isEmpty) return null;
+  return link.copyWith(
+      sortBy: kept.first.column,
+      descending: kept.first.descending,
+      thenBy: kept.skip(1).toList(),
+      numbering: pinned);
 }
 
 /// sourcesAdopted is [doc] with each element's own source ([own], by id)
