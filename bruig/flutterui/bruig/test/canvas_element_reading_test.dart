@@ -6,6 +6,7 @@ import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/element_reading.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/data_samples.dart';
@@ -42,7 +43,6 @@ Map<String, dynamic> written(CanvasElement e) =>
 /// any length, and what they keep: these are held only to the keys their
 /// samples write and to lists of no good entry, until they are bounded.
 const unboundedYet = {
-  ElementKind.table: "a table's columns, rules and rows",
   ElementKind.audio: "a sound's controls",
   ElementKind.video: "a video's controls",
   ElementKind.code: "a Code element's files",
@@ -52,11 +52,26 @@ const unboundedYet = {
 /// hugeOnlyIn are the kinds whose own keys are tried huge only on the one
 /// sample that sets them all: every other sample of the kind writes the
 /// same keys at the top, and each try of a long list costs a second.
-const hugeOnlyIn = {ElementKind.chart: "Chart, every part used"};
+const hugeOnlyIn = {
+  ElementKind.chart: "Chart, every part used",
+  ElementKind.table: "Table, every part used",
+};
 
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
 const samplesFailingYet = <String, Map<String, String>>{
+  "Table": _tableRowsKept,
+  "Table, filled": _tableRowsKept,
+  "Table, every part used": {
+    "a field of the wrong type falls back, never throws":
+        "a sort's levels are cast to a List (TableSort.fromJson, stage 1)",
+    "a received file cannot make it huge":
+        "a table's column widths, rules, sort levels and cell kinds are read "
+            "at any length (stage 1)",
+    "a received list of a million good entries is cut":
+        "a table's rows, column widths, rules, hidden headings and sort "
+            "levels are read at any number (stage 1)",
+  },
   "Background, a 3D stage with every setting": {
     "a received file cannot make it huge":
         "a track's keyframes are read at any number (ElementTrack.fromJson)",
@@ -65,7 +80,41 @@ const samplesFailingYet = <String, Map<String, String>>{
   },
 };
 
+/// _failingYet are the tests here of what reading does not do yet, each
+/// with what is wrong and when it is put right: skipped until then.
+const _failingYet = <String, String>{
+  "a table whose hidden heading is infinity still opens":
+      "Infinity.toInt() throws in TableElement.fromJson (stage 1)",
+  "a table whose sort's levels are not a list still opens":
+      "TableSort.fromJson casts its levels to a List (stage 1)",
+};
+
+/// _opens is the test [name]: a new table, saved and then spoilt by
+/// [spoil], is still read.
+void _opens(String name, void Function(Map<String, dynamic> json) spoil) {
+  test(name, () {
+    var json = written(const TableElement(ElementBase(id: "t")));
+    spoil(json);
+    expect(elementFromJson(json), isA<TableElement>());
+  }, skip: _failingYet[name]);
+}
+
+/// _tableRowsKept is what a table sample with only rows still fails.
+const _tableRowsKept = {
+  "a received list of a million good entries is cut":
+      "a table's rows are read at any number (TableElement.fromJson, "
+          "stage 1)",
+};
+
 void main() {
+  // jsonDecode reads 1e999 as infinity, which no whole number is: a whole
+  // document's numbers are made finite as it is decoded (finiteJson), but
+  // an element preset's file or a script's element is read as it came.
+  _opens("a table whose hidden heading is infinity still opens",
+      (json) => json["hiddenHeaders"] = [double.infinity]);
+  _opens("a table whose sort's levels are not a list still opens",
+      (json) => json["sort"] = {"levels": 5});
+
   // No build put a stage or scenery on the page by itself, but a file may
   // still name one: it opens as a placeholder, as a kind from a newer build
   // does, keeping its place and name.

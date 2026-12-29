@@ -1,4 +1,3 @@
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -128,24 +127,5 @@ void main() {
     var element = TableElement(const ElementBase(id: "t"), rows: table());
     expect(identical(element.sorted(), element), isTrue,
         reason: "no undo step for a table nobody asked to sort");
-  });
-
-  test("the order survives a round trip, so a refresh can use it again", () {
-    var element = TableElement(
-      const ElementBase(id: "t"),
-      rows: table(),
-      headerRow: true,
-      sort: const TableSort(
-          levels: [points, goalDifference], pinFirstColumn: false),
-    );
-    var back =
-        CanvasDocument.decode(CanvasDocument(elements: [element]).encode())!
-            .elements
-            .first;
-    var sort = (back as TableElement).sort;
-    expect(sort.levels.length, 2);
-    expect(sort.at(0).column, 5);
-    expect(sort.at(1).column, 3);
-    expect(sort.pinFirstColumn, isFalse);
   });
 }

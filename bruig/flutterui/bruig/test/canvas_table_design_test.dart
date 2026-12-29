@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
@@ -55,7 +56,20 @@ CanvasDocument opened() =>
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{};
+const _failingYet = <String, String>{
+  "infinity in a cell or a number condition is said, never thrown":
+      "whenWords and reachOptions round infinity, which throws "
+          "(stage 2)",
+  "a table matched to the canvas's colours keeps no data style's":
+      "tableInColours leaves the last data style's name (stage 2)",
+  "a design over another leaves nothing of the first":
+      "_fresh resets neither the corners (Broadcast standings, Cards, "
+          "Ticks, one lit) nor the turn (Broadcast standings, Podium) "
+          "(stage 3)",
+  "One club lit follows the club when the table is sorted":
+      "the design follows column 0, the places, not the names column "
+          "(stage 3)",
+};
 
 void main() {
   group("styles in words", () {
@@ -113,13 +127,8 @@ void main() {
           ["Columns [0, 2]", "Words anywhere [1]"]);
     });
 
-    test("a name and switched off go through JSON; off draws nothing", () {
+    test("a switched-off style draws nothing", () {
       var r = rules[1].copyWith(name: "Bottom club", off: true);
-      var back = TableRule.fromJson(
-          jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>);
-      expect(back.name, "Bottom club");
-      expect(back.off, isTrue);
-      expect(TableRule.fromJson(rules[1].toJson()).off, isFalse);
       var t = table0();
       expect(t.lookAt(3, 0).style?.background, const Color(0xFFE8645A));
       var off = t.copyWith(rules: [t.rules[0], r, t.rules[2]]);
@@ -159,18 +168,6 @@ void main() {
       expect(styleName(t, 0), "Pts is 44 or more · bold");
     });
 
-    test("keys and the condition go through JSON", () {
-      const r = TableRule(
-          keys: ["Arsenal", "Chelsea"],
-          keyColumn: "Club",
-          when: TableWhen("GD", CompareOp.under, 20));
-      var back = TableRule.fromJson(
-          jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>);
-      expect(back.keys, ["Arsenal", "Chelsea"]);
-      expect(back.keyColumn, "Club");
-      expect(back.when, const TableWhen("GD", CompareOp.under, 20));
-    });
-
     test("what a click offers", () {
       var t = table0();
       expect(keyColumnOf(t), 0);
@@ -184,6 +181,9 @@ void main() {
         "Pts 44 or more",
         "Rows where Pts is 44 or more",
       ]);
+      expect(reachOptions(t, const TablePart.cell(2, 4))[4].rule.when,
+          const TableWhen("Pts", CompareOp.atLeast, 44),
+          reason: "the condition offered is the cell's own number");
       expect([
         for (var o in reachOptions(t, const TablePart.row(1), rows: [1, 2, 3]))
           o.label
@@ -464,7 +464,7 @@ void main() {
 
     // The cell types beyond words -- small lines, ticks, part-filled
     // circles, up or down, merged repeats -- and headings across.
-    test("cells drawn by their column's kind, saved, and drawn", () {
+    test("cells drawn by their column's kind, none written for none", () {
       var t = const TableElement(ElementBase(id: "t", width: 600, height: 300),
           rows: [
             ["Group", "Club", "Form", "TV", "Cover", "Moved"],
@@ -482,10 +482,6 @@ void main() {
           },
           groupRows: true,
           grid: TableGrid.all);
-      var back = TableElement.fromJson(
-          jsonDecode(jsonEncode(t.toJson())) as Map<String, dynamic>, t.base);
-      expect(back.columnKinds, t.columnKinds);
-      expect(back.groupRows, isTrue);
       expect(
           const TableElement(ElementBase(id: "x"))
               .toJson()
@@ -561,7 +557,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    test("cards are saved, laid out where a click finds them, and drawn", () {
+    test("cards are laid out where a click finds them, and drawn", () {
       var t = const TableElement(ElementBase(id: "t", width: 600, height: 300),
           rows: [
             ["", "Basic", "Plus", "Pro"],
@@ -574,10 +570,6 @@ void main() {
       var made = presetTable(plans.presets.first, t);
       expect((made.cards, made.picked, made.ribbon), (true, 2, "Most popular"));
       expect(made.columnKinds, {1: "ticks", 2: "ticks", 3: "ticks"});
-      var back = TableElement.fromJson(
-          jsonDecode(jsonEncode(made.toJson())) as Map<String, dynamic>,
-          made.base);
-      expect((back.cards, back.picked, back.ribbon), (true, 2, "Most popular"));
       // Another design takes the cards off.
       expect(presetTable(plans.presets.last, made).cards, isFalse);
 
@@ -589,11 +581,11 @@ void main() {
       expect(carded.fold(0.0, (a, b) => a + b), closeTo(300, 0.01));
       expect(carded.first, greaterThan(plain.first));
       expect(tableRowHeights(made.copyWith(picked: -1), box), plain);
-      for (var st in dataStyles) {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), box, tableInStyle(made, st));
-        recorder.endRecording().dispose();
-      }
+      // Its ribbon's words drawn: each style's cards are drawn by the test
+      // of every design.
+      var full = ui.PictureRecorder();
+      paintTable(ui.Canvas(full), box, made);
+      full.endRecording().dispose();
       // As small as a gallery's thumbnail: the ribbon's words left out
       // rather than set at a size below nothing (found in the gallery).
       var recorder = ui.PictureRecorder();
@@ -680,17 +672,12 @@ void main() {
       }
     });
 
-    test("a style's name, and a chart's own ground, are saved", () {
-      var t = tableInStyle(table0(), dataStyleNamed("Report")!);
-      var back = TableElement.fromJson(
-          jsonDecode(jsonEncode(t.toJson())) as Map<String, dynamic>, t.base);
-      expect(back.style, "Report");
+    test("a style gives its name, and a chart its own ground", () {
+      expect(tableInStyle(table0(), dataStyleNamed("Report")!).style, "Report");
       var ch = chartInStyle(const ChartElement(ElementBase(id: "c")),
           dataStyleNamed("Broadcast")!);
-      var json = jsonDecode(jsonEncode(ch.toJson())) as Map<String, dynamic>;
-      var chBack = ChartElement.fromJson(json, ch.base);
-      expect(chBack.style, "Broadcast");
-      expect(chBack.ground, const Color(0xFF0B1022));
+      expect(ch.style, "Broadcast");
+      expect(ch.ground, const Color(0xFF0B1022));
       expect(
           const ChartElement(ElementBase(id: "c"))
               .toJson()
@@ -839,5 +826,86 @@ void main() {
       expect(tableInStyle(table0(), style).headerSpec.weight, style.headWeight,
           reason: style.name);
     }
+  }, skip: _failingYet[name]);
+
+  // jsonDecode reads 1e999 as infinity, and so does a cell's number: the
+  // Table tab says either, as it says any other number.
+  name = "infinity in a cell or a number condition is said, never thrown";
+  test(name, () {
+    const big = TableWhen("Pts", CompareOp.atLeast, double.infinity);
+    expect(whenWords(big), contains("Pts"));
+    var t = table0().copyWith(rows: [
+      ...league,
+      ["Spurs", "1", "1", "1", "Infinity"],
+    ], rules: [
+      const TableRule(column: "Pts", when: big)
+    ]);
+    expect(styleName(t, 0), isNotEmpty);
+    expect(styleReach(t, t.rules[0]), isNotEmpty);
+    expect(reachOptions(t, const TablePart.cell(4, 4)), isNotEmpty);
+  }, skip: _failingYet[name]);
+
+  // Heat, ticks, the ribbon and rises and falls read their colours from
+  // the table's data style: matched to the canvas, it has none left.
+  name = "a table matched to the canvas's colours keeps no data style's";
+  test(name, () {
+    var styled = tableInStyle(table0(), dataStyleNamed("Broadcast")!);
+    var matched = tableInColours(
+        styled,
+        const CanvasColours(
+            Color(0xFF101010), Color(0xFFEEEEEE), Color(0xFFE91E63)));
+    expect(dataStyleNamed(matched.style), isNull);
+  }, skip: _failingYet[name]);
+
+  // A design says how the table looks, the next design replaces it: none
+  // of the first's choices are left under the second.
+  name = "a design over another leaves nothing of the first";
+  test(name, () {
+    const t =
+        TableElement(ElementBase(id: "t", width: 600, height: 300), rows: [
+      ["Club", "Form", "Live", "Cover", "Moved", "Trend", "Pts"],
+      ["Arsenal", "W W D", "yes", "4", "+2", "3, 5, 8", "46"],
+      ["Chelsea", "L W W", "no", "2", "-1", "4, 4, 6", "40"],
+    ]);
+    var designs = [
+      for (var k in tableKinds)
+        for (var p in k.presets) ("${k.name} · ${p.name}", p)
+    ];
+    var left = <String>[];
+    for (var (first, a) in designs) {
+      var over = presetTable(a, t);
+      for (var (second, b) in designs) {
+        if (jsonEncode(presetTable(b, over).toJson()) !=
+            jsonEncode(presetTable(b, t).toJson())) {
+          left.add("$second over $first");
+        }
+      }
+    }
+    expect(left, isEmpty);
+  }, skip: _failingYet[name]);
+
+  // A tinted row follows its club, not its place, so sorting the table
+  // moves the tint with the club even where the first column is places.
+  name = "One club lit follows the club when the table is sorted";
+  test(name, () {
+    var league = tableKinds.firstWhere((k) => k.id == "league");
+    var lit = league.presets.firstWhere((p) => p.name == "One club lit");
+    var made = presetTable(
+        lit,
+        const TableElement(ElementBase(id: "t", width: 400, height: 200),
+            rows: [
+              ["Pos", "Club", "Pts"],
+              ["1", "Arsenal", "46"],
+              ["2", "Chelsea", "40"],
+              ["3", "Spurs", "29"],
+            ]));
+    var sorted = made
+        .copyWith(
+            sort: const TableSort(
+                levels: [TableSortLevel(column: 2, descending: false)]))
+        .sorted();
+    expect(sorted.cell(3, 1), "Arsenal");
+    expect(sorted.lookAt(3, 1).style?.background.a, greaterThan(0));
+    expect(sorted.lookAt(1, 1).style?.background.a ?? 0, 0);
   }, skip: _failingYet[name]);
 }

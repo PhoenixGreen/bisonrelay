@@ -135,12 +135,10 @@ void main() {
       const even = TableElement(ElementBase(id: "t"), cellPadding: 7);
       expect(even.props().containsKey("padTop"), isFalse);
 
-      var sided = even.copyWith(padTop: 30, padLeft: 4);
-      var back = TableElement.fromJson(sided.props(), ElementBase(id: "t"));
-      expect(back.topPad, 30);
-      expect(back.leftPad, 4);
-      expect(back.rightPad, 7, reason: "the two nobody set still follow");
-      expect(back.padRight, isNull);
+      var sided = even.copyWith(padTop: 30, padLeft: 4).props();
+      expect(sided.keys.where((k) => k.startsWith("pad")).toSet(),
+          {"pad", "padTop", "padLeft"},
+          reason: "the two nobody set still follow");
     });
   });
 

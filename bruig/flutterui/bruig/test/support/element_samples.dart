@@ -53,6 +53,7 @@ import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 
 import 'chart_samples.dart';
+import 'table_samples.dart';
 
 // element_samples.dart is one of every kind in the Add menu, for tests that
 // should hold of every element: read back as written, survive a hostile
@@ -113,6 +114,7 @@ List<(String, CanvasElement)> filledSamples() {
           [for (var c = 0; c < 9; c++) "${r * c} $long"],
       ])
     ),
+    ("Table, every part used", fullTable(table)),
     (
       "Chart, filled",
       chart.copyWith(

@@ -39,10 +39,7 @@ void main() {
       expect(TableTurn.revealOf(0.4, 0, 1), closeTo(0.4, 1e-9));
     });
 
-    test("kept, and nothing written when together", () {
-      var e = const TableElement(ElementBase(id: "t"), turn: TableTurn.columns);
-      var back = TableElement.fromJson(e.props(), e.base);
-      expect(back.turn, TableTurn.columns);
+    test("nothing written when together", () {
       expect(
           const TableElement(ElementBase(id: "t")).props().containsKey("turn"),
           isFalse);
@@ -85,10 +82,8 @@ void main() {
   });
 
   group("redact", () {
-    test("kept; a word rule cannot black out a cell", () {
+    test("a word rule cannot black out a cell", () {
       const style = TableCellStyle(redact: true);
-      expect(TableCellStyle.fromJson(style.toJson()).redact, isTrue);
-      expect(const TableCellStyle().toJson().containsKey("redact"), isFalse);
 
       var rows = const [
         ["Name"],

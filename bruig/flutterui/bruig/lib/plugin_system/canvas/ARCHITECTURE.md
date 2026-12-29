@@ -156,10 +156,11 @@ Three things about the saved form that are easy to get wrong:
 `test/canvas_element_reading_test.dart` holds every kind to this, from the
 samples in `test/support/element_samples.dart` (every kind, each synth
 module, each chart type, and as used: `filledSamples`, among them a picture,
-a drawing, a background and a chart with every part of one in use): read
+a drawing, a background, a chart and a table with every part of one in use,
+`fullChart` and `fullTable`): read
 back as written, a wrong type at any key never throws, a 2 MB string or
 400,000-entry list at any key comes back bounded. The kinds not yet
-bounded so (a table, a sound, a video, a Code element and a Code task) are
+bounded so (a sound, a video, a Code element and a Code task) are
 named in that test's `unboundedYet`, held only to the keys their samples
 write until they are. A new kind, or a new sort of one, belongs in those samples. A
 sample a sweep still finds wrong is named, with what is wrong, in that
@@ -3163,6 +3164,19 @@ somebody hostile. The rules below and where they are kept:
 - **A background's panel and pictures**: see Backgrounds.
 - **A chart's pictures, and the hostile numbers every way is drawn from**:
   see Charts.
+- **A table's pictures and hostile tables.** `fullTable`
+  (`test/support/table_samples.dart`) is a table with every field away from
+  its default. `canvas_table_pictures_test.dart` keeps, in the folder
+  `TABLE_PICTURES` names, every design in `tableKinds` on a league in one
+  data style, every way of drawing a cell (`tableCellKinds`) over values
+  each can and cannot read, cards, each `TableGrid`, each `TableTurn` half
+  arrived, and `fullTable`; unset, it only checks each has a name of its
+  own. `canvas_table_hostile_test.dart` draws ten thousand rows, a 2 MB
+  cell, numbers past a double's range, ten thousand rules, cards and each
+  turn at ten thousand rows, each inside a budget. What a table does not
+  do yet is a test skipped in its file's `_failingYet`, saying what is
+  wrong and the stage that puts it right. Painter tests that need a picture
+  store use `HeldPictures` (`test/support/held_pictures.dart`).
 
 ## Writing the code
 
