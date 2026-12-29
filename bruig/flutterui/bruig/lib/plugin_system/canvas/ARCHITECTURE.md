@@ -94,11 +94,8 @@ reads an older one. `canvasFormatVersion` is written but is never used to refuse
 An enum is saved by its name (`jsonEnum`), but a rule's comparison
 (`CompareOp`, shared by a chart's highlights and a table's styles) is saved
 as its symbol, ">=" and the like; `CompareOp.fromSymbol` reads any other
-as "at least". A chart's way (`ChartWay`, one of its `ChartType`'s ways,
-all listed in `model/elements/chart_type.dart`) is saved as the design's
-`mode`, the way's `saved` name, which several types share ("bars");
-`ChartWay.of` reads it against the chart's type, and a name the type does
-not know, or none, as the type's first way.
+as "at least". A chart's way is saved by a name several types share
+("bars"), read against its type: see Charts.
 
 A document can come from somebody else, so reading also bounds it: numbers
 must be finite (`finiteJson`); sizes, counts and lengths are clamped; a scene
@@ -113,11 +110,8 @@ points, a tile map's layers, a sheet's colour rules, a list of a sheet's
 columns, `jsonColumns`). A length in design units goes through
 `jsonLength` (to `maxDesignLength` either way), and a fraction or a place
 through `jsonIn`, which keeps a NaN fallback ("not placed yet") that a
-clamp would turn into its top. A chart holds at most
-`ChartData.maxChartPoints` points to a series, as many numbers across its
-series as a sheet has cells (whole series only), and `maxChartMarkings`
-highlights, notes and steps (each step's too); its step worked on is
-clamped to its steps. Add a limit like these to any new field a received file could make
+clamp would turn into its top. A chart's limits are in Charts. Add a
+limit like these to any new field a received file could make
 huge, and read it through these helpers, never with a cast that throws.
 
 The readers and the limits on one field are in `model/json_read.dart`
@@ -147,6 +141,9 @@ Three things about the saved form that are easy to get wrong:
 - **A default is also what a file means by leaving the field out.** `toJson`
   leaves out a field that holds its default, and `fromJson` puts the default
   back. So changing a default changes every canvas already saved with it.
+  A chart writes fifteen of its settings even at their defaults, as every
+  chart saved so far holds them (see Charts); reading one still puts the
+  default back where it is missing.
 - **A document of one scene is saved without a scene list.** Its elements,
   length and actions go at the top level and its name, hold and transition
   under `"scene"`. With a scene list, nothing of a scene is at the top. Which settings that form can carry is worked out from
@@ -159,9 +156,12 @@ Three things about the saved form that are easy to get wrong:
 `test/canvas_element_reading_test.dart` holds every kind to this, from the
 samples in `test/support/element_samples.dart` (every kind, each synth
 module, each chart type, and as used: `filledSamples`, among them a picture,
-a drawing and a background with every part of one in use): read back as written, a wrong
-type at any key never throws, a 2 MB string or 400,000-entry list at any key
-comes back bounded. A new kind, or a new sort of one, belongs in those samples. A
+a drawing, a background and a chart with every part of one in use): read
+back as written, a wrong type at any key never throws, a 2 MB string or
+400,000-entry list at any key comes back bounded. The kinds not yet
+bounded so (a table, a sound, a video, a Code element and a Code task) are
+named in that test's `unboundedYet`, held only to the keys their samples
+write until they are. A new kind, or a new sort of one, belongs in those samples. A
 sample a sweep still finds wrong is named, with what is wrong, in that
 test's `samplesFailingYet`, and skipped there until it is put right.
 
@@ -2085,14 +2085,8 @@ Three things view a sheet:
   by a column, binned (`SheetLink.charted`, `_Charted`). `linkOf`,
   `withLink` and `isDataView` reach every viewing kind; how each kind is
   made from its sheet is `_viewFromSheet`, and how it writes back
-  `_sheetWithView`. A chart's view is two things (`chartDataOf`, a
-  `ChartShown`): what is saved (`ChartData`: its categories, series and
-  whether they are estimated) and what is worked out from the sheet with
-  it (`ChartReading`: each category's colour, its panels, the series
-  named at their lines' ends, the date shown, where each category sits,
-  which series are whole numbers, groups, point names and sizes),
-  held on the element (`ChartElement.reading`), never saved, and read
-  from there by the painters;
+  `_sheetWithView`. A chart's view (`chartDataOf`) is what is saved of it
+  and what is worked out from the sheet with it: see Charts;
 - **a drawing's shapes**, each following one cell (`VectorBind`,
   `boundValue`);
 - **other sheets made from it** (`SheetMade`: long, wide, group or join,
@@ -2171,7 +2165,7 @@ these. A sheet taken out takes every view of it with it, wherever it is
   under short keys.
 - A table or chart saves its link (`sheet`) and what it last showed (a
   table's rows, a chart's `ChartData`), remade from the sheet as the file
-  opens; a chart's `ChartReading` is remade with it.
+  opens (a chart's: see Charts).
 - Never in the document: API keys (`CanvasApiKeys`, kept on this machine),
   and the files and hosts agreed to (`dataFiles`, `dataHosts`). A picture a
   source names is stored as an asset (`img:` and its id), remembered by its
@@ -2210,6 +2204,213 @@ rows show, `plain` and `charted` say so, and `viewRows` or `_Charted` reads
 it. Set it in `fullLink` (`test/support/data_samples.dart`), so the round
 trip and the reading sweeps see it, and give it its control in the Data
 Studio.
+
+## Charts
+
+A chart is an element (`ChartElement`, `model/elements/chart_element.dart`)
+that views a sheet (see Data) and draws what it reads from scratch on a
+`ui.Canvas`, like every element, so it exports at any size, animates and
+turns the same way. The model is the chart files under `model/` and
+`model/elements/`; the drawing is `render/chart_*.dart`; the Charts tab of
+the Data Studio is `ui/data/charts_*.dart` and `ui/data/data_charts_design.dart`,
+and the element's own panel `ui/settings/chart_settings.dart`.
+
+### What a chart is made of
+
+- **Its settings**, on `ChartElement` itself: type, titles and their
+  boxes (`ChartLabel`, and `ChartBody`, the chart's own place in its box
+  once a floating label is dragged out), grid, axes and their labels, the
+  key (`showLegend`, and the rest of it in `ChartLegend`,
+  `chart_legend.dart`), how numbers are written (`ChartNumbers`,
+  `chart_numbers.dart`), its colours, three type sizes, bars, points and
+  lines, and the card behind it (`box`).
+- **Its numbers**, in two parts (`model/elements/chart_data.dart`):
+  `ChartData`, what is saved (its categories, `ChartSeries` each with its
+  values and its own drawing settings, and which rows are estimates); and
+  `ChartReading`, what its sheet says of them beyond the numbers (each
+  category's colour, the small charts of a split, the date shown, where
+  each category sits part-way through play...), worked out each time the
+  sheet is read and never saved. `ChartShown` is the pair; the element
+  holds the reading as `ChartElement.reading` and is given both by
+  `withShown`.
+- **Its design** (`ChartDesign`, `chart_design.dart`): how its marks are
+  drawn beyond its type, each switch off unless a design or the Charts tab
+  turns it on, and `mode`, the way it is drawn (below).
+- **Highlights, notes and steps** (`model/elements/chart_highlight.dart`):
+  a `ChartHighlight` lights marks by name, by rank or by a rule
+  (`ChartReach`, `CompareOp`), worked into the reading by `marksOf`; a
+  `ChartNote` is a line, band, label, callout, arrow or bracket
+  (`ChartNoteKind`); a `ChartStep` is one part of a chart told in steps,
+  its own title, highlights, notes and date. The step being worked on is
+  the chart's own fields (`stepAt`; `asStep` and `showingStep` turn one
+  into the other, and `stepOf` reads any step as it stands), and what moves
+  the chart between steps is `follow` (`ChartStepsFollow`).
+- **Its animation** (`ChartAnimation`, `chart_animation.dart`): how it
+  arrives and leaves (`ChartAnimationPreset`, `ChartEase`), staggered by
+  `staggeredProgress`, which text shares; its timing is the element's
+  arrival on the timeline, so it holds no length of its own.
+- **Live words** (`liveWords`, `model/chart_words.dart`): anything in
+  braces in its title, description or a note is worked out from the
+  numbers drawn, one handler a pattern.
+
+### Types, and where each is listed and drawn
+
+`ChartType` (`model/elements/chart_type.dart`) is every type: its saved
+name, its label (the one word for it everywhere it is shown), and its
+`ChartFamily`, which says which painter draws it and whether it has axes
+(`hasAxes`). `paintChart` (`render/chart_painter.dart`) draws the card,
+titles and key, and hands the plot to its family's painter:
+`paintCartesian` (`render/chart_cartesian.dart`) for axes,
+`paintCircular` (`render/chart_circular.dart`) for round, and
+`paintInfographic` (`render/chart_infographic.dart`) for the rest, which
+tries a way's own painter first (`paintVariant`, `render/chart_variants.dart`;
+`paintTimelineWay`, `render/chart_timelines.dart`) and hands the types it
+does not draw to `paintExtra` (`render/chart_extra.dart`) and on to
+`paintAnalysis` (`render/chart_analysis.dart`).
+
+A type drawn more than one way lists its ways as `ChartWay` values beside
+it: each with the name saved in the design's `mode` (`saved`, which
+several types share: "bars"), its words in the panel, and the colours it
+draws. `ChartWay.of` reads a mode against the chart's type, a name the
+type does not know, or none, as its first way; `ChartElement.way` is the
+way a chart is drawn. Which of its own colours a chart draws
+(`ChartType.coloursDrawn`: the series', by category or up and down,
+`ChartColourKind`) is what the colour panel offers and what a colour count
+treats as seen (`mapOwnColours`).
+
+The gallery lists every type once, as a `ChartKind` in `chartKinds`
+(`model/chart_presets.dart`; `test/canvas_chart_presets_test.dart` holds it
+to `ChartType.values`); `test/canvas_chart_type_test.dart` holds every way
+to drawing its own picture, and the colours a way says it draws to those
+its painter reads.
+
+### What is saved, and what is remade
+
+`ChartElement.props` writes its type, the settings, `ChartData` (what the chart last
+showed, so a file opened without its sheet still draws) and its `sheet`
+link; `ChartElement.fromJson` reads them through `model/json_read.dart`.
+It writes fifteen settings even at their defaults (grid, axes, key
+and values switches, its grid, axis, rise and fall colours, its three type
+specs, bar gap and corner, hole and line weight), as every chart saved so
+far holds them; reading puts the default back where one is missing all
+the same. Both axes' labels off is written as the one key every build
+reads (`noAxisLabels`).
+
+What a received chart is read with is bounded: at most
+`ChartData.maxChartPoints` points to a series, as many numbers across its
+series as a sheet has cells (whole series only), `maxChartMarkings`
+highlights, notes and steps (each step's too), names through `jsonLabel`,
+lengths through `jsonLength` and label sizes to the type's own limit; its
+step worked on is clamped to its steps. `fullChart`
+(`test/support/chart_samples.dart`) sets every field away from its default
+for the round trip and the reading sweeps.
+
+On opening, every chart is read again from its sheet (`dataRefreshed`,
+`chartDataOf`): its `ChartData` and a new `ChartReading`. The reading is
+never saved and never put through a colour change: it is remade from the
+sheet, whose colours are.
+
+### How a preset works
+
+The Charts tab's gallery is `chartKinds`: a `ChartKind` per type, with the
+questions it answers (`ChartQuestion`), what it suits (`DesignUse`), how
+it would read the ticked columns (`reads`, a `SheetLink` or null, with
+`columnsWanted` saying what it wants instead), how well it suits them (its
+fit, judged by `kindFit` on a `Ticked`, a `KindFit` with its reason in
+plain words), and its starting designs (`ChartPreset`). The ticked columns
+are a `Picks` (`picksOf`), sorted into numbers, dates and names, each
+column read from the sheet once between all the kinds.
+
+`presetChart` makes a kind's preset from the ticked columns: a new chart
+reading them, the preset's `apply` laying its design on it (layout,
+labels, emphasis, notes, grid and motion; never the data, colours or
+words, so a style, `model/data_styles.dart`, mixes with any preset), then
+any `ChartModifier` chips that fit (`ChartModifier.fits`), and the data
+read again. A preset that draws its kind another way sets the design's
+mode from a `ChartWay`. A preset's `needs` says what the ticked columns
+lack ("a date column"), and its card can't be started.
+
+### Playing, steps and glides
+
+`chartShownAt` (`model/chart_story.dart`) is a chart on a frame: on its
+step, by the timeline's marks (`stepByMarks`), the scenes it is in
+(`stepByScenes`), the narration (`narrationStarts`) or the words said
+(`wordStarts`); or part-way through its dates or steps at its own pace
+(`chartPlaying`, `model/chart_play.dart`). The renderer and a camera aimed
+at a chart (`render/camera_aim.dart`) both call it, so they agree. Part-way
+between two readings, `chartBlend` gives each number and place between its
+two, eased by `easeBetween`.
+
+None of that changes between frames, so it is worked out once: where a
+document's narration lines and words start is kept with the document, and
+a chart's dates and last few readings of its sheet are kept by that sheet
+and that chart, so an edit to any of them works them out afresh and
+nothing is kept past what it was made from. A chart's data keeps its
+candles' four series (`ChartData.ohlcAt`) and whether a log axis can show
+it (`ChartElement.logs`) the same way.
+
+In the editor, a chart eased to new numbers after an edit or a refresh is
+`ChartGlides` (`render/chart_glides.dart`): see The editor.
+
+### Recipes
+
+**A chart type.**
+1. A value of `ChartType` (`model/elements/chart_type.dart`): its saved
+   name (never changed afterwards), label and `ChartFamily`; the colours
+   it draws if it has one way, else its ways as `ChartWay` values, each
+   with its saved name, words and colours. Its facts there as they apply
+   (`keysCategories`, `isBar`, `isLinear`, `usesSmooth`).
+2. Its drawing: for axes, in `render/chart_cartesian.dart`; for round,
+   `render/chart_circular.dart`; otherwise a case in `paintInfographic`
+   (`render/chart_infographic.dart`) or `paintExtra`
+   (`render/chart_extra.dart`), and each way's own in `paintVariant` (a
+   timeline's in `paintTimelineWay`) where it has ways.
+3. Its gallery card: a `ChartKind` in `chartKinds`
+   (`model/chart_presets.dart`), with `reads`, `columnsWanted`, at least
+   one `ChartPreset`, and a fit where some columns suit it badly.
+4. Tests: `test/canvas_chart_presets_test.dart` fails until it has a
+   kind, and `test/canvas_chart_type_test.dart` until each of its ways
+   draws apart and draws the colours it says; `elementSamples` makes one
+   of every type.
+
+**A preset.** A `ChartPreset` in its kind's `presets`
+(`model/chart_presets.dart`): its name, what it says, what it suits
+(`DesignUse`), and its `apply`, usually the plain look (`_plain`) with the
+chart's own fields set, a way through `_mode`, an arrival through
+`_arrive`; `needs` where it wants a column the kind does not, and `plays`
+where it moves by itself. `test/canvas_chart_presets_test.dart` builds and
+draws every preset in every style.
+
+**A design setting.** A field of `ChartDesign`
+(`model/elements/chart_design.dart`): the field and its default, the
+constructor, `any`, `copyWith`, `toJson` (only when on), `fromJson`, `==`
+and `hashCode`. Its painter reads it from `ChartElement.design`; its
+control is in the Charts tab (`ui/data/charts_panel.dart`); set it in
+`fullChart`.
+
+**A highlight or animation option.** A highlight's: a field of
+`ChartHighlight` (`model/elements/chart_highlight.dart`): the constructor,
+`copyWith`, `toJson`, `fromJson` through the readers, `==` and
+`hashCode`, `mapColours` if it is a colour; how it picks marks in
+`marksOf` and `litOf`; its control in `ui/data/charts_part_panels.dart`;
+set it in `fullChart`. A new reach is a value of `ChartReach` and a case
+in each of those. An animation's: a value of `ChartAnimationPreset` (its
+label, whether it `staggers` or `scrambles`, where it suits) drawn where
+the painters read the arrival (`progressAt`); or a field of
+`ChartAnimation` (constructor, `copyWith`, `toJson`, `fromJson`) with its
+control in `ui/data/charts_motion_panels.dart`.
+
+**A chart field.** All in `model/elements/chart_element.dart`, in order:
+the field with its comment, its default in the constructor, a `copyWith`
+parameter, `_copy`'s parameter and body (copyWith's and `rebase`'s one
+body), `props` (away from the default), `ChartElement.fromJson` through
+`model/json_read.dart` with a limit where a received file could make it
+huge, and `mapOwnColours` if it is a colour (saying whether it shows).
+Where a step carries it, `asStep` and `showingStep`. Then its control
+(`ui/data/charts_panel.dart` or the element panel,
+`ui/settings/chart_settings.dart`) and `fullChart`;
+`test/canvas_chart_received_test.dart` fails if `copyWith` cannot change
+it or the round trip loses it.
 
 ## The editor
 

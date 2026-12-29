@@ -379,4 +379,35 @@ void main() {
     expect(fit(ChartType.pie, signed).why, contains("below zero"));
     expect(fit(ChartType.diverging, signed).score, 1);
   });
+
+  // The gallery asks every kind of the same ticked columns on each build.
+  test("every kind's fit reads each ticked column once between them", () {
+    var rows = [
+      ["Club", "Week", "Pts", "GD", "About", "Group"],
+      for (var r = 0; r < 5000; r++)
+        [
+          "Club $r",
+          "2024-01-${(r % 28 + 1).toString().padLeft(2, "0")}",
+          "${r * 3 % 71}",
+          "${r % 13 - 6}",
+          "a longer line of words about club $r",
+          "G${r % 4}",
+        ],
+    ];
+    var big = DataSheet(id: "b", cells: rows);
+    Picks ticked() => picksOf(big, big.used, [0, 1, 2, 3, 4, 5], const [2, 3],
+        const [1], const [0, 4, 5]);
+    void fitAll() {
+      var p = ticked();
+      for (var k in chartKinds) {
+        if (k.reads(p) != null) kindFit(k, p);
+      }
+    }
+
+    fitAll();
+    var clock = Stopwatch()..start();
+    fitAll();
+    // Each kind read its columns again: 60 ms over 5,000 rows.
+    expect(clock.elapsed, lessThan(const Duration(milliseconds: 25)));
+  });
 }

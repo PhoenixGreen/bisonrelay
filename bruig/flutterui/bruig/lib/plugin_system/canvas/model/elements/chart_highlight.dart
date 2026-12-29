@@ -332,9 +332,7 @@ class ChartNote {
     if (j is! Map) return null;
     int n(String k, int or) => j[k] is num ? (j[k] as num).toInt() : or;
     return ChartNote(
-      kind:
-          ChartNoteKind.values.where((k) => k.name == j["kind"]).firstOrNull ??
-              ChartNoteKind.line,
+      kind: jsonEnum(ChartNoteKind.values, j["kind"], ChartNoteKind.line),
       text: jsonLabel(j["text"], ""),
       value: j["value"] is num ? (j["value"] as num).toDouble() : double.nan,
       from: n("from", 1),

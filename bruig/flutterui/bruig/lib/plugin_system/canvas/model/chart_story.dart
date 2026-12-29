@@ -132,14 +132,15 @@ ChartElement chartShownAt(ChartElement e, CanvasDocument? doc, int frame,
   }
   if (e.steps.length > 1 && e.follow == ChartStepsFollow.speech) {
     // A step as each line of the narration starts.
-    var starts = narrationStarts(doc);
+    var starts = _startsOf(doc).narration ??= narrationStarts(doc);
     if (starts.isEmpty) return chartAtStep(e, sheet, 0, double.infinity);
     var (k, since) = stepByMarks(starts, e.steps.length, at, rate);
     return chartAtStep(e, sheet, k, since);
   }
   if (e.steps.length > 1 && e.follow == ChartStepsFollow.words) {
     // A step as the voice says its name.
-    var (k, since) = stepByMarks(wordStarts(doc, e), e.steps.length, at, rate);
+    var starts = _startsOf(doc).words[e.steps] ??= wordStarts(doc, e);
+    var (k, since) = stepByMarks(starts, e.steps.length, at, rate);
     return chartAtStep(e, sheet, k, since);
   }
   if (e.steps.length > 1 && e.follow == ChartStepsFollow.scenes) {
@@ -161,3 +162,16 @@ ChartElement chartShownAt(ChartElement e, CanvasDocument? doc, int frame,
   }
   return e;
 }
+
+/// _starts is where each document's narration lines start, and each set of
+/// steps following its words: found once, not on every frame, and gone
+/// with the document. Words are kept by the chart's steps, which a chart
+/// keeps through every change but to them.
+final _starts = Expando<_Starts>();
+
+class _Starts {
+  List<int>? narration;
+  final words = Map<List<ChartStep>, List<int>>.identity();
+}
+
+_Starts _startsOf(CanvasDocument doc) => _starts[doc] ??= _Starts();

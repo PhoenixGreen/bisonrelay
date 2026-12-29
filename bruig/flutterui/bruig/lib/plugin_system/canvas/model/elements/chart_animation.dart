@@ -44,11 +44,6 @@ enum ChartAnimationPreset {
   final String label;
   const ChartAnimationPreset(this.label);
 
-  static ChartAnimationPreset fromName(String? name) => values.firstWhere(
-        (p) => p.name == name,
-        orElse: () => ChartAnimationPreset.none,
-      );
-
   /// staggers is whether the items go one after another (spaced by the gap
   /// setting); a wipe and a sweep move one edge across everything at once.
   bool get staggers => this != none && this != wipe && this != sweep;
@@ -56,7 +51,8 @@ enum ChartAnimationPreset {
   /// scrambles is whether the order things arrive in is shuffled.
   bool get scrambles => this == random;
 
-  /// suitsCircular and suitsCartesian are the families it makes sense on.
+  /// suitsCircular is whether it makes sense on a chart with no axes
+  /// (ChartType.hasAxes), suitsCartesian on one with them.
   bool get suitsCircular =>
       this == none ||
       this == grow ||
@@ -279,8 +275,10 @@ class ChartAnimation {
       };
 
   factory ChartAnimation.fromJson(Map<String, dynamic> json) => ChartAnimation(
-        preset: ChartAnimationPreset.fromName(jsonStr(json["preset"])),
-        exit: ChartAnimationPreset.fromName(jsonStr(json["exit"])),
+        preset: jsonEnum(
+            ChartAnimationPreset.values, json["preset"], _defaults.preset),
+        exit:
+            jsonEnum(ChartAnimationPreset.values, json["exit"], _defaults.exit),
         exitInOrder: jsonBool(json["exitOrder"], false),
         gap: jsonDouble(json["gap"], _defaults.gap).clamp(0.0, 4.0),
         ease: ChartEase.fromName(jsonStr(json["ease"])),

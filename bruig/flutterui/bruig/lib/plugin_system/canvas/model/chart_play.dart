@@ -62,16 +62,53 @@ ChartShown chartBlend(ChartShown a, ChartShown b, double f) {
   );
 }
 
-/// _throughDates is the dates a chart plays through, each once, in order.
+/// _throughDates is the dates a chart plays through, each once, in the
+/// order the sheet first has them.
 List<String> _throughDates(DataSheet sheet, SheetLink link) {
   if (link.through < 0 || link.through >= link.range.cols) return const [];
-  var g = link.range, out = <String>[];
-  for (var r = g.r0 + 1; r <= g.r1; r++) {
-    var v = sheetShown(sheet, r, g.c0 + link.through);
-    if (!out.contains(v)) out.add(v);
-  }
-  return out;
+  var g = link.range;
+  return {
+    for (var r = g.r0 + 1; r <= g.r1; r++)
+      sheetShown(sheet, r, g.c0 + link.through)
+  }.toList();
 }
+
+/// _kept is what each chart playing or stepping on a sheet has worked out
+/// from it, by sheet and then by chart: an edit to either is a new one, so
+/// what was kept goes with the old, and nothing outlives either.
+final _kept = Expando<Expando<_Kept>>();
+
+/// _Kept is one chart's dates on one sheet, and its last few readings of
+/// it by step or by date: a frame showing what one before did reads
+/// nothing again.
+class _Kept {
+  List<String>? dates;
+  final _reads = <Object, ChartShown>{};
+
+  /// read is the reading kept as [key], or [make]'s, kept. Three are
+  /// kept: those either side of a blend, and the one before.
+  ChartShown read(Object key, ChartShown Function() make) {
+    var shown = _reads.remove(key) ?? make();
+    _reads[key] = shown;
+    if (_reads.length > 3) _reads.remove(_reads.keys.first);
+    return shown;
+  }
+}
+
+_Kept _keptOf(ChartElement e, DataSheet sheet) =>
+    (_kept[sheet] ??= Expando())[e] ??= _Kept();
+
+/// _readOf is [e]'s reading of [sheet] as [c], its step or date [key].
+ChartShown _readOf(
+        ChartElement e, DataSheet sheet, Object key, ChartElement c) =>
+    _keptOf(e, sheet).read(
+        key,
+        () => chartDataOf(sheet, c.sheet!, c.data,
+            type: c.type, highlights: chartLights(c.highlights, sheet)));
+
+/// _datesOf is [e]'s [_throughDates], found once.
+List<String> _datesOf(ChartElement e, DataSheet sheet, SheetLink link) =>
+    _keptOf(e, sheet).dates ??= _throughDates(sheet, link);
 
 /// stepOf is step [k] of [e] as it stands: the one being worked on is the
 /// chart's own fields, the others as kept.
@@ -89,8 +126,6 @@ ChartElement _chartWithStep(ChartElement e, int k) =>
 ChartElement chartPlaying(ChartElement e, DataSheet sheet, double seconds) {
   var link = e.sheet;
   if (e.play <= 0 || link == null) return e;
-  ChartShown read(ChartElement c) => chartDataOf(sheet, c.sheet!, c.data,
-      type: c.type, highlights: chartLights(c.highlights, sheet));
 
   // Steps that follow the marks or the scenes are not paced here: see
   // chartAtStep, and the renderer.
@@ -102,29 +137,30 @@ ChartElement chartPlaying(ChartElement e, DataSheet sheet, double seconds) {
     // Held for most of its time, then eased into the next.
     var f = k >= n - 1 ? 0.0 : easeBetween(((pos - k) - 0.6) / 0.4);
     var here = _chartWithStep(e, k);
-    if (f <= 0) return here.withShown(read(here));
+    if (f <= 0) return here.withShown(_readOf(e, sheet, k, here));
     var next = _chartWithStep(e, k + 1);
-    var blended = chartBlend(read(here), read(next), f);
+    var blended = chartBlend(
+        _readOf(e, sheet, k, here), _readOf(e, sheet, k + 1, next), f);
     return (f < 0.5 ? here : next).withShown(blended);
   }
 
-  var dates = _throughDates(sheet, link);
+  var dates = _datesOf(e, sheet, link);
   if (dates.length < 2) return e;
   var pos = (math.max(0.0, seconds) / e.play).clamp(0.0, dates.length - 1.0);
   var k = pos.floor().clamp(0, dates.length - 1);
   var f = easeBetween(pos - k);
   var a = e.copyWith(sheet: link.copyWith(at: dates[k]));
-  if (k >= dates.length - 1 || f <= 0) return a.withShown(read(a));
+  var shown = _readOf(e, sheet, dates[k], a);
+  if (k >= dates.length - 1 || f <= 0) return a.withShown(shown);
   var b = e.copyWith(sheet: link.copyWith(at: dates[k + 1]));
-  return a.withShown(chartBlend(read(a), read(b), f));
+  return a.withShown(chartBlend(shown, _readOf(e, sheet, dates[k + 1], b), f));
 }
 
 /// playLength is [e]'s seconds of play after arriving, a stretch per step.
 double playLength(ChartElement e, DataSheet sheet) {
   var link = e.sheet;
   if (e.play <= 0 || link == null) return 0;
-  var n =
-      e.steps.length > 1 ? e.steps.length : _throughDates(sheet, link).length;
+  var n = e.steps.length > 1 ? e.steps.length : _datesOf(e, sheet, link).length;
   return math.max(0, n - 1) * e.play;
 }
 
@@ -138,13 +174,13 @@ const double _stepGlide = 0.6;
 ChartElement chartAtStep(ChartElement e, DataSheet sheet, int k, double since) {
   if (e.steps.isEmpty || e.sheet == null) return e;
   k = k.clamp(0, e.steps.length - 1);
-  ChartShown read(ChartElement c) => chartDataOf(sheet, c.sheet!, c.data,
-      type: c.type, highlights: chartLights(c.highlights, sheet));
   var here = _chartWithStep(e, k);
   var f = easeBetween(since / _stepGlide);
-  if (k == 0 || f >= 1) return here.withShown(read(here));
+  var shown = _readOf(e, sheet, k, here);
+  if (k == 0 || f >= 1) return here.withShown(shown);
   var was = _chartWithStep(e, k - 1);
-  return (f < 0.5 ? was : here).withShown(chartBlend(read(was), read(here), f));
+  return (f < 0.5 ? was : here)
+      .withShown(chartBlend(_readOf(e, sheet, k - 1, was), shown, f));
 }
 
 /// stepByMarks is which step a chart following the timeline's marks is on

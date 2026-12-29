@@ -148,8 +148,8 @@ class ChartNumbers {
 }
 
 /// _automaticNumber writes [v] automatically: whole numbers as they are,
-/// from ten thousand shortened (12k, 1.5M, 13.8B, 2.1T), fractions to two
-/// places. Under a billion it writes what charts always have; past it, in
+/// from ten thousand shortened (12k, 1.5M, 13.8B, 2.1T), fractions to one
+/// place, or two under one. Under a billion it writes what charts always have; past it, in
 /// billions and trillions, not "13800.0M".
 String _automaticNumber(double v) {
   if (v == v.roundToDouble() && v.abs() < 1e15) {

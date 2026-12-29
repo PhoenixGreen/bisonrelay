@@ -4,8 +4,10 @@ import 'dart:ui';
 import 'package:bruig/plugin_system/canvas/model/world_shapes.dart';
 
 // world_map.dart is the world's countries as shapes, for the tile map's
-// drawn way: read from world_shapes.dart the first time a map is drawn, and
-// found by a sheet's place names (two- or three-letter codes, or names).
+// drawn way: read from world_shapes.dart (made by
+// tools/world_shapes/make_world_shapes.dart) the first time a map is drawn,
+// and found by a sheet's place names (two- or three-letter codes, or
+// names).
 
 /// WorldCountry is one country: its codes, its name, and its outlines in
 /// degrees (longitude, latitude).
@@ -16,8 +18,9 @@ class WorldCountry {
 
   /// main is the box of its largest outline: its main land, not the
   /// islands far off it (France without French Guiana), for framing and
-  /// for its label.
-  Rect get main {
+  /// for its label. Found the first time it is asked, as a drawn map asks
+  /// on every frame.
+  late final Rect main = () {
     Rect? best;
     for (var r in rings) {
       var b = _boxOf(r);
@@ -26,7 +29,7 @@ class WorldCountry {
       }
     }
     return best ?? bounds;
-  }
+  }();
 
   WorldCountry(this.a2, this._a3, this.name, this.rings)
       : bounds = rings.expand((r) => r).fold<Rect?>(

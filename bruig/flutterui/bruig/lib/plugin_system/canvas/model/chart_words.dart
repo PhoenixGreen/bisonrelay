@@ -17,15 +17,47 @@ String liveWords(ChartShown chart, String text) {
   });
 }
 
-/// _wordFor is what one word says of [chart], or null.
+/// _wordFor is what one word says of [chart], or null: the first of
+/// [_words] whose pattern it matches.
 String? _wordFor(ChartShown chart, String word) {
-  var (:data, :reading) = chart;
   var low = word.toLowerCase();
-  // The marks it shows: not a gap between groups.
-  var shown = [
-    for (var (i, c) in data.categories.indexed)
-      if (c != "…") i
-  ];
+  var w = _Words(chart);
+  if (low == "date") return w.reading.at.isEmpty ? null : w.reading.at;
+  if (low == "count") return "${w.shown.length}";
+  for (var (pattern, lowered, say) in _words) {
+    if (pattern.firstMatch(lowered ? low : word) case var m?) return say(w, m);
+  }
+  return null;
+}
+
+/// _words are the words with a series in them, in the order they are
+/// tried: each its pattern, whether it is matched in lower case, and what
+/// it says. "X of NAME" comes last, as "average of X" would match it too.
+final _words = <(RegExp, bool, String? Function(_Words w, RegExpMatch m))>[
+  (RegExp(r"^(average|total) of (.+)$"), true, _summed),
+  (RegExp(r"^(most|least) (.+)$"), true, _extreme),
+  (RegExp(r"^(leader|last) by (.+)$"), true, _ranked),
+  (RegExp(r"^(.+?) of (.+)$"), false, _valueOf),
+];
+
+/// _Words is what the words read of a chart: its numbers, the marks it
+/// shows, and how a series' number is written.
+class _Words {
+  final ChartData data;
+  final ChartReading reading;
+
+  /// shown is the marks it shows: not a gap between groups.
+  final List<int> shown;
+
+  _Words(ChartShown chart)
+      : data = chart.data,
+        reading = chart.reading,
+        shown = [
+          for (var (i, c) in chart.data.categories.indexed)
+            if (c != "…") i
+        ];
+
+  /// series is the series named [name], any case, or null.
   int? series(String name) {
     var n = name.trim().toLowerCase();
     for (var (i, s) in data.series.indexed) {
@@ -34,77 +66,80 @@ String? _wordFor(ChartShown chart, String word) {
     return null;
   }
 
-  // Whole numbers stay whole, even part-way between two dates while the
-  // chart plays (ChartReading.whole is kept from where it set off).
+  /// values are series [s]'s numbers on the marks shown, gaps left out.
+  List<double> values(int s) => [
+        for (var i in shown)
+          if (!data.valueAt(s, i).isNaN) data.valueAt(s, i)
+      ];
+
+  /// number is [v] written as series [s]'s: whole numbers stay whole, even
+  /// part-way between two dates while the chart plays (ChartReading.whole
+  /// is kept from where it set off).
   String number(int s, double v) {
     var whole = s < reading.whole.length
         ? reading.whole[s]
         : data.series[s].values.every((x) => x.isNaN || x == x.roundToDouble());
-    return whole
-        ? "${v.round()}"
-        : v.toStringAsFixed(1).replaceAll(RegExp(r"\.0$"), "");
+    return whole ? "${v.round()}" : _oneDecimal(v);
   }
+}
 
-  if (low == "date") return reading.at.isEmpty ? null : reading.at;
-  if (low == "count") return "${shown.length}";
+String _oneDecimal(double v) =>
+    v.toStringAsFixed(1).replaceAll(RegExp(r"\.0$"), "");
 
-  RegExpMatch? m;
-  if ((m = RegExp(r"^(average|total) of (.+)$").firstMatch(low)) != null) {
-    var s = series(m![2]!);
-    if (s == null) return null;
-    var v = [
-      for (var i in shown)
-        if (!data.valueAt(s, i).isNaN) data.valueAt(s, i)
-    ];
-    if (v.isEmpty) return null;
-    var sum = v.fold(0.0, (a, b) => a + b);
-    return m[1] == "total"
-        ? number(s, sum)
-        : (sum / v.length).toStringAsFixed(1).replaceAll(RegExp(r"\.0$"), "");
-  }
-  if ((m = RegExp(r"^(most|least) (.+)$").firstMatch(low)) != null) {
-    var s = series(m![2]!);
-    if (s == null) return null;
-    var v = [
-      for (var i in shown)
-        if (!data.valueAt(s, i).isNaN) data.valueAt(s, i)
-    ];
-    if (v.isEmpty) return null;
-    return number(
-        s,
-        m[1] == "most"
-            ? v.reduce((a, b) => a > b ? a : b)
-            : v.reduce((a, b) => a < b ? a : b));
-  }
-  if ((m = RegExp(r"^(leader|last) by (.+)$").firstMatch(low)) != null) {
-    var s = series(m![2]!);
-    if (s == null) return null;
-    int? best;
-    for (var i in shown) {
-      var v = data.valueAt(s, i);
-      if (v.isNaN) continue;
-      // A tie for the leader goes to the first, as the sheet has them; a
-      // tie for last to the later, the one shown last.
-      if (best == null ||
-          (m[1] == "leader"
-              ? v > data.valueAt(s, best)
-              : v <= data.valueAt(s, best))) {
-        best = i;
-      }
+/// _summed is {average of X} and {total of X}.
+String? _summed(_Words w, RegExpMatch m) {
+  var s = w.series(m[2]!);
+  if (s == null) return null;
+  var v = w.values(s);
+  if (v.isEmpty) return null;
+  var sum = v.fold(0.0, (a, b) => a + b);
+  return m[1] == "total" ? w.number(s, sum) : _oneDecimal(sum / v.length);
+}
+
+/// _extreme is {most X} and {least X}.
+String? _extreme(_Words w, RegExpMatch m) {
+  var s = w.series(m[2]!);
+  if (s == null) return null;
+  var v = w.values(s);
+  if (v.isEmpty) return null;
+  return w.number(
+      s,
+      m[1] == "most"
+          ? v.reduce((a, b) => a > b ? a : b)
+          : v.reduce((a, b) => a < b ? a : b));
+}
+
+/// _ranked is {leader by X} and {last by X}: who has the most and the
+/// least of series X.
+String? _ranked(_Words w, RegExpMatch m) {
+  var s = w.series(m[2]!);
+  if (s == null) return null;
+  int? best;
+  for (var i in w.shown) {
+    var v = w.data.valueAt(s, i);
+    if (v.isNaN) continue;
+    // A tie for the leader goes to the first, as the sheet has them; a
+    // tie for last to the later, the one shown last.
+    if (best == null ||
+        (m[1] == "leader"
+            ? v > w.data.valueAt(s, best)
+            : v <= w.data.valueAt(s, best))) {
+      best = i;
     }
-    return best == null ? null : data.categories[best];
   }
-  if ((m = RegExp(r"^(.+?) of (.+)$").firstMatch(word)) != null) {
-    var s = series(m![1]!);
-    if (s == null) return null;
-    var who = m[2]!.trim().toLowerCase();
-    for (var i in shown) {
-      if (data.categories[i].trim().toLowerCase() == who) {
-        var v = data.valueAt(s, i);
-        return v.isNaN ? null : number(s, v);
-      }
+  return best == null ? null : w.data.categories[best];
+}
+
+/// _valueOf is {X of NAME}: series X's number on the mark named NAME.
+String? _valueOf(_Words w, RegExpMatch m) {
+  var s = w.series(m[1]!);
+  if (s == null) return null;
+  var who = m[2]!.trim().toLowerCase();
+  for (var i in w.shown) {
+    if (w.data.categories[i].trim().toLowerCase() == who) {
+      var v = w.data.valueAt(s, i);
+      return v.isNaN ? null : w.number(s, v);
     }
-    return null;
   }
   return null;
 }

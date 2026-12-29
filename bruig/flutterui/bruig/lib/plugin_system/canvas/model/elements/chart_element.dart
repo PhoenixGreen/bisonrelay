@@ -209,7 +209,7 @@ class ChartElement extends CanvasElement implements SheetView {
   final bool showAxes;
 
   /// showXLabels and showYLabels are the tick values or category names along
-  /// each axis: by axis, not content, since horizontal bars swap which axis
+  /// each axis: by axis, not content, since sideways bars swap which axis
   /// carries which. The axis titles are [showXTitle] and [showYTitle].
   final bool showXLabels;
   final bool showYLabels;
@@ -238,13 +238,15 @@ class ChartElement extends CanvasElement implements SheetView {
   final Color gridColor;
   final Color axisColor;
 
-  /// riseColor and fallColor are a candlestick's up and down colours, in
-  /// place of the series', since all four series are one mark.
+  /// riseColor and fallColor are the up and down colours, in place of the
+  /// series', for the ways that draw them (ChartType.coloursDrawn): a
+  /// candle, a waterfall's steps, a change either side of nought.
   final Color riseColor;
   final Color fallColor;
 
-  /// sliceColors are a pie's, donut's or radial bar's colours by category;
-  /// past its end, the series' or the palette's. See sliceColour.
+  /// sliceColors are the colours by category, for the ways that draw them
+  /// (ChartType.coloursDrawn: a pie's slices, a funnel's stages); past its
+  /// end, the series' or the palette's. See sliceColour.
   final List<Color> sliceColors;
 
   /// box is the card the chart is drawn on: its fill, border and corners
@@ -292,10 +294,11 @@ class ChartElement extends CanvasElement implements SheetView {
   /// a mark unlike a gap (see ChartData.hasValueAt).
   final double barFloor;
 
-  /// innerRadius is the hole in a donut, as a fraction of the outer radius.
+  /// innerRadius is the hole in a doughnut, as a fraction of the outer
+  /// radius.
   final double innerRadius;
 
-  /// centreLabel is the words in a donut's hole, or empty for none.
+  /// centreLabel is the words in a doughnut's hole, or empty for none.
   /// "{total}" in them is the slices added up, counting up as they arrive.
   final String centreLabel;
 
@@ -314,7 +317,9 @@ class ChartElement extends CanvasElement implements SheetView {
   /// pointColor is the dots' colour, or transparent for the series'.
   final Color pointColor;
 
-  /// strokeWidth is the line weight for the line, area and radar types.
+  /// strokeWidth is the line weight wherever a chart draws lines (a line,
+  /// an area, a radar, a big number's sparkline), and the most a candle's
+  /// wick is.
   final double strokeWidth;
 
   /// smooth curves a line through its points instead of straight segments.
@@ -454,8 +459,8 @@ class ChartElement extends CanvasElement implements SheetView {
   TextSpec get axisText => axisSpec ?? labelSpec;
   ChartNumbers get axisFigures => axisNumbers ?? numbers;
 
-  /// logs is whether it is drawn on a log axis: [logScale] on a cartesian
-  /// chart on axes that can show one (see [_positiveOnly]).
+  /// logs is whether it is drawn on a log axis: [logScale] on a chart with
+  /// axes, whose numbers a log axis can show (see [_positiveOnly]).
   bool get logs => logScale && type.hasAxes && _positiveOnly;
 
   /// way is which of its type's ways it is drawn ([design]'s mode), or null
@@ -486,18 +491,21 @@ class ChartElement extends CanvasElement implements SheetView {
 
   /// _positiveOnly is whether a log axis can show its numbers: none below
   /// zero, one above. Zeros are allowed, at the axis bottom, since a new row
-  /// is all zeros and must not switch the log scale off.
-  bool get _positiveOnly {
-    var any = false;
-    for (var series in data.series) {
-      for (var v in series.values) {
-        if (v < 0) return false;
-        if (v > 0) any = true;
-      }
-    }
-    // An empty chart has nothing to scale.
-    return any;
-  }
+  /// is all zeros and must not switch the log scale off. Kept by the data:
+  /// the axis asks as it reads each value.
+  bool get _positiveOnly => _positive[data] ??= () {
+        var any = false;
+        for (var series in data.series) {
+          for (var v in series.values) {
+            if (v < 0) return false;
+            if (v > 0) any = true;
+          }
+        }
+        // An empty chart has nothing to scale.
+        return any;
+      }();
+
+  static final _positive = Expando<bool>();
 
   /// descriptionText is the description's type: its own, else the label's.
   TextSpec get descriptionText => descriptionSpec ?? labelSpec;
@@ -903,7 +911,7 @@ class ChartElement extends CanvasElement implements SheetView {
         if (yAxisLabel.isNotEmpty) "ylabel": yAxisLabel,
         "grid": showGrid,
         "axes": showAxes,
-        // The older single key while both axes agree.
+        // Both axes off is one key, which every build reads.
         if (!showXLabels && !showYLabels) "noAxisLabels": true,
         if (!showXLabels && showYLabels) "noXLabels": true,
         if (!showYLabels && showXLabels) "noYLabels": true,
@@ -963,6 +971,14 @@ class ChartElement extends CanvasElement implements SheetView {
   factory ChartElement.fromJson(Map<String, dynamic> json, ElementBase b) {
     var steps =
         jsonList(json["steps"], ChartStep.fromJson, most: maxChartMarkings);
+    // The readings its fields share: a switch that is off unless saved on,
+    // and an axis' own size or colour, null for the chart's.
+    bool on(String key) => jsonBool(json[key], false);
+    double? size(String key) => jsonNum(json[key]) == null
+        ? null
+        : TextSpec.fontSizeOf(json[key], _defaults.labelSpec.fontSize);
+    Color? colour(String key) =>
+        json[key] == null ? null : colorFromJson(json[key]);
     return ChartElement(b,
         type: jsonEnum(ChartType.values, json["type"], _defaults.type),
         data: jsonSpec(json["data"], ChartData.fromJson, _defaults.data),
@@ -977,52 +993,37 @@ class ChartElement extends CanvasElement implements SheetView {
             json["anim"], ChartAnimation.fromJson, _defaults.animation),
         legend: jsonSpec(
             json["legendSpec"], ChartLegend.fromJson, _defaults.legend),
-        floatingLabels: jsonBool(json["floatLabels"], false),
-        descriptionSpec: json["descSpec"] is Map<String, dynamic>
-            ? TextSpec.fromJson(json["descSpec"] as Map<String, dynamic>)
-            : null,
+        floatingLabels: on("floatLabels"),
+        descriptionSpec:
+            jsonSpec<TextSpec?>(json["descSpec"], TextSpec.fromJson, null),
         xAxisLabel: jsonLabel(json["xlabel"], _defaults.xAxisLabel),
         yAxisLabel: jsonLabel(json["ylabel"], _defaults.yAxisLabel),
         showGrid: jsonBool(json["grid"], true),
         showAxes: jsonBool(json["axes"], true),
-        showXLabels: !jsonBool(json["noAxisLabels"], false) &&
-            !jsonBool(json["noXLabels"], false),
-        showYLabels: !jsonBool(json["noAxisLabels"], false) &&
-            !jsonBool(json["noYLabels"], false),
-        xLabelSize: jsonNum(json["xLabelSize"]) == null
-            ? null
-            : TextSpec.fontSizeOf(
-                json["xLabelSize"], _defaults.labelSpec.fontSize),
-        xLabelColor: json["xLabelColor"] == null
-            ? null
-            : colorFromJson(json["xLabelColor"]),
-        yLabelSize: jsonNum(json["yLabelSize"]) == null
-            ? null
-            : TextSpec.fontSizeOf(
-                json["yLabelSize"], _defaults.labelSpec.fontSize),
-        yLabelColor: json["yLabelColor"] == null
-            ? null
-            : colorFromJson(json["yLabelColor"]),
+        showXLabels: !on("noAxisLabels") && !on("noXLabels"),
+        showYLabels: !on("noAxisLabels") && !on("noYLabels"),
+        xLabelSize: size("xLabelSize"),
+        xLabelColor: colour("xLabelColor"),
+        yLabelSize: size("yLabelSize"),
+        yLabelColor: colour("yLabelColor"),
         xLabelGap:
             jsonLength(json["xLabelGap"], _defaults.xLabelGap, signed: true),
         yLabelGap:
             jsonLength(json["yLabelGap"], _defaults.yLabelGap, signed: true),
-        showXTitle: !jsonBool(json["noXTitle"], false),
-        showYTitle: !jsonBool(json["noYTitle"], false),
-        showLegend: jsonBool(json["legend"], false),
-        showValues: jsonBool(json["values"], false),
+        showXTitle: !on("noXTitle"),
+        showYTitle: !on("noYTitle"),
+        showLegend: on("legend"),
+        showValues: on("values"),
         gridColor: colorFromJson(json["gridColor"], _defaults.gridColor),
         axisSteps: jsonInt(json["axisSteps"], _defaults.axisSteps).clamp(0, 40),
-        logScale: jsonBool(json["log"], false),
+        logScale: on("log"),
         numbers:
             jsonSpec(json["numbers"], ChartNumbers.fromJson, _defaults.numbers),
         // Null when nothing is saved: the axis follows the values.
-        axisNumbers: json["axisNumbers"] is Map<String, dynamic>
-            ? ChartNumbers.fromJson(json["axisNumbers"] as Map<String, dynamic>)
-            : null,
-        axisSpec: json["axisSpec"] is Map<String, dynamic>
-            ? TextSpec.fromJson(json["axisSpec"] as Map<String, dynamic>)
-            : null,
+        axisNumbers: jsonSpec<ChartNumbers?>(
+            json["axisNumbers"], ChartNumbers.fromJson, null),
+        axisSpec:
+            jsonSpec<TextSpec?>(json["axisSpec"], TextSpec.fromJson, null),
         axisGap: jsonLength(json["axisGap"], _defaults.axisGap, signed: true),
         riseColor: colorFromJson(json["riseColor"], _defaults.riseColor),
         sliceColors: jsonList(
@@ -1051,11 +1052,11 @@ class ChartElement extends CanvasElement implements SheetView {
         pictoCount: jsonInt(json["pictoN"], _defaults.pictoCount)
             .clamp(1, _maxPictoCount),
         strokeWidth: jsonLength(json["sw"], _defaults.strokeWidth),
-        showPoints: jsonBool(json["points"], false),
+        showPoints: on("points"),
         pointSize:
             jsonDouble(json["pointSize"], _defaults.pointSize).clamp(0, 200),
         pointColor: colorFromJson(json["pointColor"], _defaults.pointColor),
-        smooth: jsonBool(json["smooth"], false),
+        smooth: on("smooth"),
         sheet: SheetLink.fromJson(json["sheet"]),
         highlights: jsonList(json["highlights"], ChartHighlight.fromJson,
             most: maxChartMarkings),

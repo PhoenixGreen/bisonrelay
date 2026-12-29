@@ -132,8 +132,20 @@ class ChartDesign {
 
   @override
   bool operator ==(Object other) =>
-      other is ChartDesign && other.toJson().toString() == toJson().toString();
+      other is ChartDesign &&
+      other.track == track &&
+      other.valuesInside == valuesInside &&
+      other.labelsAbove == labelsAbove &&
+      other.step == step &&
+      other.quadrants == quadrants &&
+      other.trend == trend &&
+      other.connect == connect &&
+      other.half == half &&
+      other.gaps == gaps &&
+      other.mode == mode &&
+      other.even == even;
 
   @override
-  int get hashCode => toJson().toString().hashCode;
+  int get hashCode => Object.hash(track, valuesInside, labelsAbove, step,
+      quadrants, trend, connect, half, gaps, mode, even);
 }

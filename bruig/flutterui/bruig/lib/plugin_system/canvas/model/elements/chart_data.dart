@@ -12,10 +12,12 @@ import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 export 'package:bruig/plugin_system/canvas/model/elements/chart_type.dart';
 
 // chart_data.dart is the numbers a chart is drawn from: the series, the
-// categories they are indexed by, and their colours. The data editor and
-// the paste (tabular_text.dart) change it; chart_element.dart holds the
-// settings. ChartType (chart_type.dart) is exported here because a series
-// can be drawn as a type of its own.
+// categories they are indexed by, and their colours (ChartData, saved); and
+// what its sheet says of them beyond the numbers (ChartReading, worked out
+// and never saved). The data editor and the paste (tabular_text.dart)
+// change the numbers; chart_element.dart holds the settings. ChartType
+// (chart_type.dart) is exported here because a series can be drawn as a
+// type of its own.
 
 /// ChartLineStyle is a line drawn as a stroke, dashes or dots: the series'
 /// own, apart from estimate marking, so a dotted series stays dotted across
@@ -181,7 +183,7 @@ class ChartSeries {
   final List<double> values;
 
   /// type draws this series unlike the rest of the chart (a line over bars),
-  /// or null for the chart's own. Cartesian types only.
+  /// or null for the chart's own. Types with axes only.
   final ChartType? type;
 
   /// numbers writes this series' values its own way (a price beside a market
@@ -348,18 +350,20 @@ class ChartSeries {
 
   factory ChartSeries.fromJson(Map<String, dynamic> json, int index) {
     var raw = json["values"];
+    // A drawing setting of its own, or null to follow the chart.
+    double? length(String key) =>
+        jsonNum(json[key]) == null ? null : jsonLength(json[key], 0);
+    bool? choice(String key) => json[key] is bool ? json[key] as bool : null;
     return ChartSeries(
       name: jsonLabel(json["name"], "Series ${index + 1}"),
       color: colorFromJson(
           json["color"], chartPalette[index % chartPalette.length]),
       // A type from a newer build is drawn as the chart's own.
       type: jsonEnum(ChartType.values, json["type"], null),
-      numbers: json["numbers"] is Map<String, dynamic>
-          ? ChartNumbers.fromJson(json["numbers"] as Map<String, dynamic>)
-          : null,
-      gradient: json["gradient"] is Map<String, dynamic>
-          ? GradientSpec.fromJson(json["gradient"] as Map<String, dynamic>)
-          : null,
+      numbers:
+          jsonSpec<ChartNumbers?>(json["numbers"], ChartNumbers.fromJson, null),
+      gradient: jsonSpec<GradientSpec?>(
+          json["gradient"], GradientSpec.fromJson, null),
       hidden: json["off"] == true,
       lineStyle:
           jsonEnum(ChartLineStyle.values, json["line"], ChartLineStyle.solid),
@@ -370,19 +374,14 @@ class ChartSeries {
               .toDouble()
               .clamp(-maxSeriesDelay, maxSeriesDelay)
           : 0,
-      corner: jsonNum(json["corner"]) == null
-          ? null
-          : jsonLength(json["corner"], 0),
-      smooth: json["smooth"] is bool ? json["smooth"] as bool : null,
-      points: json["points"] is bool ? json["points"] as bool : null,
-      pointSize: jsonNum(json["pointSize"]) == null
-          ? null
-          : jsonLength(json["pointSize"], 0),
+      corner: length("corner"),
+      smooth: choice("smooth"),
+      points: choice("points"),
+      pointSize: length("pointSize"),
       pointColor:
           json["pointColor"] == null ? null : colorFromJson(json["pointColor"]),
-      backdrop: json["backdrop"] is Map<String, dynamic>
-          ? ChartBackdrop.fromJson(json["backdrop"] as Map<String, dynamic>)
-          : null,
+      backdrop: jsonSpec<ChartBackdrop?>(
+          json["backdrop"], ChartBackdrop.fromJson, null),
       // A null is a cell nobody filled in; anything else not a number is 0.
       values: raw is List
           ? [
@@ -398,7 +397,7 @@ class ChartSeries {
   }
 }
 
-/// Ohlc is one period of a candlestick chart: open, high, low and close.
+/// Ohlc is one candle's period: open, high, low and close.
 class Ohlc {
   final double open;
   final double high;
@@ -557,7 +556,6 @@ class ChartData {
         estimated: estimated ?? this.estimated,
       );
 
-  /// mapColours maps the series.
   ChartData mapColours(ColourMap f) {
     var next = mappedList(series, (s) => s._mapColours(f));
     return identical(next, series) ? this : copyWith(series: next);
@@ -610,11 +608,11 @@ class ChartData {
   /// not a nought, and is drawn as one.
   bool hasValueAt(int seriesIndex, int row) => !valueAt(seriesIndex, row).isNaN;
 
-  /// ohlcAt is one candlestick period, or null without four series, matched
+  /// ohlcAt is one candle's period, or null without four series, matched
   /// by name where the names say, else as open, high, low, close.
   Ohlc? ohlcAt(int row) {
     if (series.length < 4) return null;
-    var at = _ohlcOrder ?? const [0, 1, 2, 3];
+    var at = _ohlcOrders[this] ??= _ohlcOrder ?? const [0, 1, 2, 3];
     return Ohlc(
       valueAt(at[0], row),
       valueAt(at[1], row),
@@ -622,6 +620,10 @@ class ChartData {
       valueAt(at[3], row),
     );
   }
+
+  /// _ohlcOrders keeps each data's [_ohlcOrder], found once: the painter
+  /// asks for every candle on every frame.
+  static final _ohlcOrders = Expando<List<int>>();
 
   /// _ohlcOrder is the open, high, low and close series by name, or null
   /// unless all four are found once each: half a match would be wrong.

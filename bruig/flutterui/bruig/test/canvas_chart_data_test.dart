@@ -1,7 +1,11 @@
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'dart:ui' show Color;
+
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_data_test.dart is about the quick-entry box.
+// canvas_chart_data_test.dart is about the quick-entry box, and what a
+// chart works out once from its numbers rather than on every frame.
 //
 // Pasting a table in and getting a chart is the fastest path this feature has,
 // and it works by sniffing rather than asking -- which separator, and whether
@@ -123,5 +127,88 @@ void main() {
     expect(text, contains("10"));
     expect(text, isNot(contains("10.0")));
     expect(text, contains("2.5"));
+  });
+
+  group("worked out once from the numbers", () {
+    List<double> values(int n, int seed) =>
+        [for (var i = 0; i < n; i++) 1.0 + (i * seed) % 97];
+    Duration timed(int n, void Function() f) {
+      f();
+      var clock = Stopwatch()..start();
+      for (var i = 0; i < n; i++) {
+        f();
+      }
+      return clock.elapsed;
+    }
+
+    test("whether a log axis can show the numbers: once, not per value", () {
+      var e = ChartElement(const ElementBase(id: "l"),
+          type: ChartType.line,
+          logScale: true,
+          data: ChartData(categories: [
+            for (var i = 0; i < 1000; i++) "$i"
+          ], series: [
+            for (var s = 0; s < 10; s++)
+              ChartSeries(
+                  name: "$s",
+                  color: const Color(0xFF000000),
+                  values: values(1000, s + 3))
+          ]));
+      expect(e.logs, isTrue);
+      // The axis asks for each of its 10,000 values: 17 us a time.
+      expect(timed(10000, () => e.logs),
+          lessThan(const Duration(milliseconds: 20)));
+      var below = e.copyWith(
+          data: e.data.copyWith(series: [
+        e.data.series.first.copyWith(values: [-1, 5])
+      ]));
+      expect(below.logs, isFalse, reason: "new numbers are looked at anew");
+    });
+
+    test("a candle chart finds its four series once, however long their names",
+        () {
+      var long = "x" * 1000;
+      var data = ChartData(categories: [
+        for (var i = 0; i < 2000; i++) "$i"
+      ], series: [
+        for (var (i, n) in ["Close", "Open", "Low", "High"].indexed)
+          ChartSeries(
+              name: "$long $n",
+              color: const Color(0xFF000000),
+              values: values(2000, i + 2))
+      ]);
+      var first = data.ohlcAt(0)!;
+      expect([
+        first.open,
+        first.high,
+        first.low,
+        first.close
+      ], [
+        data.valueAt(1, 0),
+        data.valueAt(3, 0),
+        data.valueAt(2, 0),
+        data.valueAt(0, 0)
+      ], reason: "matched by name");
+      // A frame draws every candle, and matched the names for each.
+      expect(
+          timed(10, () {
+            for (var i = 0; i < 2000; i++) {
+              data.ohlcAt(i);
+            }
+          }),
+          lessThan(const Duration(milliseconds: 20)));
+    });
+
+    test("two designs compare by their settings, without writing them out", () {
+      const a = ChartDesign(track: true, mode: "gap"),
+          b = ChartDesign(track: true, mode: "gap");
+      expect(a == b && a.hashCode == b.hashCode, isTrue);
+      expect(a == const ChartDesign(track: true), isFalse);
+      expect(a == const ChartDesign(track: true, mode: "gap", even: true),
+          isFalse);
+      // Drawn and compared on each frame: a microsecond each, written out.
+      expect(timed(100000, () => a == b),
+          lessThan(const Duration(milliseconds: 25)));
+    });
   });
 }

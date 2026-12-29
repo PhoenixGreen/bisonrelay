@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
@@ -13,8 +12,8 @@ import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_analysis_test.dart is the kinds and ways analysis needs
-// (the owner, 2026-11-17, the improvements report's ninth item).
+// canvas_chart_analysis_test.dart is the kinds and ways analysis needs:
+// box plots, bump lines, marimekkos, sized scatters, tile and world maps.
 
 List<ChartPart> partsOf(ChartElement e) {
   var found = chartParts = <ChartPart>[];
@@ -33,13 +32,6 @@ ChartElement chart(ChartType t, String tsv, {String mode = ""}) =>
         type: t, data: ChartData.parse(tsv), design: ChartDesign(mode: mode));
 
 void main() {
-  test("the new kinds are in the gallery, each with its designs", () {
-    for (var t in [ChartType.boxPlot, ChartType.bump, ChartType.marimekko]) {
-      var k = chartKinds.where((k) => k.type == t).single;
-      expect(k.presets, isNotEmpty, reason: t.name);
-    }
-  });
-
   test("a box a column; a bump line a series through its places", () {
     var box = partsOf(chart(ChartType.boxPlot,
         "N\tHome\tAway\nA\t1\t3\nB\t2\t1\nC\t4\t2\nD\t3\t5"));
@@ -106,6 +98,8 @@ void main() {
     expect(countryFor("Narnia"), isNull);
     // France's main land, not French Guiana: Europe framed as Europe.
     var view = mapView([countryFor("FR")!, countryFor("DE")!]);
+    // Read for each country named on every frame: found once.
+    expect(countryFor("FR")!.main, same(countryFor("FR")!.main));
     expect(view.left, greaterThan(-20));
     expect(view.bottom, greaterThan(40));
     var map = chart(

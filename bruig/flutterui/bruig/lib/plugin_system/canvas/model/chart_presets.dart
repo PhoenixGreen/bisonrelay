@@ -14,7 +14,8 @@ import 'package:bruig/plugin_system/canvas/model/world_map.dart';
 // (sub-presets). A sub-preset sets layout, labels, emphasis, notes, grid
 // and motion, never the data, colours or words, so a style (see
 // data_styles.dart) and a preset mix freely. Each kind says how it would
-// read the columns ticked on the left, or what it needs instead.
+// read the columns ticked on the left, or what it needs instead, and how
+// well it suits them (its fit, kindFit).
 
 /// ChartQuestion is what a chart answers, after the FT's Visual
 /// Vocabulary; a kind can answer several.
@@ -34,18 +35,39 @@ enum ChartQuestion {
   const ChartQuestion(this.label);
 }
 
-/// Picks is the ticked columns, sorted by what they hold.
+/// Picks is the ticked columns, sorted by what they hold. Each column is
+/// read from the sheet once, the first time a kind asks: the gallery asks
+/// every kind of the same columns.
 class Picks {
   final DataSheet sheet;
   final CellRange _range;
-  final List<int> numbers, dates, names;
-  const Picks(this.sheet, this._range,
-      {this.numbers = const [], this.dates = const [], this.names = const []});
+  final List<int> numbers, dates, _names;
+  Picks(this.sheet, this._range,
+      {this.numbers = const [],
+      this.dates = const [],
+      List<int> names = const []})
+      : _names = names;
+
+  final _shown = <int, List<String>>{};
+  final _values = <int, List<double>>{};
+
+  /// _shownIn is column [col]'s cells as shown, below the headings.
+  List<String> _shownIn(int col) => _shown[col] ??= [
+        for (var r = _range.r0 + 1; r <= _range.r1; r++)
+          sheetShown(sheet, r, _range.c0 + col)
+      ];
+
+  /// _numbersIn is column [col]'s numbers, below the headings, leaving out
+  /// the cells that hold none.
+  List<double> _numbersIn(int col) => _values[col] ??= [
+        for (var r = _range.r0 + 1; r <= _range.r1; r++)
+          if (sheetValue(sheet, r, _range.c0 + col) case double v) v
+      ];
 
   /// _labels is the column a chart is labelled by: a date for time, else a
   /// name, else the range's first column.
-  int get _labels => names.isNotEmpty
-      ? names.first
+  int get _labels => _names.isNotEmpty
+      ? _names.first
       : dates.isNotEmpty
           ? dates.first
           : 0;
@@ -54,13 +76,8 @@ class Picks {
       SheetLink(sheet.id, _range, labels: labels, series: series);
 
   /// _flows is whether a name column holds "From > To" labels.
-  bool get _flows => names.any((n) {
-        for (var r = _range.r0 + 1; r <= _range.r1; r++) {
-          var v = sheetShown(sheet, r, _range.c0 + n);
-          if (RegExp(r"->|→|>").hasMatch(v)) return true;
-        }
-        return false;
-      });
+  bool get _flows => _names
+      .any((n) => _shownIn(n).any((v) => v.contains(">") || v.contains("→")));
 }
 
 /// ChartPreset is one starting design for a kind.
@@ -103,6 +120,10 @@ class ChartKind {
   /// presets are its starting designs, in the gallery's order: some draw
   /// it in another of its ways (ChartDesign.mode).
   final List<ChartPreset> presets;
+
+  /// _fit is how well it suits the ticked columns it can read, and why not
+  /// (see kindFit); most kinds suit any.
+  final KindFit Function(Ticked t) _fit;
   const ChartKind(
       {required this.type,
       required this.use,
@@ -110,8 +131,10 @@ class ChartKind {
       required this.reads,
       required this.columnsWanted,
       required this.presets,
+      KindFit Function(Ticked t) fit = _suitsAny,
       this.caveat = "",
-      this.newBadge = false});
+      this.newBadge = false})
+      : _fit = fit;
 }
 
 const _i = DesignUse.infographic, _v = DesignUse.video, _a = DesignUse.analysis;
@@ -179,7 +202,7 @@ const _averageLine = ChartNote(kind: ChartNoteKind.line, text: "Average");
 /// _smallCharts is [e] as a small chart for each of the first ticked
 /// column of names, on one scale, each in the series' own colour.
 ChartElement _smallCharts(ChartElement e, Picks p) =>
-    _relink(e, (l) => l.copyWith(split: p.names.first, colourBy: -1));
+    _relink(e, (l) => l.copyWith(split: p._names.first, colourBy: -1));
 
 // ---- How each kind reads the ticked columns.
 
@@ -192,18 +215,17 @@ SheetLink? _whenReads(Picks p) {
   // Its dates first: a number ticked beside them is what happened then (a
   // price, a count), for the ways that size or plot by it.
   if (p.dates.isEmpty) return p.numbers.isEmpty ? null : _oneNumber(p);
-  var named = p.names.isNotEmpty ? p.names.first : p.dates.first;
+  var named = p._names.isNotEmpty ? p._names.first : p.dates.first;
   return p._link(named, [p.dates.first]);
 }
 
 /// _wordsOf is the average length of name column [col]'s words, and how
 /// many different ones it has.
 (double, int) _wordsOf(Picks p, int col) {
-  var g = p._range;
   var words = [
-    for (var r = g.r0 + 1; r <= g.r1; r++)
-      sheetShown(p.sheet, r, g.c0 + col).trim()
-  ].where((w) => w.isNotEmpty).toList();
+    for (var w in p._shownIn(col))
+      if (w.trim() case var t when t.isNotEmpty) t
+  ];
   if (words.isEmpty) return (0, 0);
   return (
     words.map((w) => w.length).reduce((a, b) => a + b) / words.length,
@@ -216,7 +238,7 @@ SheetLink? _whenReads(Picks p) {
 int _aboutOf(Picks p) {
   var best = -1;
   var longest = 18.0;
-  for (var col in p.names.skip(1)) {
+  for (var col in p._names.skip(1)) {
     var (mean, _) = _wordsOf(p, col);
     if (mean > longest) {
       longest = mean;
@@ -232,7 +254,7 @@ int _groupOf(Picks p) {
   var about = _aboutOf(p);
   var rows = p._range.r1 - p._range.r0;
   var best = -1, fewest = rows;
-  for (var col in p.names.skip(1)) {
+  for (var col in p._names.skip(1)) {
     if (col == about) continue;
     var (_, distinct) = _wordsOf(p, col);
     if (distinct >= 1 && distinct < fewest) {
@@ -275,9 +297,9 @@ SheetLink? _overTime(Picks p) {
   if (p.numbers.isEmpty || p.dates.isEmpty) return null;
   // A long sheet: one number, a line for each name. A wide one: a line
   // for each column of numbers, not the first column's alone.
-  if (p.names.isNotEmpty) {
+  if (p._names.isNotEmpty) {
     return p._link(p.dates.first, [p.numbers.first]).copyWith(
-        colourBy: p.names.first);
+        colourBy: p._names.first);
   }
   return p._link(p.dates.first, p.numbers.take(6).toList());
 }
@@ -286,11 +308,12 @@ SheetLink? _pair(Picks p) => p.numbers.length < 2
     ? null
     : p._link(p.numbers.first, [p.numbers[1]]).copyWith(
         // The points named by the names ticked, not by their numbers.
-        pointNames: p.names.isNotEmpty ? p.names.first : -1);
+        pointNames: p._names.isNotEmpty ? p._names.first : -1);
 
 final chartKinds = <ChartKind>[
   ChartKind(
       type: ChartType.bar,
+      fit: _fitColumns,
       use: "Compare a few amounts, or show a total each period.",
       questions: [ChartQuestion.magnitude, ChartQuestion.time],
       reads: _oneNumber,
@@ -403,6 +426,7 @@ final chartKinds = <ChartKind>[
       ]),
   const ChartKind(
       type: ChartType.line,
+      fit: _fitLine,
       use: "Show change over time; compare a few trends.",
       questions: [ChartQuestion.time],
       reads: _overTime,
@@ -433,6 +457,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.area,
+      fit: _fitLine,
       use: "A total over time, or how its parts change.",
       questions: [ChartQuestion.time, ChartQuestion.part],
       reads: _overTime,
@@ -453,6 +478,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.scatter,
+      fit: _fitScatter,
       use: "Show how two numbers relate across many things.",
       questions: [ChartQuestion.correlation],
       reads: _pair,
@@ -522,6 +548,7 @@ final chartKinds = <ChartKind>[
       ]),
   const ChartKind(
       type: ChartType.pie,
+      fit: _fitShares,
       use: "Two or three shares of one whole.",
       questions: [ChartQuestion.part],
       reads: _oneNumber,
@@ -542,6 +569,7 @@ final chartKinds = <ChartKind>[
           "Hard to compare more than a few slices: Bars or a Share bar read better."),
   const ChartKind(
       type: ChartType.donut,
+      fit: _fitShares,
       use: "Shares of a whole with a number in the middle.",
       questions: [ChartQuestion.part, ChartQuestion.single],
       reads: _oneNumber,
@@ -565,6 +593,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.waffle,
+      fit: _fitPicture,
       use: "A share as so many in a hundred.",
       questions: [ChartQuestion.part, ChartQuestion.single],
       reads: _oneNumber,
@@ -607,6 +636,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.radar,
+      fit: _fitRadar,
       use: "A profile across five or six measures.",
       questions: [ChartQuestion.magnitude],
       reads: _radarReads,
@@ -631,6 +661,7 @@ final chartKinds = <ChartKind>[
           "The shape depends on the axis order: Radial bars or small charts are often clearer."),
   ChartKind(
       type: ChartType.gauge,
+      fit: _fitGauge,
       use: "One value against its range or target.",
       questions: [ChartQuestion.single],
       reads: _oneNumber,
@@ -652,6 +683,7 @@ final chartKinds = <ChartKind>[
       caveat: "Shows little for its size: a Bullet says more."),
   ChartKind(
       type: ChartType.pictogram,
+      fit: _fitPicture,
       use: "Counts as rows of icons: people, coins, tickets.",
       questions: [
         ChartQuestion.part,
@@ -698,6 +730,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.treemap,
+      fit: _fitTreemap,
       use: "Many parts of a whole as rectangles.",
       questions: [ChartQuestion.part],
       reads: _ranked,
@@ -719,6 +752,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.timeline,
+      fit: _fitTimeline,
       use: "Events along a line.",
       questions: [ChartQuestion.time],
       reads: _whenReads,
@@ -841,6 +875,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.funnel,
+      fit: _fitFunnel,
       use: "Stages narrowing as people drop out.",
       questions: [ChartQuestion.flow],
       reads: _oneNumber,
@@ -864,6 +899,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.bubbles,
+      fit: _fitBubbles,
       use: "Sizes as circles packed together.",
       questions: [ChartQuestion.magnitude, ChartQuestion.part],
       reads: _oneNumber,
@@ -883,13 +919,13 @@ final chartKinds = <ChartKind>[
             "A named cluster per group, from a second column of names.",
             [_a, _i],
             (e, p) => _way(
-                p.names.length > 1
-                    ? _relink(
-                        _bubbles(e, p), (l) => l.copyWith(colourBy: p.names[1]))
+                p._names.length > 1
+                    ? _relink(_bubbles(e, p),
+                        (l) => l.copyWith(colourBy: p._names[1]))
                     : _relink(_bubbles(e, p),
                         (l) => l.copyWith(series: p.numbers.take(4).toList())),
                 ChartWay.bubblesClusters),
-            needs: (p) => p.names.length < 2 && p.numbers.length < 2
+            needs: (p) => p._names.length < 2 && p.numbers.length < 2
                 ? "a second column of names to group by"
                 : null),
       ]),
@@ -908,6 +944,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.slope,
+      fit: _fitFirstTwo,
       use: "Each thing from one value to the next.",
       questions: [ChartQuestion.time, ChartQuestion.ranking],
       reads: _several,
@@ -925,6 +962,7 @@ final chartKinds = <ChartKind>[
       ]),
   ChartKind(
       type: ChartType.shareBar,
+      fit: _fitShares,
       use: "One bar split into its shares.",
       questions: [ChartQuestion.part],
       reads: _oneNumber,
@@ -972,6 +1010,7 @@ final chartKinds = <ChartKind>[
   // ---- Kinds whose cards are badged New (newBadge).
   const ChartKind(
       type: ChartType.diverging,
+      fit: _fitDiverging,
       use: "Winners and losers either side of zero; survey answers.",
       questions: [ChartQuestion.deviation, ChartQuestion.ranking],
       reads: _ranked,
@@ -991,6 +1030,7 @@ final chartKinds = <ChartKind>[
       newBadge: true),
   ChartKind(
       type: ChartType.dumbbell,
+      fit: _fitFirstTwo,
       use: "The gap between two values for each thing.",
       questions: [ChartQuestion.deviation, ChartQuestion.time],
       reads: _twoNumbers,
@@ -1033,6 +1073,7 @@ final chartKinds = <ChartKind>[
       newBadge: true),
   ChartKind(
       type: ChartType.heatmap,
+      fit: _fitHeatmap,
       use: "A value across two dimensions as shades.",
       questions: [
         ChartQuestion.time,
@@ -1062,6 +1103,7 @@ final chartKinds = <ChartKind>[
       newBadge: true),
   ChartKind(
       type: ChartType.bigNumber,
+      fit: _fitBigNumber,
       use: "One headline figure with its context.",
       questions: [ChartQuestion.single],
       reads: _oneNumber,
@@ -1085,6 +1127,7 @@ final chartKinds = <ChartKind>[
       newBadge: true),
   ChartKind(
       type: ChartType.beeswarm,
+      fit: _fitBeeswarm,
       use: "Every value as a dot, to show how they spread.",
       questions: [ChartQuestion.distribution],
       reads: _allNumbers,
@@ -1100,6 +1143,7 @@ final chartKinds = <ChartKind>[
       newBadge: true),
   ChartKind(
       type: ChartType.parliament,
+      fit: _fitShares,
       use: "Seats by party in a half circle.",
       questions: [ChartQuestion.part],
       reads: _oneNumber,
@@ -1121,6 +1165,7 @@ final chartKinds = <ChartKind>[
       newBadge: true),
   ChartKind(
       type: ChartType.tileMap,
+      fit: _fitTileMap,
       use: "A value per place, every place the same size.",
       questions: [ChartQuestion.spatial],
       reads: _oneNumber,
@@ -1147,6 +1192,7 @@ final chartKinds = <ChartKind>[
       newBadge: true),
   ChartKind(
       type: ChartType.pyramid,
+      fit: _fitFirstTwo,
       use: "Two sides mirrored band by band: age, home and away.",
       questions: [ChartQuestion.distribution, ChartQuestion.magnitude],
       reads: _twoNumbers,
@@ -1270,7 +1316,7 @@ ChartElement _divLikert(ChartElement e, Picks p) => _relink(
     (l) => l.copyWith(series: p.numbers.take(7).toList(), sortBy: -1));
 
 String? _needsName(Picks p) =>
-    p.names.isEmpty ? "a column of names to split by" : null;
+    p._names.isEmpty ? "a column of names to split by" : null;
 
 SheetLink? _candles(Picks p) => p.numbers.length < 4
     ? null
@@ -1280,7 +1326,7 @@ SheetLink? _radarReads(Picks p) => p.numbers.length < 3
     : p._link(p._labels, p.numbers.take(6).toList());
 SheetLink? _flowReads(Picks p) => !p._flows || p.numbers.isEmpty
     ? null
-    : p._link(p.names.first, [p.numbers.first]);
+    : p._link(p._names.first, [p.numbers.first]);
 SheetLink? _bulletReads(Picks p) =>
     p.numbers.isEmpty ? null : p._link(p._labels, p.numbers.take(2).toList());
 
@@ -1383,7 +1429,7 @@ ChartElement _topFive(ChartElement e, Picks p) {
 ChartElement _barRace(ChartElement e, Picks p) => _relink(
     _rankedList(e, p),
     (l) => l.copyWith(
-        labels: p.names.isNotEmpty ? p.names.first : l.labels,
+        labels: p._names.isNotEmpty ? p._names.first : l.labels,
         through: p.dates.first,
         sortBy: p.numbers.first,
         top: math.min(10, math.max(0, l.top)))).copyWith(play: 1.0);
@@ -1402,7 +1448,7 @@ ChartElement _pairsClean(ChartElement e, Picks p) => _plain(e).copyWith(
     legend: e.legend.copyWith(placement: LegendPlacement.top),
     animation: _arrive(ChartAnimationPreset.grow, inTurn: true));
 ChartElement _pairsSplit(ChartElement e, Picks p) => _relink(_plain(e),
-    (l) => l.copyWith(split: p.names.isNotEmpty ? p.names.first : -1));
+    (l) => l.copyWith(split: p._names.isNotEmpty ? p._names.first : -1));
 
 ChartElement _stackKeyed(ChartElement e, Picks p) => _plain(e).copyWith(
     showLegend: true,
@@ -1622,7 +1668,7 @@ enum ChartModifier {
   bool fits(ChartType type, Picks p) => switch (this) {
         highlight => true,
         average => type.hasAxes,
-        split => p.names.isNotEmpty && (type.isLinear || type.isBar),
+        split => p._names.isNotEmpty && (type.isLinear || type.isBar),
         play => p.dates.isNotEmpty &&
             type != ChartType.line &&
             type != ChartType.area,
@@ -1665,123 +1711,132 @@ class KindFit {
   bool get poor => score < 0.6;
 }
 
-const _parts = {
-  ChartType.pie,
-  ChartType.donut,
-  ChartType.shareBar,
-  ChartType.parliament,
-};
+/// Ticked is what a kind's fit is judged on: the ticked columns [p], how
+/// many [rows] a chart of the kind would draw, and the first column of
+/// numbers' values ([first]) and whether any is [below] zero.
+typedef Ticked = ({Picks p, int rows, List<double> first, bool below});
 
 /// kindFit is how well [k] suits [p]'s ticked columns (see KindFit). Only
 /// for a kind that can read them.
 KindFit kindFit(ChartKind k, Picks p) {
-  var g = p._range;
-  var rows = g.rows - 1;
-  var numbers = p.numbers;
-  List<double> col(int c) => [
-        for (var r = g.r0 + 1; r <= g.r1; r++)
-          if (sheetValue(p.sheet, r, g.c0 + c) case double v) v
-      ];
-  var first = numbers.isEmpty ? const <double>[] : col(numbers.first);
-  var below = first.any((v) => v < 0);
+  var rows = p._range.rows - 1;
   // A long sheet (dates and names ticked) is read at its latest date: as
   // many rows as names.
-  if (p.dates.isNotEmpty && p.names.isNotEmpty) {
-    var seen = <String>{};
-    for (var r = g.r0 + 1; r <= g.r1; r++) {
-      seen.add(sheetShown(p.sheet, r, g.c0 + p.names.first));
-    }
-    if (k.questions.contains(ChartQuestion.time) == false) rows = seen.length;
+  if (p.dates.isNotEmpty &&
+      p._names.isNotEmpty &&
+      !k.questions.contains(ChartQuestion.time)) {
+    rows = p._shownIn(p._names.first).toSet().length;
   }
-  switch (k.type) {
-    case var t when _parts.contains(t):
-      if (below) return const KindFit(0.2, "Shares can't be below zero.");
-      if (rows > 6) {
-        return KindFit(
-            0.3,
-            "$rows parts: past six they are hard to tell "
-            "apart. Bars read better.");
-      }
-    case ChartType.waffle || ChartType.pictogram:
-      if (below) return const KindFit(0.2, "Shares can't be below zero.");
-      if (rows > 4) {
-        return KindFit(
-            0.4,
-            "$rows parts in one picture: best with two to "
-            "four.");
-      }
-    case ChartType.gauge:
-      if (rows > 1) {
-        return KindFit(0.4, "Shows one number: the first of $rows.");
-      }
-    case ChartType.bigNumber:
-      if (rows > 1 && p.dates.isEmpty) {
-        return KindFit(0.5, "Shows one number, the last of $rows.");
-      }
-    case ChartType.radar:
-      if (rows < 3) return const KindFit(0.2, "Needs three or more spokes.");
-      if (rows > 10) return KindFit(0.4, "$rows spokes are hard to read.");
-    case ChartType.line || ChartType.area:
-      if (rows < 3) return KindFit(0.4, "Only $rows dates to join.");
-    case ChartType.bar:
-      if (rows > 15) {
-        return KindFit(0.6, "$rows columns: Bars fit long lists better.");
-      }
-    case ChartType.bubbles:
-      if (below) return const KindFit(0.2, "Sizes can't be below zero.");
-      if (rows > 25) return KindFit(0.5, "$rows circles: hard to compare.");
-    case ChartType.treemap:
-      if (below) return const KindFit(0.2, "Sizes can't be below zero.");
-      if (rows < 3) return const KindFit(0.5, "Few parts for a treemap.");
-    case ChartType.funnel:
-      var falls = 0;
-      for (var i = 1; i < first.length; i++) {
-        if (first[i] <= first[i - 1]) falls++;
-      }
-      if (first.length > 1 && falls * 2 < first.length - 1) {
-        return const KindFit(0.4, "Its numbers don't fall stage by stage.");
-      }
-    case ChartType.timeline:
-      var years = first.isNotEmpty &&
-          first.every((v) => v == v.roundToDouble() && v > 1000 && v < 3000);
-      if (!years && p.dates.isEmpty) {
-        return const KindFit(0.4, "Its numbers aren't years or dates.");
-      }
-    case ChartType.tileMap:
-      var named = p.names.isNotEmpty ? p.names.first : p._labels;
-      var codes = [
-        for (var r = g.r0 + 1; r <= g.r1; r++)
-          sheetShown(p.sheet, r, g.c0 + named).trim().toUpperCase()
-      ];
-      var countries = codes.where((c) => countryFor(c) != null).length;
-      if (tileMapOf(codes) == null && countries * 2 < codes.length) {
-        return const KindFit(0.5,
-            "Not places on a map (countries, US states, UK regions): drawn as a grid.");
-      }
-    case ChartType.slope || ChartType.dumbbell || ChartType.pyramid:
-      if (numbers.length > 2) {
-        return KindFit(
-            0.8,
-            "Uses the first two of ${numbers.length} "
-            "columns.");
-      }
-    case ChartType.heatmap:
-      if (numbers.length < 3) {
-        return const KindFit(0.5, "Best with three or more columns.");
-      }
-    case ChartType.beeswarm:
-      if (rows < 8) return const KindFit(0.5, "Few values to spread.");
-    case ChartType.scatter:
-      if (rows < 5) return const KindFit(0.6, "Few points to relate.");
-    case ChartType.diverging:
-      if (!below) {
-        return const KindFit(0.5, "Nothing below zero to diverge.");
-      }
-    default:
-      break;
-  }
-  return KindFit.good;
+  var first =
+      p.numbers.isEmpty ? const <double>[] : p._numbersIn(p.numbers.first);
+  return k
+      ._fit((p: p, rows: rows, first: first, below: first.any((v) => v < 0)));
 }
+
+// ---- How well each kind suits the ticked columns: a kind's fit.
+
+KindFit _suitsAny(Ticked t) => KindFit.good;
+
+KindFit _fitShares(Ticked t) => t.below
+    ? const KindFit(0.2, "Shares can't be below zero.")
+    : t.rows > 6
+        ? KindFit(
+            0.3,
+            "${t.rows} parts: past six they are hard to tell "
+            "apart. Bars read better.")
+        : KindFit.good;
+
+KindFit _fitPicture(Ticked t) => t.below
+    ? const KindFit(0.2, "Shares can't be below zero.")
+    : t.rows > 4
+        ? KindFit(
+            0.4,
+            "${t.rows} parts in one picture: best with two to "
+            "four.")
+        : KindFit.good;
+
+KindFit _fitGauge(Ticked t) => t.rows > 1
+    ? KindFit(0.4, "Shows one number: the first of ${t.rows}.")
+    : KindFit.good;
+
+KindFit _fitBigNumber(Ticked t) => t.rows > 1 && t.p.dates.isEmpty
+    ? KindFit(0.5, "Shows one number, the last of ${t.rows}.")
+    : KindFit.good;
+
+KindFit _fitRadar(Ticked t) => t.rows < 3
+    ? const KindFit(0.2, "Needs three or more spokes.")
+    : t.rows > 10
+        ? KindFit(0.4, "${t.rows} spokes are hard to read.")
+        : KindFit.good;
+
+KindFit _fitLine(Ticked t) =>
+    t.rows < 3 ? KindFit(0.4, "Only ${t.rows} dates to join.") : KindFit.good;
+
+KindFit _fitColumns(Ticked t) => t.rows > 15
+    ? KindFit(0.6, "${t.rows} columns: Bars fit long lists better.")
+    : KindFit.good;
+
+KindFit _fitBubbles(Ticked t) => t.below
+    ? const KindFit(0.2, "Sizes can't be below zero.")
+    : t.rows > 25
+        ? KindFit(0.5, "${t.rows} circles: hard to compare.")
+        : KindFit.good;
+
+KindFit _fitTreemap(Ticked t) => t.below
+    ? const KindFit(0.2, "Sizes can't be below zero.")
+    : t.rows < 3
+        ? const KindFit(0.5, "Few parts for a treemap.")
+        : KindFit.good;
+
+KindFit _fitFunnel(Ticked t) {
+  var first = t.first, falls = 0;
+  for (var i = 1; i < first.length; i++) {
+    if (first[i] <= first[i - 1]) falls++;
+  }
+  return first.length > 1 && falls * 2 < first.length - 1
+      ? const KindFit(0.4, "Its numbers don't fall stage by stage.")
+      : KindFit.good;
+}
+
+KindFit _fitTimeline(Ticked t) {
+  var years = t.first.isNotEmpty &&
+      t.first.every((v) => v == v.roundToDouble() && v > 1000 && v < 3000);
+  return !years && t.p.dates.isEmpty
+      ? const KindFit(0.4, "Its numbers aren't years or dates.")
+      : KindFit.good;
+}
+
+KindFit _fitTileMap(Ticked t) {
+  var p = t.p;
+  var named = p._names.isNotEmpty ? p._names.first : p._labels;
+  var codes = [for (var c in p._shownIn(named)) c.trim().toUpperCase()];
+  var countries = codes.where((c) => countryFor(c) != null).length;
+  return tileMapOf(codes) == null && countries * 2 < codes.length
+      ? const KindFit(0.5,
+          "Not places on a map (countries, US states, UK regions): drawn as a grid.")
+      : KindFit.good;
+}
+
+KindFit _fitFirstTwo(Ticked t) => t.p.numbers.length > 2
+    ? KindFit(
+        0.8,
+        "Uses the first two of ${t.p.numbers.length} "
+        "columns.")
+    : KindFit.good;
+
+KindFit _fitHeatmap(Ticked t) => t.p.numbers.length < 3
+    ? const KindFit(0.5, "Best with three or more columns.")
+    : KindFit.good;
+
+KindFit _fitBeeswarm(Ticked t) =>
+    t.rows < 8 ? const KindFit(0.5, "Few values to spread.") : KindFit.good;
+
+KindFit _fitScatter(Ticked t) =>
+    t.rows < 5 ? const KindFit(0.6, "Few points to relate.") : KindFit.good;
+
+KindFit _fitDiverging(Ticked t) => !t.below
+    ? const KindFit(0.5, "Nothing below zero to diverge.")
+    : KindFit.good;
 
 /// presetChart is [kind]'s [preset] (and [mods]) made from [p]: a new chart
 /// of [like]'s size, reading the ticked columns, its data read. Null when
@@ -1794,10 +1849,10 @@ ChartElement? presetChart(
   // A long sheet (a row a club a week) ranked or shared out: each club
   // once, as at the latest date, not a mark for every week's row.
   if (!kind.questions.contains(ChartQuestion.time) &&
-      p.names.isNotEmpty &&
+      p._names.isNotEmpty &&
       p.dates.isNotEmpty) {
     link = link.copyWith(
-        labels: p.dates.contains(link.labels) ? p.names.first : link.labels,
+        labels: p.dates.contains(link.labels) ? p._names.first : link.labels,
         through: p.dates.first);
   }
   ChartElement read(ChartElement c) =>

@@ -115,7 +115,7 @@ enum ChartType {
   /// isStacked is whether values accumulate, changing the axis maximum.
   bool get isStacked => this == stackedBar;
 
-  /// needsFourSeries is the candlestick's requirement, so the settings say
+  /// needsFourSeries is a candle chart's requirement, so the settings say
   /// so rather than draw nothing.
   bool get needsFourSeries => isCandles;
 

@@ -1,5 +1,7 @@
+import 'package:bruig/plugin_system/canvas/model/canvas_cues.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
@@ -11,10 +13,10 @@ import 'package:bruig/plugin_system/canvas/model/speech_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/camera_aim.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_story_test.dart is a chart told by its narration (the owner,
-// 2026-11-17, the improvements report's seventh item): a step for each
-// line, taken as the line is spoken, lighting the names it says; a camera
-// aimed at what the narration names follows.
+// canvas_chart_story_test.dart is a chart told by its narration: a step for
+// each line, taken as the line is spoken, lighting the names it says; a
+// camera aimed at what the narration names follows. And what chartShownAt
+// costs a frame: what does not change between frames is worked out once.
 
 SpeechTake take(String id, List<String> words, double from) =>
     SpeechTake(id, words.length * 0.5, [
@@ -89,5 +91,72 @@ void main() {
     var cam =
         const CameraElement(ElementBase(id: "cam"), aim: "c", aimAt: "lit");
     expect(CameraElement.fromJson(cam.props(), cam.base).aimAt, "lit");
+  });
+
+  group("a frame costs what changed since the last", () {
+    // 50 weeks of 40 clubs: 2,000 rows.
+    var rows = [
+      ["Week", "Club", "Pts"],
+      for (var w = 0; w < 50; w++)
+        for (var c = 0; c < 40; c++)
+          [
+            "W${w.toString().padLeft(2, "0")}",
+            "Club $c",
+            "${(w * 7 + c) % 97}"
+          ],
+    ];
+    var league = DataSheet(id: "s", cells: rows);
+    var link = SheetLink("s", league.used, labels: 1, series: const [2]);
+    var steps = [
+      for (var i = 0; i < 20; i++)
+        ChartStep(name: "Club $i", highlights: [ChartHighlight(who: "Club $i")])
+    ];
+    var said = [
+      for (var i = 0; i < 3000; i++)
+        SpokenWord(
+            text: i % 150 == 0 ? "club" : "word$i,", frame: i, end: i + 1)
+    ];
+
+    CanvasScene scene(ChartElement e) =>
+        CanvasScene(id: "a", frames: 4000, elements: [e]);
+
+    Duration frames(ChartElement e, CanvasDocument doc, int n) {
+      chartShownAt(e, doc, 0);
+      var clock = Stopwatch()..start();
+      for (var f = 0; f < n; f++) {
+        chartShownAt(e, doc, 1000 + f);
+      }
+      return clock.elapsed;
+    }
+
+    test("steps following the words said: the words read once", () {
+      var e = ChartElement(const ElementBase(id: "c"),
+          sheet: link, steps: steps, follow: ChartStepsFollow.words);
+      var doc =
+          CanvasDocument(scenes: [scene(e)], words: said, sheets: [league]);
+      // A frame read every word and the sheet again: 4 ms.
+      expect(frames(e, doc, 100), lessThan(const Duration(milliseconds: 60)));
+      expect(chartShownAt(e, doc, 1000).highlights.single.who, "Club 7",
+          reason: "\"club\" said seven times by frame 1,000");
+      var fewer = CanvasDocument(
+          scenes: [scene(e)], words: said.take(300).toList(), sheets: [league]);
+      expect(chartShownAt(e, fewer, 1000).highlights.single.who, "Club 2",
+          reason: "another document's words are its own");
+    });
+
+    test("playing through its dates: the dates found once", () {
+      var e = ChartElement(const ElementBase(id: "c"),
+          sheet: link.copyWith(through: 0, sortBy: 2), play: 1);
+      var doc = CanvasDocument(scenes: [scene(e)], sheets: [league]);
+      // A frame looked for each row's date among those found: 2 ms.
+      expect(frames(e, doc, 100), lessThan(const Duration(milliseconds: 60)));
+      var changed = DataSheet(id: "s", cells: [
+        for (var r in rows) [r[0], r[1], r == rows.first ? r[2] : "1"]
+      ]);
+      var later = CanvasDocument(scenes: [scene(e)], sheets: [changed]);
+      expect(
+          chartShownAt(e, later, 2000).data.series.single.values.toSet(), {1},
+          reason: "a sheet changed is read again");
+    });
   });
 }
