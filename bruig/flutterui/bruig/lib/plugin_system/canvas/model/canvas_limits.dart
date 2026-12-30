@@ -4,6 +4,10 @@
 // may hold. The limits every field shares (a string's length, a list's
 // count where its field sets none) are with the readers, in json_read.dart.
 
+/// SetRange is the least and most a number can be set to: the one range
+/// every control of that number offers, whichever panel it is in.
+typedef SetRange = ({double min, double max});
+
 /// defaultFrameRate is the rate a canvas for a screen runs at.
 const int defaultFrameRate = 24;
 

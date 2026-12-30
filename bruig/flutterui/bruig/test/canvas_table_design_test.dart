@@ -492,9 +492,9 @@ void main() {
       var outline = table().showOutline;
       await tap("tableOutline");
       expect(table().showOutline, !outline);
-      await tap("studioPill-tableColumns-even");
+      await tap("studioPill-tableColumns-ColumnSizing.even");
       expect(table().evenColumns, isFalse);
-      await tap("studioPill-tableColumns-fit");
+      await tap("studioPill-tableColumns-ColumnSizing.fit");
       expect(table().evenColumns, isTrue);
       await pick("tableCellFont", "Georgia");
       expect(table().cellSpec.fontFamily, "Georgia");

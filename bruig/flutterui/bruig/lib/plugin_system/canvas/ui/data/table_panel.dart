@@ -209,8 +209,8 @@ extension _TablePanel on _TableDesignState {
           asMade: none,
           onPick: (c) => set(c.a == 0 ? _colour(null) : c));
 
-  Widget _slider(String label, double value, double min, double max,
-          double rest, void Function(double) live,
+  Widget _slider(String label, double value, SetRange range, double rest,
+          void Function(double) live,
           {bool percent = false,
           int decimals = 0,
           double? step,
@@ -218,9 +218,9 @@ extension _TablePanel on _TableDesignState {
       studioStepper(
           key: ValueKey("tableSlider-$label"),
           label: label,
-          value: value.clamp(min, max).toDouble(),
-          min: min,
-          max: max,
+          value: value.clamp(range.min, range.max).toDouble(),
+          min: range.min,
+          max: range.max,
           rest: rest,
           percent: percent,
           decimals: decimals,
@@ -239,7 +239,7 @@ extension _TablePanel on _TableDesignState {
                 ? t.rules[i].look.background
                 : t.rules[i].look.textColor.a > 0
                     ? t.rules[i].look.textColor
-                    : const Color(0xFF59606B)),
+                    : StudioInk.muted),
             title: ruleName(t, i),
             subtitle: ruleReach(t, t.rules[i]),
             off: t.rules[i].off,
@@ -251,6 +251,44 @@ extension _TablePanel on _TableDesignState {
             eyeKey: ValueKey("tableStyleEye-$i"),
             onTap: () => _pick(TablePart.rule(i)),
           ),
+      ];
+
+  /// _headerWords is the header's face, size, weight and colour: the same
+  /// rows in the whole table's "Header words" and the header's own panel.
+  List<Widget> _headerWords() => [
+        studioRow([
+          _typeface("tableHeaderFont", t.headerSpec,
+              (spec) => _set(t.copyWith(headerSpec: spec))),
+          _slider(
+              "Size",
+              t.headerSpec.fontSize,
+              (min: 6, max: 72),
+              20,
+              (v) => _live(
+                  t.copyWith(headerSpec: t.headerSpec.copyWith(fontSize: v)))),
+        ], flex: [
+          3,
+          2
+        ]),
+        studioRow([
+          studioSeg<int>(
+              id: "tableHeaderWeight",
+              label: "Weight",
+              value: t.headerSpec.weight,
+              options: studioWeights(t.headerSpec.weight),
+              onChanged: (v) => _set(
+                  t.copyWith(headerSpec: t.headerSpec.copyWith(weight: v)))),
+          _swatches(
+              "tableHeaderInk",
+              "Colour",
+              t.headerSpec.color,
+              (v) =>
+                  _set(t.copyWith(headerSpec: t.headerSpec.copyWith(color: v))),
+              none: false),
+        ], flex: [
+          3,
+          2
+        ]),
       ];
 
   /// _typeface is a dropdown of the faces for [spec].

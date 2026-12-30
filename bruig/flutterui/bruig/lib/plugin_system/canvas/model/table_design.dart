@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
@@ -25,6 +26,11 @@ sealed class TablePart {
   const factory TablePart.row(int row) = RowPart;
   const factory TablePart.cell(int row, int col) = CellPart;
   const factory TablePart.rule(int index) = RulePart;
+
+  /// ofRow is row [i] of [t] as a part: the header where it is its header
+  /// row, else the row.
+  static TablePart ofRow(TableElement t, int i) =>
+      t.isHeaderRow(i) ? header : TablePart.row(i);
 }
 
 /// WholeTablePart is the whole table; there is one ([TablePart.table]).
@@ -154,7 +160,7 @@ String spanWords(String spec, String what, {bool header = false}) {
   var text = spec.trim();
   if (text.isEmpty) return "every $what";
   String one(int n) => header && what == "row"
-      ? (n == 1 ? "the header" : _ordinal(n - 1))
+      ? (n == 1 ? "the header" : ordinalNumber(n - 1))
       : "$what $n";
   if (text.startsWith(">")) {
     var n = int.tryParse(text.substring(1).trim());
@@ -173,22 +179,12 @@ String spanWords(String spec, String what, {bool header = false}) {
         b = int.tryParse(parts.last.trim());
     if (a == null || b == null) return "no ${what}s (“$text” can't be read)";
     if (header && what == "row") {
-      return "${_ordinal(math.min(a, b) - 1)} to ${_ordinal(math.max(a, b) - 1)}";
+      return "${ordinalNumber(math.min(a, b) - 1)} to ${ordinalNumber(math.max(a, b) - 1)}";
     }
     return "${what}s ${math.min(a, b)}–${math.max(a, b)}";
   }
   var n = int.tryParse(text);
   return n == null ? "no ${what}s (“$text” can't be read)" : one(n);
-}
-
-/// _ordinal is 1st, 2nd, 3rd, 4th, 11th, 21st.
-String _ordinal(int n) {
-  if (n <= 0) return "$n";
-  var teen = (n % 100) >= 11 && (n % 100) <= 13;
-  var end = teen
-      ? "th"
-      : switch (n % 10) { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
-  return "$n$end";
 }
 
 /// ruleReach says what [rule] reaches: its column, its rows and its words.
@@ -446,7 +442,7 @@ String _keyAt(TableElement t, int k, int row) =>
 /// _place says row [row] of [t] by its place: "3rd" below a header,
 /// "row 3" without one.
 String _place(TableElement t, int row) =>
-    t.headerRow ? _ordinal(row) : "row ${row + 1}";
+    t.headerRow ? ordinalNumber(row) : "row ${row + 1}";
 
 /// _followed is the option of [who]'s row, wherever it moves, in names
 /// column [k].

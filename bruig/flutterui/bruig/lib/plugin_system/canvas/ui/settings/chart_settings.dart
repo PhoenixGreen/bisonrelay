@@ -47,17 +47,7 @@ Widget chartPanel(
                 label: "Chart",
                 value: e.type,
                 options: [for (var t in ChartType.values) (t, t.label)],
-                // As the numbers' "Drawn as" does: the first series follows.
-                onChanged: (type) => now(e.copyWith(
-                  type: type,
-                  data: ChartData(
-                    categories: e.data.categories,
-                    series: [
-                      for (var (i, series) in e.data.series.indexed)
-                        i == 0 ? series.copyWith(followChart: true) : series,
-                    ],
-                  ),
-                )),
+                onChanged: (type) => now(e.withType(type)),
               ),
               flex: 3,
               min: 120),
@@ -139,8 +129,8 @@ List<PanelBit> _chartBits(
             // found by counting breaks when one is added.
             key: ValueKey("chart${name}Size"),
             label: "Size",
-            min: 4,
-            max: 400,
+            min: ChartRange.titleSize.min,
+            max: ChartRange.titleSize.max,
             decimals: 1,
             width: 58,
             value: size,
@@ -207,9 +197,10 @@ List<PanelBit> _chartBits(
     pointSize: e.pointSize,
     pointColor: e.pointColor,
   );
-  void styleChanged(ChartStyleDefaults style) {
+  void styleChanged(ChartStyleDefaults style, ChartData? data) {
     begin();
     write(e.copyWith(
+      data: data,
       strokeWidth: style.width,
       barGap: style.gap,
       barRadius: style.corner,
@@ -264,7 +255,7 @@ List<PanelBit> _chartBits(
                   showSeries: false,
                   animated: e.animation.on,
                   elementId: e.base.id,
-                  onOpenStudio: () => openStudioOn(controller, e),
+                  onOpenStudio: studioOpener(controller, e),
                   style: style,
                   onStyleChanged: styleChanged,
                   onChanged: (data) {
@@ -290,7 +281,7 @@ List<PanelBit> _chartBits(
                       : const [],
                   onBind: (series, column) {
                     begin();
-                    bindSeries(controller, e, write, series, column,
+                    bindSeries(controller, e, series, column,
                         presetById(source.preset)?.fields ?? const []);
                     commit();
                   },
@@ -315,18 +306,8 @@ List<PanelBit> _chartBits(
                   style: style,
                   onStyleChanged: styleChanged,
                   // The first series' "Drawn as" is the chart type, one
-                  // control; the same write resets the series to follow it,
-                  // so a series pinned to bars changes with the chart.
-                  onChartType: (type) => now(e.copyWith(
-                    type: type,
-                    data: ChartData(
-                      categories: e.data.categories,
-                      series: [
-                        for (var (i, series) in e.data.series.indexed)
-                          i == 0 ? series.copyWith(followChart: true) : series,
-                      ],
-                    ),
-                  )),
+                  // control.
+                  onChartType: (type) => now(e.withType(type)),
                   onChanged: (data) {
                     begin();
                     writeData(data);
@@ -365,11 +346,11 @@ List<PanelBit> _chartBits(
                   ),
                   CanvasNumberField(
                     label: "Spacing",
-                    min: 0,
+                    min: ChartRange.gap.min,
                     decimals: 2,
                     width: 62,
                     value: e.barGap,
-                    max: 0.9,
+                    max: ChartRange.gap.max,
                     onChanged: (v) {
                       begin();
                       write(e.copyWith(barGap: v));
@@ -379,8 +360,8 @@ List<PanelBit> _chartBits(
                   CanvasNumberField(
                     label: "Corner",
                     value: e.barRadius,
-                    min: 0,
-                    max: 100,
+                    min: ChartRange.corner.min,
+                    max: ChartRange.corner.max,
                     width: 54,
                     onChanged: (v) => write(e.copyWith(barRadius: v)),
                     onCommit: commit,
@@ -404,14 +385,7 @@ List<PanelBit> _chartBits(
                       label: name.isEmpty ? "${i + 1}" : name,
                       color:
                           !e.type.hasAxes ? itemColour(e, i) : barColour(e, i),
-                      onChanged: (c) => now(e.copyWith(sliceColors: [
-                        for (var j = 0; j < e.data.categories.length; j++)
-                          j == i
-                              ? c
-                              : !e.type.hasAxes
-                                  ? itemColour(e, j)
-                                  : barColour(e, j),
-                      ])),
+                      onChanged: (c) => now(withSliceColour(e, i, c)),
                     ),
                   if (e.data.categories.length > _slicesShown)
                     CanvasHint("Colours for the first $_slicesShown of "
@@ -465,8 +439,8 @@ List<PanelBit> _chartBits(
                 key: const ValueKey("chartAxisSteps"),
                 label: "Lines",
                 value: e.axisSteps.toDouble(),
-                min: 0,
-                max: 40,
+                min: ChartRange.axisSteps.min,
+                max: ChartRange.axisSteps.max,
                 decimals: 0,
                 width: 54,
                 onChanged: (v) {
@@ -595,8 +569,8 @@ List<PanelBit> _chartBits(
                 CanvasNumberField(
                   label: "Label size",
                   value: e.axisText.fontSize,
-                  min: 4,
-                  max: 200,
+                  min: ChartRange.labelSize.min,
+                  max: ChartRange.labelSize.max,
                   decimals: 0,
                   width: 56,
                   onChanged: (v) {
@@ -635,8 +609,8 @@ List<PanelBit> _chartBits(
                     // What it is written at, so the field is never a bare
                     // nought; the label size until given its own.
                     value: e.xLabels.fontSize,
-                    min: 4,
-                    max: 200,
+                    min: ChartRange.labelSize.min,
+                    max: ChartRange.labelSize.max,
                     decimals: 0,
                     width: 52,
                     onChanged: (v) {
@@ -652,8 +626,8 @@ List<PanelBit> _chartBits(
                     // Not "Gap": the animation section has one.
                     label: "Distance",
                     value: e.xLabelGap,
-                    min: -40,
-                    max: 200,
+                    min: ChartRange.labelGap.min,
+                    max: ChartRange.labelGap.max,
                     decimals: 0,
                     width: 52,
                     onChanged: (v) {
@@ -682,8 +656,8 @@ List<PanelBit> _chartBits(
                     key: const ValueKey("chartYLabelSize"),
                     label: "Size",
                     value: e.yLabels.fontSize,
-                    min: 4,
-                    max: 200,
+                    min: ChartRange.labelSize.min,
+                    max: ChartRange.labelSize.max,
                     decimals: 0,
                     width: 52,
                     onChanged: (v) {
@@ -697,8 +671,8 @@ List<PanelBit> _chartBits(
                     key: const ValueKey("chartYLabelGap"),
                     label: "Distance",
                     value: e.yLabelGap,
-                    min: -40,
-                    max: 200,
+                    min: ChartRange.labelGap.min,
+                    max: ChartRange.labelGap.max,
                     decimals: 0,
                     width: 52,
                     onChanged: (v) {
@@ -729,8 +703,8 @@ List<PanelBit> _chartBits(
                     key: const ValueKey("chartHole"),
                     label: "Hole",
                     value: e.innerRadius * 100,
-                    min: 10,
-                    max: 90,
+                    min: ChartRange.hole.min * 100,
+                    max: ChartRange.hole.max * 100,
                     decimals: 0,
                     suffix: "%",
                     width: 52,
@@ -771,8 +745,8 @@ List<PanelBit> _chartBits(
                       key: const ValueKey("chartPictoCount"),
                       label: "How many",
                       value: e.pictoCount.toDouble(),
-                      min: 1,
-                      max: 200,
+                      min: ChartRange.pictoCount.min,
+                      max: ChartRange.pictoCount.max,
                       decimals: 0,
                       width: 52,
                       onChanged: (v) {
@@ -1018,8 +992,8 @@ List<PanelBit> _chartBits(
                 const CanvasLineBreak(),
                 CanvasNumberField(
                   label: "Size",
-                  min: 0.3,
-                  max: 4,
+                  min: ChartRange.keySize.min,
+                  max: ChartRange.keySize.max,
                   decimals: 2,
                   width: 58,
                   value: e.legend.scale,

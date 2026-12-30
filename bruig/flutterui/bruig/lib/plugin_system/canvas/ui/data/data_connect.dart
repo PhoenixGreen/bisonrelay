@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:bruig/models/snackbar.dart';
@@ -102,18 +101,6 @@ Future<SheetFetched> fetchSheetRows(
       missing: missing, all: FetchedRows(result.fields, rows, result.raw));
 }
 
-/// sourceSays names where a sheet's numbers come from, shortly: the preset,
-/// else the web address's host, else the file's name.
-String sourceSays(DataSource s) {
-  if (!s.on) return "Typed in";
-  var preset = presetById(s.preset);
-  if (preset != null) {
-    return preset.shortLabel.isEmpty ? preset.label : preset.shortLabel;
-  }
-  if (s.kind == DataKind.url) return s.host;
-  return s.path.split(RegExp(r"[\\/]")).last;
-}
-
 /// _confirmSource is whether [source] may be read: a file or a host already
 /// allowed may; another is asked about first, and remembered when agreed
 /// to. A canvas's source came from somebody else: their path would read
@@ -144,31 +131,53 @@ Future<bool> _confirmSource(BuildContext context, DataSource source) async {
   }
 }
 
-/// _refreshSheet fetches sheet [id]'s source into it, asking before an
-/// unallowed file or host, and keeps what came in [CanvasController
-/// .lastFetched]; the cells changed, or null when nothing came. Every
-/// refresh of a sheet, from the Data Studio or an element's panel, is this.
+/// _fetchInto fetches [source] for a sheet now holding [current] and puts
+/// what came into the sheet [into] names, as one undo step, keeping it for
+/// the panels (CanvasController.fetchedFor): every refresh and Connect is
+/// this. [into] is asked only once something came, so Connect makes a new
+/// sheet only then. What came goes in even when [context] has gone
+/// meanwhile, as a panel shut while it fetched; not into another canvas
+/// opened since. The sheet's id and the cells changed, null when nothing
+/// came, and what was fetched.
+Future<(String, Set<(int, int)>?, SheetFetched)> _fetchInto(
+    BuildContext context, CanvasController c, DataSource source,
+    {required List<List<String>> current,
+    required String Function() into}) async {
+  var allowed = context.read<CanvasPreferences>().allowFetching;
+  var loads = c.loads;
+  var proxied = allowed && await networkIsProxied();
+  var got =
+      await fetchSheetRows(source, current, allowed: allowed, proxied: proxied);
+  if (!got.worked) return ("", null, got);
+  c.beginInteraction();
+  var id = into();
+  var changed = c.receiveFetched(loads, id, got.rows!,
+      source.copyWith(fetchedAt: DateTime.now()), got.all!);
+  c.endInteraction();
+  return (id, changed, got);
+}
+
+/// _refreshSheet fetches sheet [id]'s source into it (_fetchInto), asking
+/// before an unallowed file or host; the cells changed, or null when
+/// nothing came.
 Future<Set<(int, int)>?> _refreshSheet(
     BuildContext context, CanvasController c, String id) async {
   var sheet = c.sheetById(id);
   if (sheet == null || !sheet.source.on) return null;
-  var source = sheet.source;
-  var snackbar = SnackBarModel.of(context);
-  if (!await _confirmSource(context, source) || !context.mounted) return null;
-  var allowed = context.read<CanvasPreferences>().allowFetching;
-  var proxied = allowed && await networkIsProxied();
-  var got = await fetchSheetRows(source, sheet.cells,
-      allowed: allowed, proxied: proxied);
-  if (!context.mounted) return null;
-  if (!got.worked) {
-    snackbar.error(got.problem!);
+  if (!await _confirmSource(context, sheet.source) || !context.mounted) {
     return null;
   }
-  c.lastFetched[id] = got.all!;
-  var changed =
-      c.receiveSheet(id, got.rows!, source.copyWith(fetchedAt: DateTime.now()));
-  snackbar.success("${got.rows!.length - 1} rows, ${changed.length} cells "
-      "changed.${got.missing.isEmpty ? "" : " Not found: ${got.missing.join(", ")}."}");
+  var (_, changed, got) = await _fetchInto(context, c, sheet.source,
+      current: sheet.cells, into: () => id);
+  // Said only while the panel that asked is there to be answered.
+  if (!context.mounted) return changed;
+  var snackbar = SnackBarModel.of(context);
+  if (!got.worked) {
+    snackbar.error(got.problem!);
+  } else if (changed != null) {
+    snackbar.success("${got.rows!.length - 1} rows, ${changed.length} cells "
+        "changed.${got.missing.isEmpty ? "" : " Not found: ${got.missing.join(", ")}."}");
+  }
   return changed;
 }
 
@@ -197,10 +206,10 @@ class _SheetSourceCardState extends State<SheetSourceCard> {
   Widget build(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var s = widget.sheet.source;
-    var preset = presetById(s.preset);
-    var when = s.fetchedAt == null
-        ? "Not fetched yet"
-        : "Refreshed ${DateFormat("d MMM, HH:mm").format(s.fetchedAt!.toLocal())}";
+    var when = switch (s.fetchedSays) {
+      var at? => "Refreshed $at",
+      null => "Not fetched yet",
+    };
     return Container(
       key: const ValueKey("sheetSourceCard"),
       margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
@@ -215,7 +224,7 @@ class _SheetSourceCardState extends State<SheetSourceCard> {
                 fontSize: 13,
                 color: colors.onSurface)),
         Text(
-            "${preset?.label ?? s.kind.label} · ${s.columns.length} columns · $when",
+            "${sourceSays(s, long: true)} · ${s.columns.length} columns · $when",
             style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
@@ -230,7 +239,9 @@ class _SheetSourceCardState extends State<SheetSourceCard> {
                       try {
                         var changed = await _refreshSheet(
                             context, widget.controller, widget.sheet.id);
-                        if (changed != null) widget.onRefreshed(changed);
+                        if (changed != null && mounted) {
+                          widget.onRefreshed(changed);
+                        }
                       } finally {
                         if (mounted) setState(() => _busy = false);
                       }
@@ -348,7 +359,7 @@ class _ConnectDataState extends State<ConnectData> {
           : s.source.kind == DataKind.file
               ? _Kind.file
               : _Kind.web;
-      _choice = _preset == null ? "" : _choiceOf(_preset!, s.source);
+      _choice = _preset?.choiceOf(s.source) ?? "";
       _step = 2;
       _checkKey();
     }
@@ -361,13 +372,6 @@ class _ConnectDataState extends State<ConnectData> {
     _key.dispose();
     _newName.dispose();
     super.dispose();
-  }
-
-  static String _choiceOf(DataPreset p, DataSource s) {
-    for (var (code, _) in p.choices) {
-      if (p.address(code) == s.path) return code;
-    }
-    return p.choices.firstOrNull?.$1 ?? "";
   }
 
   Future<void> _checkKey() async {
@@ -384,7 +388,7 @@ class _ConnectDataState extends State<ConnectData> {
       _fetched = false;
       _problem = null;
       if (preset != null) {
-        _choice = preset.choices.firstOrNull?.$1 ?? "";
+        _choice = preset.choices.first.$1;
         _src = preset.applyTo(const DataSource(), _choice);
         _newName.text =
             preset.shortLabel.isEmpty ? preset.label : preset.shortLabel;
@@ -472,31 +476,30 @@ class _ConnectDataState extends State<ConnectData> {
       _problem = null;
     });
     try {
-      if (!await _mayRead() || !mounted) return;
-      var allowed = context.read<CanvasPreferences>().allowFetching;
-      var proxied = allowed && await networkIsProxied();
       var sheet = _sheet;
-      var current =
-          _intoNew ? const <List<String>>[] : sheet?.cells ?? const [];
-      var got = await fetchSheetRows(_src, current,
-          allowed: allowed, proxied: proxied);
+      if ((_intoNew || sheet == null) && c.sheetsFull) {
+        setState(() => _problem = DataSheet.fullSays);
+        return;
+      }
+      if (!await _mayRead() || !mounted) return;
+      var (id, changed, got) = await _fetchInto(context, c, _src,
+          current: _intoNew ? const [] : sheet?.cells ?? const [],
+          into: () => _intoNew || sheet == null
+              ? c.addSheet(name: _newName.text)
+              : sheet.id);
+      // What came is in the sheet; the rest is said only while the panel
+      // that asked is there.
       if (!mounted) return;
       if (!got.worked) {
         setState(() => _problem = got.problem);
         return;
       }
-      c.beginInteraction();
-      var id = _intoNew || sheet == null
-          ? c.addSheet(name: _newName.text)
-          : sheet.id;
-      var changed = c.receiveSheet(
-          id, got.rows!, _src.copyWith(fetchedAt: DateTime.now()));
-      c.endInteraction();
-      widget.onPreview(null);
+      if (changed == null) return;
       if (got.missing.isNotEmpty) {
         SnackBarModel.of(context)
             .error("Not found: ${got.missing.join(", ")}.");
       }
+      widget.onPreview(null);
       widget.onConnected(id, changed);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -563,7 +566,7 @@ class _ConnectDataState extends State<ConnectData> {
         if (_problem != null)
           Text(_problem!,
               key: const ValueKey("connectProblem"),
-              style: const TextStyle(fontSize: 12, color: Color(0xFFE8645A))),
+              style: const TextStyle(fontSize: 12, color: StudioInk.problem)),
       ],
       footer: studioButtons([
         studioButton("Cancel",
@@ -681,9 +684,9 @@ class _ConnectDataState extends State<ConnectData> {
               id: "connectFromRows",
               label: "Ask for",
               value: _src.fromRows,
-              options: const [
+              options: [
                 (false, "These"),
-                (true, "Whatever the sheet's first column names"),
+                (true, DataPreset.fromRowsLabel("sheet")),
               ],
               onChanged: (v) => _setSource(_src.copyWith(fromRows: v))),
         if (p.note.isNotEmpty) _hint(context, p.note),
@@ -1093,8 +1096,7 @@ class _SheetRefreshButtonState extends State<SheetRefreshButton> {
           ? "Choose where the data comes from first"
           : source.fetchedAt == null
               ? "Read the data and put it in the ${widget.noun}"
-              : "Read the data again — last updated "
-                  "${DateFormat("d MMM y, HH:mm").format(source.fetchedAt!.toLocal())}",
+              : "Read the data again — last updated ${source.fetchedSays}",
       onPressed: _busy || !source.on
           ? null
           : () async {

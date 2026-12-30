@@ -27,16 +27,7 @@ import 'support/studio_sweep.dart';
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and the stage of the review that puts it right:
 /// skipped until then.
-const _failingYet = <String, String>{
-  "the header's words and a column's words open and shut apart":
-      "C13 stage 2: both sections are remembered as \"table.words\"",
-  "a sorted table's row tabs say which row of the sheet each is":
-      "C13 stage 2: a row tab counts down the sheet's range, not the rows "
-          "the view shows",
-  "a style lines its words up every way the cell can, and from the top":
-      "C13 stage 2: \"Lined up\" lists left, centre and right by hand, and "
-          "the Table tab has no vertical choice",
-};
+const _failingYet = <String, String>{};
 
 /// _wrongYet are controls a sweep finds wrong today, by panel and control,
 /// with the stage that puts each right; a sweep must find exactly these.

@@ -9,41 +9,7 @@ extension _TablePartPanels on _TableDesignState {
     var onHeader = rulesOnRow(t, 0);
     return (
       [
-        studioRow([
-          _typeface("tableHeaderFont", t.headerSpec,
-              (spec) => _set(t.copyWith(headerSpec: spec))),
-          _slider(
-              "Size",
-              t.headerSpec.fontSize,
-              6,
-              72,
-              20,
-              (v) => _live(
-                  t.copyWith(headerSpec: t.headerSpec.copyWith(fontSize: v)))),
-        ], flex: [
-          3,
-          2
-        ]),
-        const SizedBox(height: 8),
-        studioRow([
-          studioSeg<int>(
-              id: "tableHeaderWeight",
-              label: "Weight",
-              value: t.headerSpec.weight,
-              options: const [(300, "Light"), (400, "Regular"), (700, "Bold")],
-              onChanged: (v) => _set(
-                  t.copyWith(headerSpec: t.headerSpec.copyWith(weight: v)))),
-          _swatches(
-              "tableHeaderInk",
-              "Words",
-              t.headerSpec.color,
-              (v) =>
-                  _set(t.copyWith(headerSpec: t.headerSpec.copyWith(color: v))),
-              none: false),
-        ], flex: [
-          3,
-          2
-        ]),
+        ..._headerWords(),
       ],
       [
         studioSection(
@@ -62,8 +28,8 @@ extension _TablePartPanels on _TableDesignState {
                     studioRow([
                       _swatches("tableHeaderFill", "Fill", t.headerFill,
                           (v) => _set(t.copyWith(headerFill: v))),
-                      _slider("Height", t.headerHeightRatio, 0.5, 3, 1.15,
-                          (v) => _live(t.copyWith(headerHeightRatio: v)),
+                      _slider("Height", t.headerHeightRatio, (min: 0.5, max: 3),
+                          1.15, (v) => _live(t.copyWith(headerHeightRatio: v)),
                           decimals: 2, step: 0.05, suffix: "×"),
                     ]),
                   ],
@@ -93,8 +59,8 @@ extension _TablePartPanels on _TableDesignState {
     return (
       [
         studioRow([
-          _slider("Width", widths[col], 10, math.max(60, t.width * 0.7),
-              widths[col], (v) {
+          _slider("Width", widths[col],
+              (min: 10, max: math.max(60, t.width * 0.7)), widths[col], (v) {
             var next = [...widths];
             next[col] = v;
             _live(t.copyWith(columnWidths: next));
@@ -184,7 +150,7 @@ extension _TablePartPanels on _TableDesignState {
     var corners = boxed.isEmpty ? 0.0 : t.rules[boxed.first].look.radius;
     return [
       studioSection(
-          remember: "table.words",
+          remember: "table.columnWords",
           icon: Icons.text_fields,
           title: "Its words",
           count: words.length,
@@ -215,9 +181,9 @@ extension _TablePartPanels on _TableDesignState {
             if (boxed.isNotEmpty)
               studioGroup("Every box", [
                 studioRow([
-                  _slider("Box size", size, 0, 60, 0,
+                  _slider("Box size", size, TableRange.lookLeast, 0,
                       (v) => all((s) => s.copyWith(minWidth: v, minHeight: v))),
-                  _slider("Box corners", corners, 0, 20, 4,
+                  _slider("Box corners", corners, TableRange.lookRadius, 4,
                       (v) => all((s) => s.copyWith(radius: v))),
                 ]),
               ]),
@@ -279,11 +245,9 @@ extension _TablePartPanels on _TableDesignState {
           studioButton("Its column",
               key: const ValueKey("tableCellColumn"),
               onPressed: () => _pick(TablePart.column(col))),
-          studioButton(row == 0 && t.headerRow ? "The header" : "Its row",
+          studioButton(t.isHeaderRow(row) ? "The header" : "Its row",
               key: const ValueKey("tableCellRow"),
-              onPressed: () => _pick(row == 0 && t.headerRow
-                  ? TablePart.header
-                  : TablePart.row(row))),
+              onPressed: () => _pick(TablePart.ofRow(t, row))),
         ]),
       ],
       [

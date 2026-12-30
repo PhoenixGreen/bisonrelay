@@ -15,6 +15,18 @@ const dayNames = [
   "Saturday", "Sunday",
 ];
 
+/// ordinalNumber is [n] as an ordinal in figures: 1st, 2nd, 3rd, 4th,
+/// 11th, 21st; nought and less as they are. (speech_text's ordinal is one
+/// in words.)
+String ordinalNumber(int n) {
+  if (n <= 0) return "$n";
+  var teen = (n % 100) >= 11 && (n % 100) <= 13;
+  var end = teen
+      ? "th"
+      : switch (n % 10) { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+  return "$n$end";
+}
+
 /// shortName is [name] as a short month or day: "Jan", "Mon".
 String shortName(String name) => name.substring(0, 3);
 

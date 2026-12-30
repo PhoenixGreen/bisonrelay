@@ -47,8 +47,7 @@ extension _TableWholePanel on _TableDesignState {
           _slider(
               "Size",
               t.cellSpec.fontSize,
-              6,
-              72,
+              (min: 6, max: 72),
               20,
               (v) => _live(
                   t.copyWith(cellSpec: t.cellSpec.copyWith(fontSize: v)))),
@@ -125,52 +124,11 @@ extension _TableWholePanel on _TableDesignState {
             summary: [
               t.headerSpec.fontFamily,
               "${t.headerSpec.fontSize.round()}px",
-              switch (t.headerSpec.weight) {
-                300 => "light",
-                700 => "bold",
-                _ => "regular",
-              },
+              fontWeightName(t.headerSpec.weight).toLowerCase(),
             ].join(" · "),
             children: [
               studioGroup("", [
-                studioRow([
-                  _typeface("tableHeaderFont", t.headerSpec,
-                      (spec) => _set(t.copyWith(headerSpec: spec))),
-                  _slider(
-                      "Header size",
-                      t.headerSpec.fontSize,
-                      6,
-                      72,
-                      20,
-                      (v) => _live(t.copyWith(
-                          headerSpec: t.headerSpec.copyWith(fontSize: v)))),
-                ], flex: [
-                  3,
-                  2
-                ]),
-                studioRow([
-                  studioSeg<int>(
-                      id: "tableHeaderWeight",
-                      label: "Weight",
-                      value: t.headerSpec.weight,
-                      options: const [
-                        (300, "Light"),
-                        (400, "Regular"),
-                        (700, "Bold")
-                      ],
-                      onChanged: (v) => _set(t.copyWith(
-                          headerSpec: t.headerSpec.copyWith(weight: v)))),
-                  _swatches(
-                      "tableHeaderInk",
-                      "Colour",
-                      t.headerSpec.color,
-                      (v) => _set(t.copyWith(
-                          headerSpec: t.headerSpec.copyWith(color: v))),
-                      none: false),
-                ], flex: [
-                  3,
-                  2
-                ]),
+                ..._headerWords(),
                 studioButton("All of the header row",
                     key: const ValueKey("tableToHeader"),
                     icon: Icons.chevron_right,
@@ -227,28 +185,28 @@ extension _TableWholePanel on _TableDesignState {
                             padLeft: t.leftPad))),
                 if (t.evenPadding)
                   studioRow([
-                    _slider("Padding", t.cellPadding, 0, 40, 10,
+                    _slider("Padding", t.cellPadding, TableRange.padding, 10,
                         (v) => _live(t.copyWith(cellPadding: v))),
-                    _slider("Pictures", t.pictureScale, 0.2, 1.5, 1,
-                        (v) => _live(t.copyWith(pictureScale: v)),
+                    _slider("Pictures", t.pictureScale, TableRange.pictureScale,
+                        1, (v) => _live(t.copyWith(pictureScale: v)),
                         percent: true, step: 0.05),
                   ])
                 else ...[
                   studioRow([
-                    _slider("Top", t.topPad, 0, 40, t.cellPadding,
+                    _slider("Top", t.topPad, TableRange.padding, t.cellPadding,
                         (v) => _live(t.copyWith(padTop: v))),
-                    _slider("Bottom", t.bottomPad, 0, 40, t.cellPadding,
-                        (v) => _live(t.copyWith(padBottom: v))),
+                    _slider("Bottom", t.bottomPad, TableRange.padding,
+                        t.cellPadding, (v) => _live(t.copyWith(padBottom: v))),
                   ]),
                   studioRow([
-                    _slider("Left", t.leftPad, 0, 40, t.cellPadding,
-                        (v) => _live(t.copyWith(padLeft: v))),
-                    _slider("Right", t.rightPad, 0, 40, t.cellPadding,
-                        (v) => _live(t.copyWith(padRight: v))),
+                    _slider("Left", t.leftPad, TableRange.padding,
+                        t.cellPadding, (v) => _live(t.copyWith(padLeft: v))),
+                    _slider("Right", t.rightPad, TableRange.padding,
+                        t.cellPadding, (v) => _live(t.copyWith(padRight: v))),
                   ]),
                   studioRow([
-                    _slider("Pictures", t.pictureScale, 0.2, 1.5, 1,
-                        (v) => _live(t.copyWith(pictureScale: v)),
+                    _slider("Pictures", t.pictureScale, TableRange.pictureScale,
+                        1, (v) => _live(t.copyWith(pictureScale: v)),
                         percent: true, step: 0.05),
                     const SizedBox.shrink(),
                   ]),
@@ -281,12 +239,12 @@ extension _TableWholePanel on _TableDesignState {
                     _swatches("tableGridColour", "Colour", t.gridColor,
                         (v) => _set(t.copyWith(gridColor: v)),
                         none: false),
-                    _slider("Thickness", t.gridWidth, 0, 6, 1,
+                    _slider("Thickness", t.gridWidth, (min: 0, max: 6), 1,
                         (v) => _live(t.copyWith(gridWidth: v)),
                         decimals: 1, step: 0.5),
                   ]),
                 studioRow([
-                  _slider("Corners", t.cornerRadius, 0, 40, 6,
+                  _slider("Corners", t.cornerRadius, TableRange.corner, 6,
                       (v) => _live(t.copyWith(cornerRadius: v))),
                   const SizedBox.shrink(),
                 ]),
@@ -304,10 +262,10 @@ extension _TableWholePanel on _TableDesignState {
             summary: [
               t.headerRow ? "Header row" : "No header row",
               if (t.headerColumn) "header column",
-              switch (_columnSizing) {
-                "fit" => "fit to contents",
-                "even" => "even columns",
-                _ => "columns as dragged",
+              switch (t.columnSizing) {
+                ColumnSizing.fit => "fit to contents",
+                ColumnSizing.even => "even columns",
+                ColumnSizing.dragged => "columns as dragged",
               },
               if (t.cards) "cards apart",
             ].join(" · "),
@@ -324,23 +282,12 @@ extension _TableWholePanel on _TableDesignState {
                     note: "the first",
                     value: t.headerColumn,
                     onChanged: (v) => _set(t.copyWith(headerColumn: v))),
-                studioSeg<String>(
+                studioSeg<ColumnSizing>(
                     id: "tableColumns",
                     label: "Column widths",
-                    value: _columnSizing,
-                    options: [
-                      ("fit", "Fit to contents"),
-                      ("even", "All the same"),
-                      if (_columnSizing == "dragged") ("dragged", "As dragged"),
-                    ],
-                    onChanged: (v) {
-                      if (v == _columnSizing || v == "dragged") return;
-                      _set(t.copyWith(
-                          columnWidths: v == "fit"
-                              ? const []
-                              : List.filled(t.columnCount,
-                                  1 / math.max(1, t.columnCount))));
-                    }),
+                    value: t.columnSizing,
+                    options: [for (var s in t.sizingsOffered) (s, s.label)],
+                    onChanged: (v) => _set(t.withColumnSizing(v))),
                 studioSeg<bool>(
                     id: "tableGroupRows",
                     label: "Rows with only a first cell",
@@ -439,22 +386,15 @@ extension _TableWholePanel on _TableDesignState {
     );
   }
 
-  /// _columnSizing is which of three states its columns are in: sized by
-  /// what is in them, all the same, or as they were dragged.
-  String get _columnSizing {
-    if (t.evenColumns) return "fit";
-    var first = t.columnWidths.first;
-    for (var w in t.columnWidths) {
-      if ((w - first).abs() > 0.001) return "dragged";
-    }
-    return "even";
-  }
-
   /// _rowsShown is which of its sheet's rows the table shows, and in what
   /// order: its own, the sheet left as it is.
   Widget _rowsShown(BuildContext context, SheetLink link) {
     var sheet = c.sheetById(link.sheet)!;
-    void set(SheetLink next) => _set(withLink(t, next) as TableElement);
+    void set(SheetLink next) {
+      _end();
+      c.setLink(t, next);
+    }
+
     var columns = [
       for (var col = 0; col < link.range.cols; col++)
         (col, sheetColumnName(sheet, link, col)),
@@ -496,7 +436,7 @@ extension _TableWholePanel on _TableDesignState {
                         label: "How many",
                         value: link.top.toDouble(),
                         min: 1,
-                        max: 100,
+                        max: SheetLink.topMost.toDouble(),
                         onChanged: (v) => set(link.copyWith(top: v.round())))
                   else
                     const SizedBox.shrink(),

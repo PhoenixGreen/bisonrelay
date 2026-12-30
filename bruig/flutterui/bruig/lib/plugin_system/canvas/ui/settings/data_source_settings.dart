@@ -1,28 +1,29 @@
 import 'dart:math' as math;
-import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
-import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
-import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_api_keys.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
-import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_network.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
-import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 
 // data_source_settings.dart is the "where do these numbers come from" panel
 // for tables and charts: preset, competition, Refresh. It edits the source
@@ -255,11 +256,7 @@ class _ChartTarget extends _Target {
   List<Widget> extras(FetchedRows? lastAll, List<String> fields) {
     var columns = source.columns;
     var sheetLink = element.sheet;
-    void setSheetLink(SheetLink next) {
-      begin();
-      write(element.copyWith(sheet: next));
-      commit();
-    }
+    void setSheetLink(SheetLink next) => controller.setLink(element, next);
 
     var axis = (sheetLink?.labels ?? 0) + _c0;
     var drawn = [for (var s in sheetLink?.series ?? const <int>[]) s + _c0];
@@ -429,15 +426,8 @@ class _ChartTarget extends _Target {
                 label: "On",
                 value: interval.weekday,
                 width: 112,
-                options: const [
-                  (DateTime.monday, "Monday"),
-                  (DateTime.tuesday, "Tuesday"),
-                  (DateTime.wednesday, "Wednesday"),
-                  (DateTime.thursday, "Thursday"),
-                  (DateTime.friday, "Friday"),
-                  (DateTime.saturday, "Saturday"),
-                  (DateTime.sunday, "Sunday"),
-                ],
+                // Monday first, as DateTime counts them from one.
+                options: [for (var (i, d) in dayNames.indexed) (i + 1, d)],
                 onChanged: (v) => keep(
                     source.copyWith(interval: interval.copyWith(weekday: v))),
               ),
@@ -489,7 +479,7 @@ class _ChartTarget extends _Target {
   /// see [bindSeries].
   void _bindSeries(int index, int column, List<String> fields) {
     begin();
-    bindSeries(controller, element, write, index, column, fields);
+    bindSeries(controller, element, index, column, fields);
     commit();
   }
 
@@ -531,14 +521,6 @@ class _ChartTarget extends _Target {
   }
 }
 
-String _summary(DataSource source) {
-  if (!source.on) return "Typed in";
-  var preset = presetById(source.preset);
-  var name = preset?.label ?? source.kind.label;
-  if (source.fetchedAt == null) return name;
-  return "$name · ${DateFormat("d MMM, HH:mm").format(source.fetchedAt!.toLocal())}";
-}
-
 class _DataSourcePanel extends StatefulWidget {
   final _Target target;
 
@@ -553,7 +535,10 @@ class _DataSourcePanel extends StatefulWidget {
 
 class _DataSourcePanelState extends State<_DataSourcePanel> {
   /// _last is the sheet's last refresh this sitting, not saved.
-  FetchedRows? get _last => target.controller.lastFetched[target.sheetId];
+  FetchedRows? get _last => switch (target.sheetId) {
+        var id? => target.controller.fetchedFor(id),
+        null => null,
+      };
 
   /// _hasKey is whether a key is saved for this host; it is never shown.
   bool _hasKey = false;
@@ -612,7 +597,10 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
         label: target.label,
         remember: target.remember,
         flat: flat,
-        trailing: _summary(source),
+        trailing: [
+          sourceSays(source, long: true),
+          if (source.fetchedSays case var at? when source.on) at,
+        ].join(" · "),
         // On the heading: one press refreshes, and shows the last update.
         // Unkeyed: the section holding this panel has the keyed one.
         action: SheetRefreshButton(
@@ -681,17 +669,13 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
             label: preset.choiceLabel,
             value: source.fromRows && preset.choiceFromRows
                 ? _fromRows
-                : _choiceOf(preset, source),
+                : preset.choiceOf(source),
             width: 168,
             options: [
               ...preset.choices,
               // Whatever the element has rows for, beside the presets' sets.
               if (preset.choiceFromRows)
-                (
-                  _fromRows,
-                  "Choose ${preset.choiceLabel.toLowerCase()} "
-                      "for the ${target.noun}"
-                ),
+                (_fromRows, DataPreset.fromRowsLabel(target.noun)),
             ],
             // Through the preset, as the choice sets the mapping too.
             onChanged: (code) {
@@ -709,7 +693,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
           CanvasHint(
               "The ${preset.choiceLabel.toLowerCase()} above are fixed lists: "
               "a refresh asks for those, whatever the ${target.noun} says. To "
-              "choose your own, pick “Whatever is in the ${target.noun}” — "
+              "choose your own, pick “${DataPreset.fromRowsLabel(target.noun)}” — "
               "then the rows decide, and renaming one changes what is asked "
               "for."),
         // Ask the source what it has: the built-in list is short and
@@ -718,7 +702,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
           _LookUpNames(preset: preset, noun: preset.choiceLabel.toLowerCase()),
         if (preset != null && source.fromRows && preset.choiceFromRows)
           CanvasHint(
-              "The ${target.noun} says what to ask for: one ${preset.choiceLabel.toLowerCase().replaceAll(RegExp(r"s\$"), "")} per row, read from the "
+              "The ${target.noun} says what to ask for: one ${preset.rowNoun} per row, read from the "
               "first column. Add a row and refresh to add one, delete a row "
               "to drop it. Names are matched loosely — “Bitcoin Cash” finds "
               "bitcoin-cash — and anything that cannot be found is named "
@@ -1036,26 +1020,7 @@ String _axisLabel(ChartType type) => switch (type) {
 
 /// _unitWords is an interval's unit as a word: "year", "2 years".
 String _unitWords(IntervalUnit unit, int many) {
-  var word = switch (unit) {
-    IntervalUnit.none => "point",
-    IntervalUnit.day => "day",
-    IntervalUnit.week => "week",
-    IntervalUnit.month => "month",
-    IntervalUnit.quarter => "quarter",
-    IntervalUnit.year => "year",
-  };
-  return many == 1 ? word : "${word}s";
-}
-
-/// _ordinal is a day of the month as said: 1st, 2nd, 7th.
-String _ordinal(int day) {
-  if (day >= 11 && day <= 13) return "${day}th";
-  return switch (day % 10) {
-    1 => "${day}st",
-    2 => "${day}nd",
-    3 => "${day}rd",
-    _ => "${day}th",
-  };
+  return many == 1 ? unit.noun : "${unit.noun}s";
 }
 
 /// _intervalWords says an interval in words: "One reading a year, on 7
@@ -1069,7 +1034,7 @@ String _intervalWords(SourceInterval interval) {
       ", on ${interval.day} ${monthNames[interval.month - 1]}",
     IntervalUnit.month ||
     IntervalUnit.quarter =>
-      ", on the ${_ordinal(interval.day)}",
+      ", on the ${ordinalNumber(interval.day)}",
     IntervalUnit.week => ", on a ${dayNames[interval.weekday - 1]}",
     _ => "",
   };
@@ -1099,14 +1064,6 @@ List<String> rowsMissingFrom(
 
 /// _fromRows is the "ask for the element's rows" choice; no real code.
 const String _fromRows = "\u0000rows";
-
-/// _choiceOf is which preset choice the current address is.
-String _choiceOf(DataPreset preset, DataSource source) {
-  for (var (code, _) in preset.choices) {
-    if (source.path == preset.address(code)) return code;
-  }
-  return preset.choices.first.$1;
-}
 
 /// _KeyField takes and saves an API key, never showing one back. It keeps
 /// its own text, as a CanvasTextField resets to its (empty) bound value on
@@ -1193,8 +1150,8 @@ bool _isCustom(SourceColumn column, DataPreset? preset) =>
 /// column [column], through [write]. Past the source's columns it is a new
 /// field's column, added to the source and named after it; below zero is
 /// typed, the series no longer drawn from the source.
-void bindSeries(CanvasController c, ChartElement chart, SettingsWrite write,
-    int index, int column, List<String> fields) {
+void bindSeries(CanvasController c, ChartElement chart, int index, int column,
+    List<String> fields) {
   var link = chart.sheet;
   var sheet = link == null ? null : c.sheetById(link.sheet);
   if (link == null || sheet == null) return;
@@ -1218,8 +1175,7 @@ void bindSeries(CanvasController c, ChartElement chart, SettingsWrite write,
     for (var (i, s) in link.series.indexed) i == index ? p : s,
     if (index >= link.series.length) p,
   ]..removeWhere((s) => s < 0);
-  write((freshOf(c, chart) ?? chart)
-      .copyWith(sheet: link.copyWith(series: next)));
+  c.setLink(chart, link.copyWith(series: next));
 }
 
 /// spareFields are the refresh's paths with no column, in offer order, so

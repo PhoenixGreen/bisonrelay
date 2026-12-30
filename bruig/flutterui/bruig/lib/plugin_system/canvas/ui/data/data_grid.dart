@@ -9,6 +9,7 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/render/image_store.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 
 // data_grid.dart is the Data Studio's sheet: a spreadsheet grid as Calc
 // lays one out, copied and pasted with Calc, Excel or Sheets as
@@ -73,9 +74,9 @@ class DataGridLook {
       paper: Color(0xFFFCFCFA),
       line: Color(0xFFE2E4E8),
       head: Color(0xFFEEF0F3),
-      headInk: Color(0xFF59606B),
+      headInk: StudioInk.muted,
       ink: Color(0xFF1D2127),
-      selection: Color(0x2A2ED6A1),
+      selection: Color(0x2A000000 | StudioInk.tableRgb),
       edge: Color(0xFF1FB487));
 
   static DataGridLook theme(ColorScheme c) => DataGridLook(
@@ -227,11 +228,9 @@ class DataGridState extends State<DataGrid> {
     super.dispose();
   }
 
-  bool get editing => _editing != null;
-
-  /// startEdit types into the selection's anchor: from [initial] (a key
+  /// _startEdit types into the selection's anchor: from [initial] (a key
   /// pressed), or what was typed there before.
-  void startEdit([String? initial]) {
+  void _startEdit([String? initial]) {
     var r = _now.ar, c = _now.ac;
     setState(() {
       _editing = (r, c);
@@ -326,7 +325,7 @@ class DataGridState extends State<DataGrid> {
       _select(DataSel.at(r, c));
     }
     _dragging = true;
-    if (again) startEdit();
+    if (again) _startEdit();
   }
 
   void _move(PointerMoveEvent e) {
@@ -398,7 +397,7 @@ class DataGridState extends State<DataGrid> {
   /// either side of the picked ones, or taken out.
   Future<void> _headerMenu(Offset global, Offset local,
       {required bool column}) async {
-    var on = onRowsOrColumns;
+    var on = widget.onRowsOrColumns;
     if (on == null) return;
     var g = _now.range;
     int at, n;
@@ -448,12 +447,6 @@ class DataGridState extends State<DataGrid> {
         n: n);
     _focus.requestFocus();
   }
-
-  void Function(
-      {required bool rows,
-      required bool insert,
-      required int at,
-      required int n})? get onRowsOrColumns => widget.onRowsOrColumns;
 
   /// _step is how many an end's − and + change: its box's number, or 1.
   int _step(TextEditingController box) =>
@@ -546,8 +539,8 @@ class DataGridState extends State<DataGrid> {
     );
   }
 
-  /// copyText is the selection as Calc and Excel take it: tabs and lines.
-  String copyText() {
+  /// _copyText is the selection as Calc and Excel take it: tabs and lines.
+  String _copyText() {
     var g = _now.range;
     var used = widget.sheet.used;
     var r1 = math.min(g.r1, used.r1), c1 = math.min(g.c1, used.c1);
@@ -613,7 +606,7 @@ class DataGridState extends State<DataGrid> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.f2) {
-      startEdit();
+      _startEdit();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.delete || k == LogicalKeyboardKey.backspace) {
@@ -629,7 +622,7 @@ class DataGridState extends State<DataGrid> {
       return KeyEventResult.handled;
     }
     if (mod && (k == LogicalKeyboardKey.keyC || k == LogicalKeyboardKey.keyX)) {
-      Clipboard.setData(ClipboardData(text: copyText()));
+      Clipboard.setData(ClipboardData(text: _copyText()));
       if (k == LogicalKeyboardKey.keyX) widget.onClear(s.range);
       return KeyEventResult.handled;
     }
@@ -644,7 +637,7 @@ class DataGridState extends State<DataGrid> {
     }
     var ch = event.character;
     if (!mod && ch != null && ch.isNotEmpty && ch.codeUnitAt(0) >= 32) {
-      startEdit(ch);
+      _startEdit(ch);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -1019,7 +1012,7 @@ class _Cells extends CustomPainter {
     // The cells in view asked, not the whole set: a whole new answer
     // lights every cell of the sheet.
     if (flash.isNotEmpty) {
-      var lit = Paint()..color = const Color(0x592ED6A1);
+      var lit = Paint()..color = const Color(0x59000000 | StudioInk.tableRgb);
       for (var r = r0; r <= r1; r++) {
         for (var c = c0; c <= c1; c++) {
           if (flash.contains((r, c))) {

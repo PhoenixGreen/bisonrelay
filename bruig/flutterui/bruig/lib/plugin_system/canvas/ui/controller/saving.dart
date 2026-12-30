@@ -143,7 +143,7 @@ extension CanvasSaving on CanvasController {
     timelineViewSet++;
     _effectsOf = null;
     // What was fetched and compared for its elements and devices.
-    lastFetched.clear();
+    _lastFetched.clear();
     _synthSeen = null;
     _panelState.forgetDocument();
     _abB.clear();

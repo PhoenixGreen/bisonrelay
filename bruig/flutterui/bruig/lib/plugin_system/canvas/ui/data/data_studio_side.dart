@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart' as pp;
@@ -184,7 +185,6 @@ Widget studioSection(
         String summary = "",
         bool open = false,
         int? count,
-        Widget? action,
         required List<Widget> children}) =>
     CanvasSection(
         key: ValueKey("studioSection-$remember"),
@@ -193,7 +193,6 @@ Widget studioSection(
         title: count == null ? title : "$title · $count",
         summary: summary,
         initiallyOpen: open,
-        action: action,
         children: _lifted(children));
 
 /// _lifted moves an unnamed group's "?" up to the section's own: a lone
@@ -235,6 +234,38 @@ Widget studioRow(List<Widget> cells, {List<int>? flex}) => pp.panelRow([
       for (var (i, c) in cells.indexed)
         pp.cell(c, flex: flex == null ? 1 : flex[i], min: 96),
     ]);
+
+/// StudioInk is the Studio's own colours, each named once, so a thing is
+/// the same colour on every tab of it.
+abstract final class StudioInk {
+  /// chart and table are a chart's and a table's: their cells outlined on
+  /// the sheet, and what the pointer is over on their tabs' stages.
+  /// [tableRgb] is the table's without its alpha, for the grid's tints.
+  static const chart = Color(0xFF9B7CF4);
+  static const tableRgb = 0x2ED6A1;
+  static const table = Color(0xFF000000 | tableRgb);
+
+  /// amber is a warning: a style or check that does nothing, a chart that
+  /// plays, a mark to look at.
+  static const amber = Color(0xFFF2B33D);
+
+  /// problem is what went wrong, said.
+  static const problem = Color(0xFFE8645A);
+
+  /// mint, coral and blue are what a new highlight or a badge is drawn in.
+  static const mint = Color(0xFF2FE08A),
+      coral = Color(0xFFFF7A59),
+      blue = Color(0xFF6FA4F8);
+
+  /// muted is a quiet grey: a heading on paper, a style with no colour.
+  static const muted = Color(0xFF59606B);
+}
+
+/// studioWeights are the weights a Studio choice offers, one list for every
+/// weight in the Studio: light, regular and bold, and [now] beside them
+/// where it is another, as one the element panel set.
+List<(int, String)> studioWeights(int now) =>
+    fontWeightsAmong({300, 400, 700, now});
 
 /// studioSeg is a choice among a few, side by side in one box; its options
 /// keyed `studioPill-<id>-<value>` as the pills they replace were.
@@ -753,7 +784,7 @@ class StudioItem extends StatelessWidget {
                 child: Text(tag!,
                     key: tagKey,
                     style: const TextStyle(
-                        fontSize: 10.5, color: Color(0xFFF2B33D))),
+                        fontSize: 10.5, color: StudioInk.amber)),
               ),
             if (trailing != null) trailing!,
             if (onEye != null)

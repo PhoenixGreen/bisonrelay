@@ -31,8 +31,6 @@ import 'support/data_studio.dart';
 const _failingYet = <String, String>{
   "a money format in a sign the menu lacks is shown as itself":
       "C13 stage 3: the format menu's string keys name only \$, £ and €",
-  "a sheet shown only on the master or by a Cast member is in use":
-      "C13 stage 2: sheetUses walks the scenes, not everyElement",
 };
 
 const league = [

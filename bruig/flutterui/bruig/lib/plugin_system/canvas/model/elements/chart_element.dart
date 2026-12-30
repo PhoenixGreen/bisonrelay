@@ -1,9 +1,10 @@
 import 'dart:ui';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_highlight.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 
 // The chart's data, design, highlights, animation and key live in their own
 // files, exported so that importing chart_element.dart still brings a whole
@@ -168,6 +169,40 @@ ChartLabel defaultDescriptionPlacement(ChartLabel title, bool hasTitle) {
       y: top + 0.01,
       width: hasTitle && title.hasPlace ? title.width : 0.96,
       height: 0.1);
+}
+
+/// ChartRange is how far a chart's numbers can be set: the one range its
+/// element panel and the Data Studio's Charts tab both offer for each.
+abstract final class ChartRange {
+  /// axisSteps is how many lines rule the value axis; nought is the chart's
+  /// own choice.
+  static const SetRange axisSteps = (min: 0, max: 40);
+
+  /// titleSize is the title's and the description's type size; labelSize
+  /// the axes' labels'.
+  static const SetRange titleSize = (min: 4, max: 400),
+      labelSize = (min: 4, max: 200);
+
+  /// labelGap is how far an axis's labels stand from it; less than nought
+  /// draws them over the plot.
+  static const SetRange labelGap = (min: -40, max: 200);
+
+  /// corner is a bar's corners; gap the space between bars, as a share of
+  /// their slot.
+  static const SetRange corner = (min: 0, max: 100), gap = (min: 0, max: 0.9);
+
+  /// lineWidth and pointSize are a line's and its points'.
+  static const SetRange lineWidth = (min: 0.5, max: 40),
+      pointSize = (min: 0, max: 60);
+
+  /// hole is a ring's hole, as a share of its radius.
+  static const SetRange hole = (min: 0.1, max: 0.9);
+
+  /// pictoCount is how many icons share a pictogram's whole.
+  static const SetRange pictoCount = (min: 1, max: 200);
+
+  /// keySize is the key's size, against its own.
+  static const SetRange keySize = (min: 0.3, max: 4);
 }
 
 class ChartElement extends CanvasElement implements SheetView {
@@ -530,6 +565,18 @@ class ChartElement extends CanvasElement implements SheetView {
 
   @override
   ChartElement withLink(SheetLink link) => copyWith(sheet: link);
+
+  /// withType is it drawn as [type], its first series following the chart
+  /// so one pinned to bars changes with it; the others and the rest of its
+  /// numbers (which rows are estimates) kept. Every panel's change of type
+  /// is this.
+  ChartElement withType(ChartType type) => copyWith(
+        type: type,
+        data: data.copyWith(series: [
+          for (var (i, series) in data.series.indexed)
+            i == 0 ? series.copyWith(followChart: true) : series,
+        ]),
+      );
 
   /// asStep is the chart's own title, highlights, notes and date as a step
   /// named [name]: the step being worked on, as it stands.

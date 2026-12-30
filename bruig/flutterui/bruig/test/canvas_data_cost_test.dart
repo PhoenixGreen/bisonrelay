@@ -159,9 +159,11 @@ void main() {
     setUp(forgetDataEditorsForTest);
     tearDown(forgetDataEditorsForTest);
 
-    /// panel shows [e]'s settings with its cells in the grid.
-    Future<void> grid(WidgetTester tester, CanvasElement e) async {
-      open(CanvasDocument(elements: [e]));
+    /// panel shows [e]'s settings with its cells in the grid, beside
+    /// [sheets].
+    Future<void> grid(WidgetTester tester, CanvasElement e,
+        {List<DataSheet> sheets = const []}) async {
+      open(CanvasDocument(sheets: sheets, elements: [e]));
       CanvasSection.openAll = true;
       addTearDown(() => CanvasSection.openAll = false);
       c.selectOnly(e.id);
@@ -202,6 +204,24 @@ void main() {
       await tester.pump();
       expect(c.dataStudio.value, isNotNull);
       expect(c.dataStudioView, "t");
+    });
+
+    testWidgets(
+        "in a canvas full of sheets, a table of none offers no way to the "
+        "Data Studio, which has no room to make it one",
+        semanticsEnabled: false, (tester) async {
+      await grid(
+          tester,
+          TableElement(const ElementBase(id: "t", width: 400, height: 260),
+              rows: thousand),
+          sheets: [
+            for (var i = 0; i < DataSheet.maxSheets; i++)
+              DataSheet(id: "s$i", cells: const [
+                ["1"]
+              ]),
+          ]);
+      expect(find.text("The first 200 of 1,001 rows."), findsOneWidget);
+      expect(find.byKey(const ValueKey("dataEditorRestOpen")), findsNothing);
     });
 
     testWidgets("typed as text, the rows held are replaced and the rest kept",

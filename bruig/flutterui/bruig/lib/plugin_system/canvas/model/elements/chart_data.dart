@@ -3,11 +3,11 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_type.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
-import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
 
 export 'package:bruig/plugin_system/canvas/model/elements/chart_type.dart';
 
@@ -263,6 +263,16 @@ class ChartSeries {
   /// typeIn is how this series is actually drawn on a chart of [chartType].
   ChartType typeIn(ChartType chartType) => type ?? chartType;
 
+  /// hasOwnDrawing is whether it overrides a drawing setting the chart has
+  /// (ChartStyleDefaults): what [copyWith]'s drawnLikeChart drops.
+  bool get hasOwnDrawing =>
+      width != 0 ||
+      corner != null ||
+      smooth != null ||
+      points != null ||
+      pointSize != null ||
+      pointColor != null;
+
   ChartSeries copyWith({
     String? name,
     Color? color,
@@ -285,8 +295,10 @@ class ChartSeries {
     bool writtenLikeChart = false,
     bool oneColour = false,
 
-    /// drawnLikeChart drops every drawing override, for the series leading
-    /// its kind: the panel writes those to the chart, where they must win.
+    /// drawnLikeChart drops the drawing the chart has a setting for
+    /// ([hasOwnDrawing]), for the series leading its kind: the panel writes
+    /// those to the chart, where they must win. Its band and line stay its
+    /// own, as the chart has none.
     bool drawnLikeChart = false,
   }) =>
       ChartSeries(
@@ -297,10 +309,8 @@ class ChartSeries {
         numbers: writtenLikeChart ? null : (numbers ?? this.numbers),
         gradient: oneColour ? null : (gradient ?? this.gradient),
         hidden: hidden ?? this.hidden,
-        band: drawnLikeChart ? false : (band ?? this.band),
-        lineStyle: drawnLikeChart
-            ? ChartLineStyle.solid
-            : (lineStyle ?? this.lineStyle),
+        band: band ?? this.band,
+        lineStyle: lineStyle ?? this.lineStyle,
         width: drawnLikeChart ? 0 : (width ?? this.width),
         delay: delay ?? this.delay,
         corner: drawnLikeChart ? null : (corner ?? this.corner),

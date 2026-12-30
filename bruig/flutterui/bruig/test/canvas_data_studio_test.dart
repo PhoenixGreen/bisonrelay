@@ -644,6 +644,13 @@ void main() {
       }
       expect(_says(tester, full), isTrue);
       expect(ctl.document.sheets, hasLength(DataSheet.maxSheets));
+      // A sheet added by hand is refused in the same words.
+      await tester.pumpWidget(const SizedBox());
+      await pumpDataStudio(tester, ctl);
+      await tester.tap(find.byKey(const ValueKey("dataStudioAddSheet")));
+      await tester.pump();
+      expect(_says(tester, full), isTrue);
+      expect(ctl.document.sheets, hasLength(DataSheet.maxSheets));
     });
 
     testWidgets("the quick settings' Data Studio button opens it",

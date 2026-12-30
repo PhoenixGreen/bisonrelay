@@ -1,12 +1,17 @@
 import 'dart:async';
 import 'dart:ui' show Offset, Size;
 
+import 'package:flutter/painting.dart' show Color;
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_scene.dart';
 import 'package:bruig/plugin_system/canvas/model/code_runners.dart';
 import 'package:bruig/plugin_system/canvas/model/code_starters.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/audio_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/code_element.dart';
@@ -25,11 +30,11 @@ import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_item.dart';
 import 'package:bruig/plugin_system/canvas/model/instrument.dart';
 import 'package:bruig/plugin_system/canvas/model/media_clip.dart';
+import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/session.dart';
 import 'package:bruig/plugin_system/canvas/model/synth_patch.dart'
     show SynthModuleKind;
-import 'package:bruig/plugin_system/canvas/model/motion.dart';
-import 'package:bruig/plugin_system/canvas/model/motion_presets.dart';
 import 'package:bruig/plugin_system/canvas/presets/builtin_presets.dart';
 import 'package:bruig/plugin_system/canvas/render/score_sheet.dart';
 import 'package:bruig/plugin_system/canvas/render/sheet_painter.dart';
@@ -37,8 +42,6 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_editing.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
 import 'package:bruig/plugin_system/canvas/ui/timeline/timeline_view.dart';
-import 'package:flutter/painting.dart' show Color;
-import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
@@ -83,12 +86,16 @@ void main() {
       CanvasScene(id: "a"),
       CanvasScene(id: "b"),
       CanvasScene(id: "c"),
+    ], sheets: [
+      DataSheet(id: "s1")
     ]));
     addTearDown(c.dispose);
 
     c.pickScene(2);
     c.goToScene(1);
-    c.lastFetched["chart1"] = const FetchedRows([], [], []);
+    c.receiveFetched(c.loads, "s1", const [], const DataSource(),
+        const FetchedRows([], [], []));
+    expect(c.fetchedFor("s1"), isNotNull);
     c.toggleClipSettings("shape1");
     c.dataStudio.value = "sheet1";
     c.scoreStudio.value = "score1";
@@ -106,7 +113,7 @@ void main() {
     ]));
 
     expect(c.pickedScene, isNull);
-    expect(c.lastFetched, isEmpty);
+    expect(c.fetchedFor("s1"), isNull);
     expect(c.clipSettingsOpen("shape1"), isFalse);
     expect(c.dataStudio.value, isNull);
     expect(c.scoreStudio.value, isNull);

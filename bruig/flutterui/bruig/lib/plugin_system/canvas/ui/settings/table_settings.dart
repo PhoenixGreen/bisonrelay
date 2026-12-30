@@ -1,11 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/table_design.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
@@ -126,7 +125,7 @@ List<PanelBit> _tableBits(
                 ? CanvasRowNames.suggestionsFor(presetById(source.preset))
                 : const [],
             namesColumn: source.matchColumn < 0 ? 0 : source.matchColumn,
-            onOpenStudio: () => openStudioOn(controller, e),
+            onOpenStudio: studioOpener(controller, e),
             onChanged: (rows) {
               begin();
               write(e.copyWith(rows: rows));
@@ -356,8 +355,8 @@ List<PanelBit> _tableBits(
           key: const ValueKey("tablePadding"),
           label: "Padding",
           value: e.cellPadding,
-          min: 0,
-          max: 120,
+          min: TableRange.padding.min,
+          max: TableRange.padding.max,
           width: 54,
           onChanged: (v) => write(e.copyWith(cellPadding: v)),
           onCommit: commit,
@@ -387,8 +386,8 @@ List<PanelBit> _tableBits(
             key: const ValueKey("tablePadTop"),
             label: "Top",
             value: e.topPad,
-            min: 0,
-            max: 120,
+            min: TableRange.padding.min,
+            max: TableRange.padding.max,
             width: 50,
             onChanged: (v) => write(e.copyWith(padTop: v)),
             onCommit: commit,
@@ -397,8 +396,8 @@ List<PanelBit> _tableBits(
             key: const ValueKey("tablePadRight"),
             label: "Right",
             value: e.rightPad,
-            min: 0,
-            max: 120,
+            min: TableRange.padding.min,
+            max: TableRange.padding.max,
             width: 50,
             onChanged: (v) => write(e.copyWith(padRight: v)),
             onCommit: commit,
@@ -407,8 +406,8 @@ List<PanelBit> _tableBits(
             key: const ValueKey("tablePadBottom"),
             label: "Bottom",
             value: e.bottomPad,
-            min: 0,
-            max: 120,
+            min: TableRange.padding.min,
+            max: TableRange.padding.max,
             width: 50,
             onChanged: (v) => write(e.copyWith(padBottom: v)),
             onCommit: commit,
@@ -417,8 +416,8 @@ List<PanelBit> _tableBits(
             key: const ValueKey("tablePadLeft"),
             label: "Left",
             value: e.leftPad,
-            min: 0,
-            max: 120,
+            min: TableRange.padding.min,
+            max: TableRange.padding.max,
             width: 50,
             onChanged: (v) => write(e.copyWith(padLeft: v)),
             onCommit: commit,
@@ -427,32 +426,23 @@ List<PanelBit> _tableBits(
         // Column sizing as a state: dragging an edge writes every width,
         // and this is the way back. Content-sized differs from even, which
         // a button would hide.
-        CanvasDropdown<String>(
+        CanvasDropdown<ColumnSizing>(
           key: const ValueKey("tableColumnSizing"),
           label: "Columns",
-          value: _columnSizing(e),
+          value: e.columnSizing,
           width: 128,
-          options: [
-            ("fit", "Fit to contents"),
-            ("even", "All the same"),
-            if (_columnSizing(e) == "dragged") ("dragged", "Dragged"),
-          ],
+          options: [for (var s in e.sizingsOffered) (s, s.label)],
           onChanged: (v) {
-            if (v == _columnSizing(e)) return;
             begin();
-            write(e.copyWith(
-                columnWidths: v == "fit"
-                    ? const []
-                    : List.filled(
-                        e.columnCount, 1 / math.max(1, e.columnCount))));
+            write(e.withColumnSizing(v));
             commit();
           },
         ),
         CanvasNumberField(
           label: "Radius",
           value: e.cornerRadius,
-          min: 0,
-          max: 120,
+          min: TableRange.corner.min,
+          max: TableRange.corner.max,
           width: 54,
           onChanged: (v) => write(e.copyWith(cornerRadius: v)),
           onCommit: commit,
@@ -460,8 +450,8 @@ List<PanelBit> _tableBits(
         CanvasNumberField(
           label: "Picture size",
           value: e.pictureScale,
-          min: 0.05,
-          max: 1,
+          min: TableRange.pictureScale.min,
+          max: TableRange.pictureScale.max,
           decimals: 2,
           width: 62,
           onChanged: (v) => write(e.copyWith(pictureScale: v)),
@@ -511,28 +501,6 @@ List<PanelBit> _tableBits(
   ];
 }
 
-/// _columnSizing is the table's column state: sized by content, all the
-/// same, or dragged.
-String _columnSizing(TableElement e) {
-  if (e.evenColumns) return "fit";
-  var first = e.columnWidths.first;
-  for (var w in e.columnWidths) {
-    if ((w - first).abs() > 0.001) return "dragged";
-  }
-  return "even";
-}
-
-/// _tableRuleName says what a rule picks out, for its heading and its
-/// remove button.
-String _tableRuleName(TableRule rule) {
-  var name = [
-    if (rule.column.isNotEmpty) rule.column,
-    if (rule.rows.isNotEmpty) "rows ${rule.rows}",
-    if (rule.match.isNotEmpty) '"${rule.match}"',
-  ].join(" ");
-  return name.isEmpty ? "every cell" : name;
-}
-
 /// _tableRuleSettings is one rule: which cells, and what they look like.
 Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
     VoidCallback begin, VoidCallback commit) {
@@ -555,7 +523,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
 
   return CanvasExpander(
     // Named for what it does, not "Rule 3", so the list reads unopened.
-    label: _tableRuleName(rule),
+    label: ruleName(e, index),
     // Remembered like every section, so a rule being worked on stays open
     // when the element is reselected.
     remember: "tableRule$index",
@@ -614,8 +582,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Radius",
           value: style.radius,
-          min: 0,
-          max: 80,
+          min: TableRange.lookRadius.min,
+          max: TableRange.lookRadius.max,
           decimals: 1,
           width: 54,
           onChanged: (v) => put(rule.copyWith(look: style.copyWith(radius: v))),
@@ -635,8 +603,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Size",
           value: style.fontScale,
-          min: 0.2,
-          max: 6,
+          min: TableRange.lookSize.min,
+          max: TableRange.lookSize.max,
           decimals: 2,
           width: 54,
           onChanged: (v) =>
@@ -649,17 +617,17 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           label: "Weight",
           value: style.weight,
           width: 98,
-          options: [
+          options: const [
             (0, "As the cell"),
-            ...fontWeightsAmong({300, 400, 500, 600, 700, 800, 900}),
+            ...fontWeights,
           ],
           onChanged: (v) => styled(style.copyWith(weight: v)),
         ),
         CanvasNumberField(
           label: "Border w",
           value: style.borderWidth,
-          min: 0,
-          max: 40,
+          min: TableRange.lookBorder.min,
+          max: TableRange.lookBorder.max,
           decimals: 1,
           width: 58,
           onChanged: (v) =>
@@ -670,8 +638,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Min width",
           value: style.minWidth,
-          min: 0,
-          max: 400,
+          min: TableRange.lookLeast.min,
+          max: TableRange.lookLeast.max,
           decimals: 1,
           width: 62,
           onChanged: (v) =>
@@ -681,8 +649,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Min height",
           value: style.minHeight,
-          min: 0,
-          max: 400,
+          min: TableRange.lookLeast.min,
+          max: TableRange.lookLeast.max,
           decimals: 1,
           width: 66,
           onChanged: (v) =>
@@ -695,8 +663,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           CanvasNumberField(
             label: "Letter width",
             value: style.letterWidth,
-            min: 0,
-            max: 300,
+            min: TableRange.letterWidth.min,
+            max: TableRange.letterWidth.max,
             decimals: 1,
             width: 66,
             onChanged: (v) =>
@@ -706,8 +674,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           CanvasNumberField(
             label: "Letter space",
             value: style.letterSpacing,
-            min: -20,
-            max: 200,
+            min: TableRange.letterSpacing.min,
+            max: TableRange.letterSpacing.max,
             decimals: 1,
             width: 66,
             onChanged: (v) =>
@@ -718,8 +686,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Nudge X",
           value: style.nudgeX,
-          min: -100,
-          max: 100,
+          min: TableRange.nudge.min,
+          max: TableRange.nudge.max,
           decimals: 1,
           width: 58,
           onChanged: (v) => put(rule.copyWith(look: style.copyWith(nudgeX: v))),
@@ -728,8 +696,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Nudge Y",
           value: style.nudgeY,
-          min: -100,
-          max: 100,
+          min: TableRange.nudge.min,
+          max: TableRange.nudge.max,
           decimals: 1,
           width: 58,
           onChanged: (v) => put(rule.copyWith(look: style.copyWith(nudgeY: v))),
@@ -738,8 +706,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Text space",
           value: style.textPad,
-          min: 0,
-          max: 200,
+          min: TableRange.textPad.min,
+          max: TableRange.textPad.max,
           decimals: 1,
           width: 62,
           onChanged: (v) =>
@@ -749,8 +717,8 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
         CanvasNumberField(
           label: "Padding",
           value: style.inset,
-          min: -40,
-          max: 60,
+          min: TableRange.inset.min,
+          max: TableRange.inset.max,
           decimals: 1,
           width: 54,
           onChanged: (v) => put(rule.copyWith(look: style.copyWith(inset: v))),

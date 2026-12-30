@@ -1,15 +1,16 @@
 import 'dart:convert';
 
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 
 // canvas_chart_source_test.dart is a chart drawing numbers its sheet
 // fetched.
@@ -295,9 +296,14 @@ void main() {
           reason: "a handful of coins is a table as readily as a chart");
     });
 
-    test("every preset can be found again by the id it saves", () {
+    test(
+        "every preset can be found again by the id it saves, and has a "
+        "choice to start on", () {
       for (var preset in dataPresets) {
         expect(presetById(preset.id)?.label, preset.label);
+        expect(preset.choices, isNotEmpty, reason: preset.id);
+        expect(preset.choiceOf(const DataSource()), preset.choices.first.$1);
+        if (preset.choiceFromRows) expect(preset.rowNoun, isNotEmpty);
       }
     });
 

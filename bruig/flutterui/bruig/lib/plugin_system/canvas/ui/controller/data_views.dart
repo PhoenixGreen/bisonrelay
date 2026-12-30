@@ -54,6 +54,17 @@ extension CanvasDataViews on CanvasController {
     replaceElement(withLink(e, _linkFor(e, SheetLink(link.sheet, range))));
   }
 
+  /// setLink is Data element [e] viewing its sheet as [next] says: which
+  /// rows, columns, order and series. Every panel's change to a view is
+  /// this, written onto the element as the document has it now, so a panel
+  /// holding an older copy loses nothing changed since. [transient] as in
+  /// replaceElement, for typing.
+  void setLink(CanvasElement e, SheetLink next, {bool transient = false}) {
+    if (!isDataView(e)) return;
+    var now = _document.elementById(e.id) ?? e;
+    replaceElement(withLink(now, next), transient: transient);
+  }
+
   /// _linkFor is [link] as [e] views it: for a chart, which columns label
   /// it and which it draws.
   SheetLink _linkFor(CanvasElement e, SheetLink link) {

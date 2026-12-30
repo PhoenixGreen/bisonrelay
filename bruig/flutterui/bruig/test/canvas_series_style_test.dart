@@ -1,15 +1,17 @@
 import 'dart:ui' as ui;
 
-import 'support/canvas_app.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
+import 'package:bruig/theming_system/theme_manager.dart';
+
+import 'support/canvas_app.dart';
 
 // canvas_series_style_test.dart is where a chart's drawing settings live now.
 //
@@ -98,7 +100,10 @@ void main() {
                     chartType: type,
                     style: style,
                     onChanged: (d) => wroteData = d,
-                    onStyleChanged: (s) => wroteStyle = s,
+                    onStyleChanged: (s, d) {
+                      wroteStyle = s;
+                      wroteData = d ?? wroteData;
+                    },
                     onCommit: () {},
                   ),
                 ),

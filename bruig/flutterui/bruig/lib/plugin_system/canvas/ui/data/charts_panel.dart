@@ -136,15 +136,15 @@ extension ChartsPanel on ChartsDesignState {
             if (v.a > 0) set(v);
           });
 
-  Widget _slider(String label, double value, double min, double max,
-          double rest, void Function(double) live,
+  Widget _slider(String label, double value, SetRange range, double rest,
+          void Function(double) live,
           {int decimals = 0, double? step, bool percent = false}) =>
       studioStepper(
           key: ValueKey("chartsSlider-$label"),
           label: label,
-          value: value.clamp(min, max).toDouble(),
-          min: min,
-          max: max,
+          value: value.clamp(range.min, range.max).toDouble(),
+          min: range.min,
+          max: range.max,
           rest: rest,
           decimals: decimals,
           step: step,
@@ -371,7 +371,7 @@ extension ChartsPanel on ChartsDesignState {
                         from: 1,
                         to: math.min(3, math.max(1, e.data.categories.length)),
                         text: "Top",
-                        colour: const Color(0xFF2FE08A)))
+                        colour: StudioInk.mint))
                   ),
                   // Bound by name: on the largest, or between the two
                   // largest.
@@ -387,7 +387,7 @@ extension ChartsPanel on ChartsDesignState {
                     () => _addNote(ChartNote(
                         kind: ChartNoteKind.arrow,
                         who: _ranked(0),
-                        colour: const Color(0xFFFF7A59)))
+                        colour: StudioInk.coral))
                   ),
                   (
                     "+ Bracket",
@@ -396,7 +396,7 @@ extension ChartsPanel on ChartsDesignState {
                         kind: ChartNoteKind.bracket,
                         who: _ranked(1),
                         whom: _ranked(0),
-                        colour: const Color(0xFF6FA4F8)))
+                        colour: StudioInk.blue))
                   ),
                 ]),
               ]),

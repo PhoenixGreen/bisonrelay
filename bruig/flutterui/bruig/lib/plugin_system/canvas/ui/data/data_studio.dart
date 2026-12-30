@@ -14,6 +14,7 @@ import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart'
     show textFormat;
@@ -54,8 +55,8 @@ class DataStudio extends StatefulWidget {
 /// theme, kept while the app runs.
 bool _paper = true;
 
-/// DataStudioTab is the sheet, or a table's or chart's design.
-enum DataStudioTab { sheet, table, charts }
+/// _DataStudioTab is the sheet, or a table's or chart's design.
+enum _DataStudioTab { sheet, table, charts }
 
 class _DataStudioState extends State<DataStudio> {
   CanvasController get c => widget.controller;
@@ -79,7 +80,7 @@ class _DataStudioState extends State<DataStudio> {
   String? _asking;
   final TextEditingController _rename = TextEditingController();
   String _said = "";
-  DataStudioTab _tab = DataStudioTab.sheet;
+  _DataStudioTab _tab = _DataStudioTab.sheet;
 
   // Connect data (data_connect.dart): steps in the side panel, the grid
   // previewing; after a refresh the changed cells light up briefly.
@@ -230,6 +231,15 @@ class _DataStudioState extends State<DataStudio> {
         "${cutting ? "; what was past the edge went with them" : ""}.");
   }
 
+  /// _openSheet shows sheet [id] from its first cell, as no table or chart
+  /// of it, with nothing asked.
+  void _openSheet(String id) => setState(() {
+        _sheet = id;
+        _sel = const DataSel.at(0, 0);
+        _view = null;
+        _asking = null;
+      });
+
   Future<void> _import() async {
     var picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -244,9 +254,7 @@ class _DataStudioState extends State<DataStudio> {
       if (!mounted) return;
       var ids = c.addReadSheets(read);
       if (ids.isEmpty) {
-        _say("A canvas holds at most "
-            "${textFormat(DataSheet.maxSheets.toDouble(), "#,##0")} sheets: "
-            "take some out to read these.");
+        _say(DataSheet.fullSays);
         return;
       }
       // Cut as it was read, to the cells the canvas had room for, or to
@@ -258,11 +266,7 @@ class _DataStudioState extends State<DataStudio> {
           kept <
               read.fold(
                   0, (n, s) => n + s.cells.fold(0, (m, r) => m + r.length));
-      setState(() {
-        _sheet = ids.first;
-        _sel = const DataSel.at(0, 0);
-        _view = null;
-      });
+      _openSheet(ids.first);
       _say("Read ${read.length == 1 ? "a sheet" : "${read.length} sheets"} "
           "from ${file.name}"
           "${cut ? ", cut to what a canvas's sheets can hold" : ""}.");
@@ -314,14 +318,14 @@ class _DataStudioState extends State<DataStudio> {
     if (!_nameFocus.hasFocus) _name.text = _sel.range.a1;
     var picked = _picked;
     var look = _paper ? DataGridLook.calc : DataGridLook.theme(colors);
-    if (_tab != DataStudioTab.sheet) {
+    if (_tab != _DataStudioTab.sheet) {
       return Material(
         color: colors.surface,
         child: Column(children: [
           _topBar(context, s),
           Divider(height: 1, thickness: 1, color: colors.outlineVariant),
           Expanded(
-              child: _tab == DataStudioTab.table
+              child: _tab == _DataStudioTab.table
                   ? _tableTab(context, s)
                   : _chartsTab(context, s)),
         ]),
@@ -425,8 +429,8 @@ class _DataStudioState extends State<DataStudio> {
                             setState(() {
                               _connecting = false;
                               _preview = null;
-                              _sheet = id;
                             });
+                            if (id != _sheet) _openSheet(id);
                             _flashCells(changed);
                             _say(
                                 "Connected: ${sourceSays(c.sheetById(id)?.source ?? const DataSource())}.");
@@ -527,15 +531,15 @@ class _DataStudioState extends State<DataStudio> {
   DataOutline _outlineOf(CanvasElement v) {
     var link = linkOf(v)!;
     if (v is ChartElement) {
-      return DataOutline(link.range, const Color(0xFF9B7CF4), columns: {
-        link.labels: const Color(0xFF9B7CF4),
+      return DataOutline(link.range, StudioInk.chart, columns: {
+        link.labels: StudioInk.chart,
         for (var (i, p) in link.series.indexed)
           p: i < v.data.series.length
               ? v.data.series[i].color
               : chartPalette[i % chartPalette.length],
       });
     }
-    return DataOutline(link.range, const Color(0xFF2ED6A1));
+    return DataOutline(link.range, StudioInk.table);
   }
 
   Widget _topBar(BuildContext context, DataSheet s) {
@@ -551,9 +555,9 @@ class _DataStudioState extends State<DataStudio> {
                 color: colors.onSurface)),
         gap(12),
         for (var (tab, name) in const [
-          (DataStudioTab.sheet, "Sheet"),
-          (DataStudioTab.table, "Table"),
-          (DataStudioTab.charts, "Charts"),
+          (_DataStudioTab.sheet, "Sheet"),
+          (_DataStudioTab.table, "Table"),
+          (_DataStudioTab.charts, "Charts"),
         ]) ...[
           StudioPill(
               key: ValueKey("dataStudioTab-${tab.name}"),
@@ -566,7 +570,7 @@ class _DataStudioState extends State<DataStudio> {
         // The sheet's name is on its tab under the grid; on the other tabs,
         // here. It fills the bar, so Done is at the right.
         Expanded(
-          child: _tab == DataStudioTab.sheet
+          child: _tab == _DataStudioTab.sheet
               ? const SizedBox.shrink()
               : Text(s.name,
                   overflow: TextOverflow.ellipsis,
@@ -574,7 +578,7 @@ class _DataStudioState extends State<DataStudio> {
                       TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
         ),
         // Undo and Redo are on the row below on the Sheet tab.
-        if (_tab != DataStudioTab.sheet) ..._undoRedo(),
+        if (_tab != _DataStudioTab.sheet) ..._undoRedo(),
         gap(12),
         StudioPill(
             key: const ValueKey("dataStudioDone"),
@@ -811,12 +815,7 @@ class _DataStudioState extends State<DataStudio> {
                 )
               : GestureDetector(
                   key: ValueKey("dataStudioTab-${sh.id}"),
-                  onTap: () => setState(() {
-                    _sheet = sh.id;
-                    _sel = const DataSel.at(0, 0);
-                    _view = null;
-                    _asking = null;
-                  }),
+                  onTap: () => _openSheet(sh.id),
                   onDoubleTap: () => setState(() {
                     _renaming = sh.id;
                     _rename.text = sh.name;
@@ -865,15 +864,7 @@ class _DataStudioState extends State<DataStudio> {
       child: Row(children: [
         // Every sheet, searched as typed; and the tabs with this page's
         // first (data_sheet_find.dart).
-        SheetFinder(
-            document: c.document,
-            current: _sheet,
-            onOpen: (id) => setState(() {
-                  _sheet = id;
-                  _sel = const DataSel.at(0, 0);
-                  _view = null;
-                  _asking = null;
-                })),
+        SheetFinder(document: c.document, current: _sheet, onOpen: _openSheet),
         const SizedBox(width: 6),
         Expanded(
           child: ListView.builder(
@@ -919,14 +910,11 @@ class _DataStudioState extends State<DataStudio> {
                     if (!gone.contains(x.id)) x.id
                 ];
                 c.removeSheets(gone);
-                setState(() {
-                  _asking = null;
-                  if (gone.contains(_sheet)) {
-                    _sheet = left.first;
-                    _sel = const DataSel.at(0, 0);
-                    _view = null;
-                  }
-                });
+                if (gone.contains(_sheet)) {
+                  _openSheet(left.first);
+                } else {
+                  setState(() => _asking = null);
+                }
                 _say(tidy
                     ? "Removed ${gone.length} sheet${gone.length == 1 ? "" : "s"} nothing showed."
                     : "Sheet removed.");
@@ -950,11 +938,13 @@ class _DataStudioState extends State<DataStudio> {
           StudioPill(
               key: const ValueKey("dataStudioAddSheet"),
               label: "+ Sheet",
-              onTap: () => setState(() {
-                    _sheet = c.addSheet();
-                    _sel = const DataSel.at(0, 0);
-                    _view = null;
-                  })),
+              onTap: () {
+                if (c.sheetsFull) {
+                  _say(DataSheet.fullSays);
+                } else {
+                  _openSheet(c.addSheet());
+                }
+              }),
           const SizedBox(width: 4),
           StudioPill(
               key: const ValueKey("dataStudioRemoveSheet"),
@@ -970,11 +960,7 @@ class _DataStudioState extends State<DataStudio> {
                       if (_views.isEmpty && (s == null || s.rowCount == 0)) {
                         var left = sheets.firstWhere((x) => x.id != _sheet);
                         c.removeSheets({_sheet});
-                        setState(() {
-                          _sheet = left.id;
-                          _sel = const DataSel.at(0, 0);
-                          _view = null;
-                        });
+                        _openSheet(left.id);
                       } else {
                         setState(() => _asking = "remove");
                       }
@@ -1073,7 +1059,7 @@ class _DataStudioState extends State<DataStudio> {
                   key: const ValueKey("dataStudioReshapePart"),
                   controller: c,
                   sheet: s,
-                  onOpen: (id) => setState(() => _sheet = id)),
+                  onOpen: _openSheet),
             ]),
         studioSection(
             remember: "sheet.this",
@@ -1093,11 +1079,7 @@ class _DataStudioState extends State<DataStudio> {
                           key: const ValueKey("dataStudioSheetName"),
                           text: s.name,
                           hint: "Its name",
-                          onCommit: (v) {
-                            if (v.trim().isNotEmpty) {
-                              c.renameSheet(s.id, v.trim());
-                            }
-                          })),
+                          onCommit: (v) => c.renameSheet(s.id, v))),
                   // Kept in a folder, for the list of sheets (data_sheet_find).
                   _labelled(
                       "Folder",
@@ -1385,8 +1367,8 @@ class _DataStudioState extends State<DataStudio> {
                         ? "In the Charts tab"
                         : "In the Table tab",
                     onPressed: () => setState(() => _tab = v is ChartElement
-                        ? DataStudioTab.charts
-                        : DataStudioTab.table)),
+                        ? _DataStudioTab.charts
+                        : _DataStudioTab.table)),
                 studioButton("Take it off",
                     key: const ValueKey("dataStudioRemoveView"),
                     icon: Icons.remove_circle_outline,

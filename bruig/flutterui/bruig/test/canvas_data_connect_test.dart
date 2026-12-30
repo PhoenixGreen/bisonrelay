@@ -47,12 +47,8 @@ const source = DataSource(
 /// with what is wrong and the stage of the review that puts it right:
 /// skipped until then.
 const _failingYet = <String, String>{
-  "Connect keeps what it fetched, as a refresh does":
-      "C13 stage 2: Connect fetches by a second path that skips lastFetched",
   "Edit connection on a source matched by position says so":
       "C13 stage 3: a matchColumn of -1 is shown as the first column",
-  "a refresh puts its rows in after the panel that asked has gone":
-      "C13 stage 2: the rows are dropped when the button's context goes",
 };
 
 void main() {
@@ -523,7 +519,7 @@ void main() {
       await next(tester);
       var id = c.document.sheets.single.id;
       expect(c.document.sheets.single.source.on, isTrue);
-      expect(c.lastFetched[id], isNotNull,
+      expect(c.fetchedFor(id), isNotNull,
           reason: "what a panel's interval and most points read");
       await tester.pump(const Duration(seconds: 2));
     });
@@ -563,7 +559,7 @@ void main() {
       await refreshing(tester);
       await settleReal(tester);
       expect(c.document.sheets.single.cells[2], ["Chelsea", "12"]);
-      expect(c.lastFetched[c.document.sheets.single.id], isNotNull);
+      expect(c.fetchedFor(c.document.sheets.single.id), isNotNull);
     });
 
     name = "a refresh puts its rows in after the panel that asked has gone";

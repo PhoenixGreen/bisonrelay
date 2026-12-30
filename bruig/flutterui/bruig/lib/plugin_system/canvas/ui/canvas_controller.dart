@@ -3,8 +3,8 @@ import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'dart:io' show Directory, File;
 import 'dart:isolate' show Isolate;
 import 'dart:math' as math;
-import 'dart:ui' show Color, Offset, Rect, Size;
 import 'dart:ui' as ui;
+import 'dart:ui' show Color, Offset, Rect, Size;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
@@ -352,11 +352,12 @@ class CanvasController extends ChangeNotifier {
   CanvasDocument _document;
   CanvasDocument get document => _document;
 
-  /// lastFetched is what each sheet's last refresh returned, by sheet id.
-  /// Held here because several panels run a refresh; not a global, which
-  /// would outlive its canvas and mix up ids. Not saved: it is about this
-  /// sitting, and forgotten when another canvas is opened.
-  final Map<String, FetchedRows> lastFetched = {};
+  /// _lastFetched is what each sheet's last fetch returned, by sheet id
+  /// (receiveFetched, fetchedFor). Held here because several panels run a
+  /// refresh; not a global, which would outlive its canvas and mix up ids.
+  /// Not saved: it is about this sitting, and forgotten when another canvas
+  /// is opened.
+  final Map<String, FetchedRows> _lastFetched = {};
 
   /// _sheetsLeftOut is how many sheets the canvas opened had past what a
   /// canvas holds, left out as it was read: said once, by the Data Studio

@@ -107,8 +107,11 @@ class ChartDataEditor extends StatefulWidget {
   final ChartStyleDefaults style;
 
   /// onStyleChanged writes that back, for the series that leads its kind of
-  /// drawing. Null where there is no chart to write to (a test).
-  final ValueChanged<ChartStyleDefaults>? onStyleChanged;
+  /// drawing, with the numbers in the same write where they change too
+  /// (null where they do not). Null where there is no chart to write to (a
+  /// test).
+  final void Function(ChartStyleDefaults style, ChartData? data)?
+      onStyleChanged;
 
   /// onChartType makes the first series' "Drawn as" the chart's own type
   /// (every kind, circular too); null leaves plain series rows.
@@ -165,12 +168,13 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
   }
 
   /// _withValue writes one cell, growing the series to reach it: ragged data
-  /// is normal, so a write past the end fills the gap.
+  /// is normal, so a write past the end leaves holes before it, as cleared
+  /// cells are.
   void _withValue(int series, int row, double value) {
     var out = [...data.series];
     var values = [...out[series].values];
     while (values.length <= row) {
-      values.add(0);
+      values.add(missingValue);
     }
     values[row] = value;
     out[series] = out[series].copyWith(values: values);
@@ -445,17 +449,13 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
     /// leading means "my settings are the chart's", and an override left on
     /// top would keep winning, making the control look dead.
     void writeStyle(ChartStyleDefaults next) {
-      widget.onStyleChanged?.call(next);
-      if (series.width != 0 ||
-          series.corner != null ||
-          series.smooth != null ||
-          series.points != null ||
-          series.pointSize != null ||
-          series.pointColor != null) {
+      ChartData? own;
+      if (series.hasOwnDrawing) {
         var out = [...data.series];
         out[i] = series.copyWith(drawnLikeChart: true);
-        widget.onChanged(data.copyWith(series: out));
+        own = data.copyWith(series: out);
       }
+      widget.onStyleChanged?.call(next, own);
       widget.onCommit();
     }
 
@@ -469,8 +469,8 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
             // "Spacing", not "Gap": the animation section has a Gap of its own.
             label: "Spacing",
             value: style.gap,
-            min: 0,
-            max: 0.9,
+            min: ChartRange.gap.min,
+            max: ChartRange.gap.max,
             decimals: 2,
             width: 58,
             onChanged: (v) => writeStyle(style.copyWith(gap: v)),
@@ -493,8 +493,8 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
           key: ValueKey("seriesCorner$i"),
           label: "Corner",
           value: series.cornerOn(style.corner),
-          min: 0,
-          max: 100,
+          min: ChartRange.corner.min,
+          max: ChartRange.corner.max,
           width: 54,
           onChanged: (v) => leads
               ? writeStyle(style.copyWith(corner: v))
@@ -536,8 +536,8 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
         label: "Width",
         // The width it is drawn at, never a bare nought.
         value: series.widthOn(style.width),
-        min: 0.5,
-        max: 40,
+        min: ChartRange.lineWidth.min,
+        max: ChartRange.lineWidth.max,
         decimals: 1,
         width: 54,
         onChanged: (v) => leads
@@ -591,8 +591,8 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
             // Nought is a real answer (take the line's weight), so the field
             // opens on it rather than the weight it works out to.
             value: series.pointSizeOn(style.pointSize),
-            min: 0,
-            max: 60,
+            min: ChartRange.pointSize.min,
+            max: ChartRange.pointSize.max,
             decimals: 1,
             width: 54,
             onChanged: (v) => leads

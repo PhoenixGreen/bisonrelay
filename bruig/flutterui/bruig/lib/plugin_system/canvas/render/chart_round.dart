@@ -98,7 +98,13 @@ void paintPie(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
           Rect.fromCenter(
               center: at, width: radius, height: e.valueSpec.fontSize * 2));
     }
-    if (named && i < data.categories.length && slice.size > 0.5) {
+    // A slice narrower at the edge than a tenth of a letter holds no name
+    // anyone could read beside it: a pie of a hundred thousand would write
+    // them all over each other, a second and more a frame.
+    if (named &&
+        i < data.categories.length &&
+        slice.size > 0.5 &&
+        sweep * radius >= e.labelSpec.fontSize * 0.1) {
       var mid = start + sweep / 2;
       names.add((mid, data.categories[i]));
     }

@@ -158,14 +158,7 @@ extension ChartsSlotsStage on ChartsDesignState {
                     key: const ValueKey("chartsTopN"),
                     width: 64,
                     value: l.top,
-                    options: [
-                      for (var n in {
-                        ...const [3, 5, 8, 10, 12, 15, 20, 25, 30],
-                        l.top
-                      }.toList()
-                        ..sort())
-                        (n, "$n"),
-                    ],
+                    options: [for (var n in l.topsOffered) (n, "$n")],
                     onChanged: (n) => _setLink(l.copyWith(top: n))),
               if (rows == "places") ...[
                 SizedBox(
@@ -216,7 +209,7 @@ extension ChartsSlotsStage on ChartsDesignState {
                     for (var t in ChartType.values)
                       if (!_commonTypes.contains(t)) (t, t.label),
                   ],
-                  onChanged: (v) => _set(e.copyWith(type: v))),
+                  onChanged: (v) => _set(e.withType(v))),
             ]),
           ]),
     );

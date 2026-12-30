@@ -1,8 +1,9 @@
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:intl/intl.dart';
+
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 
 // data_source.dart is where a sheet's numbers come from, when they are not
 // typed: a general mapping from JSON to rows, filled in by the presets in
@@ -229,6 +230,12 @@ class DataSource {
       _fetchedAtKey = "at";
 
   bool get on => kind != DataKind.typed && path.isNotEmpty;
+
+  /// fetchedSays is when the numbers last arrived, as every panel writes
+  /// it; null before they first did.
+  String? get fetchedSays => fetchedAt == null
+      ? null
+      : DateFormat("d MMM y, HH:mm").format(fetchedAt!.toLocal());
 
   /// host is the address's host, which is what an API key is filed under.
   String get host =>

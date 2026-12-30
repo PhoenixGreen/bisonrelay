@@ -1,6 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/instrument.dart';
 
 // fretting.dart places a guitar's or bass's notes on its neck. A chord symbol
@@ -223,16 +225,6 @@ const _aShape = <String, List<int>>{
   "dim7": [-1, 0, 1, 2, 1, 2],
 };
 
-String _ordinal(int n) => switch (n % 100) {
-      11 || 12 || 13 => "${n}th",
-      _ => switch (n % 10) {
-          1 => "${n}st",
-          2 => "${n}nd",
-          3 => "${n}rd",
-          _ => "${n}th",
-        },
-    };
-
 /// guitarChordShapes are where [symbol] can be played in standard tuning,
 /// commonest first: open, then barres up the neck; a slash chord's bass on
 /// the lowest string that reaches it. Empty where it cannot be read.
@@ -263,7 +255,7 @@ List<GuitarShape> guitarChordShapes(String symbol) {
   }
   moves.sort((a, b) => a.$1.compareTo(b.$1));
   for (var (fret, letter, f) in moves) {
-    add("Barre, ${_ordinal(fret)} fret ($letter shape)",
+    add("Barre, ${ordinalNumber(fret)} fret ($letter shape)",
         [for (var x in f) x < 0 ? -1 : x + fret]);
   }
   // Nothing in the shapes: the chord's notes, a hand's worth placed.

@@ -67,10 +67,11 @@ extension CanvasDataSheets on CanvasController {
 
   /// addMadeSheet puts in a new sheet made from another as [made] says
   /// (sheet_reshape.dart), named for what it is, and returns its id. It
-  /// follows its source from then on.
+  /// follows its source from then on. None ("") in a canvas whose sheets
+  /// are full (sheetsFull).
   String addMadeSheet(SheetMade made) {
     var from = sheetById(made.from);
-    if (from == null) return "";
+    if (from == null || sheetsFull) return "";
     var other = made.kind == ReshapeKind.join ? sheetById(made.other) : null;
     var mine = _interaction == null;
     if (mine) beginInteraction();
@@ -118,6 +119,27 @@ extension CanvasDataSheets on CanvasController {
     if (mine) endInteraction();
     return changedCells(s.cells, sheetById(id)?.cells ?? next.cells);
   }
+
+  /// receiveFetched is receiveSheet for a fetch begun when [loads] was
+  /// this session's count (CanvasController.loads), with [all] it brought
+  /// kept for fetchedFor: null, and nothing put in, where another canvas has
+  /// opened since or the session has gone, as the rows are the first
+  /// canvas's even where this one has a sheet of the same id.
+  Set<(int, int)>? receiveFetched(int loads, String id, List<List<String>> rows,
+      DataSource source, FetchedRows all) {
+    if (!_stillOn(loads) || sheetById(id) == null) return null;
+    _lastFetched[id] = all;
+    return receiveSheet(id, rows, source);
+  }
+
+  /// fetchedFor is what sheet [id]'s last fetch this sitting brought,
+  /// before its source kept some (DataSource.kept), so how many are kept
+  /// can change without asking again; null before one.
+  FetchedRows? fetchedFor(String id) => _lastFetched[id];
+
+  /// sheetsFull is whether the canvas holds as many sheets as it may
+  /// (DataSheet.maxSheets), so no more can be added.
+  bool get sheetsFull => _document.sheets.length >= DataSheet.maxSheets;
 
   /// addReadSheets puts sheets read from a file (sheet_files.dart) in the
   /// canvas as one undo step and returns their ids: as many as there is

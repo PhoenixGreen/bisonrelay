@@ -9,16 +9,16 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/button_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/counter_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/shape_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/stroke.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/text_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
 import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/model/vector_groups.dart';
 import 'package:bruig/plugin_system/canvas/ui/drawing/vector_items.dart';
 
 // colour_panel.dart is the Design sidebar's Colour section: the selection's
@@ -213,10 +213,7 @@ List<ColourSlot> colourSlotsFor(CanvasController controller) {
                     : c.data.categories[i],
                 ring: false,
                 color: itemColour(c, i),
-                withColour: (x) => c.copyWith(sliceColors: [
-                      for (var j = 0; j < c.data.categories.length; j++)
-                        j == i ? (x ?? itemColour(c, j)) : itemColour(c, j),
-                    ]),
+                withColour: (x) => withSliceColour(c, i, x ?? itemColour(c, i)),
                 canBeNone: false),
         if (drawn.contains(ChartColourKind.series))
           for (var (i, one) in series.take(8).indexed)

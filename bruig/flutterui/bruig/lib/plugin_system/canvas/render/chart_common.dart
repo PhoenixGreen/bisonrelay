@@ -202,6 +202,20 @@ Color barColour(ChartElement e, int i) =>
         ? e.sliceColors[i]
         : e.data.series.first.color;
 
+/// withSliceColour is [e] with category [i] drawn in [colour] and every
+/// other category kept in the colour it is drawn in now (its bar's, where
+/// its bars take colours, else its item's): the chart panel's Slices and
+/// the colour panel's write alike.
+ChartElement withSliceColour(ChartElement e, int i, Color colour) =>
+    e.copyWith(sliceColors: [
+      for (var j = 0; j < e.data.categories.length; j++)
+        j == i
+            ? colour
+            : e.type.hasAxes && barsTakeColours(e)
+                ? barColour(e, j)
+                : itemColour(e, j),
+    ]);
+
 /// seriesShader is the gradient a series is drawn with across [area], or
 /// null where it is one colour; shared by bars, areas and lines so they
 /// agree. [alpha] is the arrival's fade, applied to both ends.

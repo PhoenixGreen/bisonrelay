@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
@@ -60,7 +61,7 @@ const _palette = [
   0x0C8310, 0x2FE08A, 0xF2B33D, 0xF7DE8E, 0xE8645A, 0xC82B0E, //
   0x4C8DF6, 0x073E8C, 0x9B7CF4, 0x3FC1D9,
 ];
-const _hoverInk = Color(0xFF9B7CF4);
+const _hoverInk = StudioInk.chart;
 
 Color _colour(int? v) =>
     v == null ? const Color(0x00000000) : Color(0xFF000000 | v);
@@ -215,12 +216,16 @@ class _TableDesignState extends State<TableDesign> {
     return columnName((link?.range.c0 ?? 0) + col);
   }
 
+  /// _rowLabel is row [row]'s tab: the sheet's row it shows, in the order
+  /// the view shows them, where it shows a sheet.
   String _rowLabel(int row) {
-    if (t.headerRow && row == 0) return "H";
+    if (t.isHeaderRow(row)) return "H";
     var link = linkOf(t);
-    return link == null
-        ? "${t.headerRow ? row : row + 1}"
-        : "${link.range.r0 + row + 1}";
+    var sheet = link == null ? null : c.sheetById(link.sheet);
+    if (link == null || sheet == null) return "${t.headerRow ? row : row + 1}";
+    var order = keptBy(sheet, "tableRowOrder", link,
+        () => [link.range.r0, ...viewRows(sheet, link)]);
+    return row < order.length ? "${order[row] + 1}" : "";
   }
 
   String _partName(TablePart p) => switch (p) {
@@ -397,7 +402,7 @@ class _Geom {
     if (p.dx >= margin && p.dx <= margin + tab && rows > 0) {
       for (var i in _near(_ys, (p.dy - o.dy) / k, rows)) {
         if (rowTab(i).inflate(1).contains(p)) {
-          return t.headerRow && i == 0 ? TablePart.header : TablePart.row(i);
+          return TablePart.ofRow(t, i);
         }
       }
     }
@@ -509,8 +514,7 @@ class _StagePainter extends CustomPainter {
       tabAt(g.colTab(j), columnLabel(j), TablePart.column(j));
     }
     for (var i = 0; i < g.h.length && i < g.drawn; i++) {
-      tabAt(g.rowTab(i), rowLabel(i),
-          t.headerRow && i == 0 ? TablePart.header : TablePart.row(i));
+      tabAt(g.rowTab(i), rowLabel(i), TablePart.ofRow(t, i));
     }
 
     // What a style reaches, lit.

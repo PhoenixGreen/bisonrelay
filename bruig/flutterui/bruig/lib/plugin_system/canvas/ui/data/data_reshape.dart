@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart'
@@ -97,12 +98,23 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
     _other = "";
   }
 
+  /// _filledFrom is the columns a wide sheet is filled from: those ticked,
+  /// but the ones since picked for its rows or columns, whose ticks are
+  /// hidden.
+  List<int> get _filledFrom => [
+        for (var i in _values.toList()..sort())
+          if (i != _rows && i != _columns) i
+      ];
+
   SheetMade get _made => SheetMade(s.id, _kind,
       keep: _keep.toList()..sort(),
       rows: _rows,
       columns: _columns,
-      value: _value,
-      values: _values.toList()..sort(),
+      value: _kind == ReshapeKind.wide
+          ? _filledFrom.firstOrNull ?? _value
+          : _value,
+      values: _kind == ReshapeKind.wide ? _filledFrom : _values.toList()
+        ..sort(),
       by: _by,
       how: _how,
       other: _other,
@@ -322,6 +334,11 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
                     primary: true,
                     onPressed: ready
                         ? () {
+                            if (c.sheetsFull) {
+                              SnackBarModel.of(context)
+                                  .error(DataSheet.fullSays);
+                              return;
+                            }
                             var id = c.addMadeSheet(_made);
                             if (id.isNotEmpty) widget.onOpen(id);
                           }

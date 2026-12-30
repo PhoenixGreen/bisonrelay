@@ -155,10 +155,10 @@ void main() {
       // dragged table is neither of the two a reader can ask for.
       expect(
           tester
-              .widget<CanvasDropdown<String>>(sizing)
+              .widget<CanvasDropdown<ColumnSizing>>(sizing)
               .options
               .map((o) => o.$1),
-          ["fit", "even", "dragged"]);
+          ColumnSizing.values);
 
       await press(tester, sizing);
       await press(tester, find.text("All the same").last);
@@ -169,11 +169,11 @@ void main() {
       expect(tableIn(controller).evenColumns, isTrue);
       expect(
           tester
-              .widget<CanvasDropdown<String>>(
+              .widget<CanvasDropdown<ColumnSizing>>(
                   find.byKey(const ValueKey("tableColumnSizing")))
               .options
               .map((o) => o.$1),
-          ["fit", "even"],
+          [ColumnSizing.fit, ColumnSizing.even],
           reason: "nothing is dragged any more, so there is no such state");
       await shut();
     });

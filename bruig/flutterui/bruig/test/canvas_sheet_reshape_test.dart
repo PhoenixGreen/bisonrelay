@@ -27,12 +27,7 @@ const wide = """Season\tArsenal\tChelsea
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{
-  "made wide in the Studio: a column picked for the rows is no longer "
-          "a value":
-      "C13 stage 2: a value column chosen as the rows or columns stays in "
-          "what is made",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   // The sidebars' sections open, as these tests are of what each control

@@ -33,8 +33,7 @@ extension ChartsPartPanels on ChartsDesignState {
                         _slider(
                             "Size",
                             e.titleSpec.fontSize,
-                            8,
-                            72,
+                            ChartRange.titleSize,
                             24,
                             (v) => _live(e.copyWith(
                                 titleSpec: e.titleSpec.copyWith(fontSize: v)))),
@@ -79,8 +78,7 @@ extension ChartsPartPanels on ChartsDesignState {
                       _slider(
                           "Size",
                           spec.fontSize,
-                          6,
-                          48,
+                          ChartRange.titleSize,
                           e.labelSpec.fontSize,
                           (v) => _live(e.copyWith(
                               descriptionSpec: spec.copyWith(fontSize: v)))),
@@ -141,8 +139,7 @@ extension ChartsPartPanels on ChartsDesignState {
                       _slider(
                           "Key size",
                           e.legend.scale,
-                          0.5,
-                          2,
+                          ChartRange.keySize,
                           1,
                           (v) => _live(
                               e.copyWith(legend: e.legend.copyWith(scale: v))),
@@ -220,10 +217,10 @@ extension ChartsPartPanels on ChartsDesignState {
             children: [
               studioGroup("", [
                 studioRow([
-                  _slider("Corners", e.barRadius, 0, 24, 0,
+                  _slider("Corners", e.barRadius, ChartRange.corner, 0,
                       (v) => _live(e.copyWith(barRadius: v))),
                   if (e.type.isBar || e.type == ChartType.lollipop)
-                    _slider("Gap between", e.barGap, 0, 0.9, 0.2,
+                    _slider("Gap between", e.barGap, ChartRange.gap, 0.2,
                         (v) => _live(e.copyWith(barGap: v)),
                         percent: true, step: 0.05)
                   else
@@ -363,8 +360,7 @@ extension ChartsPartPanels on ChartsDesignState {
                         "Size",
                         (x ? e.xLabelSize : e.yLabelSize) ??
                             e.labelSpec.fontSize,
-                        6,
-                        40,
+                        ChartRange.labelSize,
                         e.labelSpec.fontSize,
                         (v) => _live(x
                             ? e.copyWith(xLabelSize: v)
@@ -382,14 +378,17 @@ extension ChartsPartPanels on ChartsDesignState {
                     _slider(
                         "Distance",
                         x ? e.xLabelGap : e.yLabelGap,
-                        0,
-                        40,
+                        ChartRange.labelGap,
                         0,
                         (v) => _live(x
                             ? e.copyWith(xLabelGap: v)
                             : e.copyWith(yLabelGap: v))),
                     if (!x)
-                      _slider("Steps", e.axisSteps.toDouble(), 2, 12, 5,
+                      _slider(
+                          "Steps",
+                          e.axisSteps.toDouble(),
+                          ChartRange.axisSteps,
+                          0,
                           (v) => _live(e.copyWith(axisSteps: v.round())))
                     else
                       const SizedBox.shrink(),
@@ -456,12 +455,12 @@ extension ChartsPartPanels on ChartsDesignState {
               children: [
                 studioGroup("", [
                   studioRow([
-                    _slider("Line", e.strokeWidth, 0.5, 12, 2.5,
+                    _slider("Line", e.strokeWidth, ChartRange.lineWidth, 2.5,
                         (v) => _live(e.copyWith(strokeWidth: v)),
                         decimals: 1, step: 0.5),
                     if (e.showPoints)
-                      _slider("Point size", e.pointSize, 1, 16, 4,
-                          (v) => _live(e.copyWith(pointSize: v)))
+                      _slider("Point size", e.pointSize, ChartRange.pointSize,
+                          4, (v) => _live(e.copyWith(pointSize: v)))
                     else
                       const SizedBox.shrink(),
                   ]),
@@ -604,7 +603,11 @@ extension ChartsPartPanels on ChartsDesignState {
                       studioRow([
                         if (h.reach == ChartReach.top ||
                             h.reach == ChartReach.bottom)
-                          _slider("How many", h.n.toDouble(), 1, 20, 3,
+                          _slider(
+                              "How many",
+                              h.n.toDouble(),
+                              (min: 1, max: 20),
+                              3,
                               (v) => put(h.copyWith(n: v.round()), live: true))
                         else
                           _field(_Field(

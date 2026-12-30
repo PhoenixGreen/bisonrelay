@@ -302,7 +302,10 @@ set where a received canvas names one not among them. A weight dropdown
 offers `fontWeights` (`model/text_spec.dart`), or `fontWeightsAmong` it for
 a few, and every weight is drawn through `fontWeightOf`: the text, a
 drawing's words and text, a table's cells and a chart's notes all name and
-draw a weight alike.
+draw a weight alike. A weight is written in words by `fontWeightName`; the
+Data Studio's few are `studioWeights` (`ui/data/data_studio_side.dart`),
+which keeps the weight already set among them, and its colours are
+`StudioInk`'s there.
 
 **Which way a text's words are set** is decided in one place,
 `TextElement.wordsSetIn` (`model/elements/text_element.dart`), which answers a
@@ -2131,14 +2134,18 @@ TODAY() turns at midnight.
   import; `addReadSheets`). A zip is unpacked against a byte budget.
 - **A source** (`DataSource`): a JSON file or a web address, mapped into
   columns (`SourceColumn`), often from a recipe (`DataPreset`). A source
-  lives on its sheet only, and there is one way to refresh it:
-  `_refreshSheet` asks about the file or host first (`_confirmSource`),
-  then `fetchSheetRows` reads it (`loadData`, which is `loadJson` then
-  `mapData`; a preset's second request; `collectPictures`; the rows the
-  source keeps) and `receiveSheet` puts the rows in
-  (`sheetFromSource`, growing the views that showed the whole sheet,
-  `viewsRegrown`). A large answer is decoded off the UI thread; a view's
-  order is its own, so a refresh keeps it. A source an older file kept on
+  lives on its sheet only, and there is one way to fetch into it,
+  `_fetchInto` (`ui/data/data_connect.dart`), which a Refresh
+  (`_refreshSheet`, asking about the file or host first,
+  `_confirmSource`) and Connect both go through: `fetchSheetRows` reads it
+  (`loadData`, which is `loadJson` then `mapData`; a preset's second
+  request; `collectPictures`; the rows the source keeps) and
+  `receiveFetched` puts the rows in (`receiveSheet`: `sheetFromSource`,
+  growing the views that showed the whole sheet, `viewsRegrown`), keeping
+  what came for the panels' "most points" and interval (`fetchedFor`).
+  The rows go in even when the panel that asked has gone, but not into
+  another canvas opened meanwhile. A large answer is decoded off the UI
+  thread; a view's order is its own, so a refresh keeps it. A source an older file kept on
   a table or chart moves onto its sheet as the file opens (`ownSourcesIn`,
   `sourcesAdopted`), and so does an order an older file kept on a table,
   onto its view (`ownSortsIn`, `sortsAdopted`: its levels the view's
@@ -2155,8 +2162,11 @@ it cut. A canvas holds at most `DataSheet.maxSheets` sheets: a file read
 with more keeps the first (`DataSheet.listFromJson`), counting the rest
 (`CanvasDocument.sheetsLeftOut`, which the controller takes as it opens
 the document and the Studio says once, `takeSheetsLeftOut`); an import
-takes only the room left (`addReadSheets`), and a table or chart without a
-sheet keeps drawing its own data once none is left (`dataAdopted`).
+takes only the room left (`addReadSheets`); a sheet added by hand, made
+from another or connected into a new one is refused in the same words
+(`sheetsFull`, `DataSheet.fullSays`); and a table or chart without a
+sheet keeps drawing its own data once none is left (`dataAdopted`), its
+panel offering no way to the Studio (`studioOpener`).
 What a fetch needs from this machine (the fetching switch, no proxy, the
 host or file agreed to) is in Security.
 
@@ -2168,7 +2178,8 @@ hold a thousand sheets and a sheet two million cells:
 
 - **Per document, once.** Which elements view each sheet
   (`viewsBySheet`, which `viewsOf` reads), what uses each
-  (`sheetUses`) and the sheets in the finder's order (`sheetsInOrder`)
+  (`sheetUses`, over the same elements: the master page's and the Cast's
+  too) and the sheets in the finder's order (`sheetsInOrder`)
   are kept with the document, which never changes. The sheet tabs and the
   finder's list are built as they scroll into view.
 - **A menu of many** (`studioDrop` and the Charts tab's `_Menu`, the
@@ -2265,8 +2276,10 @@ only away from the default and `fromJson` through the readers in
 `SheetLink.mapColumns`, so it follows its column. Where it changes which
 rows show, `plain` and `charted` say so, and `viewRows` or `_Charted` reads
 it. Set it in `fullLink` (`test/support/data_samples.dart`), so the round
-trip and the reading sweeps see it, and give it its control in the Data
-Studio.
+trip and the reading sweeps see it, and give it its control: the element
+panel's `dataRowsGroup` (`ui/settings/data_view_settings.dart`), the
+Charts tab's slots or the Table tab's Rows, each writing through
+`setLink`.
 
 ## Charts
 
@@ -2499,6 +2512,16 @@ than keep a copy each:
   whether the key's block is worth measuring. The key's press targets
   (`chartLegendRects`) are measured by the same walk over the stacked
   title and description that the paint takes, live words and all.
+- **A setting's range** is `ChartRange`'s (`model/elements/chart_element.dart`,
+  each a `SetRange` from `model/canvas_limits.dart`): the element panel,
+  the Charts tab and the series editor's sliders all take it, so a value
+  set in one is never out of reach in another.
+- **A type change** is `ChartElement.withType`, from the quick strip,
+  Drawn as, the Studio's Kind and its checks alike: the first series
+  follows the chart's drawing again, its numbers and estimates kept. A
+  series that draws itself its own way says so by `hasOwnDrawing`.
+- **A slice's colour** is set by `withSliceColour` (bars' colour on a bar
+  chart, else the item's), from the Slices list and the colour panel.
 
 ### What is saved, and what is remade
 
@@ -2794,7 +2817,13 @@ So a table reads and draws a thing one way:
   the whole cell, its type, places and spacing; about a word, its colour,
   size and weight.
 - **A header's cell** is `isHeaderCell` (the header row, `isHeaderRow`,
-  or the header column): drawn, measured and fitted in `headerSpec`.
+  or the header column): drawn, measured and fitted in `headerSpec`. The
+  part a row is in is `TablePart.ofRow` (`model/table_design.dart`), and a
+  rule's name in both panels is `ruleName` there.
+- **A setting's range** is `TableRange`'s (`model/elements/table_element.dart`),
+  read by the element panel and the Table tab alike; how columns are
+  sized is a `ColumnSizing` (`columnSizing`, `sizingsOffered`,
+  `withColumnSizing`), offered by both with the same words.
 - **Ink on a fill** is `inkOn`, as a chart's is; the rise, draw, fall and
   heat colours a data style may replace are `tableRise`, `tableDraw`,
   `tableFall` and `tableHeat`, and the gold is `highlightColour`.
@@ -3414,8 +3443,9 @@ somebody hostile. The rules below and where they are kept:
     proxy is set, since the fetch would not go through it.
   - A data source's host is asked about before the first fetch from it
     (`dataHosts`): by the interface, before it reads, in `_confirmSource`
-    (from `_refreshSheet`, which every refresh of a sheet goes through, and
-    from the Data Studio's Connect); `loadJson` itself does not ask, as it
+    (from `_refreshSheet`, which every refresh of a sheet goes through;
+    Connect asks only about the sheet's own arrived path, a path or host
+    typed or picked there being the reader's own, `_mayRead`); `loadJson` itself does not ask, as it
     does check `dataFiles`. The pictures a response names come from
     whatever hosts it names, unasked, at most 200 a refresh
     (`collectPictures`).

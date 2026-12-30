@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/compare_op.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
@@ -48,6 +49,41 @@ enum TableTurn {
     var start = index * (1 - length) / (count - 1);
     return ((through - start) / length).clamp(0.0, 1.0).toDouble();
   }
+}
+
+/// TableRange is how far a table's numbers can be set: the one range its
+/// element panel and the Data Studio's Table tab both offer for each.
+abstract final class TableRange {
+  /// padding is round the words in a cell, all round or one side; corner
+  /// the table's corners.
+  static const SetRange padding = (min: 0, max: 120),
+      corner = (min: 0, max: 120);
+
+  /// pictureScale is how much of its cell a picture fills.
+  static const SetRange pictureScale = (min: 0.05, max: 1.5);
+
+  // A style's look (TableCellStyle), as a rule sets it.
+  static const SetRange lookRadius = (min: 0, max: 80),
+      lookSize = (min: 0.2, max: 6),
+      lookBorder = (min: 0, max: 40),
+      lookLeast = (min: 0, max: 400),
+      letterWidth = (min: 0, max: 300),
+      letterSpacing = (min: -20, max: 200),
+      nudge = (min: -100, max: 100),
+      textPad = (min: 0, max: 200),
+      inset = (min: -40, max: 60);
+}
+
+/// ColumnSizing is how a table's columns are sized: by what is in them,
+/// all the same, or as their edges were dragged. Not saved: read from the
+/// widths (TableElement.columnSizing).
+enum ColumnSizing {
+  fit("Fit to contents"),
+  even("All the same"),
+  dragged("As dragged");
+
+  final String label;
+  const ColumnSizing(this.label);
 }
 
 /// TableCellKind is how a column's cells are drawn (see
@@ -906,6 +942,33 @@ class TableElement extends CanvasElement implements SheetView {
   /// evenColumns is whether the columns are sized to their contents
   /// rather than given shares ([columnWidths]).
   bool get evenColumns => columnWidths.isEmpty;
+
+  /// columnSizing is which of the ColumnSizing states its widths are in.
+  ColumnSizing get columnSizing {
+    if (evenColumns) return ColumnSizing.fit;
+    var first = columnWidths.first;
+    for (var w in columnWidths) {
+      if ((w - first).abs() > 0.001) return ColumnSizing.dragged;
+    }
+    return ColumnSizing.even;
+  }
+
+  /// sizingsOffered are the sizings its columns may be set to: "As
+  /// dragged" only while they are, as only an edge can make it so.
+  List<ColumnSizing> get sizingsOffered => [
+        for (var s in ColumnSizing.values)
+          if (s != ColumnSizing.dragged || columnSizing == s) s,
+      ];
+
+  /// withColumnSizing is it with its columns sized as [s] says; dragging,
+  /// which only an edge can do, and the state it is in leave it as it is.
+  TableElement withColumnSizing(ColumnSizing s) =>
+      s == ColumnSizing.dragged || s == columnSizing
+          ? this
+          : copyWith(
+              columnWidths: s == ColumnSizing.fit
+                  ? const []
+                  : List.filled(columnCount, 1 / math.max(1, columnCount)));
 
   /// edgeColour is what a line of its own (a card's edge, a design's rule)
   /// is drawn in: the grid's colour, or its words' faintly where the grid

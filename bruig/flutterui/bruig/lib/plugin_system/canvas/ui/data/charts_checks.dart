@@ -72,7 +72,7 @@ extension ChartsChecks on ChartsDesignState {
             () => _set(e.copyWith(highlights: [
                   ...e.highlights,
                   const ChartHighlight(
-                      reach: ChartReach.top, n: 3, colour: Color(0xFF2FE08A)),
+                      reach: ChartReach.top, n: 3, colour: StudioInk.mint),
                 ]))
           ),
         ]
@@ -88,7 +88,7 @@ extension ChartsChecks on ChartsDesignState {
             "Make it gold",
             () {
               var all = [...e.highlights];
-              all[i] = h.copyWith(colour: const Color(0xFFF2B33D));
+              all[i] = h.copyWith(colour: StudioInk.amber);
               _set(e.copyWith(highlights: all));
             }
           ),
@@ -99,7 +99,7 @@ extension ChartsChecks on ChartsDesignState {
   }
 
   void _setLinkAndType(SheetLink link, ChartType type) =>
-      _set(e.copyWith(type: type).withLink(link));
+      _set(e.withType(type).withLink(link));
 
   List<Widget> _checkRows(BuildContext context) {
     var checks = _checks();
@@ -117,7 +117,7 @@ extension ChartsChecks on ChartsDesignState {
                 Expanded(
                   child: Text(say,
                       style: const TextStyle(
-                          fontSize: 12.5, color: Color(0xFFF2B33D))),
+                          fontSize: 12.5, color: StudioInk.amber)),
                 ),
                 for (var (j, (label, fix)) in fixes.indexed)
                   Padding(

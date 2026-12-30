@@ -8,15 +8,18 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 // the chart draws.
 
 enum IntervalUnit {
-  none("Every point"),
-  day("Daily"),
-  week("Weekly"),
-  month("Monthly"),
-  quarter("Quarterly"),
-  year("Yearly");
+  none("Every point", "point"),
+  day("Daily", "day"),
+  week("Weekly", "week"),
+  month("Monthly", "month"),
+  quarter("Quarterly", "quarter"),
+  year("Yearly", "year");
 
   final String label;
-  const IntervalUnit(this.label);
+
+  /// noun is one of it, as a count says it: "a year", "2 years".
+  final String noun;
+  const IntervalUnit(this.label, this.noun);
 
   static IntervalUnit fromName(String? name) =>
       values.firstWhere((u) => u.name == name, orElse: () => none);

@@ -31,14 +31,7 @@ import 'support/studio_sweep.dart';
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and the stage of the review that puts it right:
 /// skipped until then.
-const _failingYet = <String, String>{
-  "the Kind slot sets the chart's type with its first series following":
-      "C13 stage 2: the slot writes copyWith(type:), leaving series 0 "
-          "pinned (ChartElement.withType)",
-  "Steps can go back to automatic in the Studio as in the panel":
-      "C13 stage 2: the slider runs 2-12 while the panel's runs 0-40, "
-          "nought automatic (ranges on the model)",
-};
+const _failingYet = <String, String>{};
 
 /// _wrongYet are controls a sweep finds wrong today, by panel and control,
 /// with the stage that puts each right; a sweep must find exactly these.

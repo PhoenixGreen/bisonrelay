@@ -1,5 +1,5 @@
-import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_data.dart';
 import 'package:bruig/plugin_system/canvas/model/football_form.dart';
 
@@ -37,6 +37,9 @@ class DataPreset {
   /// choiceFromRows is whether each thing in the choice becomes a row, so
   /// the sheet's rows can say what to ask for (DataSource.fromRows).
   final bool choiceFromRows;
+
+  /// rowNoun is one row of such a choice, in the singular: "coin".
+  final String rowNoun;
 
   /// choices are the address's swappable part (competition, season).
   final List<(String, String)> choices;
@@ -105,6 +108,7 @@ class DataPreset {
     required this.columns,
     this.matchColumn = -1,
     this.choiceFromRows = false,
+    this.rowNoun = "",
     this.rowNames = const [],
     this.rowIds = const {},
     this.namesAddress = "",
@@ -134,6 +138,19 @@ class DataPreset {
   /// _columnsIn is the mapping for one choice. See [columnsFor].
   List<SourceColumn> _columnsIn(String choice) =>
       columnsFor?.call(choice) ?? columns;
+
+  /// fromRowsLabel is the choice to ask for whatever a [noun]'s rows name
+  /// (choiceFromRows), as every menu offering it words it.
+  static String fromRowsLabel(String noun) =>
+      "Whatever the $noun's first column names";
+
+  /// choiceOf is which of [choices] [source]'s address is, else the first.
+  String choiceOf(DataSource source) {
+    for (var (code, _) in choices) {
+      if (source.path == address(code)) return code;
+    }
+    return choices.first.$1;
+  }
 
   DataSource applyTo(DataSource source, String choice) => source.copyWith(
         kind: DataKind.url,
@@ -472,6 +489,7 @@ final DataPreset coinGeckoMarkets = DataPreset(
   id: "coingecko.markets",
   label: "Coin comparison (CoinGecko)",
   choiceFromRows: true,
+  rowNoun: "coin",
   rowNames: _geckoCoinNames,
   rowIds: _geckoCoinIds,
   // Every coin CoinGecko knows, with its id. No key needed.
@@ -607,6 +625,20 @@ List<DataPreset> presetsFor({required bool chart}) => [
       for (var p in dataPresets)
         if (chart ? p.charts : p.tables) p
     ];
+
+/// sourceSays names where a sheet's numbers come from: shortly, the
+/// preset's short name, else the web address's host, else the file's name;
+/// [long], the preset's whole name, else the kind of source.
+String sourceSays(DataSource s, {bool long = false}) {
+  if (!s.on) return "Typed in";
+  var preset = presetById(s.preset);
+  if (long) return preset?.label ?? s.kind.label;
+  if (preset != null) {
+    return preset.shortLabel.isEmpty ? preset.label : preset.shortLabel;
+  }
+  if (s.kind == DataKind.url) return s.host;
+  return s.path.split(RegExp(r"[\\/]")).last;
+}
 
 DataPreset? presetById(String id) {
   for (var preset in dataPresets) {

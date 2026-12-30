@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -24,15 +25,24 @@ final Expando<(List<DataSheet>, int)> _order = Expando("sheetsInOrder");
 Map<String, SheetUse> _usesOf(CanvasDocument doc) {
   var views = <String, int>{};
   var scenes = <String, Set<int>>{};
-  for (var (i, scene) in doc.allScenes.indexed) {
-    var elements = i == doc.at ? doc.elements : scene.elements;
-    for (var e in elements) {
+  // The lists everyElement walks, each with its scene's number: the master
+  // page's and the Cast's are on no one scene.
+  void count(List<CanvasElement> list, int? scene) {
+    for (var e in list) {
       var id = linkOf(e)?.sheet;
       if (id == null) continue;
       views[id] = (views[id] ?? 0) + 1;
-      (scenes[id] ??= {}).add(i + 1);
+      if (scene != null) (scenes[id] ??= {}).add(scene);
     }
   }
+
+  count(doc.elements, doc.editingMaster ? null : doc.at + 1);
+  for (var (i, scene) in doc.allScenes.indexed) {
+    if (!doc.editingMaster && i == doc.at) continue;
+    count(scene.elements, i + 1);
+  }
+  if (doc.master case var m? when !doc.editingMaster) count(m.elements, null);
+  count(doc.cast, null);
   return {
     for (var s in doc.sheets)
       s.id: (
@@ -69,11 +79,13 @@ Map<String, SheetUse> _usesOf(CanvasDocument doc) {
 /// usesSay is a sheet's use in a few words.
 String usesSay(SheetUse u) {
   if (u.views == 0) return "Nothing shows it";
-  var where = u.scenes.length == 1
-      ? "scene ${u.scenes.single}"
-      : u.scenes.length <= 3
-          ? "scenes ${u.scenes.join(", ")}"
-          : "${u.scenes.length} scenes";
+  var where = u.scenes.isEmpty
+      ? "the master page or the Cast"
+      : u.scenes.length == 1
+          ? "scene ${u.scenes.single}"
+          : u.scenes.length <= 3
+              ? "scenes ${u.scenes.join(", ")}"
+              : "${u.scenes.length} scenes";
   return "${u.views} table${u.views == 1 ? "" : "s"} or chart"
       "${u.views == 1 ? "" : "s"} · $where";
 }

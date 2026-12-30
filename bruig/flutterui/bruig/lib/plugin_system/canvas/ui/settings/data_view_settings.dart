@@ -77,11 +77,20 @@ Widget dataStudioButton(CanvasController controller, CanvasElement e) {
   );
 }
 
-/// openStudioOn opens the Data Studio on the sheet [e] views, [e] picked:
-/// one made from its own data if it views none (see sheetFor).
-void openStudioOn(CanvasController controller, CanvasElement e) {
-  var id = controller.sheetFor(e.id);
-  if (id != null) controller.openDataStudio(id, view: e.id);
+/// studioOpener opens the Data Studio on the sheet [e] views, [e] picked:
+/// one made from its own data if it views none (see sheetFor). Null where
+/// it views none and the canvas has no room for another (sheetsFull), so
+/// nothing offers what cannot be done.
+VoidCallback? studioOpener(CanvasController controller, CanvasElement e) {
+  var link = linkOf(e);
+  if ((link == null || controller.sheetById(link.sheet) == null) &&
+      controller.sheetsFull) {
+    return null;
+  }
+  return () {
+    var id = controller.sheetFor(e.id);
+    if (id != null) controller.openDataStudio(id, view: e.id);
+  };
 }
 
 /// _thenBy is [levels] with level [i] set to [level], or with it and the
@@ -100,7 +109,7 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
   var link = linkOf(e);
   var sheet = link == null ? null : controller.sheetById(link.sheet);
   if (link == null || sheet == null) return const SizedBox.shrink();
-  void set(SheetLink next) => controller.replaceElement(withLink(e, next));
+  void set(SheetLink next) => controller.setLink(e, next);
   var columns = [
     for (var c = 0; c < link.range.cols; c++)
       (c, sheetColumnName(sheet, link, c)),
@@ -175,10 +184,10 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
       CanvasDropdown<int>(
         key: const ValueKey("dataRowsTop"),
         label: "Show",
-        value: const [0, 3, 5, 10, 20].contains(link.top) ? link.top : 0,
+        value: link.top,
         options: [
           (0, "Every row"),
-          for (var n in const [3, 5, 10, 20])
+          for (var n in link.topsOffered)
             (n, link.sortBy >= 0 ? "The top $n" : "The first $n"),
         ],
         onChanged: (n) => set(link.copyWith(top: n)),
@@ -203,8 +212,7 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
                 // A typed word is one undo step, not one per key.
                 onChanged: (v) {
                   controller.beginInteraction();
-                  controller.replaceElement(
-                      withLink(e, link.copyWith(where: v)),
+                  controller.setLink(e, link.copyWith(where: v),
                       transient: true);
                 },
                 onCommit: controller.endInteraction,

@@ -256,8 +256,8 @@ extension ChartsBoard on ChartsDesignState {
                     color: when
                         ? const Color(0xFF5FD3A8)
                         : numbers
-                            ? const Color(0xFF6FA4F8)
-                            : const Color(0xFFF2B33D))),
+                            ? StudioInk.blue
+                            : StudioInk.amber)),
             const SizedBox(width: 5),
             Text(_columnName(col),
                 style: TextStyle(

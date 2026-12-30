@@ -30,21 +30,7 @@ import 'support/data_studio.dart';
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and the stage of the review that puts it right:
 /// skipped until then.
-const _failingYet = <String, String>{
-  "a leading series' corner, set while it has its own, is the chart's":
-      "C13 stage 2: writeStyle writes the style, then the data against the "
-          "element from before it",
-  "a dashed leading line keeps its dashes and band when its width changes":
-      "C13 stage 2: the override's clear resets the line and band too",
-  "a chart's type changed in the quick strip keeps its estimates":
-      "C13 stage 2: the type change rebuilds ChartData without estimated",
-  "the from-rows hint names one of the rows in the singular":
-      "C13 stage 2: the plural is stripped with r\"s\\\$\", which never matches",
-  "the fixed-lists hint names the option by its label":
-      "C13 stage 2: the hint says \"Whatever is in the chart\"",
-  "a number typed past a short series' end leaves holes before it":
-      "C13 stage 2: the gap is filled with noughts",
-};
+const _failingYet = <String, String>{};
 
 const _bars = ChartData(categories: [
   "North",

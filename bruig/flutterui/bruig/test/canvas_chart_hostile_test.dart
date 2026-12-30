@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 
@@ -115,7 +116,44 @@ Duration _drawTime(ChartElement e) {
   return clock.elapsed;
 }
 
+/// _Words counts the words drawn on it, and draws nothing.
+class _Words implements ui.Canvas {
+  int drawn = 0;
+  @override
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) => drawn++;
+  @override
+  int getSaveCount() => 1;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 void main() {
+  test("a pie names only the slices wide enough to hold a name", () {
+    ChartElement pie(List<double> values) => ChartElement(
+        const ElementBase(id: "p", width: 400, height: 260),
+        type: ChartType.pie,
+        showLegend: false,
+        showValues: false,
+        title: "",
+        data: ChartData(categories: [
+          for (var i = 0; i < values.length; i++) "N$i"
+        ], series: [
+          ChartSeries(name: "V", color: const Color(0xFF3D7EFF), values: values)
+        ]));
+    int named(ChartElement e) {
+      var words = _Words();
+      paintChart(words, const Rect.fromLTWH(0, 0, 400, 260), e);
+      return words.drawn;
+    }
+
+    expect(named(pie(const [5, 3, 2])), 3);
+    // A slice a hundred-thousandth of the turn is a hair's width at the
+    // edge: no name could be read beside it.
+    expect(named(pie(const [50000, 30000, 20000, 1])), 3);
+    var many = pie([for (var i = 0; i < 100000; i++) 1.0 + i % 97]);
+    expect(named(many), 0);
+  });
+
   for (var h in _hostileCases) {
     group(h.name, () {
       for (var (t, w) in everyWay()) {

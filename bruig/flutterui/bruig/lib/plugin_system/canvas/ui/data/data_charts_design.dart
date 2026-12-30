@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
@@ -92,7 +93,7 @@ const _palette = [
   0x4C8DF6, 0x2FE08A, 0x0C8310, 0xF2B33D, 0xF7DE8E, 0xE8645A, 0xC82B0E, //
   0x9B7CF4, 0x3FC1D9, 0xFFFFFF, 0xC9D6EA, 0x8D97A6, 0x1D2127, 0x073E8C,
 ];
-const _hoverInk = Color(0xFF9B7CF4);
+const _hoverInk = StudioInk.chart;
 final _groups = [
   ("", "each row"),
   for (var a in Aggregate.values) (a.name, a.name),
@@ -370,7 +371,10 @@ class ChartsDesignState extends State<ChartsDesign>
     c.endInteraction();
   }
 
-  void _setLink(SheetLink next) => _set(e.withLink(next));
+  void _setLink(SheetLink next) {
+    _end();
+    c.setLink(e, next);
+  }
 
   void _pick(ChartPick p) => setState(() {
         _picked = p;
@@ -1008,8 +1012,7 @@ List<ChartIdea> chartIdeas(DataSheet sheet, CellRange range, List<int> picks,
         ChartType.line, link(d, [v]).copyWith(colourBy: n),
         title: "$vn through the ${dn.toLowerCase()}s",
         highlights: const [
-          ChartHighlight(
-              reach: ChartReach.top, n: 3, colour: Color(0xFF2FE08A)),
+          ChartHighlight(reach: ChartReach.top, n: 3, colour: StudioInk.mint),
         ]));
     out.add(ChartIdea(
         "A small chart for each $nn",

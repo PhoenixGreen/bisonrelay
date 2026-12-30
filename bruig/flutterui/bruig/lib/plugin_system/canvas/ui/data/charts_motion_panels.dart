@@ -106,7 +106,7 @@ extension ChartsMotionPanels on ChartsDesignState {
         if (e.type == ChartType.donut || e.type == ChartType.gauge)
           studioGroup(e.type == ChartType.donut ? "Its middle" : "The dial", [
             studioRow([
-              _slider("Hole", e.innerRadius, 0.2, 0.9, 0.55,
+              _slider("Hole", e.innerRadius, ChartRange.hole, 0.55,
                   (v) => _live(e.copyWith(innerRadius: v)),
                   percent: true, step: 0.05),
               const SizedBox.shrink(),
@@ -129,7 +129,11 @@ extension ChartsMotionPanels on ChartsDesignState {
                   [for (var p in PictoShape.values) (p, p.label)],
                   (v) => _set(e.copyWith(pictoShape: v))),
               if (e.pictoCounted)
-                _slider("How many", e.pictoCount.toDouble(), 5, 100, 20,
+                _slider(
+                    "How many",
+                    e.pictoCount.toDouble(),
+                    ChartRange.pictoCount,
+                    20,
                     (v) => _live(e.copyWith(pictoCount: v.round()))),
             ]),
           ]),
@@ -266,8 +270,7 @@ extension ChartsMotionPanels on ChartsDesignState {
                         _slider(
                             "From place",
                             n.from.toDouble(),
-                            1,
-                            count.toDouble(),
+                            (min: 1, max: count.toDouble()),
                             1,
                             (v) => put(
                                 n.copyWith(
@@ -277,8 +280,7 @@ extension ChartsMotionPanels on ChartsDesignState {
                         _slider(
                             "To place",
                             n.to.toDouble(),
-                            1,
-                            count.toDouble(),
+                            (min: 1, max: count.toDouble()),
                             1,
                             (v) => put(
                                 n.copyWith(
@@ -345,7 +347,7 @@ extension ChartsMotionPanels on ChartsDesignState {
               id: "${id}Weight",
               label: "Weight",
               value: spec.weight,
-              options: fontWeightsAmong({400, 600, 800}),
+              options: studioWeights(spec.weight),
               onChanged: (w) => set(spec.copyWith(weight: w))),
           colour,
         ], flex: [

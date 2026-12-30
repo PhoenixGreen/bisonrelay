@@ -49,10 +49,10 @@ extension _TableStylePanel on _TableDesignState {
     var lookSaid = [
       if (s.background.a > 0) "filled",
       if (s.textColor.a > 0) "coloured words",
-      if (s.weight == 700) "bold",
-      if (s.weight == 300) "light",
+      if (s.weight > 0) fontWeightName(s.weight).toLowerCase(),
       if ((s.fontScale - 1).abs() > 0.01) "${(s.fontScale * 100).round()}%",
-      if (s.align != null) "lined up ${s.align!.name}",
+      if (s.align case var a?) "lined up ${a.label.toLowerCase()}",
+      if (s.verticalAlign case var a?) "at the ${a.label.toLowerCase()}",
     ];
     var fineSaid = [
       if (s.letterWidth > 0) "letters ${s.letterWidth.round()}",
@@ -77,7 +77,7 @@ extension _TableStylePanel on _TableDesignState {
           const SizedBox(height: 8),
         ],
         if (idle != null) ...[
-          _note("Does nothing: $idle.", color: const Color(0xFFF2B33D)),
+          _note("Does nothing: $idle.", color: StudioInk.amber),
           const SizedBox(height: 6),
         ],
         studioRow([
@@ -239,7 +239,7 @@ extension _TableStylePanel on _TableDesignState {
                       (v) => look(s.copyWith(textColor: v))),
                 ]),
                 studioRow([
-                  _slider("Size", s.fontScale, 0.4, 2.5, 1,
+                  _slider("Size", s.fontScale, TableRange.lookSize, 1,
                       (v) => look(s.copyWith(fontScale: v), live: true),
                       percent: true, step: 0.1),
                   const SizedBox.shrink(),
@@ -248,27 +248,33 @@ extension _TableStylePanel on _TableDesignState {
                     id: "tableStyleWeight",
                     label: "Weight",
                     value: s.weight,
-                    options: const [
-                      (0, "Its own"),
-                      (300, "Light"),
-                      (400, "Regular"),
-                      (700, "Bold")
-                    ],
+                    options: [(0, "Its own"), ...studioWeights(s.weight)],
                     onChanged: (v) => look(s.copyWith(weight: v))),
+                // Every way the element panel's rule lines words up, keyed
+                // by name.
                 studioSeg<String>(
                     id: "tableStyleAlign",
                     label: "Lined up",
                     value: s.align?.name ?? "",
-                    options: const [
+                    options: [
                       ("", "Its own"),
-                      ("left", "Left"),
-                      ("center", "Centre"),
-                      ("right", "Right")
+                      for (var a in TextAlignSpec.values) (a.name, a.label),
                     ],
                     onChanged: (v) => look(v.isEmpty
-                        ? TableCellStyle.fromJson(
-                            {...s.toJson()}..remove("align"))
-                        : s.copyWith(align: TextAlignSpec.values.byName(v)))),
+                        ? s.copyWith(clearAlign: true)
+                        : s.copyWith(align: TextAlignSpec.fromName(v)))),
+                studioSeg<String>(
+                    id: "tableStyleVertical",
+                    label: "Vertical",
+                    value: s.verticalAlign?.name ?? "",
+                    options: [
+                      ("", "Its own"),
+                      for (var a in VerticalAlignSpec.values) (a.name, a.label),
+                    ],
+                    onChanged: (v) => look(v.isEmpty
+                        ? s.copyWith(clearVerticalAlign: true)
+                        : s.copyWith(
+                            verticalAlign: VerticalAlignSpec.fromName(v)))),
                 if (rule.match.isNotEmpty || s.background.a > 0)
                   studioSeg<bool>(
                       id: "tableStyleHug",
@@ -281,9 +287,9 @@ extension _TableStylePanel on _TableDesignState {
                       onChanged: (v) => look(s.copyWith(hug: v))),
                 if (s.background.a > 0)
                   studioRow([
-                    _slider("Corners", s.radius, 0, 24, 4,
+                    _slider("Corners", s.radius, TableRange.lookRadius, 4,
                         (v) => look(s.copyWith(radius: v), live: true)),
-                    _slider("Inset", s.inset, 0, 24, 6,
+                    _slider("Inset", s.inset, TableRange.inset, 6,
                         (v) => look(s.copyWith(inset: v), live: true)),
                   ]),
               ]),
@@ -305,8 +311,8 @@ extension _TableStylePanel on _TableDesignState {
                             v.a > 0 && s.borderWidth == 0 ? 2 : s.borderWidth));
                   }),
                   if (s.borderColor.a > 0)
-                    _slider("Thickness", s.borderWidth, 0, 8, 0,
-                        (v) => look(s.copyWith(borderWidth: v), live: true))
+                    _slider("Thickness", s.borderWidth, TableRange.lookBorder,
+                        0, (v) => look(s.copyWith(borderWidth: v), live: true))
                   else
                     const SizedBox.shrink(),
                 ]),
@@ -338,31 +344,34 @@ extension _TableStylePanel on _TableDesignState {
                   "",
                   [
                     studioRow([
-                      _slider("Letter width", s.letterWidth, 0, 40, 0,
+                      _slider(
+                          "Letter width",
+                          s.letterWidth,
+                          TableRange.letterWidth,
+                          0,
                           (v) => look(s.copyWith(letterWidth: v), live: true)),
                       _slider(
                           "Letter gap",
                           s.letterSpacing,
-                          -5,
-                          20,
+                          TableRange.letterSpacing,
                           0,
                           (v) =>
                               look(s.copyWith(letterSpacing: v), live: true)),
                     ]),
                     studioRow([
-                      _slider("Margin", s.textPad, 0, 30, 0,
+                      _slider("Margin", s.textPad, TableRange.textPad, 0,
                           (v) => look(s.copyWith(textPad: v), live: true)),
-                      _slider("Least width", s.minWidth, 0, 80, 0,
-                          (v) => look(s.copyWith(minWidth: v), live: true)),
+                      _slider("Least width", s.minWidth, TableRange.lookLeast,
+                          0, (v) => look(s.copyWith(minWidth: v), live: true)),
                     ]),
                     studioRow([
-                      _slider("Least height", s.minHeight, 0, 80, 0,
-                          (v) => look(s.copyWith(minHeight: v), live: true)),
-                      _slider("Nudge across", s.nudgeX, -10, 10, 0,
+                      _slider("Least height", s.minHeight, TableRange.lookLeast,
+                          0, (v) => look(s.copyWith(minHeight: v), live: true)),
+                      _slider("Nudge across", s.nudgeX, TableRange.nudge, 0,
                           (v) => look(s.copyWith(nudgeX: v), live: true)),
                     ]),
                     studioRow([
-                      _slider("Nudge down", s.nudgeY, -10, 10, 0,
+                      _slider("Nudge down", s.nudgeY, TableRange.nudge, 0,
                           (v) => look(s.copyWith(nudgeY: v), live: true)),
                       studioSeg<bool>(
                           id: "tableStyleRedact",
@@ -402,7 +411,7 @@ extension _TableStylePanel on _TableDesignState {
     var n = 0;
     for (var r = 0; r < t.rows.length; r++) {
       if (rule.matchesRow(r)) {
-        if (t.headerRow && r == 0) return false;
+        if (t.isHeaderRow(r)) return false;
         n++;
       }
     }
@@ -428,8 +437,8 @@ extension _TableStylePanel on _TableDesignState {
             for (var col = 0; col < t.columnCount; col++)
               if (t.rows.length > 1 &&
                   [
-                    for (var r = t.headerRow ? 1 : 0; r < t.rows.length; r++)
-                      t.cell(r, col)
+                    for (var r = 0; r < t.rows.length; r++)
+                      if (!t.isHeaderRow(r)) t.cell(r, col)
                   ]
                       .where((v) => v.trim().isNotEmpty)
                       .every((v) => cellNumber(v) != null))

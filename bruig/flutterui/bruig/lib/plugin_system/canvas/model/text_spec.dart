@@ -1,11 +1,11 @@
-import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
-import 'package:bruig/components/paint_spec.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:bruig/components/paint_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 import 'package:bruig/plugin_system/canvas/model/colour_map.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/image_element.dart';
+import 'package:bruig/plugin_system/canvas/model/procedural_spec.dart';
 
 export 'package:bruig/plugin_system/canvas/model/box_spec.dart';
 
@@ -122,6 +122,14 @@ List<(int, String)> fontWeightsAmong(Set<int> weights) => [
       for (var w in fontWeights)
         if (weights.contains(w.$1)) w,
     ];
+
+/// fontWeightName is [weight]'s name among [fontWeights], else its number.
+String fontWeightName(int weight) =>
+    [
+      for (var (w, name) in fontWeights)
+        if (w == weight) name
+    ].firstOrNull ??
+    "$weight";
 
 /// fontWeightOf is [weight] as Flutter's weight: the hundred at or below it,
 /// clamped, so a stray saved value cannot index out of range. Every place a

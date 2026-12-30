@@ -70,7 +70,8 @@ class CanvasDataEditorShell extends StatefulWidget {
 
   /// rows is how many rows the data has; past [editorRowsMost] the editor
   /// holds the first of them, and a line under it says so, with a button
-  /// ([onOpenStudio]) to the Data Studio for the rest.
+  /// ([onOpenStudio]) to the Data Studio for the rest where there is a way
+  /// there (none where it is null).
   final int rows;
   final VoidCallback? onOpenStudio;
 
@@ -192,12 +193,13 @@ class _CanvasDataEditorShellState extends State<CanvasDataEditorShell> {
             Text("The first ${n(editorRowsMost)} of ${n(widget.rows)} rows.",
                 style: TextStyle(
                     fontSize: 11, color: theme.colors.onSurfaceVariant)),
-            CanvasTextButton(
-              key: const ValueKey("dataEditorRestOpen"),
-              label: "The rest in the Data Studio",
-              icon: Icons.table_view_outlined,
-              onPressed: widget.onOpenStudio,
-            ),
+            if (widget.onOpenStudio case var open?)
+              CanvasTextButton(
+                key: const ValueKey("dataEditorRestOpen"),
+                label: "The rest in the Data Studio",
+                icon: Icons.table_view_outlined,
+                onPressed: open,
+              ),
           ]),
     );
   }

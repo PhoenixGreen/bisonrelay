@@ -354,6 +354,18 @@ class SheetLink {
   /// in all, as a league breaks its ties.
   static const maxThenBy = 2;
 
+  /// topMost is the most rows "how many" is set to, in every panel; a view
+  /// read with more keeps them.
+  static const topMost = 100;
+
+  /// topsOffered are the counts a menu of how many rows offers, [top]
+  /// itself among them where it is not one.
+  List<int> get topsOffered => {
+        ...const [3, 5, 8, 10, 12, 15, 20, 25, 30, 50, topMost],
+        if (top > 0) top,
+      }.toList()
+        ..sort();
+
   /// _sortLevel is a saved level after the first, or null where it names
   /// no column.
   static SortLevel? _sortLevel(Object? j) {
@@ -687,6 +699,13 @@ class DataSheet {
   /// or given sheets by an import: ten times the most any canvas made so
   /// far has, and few enough that every panel listing them stays quick.
   static const maxSheets = 1000;
+
+  /// fullSays is why no sheet is added to a canvas holding [maxSheets]:
+  /// said alike by an import, a sheet added by hand and Connect into a new
+  /// one.
+  static String get fullSays => "A canvas holds at most "
+      "${textFormat(maxSheets.toDouble(), "#,##0")} sheets: take some out "
+      "first.";
 
   /// capped is [rows] held to what a sheet holds: a row no wider than
   /// [maxColumns], no more rows than a sheet has, and whole rows only while

@@ -215,8 +215,7 @@ extension ChartsGallery on ChartsDesignState {
                                 fontWeight: FontWeight.w700,
                                 color: colors.onSurface)),
                       ),
-                      if (k.newBadge)
-                        _badge(context, "New", const Color(0xFFFF7A59)),
+                      if (k.newBadge) _badge(context, "New", StudioInk.coral),
                     ]),
                     Text(!fits ? "Needs ${k.columnsWanted}" : suit.why ?? k.use,
                         key: ValueKey("chartsKindSays-${k.type.name}"),
@@ -336,8 +335,7 @@ extension ChartsGallery on ChartsDesignState {
                                 fontWeight: FontWeight.w700,
                                 color: colors.onSurface)),
                       ),
-                      if (pr.plays)
-                        _badge(context, "Plays", const Color(0xFFF2B33D)),
+                      if (pr.plays) _badge(context, "Plays", StudioInk.amber),
                     ]),
                     Text(needs == null ? pr.says : "Needs $needs",
                         maxLines: 2,
@@ -392,8 +390,7 @@ extension ChartsGallery on ChartsDesignState {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(kind.caveat,
-                  style:
-                      const TextStyle(fontSize: 12, color: Color(0xFFF2B33D))),
+                  style: const TextStyle(fontSize: 12, color: StudioInk.amber)),
             ),
           const SizedBox(height: 10),
           _cardGrid([for (var (i, pr) in presets) card(i, pr)]),
