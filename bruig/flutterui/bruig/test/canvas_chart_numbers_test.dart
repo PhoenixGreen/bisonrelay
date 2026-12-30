@@ -1,5 +1,8 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -7,8 +10,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chart_numbers_test.dart is how a number is written on a chart.
 //
@@ -129,8 +130,7 @@ void main() {
       expect(at(numbers, 1000000), "1.0M");
       expect(at(numbers, 12000), "12k");
       expect(at(numbers, 1234), "1234");
-      // Past a billion, in billions: a log axis read "13800.0M" (the crypto
-      // video report, 2026-12-09).
+      // Past a billion, in billions: a log axis would read "13800.0M".
       expect(at(numbers, 13.8e9), "13.8B");
       expect(at(numbers, 2.1e12), "2.1T");
       expect(at(numbers, 999e6), "999.0M");

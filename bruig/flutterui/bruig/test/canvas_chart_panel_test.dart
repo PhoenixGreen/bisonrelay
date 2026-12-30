@@ -28,7 +28,7 @@ import 'support/data_studio.dart';
 // panel.
 
 /// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and the stage of the review that puts it right:
+/// with what is wrong and what puts it right:
 /// skipped until then.
 const _failingYet = <String, String>{};
 

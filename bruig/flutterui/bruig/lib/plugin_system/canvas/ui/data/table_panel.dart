@@ -14,6 +14,8 @@ extension _TablePanel on _TableDesignState {
     return trail;
   }
 
+  /// _panel is the side panel for what is picked, with the trail back up to the
+  /// whole table.
   Widget _panel(BuildContext context) {
     var p = _picked;
     var drafting = _pointing || _options != null;
@@ -260,7 +262,7 @@ extension _TablePanel on _TableDesignState {
           _slider(
               "Size",
               t.headerSpec.fontSize,
-              (min: 6, max: 72),
+              TableRange.typeSize,
               20,
               (v) => _write.live(
                   t.copyWith(headerSpec: t.headerSpec.copyWith(fontSize: v)))),

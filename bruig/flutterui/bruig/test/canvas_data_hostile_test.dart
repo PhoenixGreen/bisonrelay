@@ -27,7 +27,7 @@ import 'support/data_studio.dart';
 // minutes is skipped until what it waits on is bounded.
 
 /// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and the stage of the review that puts it right:
+/// with what is wrong and what puts it right:
 /// skipped until then.
 const _failingYet = <String, String>{};
 
@@ -65,7 +65,7 @@ void main() {
   late CanvasController c;
 
   CanvasController open(CanvasDocument doc) {
-    // Through the reader, as a received canvas comes.
+    // Through fromJson, as a received canvas comes.
     c = CanvasController(CanvasDocument.fromJson(doc.toJson()),
         audioEngine: FakeEngine({}));
     addTearDown(c.dispose);

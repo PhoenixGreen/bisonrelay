@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
@@ -17,7 +18,10 @@ import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart';
 
-// table_settings.dart is a table's settings.
+// table_settings.dart is a table's sections in the element panel (cells,
+// source, rules, arrival, look), built by _TableBits with a function per
+// section; and each rule's own fold (_TableRuleBits): which cells it takes,
+// then its look.
 
 /// tablePanel is [e]'s panel (see element_panel.dart): quick strip, Content
 /// (cells, source, order, special cells) and Look.
@@ -28,11 +32,8 @@ Widget tablePanel(
     SettingsWrite write,
     VoidCallback begin,
     VoidCallback commit) {
-  void now(TableElement next) {
-    begin();
-    write(next);
-    commit();
-  }
+  var bits = _TableBits(context, controller, e, write, begin, commit);
+  var now = bits.now;
 
   return elementPanel(context, controller, e, write, begin, commit,
       quick: CanvasQuickStrip(key: const ValueKey("quickStrip"), children: [
@@ -82,63 +83,94 @@ Widget tablePanel(
       ]),
       // Its cells are why its settings are opened: not folded away.
       contentOpen: true,
-      bits: _tableBits(context, controller, e, write, begin, commit));
+      bits: bits.all);
 }
 
-/// _tableBits are what of [e] goes in which of its panel's sections.
-List<PanelBit> _tableBits(
-    BuildContext context,
-    CanvasController controller,
-    TableElement e,
-    SettingsWrite write,
-    VoidCallback begin,
-    VoidCallback commit) {
-  var source = viewSource(controller, e);
-  return [
-    // Which rows of its sheet it shows, and how ordered (Data element).
-    PanelBit(PanelSection.content, children: [dataRowsGroup(controller, e)]),
-    // Its own section, as long cells would push the rest down. Each fold
-    // is keyed: Order comes and goes with the sheet, and an unkeyed fold
-    // after it would take its neighbour's state.
-    PanelBit(PanelSection.content, children: [
-      CanvasExpander(
-        key: const ValueKey("fold-tableCells"),
-        label: "Table",
-        remember: "tableCells",
-        trailing: "${e.rows.length} rows, ${e.columnCount} columns",
-        // The Data section's Refresh, also here where someone looking at
-        // the cells wants the numbers again.
-        action: sourceRefreshButton(controller, e),
-        initiallyOpen: true,
-        children: [
-          if (tableRowsDrawn(e) case var drawn when drawn < e.rows.length)
-            CanvasStateNote(
-                "Only the first $drawn of ${e.rows.length} rows are drawn: "
-                "a table draws at most $maxDrawnCells cells.",
-                key: const ValueKey("tableRowsDrawn")),
-          TableDataEditor(
-            rows: e.rows,
-            elementId: e.base.id,
-            // What the source has, where its rows are what it is asked:
-            // typing a coin offers the coins. See DataPreset.rowNames.
-            names: source.fromRows
-                ? CanvasRowNames.suggestionsFor(presetById(source.preset))
-                : const [],
-            namesColumn: source.namingColumn,
-            onOpenStudio: studioOpener(controller, e),
-            onChanged: (rows) {
-              begin();
-              write(e.copyWith(rows: rows));
-            },
-            onCommit: commit,
-          ),
-        ],
-      )
-    ]),
-    // Where its sheet's cells come from, with Refresh on the heading; a
-    // typed sheet is connected in the Data Studio. With no sheet yet, a
-    // source chosen here makes it one.
-    if (source.on || e.sheet == null)
+/// _TableBits is what of a table goes in which of its panel's sections, one
+/// function per section, named after its heading.
+class _TableBits {
+  _TableBits(this.context, this.controller, this.e, this.write, this.begin,
+      this.commit);
+
+  final BuildContext context;
+  final CanvasController controller;
+  final TableElement e;
+  final SettingsWrite write;
+  final VoidCallback begin;
+  final VoidCallback commit;
+
+  /// now writes [next] as one undo step.
+  void now(TableElement next) {
+    begin();
+    write(next);
+    commit();
+  }
+
+  late final source = viewSource(controller, e);
+
+  /// all is the panel's sections in the order they are shown.
+  List<PanelBit> get all => [
+        // Which rows of its sheet it shows, and how ordered (Data element).
+        PanelBit(PanelSection.content,
+            children: [dataRowsGroup(controller, e)]),
+        _cellsBit(),
+        // Where its sheet's cells come from, with Refresh on the heading; a
+        // typed sheet is connected in the Data Studio. With no sheet yet, a
+        // source chosen here makes it one.
+        if (source.on || e.sheet == null)
+          _sourceBit()
+        else
+          PanelBit(PanelSection.content, children: [
+            _sheetSource(context, controller, e),
+          ]),
+        _rulesBit(),
+        _arrivesBit(),
+        _lookBit(),
+      ];
+
+  /// _cellsBit is the Table fold: the cells to edit, and the sheet they come
+  /// from.
+  ///
+  /// Its own section, as long cells would push the rest down. Each fold
+  /// is keyed: Order comes and goes with the sheet, and an unkeyed fold
+  /// after it would take its neighbour's state.
+  PanelBit _cellsBit() => PanelBit(PanelSection.content, children: [
+        CanvasExpander(
+          key: const ValueKey("fold-tableCells"),
+          label: "Table",
+          remember: "tableCells",
+          trailing: "${e.rows.length} rows, ${e.columnCount} columns",
+          // The Data section's Refresh, also here where someone looking at
+          // the cells wants the numbers again.
+          action: sourceRefreshButton(controller, e),
+          initiallyOpen: true,
+          children: [
+            if (tableRowsDrawn(e) case var drawn when drawn < e.rows.length)
+              CanvasStateNote(
+                  "Only the first $drawn of ${e.rows.length} rows are drawn: "
+                  "a table draws at most $maxDrawnCells cells.",
+                  key: const ValueKey("tableRowsDrawn")),
+            TableDataEditor(
+              rows: e.rows,
+              elementId: e.base.id,
+              // What the source has, where its rows are what it is asked:
+              // typing a coin offers the coins. See DataPreset.rowNames.
+              names: source.fromRows
+                  ? CanvasRowNames.suggestionsFor(presetById(source.preset))
+                  : const [],
+              namesColumn: source.namingColumn,
+              onOpenStudio: studioOpener(controller, e),
+              onChanged: (rows) {
+                begin();
+                write(e.copyWith(rows: rows));
+              },
+              onCommit: commit,
+            ),
+          ],
+        )
+      ]);
+
+  PanelBit _sourceBit() =>
       PanelBit(PanelSection.content, summary: source.kind.label, children: [
         CanvasExpander(
           key: const ValueKey("fold-tableSource"),
@@ -150,76 +182,89 @@ List<PanelBit> _tableBits(
             tableSourceSection(controller, e, write, begin, commit),
           ],
         ),
-      ])
-    else
-      PanelBit(PanelSection.content, children: [
-        _sheetSource(context, controller, e),
-      ]),
-    // One mechanism for three asks: a chip where a column says W, a
-    // highlighted row, a larger points column.
-    PanelBit(PanelSection.content, children: [
-      CanvasExpander(
-        key: const ValueKey("fold-tableRules"),
-        label: "Special cells",
-        remember: "tableRules",
-        trailing: e.rules.isEmpty ? null : "${e.rules.length}",
-        children: [
-          for (var i = 0; i < e.rules.length; i++)
-            _tableRuleSettings(e, i, write, begin, commit),
-          CanvasControlGroup(label: "Add", hideCaption: true, children: [
-            CanvasIconButton(
-              icon: Icons.add_box_outlined,
-              tooltip: "Add a rule",
-              onPressed: () {
-                begin();
-                write(e.copyWith(rules: [
-                  ...e.rules,
-                  const TableRule(
-                      look: TableCellStyle(background: Color(0xFF2E7D32))),
-                ]));
-                commit();
-              },
-            ),
-            const CanvasHint(
-                "A rule says which cells look different and how. Leave the "
-                "column, the row or the text blank to mean any of them -- "
-                "so a column and a word is a chip wherever that word "
-                "appears, a row on its own is a highlighted row, and a "
-                "column on its own restyles the whole column."),
-          ]),
-        ],
-      )
-    ]),
-    // How its arrival brings it in: whole, or a row or column at a time
-    // (for rows read in turn).
-    PanelBit(PanelSection.motion,
-        summary: e.turn == TableTurn.together ? "" : e.turn.label,
-        children: [
-          CanvasControlGroup(
-              key: const ValueKey("tableTurnGroup"),
-              label: "Arrives",
-              hideCaption: true,
-              rule: false,
-              children: [
-                panelRow([
-                  cell(CanvasDropdown<TableTurn>(
-                    key: const ValueKey("tableTurn"),
-                    label: "Arrives",
-                    value: e.turn,
-                    options: [for (var t in TableTurn.values) (t, t.label)],
-                    onChanged: (v) {
-                      begin();
-                      write(e.copyWith(turn: v));
-                      commit();
-                    },
-                  )),
+      ]);
+
+  /// _rulesBit is the Special cells fold: each rule's own fold, and the way to
+  /// add one.
+  ///
+  /// One mechanism for three asks: a chip where a column says W, a
+  /// highlighted row, a larger points column.
+  PanelBit _rulesBit() => PanelBit(PanelSection.content, children: [
+        CanvasExpander(
+          key: const ValueKey("fold-tableRules"),
+          label: "Special cells",
+          remember: "tableRules",
+          trailing: e.rules.isEmpty ? null : "${e.rules.length}",
+          children: [
+            for (var i = 0; i < e.rules.length; i++)
+              _TableRuleBits(e, i, write, begin, commit).fold(),
+            CanvasControlGroup(label: "Add", hideCaption: true, children: [
+              CanvasIconButton(
+                icon: Icons.add_box_outlined,
+                tooltip: "Add a rule",
+                onPressed: () {
+                  begin();
+                  write(e.copyWith(rules: [
+                    ...e.rules,
+                    const TableRule(
+                        look: TableCellStyle(background: Color(0xFF2E7D32))),
+                  ]));
+                  commit();
+                },
+              ),
+              const CanvasHint(
+                  "A rule says which cells look different and how. Leave the "
+                  "column, the row or the text blank to mean any of them -- "
+                  "so a column and a word is a chip wherever that word "
+                  "appears, a row on its own is a highlighted row, and a "
+                  "column on its own restyles the whole column."),
+            ]),
+          ],
+        )
+      ]);
+
+  /// _arrivesBit is how the table arrives: all together, or by row or column.
+  ///
+  /// How its arrival brings it in: whole, or a row or column at a time
+  /// (for rows read in turn).
+  PanelBit _arrivesBit() => PanelBit(PanelSection.motion,
+          summary: e.turn == TableTurn.together ? "" : e.turn.label,
+          children: [
+            CanvasControlGroup(
+                key: const ValueKey("tableTurnGroup"),
+                label: "Arrives",
+                hideCaption: true,
+                rule: false,
+                children: [
+                  panelRow([
+                    cell(CanvasDropdown<TableTurn>(
+                      key: const ValueKey("tableTurn"),
+                      label: "Arrives",
+                      value: e.turn,
+                      options: [for (var t in TableTurn.values) (t, t.label)],
+                      onChanged: (v) {
+                        begin();
+                        write(e.copyWith(turn: v));
+                        commit();
+                      },
+                    )),
+                  ]),
                 ]),
-              ]),
-        ]),
-    // Everything about the look, below the content: setting a table up
-    // starts with the data and the order.
-    PanelBit(PanelSection.look, children: [
-      CanvasControlGroup(label: "Headers", children: [
+          ]);
+
+  // Everything about the look, below the content: setting a table up
+  // starts with the data and the order.
+  PanelBit _lookBit() => PanelBit(PanelSection.look, children: [
+        _headersGroup(),
+        _lookGroup(),
+        _typeFold("Header type", e.headerSpec,
+            (spec) => write(e.copyWith(headerSpec: spec)), "tableHeader"),
+        _typeFold("Cell type", e.cellSpec,
+            (spec) => write(e.copyWith(cellSpec: spec)), "tableCell"),
+      ]);
+
+  /// _headersGroup is the header row and header column switches.
+  Widget _headersGroup() => CanvasControlGroup(label: "Headers", children: [
         CanvasToggle(
           label: "Header row",
           value: e.headerRow,
@@ -257,8 +302,18 @@ List<PanelBit> _tableBits(
             "the order can refer to it, and wants nothing written over "
             "the badges — the name is still there in the Table section "
             "above, it is simply not drawn or measured."),
-      ]),
-      CanvasControlGroup(label: "Look", children: [
+      ]);
+
+  /// _lookGroup is the table's colours, rules, padding, column sizing,
+  /// corners and picture size.
+  Widget _lookGroup() => CanvasControlGroup(label: "Look", children: [
+        ..._colourControls(),
+        ..._paddingControls(),
+        ..._sizeControls(),
+      ]);
+
+  /// _colourControls is the look's colours, rules, outline and zebra.
+  List<Widget> _colourControls() => [
         CanvasTextButton(
           key: const ValueKey("tableMatchCanvas"),
           icon: Icons.format_paint_outlined,
@@ -324,6 +379,11 @@ List<PanelBit> _tableBits(
             commit();
           },
         ),
+        ..._outlineAndZebra(),
+      ];
+
+  /// _outlineAndZebra is the outline switch and the zebra stripes.
+  List<Widget> _outlineAndZebra() => [
         CanvasToggle(
           label: "Outline",
           value: e.showOutline,
@@ -351,6 +411,11 @@ List<PanelBit> _tableBits(
             commit();
           },
         ),
+      ];
+
+  /// _paddingControls is the cell padding: one figure, or four once Sides is
+  /// on.
+  List<Widget> _paddingControls() => [
         CanvasNumberField(
           key: const ValueKey("tablePadding"),
           label: "Padding",
@@ -381,48 +446,28 @@ List<PanelBit> _tableBits(
             commit();
           },
         ),
-        if (!e.evenPadding) ...[
-          CanvasNumberField(
-            key: const ValueKey("tablePadTop"),
-            label: "Top",
-            value: e.topPad,
-            min: TableRange.padding.min,
-            max: TableRange.padding.max,
-            width: 50,
-            onChanged: (v) => write(e.copyWith(padTop: v)),
-            onCommit: commit,
-          ),
-          CanvasNumberField(
-            key: const ValueKey("tablePadRight"),
-            label: "Right",
-            value: e.rightPad,
-            min: TableRange.padding.min,
-            max: TableRange.padding.max,
-            width: 50,
-            onChanged: (v) => write(e.copyWith(padRight: v)),
-            onCommit: commit,
-          ),
-          CanvasNumberField(
-            key: const ValueKey("tablePadBottom"),
-            label: "Bottom",
-            value: e.bottomPad,
-            min: TableRange.padding.min,
-            max: TableRange.padding.max,
-            width: 50,
-            onChanged: (v) => write(e.copyWith(padBottom: v)),
-            onCommit: commit,
-          ),
-          CanvasNumberField(
-            key: const ValueKey("tablePadLeft"),
-            label: "Left",
-            value: e.leftPad,
-            min: TableRange.padding.min,
-            max: TableRange.padding.max,
-            width: 50,
-            onChanged: (v) => write(e.copyWith(padLeft: v)),
-            onCommit: commit,
-          ),
-        ],
+        if (!e.evenPadding)
+          for (var (side, value, apply) in [
+            ("Top", e.topPad, (double v) => e.copyWith(padTop: v)),
+            ("Right", e.rightPad, (double v) => e.copyWith(padRight: v)),
+            ("Bottom", e.bottomPad, (double v) => e.copyWith(padBottom: v)),
+            ("Left", e.leftPad, (double v) => e.copyWith(padLeft: v)),
+          ])
+            CanvasNumberField(
+              key: ValueKey("tablePad$side"),
+              label: side,
+              value: value,
+              min: TableRange.padding.min,
+              max: TableRange.padding.max,
+              width: 50,
+              onChanged: (v) => write(apply(v)),
+              onCommit: commit,
+            ),
+      ];
+
+  /// _sizeControls is how columns are sized, the corner radius and how much
+  /// of its cell a picture fills.
+  List<Widget> _sizeControls() => [
         // Column sizing as a state: dragging an edge writes every width,
         // and this is the way back. Content-sized differs from even, which
         // a button would hide.
@@ -462,50 +507,40 @@ List<PanelBit> _tableBits(
             "the cell padding. Less than one leaves room round the outside, "
             "which the padding cannot do on its own -- that is the words' "
             "margin as well."),
-      ]),
+      ];
+
+  /// _typeFold is a boxed fold holding one of the table's two type kits.
+  Widget _typeFold(String label, TextSpec spec, void Function(TextSpec) apply,
+          String remember) =>
       boxed(
         context,
         CanvasExpander(
-          label: "Header type",
-          remember: "tableHeaderType",
-          trailing: "${e.headerSpec.fontSize.round()}",
+          label: label,
+          remember: "${remember}Type",
+          trailing: "${spec.fontSize.round()}",
           children: [
-            labelType(
-                TypeEdit(
-                    e.headerSpec,
-                    (spec) => write(e.copyWith(headerSpec: spec)),
-                    begin,
-                    commit),
-                label: "Header type",
-                remember: "tableHeader"),
+            labelType(TypeEdit(spec, apply, begin, commit),
+                label: label, remember: remember),
           ],
         ),
-      ),
-      boxed(
-        context,
-        CanvasExpander(
-          label: "Cell type",
-          remember: "tableCellType",
-          trailing: "${e.cellSpec.fontSize.round()}",
-          children: [
-            labelType(
-                TypeEdit(e.cellSpec,
-                    (spec) => write(e.copyWith(cellSpec: spec)), begin, commit),
-                label: "Cell type",
-                remember: "tableCell"),
-          ],
-        ),
-      ),
-    ]),
-    // Its animation is the Chain's Motion view.
-  ];
+      );
 }
 
-/// _tableRuleSettings is one rule: which cells, and what they look like.
-Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
-    VoidCallback begin, VoidCallback commit) {
-  var rule = e.rules[index];
+/// _TableRuleBits is one rule's fold in the Special cells section: which
+/// cells it reaches, and what they look like.
+class _TableRuleBits {
+  _TableRuleBits(this.e, this.index, this.write, this.begin, this.commit);
 
+  final TableElement e;
+  final int index;
+  final SettingsWrite write;
+  final VoidCallback begin;
+  final VoidCallback commit;
+
+  TableRule get rule => e.rules[index];
+  TableCellStyle get style => rule.look;
+
+  /// put writes [next] as this rule, live, for a commit to end.
   void put(TableRule next) {
     begin();
     var out = [...e.rules];
@@ -513,22 +548,30 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
     write(e.copyWith(rules: out));
   }
 
+  /// now writes [next] as this rule in one undo step.
   void now(TableRule next) {
     put(next);
     commit();
   }
 
-  var style = rule.look;
   void styled(TableCellStyle next) => now(rule.copyWith(look: next));
 
-  return CanvasExpander(
-    // Named for what it does, not "Rule 3", so the list reads unopened.
-    label: ruleName(e, index),
-    // Remembered like every section, so a rule being worked on stays open
-    // when the element is reselected.
-    remember: "tableRule$index",
-    children: [
-      CanvasControlGroup(label: "Which cells", children: [
+  /// fold is the rule's fold: Which cells, then Look.
+  Widget fold() => CanvasExpander(
+        // Named for what it does, not "Rule 3", so the list reads unopened.
+        label: ruleName(e, index),
+        // Remembered like every section, so a rule being worked on stays open
+        // when the element is reselected.
+        remember: "tableRule$index",
+        children: [
+          _whichCells(),
+          _look(),
+        ],
+      );
+
+  /// _whichCells is which cells the rule takes: its column, its rows, and the
+  /// text they match.
+  Widget _whichCells() => CanvasControlGroup(label: "Which cells", children: [
         CanvasTextField(
           label: "Column",
           value: rule.column,
@@ -571,24 +614,46 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
             "row, 2:4 a block of them, >1 everything under the header. Left "
             "blank either means any, which is what a rule about the other one "
             "wants."),
-      ]),
-      CanvasControlGroup(label: "Look", children: [
+      ]);
+
+  /// _lookField is one of the look's number fields, written as typed.
+  Widget _lookField(String label, double value, SetRange range, double width,
+          TableCellStyle Function(double) apply,
+          {int decimals = 1}) =>
+      CanvasNumberField(
+        label: label,
+        value: value,
+        min: range.min,
+        max: range.max,
+        decimals: decimals,
+        width: width,
+        onChanged: (v) => put(rule.copyWith(look: apply(v))),
+        onCommit: commit,
+      );
+
+  /// _look is what the cells it reaches look like, a row at a time: colours,
+  /// type, room, edges, alignment.
+  Widget _look() => CanvasControlGroup(label: "Look", children: [
+        ..._colourRow(),
+        const CanvasLineBreak(),
+        ..._typeRow(),
+        const CanvasLineBreak(),
+        ..._roomRow(),
+        const CanvasLineBreak(),
+        ..._edgesRow(),
+        const CanvasLineBreak(),
+        ..._alignRow(),
+      ]);
+
+  List<Widget> _colourRow() => [
         CanvasColorButton(
           label: "Background",
           color: style.background,
           onChanged: (c) => styled(style.copyWith(background: c)),
         ),
         // Beside the colour it rounds, not three rows below.
-        CanvasNumberField(
-          label: "Radius",
-          value: style.radius,
-          min: TableRange.lookRadius.min,
-          max: TableRange.lookRadius.max,
-          decimals: 1,
-          width: 54,
-          onChanged: (v) => put(rule.copyWith(look: style.copyWith(radius: v))),
-          onCommit: commit,
-        ),
+        _lookField("Radius", style.radius, TableRange.lookRadius, 54,
+            (v) => style.copyWith(radius: v)),
         CanvasColorButton(
           label: "Text",
           color: style.textColor,
@@ -599,18 +664,13 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           color: style.borderColor,
           onChanged: (c) => styled(style.copyWith(borderColor: c)),
         ),
-        const CanvasLineBreak(),
-        CanvasNumberField(
-          label: "Size",
-          value: style.fontScale,
-          min: TableRange.lookSize.min,
-          max: TableRange.lookSize.max,
-          decimals: 2,
-          width: 54,
-          onChanged: (v) =>
-              put(rule.copyWith(look: style.copyWith(fontScale: v))),
-          onCommit: commit,
-        ),
+      ];
+
+  List<Widget> _typeRow() => [
+        _lookField("Size", style.fontScale, TableRange.lookSize, 54,
+            (v) => style.copyWith(fontScale: v),
+            decimals: 2),
+
         // A list, not a number: weight has nine values, and a scrubbed field
         // would move through nine hundred doing nothing between them.
         CanvasDropdown<int>(
@@ -623,108 +683,42 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
           ],
           onChanged: (v) => styled(style.copyWith(weight: v)),
         ),
-        CanvasNumberField(
-          label: "Border w",
-          value: style.borderWidth,
-          min: TableRange.lookBorder.min,
-          max: TableRange.lookBorder.max,
-          decimals: 1,
-          width: 58,
-          onChanged: (v) =>
-              put(rule.copyWith(look: style.copyWith(borderWidth: v))),
-          onCommit: commit,
-        ),
-        const CanvasLineBreak(),
-        CanvasNumberField(
-          label: "Min width",
-          value: style.minWidth,
-          min: TableRange.lookLeast.min,
-          max: TableRange.lookLeast.max,
-          decimals: 1,
-          width: 62,
-          onChanged: (v) =>
-              put(rule.copyWith(look: style.copyWith(minWidth: v))),
-          onCommit: commit,
-        ),
-        CanvasNumberField(
-          label: "Min height",
-          value: style.minHeight,
-          min: TableRange.lookLeast.min,
-          max: TableRange.lookLeast.max,
-          decimals: 1,
-          width: 66,
-          onChanged: (v) =>
-              put(rule.copyWith(look: style.copyWith(minHeight: v))),
-          onCommit: commit,
-        ),
+        _lookField("Border w", style.borderWidth, TableRange.lookBorder, 58,
+            (v) => style.copyWith(borderWidth: v)),
+      ];
+
+  /// _roomRow is the room the rule's cells take: least width and height, letter
+  /// width and spacing, nudges and padding.
+  List<Widget> _roomRow() => [
+        _lookField("Min width", style.minWidth, TableRange.lookLeast, 62,
+            (v) => style.copyWith(minWidth: v)),
+        _lookField("Min height", style.minHeight, TableRange.lookLeast, 66,
+            (v) => style.copyWith(minHeight: v)),
         // Only on a whole-cell rule: the pitch lays out the whole cell, so a
         // one-letter rule would respace the others.
         if (rule.match.isEmpty) ...[
-          CanvasNumberField(
-            label: "Letter width",
-            value: style.letterWidth,
-            min: TableRange.letterWidth.min,
-            max: TableRange.letterWidth.max,
-            decimals: 1,
-            width: 66,
-            onChanged: (v) =>
-                put(rule.copyWith(look: style.copyWith(letterWidth: v))),
-            onCommit: commit,
-          ),
-          CanvasNumberField(
-            label: "Letter space",
-            value: style.letterSpacing,
-            min: TableRange.letterSpacing.min,
-            max: TableRange.letterSpacing.max,
-            decimals: 1,
-            width: 66,
-            onChanged: (v) =>
-                put(rule.copyWith(look: style.copyWith(letterSpacing: v))),
-            onCommit: commit,
-          ),
+          _lookField("Letter width", style.letterWidth, TableRange.letterWidth,
+              66, (v) => style.copyWith(letterWidth: v)),
+          _lookField(
+              "Letter space",
+              style.letterSpacing,
+              TableRange.letterSpacing,
+              66,
+              (v) => style.copyWith(letterSpacing: v)),
         ],
-        CanvasNumberField(
-          label: "Nudge X",
-          value: style.nudgeX,
-          min: TableRange.nudge.min,
-          max: TableRange.nudge.max,
-          decimals: 1,
-          width: 58,
-          onChanged: (v) => put(rule.copyWith(look: style.copyWith(nudgeX: v))),
-          onCommit: commit,
-        ),
-        CanvasNumberField(
-          label: "Nudge Y",
-          value: style.nudgeY,
-          min: TableRange.nudge.min,
-          max: TableRange.nudge.max,
-          decimals: 1,
-          width: 58,
-          onChanged: (v) => put(rule.copyWith(look: style.copyWith(nudgeY: v))),
-          onCommit: commit,
-        ),
-        CanvasNumberField(
-          label: "Text space",
-          value: style.textPad,
-          min: TableRange.textPad.min,
-          max: TableRange.textPad.max,
-          decimals: 1,
-          width: 62,
-          onChanged: (v) =>
-              put(rule.copyWith(look: style.copyWith(textPad: v))),
-          onCommit: commit,
-        ),
-        CanvasNumberField(
-          label: "Padding",
-          value: style.inset,
-          min: TableRange.inset.min,
-          max: TableRange.inset.max,
-          decimals: 1,
-          width: 54,
-          onChanged: (v) => put(rule.copyWith(look: style.copyWith(inset: v))),
-          onCommit: commit,
-        ),
-        const CanvasLineBreak(),
+        _lookField("Nudge X", style.nudgeX, TableRange.nudge, 58,
+            (v) => style.copyWith(nudgeX: v)),
+        _lookField("Nudge Y", style.nudgeY, TableRange.nudge, 58,
+            (v) => style.copyWith(nudgeY: v)),
+        _lookField("Text space", style.textPad, TableRange.textPad, 62,
+            (v) => style.copyWith(textPad: v)),
+        _lookField("Padding", style.inset, TableRange.inset, 54,
+            (v) => style.copyWith(inset: v)),
+      ];
+
+  /// _edgesRow is which edges of the rule's cells get a border, whether its
+  /// look fills the cell, and redaction.
+  List<Widget> _edgesRow() => [
         // Which edges get the border: four buttons, as top and bottom are two
         // decisions, not a named style.
         for (var (at, icon, name) in const [
@@ -757,7 +751,11 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
             value: style.redact,
             onChanged: (v) => styled(style.copyWith(redact: v)),
           ),
-        const CanvasLineBreak(),
+      ];
+
+  /// _alignRow is how the rule's cells line up across and down, and the way to
+  /// remove the rule.
+  List<Widget> _alignRow() => [
         // On the rule, not only the table's type: a numbers column wants
         // right alignment and the names beside it do not.
         CanvasDropdown<String>(
@@ -820,9 +818,7 @@ Widget _tableRuleSettings(TableElement e, int index, SettingsWrite write,
             "ink does not sit in the middle of the room the font gives them "
             "-- a W often does not. The box stays where it is, since the "
             "boxes being in line is the point of a letter width."),
-      ]),
-    ],
-  );
+      ];
 }
 
 /// _sheetSource is where a table's numbers come from while its sheet is

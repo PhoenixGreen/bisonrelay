@@ -30,12 +30,18 @@ class DataSel {
   const DataSel(this.anchorRow, this.anchorCol, this.focusRow, this.focusCol);
   const DataSel.at(int r, int c) : this(r, c, r, c);
 
+  /// range is the cells the selection covers, whichever way it was dragged.
   CellRange get range => CellRange(
       math.min(anchorRow, focusRow),
       math.min(anchorCol, focusCol),
       math.max(anchorRow, focusRow),
       math.max(anchorCol, focusCol));
-  DataSel extendedTo(int r, int c) => DataSel(anchorRow, anchorCol, r, c);
+
+  /// _extendedTo is this selection stretched to row [r], column [c] from the
+  /// same anchor.
+  DataSel _extendedTo(int r, int c) => DataSel(anchorRow, anchorCol, r, c);
+
+  /// single is whether the selection is one cell.
   bool get single => anchorRow == focusRow && anchorCol == focusCol;
 
   @override
@@ -82,6 +88,7 @@ class DataGridLook {
       selection: Color(0x2A000000 | StudioInk.tableRgb),
       edge: Color(0xFF1FB487));
 
+  /// theme is the grid's look in the app's colours.
   static DataGridLook theme(ColorScheme c) => DataGridLook(
       paper: c.surfaceContainerLowest,
       line: c.outlineVariant.withValues(alpha: 0.55),
@@ -310,6 +317,8 @@ class DataGridState extends State<DataGrid> {
     return Rect.fromCenter(center: Offset(x, y), width: 12, height: 12);
   }
 
+  /// _down picks the cell pressed (Shift stretches the selection) or starts a
+  /// fill from the handle; a second quick press on a cell edits it.
   void _down(PointerDownEvent e) {
     if (e.kind == PointerDeviceKind.trackpad) return;
     if (_editing != null) _commit();
@@ -326,7 +335,7 @@ class DataGridState extends State<DataGrid> {
     _lastDown = now;
     _lastDownAt = (r, c);
     if (HardwareKeyboard.instance.isShiftPressed) {
-      _select(_now.extendedTo(r, c));
+      _select(_now._extendedTo(r, c));
     } else {
       _select(DataSel.at(r, c));
     }
@@ -334,6 +343,7 @@ class DataGridState extends State<DataGrid> {
     if (again) _startEdit();
   }
 
+  /// _move carries on a fill, down or across, or stretches the selection.
   void _move(PointerMoveEvent e) {
     if (_filling) {
       var (r, c) = _cellAt(e.localPosition);
@@ -352,7 +362,7 @@ class DataGridState extends State<DataGrid> {
     if (!_dragging || _editing != null) return;
     var (r, c) = _cellAt(e.localPosition);
     if (r != _now.focusRow || c != _now.focusCol) {
-      _select(_now.extendedTo(r, c));
+      _select(_now._extendedTo(r, c));
     }
   }
 
@@ -369,6 +379,8 @@ class DataGridState extends State<DataGrid> {
         from.r0, from.c0, math.max(from.r1, to.r1), math.max(from.c1, to.c1)));
   }
 
+  /// _headerDown picks a whole column or row from its header, or opens its menu
+  /// on a right click.
   void _headerDown(PointerDownEvent e, {required bool column}) {
     var local = e.localPosition;
     if (_editing != null) _commit();
@@ -580,6 +592,8 @@ class DataGridState extends State<DataGrid> {
     widget.onSelect(_now);
   }
 
+  /// _key is the grid's keys when nothing is being typed: arrows, Tab, Enter,
+  /// F2, Delete, select all, copy, cut, paste, undo and redo.
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (_editing != null) return KeyEventResult.ignored;
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -599,7 +613,7 @@ class DataGridState extends State<DataGrid> {
     };
     if (step != null) {
       _select(shift
-          ? s.extendedTo(s.focusRow + step.$1, s.focusCol + step.$2)
+          ? s._extendedTo(s.focusRow + step.$1, s.focusCol + step.$2)
           : DataSel.at(s.anchorRow + step.$1, s.anchorCol + step.$2));
       return KeyEventResult.handled;
     }
@@ -680,54 +694,7 @@ class DataGridState extends State<DataGrid> {
       child: ColoredBox(
         color: look.paper,
         child: Column(children: [
-          SizedBox(
-            height: dataRowHeight,
-            child: Row(children: [
-              Container(
-                width: dataHeaderWidth,
-                decoration: BoxDecoration(
-                    color: look.head,
-                    border: Border(
-                        right: BorderSide(color: look.line),
-                        bottom: BorderSide(color: look.line))),
-              ),
-              Expanded(
-                child: ClipRect(
-                  child: Stack(children: [
-                    Positioned.fill(
-                      child: Listener(
-                        onPointerDown: (e) => _headerDown(e, column: true),
-                        child: CustomPaint(
-                          key: const ValueKey("dataGridColumns"),
-                          size: Size.infinite,
-                          painter: _Headers(
-                              look: look,
-                              scroll: _h,
-                              columns: true,
-                              count: cols,
-                              from: widget.sel.range.c0,
-                              to: widget.sel.range.c1),
-                        ),
-                      ),
-                    ),
-                    if (ends)
-                      AnimatedBuilder(
-                        animation: _h,
-                        builder: (context, child) => Positioned(
-                            key: const ValueKey("dataGridColumnEnds"),
-                            left: cols * dataColumnWidth -
-                                (_h.hasClients ? _h.offset : 0),
-                            top: 0,
-                            bottom: 0,
-                            width: dataColumnWidth,
-                            child: child!),
-                        child: _ends(rows: false),
-                      ),
-                  ]),
-                ),
-              ),
-            ]),
-          ),
+          _columnHeads(look, rows, cols, ends),
           Expanded(
             child: ClipRect(
               child: Stack(children: [
@@ -735,133 +702,14 @@ class DataGridState extends State<DataGrid> {
                   child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(
-                          width: dataHeaderWidth,
-                          child: ClipRect(
-                            child: Listener(
-                              onPointerDown: (e) =>
-                                  _headerDown(e, column: false),
-                              child: CustomPaint(
-                                key: const ValueKey("dataGridRows"),
-                                size: Size.infinite,
-                                painter: _Headers(
-                                    look: look,
-                                    scroll: _v,
-                                    columns: false,
-                                    count: rows,
-                                    from: widget.sel.range.r0,
-                                    to: widget.sel.range.r1),
-                              ),
-                            ),
-                          ),
-                        ),
+                        _rowHeads(look, rows),
                         Expanded(
                           child: ClipRect(
                             child: Stack(children: [
-                              Positioned.fill(
-                                child: Scrollbar(
-                                  controller: _v,
-                                  thumbVisibility: true,
-                                  child: SingleChildScrollView(
-                                    controller: _v,
-                                    child: Scrollbar(
-                                      controller: _h,
-                                      thumbVisibility: true,
-                                      child: SingleChildScrollView(
-                                        controller: _h,
-                                        scrollDirection: Axis.horizontal,
-                                        // Room past the last row and column for
-                                        // their ends.
-                                        child: SizedBox(
-                                            width: (cols + (ends ? 1 : 0)) *
-                                                dataColumnWidth,
-                                            height: (rows + (ends ? 1.5 : 0)) *
-                                                dataRowHeight),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: CustomPaint(
-                                    key: const ValueKey("dataGridCells"),
-                                    painter: _Cells(
-                                      sheet: widget.sheet,
-                                      shown: _shown,
-                                      sel: widget.sel,
-                                      outlines: widget.outlines,
-                                      look: look,
-                                      v: _v,
-                                      h: _h,
-                                      repaint: widget.images == null
-                                          ? scrolled
-                                          : Listenable.merge(
-                                              [scrolled, widget.images]),
-                                      images: widget.images,
-                                      flash: widget.flash,
-                                      editing: _editing,
-                                      fillTo: _fillTo,
-                                      handle: widget.onFill != null,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Positioned.fill(
-                                child: Listener(
-                                  key: const ValueKey("dataGridPointer"),
-                                  behavior: HitTestBehavior.translucent,
-                                  onPointerDown: _down,
-                                  onPointerMove: _move,
-                                  onPointerUp: (_) => _up(),
-                                  onPointerCancel: (_) {
-                                    _dragging = false;
-                                    _filling = false;
-                                    setState(() => _fillTo = null);
-                                  },
-                                ),
-                              ),
-                              if (_editing case (var r, var c))
-                                AnimatedBuilder(
-                                  animation: scrolled,
-                                  builder: (context, _) => Positioned(
-                                    left: c * dataColumnWidth - _h.offset,
-                                    top: r * dataRowHeight - _v.offset,
-                                    height: dataRowHeight,
-                                    width: math.max(dataColumnWidth * 1.6, 160),
-                                    child: Focus(
-                                      onKeyEvent: _editKey,
-                                      skipTraversal: true,
-                                      child: Material(
-                                        color: look.paper,
-                                        child: TextField(
-                                          key: const ValueKey("dataGridEditor"),
-                                          controller: _edit,
-                                          focusNode: _editFocus,
-                                          style: TextStyle(
-                                              fontSize: 13, color: look.ink),
-                                          cursorColor: look.edge,
-                                          decoration: InputDecoration(
-                                            isDense: true,
-                                            contentPadding:
-                                                const EdgeInsets.symmetric(
-                                                    horizontal: 6, vertical: 6),
-                                            enabledBorder: OutlineInputBorder(
-                                                borderRadius: BorderRadius.zero,
-                                                borderSide: BorderSide(
-                                                    color: look.edge,
-                                                    width: 2)),
-                                            focusedBorder: OutlineInputBorder(
-                                                borderRadius: BorderRadius.zero,
-                                                borderSide: BorderSide(
-                                                    color: look.edge,
-                                                    width: 2)),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                              _scrollers(rows, cols, ends),
+                              _cellsPainted(look, scrolled),
+                              _pointer(),
+                              ..._cellEditor(look, scrolled),
                             ]),
                           ),
                         ),
@@ -887,6 +735,187 @@ class DataGridState extends State<DataGrid> {
       ),
     );
   }
+
+  /// _columnHeads is the strip of column letters over the grid, with the
+  /// corner box and, where the sheet can grow, the end past the last column.
+  Widget _columnHeads(DataGridLook look, int rows, int cols, bool ends) =>
+      SizedBox(
+        height: dataRowHeight,
+        child: Row(children: [
+          Container(
+            width: dataHeaderWidth,
+            decoration: BoxDecoration(
+                color: look.head,
+                border: Border(
+                    right: BorderSide(color: look.line),
+                    bottom: BorderSide(color: look.line))),
+          ),
+          Expanded(
+            child: ClipRect(
+              child: Stack(children: [
+                Positioned.fill(
+                  child: Listener(
+                    onPointerDown: (e) => _headerDown(e, column: true),
+                    child: CustomPaint(
+                      key: const ValueKey("dataGridColumns"),
+                      size: Size.infinite,
+                      painter: _Headers(
+                          look: look,
+                          scroll: _h,
+                          columns: true,
+                          count: cols,
+                          from: widget.sel.range.c0,
+                          to: widget.sel.range.c1),
+                    ),
+                  ),
+                ),
+                if (ends)
+                  AnimatedBuilder(
+                    animation: _h,
+                    builder: (context, child) => Positioned(
+                        key: const ValueKey("dataGridColumnEnds"),
+                        left: cols * dataColumnWidth -
+                            (_h.hasClients ? _h.offset : 0),
+                        top: 0,
+                        bottom: 0,
+                        width: dataColumnWidth,
+                        child: child!),
+                    child: _ends(rows: false),
+                  ),
+              ]),
+            ),
+          ),
+        ]),
+      );
+
+  /// _rowHeads is the column of row numbers down the grid's side.
+  Widget _rowHeads(DataGridLook look, int rows) => SizedBox(
+        width: dataHeaderWidth,
+        child: ClipRect(
+          child: Listener(
+            onPointerDown: (e) => _headerDown(e, column: false),
+            child: CustomPaint(
+              key: const ValueKey("dataGridRows"),
+              size: Size.infinite,
+              painter: _Headers(
+                  look: look,
+                  scroll: _v,
+                  columns: false,
+                  count: rows,
+                  from: widget.sel.range.r0,
+                  to: widget.sel.range.r1),
+            ),
+          ),
+        ),
+      );
+
+  /// _scrollers is the grid's two scroll views and their bars, over an empty
+  /// box the sheet's size: the cells are painted on top, in view only.
+  Widget _scrollers(int rows, int cols, bool ends) => Positioned.fill(
+        child: Scrollbar(
+          controller: _v,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _v,
+            child: Scrollbar(
+              controller: _h,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: _h,
+                scrollDirection: Axis.horizontal,
+                // Room past the last row and column for
+                // their ends.
+                child: SizedBox(
+                    width: (cols + (ends ? 1 : 0)) * dataColumnWidth,
+                    height: (rows + (ends ? 1.5 : 0)) * dataRowHeight),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  /// _cellsPainted is the cells in view, painted again as the grid scrolls.
+  Widget _cellsPainted(DataGridLook look, Listenable scrolled) =>
+      Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(
+            key: const ValueKey("dataGridCells"),
+            painter: _Cells(
+              sheet: widget.sheet,
+              shown: _shown,
+              sel: widget.sel,
+              outlines: widget.outlines,
+              look: look,
+              v: _v,
+              h: _h,
+              repaint: widget.images == null
+                  ? scrolled
+                  : Listenable.merge([scrolled, widget.images]),
+              images: widget.images,
+              flash: widget.flash,
+              editing: _editing,
+              fillTo: _fillTo,
+              handle: widget.onFill != null,
+            ),
+          ),
+        ),
+      );
+
+  /// _pointer is what takes the grid's presses, drags and fill-handle pulls.
+  Widget _pointer() => Positioned.fill(
+        child: Listener(
+          key: const ValueKey("dataGridPointer"),
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _down,
+          onPointerMove: _move,
+          onPointerUp: (_) => _up(),
+          onPointerCancel: (_) {
+            _dragging = false;
+            _filling = false;
+            setState(() => _fillTo = null);
+          },
+        ),
+      );
+
+  /// _cellEditor is the field over the cell being typed in, moving with the
+  /// scroll.
+  List<Widget> _cellEditor(DataGridLook look, Listenable scrolled) => [
+        if (_editing case (var r, var c))
+          AnimatedBuilder(
+            animation: scrolled,
+            builder: (context, _) => Positioned(
+              left: c * dataColumnWidth - _h.offset,
+              top: r * dataRowHeight - _v.offset,
+              height: dataRowHeight,
+              width: math.max(dataColumnWidth * 1.6, 160),
+              child: Focus(
+                onKeyEvent: _editKey,
+                skipTraversal: true,
+                child: Material(
+                  color: look.paper,
+                  child: TextField(
+                    key: const ValueKey("dataGridEditor"),
+                    controller: _edit,
+                    focusNode: _editFocus,
+                    style: TextStyle(fontSize: 13, color: look.ink),
+                    cursorColor: look.edge,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 6),
+                      enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.zero,
+                          borderSide: BorderSide(color: look.edge, width: 2)),
+                      focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.zero,
+                          borderSide: BorderSide(color: look.edge, width: 2)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ];
 }
 
 /// _Headers paints the headers in view, the selection's lit.

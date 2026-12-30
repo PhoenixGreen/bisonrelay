@@ -53,6 +53,8 @@ extension _ChartsGallery on ChartsDesignState {
         .any((en) => en.key.startsWith(q) && en.value.contains(k.type));
   }
 
+  /// _galleryView is the gallery in the middle: the kinds that fit the ticked
+  /// columns, or the designs of the kind opened.
   Widget _galleryView(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var p = _picks;
@@ -118,6 +120,8 @@ extension _ChartsGallery on ChartsDesignState {
     ]);
   }
 
+  /// _kindGrid is a card for every kind of chart, the ones that can show the
+  /// ticked columns first and the best one marked.
   Widget _kindGrid(BuildContext context, Picks p) {
     final colors = ThemeNotifier.of(context).colors;
     var best = bestKind(p);
@@ -140,88 +144,6 @@ extension _ChartsGallery on ChartsDesignState {
       var bySuit = suits[b.type]!.score.compareTo(suits[a.type]!.score);
       return bySuit != 0 ? bySuit : order[a.type]!.compareTo(order[b.type]!);
     });
-    Widget card(ChartKind k, bool fits) {
-      var preset = k.presets.firstWhere(
-          (pr) => _g.use == null || pr.uses.contains(_g.use),
-          orElse: () => k.presets.first);
-      var chart = fits ? _galleryChart(k, preset) : null;
-      var suit = suits[k.type] ?? KindFit.good;
-      return Opacity(
-        opacity: !fits
-            ? 0.45
-            : suit.poor
-                ? 0.7
-                : 1,
-        child: Material(
-          color: colors.surfaceContainerHigh,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(
-                  color: k.type == best && fits
-                      ? colors.primary
-                      : colors.outlineVariant)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: ValueKey("chartsKind-${k.type.name}"),
-            onTap: fits
-                ? () => setState(() {
-                      _g.kind = k.type;
-                      _g.preset = null;
-                      _g.mods = {};
-                    })
-                : null,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(7),
-                        child: chart == null
-                            ? ColoredBox(
-                                color: colors.surfaceContainerHighest,
-                                child: Center(
-                                    child: Text(k.type.label,
-                                        style: TextStyle(
-                                            color: colors.onSurfaceVariant))))
-                            : CustomPaint(
-                                size: Size.infinite,
-                                painter: FittedElementPainter(
-                                    _firstRows(chart), _galleryGround)),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(children: [
-                      Expanded(
-                        child: Text(
-                            "${k.type.label}${k.type == best && fits ? " · best fit" : ""}",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: colors.onSurface)),
-                      ),
-                      if (k.newBadge) _badge(context, "New", StudioInk.coral),
-                    ]),
-                    Text(!fits ? "Needs ${k.columnsWanted}" : suit.why ?? k.use,
-                        key: ValueKey("chartsKindSays-${k.type.name}"),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        // A warning in amber: the theme's tertiary is a panel
-                        // fill, and words in it vanish.
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            color: fits && suit.why == null
-                                ? colors.onSurfaceVariant
-                                : const Color(0xFFD99A3E))),
-                  ]),
-            ),
-          ),
-        ),
-      );
-    }
 
     // Every card built (a few dozen thumbnails), so none waits for a scroll.
     return SingleChildScrollView(
@@ -232,16 +154,124 @@ extension _ChartsGallery on ChartsDesignState {
           if (shown.isEmpty)
             Text("Nothing matches “$_g.query”.",
                 style: TextStyle(color: colors.onSurfaceVariant)),
-          studioCardGrid([for (var k in fit) card(k, true)]),
+          studioCardGrid(
+              [for (var k in fit) _kindCard(context, k, true, best, suits)]),
           if (unfit.isNotEmpty) ...[
             const StudioLabel("Need other columns"),
             Text("Tick columns like these on the left to use them.",
                 style:
                     TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
             const SizedBox(height: 8),
-            studioCardGrid([for (var k in unfit) card(k, false)]),
+            studioCardGrid([
+              for (var k in unfit) _kindCard(context, k, false, best, suits)
+            ]),
           ],
         ]));
+  }
+
+  /// _galleryCard is one card of the gallery: a thumbnail of [chart] (or
+  /// [empty] on a blank where it cannot be drawn), then [words] under it.
+  Widget _galleryCard(BuildContext context,
+      {required Key key,
+      required double opacity,
+      required Color edge,
+      double edgeWidth = 1.0,
+      VoidCallback? onTap,
+      ChartElement? chart,
+      Widget? empty,
+      required List<Widget> words}) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Opacity(
+      opacity: opacity,
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: edge, width: edgeWidth)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: chart == null
+                      ? ColoredBox(
+                          color: colors.surfaceContainerHighest, child: empty)
+                      : CustomPaint(
+                          size: Size.infinite,
+                          painter: FittedElementPainter(
+                              _firstRows(chart), _galleryGround)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              ...words,
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// _kindCard is a kind of chart drawn with the ticked columns, or faded
+  /// with what it needs where they do not suit it.
+  Widget _kindCard(BuildContext context, ChartKind k, bool fits,
+      ChartType? best, Map<ChartType, KindFit> suits) {
+    final colors = ThemeNotifier.of(context).colors;
+    var preset = k.presets.firstWhere(
+        (pr) => _g.use == null || pr.uses.contains(_g.use),
+        orElse: () => k.presets.first);
+    var chart = fits ? _galleryChart(k, preset) : null;
+    var suit = suits[k.type] ?? KindFit.good;
+    return _galleryCard(context,
+        key: ValueKey("chartsKind-${k.type.name}"),
+        opacity: !fits
+            ? 0.45
+            : suit.poor
+                ? 0.7
+                : 1,
+        edge: k.type == best && fits ? colors.primary : colors.outlineVariant,
+        onTap: fits
+            ? () => setState(() {
+                  _g.kind = k.type;
+                  _g.preset = null;
+                  _g.mods = {};
+                })
+            : null,
+        chart: chart,
+        empty: Center(
+            child: Text(k.type.label,
+                style: TextStyle(color: colors.onSurfaceVariant))),
+        words: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                  "${k.type.label}${k.type == best && fits ? " · best fit" : ""}",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface)),
+            ),
+            if (k.newBadge) _badge(context, "New", StudioInk.coral),
+          ]),
+          Text(!fits ? "Needs ${k.columnsWanted}" : suit.why ?? k.use,
+              key: ValueKey("chartsKindSays-${k.type.name}"),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              // A warning in amber: the theme's tertiary is a panel
+              // fill, and words in it vanish.
+              style: TextStyle(
+                  fontSize: 11.5,
+                  color: fits && suit.why == null
+                      ? colors.onSurfaceVariant
+                      : const Color(0xFFD99A3E))),
+        ]);
   }
 
   Widget _badge(BuildContext context, String text, Color colour) => Container(
@@ -259,80 +289,10 @@ extension _ChartsGallery on ChartsDesignState {
 
   ChartKind get _kind => chartKinds.firstWhere((k) => k.type == _g.kind);
 
+  /// _presetGrid is the designs of the kind opened, filtered to the use picked.
   Widget _presetGrid(BuildContext context, Picks p) {
     final colors = ThemeNotifier.of(context).colors;
     var kind = _kind;
-    Widget card(int i, ChartPreset pr) {
-      var needs = pr.needs?.call(p);
-      var chart = needs == null ? _galleryChart(kind, pr) : null;
-      return Opacity(
-        opacity: needs == null ? 1 : 0.45,
-        child: Material(
-          color: colors.surfaceContainerHigh,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(
-                  color:
-                      _g.preset == i ? colors.primary : colors.outlineVariant,
-                  width: _g.preset == i ? 2 : 1)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: ValueKey("chartsPreset-$i"),
-            onTap: needs != null
-                ? null
-                : () {
-                    setState(() {
-                      _g.preset = i;
-                      _g.mods = {};
-                    });
-                    _galleryPlay.forward(from: 0);
-                  },
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(7),
-                        child: chart == null
-                            ? ColoredBox(color: colors.surfaceContainerHighest)
-                            : CustomPaint(
-                                size: Size.infinite,
-                                painter: FittedElementPainter(
-                                    _firstRows(chart), _galleryGround)),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(children: [
-                      Expanded(
-                        child: Text(pr.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: colors.onSurface)),
-                      ),
-                      if (pr.plays) _badge(context, "Plays", StudioInk.amber),
-                    ]),
-                    Text(needs == null ? pr.says : "Needs $needs",
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 11.5, color: colors.onSurfaceVariant)),
-                    const SizedBox(height: 4),
-                    Wrap(spacing: 4, children: [
-                      for (var u in pr.uses)
-                        _badge(context, u.label,
-                            ChartsDesignState._useColours[u]!),
-                    ]),
-                  ]),
-            ),
-          ),
-        ),
-      );
-    }
 
     var presets = [
       for (var (i, pr) in kind.presets.indexed)
@@ -372,10 +332,60 @@ extension _ChartsGallery on ChartsDesignState {
                   style: const TextStyle(fontSize: 12, color: StudioInk.amber)),
             ),
           const SizedBox(height: 10),
-          studioCardGrid([for (var (i, pr) in presets) card(i, pr)]),
+          studioCardGrid([
+            for (var (i, pr) in presets) _presetCard(context, kind, p, i, pr)
+          ]),
         ]));
   }
 
+  /// _presetCard is one of a kind's starting designs, faded with what it
+  /// needs where the ticked columns cannot draw it.
+  Widget _presetCard(
+      BuildContext context, ChartKind kind, Picks p, int i, ChartPreset pr) {
+    final colors = ThemeNotifier.of(context).colors;
+    var needs = pr.needs?.call(p);
+    return _galleryCard(context,
+        key: ValueKey("chartsPreset-$i"),
+        opacity: needs == null ? 1 : 0.45,
+        edge: _g.preset == i ? colors.primary : colors.outlineVariant,
+        edgeWidth: _g.preset == i ? 2 : 1,
+        onTap: needs != null
+            ? null
+            : () {
+                setState(() {
+                  _g.preset = i;
+                  _g.mods = {};
+                });
+                _galleryPlay.forward(from: 0);
+              },
+        chart: needs == null ? _galleryChart(kind, pr) : null,
+        words: [
+          Row(children: [
+            Expanded(
+              child: Text(pr.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface)),
+            ),
+            if (pr.plays) _badge(context, "Plays", StudioInk.amber),
+          ]),
+          Text(needs == null ? pr.says : "Needs $needs",
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 4, children: [
+            for (var u in pr.uses)
+              _badge(context, u.label, ChartsDesignState._useColours[u]!),
+          ]),
+        ]);
+  }
+
+  /// _galleryPanel is the side panel while the gallery is open: the picked
+  /// design's preview and the way to add it.
   Widget _galleryPanel(BuildContext context) {
     var p = _picks;
     var preset =
@@ -400,7 +410,18 @@ extension _ChartsGallery on ChartsDesignState {
         titleKey: const ValueKey("chartsTitle"),
         onUp: cancel,
       ),
-      quick: [
+      quick: _galleryQuick(chart, preset, p, cancel),
+      body: [
+        if (chart != null && mods.isNotEmpty) _galleryAddSection(mods),
+      ],
+    );
+  }
+
+  /// _galleryQuick is the picked design's preview, playing its arrival, with
+  /// Start with this and Cancel; a note until columns are ticked.
+  List<Widget> _galleryQuick(ChartElement? chart, ChartPreset? preset, Picks? p,
+          VoidCallback cancel) =>
+      [
         if (chart == null || p == null)
           const StudioNote(
               "Tick the columns to show on the left. Every kind of chart is "
@@ -441,43 +462,39 @@ extension _ChartsGallery on ChartsDesignState {
           studioButton("Cancel",
               key: const ValueKey("chartsGalleryCancel"), onPressed: cancel),
         ]),
-      ],
-      body: [
-        if (chart != null && mods.isNotEmpty)
-          studioSection(
-              remember: "charts.galleryAdd",
-              icon: Icons.add_circle_outline,
-              title: "Add to it",
-              summary: _g.mods.isEmpty
-                  ? "Nothing yet"
-                  : [for (var m in _g.mods) m.label].join(", "),
-              open: true,
-              children: [
-                studioGroup(
-                    "",
-                    [
-                      studioButtons([
-                        for (var m in mods)
-                          studioButton(m.label,
-                              key: ValueKey("chartsGalleryMod-${m.name}"),
-                              icon:
-                                  _g.mods.contains(m) ? Icons.check : Icons.add,
-                              primary: _g.mods.contains(m),
-                              tooltip: m.says,
-                              onPressed: () => setState(() =>
-                                  _g.mods.contains(m)
-                                      ? _g.mods.remove(m)
-                                      : _g.mods.add(m))),
-                      ]),
-                    ],
-                    help: "It sets the layout, labels, what's picked out, "
-                        "notes, grid and how it arrives. It keeps your data "
-                        "and words; the style sets the colours and "
-                        "typefaces."),
-              ]),
-      ],
-    );
-  }
+      ];
+
+  /// _galleryAddSection is Add to it: the modifiers that fit the kind, each a
+  /// button that adds or takes it away.
+  Widget _galleryAddSection(List<ChartModifier> mods) => studioSection(
+          remember: "charts.galleryAdd",
+          icon: Icons.add_circle_outline,
+          title: "Add to it",
+          summary: _g.mods.isEmpty
+              ? "Nothing yet"
+              : [for (var m in _g.mods) m.label].join(", "),
+          open: true,
+          children: [
+            studioGroup(
+                "",
+                [
+                  studioButtons([
+                    for (var m in mods)
+                      studioButton(m.label,
+                          key: ValueKey("chartsGalleryMod-${m.name}"),
+                          icon: _g.mods.contains(m) ? Icons.check : Icons.add,
+                          primary: _g.mods.contains(m),
+                          tooltip: m.says,
+                          onPressed: () => setState(() => _g.mods.contains(m)
+                              ? _g.mods.remove(m)
+                              : _g.mods.add(m))),
+                  ]),
+                ],
+                help: "It sets the layout, labels, what's picked out, "
+                    "notes, grid and how it arrives. It keeps your data "
+                    "and words; the style sets the colours and "
+                    "typefaces."),
+          ]);
 
   /// _makePreset puts [chart], made from the ticked columns, on the canvas
   /// as one of this sheet's charts, one undo step, and opens it.

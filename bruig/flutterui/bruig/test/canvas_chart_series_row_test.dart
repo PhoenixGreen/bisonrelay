@@ -1,16 +1,18 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/components/paint_spec.dart';
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_chart_series_row_test.dart is the list of series under a chart's
 // grid: which one is which, and where the rest of each one's settings live.
@@ -263,8 +265,8 @@ void main() {
     await press(tester, find.byKey(const ValueKey("seriesMore1")));
     await press(tester, find.byKey(const ValueKey("seriesSmooth1")));
 
-    // What the reader asked for is what the chart draws. Before, the panel
-    // wrote the chart's own setting and the series' override went on winning.
+    // What the series' switch says is what the chart draws: the series'
+    // own setting wins over the chart's.
     expect(chart().data.series[1].smoothOn(chart().smooth), isFalse,
         reason: "the switch has to change what is drawn");
     expect(chart().smooth, isFalse, reason: "and the chart's own with it");

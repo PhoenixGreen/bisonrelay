@@ -1,20 +1,19 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
-// canvas_chart_fixes_test.dart is what the Charts canvas showed (the owner,
-// 2026-11-14: "fix all ten items on the list"): stacked values covered,
-// negative bars growing from their tips, radial bars as rings with no
-// words, a pictogram with no values or room, funnels out of proportion,
-// pies named only in their legend, a scatter with no numbers across, a
-// timeline with no dates, small items without words, and three
-// collisions.
+// canvas_chart_fixes_test.dart is what the Charts canvas showed wrong: stacked
+// values covered, negative bars growing from their tips, radial bars as rings
+// with no words, a pictogram with no values or room, funnels out of proportion,
+// pies named only in their legend, a scatter with no numbers across, a timeline
+// with no dates, small items without words, and three collisions.
 
 const red = Color(0xFFFF0000), blue = Color(0xFF0000FF);
 

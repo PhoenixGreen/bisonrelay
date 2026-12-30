@@ -152,7 +152,6 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ThemeNotifier.of(context).colors;
     var heads = _heads;
     var cols = [for (var (i, h) in heads.indexed) (i, h)];
     var others = [
@@ -174,183 +173,201 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (made != null)
-            studioGroup("Made from another", [
-              SizedBox(
-                width: double.infinity,
-                child: Text(
-                    from == null
-                        ? "Its sheet has gone: it keeps what it had."
-                        : "${made.says(from, c.sheetById(made.other))}. It follows "
-                            "“${from.name}”: what is typed here is made again when "
-                            "that changes.",
-                    key: const ValueKey("dataStudioMadeFrom"),
-                    style: TextStyle(fontSize: 12.5, color: colors.onSurface)),
-              ),
-              studioButtons([
-                if (from != null)
-                  studioButton("Go to “${from.name}”",
-                      key: const ValueKey("dataStudioMadeOpen"),
-                      onPressed: () => widget.onOpen(from.id)),
-                studioButton("Stop following",
-                    key: const ValueKey("dataStudioMadeStop"),
-                    tooltip: "Keep the cells as they are, typed in from now on",
-                    onPressed: () => c.setSheet(s.copyWith(unmade: true))),
-              ]),
-            ]),
+          if (made != null) _madeFromGroup(context, made, from),
           studioGroup("Its shape", [
             _shapes(context),
           ]),
           ...switch (_kind) {
-            ReshapeKind.long => [
-                studioGroup(
-                    "Kept on every row",
-                    [
-                      _toggles([
-                        for (var (i, h) in cols)
-                          (
-                            "dataStudioReshapeKeep-$i",
-                            h,
-                            _keep.contains(i),
-                            () => setState(() => _keep.contains(i)
-                                ? _keep.remove(i)
-                                : _keep.add(i))
-                          ),
-                      ]),
-                    ],
-                    help: "Every other column becomes a row: its heading in "
-                        "“Series”, its number in “Value”. A column a club "
-                        "becomes a row a club a season."),
-              ],
-            ReshapeKind.wide => [
-                studioGroup("", [
-                  studioRow([
-                    _drop("dataStudioReshapeRows", "A row for each", _rows,
-                        cols, (v) => setState(() => _rows = v)),
-                    _drop("dataStudioReshapeColumns", "A column for each",
-                        _columns, cols, (v) => setState(() => _columns = v)),
-                  ]),
-                ]),
-                // Filled from one column, or several: a column a word each.
-                studioGroup(
-                    "Filled from",
-                    [
-                      _toggles([
-                        for (var (i, h) in cols)
-                          if (i != _rows && i != _columns)
-                            (
-                              "dataStudioReshapeValue-$i",
-                              h,
-                              _values.contains(i),
-                              () => setState(() {
-                                    if (_values.contains(i)) {
-                                      if (_values.length > 1) _values.remove(i);
-                                    } else {
-                                      _values.add(i);
-                                    }
-                                    _value = (_values.toList()..sort()).first;
-                                  })
-                            ),
-                      ]),
-                    ],
-                    help: "A row a club a season becomes a column a season: "
-                        "what a line chart of several clubs reads."),
-              ],
-            ReshapeKind.group => [
-                studioGroup("", [
-                  studioRow([
-                    _drop("dataStudioReshapeBy", "Rows with the same", _by,
-                        cols, (v) => setState(() => _by = v)),
-                    studioDrop<Aggregate>(
-                        key: const ValueKey("dataStudioReshapeHow"),
-                        label: "Their numbers",
-                        value: _how,
-                        options: [
-                          for (var a in Aggregate.values) (a, a.label),
-                        ],
-                        onChanged: (v) => setState(() => _how = v)),
-                  ]),
-                ]),
-              ],
-            ReshapeKind.join => [
-                studioGroup(
-                    "",
-                    [
-                      if (others.isEmpty)
-                        const StudioNote("There is no other sheet to join yet.")
-                      else ...[
-                        studioRow([
-                          _drop<String?>(
-                              "dataStudioReshapeOther",
-                              "With",
-                              others.any((o) => o.id == _other) ? _other : null,
-                              [
-                                (null, "—"),
-                                for (var o in others) (o.id, o.name)
-                              ],
-                              (v) => setState(() {
-                                    _other = v;
-                                    _otherOn = 0;
-                                  })),
-                          _drop("dataStudioReshapeOn", "Where this sheet's",
-                              _on, cols, (v) => setState(() => _on = v)),
-                        ]),
-                        if (_otherSheet case var o?)
-                          studioRow([
-                            _drop(
-                                "dataStudioReshapeOtherOn",
-                                "matches its",
-                                _otherOn,
-                                [
-                                  for (var col = 0;
-                                      col <= o.used.c1 - o.used.c0;
-                                      col++)
-                                    (col, o.raw(o.used.r0, o.used.c0 + col))
-                                ],
-                                (v) => setState(() => _otherOn = v)),
-                            const SizedBox.shrink(),
-                          ]),
-                      ],
-                    ],
-                    help: "Its other columns go beside each row whose words "
-                        "match."),
-              ],
+            ReshapeKind.long => _longParts(cols),
+            ReshapeKind.wide => _wideParts(cols),
+            ReshapeKind.group => _groupParts(cols),
+            ReshapeKind.join => _joinParts(cols, others),
           },
-          studioGroup("What it makes", [
-            if (ready) _preview(context, preview),
-            SizedBox(
-              width: double.infinity,
-              child: Row(children: [
-                Expanded(
-                  child: Text(
-                      !ready
-                          ? "Nothing to make yet."
-                          : looked
-                              ? "A look from its first $_previewRows of "
-                                  "${s.rowCount} rows: made, it reads them all."
-                              : "${preview.length - 1} rows by ${preview.first.length} columns",
-                      key: const ValueKey("dataStudioReshapeSize"),
-                      style: TextStyle(
-                          fontSize: 12, color: colors.onSurfaceVariant)),
-                ),
-                studioButton("Make the sheet",
-                    key: const ValueKey("dataStudioReshapeMake"),
-                    primary: true,
-                    onPressed: ready
-                        ? () {
-                            if (c.sheetsFull) {
-                              SnackBarModel.of(context)
-                                  .error(DataSheet.fullSays);
-                              return;
-                            }
-                            var id = c.addMadeSheet(_made);
-                            if (id.isNotEmpty) widget.onOpen(id);
-                          }
-                        : null),
-              ]),
-            ),
-          ]),
+          _whatItMakesGroup(context, preview, ready, looked),
         ]);
+  }
+
+  /// _madeFromGroup is what a made sheet follows, with the way to it and
+  /// Stop following.
+  Widget _madeFromGroup(BuildContext context, SheetMade made, DataSheet? from) {
+    final colors = ThemeNotifier.of(context).colors;
+    return studioGroup("Made from another", [
+      SizedBox(
+        width: double.infinity,
+        child: Text(
+            from == null
+                ? "Its sheet has gone: it keeps what it had."
+                : "${made.says(from, c.sheetById(made.other))}. It follows "
+                    "“${from.name}”: what is typed here is made again when "
+                    "that changes.",
+            key: const ValueKey("dataStudioMadeFrom"),
+            style: TextStyle(fontSize: 12.5, color: colors.onSurface)),
+      ),
+      studioButtons([
+        if (from != null)
+          studioButton("Go to “${from.name}”",
+              key: const ValueKey("dataStudioMadeOpen"),
+              onPressed: () => widget.onOpen(from.id)),
+        studioButton("Stop following",
+            key: const ValueKey("dataStudioMadeStop"),
+            tooltip: "Keep the cells as they are, typed in from now on",
+            onPressed: () => c.setSheet(s.copyWith(unmade: true))),
+      ]),
+    ]);
+  }
+
+  /// _longParts is the columns a long sheet keeps on every row.
+  List<Widget> _longParts(List<(int, String)> cols) => [
+        studioGroup(
+            "Kept on every row",
+            [
+              _toggles([
+                for (var (i, h) in cols)
+                  (
+                    "dataStudioReshapeKeep-$i",
+                    h,
+                    _keep.contains(i),
+                    () => setState(() =>
+                        _keep.contains(i) ? _keep.remove(i) : _keep.add(i))
+                  ),
+              ]),
+            ],
+            help: "Every other column becomes a row: its heading in "
+                "“Series”, its number in “Value”. A column a club "
+                "becomes a row a club a season."),
+      ];
+
+  /// _wideParts is a wide sheet's row and column, and what fills it.
+  List<Widget> _wideParts(List<(int, String)> cols) => [
+        studioGroup("", [
+          studioRow([
+            _drop("dataStudioReshapeRows", "A row for each", _rows, cols,
+                (v) => setState(() => _rows = v)),
+            _drop("dataStudioReshapeColumns", "A column for each", _columns,
+                cols, (v) => setState(() => _columns = v)),
+          ]),
+        ]),
+        // Filled from one column, or several: a column a word each.
+        studioGroup(
+            "Filled from",
+            [
+              _toggles([
+                for (var (i, h) in cols)
+                  if (i != _rows && i != _columns)
+                    (
+                      "dataStudioReshapeValue-$i",
+                      h,
+                      _values.contains(i),
+                      () => setState(() {
+                            if (_values.contains(i)) {
+                              if (_values.length > 1) _values.remove(i);
+                            } else {
+                              _values.add(i);
+                            }
+                            _value = (_values.toList()..sort()).first;
+                          })
+                    ),
+              ]),
+            ],
+            help: "A row a club a season becomes a column a season: "
+                "what a line chart of several clubs reads."),
+      ];
+
+  /// _groupParts is what rows are grouped by, and how their numbers join.
+  List<Widget> _groupParts(List<(int, String)> cols) => [
+        studioGroup("", [
+          studioRow([
+            _drop("dataStudioReshapeBy", "Rows with the same", _by, cols,
+                (v) => setState(() => _by = v)),
+            studioDrop<Aggregate>(
+                key: const ValueKey("dataStudioReshapeHow"),
+                label: "Their numbers",
+                value: _how,
+                options: [
+                  for (var a in Aggregate.values) (a, a.label),
+                ],
+                onChanged: (v) => setState(() => _how = v)),
+          ]),
+        ]),
+      ];
+
+  /// _joinParts is the sheet joined, and the columns that match.
+  List<Widget> _joinParts(List<(int, String)> cols, List<DataSheet> others) => [
+        studioGroup(
+            "",
+            [
+              if (others.isEmpty)
+                const StudioNote("There is no other sheet to join yet.")
+              else ...[
+                studioRow([
+                  _drop<String?>(
+                      "dataStudioReshapeOther",
+                      "With",
+                      others.any((o) => o.id == _other) ? _other : null,
+                      [(null, "—"), for (var o in others) (o.id, o.name)],
+                      (v) => setState(() {
+                            _other = v;
+                            _otherOn = 0;
+                          })),
+                  _drop("dataStudioReshapeOn", "Where this sheet's", _on, cols,
+                      (v) => setState(() => _on = v)),
+                ]),
+                if (_otherSheet case var o?)
+                  studioRow([
+                    _drop(
+                        "dataStudioReshapeOtherOn",
+                        "matches its",
+                        _otherOn,
+                        [
+                          for (var col = 0; col <= o.used.c1 - o.used.c0; col++)
+                            (col, o.raw(o.used.r0, o.used.c0 + col))
+                        ],
+                        (v) => setState(() => _otherOn = v)),
+                    const SizedBox.shrink(),
+                  ]),
+              ],
+            ],
+            help: "Its other columns go beside each row whose words "
+                "match."),
+      ];
+
+  /// _whatItMakesGroup is a look at the new sheet, its size, and Make the
+  /// sheet.
+  Widget _whatItMakesGroup(BuildContext context, List<List<String>> preview,
+      bool ready, bool looked) {
+    final colors = ThemeNotifier.of(context).colors;
+    return studioGroup("What it makes", [
+      if (ready) _preview(context, preview),
+      SizedBox(
+        width: double.infinity,
+        child: Row(children: [
+          Expanded(
+            child: Text(
+                !ready
+                    ? "Nothing to make yet."
+                    : looked
+                        ? "A look from its first $_previewRows of "
+                            "${s.rowCount} rows: made, it reads them all."
+                        : "${preview.length - 1} rows by ${preview.first.length} columns",
+                key: const ValueKey("dataStudioReshapeSize"),
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+          ),
+          studioButton("Make the sheet",
+              key: const ValueKey("dataStudioReshapeMake"),
+              primary: true,
+              onPressed: ready
+                  ? () {
+                      if (c.sheetsFull) {
+                        SnackBarModel.of(context).error(DataSheet.fullSays);
+                        return;
+                      }
+                      var id = c.addMadeSheet(_made);
+                      if (id.isNotEmpty) widget.onOpen(id);
+                    }
+                  : null),
+        ]),
+      ),
+    ]);
   }
 
   /// _shapes is a new sheet's four shapes as tiles, the chosen one lit.

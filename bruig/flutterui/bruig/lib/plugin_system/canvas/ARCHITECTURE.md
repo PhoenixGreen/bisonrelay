@@ -46,13 +46,13 @@ reason, as debts to pay off; nothing may be added to the list without one.
 | `mixer/` | The mixer, its strips and devices, the clip slots. |
 | `sound/` | Clip editor, piano roll, instruments, pitch, speech. |
 | `motion/` | Motion clips, the Chain, curves, the animation panel. |
-| `data/` | The Data Studio: sheets, tables, charts, and any element saved as SVG or PDF (`data_save_as.dart`). |
+| `data/` | The Data Studio (its Sheet, Table and Charts tabs and their side panels), the element panels' data editors (`chart_data_editor`, `table_data_editor`, and the frame round them, `data_editor_shell`), a sheet's refresh and Connect (`data_connect`), and any element saved as SVG or PDF (`data_save_as.dart`). See The Data Studio and the data panels. |
 | `code/` | The Code element's editor, studio and live preview. |
 | `character/` | Character Studio's panels. |
 | `drawing/` | Pictures, vectors, sprites, tiles. |
 | `picking/` | Bringing files, assets and stock in. |
 | `score/`, `game/` | The score studio; games while they are played. |
-| `settings/` | Each element's settings panel, built from `panel_kit.dart`; a background's pattern panel in `settings/background/`. |
+| `settings/` | Each element's settings panel, built from `panel_kit.dart` (a table's and a chart's, with their data sections, in `table_settings`, `chart_settings`, `data_source_settings` and `data_view_settings`); a background's pattern panel in `settings/background/`. |
 | `sidebar/` | The sidebars: files, assets, presets, layers and the rest. |
 
 ## The document
@@ -2654,8 +2654,10 @@ draws every preset in every style.
 (`model/elements/chart_design.dart`): the field and its default, the
 constructor, `any`, `copyWith`, `toJson` (only when on), `fromJson`, `==`
 and `hashCode`. Its painter reads it from `ChartElement.design`; its
-control is in the Charts tab (`ui/data/charts_panel.dart`); set it in
-`fullChart`.
+control is in the Charts tab: `_designParts` (`ui/data/charts_part_panels.dart`)
+for how the marks are drawn, `_kindParts` (`ui/data/charts_motion_panels.dart`)
+for a setting only some kinds have, or the whole chart's strip
+(`_wholeChartQuick`, `ui/data/charts_panel.dart`); set it in `fullChart`.
 
 **A highlight or animation option.** A highlight's: a field of
 `ChartHighlight` (`model/elements/chart_highlight.dart`): the constructor,
@@ -2667,7 +2669,8 @@ in each of those. An animation's: a value of `ChartAnimationPreset` (its
 label, whether it `staggers` or `scrambles`, where it suits) drawn where
 the painters read the arrival (`progressAt`); or a field of
 `ChartAnimation` (constructor, `copyWith`, `toJson`, `fromJson`) with its
-control in `ui/data/charts_motion_panels.dart`.
+control in the Chain's Motion view (`ui/settings/element_panel.dart`,
+`ui/motion/own_style.dart`).
 
 **A chart field.** All in `model/elements/chart_element.dart`, in order:
 the field with its comment, its default in the constructor, a `copyWith`
@@ -2676,7 +2679,8 @@ body), `props` (away from the default), `ChartElement.fromJson` through
 `model/json_read.dart` with a limit where a received file could make it
 huge, and `mapOwnColours` if it is a colour (saying whether it shows).
 Where a step carries it, `asStep` and `showingStep`. Then its control
-(`ui/data/charts_panel.dart` or the element panel,
+(the picked part's panel in `ui/data/charts_part_panels.dart`, the whole
+chart's in `ui/data/charts_panel.dart`, or the element panel,
 `ui/settings/chart_settings.dart`) and `fullChart`;
 `test/canvas_chart_received_test.dart` fails if `copyWith` cannot change
 it or the round trip loses it.
@@ -2914,8 +2918,9 @@ own orders are `test/canvas_table_sort_test.dart`.
    on its own, `_lookWords` to name it. Forgotten, "every part of a look
    is put in words ..." (`canvas_table_design_test.dart`) fails, unless
    it is listed there as changing nothing alone.
-6. Its control in the Table tab (`ui/data/table_style_panel.dart` or
-   `ui/data/table_part_panels.dart`), and the first rule of `fullTable`
+6. Its control in the Table tab (`ui/data/table_style_panel.dart`) and in
+   the element panel's rule editor (`_TableRuleBits`,
+   `ui/settings/table_settings.dart`), and the first rule of `fullTable`
    set to it.
 
 **A table field.** All in `model/elements/table_element.dart`, in order:
@@ -2945,7 +2950,8 @@ which must pick the same columns); the painter keeps what it reaches
 through those, so it needs nothing of its own. Then its words in
 `ruleReach`, `ruleName` and `ruleGroups` (`model/table_design.dart`), an
 offer in `reachOptions`' parts where a click could start one, its control
-in `ui/data/table_part_panels.dart`, and a rule of `fullTable` using it.
+in the Table tab's What it reaches (`_styleReachSection` and `_whenPart`,
+`ui/data/table_style_panel.dart`), and a rule of `fullTable` using it.
 
 **A cell kind.** A value of `TableCellKind` (its label; its saved name
 never changed afterwards), and its case in `paintCellKind`'s switch,
@@ -2970,6 +2976,155 @@ a column the kind does not. A new kind is a `TableKind` in `tableKinds`.
 fails if it makes what another design makes; its picture is kept the next
 time the table pictures are drawn (put at the end of its kind, or the
 pictures after it are renamed).
+
+## The Data Studio and the data panels
+
+A table and a chart each have two panels. The **element panel** (the
+sidebar beside the canvas, `ui/settings/`) holds every setting in folds,
+built from `panel_kit.dart` as every element's is. The **Data Studio**
+(`ui/data/`, the whole page) gives the sheet, the table and the chart room:
+its Sheet tab is a spreadsheet, and its Table and Charts tabs draw the
+element large and click a part of it to say what the side panel is about.
+A setting a person tunes while looking at the drawing goes in the Studio;
+one that only says what the element is, in the element panel; some are in
+both (see the recipes below).
+
+### The files
+
+`ui/data/`:
+
+- `data_studio.dart`: the Studio itself: tools, name box and formula bar,
+  the sheet tabs, the grid, the status bar, and the side panel for the
+  element picked.
+- `data_studio_side.dart`: the Studio kit, which every Studio side panel
+  is built from (below).
+- `data_grid.dart`: the Sheet tab's grid: only the cells in view painted,
+  Calc's keys, copy and paste as tab-separated text.
+- `data_sheet_find.dart`: the finder for many sheets, what uses each
+  sheet (`sheetUses`), and the tabs' order.
+- `data_reshape.dart`: "A new sheet from this one" (long, wide, grouped,
+  joined) and, on a made sheet, where it comes from.
+- `data_connect.dart`: Connect's four steps, the sheet's source card, and
+  the one fetch both it and a Refresh go through (`_fetchInto`).
+- `data_save_as.dart`: an element saved as SVG or PDF.
+- `data_style_picker.dart`: the Style row, the element drawn in each style.
+- `data_charts_design.dart`: the Charts tab: its state, what can be picked
+  (`_ChartPick`), the preview and steps, and the stage's painter. Seven
+  `part` files hold the rest as extensions of `ChartsDesignState`:
+  - `charts_board.dart`: the left column (columns and charts) and the
+    board of every view of the sheet;
+  - `charts_slots_stage.dart`: the slots along the top and the stage;
+  - `charts_gallery.dart`: the gallery of kinds and their designs;
+  - `charts_checks.dart`: what makes the chart hard to read, each with a
+    fix;
+  - `charts_panel.dart`: the side panel, picked by what is picked, and the
+    whole chart's panel;
+  - `charts_part_panels.dart`: a panel for each part: title, description,
+    key, plot, axes, a series, a mark, a highlight;
+  - `charts_motion_panels.dart`: motion, the settings only some kinds
+    have, and a note's panel.
+- `data_table_design.dart`: the Table tab: its state, `_Geom` (where each
+  row, column and tab is, searched by running edges) and the stage's
+  painter. Six `part` files of `_TableDesignState`:
+  - `table_stage.dart`: the stage and pointing at its parts;
+  - `table_gallery.dart`: the gallery of table designs;
+  - `table_panel.dart`: the side panel, a new style's panel, and the
+    controls they share;
+  - `table_whole_panel.dart`: the table as a whole: look, data, rows,
+    columns;
+  - `table_style_panel.dart`: a style: what it reaches, its look, its
+    lines;
+  - `table_part_panels.dart`: a header, a column, a row and a cell picked.
+- `chart_data_editor.dart`, `table_data_editor.dart`: a chart's numbers
+  and a table's cells in the element panel, as a grid or as text.
+- `data_editor_shell.dart`: the frame round them: text or grid, the
+  height dragged to, and the line to the Studio past `editorRowsMost`.
+
+`ui/settings/`:
+
+- `chart_settings.dart`: a chart's element panel (`_ChartBits`, a
+  function per section).
+- `table_settings.dart`: a table's element panel (`_TableBits`) and each
+  rule's fold (`_TableRuleBits`).
+- `data_source_settings.dart`: where a table's or chart's numbers come
+  from: preset, columns, Refresh (`_Target` holding what differs between
+  the two).
+- `data_view_settings.dart`: the top of a Data element's panel (table or
+  chart, which sheet, the way to the Studio) and its rows
+  (`dataRowsGroup`: sort, filter, top).
+
+### The Studio kit
+
+Every Studio side panel is a `StudioSide`: a `StudioSideHeader` (what is
+being changed, and the way back up), a strip of what is changed most, then
+`studioSection`s that fold and say while shut what is set in them. Inside
+a section: `studioGroup` and `studioRow` to lay out, `studioSeg` (a few
+choices), `studioDrop` (many, its first `menuMost` offered and the rest
+found by typing, `FindingMenu`), `studioStepper` (a number),
+`studioText`/`StudioTextField` (words, kept while the panel rebuilds),
+`StudioSwitchRow`, `StudioColourField`, `studioButtons`, and `StudioItem`
+(a row naming a style, a highlight or a note). It is the canvas panel's
+own kit inside `CanvasDense`, so the two panels look alike; use it for
+anything in a Studio tab, and `panel_kit.dart` for the element panel.
+
+A Studio control writes through the tab's `StudioWriter`: `set` is one
+undo step, `live` merges a run of writes (a drag, typing) into one that
+ends 400 ms after the last.
+
+### What is picked
+
+The Charts tab's stage draws the chart as the canvas does, and the
+painter notes where it put each part (`chartPartsOf`); a click picks the
+part noted there, writing over a mark and a mark over the plot (`_rank`). What is picked is a
+`_ChartPick`, a sealed class: the whole chart, a part (title, key, plot,
+labels), a series, one mark, a note or a highlight. Each has its panel's
+key and its `up` (a mark's series, else the whole chart), which the
+header's trail and Esc follow; `_panel` switches on it, so a new kind of
+pick fails to compile until it has a panel. The Table tab does the same
+with `TablePart` (`model/table_design.dart`) and `_Geom`.
+
+### Its bounds
+
+A received canvas can hold a thousand sheets of two million cells each
+(see The Data Studio: work sized by the screen), so the Studio and the
+panels are sized by what is shown:
+
+- `DataSheet.maxSheets` (1,000) sheets in a canvas; more are left out on
+  reading and counted.
+- `menuMost` (200) choices in a menu before it asks for typing.
+- `editorRowsMost` (200) rows in an element panel's data editor; the rest
+  are edited in the Studio.
+- The first 200 rows decide what a column holds, for the Charts tab
+  (`_factRows`) and the reshape's guesses (`_guessRows`); a style's or a
+  gallery card's thumbnail draws the first 200 categories (`_thumbRows`).
+
+Each is a number past which a person would scroll or search anyway, and
+under which the work stays a frame's worth.
+
+### Recipes
+
+**A Studio control.** In the panel for what it is about
+(`charts_part_panels.dart` for a chart's part, `table_style_panel.dart`
+for a style, and so on), in the section named for it, a kit control with
+an id or a `ValueKey` that names it (`charts<Name>`, `table<Name>`), its
+bounds from `ChartRange` or `TableRange`, writing through `_write.set`
+(or `_write.live` while dragging). Say what it is set to in its section's
+summary. Find it by its key in `canvas_studio_charts_test.dart` or
+`canvas_studio_table_test.dart`, and change it there.
+
+**A panel control.** In `_ChartBits` or `_TableBits`, in the section's
+function, a `panel_kit.dart` control with a `ValueKey`, its bounds from
+`ChartRange` or `TableRange`, writing `write(e.copyWith(...))` between
+`begin` and `commit` (or `now`, one undo step). Test it in
+`canvas_chart_panel_test.dart` or `canvas_table_panel_test.dart`. The
+panel keys (`PANEL_KEYS`, `canvas_panel_keys_test.dart`) change by that
+key alone: keep them again and check that nothing else moved.
+
+**One field set from two panels.** One field in the model and one range
+for its bounds (`ChartRange` or `TableRange`, named for the field), used
+by both controls; each writes the same `copyWith`, so neither can set what
+the other cannot show. Test both, each in its own panel's test, and
+change both labels together.
 
 ## The editor
 
@@ -3376,9 +3531,14 @@ snap switches are the canvas's, saved in its `CanvasGuides`. What the
 controller holds of these (the frame, the rulers, the cues, the mixer, the
 play bar's snapping, scrubbing and place, the panels) is handed to it as
 the page opens and written back as it changes, in one list in
-`ui/screen/kept_view.dart`. To add one,
-declare a `_Saved` value there, give it a getter and a setter, and add it to
-`_saved`. `test/canvas_preferences_test.dart` holds each key and the form it
+`ui/screen/kept_view.dart`. A data editor's text or grid (by kind) and
+each element's height in it are one value, `DataEditorKept` by kind
+(`dataEditor`, `setDataEditor`), its heights kept only for the elements of
+the canvas open (`keepDataEditorsOf`, as `kept_view.dart` writes); the
+editors' keys from before it are read into it once, and left as they were.
+To add one, declare a `_Saved` value in `canvas_preferences.dart`, give it
+a getter and a setter, and add it to `_saved`; one the controller holds is
+also handed over and written back in `kept_view.dart`. `test/canvas_preferences_test.dart` holds each key and the form it
 is stored in, since changing either loses what somebody had set.
 
 ## On disk
@@ -3454,7 +3614,7 @@ somebody hostile. The rules below and where they are kept:
     (`dataHosts`): by the interface, before it reads, in `_confirmSource`
     (from `_refreshSheet`, which every refresh of a sheet goes through;
     Connect asks only about the sheet's own arrived path, a path or host
-    typed or picked there being the reader's own, `_mayRead`); `loadJson` itself does not ask, as it
+    typed or picked there being the user's own, `_mayRead`); `loadJson` itself does not ask, as it
     does check `dataFiles`. The pictures a response names come from
     whatever hosts it names, unasked, at most 200 a refresh
     (`collectPictures`).

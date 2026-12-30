@@ -21,7 +21,7 @@ import 'support/data_samples.dart';
 import 'support/data_studio.dart';
 
 // canvas_data_views_test.dart is each Data element's own view of its sheet
-// (the owner's plan: "the table shows all 20 clubs, the chart the top 5") --
+// (the table showing all 20 clubs, the chart the top 5) --
 // sorted, filtered and cut to its top without changing the sheet, typing in
 // it still reaching the right row -- and the sheet's colour rules (data
 // bars, scales, highlights) as the tables showing it draw them.

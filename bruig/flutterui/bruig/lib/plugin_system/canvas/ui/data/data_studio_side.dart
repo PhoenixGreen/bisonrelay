@@ -42,6 +42,7 @@ class StudioWriter {
   Timer? _ending;
   StudioWriter(this.controller);
 
+  /// set writes [next] as one undo step, ending any live run first.
   void set(CanvasElement next) {
     end();
     var c = controller();
@@ -50,6 +51,8 @@ class StudioWriter {
     c.endInteraction();
   }
 
+  /// live writes [next] as part of one undo step that ends once the writes
+  /// stop.
   void live(CanvasElement next) {
     var c = controller();
     c.beginInteraction();
@@ -58,6 +61,7 @@ class StudioWriter {
     _ending = Timer(const Duration(milliseconds: 400), end);
   }
 
+  /// end closes the undo step [live] began.
   void end() {
     _ending?.cancel();
     _ending = null;
@@ -741,57 +745,12 @@ String _hex(Color c) =>
 class _StudioColourFieldState extends State<StudioColourField> {
   bool _open = false;
 
+  /// _none is a value with no colour of its own: "as made".
+  bool get _none => widget.value.a == 0;
+
   @override
   Widget build(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
-    var none = widget.value.a == 0;
-    Widget dot(Color c, String name) {
-      var on = !none && _hex(c) == _hex(widget.value);
-      return InkWell(
-        key: ValueKey("${widget.id}-$name"),
-        borderRadius: BorderRadius.circular(5),
-        onTap: () {
-          widget.onPick(c);
-          setState(() => _open = false);
-        },
-        child: Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            color: c,
-            border: Border.all(
-                color: on ? colors.primary : colors.outlineVariant,
-                width: on ? 2.5 : 1),
-          ),
-        ),
-      );
-    }
-
-    Widget caption(String s) => Padding(
-          padding: const EdgeInsets.only(bottom: 5),
-          child: Text(s.toUpperCase(),
-              style: TextStyle(
-                  fontSize: 10,
-                  letterSpacing: 0.8,
-                  color: colors.onSurfaceVariant)),
-        );
-    var swatch = Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        color: none ? null : widget.value.withValues(alpha: 1),
-        gradient: none
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                stops: [0.5, 0.5],
-                colors: [Color(0xfff4f1ea), Color(0xff6b6f7a)])
-            : null,
-        border: Border.all(color: colors.outlineVariant),
-      ),
-    );
     return SizedBox(
       width: double.infinity,
       child: Column(
@@ -807,124 +766,188 @@ class _StudioColourFieldState extends State<StudioColourField> {
                   style: TextStyle(
                       fontSize: 11.5, color: colors.onSurfaceVariant)),
             ),
-          Material(
-            color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(7),
-                side: BorderSide(
-                    color: _open ? colors.primary : colors.outlineVariant)),
-            child: InkWell(
-              key: ValueKey(widget.id),
-              borderRadius: BorderRadius.circular(7),
-              onTap: () => setState(() => _open = !_open),
-              child: SizedBox(
-                height: 30,
-                child: Row(children: [
-                  const SizedBox(width: 4),
-                  swatch,
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                        none
-                            ? "As made"
-                            : "#${_hex(widget.value).toUpperCase()}",
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontFamily: "monospace",
-                            color: colors.onSurfaceVariant)),
-                  ),
-                  Icon(_open ? Icons.expand_less : Icons.expand_more,
-                      size: 16, color: colors.onSurfaceVariant),
-                  const SizedBox(width: 4),
-                ]),
-              ),
-            ),
-          ),
-          if (_open)
-            Container(
-              key: ValueKey("${widget.id}-palette"),
-              margin: const EdgeInsets.only(top: 6),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(9),
-                color: colors.surfaceContainerLowest,
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.styleColours.isNotEmpty) ...[
-                    caption("This style"),
-                    Wrap(spacing: 5, runSpacing: 5, children: [
-                      for (var c in {
-                        for (var s in widget.styleColours) _hex(s): s
-                      }.entries)
-                        dot(c.value.withValues(alpha: 1), "style-${c.key}"),
-                    ]),
-                    const SizedBox(height: 8),
-                  ],
-                  caption("Theme"),
-                  Wrap(spacing: 5, runSpacing: 5, children: [
-                    for (var c in widget.palette)
-                      dot(Color(0xff000000 | c),
-                          c.toRadixString(16).padLeft(6, '0')),
-                  ]),
-                  const SizedBox(height: 8),
-                  // Wrapping: the field may be half a line wide.
-                  Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        // A swatch's size whatever the width: the panel's
-                        // colour button, filling a row's cell, wants more
-                        // room than a third of a line leaves it.
-                        Tooltip(
-                          message: "Any colour",
-                          child: InkWell(
-                            key: ValueKey("${widget.id}-any"),
-                            borderRadius: BorderRadius.circular(5),
-                            onTap: () async {
-                              var picked = await pickColor(context,
-                                  initial: none
-                                      ? const Color(0xffffffff)
-                                      : widget.value,
-                                  allowAlpha: false);
-                              if (picked != null) widget.onPick(picked);
-                            },
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(5),
-                                border:
-                                    Border.all(color: colors.outlineVariant),
-                              ),
-                              child: Icon(Icons.palette_outlined,
-                                  size: 15, color: colors.onSurfaceVariant),
-                            ),
-                          ),
-                        ),
-                        if (widget.asMade)
-                          SizedBox(
-                            width: 84,
-                            child: CanvasTextButton(
-                                key: ValueKey("${widget.id}-made"),
-                                label: "As made",
-                                grow: false,
-                                onPressed: () {
-                                  widget.onPick(const Color(0x00000000));
-                                  setState(() => _open = false);
-                                }),
-                          ),
-                      ]),
-                ],
-              ),
-            ),
+          _field(context),
+          if (_open) _palette(context),
         ],
+      ),
+    );
+  }
+
+  /// _dot is one colour in the palette, ringed when it is the value.
+  Widget _dot(BuildContext context, Color c, String name) {
+    final colors = ThemeNotifier.of(context).colors;
+    var on = !_none && _hex(c) == _hex(widget.value);
+    return InkWell(
+      key: ValueKey("${widget.id}-$name"),
+      borderRadius: BorderRadius.circular(5),
+      onTap: () {
+        widget.onPick(c);
+        setState(() => _open = false);
+      },
+      child: Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(5),
+          color: c,
+          border: Border.all(
+              color: on ? colors.primary : colors.outlineVariant,
+              width: on ? 2.5 : 1),
+        ),
+      ),
+    );
+  }
+
+  Widget _caption(BuildContext context, String s) => Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: Text(s.toUpperCase(),
+            style: TextStyle(
+                fontSize: 10,
+                letterSpacing: 0.8,
+                color: ThemeNotifier.of(context).colors.onSurfaceVariant)),
+      );
+
+  /// _field is the closed row: the colour's swatch, its hex (or "As made")
+  /// and the arrow that opens the palette.
+  Widget _field(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    var swatch = Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(5),
+        color: _none ? null : widget.value.withValues(alpha: 1),
+        gradient: _none
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                stops: [0.5, 0.5],
+                colors: [Color(0xfff4f1ea), Color(0xff6b6f7a)])
+            : null,
+        border: Border.all(color: colors.outlineVariant),
+      ),
+    );
+    return Material(
+      color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(7),
+          side: BorderSide(
+              color: _open ? colors.primary : colors.outlineVariant)),
+      child: InkWell(
+        key: ValueKey(widget.id),
+        borderRadius: BorderRadius.circular(7),
+        onTap: () => setState(() => _open = !_open),
+        child: SizedBox(
+          height: 30,
+          child: Row(children: [
+            const SizedBox(width: 4),
+            swatch,
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                  _none ? "As made" : "#${_hex(widget.value).toUpperCase()}",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontFamily: "monospace",
+                      color: colors.onSurfaceVariant)),
+            ),
+            Icon(_open ? Icons.expand_less : Icons.expand_more,
+                size: 16, color: colors.onSurfaceVariant),
+            const SizedBox(width: 4),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// _palette is what drops down: the style's colours, the theme's, any
+  /// colour, and "As made" where it is offered.
+  Widget _palette(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Container(
+      key: ValueKey("${widget.id}-palette"),
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(9),
+        color: colors.surfaceContainerLowest,
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.styleColours.isNotEmpty) ...[
+            _caption(context, "This style"),
+            Wrap(spacing: 5, runSpacing: 5, children: [
+              for (var c
+                  in {for (var s in widget.styleColours) _hex(s): s}.entries)
+                _dot(context, c.value.withValues(alpha: 1), "style-${c.key}"),
+            ]),
+            const SizedBox(height: 8),
+          ],
+          _caption(context, "Theme"),
+          Wrap(spacing: 5, runSpacing: 5, children: [
+            for (var c in widget.palette)
+              _dot(context, Color(0xff000000 | c),
+                  c.toRadixString(16).padLeft(6, '0')),
+          ]),
+          const SizedBox(height: 8),
+          // Wrapping: the field may be half a line wide.
+          Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                // A swatch's size whatever the width: the panel's
+                // colour button, filling a row's cell, wants more
+                // room than a third of a line leaves it.
+                _anyColour(context),
+                if (widget.asMade)
+                  SizedBox(
+                    width: 84,
+                    child: CanvasTextButton(
+                        key: ValueKey("${widget.id}-made"),
+                        label: "As made",
+                        grow: false,
+                        onPressed: () {
+                          widget.onPick(const Color(0x00000000));
+                          setState(() => _open = false);
+                        }),
+                  ),
+              ]),
+        ],
+      ),
+    );
+  }
+
+  /// _anyColour is the palette button that opens the colour picker, a
+  /// swatch's size whatever the field's width.
+  Widget _anyColour(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Tooltip(
+      message: "Any colour",
+      child: InkWell(
+        key: ValueKey("${widget.id}-any"),
+        borderRadius: BorderRadius.circular(5),
+        onTap: () async {
+          var picked = await pickColor(context,
+              initial: _none ? const Color(0xffffffff) : widget.value,
+              allowAlpha: false);
+          if (picked != null) widget.onPick(picked);
+        },
+        child: Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Icon(Icons.palette_outlined,
+              size: 15, color: colors.onSurfaceVariant),
+        ),
       ),
     );
   }

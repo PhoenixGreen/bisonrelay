@@ -66,6 +66,8 @@ void main() {
     }
     expect(prefs.stockLibrary, StockLibrary.initial);
     expect(prefs.stockFilters, isEmpty);
+    expect(prefs.dataEditor(CanvasPreferences.chartDataEditor),
+        const DataEditorKept());
     // As a new canvas has always shown them: the switch on, no edge chosen.
     expect(prefs.rulers, const CanvasRulers());
     expect(prefs.rulers.shown, isTrue);
@@ -112,6 +114,12 @@ void main() {
         "gone": {"license": "any"},
       }),
       "canvasRulers": '{"hidden":true,"t":true,"l":true}',
+      "canvasDataEditors": jsonEncode({
+        "canvasChartData": {
+          "grid": true,
+          "heights": {"c1": 240.5}
+        },
+      }),
     });
     expect(prefs.enabled, isTrue);
     expect(prefs.allowFetching, isTrue);
@@ -156,6 +164,10 @@ void main() {
         reason: "a source this build does not know is passed by");
     expect(
         prefs.rulers, const CanvasRulers(shown: false, top: true, left: true));
+    expect(prefs.dataEditor(CanvasPreferences.chartDataEditor),
+        const DataEditorKept(grid: true, heights: {"c1": 240.5}));
+    expect(prefs.dataEditor(CanvasPreferences.tableDataEditor),
+        const DataEditorKept());
   });
 
   test("a stock source is stored by its name, a browser apart from them",
@@ -196,6 +208,8 @@ void main() {
     prefs.timelineSnap = true;
     prefs.timelineTrackpad = true;
     prefs.barBelow = true;
+    prefs.setDataEditor(CanvasPreferences.tableDataEditor,
+        const DataEditorKept(grid: true, heights: {"t1": 200}));
 
     var stored = await SharedPreferences.getInstance();
     expect(stored.getString("canvasAssetViews"), '{"picture":"list"}');
@@ -207,6 +221,8 @@ void main() {
     expect(stored.getBool("canvasTimelineSnap"), isTrue);
     expect(stored.getBool("canvasTimelineTrackpad"), isTrue);
     expect(stored.getBool("canvasTimelineBarBelow"), isTrue);
+    expect(stored.getString("canvasDataEditors"),
+        '{"canvasTableData":{"grid":true,"heights":{"t1":200.0}}}');
 
     var next = CanvasPreferences();
     addTearDown(next.dispose);
@@ -232,6 +248,8 @@ void main() {
     expect(next.timelineSnap, isTrue);
     expect(next.timelineTrackpad, isTrue);
     expect(next.barBelow, isTrue);
+    expect(next.dataEditor(CanvasPreferences.tableDataEditor),
+        const DataEditorKept(grid: true, heights: {"t1": 200}));
 
     next.clearStudioColours();
     var last = CanvasPreferences();
@@ -282,6 +300,7 @@ void main() {
       "canvasStockFilters": "{",
       "canvasRulers": "[true]",
       "canvasMixerLayout": "wide",
+      "canvasDataEditors": "[1]",
     });
     expect(prefs.sidebars.current, "files");
     expect(prefs.dock, const DockLayout());
@@ -296,6 +315,46 @@ void main() {
     expect(prefs.stockFilters, isEmpty);
     expect(prefs.rulers, const CanvasRulers());
     expect(prefs.mixerLayout, MixerLayout());
+    expect(prefs.dataEditor(CanvasPreferences.tableDataEditor),
+        const DataEditorKept());
+  });
+
+  test(
+      "the data editors' keys from before are read once into their one "
+      "value, and left as they are", () async {
+    var prefs = await loaded({
+      "canvasTableDataGrid": true,
+      "canvasChartDataGrid": false,
+      "canvasTableData.t1Height": 300.0,
+      "canvasChartData.c9Height": 180.0,
+      "canvasChartData.c10Height": 90,
+    });
+    expect(prefs.dataEditor(CanvasPreferences.tableDataEditor),
+        const DataEditorKept(grid: true, heights: {"t1": 300}));
+    expect(prefs.dataEditor(CanvasPreferences.chartDataEditor),
+        const DataEditorKept(heights: {"c9": 180, "c10": 90}));
+    var stored = await SharedPreferences.getInstance();
+    expect(stored.getString("canvasDataEditors"), isNotNull,
+        reason: "written at once, so they are read only this once");
+    expect(stored.getBool("canvasTableDataGrid"), isTrue);
+    expect(stored.getDouble("canvasTableData.t1Height"), 300.0);
+
+    // Changed under the old key after that: not read again.
+    await stored.setBool("canvasTableDataGrid", false);
+    var next = CanvasPreferences();
+    addTearDown(next.dispose);
+    await next.load();
+    expect(next.dataEditor(CanvasPreferences.tableDataEditor).grid, isTrue);
+  });
+
+  test("a data editor's heights are kept only for the elements still there",
+      () async {
+    var prefs = await loaded({});
+    prefs.setDataEditor(CanvasPreferences.chartDataEditor,
+        const DataEditorKept(grid: true, heights: {"a": 150, "b": 200}));
+    prefs.keepDataEditorsOf((id) => id == "b");
+    expect(prefs.dataEditor(CanvasPreferences.chartDataEditor),
+        const DataEditorKept(grid: true, heights: {"b": 200}));
   });
 
   test("the rulers are stored as what differs from none, each edge alone",

@@ -10,6 +10,8 @@ extension _TableGallery on _TableDesignState {
 
   TableKind get _kindOpen => tableKinds.firstWhere((k) => k.id == _galleryKind);
 
+  /// _designCard is one design as a card: the table drawn in it, its name and
+  /// what it suits.
   Widget _designCard(BuildContext context,
       {required Key key,
       required String name,
@@ -72,64 +74,14 @@ extension _TableGallery on _TableDesignState {
     );
   }
 
+  /// _designs is the gallery in the middle: the kinds of table, or the designs
+  /// of the kind opened.
   Widget _designs(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var shape = TableShape(t);
-    var head = Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (_galleryKind != null)
-              StudioPill(
-                  key: const ValueKey("tableGalleryBack"),
-                  label: "All tables",
-                  icon: Icons.arrow_back,
-                  onTap: () => setState(() {
-                        _galleryKind = null;
-                        _galleryPreset = null;
-                      })),
-            ...studioUsePills("tableGallery", _galleryUse,
-                (u) => setState(() => _galleryUse = u)),
-          ]),
-    );
+    var head = _designsHead();
     if (_galleryKind == null) {
-      var kinds = [
-        for (var k in tableKinds)
-          if (_galleryUse == null ||
-              k.presets.any((p) => p.uses.contains(_galleryUse)))
-            k
-      ];
-      return SingleChildScrollView(
-        key: const ValueKey("tableGallery"),
-        padding: const EdgeInsets.all(14),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          head,
-          studioCardGrid(across: 260, tall: 0.8, [
-            for (var k in kinds)
-              () {
-                var p = k.presets.firstWhere(
-                    (p) => p.needs?.call(shape) == null,
-                    orElse: () => k.presets.first);
-                var can = k.presets.any((p) => p.needs?.call(shape) == null);
-                return _designCard(context,
-                    key: ValueKey("tableKind-${k.id}"),
-                    name: k.name,
-                    says:
-                        can ? k.use : "Needs ${k.presets.first.needs!(shape)}",
-                    shown: presetTable(p, t),
-                    picked: false,
-                    onTap: () => setState(() {
-                          _galleryKind = k.id;
-                          _galleryPreset = null;
-                        }));
-              }(),
-          ]),
-        ]),
-      );
+      return _kindDesigns(context, head, shape);
     }
     var kind = _kindOpen;
     return SingleChildScrollView(
@@ -166,6 +118,67 @@ extension _TableGallery on _TableDesignState {
     );
   }
 
+  /// _designsHead is the gallery's head: back to all tables, and the use
+  /// pills.
+  Widget _designsHead() => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (_galleryKind != null)
+                StudioPill(
+                    key: const ValueKey("tableGalleryBack"),
+                    label: "All tables",
+                    icon: Icons.arrow_back,
+                    onTap: () => setState(() {
+                          _galleryKind = null;
+                          _galleryPreset = null;
+                        })),
+              ...studioUsePills("tableGallery", _galleryUse,
+                  (u) => setState(() => _galleryUse = u)),
+            ]),
+      );
+
+  /// _kindDesigns is every kind of table, each drawn in its first design
+  /// these cells can fill.
+  Widget _kindDesigns(BuildContext context, Widget head, TableShape shape) {
+    var kinds = [
+      for (var k in tableKinds)
+        if (_galleryUse == null ||
+            k.presets.any((p) => p.uses.contains(_galleryUse)))
+          k
+    ];
+    return SingleChildScrollView(
+      key: const ValueKey("tableGallery"),
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        head,
+        studioCardGrid(across: 260, tall: 0.8, [
+          for (var k in kinds)
+            () {
+              var p = k.presets.firstWhere((p) => p.needs?.call(shape) == null,
+                  orElse: () => k.presets.first);
+              var can = k.presets.any((p) => p.needs?.call(shape) == null);
+              return _designCard(context,
+                  key: ValueKey("tableKind-${k.id}"),
+                  name: k.name,
+                  says: can ? k.use : "Needs ${k.presets.first.needs!(shape)}",
+                  shown: presetTable(p, t),
+                  picked: false,
+                  onTap: () => setState(() {
+                        _galleryKind = k.id;
+                        _galleryPreset = null;
+                      }));
+            }(),
+        ]),
+      ]),
+    );
+  }
+
+  /// _designPanel is the side panel while the gallery is open: the picked
+  /// design's preview and the way to use it.
   Widget _designPanel(BuildContext context) {
     var preset = _galleryKind != null && _galleryPreset != null
         ? _kindOpen.presets[_galleryPreset!]

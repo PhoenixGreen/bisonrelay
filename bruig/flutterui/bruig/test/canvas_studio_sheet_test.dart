@@ -26,7 +26,7 @@ import 'support/data_studio.dart';
 // canvas_data_studio_test is the rest of the Studio.
 
 /// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and the stage of the review that puts it right:
+/// with what is wrong and what puts it right:
 /// skipped until then.
 const _failingYet = <String, String>{};
 

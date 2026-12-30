@@ -20,11 +20,10 @@ import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/data_studio.dart';
 
-// canvas_data_connect_test.dart is Connect data (the owner, 2026-11-15: "how do
-// you ... import or use an API?"; the prototype's steps chosen 2026-11-16):
-// a sheet owns its connection. A refresh fills the sheet from A1 keeping the sheet's own columns
-// with their rows, grows the views that showed it whole, and says which
-// cells changed; the studio's steps and the connected sheet's card.
+// canvas_data_connect_test.dart is Connect data: a sheet owns its connection. A
+// refresh fills the sheet from A1 keeping the sheet's own columns with their
+// rows, grows the views that showed it whole, and says which cells changed; the
+// studio's steps and the connected sheet's card.
 
 const league = [
   ["Team", "Pts"],
@@ -43,7 +42,7 @@ const source = DataSource(
 );
 
 /// _failingYet are the tests here of what the app does not do yet, each
-/// with what is wrong and the stage of the review that puts it right:
+/// with what is wrong and what puts it right:
 /// skipped until then.
 const _failingYet = <String, String>{};
 

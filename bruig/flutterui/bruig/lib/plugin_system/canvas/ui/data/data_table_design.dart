@@ -273,20 +273,6 @@ class _TableDesignState extends State<TableDesign> {
       ]),
     );
   }
-
-  // ---- table_gallery.dart -------------------------------------------------
-
-  // The gallery of designs.
-
-  // ---- table_stage.dart ---------------------------------------------------
-
-  // The stage.
-
-  // ---- table_panel.dart ---------------------------------------------------
-
-  // The panel: the Studio's sidebar (data_studio_side.dart).
-
-  // ---- table_style_panel.dart ---------------------------------------------
 }
 
 /// _Geom is where the table (scaled to the stage, at most 125%) and its

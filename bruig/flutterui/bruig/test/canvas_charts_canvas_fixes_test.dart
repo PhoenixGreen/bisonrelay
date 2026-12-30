@@ -13,11 +13,9 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 
-// canvas_charts_canvas_fixes_test.dart is what building the Charts canvas
-// found (the owner, 2026-11-17: "test all of the table and chart designs ... look
-// at the process for user experience, gaps, fixes and improvements"): each
-// design made from a sheet's ticked columns as the gallery makes it, and
-// what it got wrong.
+// canvas_charts_canvas_fixes_test.dart is each chart design made from a
+// sheet's ticked columns as the gallery makes it, and what a column's
+// contents say it is.
 
 List<List<String>> cellsOf(String tsv) =>
     [for (var l in tsv.trim().split("\n")) l.split("\t")];
@@ -57,10 +55,29 @@ const weeks = """Week\tClub\tPts
 
 void main() {
   test("weeks, seasons and years are when; a group in runs is a name", () {
-    ColumnKind kindOf(String tsv, int c) {
+    List<ColumnKind> kindsOf(String tsv) {
       var s = DataSheet(id: "s", cells: cellsOf(tsv));
-      return sheetColumnKinds(s, s.used)[c];
+      return sheetColumnKinds(s, s.used);
     }
+
+    ColumnKind kindOf(String tsv, int c) => kindsOf(tsv)[c];
+
+    expect(
+        kindsOf("Date\tTeam\tResult\tScored\tPoints\n"
+            "16 Aug\tArsenal\tW\t2\t3\n16 Aug\tChelsea\tD\t1\t1\n"
+            "23 Aug\tArsenal\tD\t1\t4\n23 Aug\tChelsea\tW\t3\t4"),
+        [
+          ColumnKind.dates,
+          ColumnKind.names,
+          ColumnKind.names,
+          ColumnKind.numbers,
+          ColumnKind.numbers,
+        ],
+        reason: "a column for each thing it can hold");
+    expect(kindOf("Club\tMatchday\nA\t80\nB\t130", 1), ColumnKind.numbers,
+        reason: "a date word over numbers too big for it");
+    expect(kindOf("Club\tWeek\nA\t1\nB\t2", 1), ColumnKind.dates);
+    expect(kindOf("Club\tSeason\nA\t2024\nB\t2025", 1), ColumnKind.dates);
 
     expect(kindOf(seasons, 0), ColumnKind.dates, reason: "Season 2023…");
     expect(kindOf(weeks, 0), ColumnKind.dates, reason: "Week 1, 1, 2, 2");

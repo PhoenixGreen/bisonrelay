@@ -1,10 +1,18 @@
-import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
-import 'support/canvas_app.dart';
-import 'package:bruig/theming_system/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
+import 'package:bruig/plugin_system/canvas/ui/screen/kept_view.dart';
+import 'package:bruig/theming_system/theme_manager.dart';
+
+import 'support/canvas_app.dart';
 
 // canvas_editor_height_scope_test.dart is how tall the box round a grid of
 // data opens, and whose height it is.
@@ -109,6 +117,90 @@ void main() {
       var second = await show(tester, "chartB");
       expect(second, first,
           reason: "another chart opens at its own height, not this one's");
+    });
+  });
+
+  group("where grid or text and a height are kept", () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+    tearDown(forgetDataEditorsForTest);
+
+    Future<void> show(WidgetTester tester, CanvasPreferences prefs) async {
+      setTestScreen(tester, const Size(600, 1200));
+      await tester.pumpWidget(canvasApp(
+          prefs: prefs,
+          SingleChildScrollView(
+            child: CanvasDataEditorShell(
+              remember: CanvasPreferences.tableDataEditor,
+              scope: "t1",
+              wanted: 140,
+              gridTooltip: "grid",
+              textTooltip: "text",
+              text: (_) => const SizedBox(key: ValueKey("text")),
+              grid: (_) => const SizedBox(key: ValueKey("grid")),
+            ),
+          )));
+      await tester.pump();
+    }
+
+    testWidgets(
+        "in the preferences, the grid by kind and the height by element",
+        semanticsEnabled: false, (tester) async {
+      var prefs = CanvasPreferences();
+      addTearDown(prefs.dispose);
+      await show(tester, prefs);
+      await tester.tap(find.byTooltip("grid"));
+      await tester.pump();
+      expect(find.byKey(const ValueKey("grid")), findsOneWidget);
+      expect(prefs.dataEditor(CanvasPreferences.tableDataEditor).grid, isTrue);
+
+      var grip = find.byKey(const ValueKey("dataEditorGrip"));
+      var gesture = await tester.startGesture(tester.getCenter(grip));
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.up();
+      await tester.pump();
+      var tall =
+          tester.getRect(find.byKey(const ValueKey("dataEditorBody"))).height;
+      expect(prefs.dataEditor(CanvasPreferences.tableDataEditor).heights,
+          {"t1": tall});
+    });
+
+    testWidgets(
+        "an editor opens as its preferences hold it, not as another run left "
+        "it",
+        semanticsEnabled: false, (tester) async {
+      var first = CanvasPreferences();
+      addTearDown(first.dispose);
+      await show(tester, first);
+      await tester.tap(find.byTooltip("grid"));
+      await tester.pump();
+      expect(find.byKey(const ValueKey("grid")), findsOneWidget);
+
+      var next = CanvasPreferences();
+      addTearDown(next.dispose);
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, next);
+      expect(find.byKey(const ValueKey("text")), findsOneWidget);
+    });
+
+    testWidgets("the page keeps heights only for the open canvas's elements",
+        semanticsEnabled: false, (tester) async {
+      var prefs = CanvasPreferences();
+      addTearDown(prefs.dispose);
+      prefs.setDataEditor(CanvasPreferences.tableDataEditor,
+          const DataEditorKept(heights: {"t1": 200, "gone": 300}));
+      var controller = CanvasController(CanvasDocument(elements: [
+        TableElement(const ElementBase(id: "t1", width: 100, height: 60),
+            rows: const [
+              ["a"]
+            ]),
+      ]));
+      addTearDown(controller.dispose);
+      KeptView(controller, prefs)
+        ..open()
+        ..close();
+      expect(prefs.dataEditor(CanvasPreferences.tableDataEditor).heights,
+          {"t1": 200});
     });
   });
 }

@@ -171,6 +171,13 @@ class KeptView {
     for (var kept in _kept) {
       kept.keep();
     }
+    // The data editors' heights, kept for the open canvas's elements only:
+    // the ids are gathered only if some height is kept.
+    Set<String>? ids;
+    _prefs.keepDataEditorsOf((id) => (ids ??= {
+          for (var e in _controller.document.everyElement()) e.id,
+        })
+            .contains(id));
     if ((_viewOf, _view) case (var key?, var view?)) {
       _prefs.setCanvasView(key, view);
     }

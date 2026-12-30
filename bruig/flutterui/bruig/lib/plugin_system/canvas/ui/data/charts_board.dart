@@ -6,6 +6,7 @@ part of 'data_charts_design.dart';
 // data_charts_design.dart.
 
 extension _ChartsBoard on ChartsDesignState {
+  /// _left is the left column: the sheet's columns to tick, then its charts.
   Widget _left(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var charts = viewsOf(c.document, widget.sheetId).whereType<ChartElement>();
@@ -27,66 +28,8 @@ extension _ChartsBoard on ChartsDesignState {
                 style:
                     TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
           const StudioLabel("Charts of this sheet"),
-          for (var ch in charts)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Material(
-                color: colors.surfaceContainerHigh,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(
-                        color: ch.id == e.id
-                            ? colors.primary
-                            : const Color(0x00000000))),
-                child: InkWell(
-                  key: ValueKey("chartsPick-${ch.id}"),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => widget.onPickChart(ch.id),
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(ch.name.isEmpty ? "Chart" : ch.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.onSurface)),
-                          Text(ch.type.label,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: colors.onSurfaceVariant)),
-                        ]),
-                  ),
-                ),
-              ),
-            ),
-          if (_sheet case var sheet? when sheet.spotlight.isNotEmpty) ...[
-            const StudioLabel("Picked out everywhere"),
-            Row(children: [
-              Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                      color: sheet.spotlightColour,
-                      borderRadius: BorderRadius.circular(3))),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(sheet.spotlight,
-                    key: const ValueKey("chartsSpotlightName"),
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: colors.onSurface)),
-              ),
-              StudioPill(
-                  key: const ValueKey("chartsSpotlightOff"),
-                  label: "Stop",
-                  onTap: () => c.setSheet(sheet.copyWith(spotlight: ""))),
-            ]),
-            Text("In every chart of this sheet, and its tables.",
-                style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
-          ],
+          for (var ch in charts) _chartRow(context, ch),
+          ..._spotlight(context),
           const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerLeft,
@@ -119,12 +62,83 @@ extension _ChartsBoard on ChartsDesignState {
     );
   }
 
+  /// _chartRow is one of the sheet's charts, ringed when it is the one open.
+  Widget _chartRow(BuildContext context, ChartElement ch) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(
+                color:
+                    ch.id == e.id ? colors.primary : const Color(0x00000000))),
+        child: InkWell(
+          key: ValueKey("chartsPick-${ch.id}"),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => widget.onPickChart(ch.id),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(ch.name.isEmpty ? "Chart" : ch.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
+              Text(ch.type.label,
+                  style:
+                      TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// _spotlight is the name picked out in every chart of the sheet, with
+  /// Stop.
+  List<Widget> _spotlight(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    return [
+      if (_sheet case var sheet? when sheet.spotlight.isNotEmpty) ...[
+        const StudioLabel("Picked out everywhere"),
+        Row(children: [
+          Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                  color: sheet.spotlightColour,
+                  borderRadius: BorderRadius.circular(3))),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(sheet.spotlight,
+                key: const ValueKey("chartsSpotlightName"),
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: colors.onSurface)),
+          ),
+          StudioPill(
+              key: const ValueKey("chartsSpotlightOff"),
+              label: "Stop",
+              onTap: () => c.setSheet(sheet.copyWith(spotlight: ""))),
+        ]),
+        Text("In every chart of this sheet, and its tables.",
+            style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+      ],
+    ];
+  }
+
   /// _onPage is the tables and charts of this sheet on the page being made.
   List<CanvasElement> get _onPage => [
         for (var v in c.document.elements)
           if (linkOf(v)?.sheet == widget.sheetId) v
       ];
 
+  /// _board is every view of the sheet as a card, each drawn as on the canvas,
+  /// with one more card to start a chart.
   Widget _board(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var views = viewsOf(c.document, widget.sheetId);
@@ -215,6 +229,8 @@ extension _ChartsBoard on ChartsDesignState {
     c.layOutPage(views, _pageLayout);
   }
 
+  /// _chip is column [col] as a chip to tick: its name, what it holds, and a
+  /// few of its numbers.
   Widget _chip(BuildContext context, int col) {
     final colors = ThemeNotifier.of(context).colors;
     var numbers = _numbers(col);

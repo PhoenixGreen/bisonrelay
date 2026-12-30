@@ -1,7 +1,8 @@
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_sheet_formula_test.dart is the Data element's formulas: each row
 // a formula and what LibreOffice Calc works it out to, over a small sheet.
@@ -142,7 +143,7 @@ void main() {
   });
 
   // A received canvas's sheet is worked out as it opens, so a range or a
-  // formula can't ask for more than a sheet holds (review 2026-11-17).
+  // formula can't ask for more than a sheet holds.
   group("limits a received sheet cannot pass", () {
     test("a cell past the last row or column is no cell", () {
       expect(cellAt("A1048576"), (1048575, 0));

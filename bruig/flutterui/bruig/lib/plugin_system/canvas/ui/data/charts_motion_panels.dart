@@ -171,21 +171,11 @@ extension _ChartsMotionPanels on ChartsDesignState {
             onPressed: delete),
       ]);
 
+  /// _notePanel is note [i]'s panel: its words, the marks it points at, and
+  /// where its line or band sits.
   (List<Widget>, List<Widget>) _notePanel(BuildContext context, int i) {
     var n = e.notes[i];
-    void put(ChartNote next, {bool live = false}) {
-      var all = [...e.notes];
-      all[i] = next;
-      live
-          ? _write.live(e.copyWith(notes: all))
-          : _write.set(e.copyWith(notes: all));
-    }
 
-    var count = math.max(1, e.data.categories.length);
-    var bound = n.kind == ChartNoteKind.callout ||
-        n.kind == ChartNoteKind.arrow ||
-        n.kind == ChartNoteKind.label ||
-        n.kind == ChartNoteKind.bracket;
     return (
       [
         _field(studioText(
@@ -194,9 +184,10 @@ extension _ChartsMotionPanels on ChartsDesignState {
             hint: n.kind == ChartNoteKind.label ? n.who : "Words beside it",
             words: wordChoices(e.shown),
             reads: (t) => liveWords(e.shown, t),
-            onChanged: (v) => put(n.copyWith(text: v), live: true))),
+            onChanged: (v) => _putNote(i, n.copyWith(text: v), live: true))),
         const SizedBox(height: 8),
-        _offDelete("Note", n.off, () => put(n.copyWith(off: !n.off)), () {
+        _offDelete("Note", n.off, () => _putNote(i, n.copyWith(off: !n.off)),
+            () {
           _write.set(e.copyWith(notes: [...e.notes]..removeAt(i)));
           _pick(const _ChartWhole());
         }),
@@ -216,83 +207,9 @@ extension _ChartsMotionPanels on ChartsDesignState {
             },
             open: true,
             children: [
-              // Which marks it is bound to, by name: it follows them.
-              if (bound)
-                studioGroup(
-                    "",
-                    [
-                      studioRow([
-                        _menu<String>(
-                            ValueKey("chartsNoteWho-$i"),
-                            n.kind == ChartNoteKind.bracket ? "From" : "On",
-                            n.who,
-                            [for (var c in e.data.categories) (c, c)],
-                            (v) => put(n.copyWith(who: v))),
-                        if (n.kind == ChartNoteKind.bracket)
-                          _menu<String>(
-                              ValueKey("chartsNoteWhom-$i"),
-                              "To",
-                              n.whom,
-                              [for (var c in e.data.categories) (c, c)],
-                              (v) => put(n.copyWith(whom: v)))
-                        else
-                          const SizedBox.shrink(),
-                      ]),
-                    ],
-                    help: n.kind == ChartNoteKind.bracket
-                        ? "Says the gap between them unless it has its own words."
-                        : null),
-              if (n.kind == ChartNoteKind.line)
-                studioGroup("", [
-                  studioSeg<bool>(
-                      id: "chartsNoteAt",
-                      label: "At",
-                      value: n.value.isNaN,
-                      options: const [
-                        (true, "The average"),
-                        (false, "A number")
-                      ],
-                      onChanged: (v) =>
-                          put(n.copyWith(value: v ? double.nan : 0))),
-                  if (!n.value.isNaN)
-                    _field(studioText(
-                        key: ValueKey("chartsNoteValue-$i"),
-                        value: ChartsDesignState._num(n.value),
-                        hint: "A number",
-                        onChanged: (v) {
-                          var x = double.tryParse(v.trim());
-                          if (x != null) put(n.copyWith(value: x), live: true);
-                        })),
-                ]),
-              if (n.kind == ChartNoteKind.band)
-                studioGroup(
-                    "",
-                    [
-                      studioRow([
-                        _slider(
-                            "From place",
-                            n.from.toDouble(),
-                            (min: 1, max: count.toDouble()),
-                            1,
-                            (v) => put(
-                                n.copyWith(
-                                    from: v.round(),
-                                    to: math.max(v.round(), n.to)),
-                                live: true)),
-                        _slider(
-                            "To place",
-                            n.to.toDouble(),
-                            (min: 1, max: count.toDouble()),
-                            1,
-                            (v) => put(
-                                n.copyWith(
-                                    to: v.round(),
-                                    from: math.min(v.round(), n.from)),
-                                live: true)),
-                      ]),
-                    ],
-                    help: "Behind those places, whoever is in them: a "
-                        "cut-off that stays put."),
+              ..._noteMarks(i, n),
+              ..._noteLineAt(i, n),
+              ..._noteBand(i, n),
             ]),
         studioSection(
             remember: "charts.noteLook",
@@ -305,13 +222,120 @@ extension _ChartsMotionPanels on ChartsDesignState {
               studioGroup("", [
                 studioRow([
                   _swatches("chartsNoteColour", "Colour", n.colour,
-                      (v) => put(n.copyWith(colour: v))),
+                      (v) => _putNote(i, n.copyWith(colour: v))),
                   const SizedBox.shrink(),
                 ]),
               ]),
             ]),
       ]
     );
+  }
+
+  /// _putNote writes [next] as note [i], [live] while a slider moves.
+  void _putNote(int i, ChartNote next, {bool live = false}) {
+    var all = [...e.notes];
+    all[i] = next;
+    live
+        ? _write.live(e.copyWith(notes: all))
+        : _write.set(e.copyWith(notes: all));
+  }
+
+  /// _noteMarks is the marks a callout, arrow, label or bracket is bound to,
+  /// by name: it follows them.
+  List<Widget> _noteMarks(int i, ChartNote n) {
+    var bound = n.kind == ChartNoteKind.callout ||
+        n.kind == ChartNoteKind.arrow ||
+        n.kind == ChartNoteKind.label ||
+        n.kind == ChartNoteKind.bracket;
+    return [
+      // Which marks it is bound to, by name: it follows them.
+      if (bound)
+        studioGroup(
+            "",
+            [
+              studioRow([
+                _menu<String>(
+                    ValueKey("chartsNoteWho-$i"),
+                    n.kind == ChartNoteKind.bracket ? "From" : "On",
+                    n.who,
+                    [for (var c in e.data.categories) (c, c)],
+                    (v) => _putNote(i, n.copyWith(who: v))),
+                if (n.kind == ChartNoteKind.bracket)
+                  _menu<String>(
+                      ValueKey("chartsNoteWhom-$i"),
+                      "To",
+                      n.whom,
+                      [for (var c in e.data.categories) (c, c)],
+                      (v) => _putNote(i, n.copyWith(whom: v)))
+                else
+                  const SizedBox.shrink(),
+              ]),
+            ],
+            help: n.kind == ChartNoteKind.bracket
+                ? "Says the gap between them unless it has its own words."
+                : null),
+    ];
+  }
+
+  /// _noteLineAt is where a line note stands: the average, or a number.
+  List<Widget> _noteLineAt(int i, ChartNote n) => [
+        if (n.kind == ChartNoteKind.line)
+          studioGroup("", [
+            studioSeg<bool>(
+                id: "chartsNoteAt",
+                label: "At",
+                value: n.value.isNaN,
+                options: const [(true, "The average"), (false, "A number")],
+                onChanged: (v) =>
+                    _putNote(i, n.copyWith(value: v ? double.nan : 0))),
+            if (!n.value.isNaN)
+              _field(studioText(
+                  key: ValueKey("chartsNoteValue-$i"),
+                  value: ChartsDesignState._num(n.value),
+                  hint: "A number",
+                  onChanged: (v) {
+                    var x = double.tryParse(v.trim());
+                    if (x != null) {
+                      _putNote(i, n.copyWith(value: x), live: true);
+                    }
+                  })),
+          ]),
+      ];
+
+  /// _noteBand is the places a band covers.
+  List<Widget> _noteBand(int i, ChartNote n) {
+    var count = math.max(1, e.data.categories.length);
+    return [
+      if (n.kind == ChartNoteKind.band)
+        studioGroup(
+            "",
+            [
+              studioRow([
+                _slider(
+                    "From place",
+                    n.from.toDouble(),
+                    (min: 1, max: count.toDouble()),
+                    1,
+                    (v) => _putNote(
+                        i,
+                        n.copyWith(
+                            from: v.round(), to: math.max(v.round(), n.to)),
+                        live: true)),
+                _slider(
+                    "To place",
+                    n.to.toDouble(),
+                    (min: 1, max: count.toDouble()),
+                    1,
+                    (v) => _putNote(
+                        i,
+                        n.copyWith(
+                            to: v.round(), from: math.min(v.round(), n.from)),
+                        live: true)),
+              ]),
+            ],
+            help: "Behind those places, whoever is in them: a "
+                "cut-off that stays put."),
+    ];
   }
 
   String _highlightName(ChartHighlight h) {

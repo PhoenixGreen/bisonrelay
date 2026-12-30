@@ -14,9 +14,8 @@ import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/data_studio.dart';
 
-// canvas_sheet_reshape_test.dart is a sheet made from another (the owner,
-// 2026-11-17, the improvements report's second item): long, wide, grouped
-// and joined; made again when its source changes, its charts with it.
+// canvas_sheet_reshape_test.dart is a sheet made from another: long, wide,
+// grouped and joined; made again when its source changes, its charts with it.
 
 List<List<String>> cellsOf(String tsv) =>
     [for (var l in tsv.trim().split("\n")) l.split("\t")];

@@ -378,7 +378,7 @@ void main() {
     });
 
     // Whoever asks: a path that came inside a canvas reads nothing until it
-    // is allowed (security review, 2026-11-17).
+    // is allowed.
     test("a file not allowed is not read, by anything", () async {
       var file = File("${dir.path}/secret.json")..writeAsStringSync("[]");
       var result =
@@ -472,7 +472,7 @@ void main() {
 
   test("a key is never written into the document", () {
     // A canvas is a thing people send each other. The address and the mapping
-    // travel with it; the key is the reader's and stays on their machine.
+    // travel with it; the key is the user's and stays on their machine.
     var sheet = DataSheet(
         id: "s",
         name: "S",
@@ -943,7 +943,7 @@ void main() {
     });
 
     test("a path that leads nowhere is empty, not braces", () {
-      // A cell reading "{team.nickname}" tells the reader nothing they can
+      // A cell reading "{team.nickname}" tells whoever reads it nothing they can
       // act on; the field list beside the box is where a typo is caught.
       expect(rowsWith("{team.nickname}")[1].single, "");
       expect(rowsWith("[{nothing}]")[1].single, "[]");

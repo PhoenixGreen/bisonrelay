@@ -5,6 +5,7 @@ part of 'data_charts_design.dart';
 // fields, lifecycle and build are in data_charts_design.dart.
 
 extension _ChartsPartPanels on ChartsDesignState {
+  /// _titlePanel is the title's panel: its words, then its type.
   (List<Widget>, List<Widget>) _titlePanel(BuildContext context) => (
         [
           _field(studioText(
@@ -49,6 +50,7 @@ extension _ChartsPartPanels on ChartsDesignState {
         ]
       );
 
+  /// _descriptionPanel is the description's panel: its words, then its type.
   (List<Widget>, List<Widget>) _descriptionPanel(BuildContext context) {
     var spec = e.descriptionText;
     return (
@@ -93,6 +95,7 @@ extension _ChartsPartPanels on ChartsDesignState {
     );
   }
 
+  /// _legendPanel is the key's panel: whether it shows, where, and its look.
   (List<Widget>, List<Widget>) _legendPanel(BuildContext context) => (
         [
           StudioSwitchRow(
@@ -154,8 +157,8 @@ extension _ChartsPartPanels on ChartsDesignState {
         ]
       );
 
+  /// _plotPanel is the plot's panel: the grid, then its grid lines and marks.
   (List<Widget>, List<Widget>) _plotPanel(BuildContext context) {
-    var design = _designParts(context);
     return (
       [
         StudioSwitchRow(
@@ -175,60 +178,8 @@ extension _ChartsPartPanels on ChartsDesignState {
             onChanged: (v) => _write.set(e.copyWith(showValues: v))),
       ],
       [
-        studioSection(
-            remember: "charts.grid",
-            icon: Icons.grid_4x4,
-            title: "Grid and scale",
-            summary: [
-              e.showGrid ? "Grid" : "No grid",
-              if (e.type.hasAxes) e.logScale ? "log scale" : "even steps",
-            ].join(" · "),
-            open: true,
-            children: [
-              studioGroup("", [
-                if (e.showGrid)
-                  studioRow([
-                    _swatches("chartsGridColour", "Grid colour", e.gridColor,
-                        (v) => _write.set(e.copyWith(gridColor: v))),
-                    const SizedBox.shrink(),
-                  ]),
-                if (e.type.hasAxes)
-                  studioSeg<bool>(
-                      id: "chartsLogScale",
-                      label: "Scale",
-                      value: e.logScale,
-                      options: const [
-                        (false, "Even steps"),
-                        (true, "Log (×10 a step)")
-                      ],
-                      onChanged: (v) => _write.set(e.copyWith(logScale: v))),
-              ]),
-            ]),
-        studioSection(
-            remember: "charts.marks",
-            icon: Icons.bar_chart,
-            title: "Marks",
-            summary: [
-              "corners ${e.barRadius.round()}",
-              if (e.type.isBar || e.type == ChartType.lollipop)
-                "gap ${(e.barGap * 100).round()}%",
-            ].join(" · "),
-            open: true,
-            children: [
-              studioGroup("", [
-                studioRow([
-                  _slider("Corners", e.barRadius, ChartRange.corner, 0,
-                      (v) => _write.live(e.copyWith(barRadius: v))),
-                  if (e.type.isBar || e.type == ChartType.lollipop)
-                    _slider("Gap between", e.barGap, ChartRange.gap, 0.2,
-                        (v) => _write.live(e.copyWith(barGap: v)),
-                        percent: true, step: 0.05)
-                  else
-                    const SizedBox.shrink(),
-                ]),
-                ...design,
-              ]),
-            ]),
+        _gridSection(),
+        _marksSection(context),
         studioSection(
             remember: "charts.numbers",
             icon: Icons.tag,
@@ -242,6 +193,68 @@ extension _ChartsPartPanels on ChartsDesignState {
             children: _numbersParts(context)),
       ]
     );
+  }
+
+  /// _gridSection is Grid and scale: the grid's colour, and even or log steps.
+  Widget _gridSection() => studioSection(
+          remember: "charts.grid",
+          icon: Icons.grid_4x4,
+          title: "Grid and scale",
+          summary: [
+            e.showGrid ? "Grid" : "No grid",
+            if (e.type.hasAxes) e.logScale ? "log scale" : "even steps",
+          ].join(" · "),
+          open: true,
+          children: [
+            studioGroup("", [
+              if (e.showGrid)
+                studioRow([
+                  _swatches("chartsGridColour", "Grid colour", e.gridColor,
+                      (v) => _write.set(e.copyWith(gridColor: v))),
+                  const SizedBox.shrink(),
+                ]),
+              if (e.type.hasAxes)
+                studioSeg<bool>(
+                    id: "chartsLogScale",
+                    label: "Scale",
+                    value: e.logScale,
+                    options: const [
+                      (false, "Even steps"),
+                      (true, "Log (×10 a step)")
+                    ],
+                    onChanged: (v) => _write.set(e.copyWith(logScale: v))),
+            ]),
+          ]);
+
+  /// _marksSection is Marks: corners, the gap between bars, and how its
+  /// marks are drawn beyond its type.
+  Widget _marksSection(BuildContext context) {
+    var design = _designParts(context);
+    return studioSection(
+        remember: "charts.marks",
+        icon: Icons.bar_chart,
+        title: "Marks",
+        summary: [
+          "corners ${e.barRadius.round()}",
+          if (e.type.isBar || e.type == ChartType.lollipop)
+            "gap ${(e.barGap * 100).round()}%",
+        ].join(" · "),
+        open: true,
+        children: [
+          studioGroup("", [
+            studioRow([
+              _slider("Corners", e.barRadius, ChartRange.corner, 0,
+                  (v) => _write.live(e.copyWith(barRadius: v))),
+              if (e.type.isBar || e.type == ChartType.lollipop)
+                _slider("Gap between", e.barGap, ChartRange.gap, 0.2,
+                    (v) => _write.live(e.copyWith(barGap: v)),
+                    percent: true, step: 0.05)
+              else
+                const SizedBox.shrink(),
+            ]),
+            ...design,
+          ]),
+        ]);
   }
 
   /// _designParts are how its marks are drawn beyond its type (ChartDesign):
@@ -331,6 +344,8 @@ extension _ChartsPartPanels on ChartsDesignState {
     ];
   }
 
+  /// _axisPanel is the X or Y axis's panel: whether its labels show, then their
+  /// words and type.
   (List<Widget>, List<Widget>) _axisPanel(BuildContext context,
           {required bool x}) =>
       (
@@ -343,58 +358,7 @@ extension _ChartsPartPanels on ChartsDesignState {
                   x ? e.copyWith(showXLabels: v) : e.copyWith(showYLabels: v))),
         ],
         [
-          studioSection(
-              remember: x ? "charts.xWords" : "charts.yWords",
-              icon: Icons.text_fields,
-              title: "Their words",
-              summary: [
-                "${((x ? e.xLabelSize : e.yLabelSize) ?? e.labelSpec.fontSize).round()}px",
-                "${(x ? e.xLabelGap : e.yLabelGap).round()} away",
-                if (!x) "${e.axisSteps} steps",
-              ].join(" · "),
-              open: true,
-              children: [
-                studioGroup("", [
-                  studioRow([
-                    _slider(
-                        "Size",
-                        (x ? e.xLabelSize : e.yLabelSize) ??
-                            e.labelSpec.fontSize,
-                        ChartRange.labelSize,
-                        e.labelSpec.fontSize,
-                        (v) => _write.live(x
-                            ? e.copyWith(xLabelSize: v)
-                            : e.copyWith(yLabelSize: v))),
-                    _swatches(
-                        x ? "chartsXInk" : "chartsYInk",
-                        "Colour",
-                        (x ? e.xLabelColor : e.yLabelColor) ??
-                            e.labelSpec.color,
-                        (v) => _write.set(x
-                            ? e.copyWith(xLabelColor: v)
-                            : e.copyWith(yLabelColor: v))),
-                  ]),
-                  studioRow([
-                    _slider(
-                        "Distance",
-                        x ? e.xLabelGap : e.yLabelGap,
-                        ChartRange.labelGap,
-                        0,
-                        (v) => _write.live(x
-                            ? e.copyWith(xLabelGap: v)
-                            : e.copyWith(yLabelGap: v))),
-                    if (!x)
-                      _slider(
-                          "Steps",
-                          e.axisSteps.toDouble(),
-                          ChartRange.axisSteps,
-                          0,
-                          (v) => _write.live(e.copyWith(axisSteps: v.round())))
-                    else
-                      const SizedBox.shrink(),
-                  ]),
-                ]),
-              ]),
+          _axisWordsSection(x: x),
           studioSection(
               remember: x ? "charts.xTitle" : "charts.yTitle",
               icon: Icons.title,
@@ -420,6 +384,57 @@ extension _ChartsPartPanels on ChartsDesignState {
         ]
       );
 
+  /// _axisWordsSection is an axis's Their words: size, colour, distance and,
+  /// up the side, steps.
+  Widget _axisWordsSection({required bool x}) => studioSection(
+          remember: x ? "charts.xWords" : "charts.yWords",
+          icon: Icons.text_fields,
+          title: "Their words",
+          summary: [
+            "${((x ? e.xLabelSize : e.yLabelSize) ?? e.labelSpec.fontSize).round()}px",
+            "${(x ? e.xLabelGap : e.yLabelGap).round()} away",
+            if (!x) "${e.axisSteps} steps",
+          ].join(" · "),
+          open: true,
+          children: [
+            studioGroup("", [
+              studioRow([
+                _slider(
+                    "Size",
+                    (x ? e.xLabelSize : e.yLabelSize) ?? e.labelSpec.fontSize,
+                    ChartRange.labelSize,
+                    e.labelSpec.fontSize,
+                    (v) => _write.live(x
+                        ? e.copyWith(xLabelSize: v)
+                        : e.copyWith(yLabelSize: v))),
+                _swatches(
+                    x ? "chartsXInk" : "chartsYInk",
+                    "Colour",
+                    (x ? e.xLabelColor : e.yLabelColor) ?? e.labelSpec.color,
+                    (v) => _write.set(x
+                        ? e.copyWith(xLabelColor: v)
+                        : e.copyWith(yLabelColor: v))),
+              ]),
+              studioRow([
+                _slider(
+                    "Distance",
+                    x ? e.xLabelGap : e.yLabelGap,
+                    ChartRange.labelGap,
+                    0,
+                    (v) => _write.live(x
+                        ? e.copyWith(xLabelGap: v)
+                        : e.copyWith(yLabelGap: v))),
+                if (!x)
+                  _slider("Steps", e.axisSteps.toDouble(), ChartRange.axisSteps,
+                      0, (v) => _write.live(e.copyWith(axisSteps: v.round())))
+                else
+                  const SizedBox.shrink(),
+              ]),
+            ]),
+          ]);
+
+  /// _seriesPanel is series [s]'s panel: its name, colour and the way its marks
+  /// are drawn; nothing for a series gone.
   (List<Widget>, List<Widget>) _seriesPanel(BuildContext context, int s) {
     if (s < 0 || s >= e.data.series.length) {
       return (const <Widget>[], const <Widget>[]);
@@ -498,6 +513,8 @@ extension _ChartsPartPanels on ChartsDesignState {
     );
   }
 
+  /// _markPanel is mark [i] of series [s]: ways to highlight it or label it,
+  /// and the way to its series.
   (List<Widget>, List<Widget>) _markPanel(BuildContext context, int s, int i) {
     var label = _markLabel(i);
     return (
@@ -533,120 +550,28 @@ extension _ChartsPartPanels on ChartsDesignState {
     );
   }
 
+  /// _highlightPanel is highlight [i]'s panel: its name, what it picks out, and
+  /// its look.
   (List<Widget>, List<Widget>) _highlightPanel(BuildContext context, int i) {
     var h = e.highlights[i];
-    void put(ChartHighlight next, {bool live = false}) {
-      var all = [...e.highlights];
-      all[i] = next;
-      live
-          ? _write.live(e.copyWith(highlights: all))
-          : _write.set(e.copyWith(highlights: all));
-    }
-
-    var numberColumns = [
-      for (var col in _read)
-        if (_numbers(col)) col
-    ];
-    var labels = [
-      for (var l in e.data.categories)
-        if (l != "…") l
-    ];
     return (
       [
         _field(studioText(
             key: ValueKey("chartsHighlightName-$i"),
             value: h.name,
             hint: _highlightName(h.copyWith(name: "")),
-            onChanged: (v) => put(h.copyWith(name: v), live: true))),
+            onChanged: (v) =>
+                _putHighlight(i, h.copyWith(name: v), live: true))),
         const SizedBox(height: 8),
-        _offDelete("Highlight", h.off, () => put(h.copyWith(off: !h.off)), () {
+        _offDelete(
+            "Highlight", h.off, () => _putHighlight(i, h.copyWith(off: !h.off)),
+            () {
           _write.set(e.copyWith(highlights: [...e.highlights]..removeAt(i)));
           _pick(const _ChartWhole());
         }),
       ],
       [
-        studioSection(
-            remember: "charts.picksOut",
-            icon: Icons.star_outline,
-            title: "Picks out",
-            summary: _highlightName(h.copyWith(name: "")),
-            open: true,
-            children: [
-              studioGroup(
-                  "",
-                  [
-                    studioSeg<ChartReach>(
-                        id: "chartsReach",
-                        value: h.reach,
-                        options: [
-                          for (var r in ChartReach.values) (r, r.label)
-                        ],
-                        onChanged: (v) => put(h.copyWith(
-                            reach: v,
-                            who: v == ChartReach.one &&
-                                    h.who.isEmpty &&
-                                    labels.isNotEmpty
-                                ? labels.first
-                                : null))),
-                    if (h.reach == ChartReach.one)
-                      studioRow([
-                        _menu<String>(
-                            const ValueKey("chartsWho"),
-                            "Which",
-                            labels.contains(h.who)
-                                ? h.who
-                                : (labels.firstOrNull ?? ""),
-                            [for (var l in labels) (l, l)],
-                            (v) => put(h.copyWith(who: v))),
-                      ])
-                    else
-                      studioRow([
-                        if (h.reach == ChartReach.top ||
-                            h.reach == ChartReach.bottom)
-                          _slider(
-                              "How many",
-                              h.n.toDouble(),
-                              (min: 1, max: 20),
-                              3,
-                              (v) => put(h.copyWith(n: v.round()), live: true))
-                        else
-                          _field(studioText(
-                              key: ValueKey("chartsValue-$i"),
-                              value: ChartsDesignState._num(h.value),
-                              hint: "A number",
-                              onChanged: (v) {
-                                var n = double.tryParse(v.trim());
-                                if (n != null) {
-                                  put(h.copyWith(value: n), live: true);
-                                }
-                              })),
-                        _menu<int>(
-                            const ValueKey("chartsBy"),
-                            "By",
-                            h.by,
-                            [
-                              (-1, "Its first series"),
-                              for (var col in numberColumns)
-                                (col, _columnName(col)),
-                            ],
-                            (v) => put(h.copyWith(by: v))),
-                      ]),
-                    if (h.reach == ChartReach.when)
-                      // Keyed by symbol, as the pills always were.
-                      studioSeg<String>(
-                          id: "chartsOp",
-                          label: "Is",
-                          value: h.op.symbol,
-                          options: [
-                            for (var o in CompareOp.values) (o.symbol, o.words)
-                          ],
-                          onChanged: (v) =>
-                              put(h.copyWith(op: CompareOp.fromSymbol(v)))),
-                  ],
-                  help: "Made like a table style: what it picks out, then "
-                      "its look. Later highlights win where two pick out the "
-                      "same mark."),
-            ]),
+        _picksOutSection(i, h),
         studioSection(
             remember: "charts.highlightLook",
             icon: Icons.palette_outlined,
@@ -657,13 +582,13 @@ extension _ChartsPartPanels on ChartsDesignState {
               studioGroup("", [
                 studioRow([
                   _swatches("chartsHighlightColour", "Colour", h.colour,
-                      (v) => put(h.copyWith(colour: v))),
+                      (v) => _putHighlight(i, h.copyWith(colour: v))),
                   studioSeg<bool>(
                       id: "chartsFade",
                       label: "The rest",
                       value: h.fade,
                       options: const [(false, "As they are"), (true, "Faded")],
-                      onChanged: (v) => put(h.copyWith(fade: v))),
+                      onChanged: (v) => _putHighlight(i, h.copyWith(fade: v))),
                 ], flex: [
                   2,
                   3
@@ -673,4 +598,108 @@ extension _ChartsPartPanels on ChartsDesignState {
       ]
     );
   }
+
+  /// _picksOutSection is Picks out: one by name, the top or bottom few, or
+  /// those past a number.
+  Widget _picksOutSection(int i, ChartHighlight h) {
+    var numberColumns = [
+      for (var col in _read)
+        if (_numbers(col)) col
+    ];
+    var labels = [
+      for (var l in e.data.categories)
+        if (l != "…") l
+    ];
+    return studioSection(
+        remember: "charts.picksOut",
+        icon: Icons.star_outline,
+        title: "Picks out",
+        summary: _highlightName(h.copyWith(name: "")),
+        open: true,
+        children: [
+          studioGroup(
+              "",
+              [
+                studioSeg<ChartReach>(
+                    id: "chartsReach",
+                    value: h.reach,
+                    options: [for (var r in ChartReach.values) (r, r.label)],
+                    onChanged: (v) => _putHighlight(
+                        i,
+                        h.copyWith(
+                            reach: v,
+                            who: v == ChartReach.one &&
+                                    h.who.isEmpty &&
+                                    labels.isNotEmpty
+                                ? labels.first
+                                : null))),
+                if (h.reach == ChartReach.one)
+                  studioRow([
+                    _menu<String>(
+                        const ValueKey("chartsWho"),
+                        "Which",
+                        labels.contains(h.who)
+                            ? h.who
+                            : (labels.firstOrNull ?? ""),
+                        [for (var l in labels) (l, l)],
+                        (v) => _putHighlight(i, h.copyWith(who: v))),
+                  ])
+                else
+                  _highlightAmount(i, h, numberColumns),
+                if (h.reach == ChartReach.when)
+                  // Keyed by symbol, so each choice's key is the sign it shows.
+                  studioSeg<String>(
+                      id: "chartsOp",
+                      label: "Is",
+                      value: h.op.symbol,
+                      options: [
+                        for (var o in CompareOp.values) (o.symbol, o.words)
+                      ],
+                      onChanged: (v) => _putHighlight(
+                          i, h.copyWith(op: CompareOp.fromSymbol(v)))),
+              ],
+              help: "Made like a table style: what it picks out, then "
+                  "its look. Later highlights win where two pick out the "
+                  "same mark."),
+        ]);
+  }
+
+  /// _putHighlight writes [next] as highlight [i], [live] while a slider
+  /// moves.
+  void _putHighlight(int i, ChartHighlight next, {bool live = false}) {
+    var all = [...e.highlights];
+    all[i] = next;
+    live
+        ? _write.live(e.copyWith(highlights: all))
+        : _write.set(e.copyWith(highlights: all));
+  }
+
+  /// _highlightAmount is how many from the top or bottom, or the number a
+  /// rule compares with, and the series it ranks by.
+  Widget _highlightAmount(int i, ChartHighlight h, List<int> numberColumns) =>
+      studioRow([
+        if (h.reach == ChartReach.top || h.reach == ChartReach.bottom)
+          _slider("How many", h.n.toDouble(), (min: 1, max: 20), 3,
+              (v) => _putHighlight(i, h.copyWith(n: v.round()), live: true))
+        else
+          _field(studioText(
+              key: ValueKey("chartsValue-$i"),
+              value: ChartsDesignState._num(h.value),
+              hint: "A number",
+              onChanged: (v) {
+                var n = double.tryParse(v.trim());
+                if (n != null) {
+                  _putHighlight(i, h.copyWith(value: n), live: true);
+                }
+              })),
+        _menu<int>(
+            const ValueKey("chartsBy"),
+            "By",
+            h.by,
+            [
+              (-1, "Its first series"),
+              for (var col in numberColumns) (col, _columnName(col)),
+            ],
+            (v) => _putHighlight(i, h.copyWith(by: v))),
+      ]);
 }

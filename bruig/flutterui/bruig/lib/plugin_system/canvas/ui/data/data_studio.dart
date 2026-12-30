@@ -242,6 +242,8 @@ class _DataStudioState extends State<DataStudio> {
         _asking = null;
       });
 
+  /// _import reads a picked CSV, TSV, text or spreadsheet file into a new
+  /// sheet.
   Future<void> _import() async {
     var picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -300,20 +302,7 @@ class _DataStudioState extends State<DataStudio> {
     final colors = ThemeNotifier.of(context).colors;
     var s = sheet ?? c.document.sheets.firstOrNull;
     if (s == null) {
-      return Material(
-          color: colors.surface,
-          child: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text("This canvas has no sheets yet.",
-                style: TextStyle(color: colors.onSurface)),
-            const SizedBox(height: 12),
-            StudioPill(
-                label: "Make one",
-                filled: true,
-                onTap: () => setState(() => _sheet = c.addSheet())),
-            const SizedBox(height: 8),
-            StudioPill(label: "Back to the canvas", onTap: widget.onDone),
-          ])));
+      return _noSheets(context);
     }
     if (s.id != _sheet) _sheet = s.id;
     if (!_formulaFocus.hasFocus) {
@@ -344,109 +333,138 @@ class _DataStudioState extends State<DataStudio> {
         Divider(height: 1, thickness: 1, color: colors.outlineVariant),
         Expanded(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(
-              child: Column(children: [
-                if (_preview != null)
-                  Container(
-                    key: const ValueKey("dataStudioPreviewBar"),
-                    width: double.infinity,
-                    color: colors.primary.withValues(alpha: 0.14),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    child: Text(
-                        "Preview: what Connect will put in the sheet "
-                        "(${_preview!.rowCount - 1} rows)",
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: colors.onSurface)),
-                  ),
-                Expanded(
-                  child: _preview != null
-                      ? DataGrid(
-                          key: const ValueKey("dataStudioPreviewGrid"),
-                          sheet: _preview!,
-                          sel: const DataSel.at(0, 0),
-                          look: look,
-                          images: c.images,
-                          onSelect: (_) {},
-                          onEdit: (_, __, ___) {},
-                          onPaste: (_, __, ___) {},
-                          onClear: (_) {},
-                        )
-                      : DataGrid(
-                          key: _grid,
-                          flash: _flash,
-                          sheet: s,
-                          sel: _sel,
-                          look: look,
-                          images: c.images,
-                          focusNode: _gridFocus,
-                          outlines: [if (picked != null) _outlineOf(picked)],
-                          onSelect: (next) => setState(() => _sel = next),
-                          onEdit: (r, col, text) =>
-                              c.setSheetCells(_sheet, r, col, [
-                            [text]
-                          ]),
-                          onPaste: (r, col, rows) {
-                            c.pasteSheetCells(_sheet, r, col, rows);
-                            _say("Pasted ${rows.length} row"
-                                "${rows.length == 1 ? "" : "s"}.");
-                          },
-                          onClear: (g) => c.clearSheetCells(_sheet, _used(g)),
-                          onFill: (from, to) {
-                            c.fillSheet(_sheet, from, to);
-                            _say("Filled ${to.a1}.");
-                          },
-                          onUndo: c.undo,
-                          onRedo: c.redo,
-                          onResize: _resize,
-                          onRowsOrColumns: _rowsOrColumns,
-                        ),
-                ),
-                _sheetTabs(context),
-              ]),
-            ),
+            _gridColumn(context, s, picked, look),
             VerticalDivider(
                 width: 1, thickness: 1, color: colors.outlineVariant),
             SizedBox(
                 width: 380,
                 child: _connecting
-                    ? Container(
-                        color: colors.surfaceContainerLow,
-                        child: ConnectData(
-                          key: ValueKey("dataStudioConnect-$_editingSource"),
-                          controller: c,
-                          sheetId: _sheet,
-                          editing: _editingSource,
-                          onPreview: (rows) => setState(() => _preview =
-                              rows == null
-                                  ? null
-                                  : DataSheet(
-                                      id: "preview",
-                                      cells: DataSheet.capped(rows))),
-                          onCancel: () => setState(() {
-                            _connecting = false;
-                            _preview = null;
-                          }),
-                          onConnected: (id, changed) {
-                            setState(() {
-                              _connecting = false;
-                              _preview = null;
-                            });
-                            if (id != _sheet) _openSheet(id);
-                            _flashCells(changed);
-                            _say(
-                                "Connected: ${sourceSays(c.sheetById(id)?.source ?? const DataSource())}.");
-                          },
-                        ),
-                      )
+                    ? _connectPanel(context)
                     : _side(context, s, picked)),
           ]),
         ),
         Divider(height: 1, thickness: 1, color: colors.outlineVariant),
         _status(context, s),
       ]),
+    );
+  }
+
+  /// _noSheets is the Studio on a canvas with no sheets: make one, or go back.
+  Widget _noSheets(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Material(
+        color: colors.surface,
+        child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text("This canvas has no sheets yet.",
+              style: TextStyle(color: colors.onSurface)),
+          const SizedBox(height: 12),
+          StudioPill(
+              label: "Make one",
+              filled: true,
+              onTap: () => setState(() => _sheet = c.addSheet())),
+          const SizedBox(height: 8),
+          StudioPill(label: "Back to the canvas", onTap: widget.onDone),
+        ])));
+  }
+
+  /// _gridColumn is the Sheet tab's grid (or Connect's preview of what it
+  /// will put there) over the sheet tabs.
+  Widget _gridColumn(BuildContext context, DataSheet s, CanvasElement? picked,
+      DataGridLook look) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Expanded(
+      child: Column(children: [
+        if (_preview != null)
+          Container(
+            key: const ValueKey("dataStudioPreviewBar"),
+            width: double.infinity,
+            color: colors.primary.withValues(alpha: 0.14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+                "Preview: what Connect will put in the sheet "
+                "(${_preview!.rowCount - 1} rows)",
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
+          ),
+        Expanded(
+          child: _preview != null
+              ? DataGrid(
+                  key: const ValueKey("dataStudioPreviewGrid"),
+                  sheet: _preview!,
+                  sel: const DataSel.at(0, 0),
+                  look: look,
+                  images: c.images,
+                  onSelect: (_) {},
+                  onEdit: (_, __, ___) {},
+                  onPaste: (_, __, ___) {},
+                  onClear: (_) {},
+                )
+              : DataGrid(
+                  key: _grid,
+                  flash: _flash,
+                  sheet: s,
+                  sel: _sel,
+                  look: look,
+                  images: c.images,
+                  focusNode: _gridFocus,
+                  outlines: [if (picked != null) _outlineOf(picked)],
+                  onSelect: (next) => setState(() => _sel = next),
+                  onEdit: (r, col, text) => c.setSheetCells(_sheet, r, col, [
+                    [text]
+                  ]),
+                  onPaste: (r, col, rows) {
+                    c.pasteSheetCells(_sheet, r, col, rows);
+                    _say("Pasted ${rows.length} row"
+                        "${rows.length == 1 ? "" : "s"}.");
+                  },
+                  onClear: (g) => c.clearSheetCells(_sheet, _used(g)),
+                  onFill: (from, to) {
+                    c.fillSheet(_sheet, from, to);
+                    _say("Filled ${to.a1}.");
+                  },
+                  onUndo: c.undo,
+                  onRedo: c.redo,
+                  onResize: _resize,
+                  onRowsOrColumns: _rowsOrColumns,
+                ),
+        ),
+        _sheetTabs(context),
+      ]),
+    );
+  }
+
+  /// _connectPanel is Connect in place of the side panel, previewing into
+  /// the grid until it connects or is cancelled.
+  Widget _connectPanel(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Container(
+      color: colors.surfaceContainerLow,
+      child: ConnectData(
+        key: ValueKey("dataStudioConnect-$_editingSource"),
+        controller: c,
+        sheetId: _sheet,
+        editing: _editingSource,
+        onPreview: (rows) => setState(() => _preview = rows == null
+            ? null
+            : DataSheet(id: "preview", cells: DataSheet.capped(rows))),
+        onCancel: () => setState(() {
+          _connecting = false;
+          _preview = null;
+        }),
+        onConnected: (id, changed) {
+          setState(() {
+            _connecting = false;
+            _preview = null;
+          });
+          if (id != _sheet) _openSheet(id);
+          _flashCells(changed);
+          _say(
+              "Connected: ${sourceSays(c.sheetById(id)?.source ?? const DataSource())}.");
+        },
+      ),
     );
   }
 
@@ -546,6 +564,8 @@ class _DataStudioState extends State<DataStudio> {
     return DataOutline(link.range, StudioInk.table);
   }
 
+  /// _topBar is the Studio's title, its Sheet, Table and Charts tabs, undo, and
+  /// Done back to the canvas.
   Widget _topBar(BuildContext context, DataSheet s) {
     final colors = ThemeNotifier.of(context).colors;
     Widget gap([double w = 4]) => SizedBox(width: w);
@@ -609,74 +629,20 @@ class _DataStudioState extends State<DataStudio> {
             onTap: c.canRedo ? c.redo : null),
       ];
 
+  /// _formulaBar is the tools, the cell's box and the formula of the cell
+  /// picked.
   Widget _formulaBar(BuildContext context, DataSheet s) {
     final colors = ThemeNotifier.of(context).colors;
-    InputDecoration box() => InputDecoration(
-          isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(6),
-              borderSide: BorderSide(color: colors.outlineVariant)),
-          enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(6),
-              borderSide: BorderSide(color: colors.outlineVariant)),
-        );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       // The tools scroll sideways where the window is short of room (a big
       // text size), the cell's box and formula keeping theirs.
       child: LayoutBuilder(
         builder: (context, room) => Row(children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(
-                maxWidth: math.max(0, room.maxWidth - 104 - 48 - 240)),
-            child: SingleChildScrollView(
-              key: const ValueKey("dataStudioTools"),
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                ..._undoRedo(),
-                const SizedBox(width: 12),
-                StudioPill(
-                    key: const ValueKey("dataStudioSortUp"),
-                    label: "Sort",
-                    icon: Icons.arrow_upward,
-                    tooltip:
-                        "The selection's rows by this column, smallest first",
-                    onTap: () => _sort(descending: false)),
-                const SizedBox(width: 4),
-                StudioPill(
-                    key: const ValueKey("dataStudioSortDown"),
-                    label: "Sort",
-                    icon: Icons.arrow_downward,
-                    tooltip: "Largest first",
-                    onTap: () => _sort(descending: true)),
-              ]),
-            ),
-          ),
+          _tools(room),
           const SizedBox(width: 12),
-          SizedBox(
-            width: 104,
-            child: TextField(
-              key: const ValueKey("dataStudioNameBox"),
-              controller: _name,
-              focusNode: _nameFocus,
-              style: TextStyle(
-                  fontSize: 12.5,
-                  fontFamily: "monospace",
-                  color: colors.onSurface),
-              decoration: box(),
-              onSubmitted: (text) {
-                var g = CellRange.parse(text);
-                if (g == null) {
-                  _say("Type a cell like B4 or a range like A1:C9.");
-                } else {
-                  setState(() => _sel = DataSel(g.r0, g.c0, g.r1, g.c1));
-                }
-                _gridFocus.requestFocus();
-              },
-            ),
-          ),
+          _nameBox(context),
           const SizedBox(width: 8),
           Text("fx",
               style: TextStyle(
@@ -684,28 +650,101 @@ class _DataStudioState extends State<DataStudio> {
                   fontFamily: "Georgia",
                   color: colors.onSurfaceVariant)),
           const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              key: const ValueKey("dataStudioFormula"),
-              controller: _formula,
-              focusNode: _formulaFocus,
-              style: TextStyle(
-                  fontSize: 13,
-                  fontFamily: "monospace",
-                  color: colors.onSurface),
-              decoration: box().copyWith(
-                  hintText: "Type a value, or a formula: =SUM(B2:B9)"),
-              onSubmitted: (text) {
-                if (text != s.raw(_sel.anchorRow, _sel.anchorCol)) {
-                  c.setSheetCells(_sheet, _sel.anchorRow, _sel.anchorCol, [
-                    [text]
-                  ]);
-                }
-                _gridFocus.requestFocus();
-              },
-            ),
-          ),
+          _formulaField(context, s),
         ]),
+      ),
+    );
+  }
+
+  /// _cellBox is the outline of the formula bar's two fields.
+  InputDecoration _cellBox(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    return InputDecoration(
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: colors.outlineVariant)),
+      enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: colors.outlineVariant)),
+    );
+  }
+
+  /// _tools is undo, redo and the two sorts, scrolling sideways when short
+  /// of room.
+  Widget _tools(BoxConstraints room) => ConstrainedBox(
+        constraints: BoxConstraints(
+            maxWidth: math.max(0, room.maxWidth - 104 - 48 - 240)),
+        child: SingleChildScrollView(
+          key: const ValueKey("dataStudioTools"),
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            ..._undoRedo(),
+            const SizedBox(width: 12),
+            StudioPill(
+                key: const ValueKey("dataStudioSortUp"),
+                label: "Sort",
+                icon: Icons.arrow_upward,
+                tooltip: "The selection's rows by this column, smallest first",
+                onTap: () => _sort(descending: false)),
+            const SizedBox(width: 4),
+            StudioPill(
+                key: const ValueKey("dataStudioSortDown"),
+                label: "Sort",
+                icon: Icons.arrow_downward,
+                tooltip: "Largest first",
+                onTap: () => _sort(descending: true)),
+          ]),
+        ),
+      );
+
+  /// _nameBox is the selection's name, typed to go to a cell or range.
+  Widget _nameBox(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    return SizedBox(
+      width: 104,
+      child: TextField(
+        key: const ValueKey("dataStudioNameBox"),
+        controller: _name,
+        focusNode: _nameFocus,
+        style: TextStyle(
+            fontSize: 12.5, fontFamily: "monospace", color: colors.onSurface),
+        decoration: _cellBox(context),
+        onSubmitted: (text) {
+          var g = CellRange.parse(text);
+          if (g == null) {
+            _say("Type a cell like B4 or a range like A1:C9.");
+          } else {
+            setState(() => _sel = DataSel(g.r0, g.c0, g.r1, g.c1));
+          }
+          _gridFocus.requestFocus();
+        },
+      ),
+    );
+  }
+
+  /// _formulaField is the picked cell's value or formula, written to the
+  /// cell when submitted.
+  Widget _formulaField(BuildContext context, DataSheet s) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Expanded(
+      child: TextField(
+        key: const ValueKey("dataStudioFormula"),
+        controller: _formula,
+        focusNode: _formulaFocus,
+        style: TextStyle(
+            fontSize: 13, fontFamily: "monospace", color: colors.onSurface),
+        decoration: _cellBox(context)
+            .copyWith(hintText: "Type a value, or a formula: =SUM(B2:B9)"),
+        onSubmitted: (text) {
+          if (text != s.raw(_sel.anchorRow, _sel.anchorCol)) {
+            c.setSheetCells(_sheet, _sel.anchorRow, _sel.anchorCol, [
+              [text]
+            ]);
+          }
+          _gridFocus.requestFocus();
+        },
       ),
     );
   }
@@ -796,6 +835,8 @@ class _DataStudioState extends State<DataStudio> {
     _gridFocus.requestFocus();
   }
 
+  /// _sheetTabs is the strip of the sheets' tabs, with the buttons to add, find
+  /// and remove one.
   Widget _sheetTabs(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var sheets = c.document.sheets;
@@ -808,69 +849,7 @@ class _DataStudioState extends State<DataStudio> {
     };
     if (unused.length == sheets.length) unused.remove(_sheet);
     var (ordered, here) = sheetsInOrder(c.document);
-    Widget tab(DataSheet sh) => Padding(
-          padding: const EdgeInsets.only(right: 2),
-          child: _renaming == sh.id
-              ? SizedBox(
-                  width: 150,
-                  child: TextField(
-                    key: const ValueKey("dataStudioRename"),
-                    controller: _rename,
-                    autofocus: true,
-                    style: TextStyle(fontSize: 12.5, color: colors.onSurface),
-                    decoration: const InputDecoration(
-                        isDense: true,
-                        contentPadding:
-                            EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
-                    onSubmitted: (v) {
-                      c.renameSheet(sh.id, v);
-                      setState(() => _renaming = null);
-                    },
-                    onTapOutside: (_) {
-                      c.renameSheet(sh.id, _rename.text);
-                      setState(() => _renaming = null);
-                    },
-                  ),
-                )
-              : GestureDetector(
-                  key: ValueKey("dataStudioTab-${sh.id}"),
-                  onTap: () => _openSheet(sh.id),
-                  onDoubleTap: () => setState(() {
-                    _renaming = sh.id;
-                    _rename.text = sh.name;
-                  }),
-                  child: Container(
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color:
-                          sh.id == _sheet ? colors.surface : Colors.transparent,
-                      border: Border.all(
-                          color: sh.id == _sheet
-                              ? colors.outlineVariant
-                              : Colors.transparent),
-                      borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(6)),
-                    ),
-                    child: Text(
-                        sh.source.on
-                            ? "${sh.name} · ${sourceSays(sh.source)}"
-                            : sh.name,
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            // Nothing on the canvas shows it: said by its
-                            // look, and by Remove unused.
-                            fontStyle: unused.contains(sh.id)
-                                ? FontStyle.italic
-                                : FontStyle.normal,
-                            color: sh.id == _sheet
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant.withValues(
-                                    alpha: unused.contains(sh.id) ? 0.6 : 1))),
-                  ),
-                ),
-        );
+
     // This page's sheets, a line, then the rest: built as they scroll into
     // view, as a canvas can hold a thousand.
     var rest = here > 0 && here < ordered.length ? 1 : 0;
@@ -898,105 +877,185 @@ class _DataStudioState extends State<DataStudio> {
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                     color: colors.outlineVariant);
               }
-              return tab(ordered[rest == 1 && i > here ? i - 1 : i]);
+              return _sheetTab(
+                  context, ordered[rest == 1 && i > here ? i - 1 : i], unused);
             },
           ),
         ),
-        if (_asking != null) ...[
-          Flexible(
-            child: Text(
-                _asking == _Asking.tidy
-                    ? "Remove ${unused.length} sheet${unused.length == 1 ? "" : "s"} nothing shows?"
-                    : _views.isEmpty
-                        ? "Remove this sheet?"
-                        : "Remove this sheet and the ${_views.length} "
-                            "table${_views.length == 1 ? "" : "s"} or chart${_views.length == 1 ? "" : "s"} showing it?",
-                key: const ValueKey("dataStudioAsking"),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: colors.onSurface)),
-          ),
-          const SizedBox(width: 8),
-          StudioPill(
-              key: const ValueKey("dataStudioSure"),
-              label: "Remove",
-              filled: true,
-              onTap: () {
-                var tidy = _asking == _Asking.tidy;
-                var gone = tidy ? unused : {_sheet};
-                var left = [
-                  for (var x in sheets)
-                    if (!gone.contains(x.id)) x.id
-                ];
-                c.removeSheets(gone);
-                if (gone.contains(_sheet)) {
-                  _openSheet(left.first);
-                } else {
-                  setState(() => _asking = null);
-                }
-                _say(tidy
-                    ? "Removed ${gone.length} sheet${gone.length == 1 ? "" : "s"} nothing showed."
-                    : "Sheet removed.");
-              }),
-          const SizedBox(width: 4),
-          StudioPill(
-              key: const ValueKey("dataStudioNotSure"),
-              label: "Cancel",
-              onTap: () => setState(() => _asking = null)),
-        ] else ...[
-          if (unused.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: StudioPill(
-                  key: const ValueKey("dataStudioTidySheets"),
-                  label: "Remove unused (${unused.length})",
-                  tooltip: "Sheets that no table or chart on the canvas "
-                      "shows (in italics)",
-                  onTap: () => setState(() => _asking = _Asking.tidy)),
-            ),
-          StudioPill(
-              key: const ValueKey("dataStudioAddSheet"),
-              label: "+ Sheet",
-              onTap: () {
-                if (c.sheetsFull) {
-                  _say(DataSheet.fullSays);
-                } else {
-                  _openSheet(c.addSheet());
-                }
-              }),
-          const SizedBox(width: 4),
-          StudioPill(
-              key: const ValueKey("dataStudioRemoveSheet"),
-              label: "Remove",
-              tooltip: _views.isEmpty
-                  ? "Take this sheet out of the canvas"
-                  : "Take this sheet out, with the tables and charts "
-                      "showing it",
-              onTap: sheets.length > 1
-                  ? () {
-                      // Nothing in it and nothing showing it: gone at once.
-                      var s = c.sheetById(_sheet);
-                      if (_views.isEmpty && (s == null || s.rowCount == 0)) {
-                        var left = sheets.firstWhere((x) => x.id != _sheet);
-                        c.removeSheets({_sheet});
-                        _openSheet(left.id);
-                      } else {
-                        setState(() => _asking = _Asking.remove);
-                      }
-                    }
-                  : null),
-        ],
+        if (_asking != null)
+          ..._removeAsking(context, sheets, unused)
+        else
+          ..._sheetButtons(sheets, unused),
       ]),
     );
   }
+
+  /// _sheetTab is one sheet's tab: its name, or a field while renamed; in
+  /// italics where nothing on the canvas shows it.
+  Widget _sheetTab(BuildContext context, DataSheet sh, Set<String> unused) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: _renaming == sh.id
+          ? SizedBox(
+              width: 150,
+              child: TextField(
+                key: const ValueKey("dataStudioRename"),
+                controller: _rename,
+                autofocus: true,
+                style: TextStyle(fontSize: 12.5, color: colors.onSurface),
+                decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
+                onSubmitted: (v) {
+                  c.renameSheet(sh.id, v);
+                  setState(() => _renaming = null);
+                },
+                onTapOutside: (_) {
+                  c.renameSheet(sh.id, _rename.text);
+                  setState(() => _renaming = null);
+                },
+              ),
+            )
+          : GestureDetector(
+              key: ValueKey("dataStudioTab-${sh.id}"),
+              onTap: () => _openSheet(sh.id),
+              onDoubleTap: () => setState(() {
+                _renaming = sh.id;
+                _rename.text = sh.name;
+              }),
+              child: Container(
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: sh.id == _sheet ? colors.surface : Colors.transparent,
+                  border: Border.all(
+                      color: sh.id == _sheet
+                          ? colors.outlineVariant
+                          : Colors.transparent),
+                  borderRadius:
+                      const BorderRadius.vertical(bottom: Radius.circular(6)),
+                ),
+                child: Text(
+                    sh.source.on
+                        ? "${sh.name} · ${sourceSays(sh.source)}"
+                        : sh.name,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        // Nothing on the canvas shows it: said by its
+                        // look, and by Remove unused.
+                        fontStyle: unused.contains(sh.id)
+                            ? FontStyle.italic
+                            : FontStyle.normal,
+                        color: sh.id == _sheet
+                            ? colors.onSurface
+                            : colors.onSurfaceVariant.withValues(
+                                alpha: unused.contains(sh.id) ? 0.6 : 1))),
+              ),
+            ),
+    );
+  }
+
+  /// _removeAsking is the tab bar asking before sheets are removed.
+  List<Widget> _removeAsking(
+      BuildContext context, List<DataSheet> sheets, Set<String> unused) {
+    final colors = ThemeNotifier.of(context).colors;
+    return [
+      Flexible(
+        child: Text(
+            _asking == _Asking.tidy
+                ? "Remove ${unused.length} sheet${unused.length == 1 ? "" : "s"} nothing shows?"
+                : _views.isEmpty
+                    ? "Remove this sheet?"
+                    : "Remove this sheet and the ${_views.length} "
+                        "table${_views.length == 1 ? "" : "s"} or chart${_views.length == 1 ? "" : "s"} showing it?",
+            key: const ValueKey("dataStudioAsking"),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: colors.onSurface)),
+      ),
+      const SizedBox(width: 8),
+      StudioPill(
+          key: const ValueKey("dataStudioSure"),
+          label: "Remove",
+          filled: true,
+          onTap: () {
+            var tidy = _asking == _Asking.tidy;
+            var gone = tidy ? unused : {_sheet};
+            var left = [
+              for (var x in sheets)
+                if (!gone.contains(x.id)) x.id
+            ];
+            c.removeSheets(gone);
+            if (gone.contains(_sheet)) {
+              _openSheet(left.first);
+            } else {
+              setState(() => _asking = null);
+            }
+            _say(tidy
+                ? "Removed ${gone.length} sheet${gone.length == 1 ? "" : "s"} nothing showed."
+                : "Sheet removed.");
+          }),
+      const SizedBox(width: 4),
+      StudioPill(
+          key: const ValueKey("dataStudioNotSure"),
+          label: "Cancel",
+          onTap: () => setState(() => _asking = null)),
+    ];
+  }
+
+  /// _sheetButtons is Remove unused, + Sheet and Remove.
+  List<Widget> _sheetButtons(List<DataSheet> sheets, Set<String> unused) => [
+        if (unused.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: StudioPill(
+                key: const ValueKey("dataStudioTidySheets"),
+                label: "Remove unused (${unused.length})",
+                tooltip: "Sheets that no table or chart on the canvas "
+                    "shows (in italics)",
+                onTap: () => setState(() => _asking = _Asking.tidy)),
+          ),
+        StudioPill(
+            key: const ValueKey("dataStudioAddSheet"),
+            label: "+ Sheet",
+            onTap: () {
+              if (c.sheetsFull) {
+                _say(DataSheet.fullSays);
+              } else {
+                _openSheet(c.addSheet());
+              }
+            }),
+        const SizedBox(width: 4),
+        StudioPill(
+            key: const ValueKey("dataStudioRemoveSheet"),
+            label: "Remove",
+            tooltip: _views.isEmpty
+                ? "Take this sheet out of the canvas"
+                : "Take this sheet out, with the tables and charts "
+                    "showing it",
+            onTap: sheets.length > 1
+                ? () {
+                    // Nothing in it and nothing showing it: gone at once.
+                    var s = c.sheetById(_sheet);
+                    if (_views.isEmpty && (s == null || s.rowCount == 0)) {
+                      var left = sheets.firstWhere((x) => x.id != _sheet);
+                      c.removeSheets({_sheet});
+                      _openSheet(left.id);
+                    } else {
+                      setState(() => _asking = _Asking.remove);
+                    }
+                  }
+                : null),
+      ];
 
   /// _side is the Sheet tab's side panel, all about the sheet (what a table
   /// or chart looks like is for the Table and Charts tabs): the cells picked
   /// and what they add up to, then what shows the sheet, where it comes
   /// from, a new sheet from it, and the sheet itself.
   Widget _side(BuildContext context, DataSheet s, CanvasElement? picked) {
-    var views = _views;
-    var made = s.made;
     return StudioSide(
       header: StudioSideHeader(
         icon: Icons.grid_on,
@@ -1007,150 +1066,166 @@ class _DataStudioState extends State<DataStudio> {
       scrollKey: const ValueKey("dataStudioSide"),
       quick: _selection(context, s),
       body: [
-        studioSection(
-            remember: "sheet.shown",
-            icon: Icons.slideshow_outlined,
-            title: "Shown by",
-            summary: views.isEmpty
-                ? "Nothing on the canvas yet"
-                : [
-                    if (views.whereType<TableElement>().isNotEmpty)
-                      "${views.whereType<TableElement>().length} table${views.whereType<TableElement>().length == 1 ? "" : "s"}",
-                    if (views.whereType<ChartElement>().isNotEmpty)
-                      "${views.whereType<ChartElement>().length} chart${views.whereType<ChartElement>().length == 1 ? "" : "s"}",
-                  ].join(", "),
-            open: true,
-            children: _madeFrom(context, s, picked)),
-        studioSection(
-            remember: "sheet.source",
-            icon: Icons.link,
-            title: "Where it comes from",
-            summary: s.source.on ? "Connected" : "Typed in here",
-            children: [
-              studioGroup("", [
-                if (s.source.on)
-                  SizedBox(
-                    width: double.infinity,
-                    child: SheetSourceCard(
-                      controller: c,
-                      sheet: s,
-                      onEdit: () => setState(() {
-                        _connecting = true;
-                        _editingSource = true;
-                      }),
-                      onRefreshed: _flashCells,
-                    ),
-                  )
-                else ...[
-                  studioButtons([
-                    studioButton("Connect data",
-                        key: const ValueKey("dataStudioConnectData"),
-                        icon: Icons.link,
-                        tooltip: "Fill this sheet from a web address or a "
-                            "file, and refresh it",
-                        onPressed: () => setState(() {
-                              _connecting = true;
-                              _editingSource = false;
-                            })),
-                    studioButton("Import a file",
-                        key: const ValueKey("dataStudioImport"),
-                        icon: Icons.file_open_outlined,
-                        tooltip: "Sheets from a CSV, XLSX or ODS file: "
-                            "values and formulas",
-                        onPressed: _import),
-                  ]),
-                  const StudioNote("Connected to a web address or a file, "
-                      "it can be refreshed."),
-                ],
-              ]),
-            ]),
+        _shownBySection(context, s, picked),
+        _sourceSection(s),
         // A sheet made from this one, or its source (data_reshape.dart).
-        studioSection(
-            remember: "sheet.reshape",
-            icon: Icons.splitscreen_outlined,
-            title: made == null ? "A new sheet from this" : "Made from another",
-            summary: made == null
-                ? "Long, wide, grouped or joined"
-                : "It follows the sheet it is made from",
-            open: made != null,
-            children: [
-              SheetReshapePart(
-                  key: const ValueKey("dataStudioReshapePart"),
-                  controller: c,
-                  sheet: s,
-                  onOpen: _openSheet),
-            ]),
-        studioSection(
-            remember: "sheet.this",
-            icon: Icons.table_rows_outlined,
-            title: "This sheet",
-            summary: [
-              s.name,
-              if (s.folder.isNotEmpty) "in ${s.folder}",
-              "${s.shownRows} by ${s.shownColumns}",
-            ].join(" · "),
-            children: [
-              studioGroup("", [
-                studioRow([
-                  studioText(
-                      key: const ValueKey("dataStudioSheetName"),
-                      label: "Name",
-                      value: s.name,
-                      hint: "Its name",
-                      onCommit: (v) => c.renameSheet(s.id, v)),
-                  // Kept in a folder, for the list of sheets (data_sheet_find).
-                  studioText(
-                      key: const ValueKey("dataStudioSheetFolder"),
-                      label: "Folder",
-                      value: s.folder,
-                      hint: "None",
-                      onCommit: (v) {
-                        if (v.trim() != s.folder) {
-                          c.setSheet(s.copyWith(folder: v.trim()));
-                        }
-                      }),
-                ]),
-                studioRow([
-                  studioText(
-                      key: const ValueKey("dataStudioSheetRows"),
-                      label: "Rows",
-                      value: "${s.shownRows}",
-                      onCommit: (v) {
-                        var n = int.tryParse(v.trim());
-                        if (n != null && n > 0 && n != s.shownRows) {
-                          _resize(n, s.shownColumns);
-                        }
-                      }),
-                  studioText(
-                      key: const ValueKey("dataStudioSheetColumns"),
-                      label: "Columns",
-                      value: "${s.shownColumns}",
-                      onCommit: (v) {
-                        var n = int.tryParse(v.trim());
-                        if (n != null && n > 0 && n != s.shownColumns) {
-                          _resize(s.shownRows, n);
-                        }
-                      }),
-                ]),
-                studioSeg<bool>(
-                    id: "dataStudioLook",
-                    label: "Shown here",
-                    value: _paper,
-                    options: const [
-                      (true, "On paper"),
-                      (false, "In the theme")
-                    ],
-                    onChanged: (v) => setState(() => _paper = v)),
-                studioButton("Export CSV",
-                    key: const ValueKey("dataStudioExport"),
-                    icon: Icons.download_outlined,
-                    tooltip: "This sheet as a CSV file, as it shows",
-                    onPressed: () => _export(s)),
-              ]),
-            ]),
+        _reshapeSection(s),
+        _thisSheetSection(s),
       ],
     );
   }
+
+  Widget _shownBySection(
+      BuildContext context, DataSheet s, CanvasElement? picked) {
+    var views = _views;
+    return studioSection(
+        remember: "sheet.shown",
+        icon: Icons.slideshow_outlined,
+        title: "Shown by",
+        summary: views.isEmpty
+            ? "Nothing on the canvas yet"
+            : [
+                if (views.whereType<TableElement>().isNotEmpty)
+                  "${views.whereType<TableElement>().length} table${views.whereType<TableElement>().length == 1 ? "" : "s"}",
+                if (views.whereType<ChartElement>().isNotEmpty)
+                  "${views.whereType<ChartElement>().length} chart${views.whereType<ChartElement>().length == 1 ? "" : "s"}",
+              ].join(", "),
+        open: true,
+        children: _madeFrom(context, s, picked));
+  }
+
+  /// _sourceSection is Where it comes from: the source's card, or Connect
+  /// and Import for a typed sheet.
+  Widget _sourceSection(DataSheet s) => studioSection(
+          remember: "sheet.source",
+          icon: Icons.link,
+          title: "Where it comes from",
+          summary: s.source.on ? "Connected" : "Typed in here",
+          children: [
+            studioGroup("", [
+              if (s.source.on)
+                SizedBox(
+                  width: double.infinity,
+                  child: SheetSourceCard(
+                    controller: c,
+                    sheet: s,
+                    onEdit: () => setState(() {
+                      _connecting = true;
+                      _editingSource = true;
+                    }),
+                    onRefreshed: _flashCells,
+                  ),
+                )
+              else ...[
+                studioButtons([
+                  studioButton("Connect data",
+                      key: const ValueKey("dataStudioConnectData"),
+                      icon: Icons.link,
+                      tooltip: "Fill this sheet from a web address or a "
+                          "file, and refresh it",
+                      onPressed: () => setState(() {
+                            _connecting = true;
+                            _editingSource = false;
+                          })),
+                  studioButton("Import a file",
+                      key: const ValueKey("dataStudioImport"),
+                      icon: Icons.file_open_outlined,
+                      tooltip: "Sheets from a CSV, XLSX or ODS file: "
+                          "values and formulas",
+                      onPressed: _import),
+                ]),
+                const StudioNote("Connected to a web address or a file, "
+                    "it can be refreshed."),
+              ],
+            ]),
+          ]);
+
+  Widget _reshapeSection(DataSheet s) {
+    var made = s.made;
+    return studioSection(
+        remember: "sheet.reshape",
+        icon: Icons.splitscreen_outlined,
+        title: made == null ? "A new sheet from this" : "Made from another",
+        summary: made == null
+            ? "Long, wide, grouped or joined"
+            : "It follows the sheet it is made from",
+        open: made != null,
+        children: [
+          SheetReshapePart(
+              key: const ValueKey("dataStudioReshapePart"),
+              controller: c,
+              sheet: s,
+              onOpen: _openSheet),
+        ]);
+  }
+
+  /// _thisSheetSection is This sheet: name, folder, size, how it is shown
+  /// here, and Export CSV.
+  Widget _thisSheetSection(DataSheet s) => studioSection(
+          remember: "sheet.this",
+          icon: Icons.table_rows_outlined,
+          title: "This sheet",
+          summary: [
+            s.name,
+            if (s.folder.isNotEmpty) "in ${s.folder}",
+            "${s.shownRows} by ${s.shownColumns}",
+          ].join(" · "),
+          children: [
+            studioGroup("", [
+              studioRow([
+                studioText(
+                    key: const ValueKey("dataStudioSheetName"),
+                    label: "Name",
+                    value: s.name,
+                    hint: "Its name",
+                    onCommit: (v) => c.renameSheet(s.id, v)),
+                // Kept in a folder, for the list of sheets (data_sheet_find).
+                studioText(
+                    key: const ValueKey("dataStudioSheetFolder"),
+                    label: "Folder",
+                    value: s.folder,
+                    hint: "None",
+                    onCommit: (v) {
+                      if (v.trim() != s.folder) {
+                        c.setSheet(s.copyWith(folder: v.trim()));
+                      }
+                    }),
+              ]),
+              studioRow([
+                studioText(
+                    key: const ValueKey("dataStudioSheetRows"),
+                    label: "Rows",
+                    value: "${s.shownRows}",
+                    onCommit: (v) {
+                      var n = int.tryParse(v.trim());
+                      if (n != null && n > 0 && n != s.shownRows) {
+                        _resize(n, s.shownColumns);
+                      }
+                    }),
+                studioText(
+                    key: const ValueKey("dataStudioSheetColumns"),
+                    label: "Columns",
+                    value: "${s.shownColumns}",
+                    onCommit: (v) {
+                      var n = int.tryParse(v.trim());
+                      if (n != null && n > 0 && n != s.shownColumns) {
+                        _resize(s.shownRows, n);
+                      }
+                    }),
+              ]),
+              studioSeg<bool>(
+                  id: "dataStudioLook",
+                  label: "Shown here",
+                  value: _paper,
+                  options: const [(true, "On paper"), (false, "In the theme")],
+                  onChanged: (v) => setState(() => _paper = v)),
+              studioButton("Export CSV",
+                  key: const ValueKey("dataStudioExport"),
+                  icon: Icons.download_outlined,
+                  tooltip: "This sheet as a CSV file, as it shows",
+                  onPressed: () => _export(s)),
+            ]),
+          ]);
 
   /// _totals are the selection's, kept while it and its sheet stay as they
   /// are; a big one is read on a slice a frame (_addMore).
@@ -1181,25 +1256,55 @@ class _DataStudioState extends State<DataStudio> {
 
   /// _selection is the strip under the header: the picked cells' totals and
   /// how they are written (Calc's Format Cells, Conditional Formatting).
-  List<Widget> _selection(BuildContext context, DataSheet s) {
+  List<Widget> _selection(BuildContext context, DataSheet s) => [
+        _totalsRow(context, s),
+        const SizedBox(height: 10),
+        // How its numbers are written (Calc's Number Format), and decimals as a
+        // stepper, as every number in the sidebars is.
+        _numberFormat(context, s),
+        const SizedBox(height: 8),
+        // Bars, scales and highlights over it, drawn by the tables showing it.
+        _caption(context, "Colour rule"),
+        studioRow([
+          studioDrop<int?>(
+              key: const ValueKey("dataStudioRules"),
+              value: null,
+              options: [
+                (null, "Add a colour rule…"),
+                for (var (i, (name, _)) in _rules.indexed) (i, name),
+              ],
+              onChanged: (i) {
+                if (i != null) _setRule(s, i);
+              }),
+        ]),
+      ];
+
+  /// _figures is the type of the selection strip's figures: names plain,
+  /// values [strong].
+  TextStyle _figures(BuildContext context, [bool strong = false]) {
     final colors = ThemeNotifier.of(context).colors;
-    var t = _totalsOf(s, _used(_sel.range));
-    String n(double v) => numText(v, places: 6);
-    TextStyle st([bool strong = false]) => TextStyle(
+    return TextStyle(
         fontSize: 12.5,
         fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
         color: strong ? colors.onSurface : colors.onSurfaceVariant,
         fontFeatures: const [FontFeature.tabularFigures()]);
-    var format = s.formatAt(_sel.anchorRow, _sel.anchorCol);
-    CellFormat stepped(int by) =>
-        (format ?? const CellFormat(CellFormatKind.general)).copyWith(
-            decimals:
-                ((format?.places ?? 0) + by).clamp(0, CellFormat.maxDecimals));
-    Widget caption(String t) => Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(t,
-              style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
-        );
+  }
+
+  /// _caption is a small heading over one of the selection strip's controls.
+  Widget _caption(BuildContext context, String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(t,
+            style: TextStyle(
+                fontSize: 11.5,
+                color: ThemeNotifier.of(context).colors.onSurfaceVariant)),
+      );
+
+  /// _totalsRow is the picked cells' sum, average and count, "…" while they are
+  /// still being added.
+  Widget _totalsRow(BuildContext context, DataSheet s) {
+    final colors = ThemeNotifier.of(context).colors;
+    var t = _totalsOf(s, _used(_sel.range));
+    String n(double v) => numText(v, places: 6);
     Widget stat(String name, String value, {Key? key}) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
@@ -1207,11 +1312,40 @@ class _DataStudioState extends State<DataStudio> {
               border: Border.all(color: colors.outlineVariant)),
           child: Text.rich(
               TextSpan(children: [
-                TextSpan(text: "$name ", style: st()),
-                TextSpan(text: value, style: st(true)),
+                TextSpan(text: "$name ", style: _figures(context)),
+                TextSpan(text: value, style: _figures(context, true)),
               ]),
               key: key),
         );
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      stat(
+          "Sum",
+          !t.done
+              ? "…"
+              : t.numbers == 0
+                  ? "–"
+                  : n(t.sum),
+          key: const ValueKey("dataStudioSum")),
+      stat(
+          "Average",
+          !t.done
+              ? "…"
+              : t.numbers == 0
+                  ? "–"
+                  : n(t.sum / t.numbers)),
+      stat("Count", t.done ? "${t.count}" : "…"),
+    ]);
+  }
+
+  /// _numberFormat is how the anchor cell's numbers are written, and its
+  /// decimals as a stepper.
+  Widget _numberFormat(BuildContext context, DataSheet s) {
+    final colors = ThemeNotifier.of(context).colors;
+    var format = s.formatAt(_sel.anchorRow, _sel.anchorCol);
+    CellFormat stepped(int by) =>
+        (format ?? const CellFormat(CellFormatKind.general)).copyWith(
+            decimals:
+                ((format?.places ?? 0) + by).clamp(0, CellFormat.maxDecimals));
     Widget arrow(Key key, IconData icon, String tip, VoidCallback go) =>
         Tooltip(
           message: tip,
@@ -1224,80 +1358,42 @@ class _DataStudioState extends State<DataStudio> {
                 child: Icon(icon, size: 16, color: colors.onSurfaceVariant)),
           ),
         );
-    return [
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        stat(
-            "Sum",
-            !t.done
-                ? "…"
-                : t.numbers == 0
-                    ? "–"
-                    : n(t.sum),
-            key: const ValueKey("dataStudioSum")),
-        stat(
-            "Average",
-            !t.done
-                ? "…"
-                : t.numbers == 0
-                    ? "–"
-                    : n(t.sum / t.numbers)),
-        stat("Count", t.done ? "${t.count}" : "…"),
-      ]),
-      const SizedBox(height: 10),
-      // How its numbers are written (Calc's Number Format), and decimals as a
-      // stepper, as every number in the sidebars is.
-      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            caption("Numbers in it"),
-            studioRow([
-              studioDrop<(CellFormatKind, String)>(
-                  key: const ValueKey("dataStudioFormat"),
-                  value: _formatChosen(format),
-                  options: _formats(format),
-                  onChanged: (k) => _setFormat(s, _formatOf(k))),
-            ]),
+    return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Expanded(
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _caption(context, "Numbers in it"),
+          studioRow([
+            studioDrop<(CellFormatKind, String)>(
+                key: const ValueKey("dataStudioFormat"),
+                value: _formatChosen(format),
+                options: _formats(format),
+                onChanged: (k) => _setFormat(s, _formatOf(k))),
+          ]),
+        ]),
+      ),
+      const SizedBox(width: 8),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _caption(context, "Decimals"),
+        Container(
+          height: 34,
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: colors.outlineVariant)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            arrow(const ValueKey("dataStudioFewer"), Icons.chevron_left,
+                "Fewer decimals", () => _setFormat(s, stepped(-1))),
+            SizedBox(
+              width: 28,
+              child: Text("${format?.places ?? 0}",
+                  textAlign: TextAlign.center, style: _figures(context, true)),
+            ),
+            arrow(const ValueKey("dataStudioMore"), Icons.chevron_right,
+                "More decimals", () => _setFormat(s, stepped(1))),
           ]),
         ),
-        const SizedBox(width: 8),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          caption("Decimals"),
-          Container(
-            height: 34,
-            decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(color: colors.outlineVariant)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              arrow(const ValueKey("dataStudioFewer"), Icons.chevron_left,
-                  "Fewer decimals", () => _setFormat(s, stepped(-1))),
-              SizedBox(
-                width: 28,
-                child: Text("${format?.places ?? 0}",
-                    textAlign: TextAlign.center, style: st(true)),
-              ),
-              arrow(const ValueKey("dataStudioMore"), Icons.chevron_right,
-                  "More decimals", () => _setFormat(s, stepped(1))),
-            ]),
-          ),
-        ]),
       ]),
-      const SizedBox(height: 8),
-      // Bars, scales and highlights over it, drawn by the tables showing it.
-      caption("Colour rule"),
-      studioRow([
-        studioDrop<int?>(
-            key: const ValueKey("dataStudioRules"),
-            value: null,
-            options: [
-              (null, "Add a colour rule…"),
-              for (var (i, (name, _)) in _rules.indexed) (i, name),
-            ],
-            onChanged: (i) {
-              if (i != null) _setRule(s, i);
-            }),
-      ]),
-    ];
+    ]);
   }
 
   /// _madeFrom is what shows the sheet: tables or charts put down or taken
@@ -1373,6 +1469,8 @@ class _DataStudioState extends State<DataStudio> {
     ];
   }
 
+  /// _status is the bar under the grid: what the cells picked add up to, and
+  /// what on the canvas shows them.
   Widget _status(BuildContext context, DataSheet s) {
     final colors = ThemeNotifier.of(context).colors;
     var using = [

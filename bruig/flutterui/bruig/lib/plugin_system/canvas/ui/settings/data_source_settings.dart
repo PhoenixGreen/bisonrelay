@@ -246,12 +246,8 @@ class _ChartTarget extends _Target {
   List<Widget> extras(FetchedRows? lastAll, List<String> fields) {
     var columns = source.columns;
     var sheetLink = element.sheet;
-    void setSheetLink(SheetLink next) => controller.setLink(element, next);
-
     var axis = (sheetLink?.labels ?? 0) + _c0;
     var drawn = [for (var s in sheetLink?.series ?? const <int>[]) s + _c0];
-    var interval = source.interval;
-    void keep(DataSource next) => _keep(next, lastAll);
     (int, String) named(int c) =>
         (c, columns[c].header.isEmpty ? "Column ${c + 1}" : columns[c].header);
 
@@ -262,41 +258,8 @@ class _ChartTarget extends _Target {
     return [
       // The sheet columns it draws (data_sheet.dart), live.
       if (sheetLink case var link?)
-        if (controller.sheetById(link.sheet) case var sheet?) ...[
-          CanvasControlGroup(label: "Labels", children: [
-            CanvasDropdown<int>(
-              key: const ValueKey("chartSheetLabels"),
-              label: "From column",
-              value: link.labels.clamp(0, link.range.cols - 1),
-              width: 148,
-              options: [
-                for (var c = 0; c < link.range.cols; c++)
-                  (c, sheetColumnName(sheet, link, c)),
-              ],
-              onChanged: (c) => setSheetLink(link.copyWith(labels: c, series: [
-                for (var x in link.series)
-                  if (x != c) x
-              ])),
-            ),
-          ]),
-          CanvasControlGroup(label: "Values", children: [
-            for (var c = 0; c < link.range.cols; c++)
-              if (c != link.labels)
-                CanvasToggle(
-                  key: ValueKey("chartSheetSeries-$c"),
-                  label: sheetColumnName(sheet, link, c),
-                  value: link.series.contains(c),
-                  onChanged: (v) => setSheetLink(link.copyWith(series: [
-                    for (var i = 0; i < link.range.cols; i++)
-                      if (i == c ? v : link.series.contains(i)) i,
-                  ])),
-                ),
-            CanvasHint("Each column you choose becomes a series, named by its "
-                "heading. The chart reads the sheet "
-                "\"${sheet.name}\" (${link.range.a1}), so a table of it "
-                "and this chart always agree."),
-          ]),
-        ],
+        if (controller.sheetById(link.sheet) case var sheet?)
+          ..._labelsAndValues(link, sheet),
       // A row per series and its source; a field with no column adds one.
       CanvasControlGroup(label: "Series data", children: [
         CanvasDropdown<int>(
@@ -307,46 +270,12 @@ class _ChartTarget extends _Target {
           options: [for (var c = 0; c < columns.length; c++) named(c)],
           onChanged: (v) {
             if (sheetLink != null) {
-              setSheetLink(sheetLink.copyWith(labels: v - _c0));
+              _setSheetLink(sheetLink.copyWith(labels: v - _c0));
             }
           },
         ),
-        for (var (i, c) in drawn.indexed) ...[
-          const CanvasLineBreak(),
-          _seriesPicker(
-            index: i,
-            column: c,
-            columns: columns,
-            fields: fields,
-            onChanged: (next) => _bindSeries(i, next, fields),
-          ),
-          // This series' figure style, on its source row.
-          CanvasDropdown<NumberStyle?>(
-            key: ValueKey("chartSeriesNumbers$i"),
-            label: "Shown as",
-            value: i < element.data.series.length
-                ? element.data.series[i].numbers?.style
-                : null,
-            width: 94,
-            // The name alone: at this width the example is cut.
-            options: [
-              (null, "As the chart"),
-              for (var style in NumberStyle.values) (style, style.label),
-            ],
-            onChanged: (style) => _writeSeriesStyle(i, style),
-          ),
-          CanvasIconButton(
-            key: ValueKey("chartSeriesRemove$i"),
-            icon: Icons.close,
-            tooltip: "Take this series off the chart",
-            onPressed: drawn.length <= 1 || sheetLink == null
-                ? null
-                : () => setSheetLink(sheetLink.copyWith(series: [
-                      for (var (j, v) in sheetLink.series.indexed)
-                        if (j != i) v,
-                    ])),
-          ),
-        ],
+        for (var (i, c) in drawn.indexed)
+          ..._seriesRow(i, c, columns, fields, drawn),
         const CanvasLineBreak(),
         CanvasIconButton(
           key: const ValueKey("chartSeriesAdd"),
@@ -363,107 +292,209 @@ class _ChartTarget extends _Target {
             "choosing one adds the column."),
         const CanvasLineBreak(),
         // Readings on chosen dates, for a date axis.
-        if (axisIsDate) ...[
-          CanvasDropdown<IntervalUnit>(
-            label: "A reading",
-            value: interval.unit,
-            width: 132,
-            options: [for (var u in IntervalUnit.values) (u, u.label)],
-            onChanged: (u) =>
-                keep(source.copyWith(interval: interval.copyWith(unit: u))),
-          ),
-          if (interval.on) ...[
-            CanvasNumberField(
-              label: "Every",
-              // The unit, so it reads "A reading — Yearly. Every — 2 years."
-              suffix: interval.unit.counted(interval.every),
-              value: interval.every.toDouble(),
-              min: 1,
-              max: 99,
-              decimals: 0,
-              width: 52,
-              onChanged: (v) => keep(source.copyWith(
-                  interval: interval.copyWith(every: v.round()))),
-              onCommit: commit,
-            ),
-            // The anchor: a yearly reading on 7 February compares with last
-            // year's; one from wherever the data begins does not.
-            if (interval.unit.hasMonth)
-              CanvasDropdown<int>(
-                label: "In",
-                value: interval.month,
-                width: 112,
-                options: [
-                  for (var (i, m) in monthNames.indexed) (i + 1, m),
-                ],
-                onChanged: (v) => keep(
-                    source.copyWith(interval: interval.copyWith(month: v))),
-              ),
-            if (interval.unit.hasDay)
-              CanvasNumberField(
-                label: "On the",
-                value: interval.day.toDouble(),
-                min: 1,
-                max: 31,
-                decimals: 0,
-                width: 52,
-                onChanged: (v) => keep(source.copyWith(
-                    interval: interval.copyWith(day: v.round()))),
-                onCommit: commit,
-              ),
-            if (interval.unit.hasWeekday)
-              CanvasDropdown<int>(
-                label: "On",
-                value: interval.weekday,
-                width: 112,
-                // Monday first, as DateTime counts them from one.
-                options: [for (var (i, d) in dayNames.indexed) (i + 1, d)],
-                onChanged: (v) => keep(
-                    source.copyWith(interval: interval.copyWith(weekday: v))),
-              ),
-            // Sum or not: daily transactions add up; block times do not.
-            CanvasDropdown<IntervalPick>(
-              label: "Each one is",
-              value: interval.how,
-              width: 168,
-              options: [for (var p in IntervalPick.values) (p, p.label)],
-              onChanged: (p) =>
-                  keep(source.copyWith(interval: interval.copyWith(how: p))),
-            ),
-            CanvasHint("${_intervalWords(interval)}. "
-                "${interval.how.combines ? "Every row in the period goes "
-                    "into it — added up suits a count, like transactions in a "
-                    "day; averaged suits a rate or a level, like the time "
-                    "between blocks or a price, where adding them up would "
-                    "mean nothing." : "The row nearest each date is the "
-                    "reading — a real one, not an average."} "
-                "Nothing is drawn where the data has a gap."),
-          ] else
-            const CanvasHint(
-                "Every point draws them all, thinned to Most points below if "
-                "there are more of them than a canvas can show."),
-        ],
-        if (!interval.on)
-          CanvasNumberField(
-            label: "Most points",
-            value: source.most.toDouble(),
-            min: 0,
-            max: 2000,
-            decimals: 0,
-            width: 66,
-            onChanged: (v) => keep(source.copyWith(most: v.round())),
-            onCommit: commit,
-          ),
-        if (!interval.on)
-          const CanvasHint(
-              "A daily series going back years is thousands of points, and a "
-              "canvas is a few inches wide: drawn in full it is a grey smear. "
-              "Most points keeps that many, evenly spread, ending on the "
-              "latest — they are real readings, not an average. Zero draws "
-              "every one."),
+        if (axisIsDate) ..._interval(lastAll),
+        ..._mostPoints(lastAll),
       ]),
     ];
   }
+
+  /// _labelsAndValues is the sheet columns the chart draws, live: the one
+  /// its labels come from, and a switch a column for its values.
+  List<Widget> _labelsAndValues(SheetLink link, DataSheet sheet) => [
+        CanvasControlGroup(label: "Labels", children: [
+          CanvasDropdown<int>(
+            key: const ValueKey("chartSheetLabels"),
+            label: "From column",
+            value: link.labels.clamp(0, link.range.cols - 1),
+            width: 148,
+            options: [
+              for (var c = 0; c < link.range.cols; c++)
+                (c, sheetColumnName(sheet, link, c)),
+            ],
+            onChanged: (c) => _setSheetLink(link.copyWith(labels: c, series: [
+              for (var x in link.series)
+                if (x != c) x
+            ])),
+          ),
+        ]),
+        CanvasControlGroup(label: "Values", children: [
+          for (var c = 0; c < link.range.cols; c++)
+            if (c != link.labels)
+              CanvasToggle(
+                key: ValueKey("chartSheetSeries-$c"),
+                label: sheetColumnName(sheet, link, c),
+                value: link.series.contains(c),
+                onChanged: (v) => _setSheetLink(link.copyWith(series: [
+                  for (var i = 0; i < link.range.cols; i++)
+                    if (i == c ? v : link.series.contains(i)) i,
+                ])),
+              ),
+          CanvasHint("Each column you choose becomes a series, named by its "
+              "heading. The chart reads the sheet "
+              "\"${sheet.name}\" (${link.range.a1}), so a table of it "
+              "and this chart always agree."),
+        ]),
+      ];
+
+  /// _seriesRow is series [i]'s row: the source column [c] it is drawn
+  /// from, how its figures are shown, and a button to take it off.
+  List<Widget> _seriesRow(int i, int c, List<SourceColumn> columns,
+      List<String> fields, List<int> drawn) {
+    var sheetLink = element.sheet;
+    return [
+      const CanvasLineBreak(),
+      _seriesPicker(
+        index: i,
+        column: c,
+        columns: columns,
+        fields: fields,
+        onChanged: (next) => _bindSeries(i, next, fields),
+      ),
+      // This series' figure style, on its source row.
+      CanvasDropdown<NumberStyle?>(
+        key: ValueKey("chartSeriesNumbers$i"),
+        label: "Shown as",
+        value: i < element.data.series.length
+            ? element.data.series[i].numbers?.style
+            : null,
+        width: 94,
+        // The name alone: at this width the example is cut.
+        options: [
+          (null, "As the chart"),
+          for (var style in NumberStyle.values) (style, style.label),
+        ],
+        onChanged: (style) => _writeSeriesStyle(i, style),
+      ),
+      CanvasIconButton(
+        key: ValueKey("chartSeriesRemove$i"),
+        icon: Icons.close,
+        tooltip: "Take this series off the chart",
+        onPressed: drawn.length <= 1 || sheetLink == null
+            ? null
+            : () => _setSheetLink(sheetLink.copyWith(series: [
+                  for (var (j, v) in sheetLink.series.indexed)
+                    if (j != i) v,
+                ])),
+      ),
+    ];
+  }
+
+  /// _interval is readings on chosen dates, for a date axis: how often, on
+  /// which day, and whether each sums its period or is the nearest row.
+  List<Widget> _interval(FetchedRows? lastAll) {
+    var interval = source.interval;
+    void keep(DataSource next) => _keep(next, lastAll);
+    return [
+      CanvasDropdown<IntervalUnit>(
+        label: "A reading",
+        value: interval.unit,
+        width: 132,
+        options: [for (var u in IntervalUnit.values) (u, u.label)],
+        onChanged: (u) =>
+            keep(source.copyWith(interval: interval.copyWith(unit: u))),
+      ),
+      if (interval.on) ...[
+        CanvasNumberField(
+          label: "Every",
+          // The unit, so it reads "A reading — Yearly. Every — 2 years."
+          suffix: interval.unit.counted(interval.every),
+          value: interval.every.toDouble(),
+          min: 1,
+          max: 99,
+          decimals: 0,
+          width: 52,
+          onChanged: (v) => keep(
+              source.copyWith(interval: interval.copyWith(every: v.round()))),
+          onCommit: commit,
+        ),
+        // The anchor: a yearly reading on 7 February compares with last
+        // year's; one from wherever the data begins does not.
+        if (interval.unit.hasMonth)
+          CanvasDropdown<int>(
+            label: "In",
+            value: interval.month,
+            width: 112,
+            options: [
+              for (var (i, m) in monthNames.indexed) (i + 1, m),
+            ],
+            onChanged: (v) =>
+                keep(source.copyWith(interval: interval.copyWith(month: v))),
+          ),
+        if (interval.unit.hasDay)
+          CanvasNumberField(
+            label: "On the",
+            value: interval.day.toDouble(),
+            min: 1,
+            max: 31,
+            decimals: 0,
+            width: 52,
+            onChanged: (v) => keep(
+                source.copyWith(interval: interval.copyWith(day: v.round()))),
+            onCommit: commit,
+          ),
+        if (interval.unit.hasWeekday)
+          CanvasDropdown<int>(
+            label: "On",
+            value: interval.weekday,
+            width: 112,
+            // Monday first, as DateTime counts them from one.
+            options: [for (var (i, d) in dayNames.indexed) (i + 1, d)],
+            onChanged: (v) =>
+                keep(source.copyWith(interval: interval.copyWith(weekday: v))),
+          ),
+        // Sum or not: daily transactions add up; block times do not.
+        CanvasDropdown<IntervalPick>(
+          label: "Each one is",
+          value: interval.how,
+          width: 168,
+          options: [for (var p in IntervalPick.values) (p, p.label)],
+          onChanged: (p) =>
+              keep(source.copyWith(interval: interval.copyWith(how: p))),
+        ),
+        CanvasHint("${_intervalWords(interval)}. "
+            "${interval.how.combines ? "Every row in the period goes "
+                "into it — added up suits a count, like transactions in a "
+                "day; averaged suits a rate or a level, like the time "
+                "between blocks or a price, where adding them up would "
+                "mean nothing." : "The row nearest each date is the "
+                "reading — a real one, not an average."} "
+            "Nothing is drawn where the data has a gap."),
+      ] else
+        const CanvasHint(
+            "Every point draws them all, thinned to Most points below if "
+            "there are more of them than a canvas can show."),
+    ];
+  }
+
+  /// _mostPoints is how many points a source with no interval keeps,
+  /// evenly spread.
+  List<Widget> _mostPoints(FetchedRows? lastAll) {
+    var interval = source.interval;
+    void keep(DataSource next) => _keep(next, lastAll);
+    return [
+      if (!interval.on)
+        CanvasNumberField(
+          label: "Most points",
+          value: source.most.toDouble(),
+          min: 0,
+          max: 2000,
+          decimals: 0,
+          width: 66,
+          onChanged: (v) => keep(source.copyWith(most: v.round())),
+          onCommit: commit,
+        ),
+      if (!interval.on)
+        const CanvasHint(
+            "A daily series going back years is thousands of points, and a "
+            "canvas is a few inches wide: drawn in full it is a grey smear. "
+            "Most points keeps that many, evenly spread, ending on the "
+            "latest — they are real readings, not an average. Zero draws "
+            "every one."),
+    ];
+  }
+
+  /// _setSheetLink writes [next] as the chart's link, one undo step.
+  void _setSheetLink(SheetLink next) => controller.setLink(element, next);
 
   /// _bindSeries points series [index] at [column], adding it if missing;
   /// see [bindSeries].
@@ -1194,6 +1225,8 @@ class _LookUpNamesState extends State<_LookUpNames> {
     ]);
   }
 
+  /// _look fetches the names for the column, if fetching is on, and says what
+  /// went wrong if not.
   Future<void> _look() async {
     var snackbar = SnackBarModel.of(context);
     var allowed = context.read<CanvasPreferences>().allowFetching;

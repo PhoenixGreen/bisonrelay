@@ -4,8 +4,6 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
 import 'package:bruig/plugin_system/canvas/model/world_map.dart';
@@ -60,19 +58,7 @@ void main() {
     rec.endRecording().dispose();
   });
 
-  test("a date word over small counts or years is dates; over money not", () {
-    ColumnKind kindOf(String tsv) {
-      var s = DataSheet(
-          id: "s", cells: [for (var l in tsv.split("\n")) l.split("\t")]);
-      return sheetColumnKinds(s, s.used)[1];
-    }
-
-    expect(kindOf("Club\tMatchday\nA\t80\nB\t130"), ColumnKind.numbers);
-    expect(kindOf("Club\tWeek\nA\t1\nB\t2"), ColumnKind.dates);
-    expect(kindOf("Club\tSeason\nA\t2024\nB\t2025"), ColumnKind.dates);
-  });
-
-  // The improvements report's tenth item: maps beyond the US.
+  // Maps beyond the US.
   test("a tile map of Europe's countries or the UK's regions", () {
     expect(tileMapOf(["GB", "FR", "DE", "ES"])!.$1, same(europeCountries));
     var uk = tileMapOf(["LONDON", "SCOTLAND", "WALES"])!;

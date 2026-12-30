@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
@@ -39,6 +40,7 @@ class ChartStyleDefaults {
     this.pointColor = const Color(0x00000000),
   });
 
+  /// copyWith is these defaults with the values given changed.
   ChartStyleDefaults copyWith({
     double? width,
     double? gap,
@@ -263,6 +265,8 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
   Widget build(BuildContext context) =>
       CanvasCards.none(Builder(builder: _build));
 
+  /// _build is the editor: the series alone when [widget.showGrid] is off, else
+  /// the grid or text frame with the series under it.
   Widget _build(BuildContext context) {
     // The series alone, for the panel showing them under the table.
     if (!widget.showGrid) {
@@ -279,7 +283,7 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
       wanted: (_held + 2) * 32 + 48,
       rows: data.categories.length,
       onOpenStudio: widget.onOpenStudio,
-      remember: "canvasChartData",
+      remember: CanvasPreferences.chartDataEditor,
       // Per chart: twenty rows want a tall box, three do not.
       scope: widget.elementId,
       gridTooltip: "Edit the numbers in a table",

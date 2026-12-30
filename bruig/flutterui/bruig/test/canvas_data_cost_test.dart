@@ -173,9 +173,6 @@ void main() {
       var toGrid = byTip(e is TableElement
           ? "Edit the cells in a grid"
           : "Edit the numbers in a table");
-      // An earlier test in the same run may have left grid mode kept on
-      // disk: then the editor opens on the grid already.
-      if (toGrid.evaluate().isEmpty) return;
       await tester.ensureVisible(toGrid);
       await tester.tap(toGrid);
       await tester.pump();

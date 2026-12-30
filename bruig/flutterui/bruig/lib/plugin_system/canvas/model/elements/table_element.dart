@@ -62,6 +62,10 @@ abstract final class TableRange {
   /// pictureScale is how much of its cell a picture fills.
   static const SetRange pictureScale = (min: 0.05, max: 1.5);
 
+  /// typeSize is the cells' and the header's type size as the Data Studio
+  /// sets it. The element panel sets it in the type kit every text shares.
+  static const SetRange typeSize = (min: 6, max: 72);
+
   // A style's look (TableCellStyle), as a rule sets it.
   static const SetRange lookRadius = (min: 0, max: 80),
       lookSize = (min: 0.2, max: 6),

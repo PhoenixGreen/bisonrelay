@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
@@ -126,8 +127,9 @@ class _TableDataEditorState extends State<TableDataEditor> {
   Widget build(BuildContext context) =>
       CanvasCards.none(Builder(builder: _build));
 
+  /// _build is the table's cells in the shared data editor frame.
   Widget _build(BuildContext context) => CanvasDataEditorShell(
-        remember: "canvasTableData",
+        remember: CanvasPreferences.tableDataEditor,
         // Per table, for the same reason a chart's is per chart.
         scope: widget.elementId,
         // Tall enough for the rows, erring high (a row about thirty, the foot's
@@ -164,6 +166,8 @@ class _TableDataEditorState extends State<TableDataEditor> {
         onCommit: widget.onCommit,
       );
 
+  /// _table is the cells as a grid to type in, each row and column with buttons
+  /// to move or remove it.
   Widget _table(BuildContext context, ThemeNotifier theme) {
     if (rows.isEmpty) {
       return Center(

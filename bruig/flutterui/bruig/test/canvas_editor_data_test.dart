@@ -450,9 +450,8 @@ void main() {
 
     testWidgets("a radial bar says how it is drawn", semanticsEnabled: false,
         (tester) async {
-      // Its values were once only in the legend; now each bar has its name
-      // at its start and its value past its end (the owner, 2026-11-14), and the
-      // hint says so whatever the legend.
+      // Each bar has its name at its start and its value past its end, and
+      // the hint says so whatever the legend.
       const hint =
           "Each bar bends round three quarters of a turn at most -- to "
           "the axis's top value where one is set, else the largest -- with its "
@@ -912,8 +911,8 @@ void main() {
       }
     }
 
-    // Batch 3 of the rebuild (the owner, 2026-11-12): both in its Content, each
-    // a fold of its own, where its numbers come from over the numbers.
+    // Both in its Content, each a fold of its own, where its numbers come
+    // from over the numbers.
     testWidgets("it is a fold of its own, over the numbers",
         semanticsEnabled: false, (tester) async {
       await panel(tester);
@@ -1007,8 +1006,8 @@ void main() {
           reason: "and the supply is still the series");
     });
 
-    // the owner, 2026-11-08: the way out's order is the chain's own style card's
-    // now; the same switch, read and written through OwnStyle.
+    // The way out's order is the chain's own style card's: the same switch,
+    // read and written through OwnStyle.
     test("which end a chart empties from is its own switch", () {
       var chart = ChartElement(const ElementBase(id: "c"),
           data: ChartData.parse("Cat\tA\nx\t10\ny\t6"));

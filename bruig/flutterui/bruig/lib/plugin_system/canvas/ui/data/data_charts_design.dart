@@ -373,6 +373,8 @@ class ChartsDesignState extends State<ChartsDesign>
     _pick(const _ChartWhole());
   }
 
+  /// _stepStrip is the chart's steps as chips, with ways to add and delete one
+  /// and to preview them.
   Widget _stepStrip(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     return Padding(
@@ -550,23 +552,10 @@ class ChartsDesignState extends State<ChartsDesign>
     );
   }
 
-  // ---- charts_checks.dart -------------------------------------------------
-
-  // Checks: what makes a chart hard to read, each with a fix.
-
-  // ---- charts_board.dart --------------------------------------------------
-
-  // Left: columns and charts.
-
-  // The board: every view of the sheet together.
+  // What the part files keep on the State: an extension cannot hold a
+  // field or a static.
 
   PageLayout _pageLayout = PageLayout.rows2;
-
-  // Suggestions: a new chart chosen by how it looks with your numbers.
-
-  // ---- charts_gallery.dart ------------------------------------------------
-
-  // The gallery: every kind of chart, built from the ticked columns.
 
   static const _synonyms = {
     "spider": [ChartType.radar],
@@ -588,12 +577,6 @@ class ChartsDesignState extends State<ChartsDesign>
     DesignUse.analysis: Color(0xFF6FD6B0),
   };
 
-  // ---- charts_slots_stage.dart --------------------------------------------
-
-  // The slots.
-
-  // The stage.
-
   static int _rank(ChartPartKind k) => switch (k) {
         ChartPartKind.title || ChartPartKind.description => 5,
         ChartPartKind.legend || ChartPartKind.note => 4,
@@ -602,15 +585,8 @@ class ChartsDesignState extends State<ChartsDesign>
         ChartPartKind.plot => 1,
       };
 
-  // ---- charts_panel.dart --------------------------------------------------
-
-  // The panel: the Studio's sidebar (data_studio_side.dart), the part
-  // picked in its header, a strip of the most used, folding sections.
-
   static String _num(double v) =>
       v == v.roundToDouble() ? "${v.round()}" : v.toStringAsFixed(2);
-
-  // ---- charts_motion_panels.dart ------------------------------------------
 
   static String _noteName(ChartNote n) => switch (n.kind) {
         ChartNoteKind.line =>
@@ -625,8 +601,6 @@ class ChartsDesignState extends State<ChartsDesign>
           "Arrow to ${n.who}${n.text.isEmpty ? "" : ": “${n.text}”"}",
         ChartNoteKind.bracket => "Bracket, ${n.who} to ${n.whom}",
       };
-
-  // ---- charts_part_panels.dart --------------------------------------------
 }
 
 /// _ChartGallery is the gallery while it is open: the columns ticked for a

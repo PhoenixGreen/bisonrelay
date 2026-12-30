@@ -1,18 +1,21 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart'
     show textFormat;
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/storage_manager.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 
-// data_editor_shell.dart is the frame round a block of data being edited
-// (a chart's numbers, a table's cells): the text/grid switch, the height it
-// is dragged to, and the grip. Both are kept for the session as well as on
-// disk: the panel rebuilds on every selection and a fresh State reads the
-// stored preference asynchronously, which would lose a dragged height.
+// data_editor_shell.dart is the frame round a block of data being edited in
+// an element panel (a chart's numbers, a table's cells): the text/grid
+// switch, the height it is dragged to, the grip, and the line that sends
+// the rows past the first few hundred to the Data Studio. Grid or text and
+// each element's height are kept in CanvasPreferences (dataEditor); a
+// height dragged this session is also kept here, as it is obeyed exactly
+// where a kept one is only a floor (editorHeight).
 
 const double _minHeight = 70;
 
@@ -94,59 +97,39 @@ class CanvasDataEditorShell extends StatefulWidget {
   State<CanvasDataEditorShell> createState() => _CanvasDataEditorShellState();
 }
 
-void forgetDataEditorsForTest() {
-  _CanvasDataEditorShellState._grids.clear();
-  _CanvasDataEditorShellState._stored.clear();
-  _CanvasDataEditorShellState._dragged.clear();
-}
+/// forgetDataEditorsForTest lets go of the heights dragged this session, as
+/// a new run starts with none.
+void forgetDataEditorsForTest() => _CanvasDataEditorShellState._dragged.clear();
 
 class _CanvasDataEditorShellState extends State<CanvasDataEditorShell> {
-  /// _grids, _stored and _dragged are each editor's state this run; a disk
-  /// height and a dragged one are kept apart (see editorHeight).
-  static final Map<String, bool> _grids = {};
-  static final Map<String, double> _stored = {};
+  /// _dragged is each editor's height dragged this session, by kind and
+  /// element (see editorHeight).
   static final Map<String, double> _dragged = {};
 
-  bool get _grid => _grids[widget.remember] ?? false;
+  /// _prefs is where grid or text and the heights are kept. With none (an
+  /// editor shown on its own) grid or text lasts as long as the editor
+  /// ([_gridHere]), and a height as long as the session.
+  CanvasPreferences? get _prefs => context.read<CanvasPreferences?>();
+  bool _gridHere = false;
 
-  /// _mine is where this editor's height is kept: its name and element.
-  String get _mine => widget.scope.isEmpty
-      ? widget.remember
-      : "${widget.remember}.${widget.scope}";
+  DataEditorKept get _kept =>
+      _prefs?.dataEditor(widget.remember) ?? const DataEditorKept();
+
+  bool get _grid => _prefs == null ? _gridHere : _kept.grid;
+
+  /// _mine is where this editor's dragged height is kept: its kind and
+  /// element.
+  String get _mine => "${widget.remember}.${widget.scope}";
 
   double get _height => editorHeight(
         dragged: _dragged[_mine],
-        stored: _stored[_mine],
+        stored: _kept.heights[widget.scope],
         wanted: widget.wanted,
       );
 
-  String get _gridKey => "${widget.remember}Grid";
-  String get _heightKey => "${_mine}Height";
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_grids.containsKey(widget.remember) || !_stored.containsKey(_mine)) {
-      _restore();
-    }
-  }
-
-  @override
-  void didUpdateWidget(CanvasDataEditorShell old) {
-    super.didUpdateWidget(old);
-    // Another element in the same panel: read its own height.
-    if (old.scope != widget.scope && !_stored.containsKey(_mine)) _restore();
-  }
-
-  Future<void> _restore() async {
-    var grid = await StorageManager.readData(_gridKey);
-    var height = await StorageManager.readData(_heightKey);
-    if (grid is bool) _grids[widget.remember] = grid;
-    if (height is num) {
-      _stored[_mine] = height.toDouble().clamp(_minHeight, _maxHeight);
-    }
-    if (mounted) setState(() {});
-  }
+  /// _keepHeight writes the height down once a drag ends.
+  void _keepHeight() => _prefs?.setDataEditor(widget.remember,
+      _kept.copyWith(heights: {..._kept.heights, widget.scope: _height}));
 
   @override
   Widget build(BuildContext context) {
@@ -161,8 +144,10 @@ class _CanvasDataEditorShellState extends State<CanvasDataEditorShell> {
             tooltip: _grid ? widget.textTooltip : widget.gridTooltip,
             active: _grid,
             onPressed: () {
-              setState(() => _grids[widget.remember] = !_grid);
-              StorageManager.saveData(_gridKey, _grid);
+              var grid = !_grid;
+              _prefs?.setDataEditor(
+                  widget.remember, _kept.copyWith(grid: grid));
+              setState(() => _gridHere = grid);
             },
           ),
           ...widget.toolbar,
@@ -216,10 +201,8 @@ class _CanvasDataEditorShellState extends State<CanvasDataEditorShell> {
             _dragged[_mine] =
                 (_height + d.delta.dy).clamp(_minHeight, _maxHeight);
           }),
-          onVerticalDragEnd: (_) =>
-              StorageManager.saveData(_heightKey, _height),
-          onVerticalDragCancel: () =>
-              StorageManager.saveData(_heightKey, _height),
+          onVerticalDragEnd: (_) => _keepHeight(),
+          onVerticalDragCancel: _keepHeight,
           child: SizedBox(
             height: 11,
             child: Center(

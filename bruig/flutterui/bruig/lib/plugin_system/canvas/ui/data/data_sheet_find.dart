@@ -22,6 +22,7 @@ Map<String, SheetUse> sheetUses(CanvasDocument doc) =>
 final Expando<Map<String, SheetUse>> _uses = Expando("sheetUses");
 final Expando<(List<DataSheet>, int)> _order = Expando("sheetsInOrder");
 
+/// _usesOf is each sheet's tables and charts: how many, and on which scenes.
 Map<String, SheetUse> _usesOf(CanvasDocument doc) {
   var views = <String, int>{};
   var scenes = <String, Set<int>>{};
@@ -132,124 +133,7 @@ class _SheetFinderState extends State<SheetFinder> {
       onOpen: () => _search.clear(),
       menuChildren: [
         StatefulBuilder(builder: (context, setMenu) {
-          var q = _search.text.trim().toLowerCase();
-          // This page's first; the rest by their folders, those in none first;
-          // a search matches a name or a folder.
-          var rest = ordered.skip(here).toList()
-            ..sort((a, b) => a.folder.compareTo(b.folder));
-          var listed = [...ordered.take(here), ...rest];
-          var shown = [
-            for (var (i, s) in listed.indexed)
-              if (q.isEmpty ||
-                  s.name.toLowerCase().contains(q) ||
-                  s.folder.toLowerCase().contains(q))
-                (i, s)
-          ];
-          Widget found(int k) {
-            var (i, s) = shown[k];
-            return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (q.isEmpty && i == here && here > 0)
-                    Divider(height: 8, color: colors.outlineVariant),
-                  // A folder's name over its sheets.
-                  if (i >= here &&
-                      s.folder.isNotEmpty &&
-                      (k == 0 ||
-                          shown[k - 1].$1 < here ||
-                          shown[k - 1].$2.folder != s.folder))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-                      child: Row(children: [
-                        Icon(Icons.folder_outlined,
-                            size: 14, color: colors.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                        Text(s.folder.toUpperCase(),
-                            key: ValueKey("dataStudioFolder-${s.folder}"),
-                            style: TextStyle(
-                                fontSize: 10.5,
-                                letterSpacing: 0.8,
-                                fontWeight: FontWeight.w700,
-                                color: colors.onSurfaceVariant)),
-                      ]),
-                    ),
-                  InkWell(
-                    key: ValueKey("dataStudioFound-${s.id}"),
-                    onTap: () => _open(s.id),
-                    child: Container(
-                      color: s.id == widget.current
-                          ? colors.primary.withValues(alpha: 0.12)
-                          : null,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 7),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s.name,
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: colors.onSurface)),
-                            Text(
-                                "${usesSay(uses[s.id]!)}"
-                                "${s.made != null ? " · made from another" : ""}",
-                                style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: colors.onSurfaceVariant)),
-                          ]),
-                    ),
-                  ),
-                ]);
-          }
-
-          return SizedBox(
-            width: 320,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-                child: TextField(
-                  key: const ValueKey("dataStudioFindSheet"),
-                  controller: _search,
-                  autofocus: true,
-                  style: TextStyle(fontSize: 13, color: colors.onSurface),
-                  decoration: InputDecoration(
-                      isDense: true,
-                      hintText: "Find a sheet",
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      filled: true,
-                      fillColor: colors.surfaceContainerHighest,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(7),
-                          borderSide: BorderSide.none)),
-                  onChanged: (_) => setMenu(() {}),
-                  onSubmitted: (_) {
-                    if (shown.isNotEmpty) _open(shown.first.$2.id);
-                  },
-                ),
-              ),
-              // Past a few, built as they scroll into a box of its own height:
-              // a canvas can hold a thousand sheets, and a menu measures
-              // what it holds, which a list built lazily cannot be asked.
-              if (shown.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text("No sheet is called that.",
-                      style: TextStyle(
-                          fontSize: 12.5, color: colors.onSurfaceVariant)),
-                )
-              else if (shown.length <= _fewFound)
-                for (var k = 0; k < shown.length; k++) found(k)
-              else
-                SizedBox(
-                  height: 360,
-                  child: ListView.builder(
-                      primary: false,
-                      itemCount: shown.length,
-                      itemBuilder: (context, k) => found(k)),
-                ),
-            ]),
-          );
+          return _menuList(context, setMenu, ordered, here, uses);
         }),
       ],
       builder: (context, menu, _) => InkWell(
@@ -271,6 +155,136 @@ class _SheetFinderState extends State<SheetFinder> {
         ),
       ),
     );
+  }
+
+  /// _menuList is the menu: a search field over the sheets it finds, this
+  /// page's first.
+  Widget _menuList(BuildContext context, StateSetter setMenu,
+      List<DataSheet> ordered, int here, Map<String, SheetUse> uses) {
+    final colors = ThemeNotifier.of(context).colors;
+    var q = _search.text.trim().toLowerCase();
+    // This page's first; the rest by their folders, those in none first;
+    // a search matches a name or a folder.
+    var rest = ordered.skip(here).toList()
+      ..sort((a, b) => a.folder.compareTo(b.folder));
+    var listed = [...ordered.take(here), ...rest];
+    var shown = [
+      for (var (i, s) in listed.indexed)
+        if (q.isEmpty ||
+            s.name.toLowerCase().contains(q) ||
+            s.folder.toLowerCase().contains(q))
+          (i, s)
+    ];
+
+    return SizedBox(
+      width: 320,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+          child: TextField(
+            key: const ValueKey("dataStudioFindSheet"),
+            controller: _search,
+            autofocus: true,
+            style: TextStyle(fontSize: 13, color: colors.onSurface),
+            decoration: InputDecoration(
+                isDense: true,
+                hintText: "Find a sheet",
+                prefixIcon: const Icon(Icons.search, size: 18),
+                filled: true,
+                fillColor: colors.surfaceContainerHighest,
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(7),
+                    borderSide: BorderSide.none)),
+            onChanged: (_) => setMenu(() {}),
+            onSubmitted: (_) {
+              if (shown.isNotEmpty) _open(shown.first.$2.id);
+            },
+          ),
+        ),
+        // Past a few, built as they scroll into a box of its own height:
+        // a canvas can hold a thousand sheets, and a menu measures
+        // what it holds, which a list built lazily cannot be asked.
+        if (shown.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text("No sheet is called that.",
+                style:
+                    TextStyle(fontSize: 12.5, color: colors.onSurfaceVariant)),
+          )
+        else if (shown.length <= _fewFound)
+          for (var k = 0; k < shown.length; k++)
+            _found(context, shown, k, here, q, uses)
+        else
+          SizedBox(
+            height: 360,
+            child: ListView.builder(
+                primary: false,
+                itemCount: shown.length,
+                itemBuilder: (context, k) =>
+                    _found(context, shown, k, here, q, uses)),
+          ),
+      ]),
+    );
+  }
+
+  /// _found is found sheet [k]: under a line where the rest begin, and under
+  /// its folder's name where a folder begins.
+  Widget _found(BuildContext context, List<(int, DataSheet)> shown, int k,
+      int here, String q, Map<String, SheetUse> uses) {
+    final colors = ThemeNotifier.of(context).colors;
+    var (i, s) = shown[k];
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (q.isEmpty && i == here && here > 0)
+            Divider(height: 8, color: colors.outlineVariant),
+          // A folder's name over its sheets.
+          if (i >= here &&
+              s.folder.isNotEmpty &&
+              (k == 0 ||
+                  shown[k - 1].$1 < here ||
+                  shown[k - 1].$2.folder != s.folder))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+              child: Row(children: [
+                Icon(Icons.folder_outlined,
+                    size: 14, color: colors.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Text(s.folder.toUpperCase(),
+                    key: ValueKey("dataStudioFolder-${s.folder}"),
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        letterSpacing: 0.8,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurfaceVariant)),
+              ]),
+            ),
+          InkWell(
+            key: ValueKey("dataStudioFound-${s.id}"),
+            onTap: () => _open(s.id),
+            child: Container(
+              color: s.id == widget.current
+                  ? colors.primary.withValues(alpha: 0.12)
+                  : null,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.name,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface)),
+                    Text(
+                        "${usesSay(uses[s.id]!)}"
+                        "${s.made != null ? " · made from another" : ""}",
+                        style: TextStyle(
+                            fontSize: 11.5, color: colors.onSurfaceVariant)),
+                  ]),
+            ),
+          ),
+        ]);
   }
 
   void _open(String id) {

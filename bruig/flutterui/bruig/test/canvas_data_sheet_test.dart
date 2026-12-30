@@ -20,11 +20,10 @@ import 'package:bruig/plugin_system/canvas/ui/sidebar/elements_panel.dart';
 import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 
-// canvas_data_sheet_test.dart is the Data element's sheets (the owner, 2026-11-15:
-// Table and Chart made one Data element, its data in sheets): a table and a
-// chart viewing one sheet stay in step whichever is changed, in every
-// scene; old canvases' tables and charts get sheets of their own on
-// opening, a chart that read a table viewing that table's sheet.
+// canvas_data_sheet_test.dart is the Data element's sheets: a table and a chart
+// viewing one sheet stay in step whichever is changed, in every scene; old
+// canvases' tables and charts get sheets of their own on opening, a chart that
+// read a table viewing that table's sheet.
 
 const league = [
   ["Club", "W", "D", "Pts"],
@@ -47,9 +46,8 @@ Widget _app(Widget child) => canvasApp(child);
 const _failingYet = <String, String>{};
 
 void main() {
-  // the owner, 2026-11-17: a league's position stays 1, 2, 3 while the clubs are
-  // sorted by points (the old table Order's "Keep the numbering", for a
-  // table showing a sheet).
+  // A league's position stays 1, 2, 3 while the clubs are sorted by points,
+  // for a table showing a sheet as for one with its own cells.
   group("a numbered first column", () {
     const table = [
       ["Pos", "Club", "Pts"],
@@ -280,7 +278,7 @@ void main() {
 
   group("in its settings", () {
     Future<CanvasController> panel(WidgetTester tester) async {
-      // At the owner's larger text size: View and Sheet share a row.
+      // At a larger text size: View and Sheet share a row.
       setTestTextScale(tester, 1.25);
       setTestScreen(tester, const Size(600, 2400));
       var c =

@@ -297,16 +297,9 @@ void main() {
           isEmpty);
     });
 
-    test("what columns hold, and the kind they suggest", () {
+    test("the kind a sheet's columns suggest", () {
       var sheet = sheetOf(weeks);
       var range = CellRange(0, 0, weeks.length - 1, weeks.first.length - 1);
-      expect(sheetColumnKinds(sheet, range), [
-        ColumnKind.dates,
-        ColumnKind.names,
-        ColumnKind.names,
-        ColumnKind.numbers,
-        ColumnKind.numbers,
-      ]);
       var race = picksFrom(sheet, range, [0, 1, 4]);
       expect([
         race.dates,

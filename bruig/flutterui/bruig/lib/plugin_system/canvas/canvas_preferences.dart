@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_rulers.dart';
@@ -102,6 +103,50 @@ class _SavedText<T> extends _Saved<T> {
 /// _jsonMap is [json] if it is a JSON object, else null.
 Map<String, dynamic>? _jsonMap(Object? json) =>
     json is Map<String, dynamic> ? Map.unmodifiable(json) : null;
+
+/// DataEditorKept is how one kind of data editor in the element panels (a
+/// chart's numbers, a table's cells) was left: grid or text, and the height
+/// dragged for each element, by id.
+@immutable
+class DataEditorKept {
+  final bool grid;
+  final Map<String, double> heights;
+
+  const DataEditorKept({this.grid = false, this.heights = const {}});
+
+  DataEditorKept copyWith({bool? grid, Map<String, double>? heights}) =>
+      DataEditorKept(
+          grid: grid ?? this.grid,
+          heights: heights == null ? this.heights : Map.unmodifiable(heights));
+
+  /// fromJson reads what toJson wrote; a height that is not a number is
+  /// passed by.
+  static DataEditorKept fromJson(Object? json) {
+    if (json is! Map) return const DataEditorKept();
+    var heights = json["heights"];
+    return DataEditorKept(
+        grid: json["grid"] == true,
+        heights: Map.unmodifiable({
+          if (heights is Map)
+            for (var e in heights.entries)
+              if (e.value is num) "${e.key}": (e.value as num).toDouble(),
+        }));
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (grid) "grid": true,
+        if (heights.isNotEmpty) "heights": heights,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is DataEditorKept &&
+      other.grid == grid &&
+      mapEquals(other.heights, heights);
+
+  @override
+  int get hashCode => Object.hash(grid, Object.hashAllUnordered(heights.keys));
+}
 
 /// CanvasPreferences is what the person using the app has decided about the
 /// Canvas: whether the feature is there at all, and how the editor was left
@@ -210,6 +255,15 @@ class CanvasPreferences extends ChangeNotifier {
                   }),
             }),
       toJson: (v) => {for (var e in v.entries) e.key.name: e.value});
+  final _dataEditors = _SavedText.json<Map<String, DataEditorKept>>(
+      "canvasDataEditors", const {},
+      fromJson: (json) => json is! Map
+          ? null
+          : Map.unmodifiable({
+              for (var e in json.entries)
+                "${e.key}": DataEditorKept.fromJson(e.value),
+            }),
+      toJson: (v) => {for (var e in v.entries) e.key: e.value.toJson()});
 
   /// _saved is every value above, which is what [load] reads. [_change]
   /// refuses one that is missing, so a test that sets it says so.
@@ -242,6 +296,7 @@ class CanvasPreferences extends ChangeNotifier {
     _assetViews,
     _stockLibrary,
     _stockFilters,
+    _dataEditors,
   ];
 
   /// load reads what was saved, once at startup; until then every value is
@@ -250,6 +305,7 @@ class CanvasPreferences extends ChangeNotifier {
     for (var saved in _saved) {
       await saved.load();
     }
+    await _readOldDataEditorKeys();
     notifyListeners();
   }
 
@@ -523,4 +579,66 @@ class CanvasPreferences extends ChangeNotifier {
         source: Map<String, String>.unmodifiable(
             {...?_stockFilters.value[source], id: value}),
       }));
+
+  // --------------------------------------------------------------------------
+  // The data editors in the element panels
+  // --------------------------------------------------------------------------
+
+  /// chartDataEditor and tableDataEditor are the two kinds of data editor,
+  /// each kept apart (CanvasDataEditorShell.remember).
+  static const chartDataEditor = "canvasChartData";
+  static const tableDataEditor = "canvasTableData";
+
+  /// dataEditor is how the [kind] data editors were left.
+  DataEditorKept dataEditor(String kind) =>
+      _dataEditors.value[kind] ?? const DataEditorKept();
+
+  /// setDataEditor keeps [kept] for the [kind] data editors.
+  void setDataEditor(String kind, DataEditorKept kept) => _change(
+      _dataEditors,
+      Map<String, DataEditorKept>.unmodifiable(
+          {..._dataEditors.value, kind: kept}));
+
+  /// keepDataEditorsOf drops the heights kept for elements [has] says are
+  /// not there: heights are kept for the canvas open, not for every element
+  /// ever edited. KeptView calls it as it writes the page down.
+  void keepDataEditorsOf(bool Function(String id) has) {
+    var all = _dataEditors.value;
+    if (all.values.every((k) => k.heights.keys.every(has))) return;
+    _change(
+        _dataEditors,
+        Map<String, DataEditorKept>.unmodifiable({
+          for (var MapEntry(key: kind, value: kept) in all.entries)
+            kind: kept.copyWith(heights: {
+              for (var h in kept.heights.entries)
+                if (has(h.key)) h.key: h.value,
+            }),
+        }));
+  }
+
+  /// _readOldDataEditorKeys reads, once, what the data editors kept under a
+  /// key each before they had [_dataEditors]: `<kind>Grid` and
+  /// `<kind>.<element id>Height`. Those keys are left as they are.
+  Future<void> _readOldDataEditorKeys() async {
+    if (await StorageManager.exists(_dataEditors.key)) return;
+    var stored = await SharedPreferences.getInstance();
+    var found = <String, DataEditorKept>{};
+    for (var kind in const [chartDataEditor, tableDataEditor]) {
+      var grid = stored.get("${kind}Grid");
+      var heights = <String, double>{
+        for (var key in stored.getKeys())
+          if (key.startsWith("$kind.") && key.endsWith("Height"))
+            if (stored.get(key) case num h)
+              key.substring(kind.length + 1, key.length - "Height".length):
+                  h.toDouble(),
+      };
+      if (grid is bool || heights.isNotEmpty) {
+        found[kind] = DataEditorKept(grid: grid == true, heights: heights);
+      }
+    }
+    if (found.isEmpty) return;
+    _dataEditors.value = Map.unmodifiable(found);
+    await StorageManager.saveString(
+        _dataEditors.key, _dataEditors.write(_dataEditors.value));
+  }
 }

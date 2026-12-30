@@ -24,7 +24,8 @@ import 'package:bruig/theming_system/theme_manager.dart';
 // table and chart of it follows a refresh. Four steps beside the sheet's
 // preview: the source, what to ask it for, the rows and columns to keep,
 // and where it goes. Underneath is loadJson/mapData, with fetching off
-// unless the reader turns it on, and never through a proxy it cannot use.
+// unless the person using the app turns it on, and never through a proxy
+// it cannot use.
 
 /// _confirmSource is whether [source] may be read: a file or a host already
 /// allowed may; another is asked about first, and remembered when agreed
@@ -240,7 +241,7 @@ class _ConnectDataState extends State<ConnectData> {
 
   /// _arrived is the file the sheet already read when this opened: it may
   /// have come inside somebody else's canvas, so it is asked about before it
-  /// is read (see [_mayRead]). One picked or typed here is the reader's own.
+  /// is read (see [_mayRead]). One picked or typed here is the user's own.
   String _arrived = "";
 
   /// _mayRead is whether the file or address named may be read: one named
@@ -410,6 +411,8 @@ class _ConnectDataState extends State<ConnectData> {
     widget.onPreview(got.worked ? got.rows : null);
   }
 
+  /// _connect puts what was fetched into the sheet chosen, or a new one, and
+  /// reports a problem instead of throwing.
   Future<void> _connect() async {
     setState(() {
       _busy = true;
@@ -563,6 +566,8 @@ class _ConnectDataState extends State<ConnectData> {
           subtitleLines: 3,
           onTap: tap);
 
+  /// _sources is the first step: the ready-made sources, then a web address or
+  /// a file.
   List<Widget> _sources(BuildContext context) => [
         const StudioLabel("Ready-made"),
         for (var p in presetsFor(chart: false))
@@ -592,135 +597,21 @@ class _ConnectDataState extends State<ConnectData> {
             () => _choose(_Kind.file)),
       ];
 
+  /// _settings is what the chosen source asks: a preset's choices, an
+  /// address or a file, and a key.
   List<Widget> _settings(BuildContext context) {
-    final colors = ThemeNotifier.of(context).colors;
-    var prefs = context.watch<CanvasPreferences>();
     var p = _preset;
     return [
-      if (p != null) ...[
-        StudioLabel(p.label),
-        if (p.choices.isNotEmpty && !_src.fromRows) ...[
-          StudioLabel(p.choiceLabel.isEmpty ? "Which" : p.choiceLabel),
-          studioRow([
-            studioDrop<String>(
-              key: const ValueKey("connectChoice"),
-              value: _choice,
-              options: p.choices,
-              onChanged: (v) {
-                _choice = v;
-                _setSource(p.applyTo(_src, v));
-              },
-            ),
-          ]),
-        ],
-        if (p.choiceFromRows)
-          StudioPills<bool>(
-              id: "connectFromRows",
-              label: "Ask for",
-              value: _src.fromRows,
-              options: [
-                (false, "These"),
-                (true, DataPreset.fromRowsLabel("sheet")),
-              ],
-              onChanged: (v) => _setSource(_src.copyWith(fromRows: v))),
-        if (p.note.isNotEmpty) _hint(context, p.note),
-      ],
-      if (_kind == _Kind.web) ...[
-        const StudioLabel("Address"),
-        studioRow([
-          studioText(
-              key: const ValueKey("connectAddress"),
-              value: _src.path,
-              hint: "https://…",
-              onChanged: (v) {
-                setState(() => _src = _src.copyWith(path: v.trim()));
-                _checkKey();
-              }),
-        ]),
-        const StudioLabel("Laid out as"),
-        StudioPills<DataShape>(
-            id: "connectShape",
-            label: "",
-            value: _src.shape,
-            options: [for (var s in DataShape.values) (s, s.label)],
-            onChanged: (v) => setState(() => _src = _src.copyWith(shape: v))),
-      ],
-      if (_kind == _Kind.file) ...[
-        const StudioLabel("File"),
-        studioRow([
-          studioText(
-              key: const ValueKey("connectPath"),
-              value: _src.path,
-              hint: "Its path, or choose it",
-              onChanged: (v) =>
-                  setState(() => _src = _src.copyWith(path: v.trim()))),
-        ]),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: StudioPill(
-                key: const ValueKey("connectPickFile"),
-                label: "Choose a file…",
-                onTap: () async {
-                  var got = await FilePicker.platform.pickFiles(
-                      type: FileType.custom, allowedExtensions: ["json"]);
-                  var path = got?.files.singleOrNull?.path;
-                  if (path == null) return;
-                  await dataFiles.allow(path);
-                  if (mounted) {
-                    setState(() => _src = _src.copyWith(path: path));
-                  }
-                }),
-          ),
-        ),
-      ],
-      if (_src.kind == DataKind.url) ...[
-        const StudioLabel("Your key, if it needs one"),
-        TextField(
-          key: const ValueKey("connectKey"),
-          controller: _key,
-          obscureText: true,
-          style: TextStyle(fontSize: 13, color: colors.onSurface),
-          decoration: _fieldLook(
-              colors,
-              _hasKey
-                  ? "A key is saved for ${_src.host}"
-                  : "Paste a key (most need none)"),
-        ),
-        _hint(
-            context,
-            "Kept on this computer for ${_src.host.isEmpty ? "that address" : _src.host}, "
-            "never in the canvas: a canvas you send carries numbers, never "
-            "keys."),
-        if (!prefs.allowFetching)
-          Container(
-            key: const ValueKey("connectFetchingOff"),
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-                color: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(9)),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                  "Fetching is off. The canvas asks the web for nothing "
-                  "until you turn it on, and never through a proxy it "
-                  "cannot use.",
-                  style: TextStyle(fontSize: 12, color: colors.onSurface)),
-              const SizedBox(height: 6),
-              StudioPill(
-                  key: const ValueKey("connectFetchingOn"),
-                  label: "Turn fetching on",
-                  onTap: () => prefs.allowFetching = true),
-            ]),
-          ),
-      ],
+      if (p != null) ..._presetSettings(context, p),
+      if (_kind == _Kind.web) ..._webSettings(),
+      if (_kind == _Kind.file) ..._fileSettings(),
+      if (_src.kind == DataKind.url) ..._keySettings(context),
     ];
   }
 
+  /// _columns is the third step: the list to read rows from, and the columns
+  /// kept from it.
   List<Widget> _columns(BuildContext context) {
-    final colors = ThemeNotifier.of(context).colors;
     var read = _json == null ? null : _reading;
     var lists = read?.lists ?? const <(String, int)>[];
     var used = {for (var col in _src.columns) col.path};
@@ -752,109 +643,261 @@ class _ConnectDataState extends State<ConnectData> {
           "Name them and put them in order; untick one to leave it out. The sheet shows what will come."),
       const SizedBox(height: 6),
       for (var (i, col) in _src.columns.indexed)
-        Container(
-          key: ValueKey("connectColumn-$i"),
-          margin: const EdgeInsets.only(bottom: 4),
-          padding: const EdgeInsets.fromLTRB(0, 2, 4, 2),
-          decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(8)),
-          child: Row(children: [
-            Checkbox(
-                key: ValueKey("connectColumnOn-$i"),
-                value: true,
-                visualDensity: VisualDensity.compact,
-                onChanged: (_) => _setSource(_src.withoutColumn(i))),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    studioRow([
-                      studioText(
-                          key: ValueKey("connectHeader-$i-${col.path}"),
-                          value: col.header,
-                          hint: col.path,
-                          onChanged: (v) => _setSource(_src.copyWith(columns: [
-                                for (var (j, x) in _src.columns.indexed)
-                                  j == i ? x.copyWith(header: v) : x
-                              ]))),
-                    ]),
-                    Text(
-                        "${col.template.isNotEmpty ? col.template : col.path.isEmpty ? "(worked out)" : col.path}"
-                        "${i < first.length && first[i].isNotEmpty ? " · ${first[i]}" : ""}",
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 11, color: colors.onSurfaceVariant)),
-                    if (_pictureish(col.path) || col.picture)
-                      Row(children: [
-                        Checkbox(
-                            key: ValueKey("connectPicture-$i"),
-                            value: col.picture,
-                            visualDensity: VisualDensity.compact,
-                            onChanged: (v) =>
-                                _setSource(_src.copyWith(columns: [
-                                  for (var (j, x) in _src.columns.indexed)
-                                    j == i ? x.copyWith(picture: v ?? false) : x
-                                ]))),
-                        Flexible(
-                          child: Text("As a picture",
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 11.5, color: colors.onSurface)),
-                        ),
-                      ]),
-                  ]),
-            ),
-            IconButton(
-                key: ValueKey("connectEarlier-$i"),
-                visualDensity: VisualDensity.compact,
-                iconSize: 16,
-                icon: const Icon(Icons.arrow_upward),
-                onPressed: i == 0
-                    ? null
-                    : () => _setSource(_src.withColumnMoved(i, i - 1))),
-            IconButton(
-                key: ValueKey("connectLater-$i"),
-                visualDensity: VisualDensity.compact,
-                iconSize: 16,
-                icon: const Icon(Icons.arrow_downward),
-                onPressed: i == _src.columns.length - 1
-                    ? null
-                    : () => _setSource(_src.withColumnMoved(i, i + 1))),
-          ]),
-        ),
-      if (spare.isNotEmpty) ...[
-        StudioLabel("Also in it · ${spare.length}"),
-        for (var f in spare.take(40))
-          InkWell(
-            key: ValueKey("connectSpare-$f"),
-            onTap: () => _setSource(_src.copyWith(columns: [
-              ..._src.columns,
-              SourceColumn(
-                  header: _headerOf(f), path: f, picture: _pictureish(f)),
-            ])),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                Icon(Icons.add, size: 14, color: colors.onSurfaceVariant),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(f,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12, color: colors.onSurfaceVariant)),
-                ),
-              ]),
-            ),
-          ),
-      ],
+        _columnRow(context, i, col, first),
+      if (spare.isNotEmpty) ..._spareFields(context, spare),
       if (_preset?.derive != null)
         _hint(context,
             "Some of its columns are worked out with a second look (a form guide from the results) when it connects, so the preview leaves them empty."),
     ];
   }
 
+  /// _presetSettings is a preset's own asks: which one, and these or the sheet's rows.
+  List<Widget> _presetSettings(BuildContext context, DataPreset p) {
+    return [
+      StudioLabel(p.label),
+      if (p.choices.isNotEmpty && !_src.fromRows) ...[
+        StudioLabel(p.choiceLabel.isEmpty ? "Which" : p.choiceLabel),
+        studioRow([
+          studioDrop<String>(
+            key: const ValueKey("connectChoice"),
+            value: _choice,
+            options: p.choices,
+            onChanged: (v) {
+              _choice = v;
+              _setSource(p.applyTo(_src, v));
+            },
+          ),
+        ]),
+      ],
+      if (p.choiceFromRows)
+        StudioPills<bool>(
+            id: "connectFromRows",
+            label: "Ask for",
+            value: _src.fromRows,
+            options: [
+              (false, "These"),
+              (true, DataPreset.fromRowsLabel("sheet")),
+            ],
+            onChanged: (v) => _setSource(_src.copyWith(fromRows: v))),
+      if (p.note.isNotEmpty) _hint(context, p.note),
+    ];
+  }
+
+  /// _webSettings is a web address and how its answer is laid out.
+  List<Widget> _webSettings() {
+    return [
+      const StudioLabel("Address"),
+      studioRow([
+        studioText(
+            key: const ValueKey("connectAddress"),
+            value: _src.path,
+            hint: "https://…",
+            onChanged: (v) {
+              setState(() => _src = _src.copyWith(path: v.trim()));
+              _checkKey();
+            }),
+      ]),
+      const StudioLabel("Laid out as"),
+      StudioPills<DataShape>(
+          id: "connectShape",
+          label: "",
+          value: _src.shape,
+          options: [for (var s in DataShape.values) (s, s.label)],
+          onChanged: (v) => setState(() => _src = _src.copyWith(shape: v))),
+    ];
+  }
+
+  /// _fileSettings is a file's path, typed or chosen.
+  List<Widget> _fileSettings() {
+    return [
+      const StudioLabel("File"),
+      studioRow([
+        studioText(
+            key: const ValueKey("connectPath"),
+            value: _src.path,
+            hint: "Its path, or choose it",
+            onChanged: (v) =>
+                setState(() => _src = _src.copyWith(path: v.trim()))),
+      ]),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: StudioPill(
+              key: const ValueKey("connectPickFile"),
+              label: "Choose a file…",
+              onTap: () async {
+                var got = await FilePicker.platform.pickFiles(
+                    type: FileType.custom, allowedExtensions: ["json"]);
+                var path = got?.files.singleOrNull?.path;
+                if (path == null) return;
+                await dataFiles.allow(path);
+                if (mounted) {
+                  setState(() => _src = _src.copyWith(path: path));
+                }
+              }),
+        ),
+      ),
+    ];
+  }
+
+  /// _keySettings is a web source's key, kept on this computer, and a way to
+  /// turn fetching on where it is off.
+  List<Widget> _keySettings(BuildContext context) {
+    final colors = ThemeNotifier.of(context).colors;
+    var prefs = context.watch<CanvasPreferences>();
+    return [
+      const StudioLabel("Your key, if it needs one"),
+      TextField(
+        key: const ValueKey("connectKey"),
+        controller: _key,
+        obscureText: true,
+        style: TextStyle(fontSize: 13, color: colors.onSurface),
+        decoration: _fieldLook(
+            colors,
+            _hasKey
+                ? "A key is saved for ${_src.host}"
+                : "Paste a key (most need none)"),
+      ),
+      _hint(
+          context,
+          "Kept on this computer for ${_src.host.isEmpty ? "that address" : _src.host}, "
+          "never in the canvas: a canvas you send carries numbers, never "
+          "keys."),
+      if (!prefs.allowFetching)
+        Container(
+          key: const ValueKey("connectFetchingOff"),
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(9)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                "Fetching is off. The canvas asks the web for nothing "
+                "until you turn it on, and never through a proxy it "
+                "cannot use.",
+                style: TextStyle(fontSize: 12, color: colors.onSurface)),
+            const SizedBox(height: 6),
+            StudioPill(
+                key: const ValueKey("connectFetchingOn"),
+                label: "Turn fetching on",
+                onTap: () => prefs.allowFetching = true),
+          ]),
+        ),
+    ];
+  }
+
+  /// _columnRow is column [i] of what it reads: on or off, its name, where
+  /// it comes from beside the first value, as a picture, and moved up or down.
+  Widget _columnRow(
+      BuildContext context, int i, SourceColumn col, List<String> first) {
+    final colors = ThemeNotifier.of(context).colors;
+    return Container(
+      key: ValueKey("connectColumn-$i"),
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.fromLTRB(0, 2, 4, 2),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(8)),
+      child: Row(children: [
+        Checkbox(
+            key: ValueKey("connectColumnOn-$i"),
+            value: true,
+            visualDensity: VisualDensity.compact,
+            onChanged: (_) => _setSource(_src.withoutColumn(i))),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            studioRow([
+              studioText(
+                  key: ValueKey("connectHeader-$i-${col.path}"),
+                  value: col.header,
+                  hint: col.path,
+                  onChanged: (v) => _setSource(_src.copyWith(columns: [
+                        for (var (j, x) in _src.columns.indexed)
+                          j == i ? x.copyWith(header: v) : x
+                      ]))),
+            ]),
+            Text(
+                "${col.template.isNotEmpty ? col.template : col.path.isEmpty ? "(worked out)" : col.path}"
+                "${i < first.length && first[i].isNotEmpty ? " · ${first[i]}" : ""}",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+            if (_pictureish(col.path) || col.picture)
+              Row(children: [
+                Checkbox(
+                    key: ValueKey("connectPicture-$i"),
+                    value: col.picture,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (v) => _setSource(_src.copyWith(columns: [
+                          for (var (j, x) in _src.columns.indexed)
+                            j == i ? x.copyWith(picture: v ?? false) : x
+                        ]))),
+                Flexible(
+                  child: Text("As a picture",
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 11.5, color: colors.onSurface)),
+                ),
+              ]),
+          ]),
+        ),
+        IconButton(
+            key: ValueKey("connectEarlier-$i"),
+            visualDensity: VisualDensity.compact,
+            iconSize: 16,
+            icon: const Icon(Icons.arrow_upward),
+            onPressed: i == 0
+                ? null
+                : () => _setSource(_src.withColumnMoved(i, i - 1))),
+        IconButton(
+            key: ValueKey("connectLater-$i"),
+            visualDensity: VisualDensity.compact,
+            iconSize: 16,
+            icon: const Icon(Icons.arrow_downward),
+            onPressed: i == _src.columns.length - 1
+                ? null
+                : () => _setSource(_src.withColumnMoved(i, i + 1))),
+      ]),
+    );
+  }
+
+  /// _spareFields is what the answer holds that no column reads, each added
+  /// with a press.
+  List<Widget> _spareFields(BuildContext context, List<String> spare) {
+    final colors = ThemeNotifier.of(context).colors;
+    return [
+      StudioLabel("Also in it · ${spare.length}"),
+      for (var f in spare.take(40))
+        InkWell(
+          key: ValueKey("connectSpare-$f"),
+          onTap: () => _setSource(_src.copyWith(columns: [
+            ..._src.columns,
+            SourceColumn(
+                header: _headerOf(f), path: f, picture: _pictureish(f)),
+          ])),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              Icon(Icons.add, size: 14, color: colors.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(f,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12, color: colors.onSurfaceVariant)),
+              ),
+            ]),
+          ),
+        ),
+    ];
+  }
+
+  /// _into is the last step: a new sheet or this one, and the sheet's own
+  /// columns kept beside the fetched ones.
   List<Widget> _into(BuildContext context) {
     var sheet = _sheet;
     var own = sheet == null || sheet.cells.isEmpty

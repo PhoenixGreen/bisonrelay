@@ -5,6 +5,7 @@ part of 'data_table_design.dart';
 // data_table_design.dart.
 
 extension _TablePartPanels on _TableDesignState {
+  /// _headerPanel is the header row's panel: its words, and the styles on it.
   (List<Widget>, List<Widget>) _headerPanel(BuildContext context) {
     var onHeader = rulesOnRow(t, 0);
     return (
@@ -57,6 +58,8 @@ extension _TablePartPanels on _TableDesignState {
     );
   }
 
+  /// _columnPanel is column [col]'s panel: its width, what it holds, and the
+  /// styles on it.
   (List<Widget>, List<Widget>) _columnPanel(BuildContext context, int col) {
     var g = _Geom.of(t, 1000);
     var widths = g.w;
@@ -197,6 +200,7 @@ extension _TablePartPanels on _TableDesignState {
     ];
   }
 
+  /// _rowPanel is row [row]'s panel: the styles on it.
   (List<Widget>, List<Widget>) _rowPanel(BuildContext context, int row) {
     var stylesHere = rulesOnRow(t, row);
     return (
@@ -225,6 +229,7 @@ extension _TablePartPanels on _TableDesignState {
     );
   }
 
+  /// _cellPanel is a cell's panel: a style made from it, and the styles on it.
   (List<Widget>, List<Widget>) _cellPanel(
       BuildContext context, int row, int col) {
     var on = rulesAt(t, row, col);

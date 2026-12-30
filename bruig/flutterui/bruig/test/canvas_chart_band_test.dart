@@ -1,16 +1,17 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chart_band_test.dart is the space between two lines.
 //
 // A budget against what was paid out of it, a high against a low, a forecast
 // against an outturn: the distance between the pair is the thing being shown,
-// and two bare lines leave the reader to measure it by eye. An area series
+// and two bare lines leave whoever reads it to measure it by eye. An area series
 // fills to zero, which answers a different question.
 
 const int _w = 300, _h = 200;

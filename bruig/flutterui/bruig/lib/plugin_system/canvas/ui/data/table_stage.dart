@@ -5,22 +5,13 @@ part of 'data_table_design.dart';
 // data_table_design.dart.
 
 extension _TableStage on _TableDesignState {
+  /// _stage is the table drawn large, with a tab over each column and beside
+  /// each row, where a click picks a part.
   Widget _stage(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     return LayoutBuilder(builder: (context, box) {
       var g = _Geom.of(t, box.maxWidth);
-      var lit = <(int, int)>[];
-      var litStyle = _hoverStyle ??
-          switch (_picked) {
-            RulePart(:var index) => index,
-            _ => null,
-          };
-      var options = _options, oh = _optionHover;
-      if (options != null && oh != null && oh < options.length) {
-        lit = ruleCells(t, options[oh].rule);
-      } else if (litStyle != null && litStyle < t.rules.length) {
-        lit = ruleCells(t, t.rules[litStyle]);
-      }
+      var lit = _litCells();
       return Container(
         color: colors.surfaceContainerLowest,
         child: SingleChildScrollView(
@@ -52,30 +43,9 @@ extension _TableStage on _TableDesignState {
                 behavior: HitTestBehavior.opaque,
                 dragStartBehavior: DragStartBehavior.down,
                 onTapDown: (d) => _clicked(g, d.localPosition),
-                onHorizontalDragStart: (d) {
-                  var j = g.edgeAt(d.localPosition);
-                  if (j == null) return;
-                  setState(() {
-                    _dragging = j;
-                    _dragFrom = [...g.w];
-                    _dragX = d.localPosition.dx;
-                  });
-                },
-                onHorizontalDragUpdate: (d) {
-                  var j = _dragging;
-                  if (j == null) return;
-                  var by = (d.localPosition.dx - _dragX) / g.k;
-                  var next = [..._dragFrom];
-                  var room = next[j] + next[j + 1];
-                  next[j] = (next[j] + by).clamp(12.0, room - 12).toDouble();
-                  next[j + 1] = room - next[j];
-                  _write.live(t.copyWith(columnWidths: next));
-                },
-                onHorizontalDragEnd: (_) {
-                  if (_dragging == null) return;
-                  setState(() => _dragging = null);
-                  _write.end();
-                },
+                onHorizontalDragStart: (d) => _dragStart(g, d),
+                onHorizontalDragUpdate: (d) => _dragUpdate(g, d),
+                onHorizontalDragEnd: (_) => _dragEnd(),
                 child: CustomPaint(
                   key: const ValueKey("tableDesignStage"),
                   size: g.size,
@@ -101,6 +71,55 @@ extension _TableStage on _TableDesignState {
         ),
       );
     });
+  }
+
+  /// _litCells is the cells to light: those of the option pointed at in the
+  /// make-a-style list, else of the style pointed at or picked.
+  List<(int, int)> _litCells() {
+    var lit = <(int, int)>[];
+    var litStyle = _hoverStyle ??
+        switch (_picked) {
+          RulePart(:var index) => index,
+          _ => null,
+        };
+    var options = _options, oh = _optionHover;
+    if (options != null && oh != null && oh < options.length) {
+      lit = ruleCells(t, options[oh].rule);
+    } else if (litStyle != null && litStyle < t.rules.length) {
+      lit = ruleCells(t, t.rules[litStyle]);
+    }
+    return lit;
+  }
+
+  /// _dragStart starts a column edge's drag where one is under the pointer.
+  void _dragStart(_Geom g, DragStartDetails d) {
+    var j = g.edgeAt(d.localPosition);
+    if (j == null) return;
+    setState(() {
+      _dragging = j;
+      _dragFrom = [...g.w];
+      _dragX = d.localPosition.dx;
+    });
+  }
+
+  /// _dragUpdate moves the dragged edge, the two columns beside it sharing
+  /// their room, each kept at least 12 wide.
+  void _dragUpdate(_Geom g, DragUpdateDetails d) {
+    var j = _dragging;
+    if (j == null) return;
+    var by = (d.localPosition.dx - _dragX) / g.k;
+    var next = [..._dragFrom];
+    var room = next[j] + next[j + 1];
+    next[j] = (next[j] + by).clamp(12.0, room - 12).toDouble();
+    next[j + 1] = room - next[j];
+    _write.live(t.copyWith(columnWidths: next));
+  }
+
+  /// _dragEnd ends a column edge's drag as one undo step.
+  void _dragEnd() {
+    if (_dragging == null) return;
+    setState(() => _dragging = null);
+    _write.end();
   }
 
   /// _clicked is a stage click: shift on a row tab toggles that row; while
