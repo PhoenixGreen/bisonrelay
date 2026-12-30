@@ -21,6 +21,9 @@ enum IntervalUnit {
   final String noun;
   const IntervalUnit(this.label, this.noun);
 
+  /// counted is [many] of it as a word after the number: "year", "2 years".
+  String counted(int many) => many == 1 ? noun : "${noun}s";
+
   static IntervalUnit fromName(String? name) =>
       values.firstWhere((u) => u.name == name, orElse: () => none);
 

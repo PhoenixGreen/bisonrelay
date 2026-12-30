@@ -4,46 +4,34 @@ part of 'data_charts_design.dart';
 // chart's own settings. Part of ChartsDesignState: its fields, lifecycle and
 // build are in data_charts_design.dart.
 
-extension ChartsPanel on ChartsDesignState {
-  String _pickName(ChartPick p) {
+extension _ChartsPanel on ChartsDesignState {
+  /// _pickName is what [p] is called: as a crumb on the way to it, or as
+  /// its panel's [title], which says more of the chart, a mark, a note and a
+  /// highlight.
+  String _pickName(_ChartPick p, {bool title = false}) {
     var data = e.data;
-    String seriesName(int s) =>
-        s >= 0 && s < data.series.length ? data.series[s].name : "Series";
-    return switch (p.kind) {
-      "chart" => "Chart",
-      "title" => "Title",
-      "description" => "Description",
-      "legend" => "Key",
-      "plot" => "Plot",
-      "xLabels" => "Labels along",
-      "yLabels" => "Numbers up",
-      "series" => seriesName(p.series),
-      "mark" => _markLabel(p.index),
-      "highlight" => "Highlight",
-      "note" => "Note",
-      _ => "Chart",
-    };
-  }
-
-  Widget _panel(BuildContext context) {
-    var p = _picked;
-    var data = e.data;
-    String seriesName(int s) =>
-        s >= 0 && s < data.series.length ? data.series[s].name : "Series";
-    var title = switch (p.kind) {
-      "chart" => e.name.isEmpty ? "The whole chart" : e.name,
-      "title" => "Title",
-      "description" => "Description",
-      "legend" => "Key",
-      "plot" => "Plot",
-      "xLabels" => "Labels along",
-      "yLabels" => "Numbers up",
-      "series" => seriesName(p.series),
-      "mark" when e.reading.panels.isNotEmpty => _markLabel(p.index),
-      "mark" =>
-        p.index < data.categories.length ? data.categories[p.index] : "Mark",
-      "highlight" => _highlightName(e.highlights[p.index]),
-      "note" => switch (e.notes[p.index].kind) {
+    return switch (p) {
+      _ChartWhole() when title => e.name.isEmpty ? "The whole chart" : e.name,
+      _ChartWhole() => "Chart",
+      _ChartPartPick(part: ChartPartKind.title) => "Title",
+      _ChartPartPick(part: ChartPartKind.description) => "Description",
+      _ChartPartPick(part: ChartPartKind.legend) => "Key",
+      _ChartPartPick(part: ChartPartKind.plot) => "Plot",
+      _ChartPartPick(part: ChartPartKind.xLabels) => "Labels along",
+      _ChartPartPick(part: ChartPartKind.yLabels) => "Numbers up",
+      // Picked as their own kinds, never as parts.
+      _ChartPartPick(part: ChartPartKind.mark) => "Mark",
+      _ChartPartPick(part: ChartPartKind.note) => "Note",
+      _SeriesPick(:var series) => series >= 0 && series < data.series.length
+          ? data.series[series].name
+          : "Series",
+      _MarkPick(:var index) when title && e.reading.panels.isEmpty =>
+        index < data.categories.length ? data.categories[index] : "Mark",
+      _MarkPick(:var index) => _markLabel(index),
+      _HighlightPick(:var index) when title =>
+        _highlightName(e.highlights[index]),
+      _HighlightPick() => "Highlight",
+      _NotePick(:var index) when title => switch (e.notes[index].kind) {
           ChartNoteKind.line => "Line",
           ChartNoteKind.band => "Band",
           ChartNoteKind.label => "Label",
@@ -51,34 +39,47 @@ extension ChartsPanel on ChartsDesignState {
           ChartNoteKind.arrow => "Arrow",
           ChartNoteKind.bracket => "Bracket",
         },
-      _ => "Chart",
+      _NotePick() => "Note",
     };
+  }
+
+  Widget _panel(BuildContext context) {
+    var p = _picked;
     // Chart › Pts › Arsenal: a mark is reached through its series.
-    var trail = <ChartPick>[
-      ChartPick.chart,
-      if (p.kind == "mark") ChartPick("series", series: p.series),
-      if (p.kind != "chart") p,
+    var trail = <_ChartPick>[
+      const _ChartWhole(),
+      if (p case _MarkPick(:var series)) _SeriesPick(series),
+      if (p is! _ChartWhole) p,
     ];
-    var (quick, body) = switch (p.kind) {
-      "chart" => _chartPanel(context),
-      "title" => _titlePanel(context),
-      "description" => _descriptionPanel(context),
-      "legend" => _legendPanel(context),
-      "plot" => _plotPanel(context),
-      "xLabels" => _axisPanel(context, x: true),
-      "yLabels" => _axisPanel(context, x: false),
-      "series" => _seriesPanel(context, p.series),
-      "mark" => _markPanel(context, p.series, p.index),
-      "highlight" => _highlightPanel(context, p.index),
-      "note" => _notePanel(context, p.index),
-      _ => (const <Widget>[], const <Widget>[]),
+    var (quick, body) = switch (p) {
+      _ChartWhole() => _wholeChartPanel(context),
+      _ChartPartPick(part: ChartPartKind.title) => _titlePanel(context),
+      _ChartPartPick(part: ChartPartKind.description) =>
+        _descriptionPanel(context),
+      _ChartPartPick(part: ChartPartKind.legend) => _legendPanel(context),
+      _ChartPartPick(part: ChartPartKind.plot) => _plotPanel(context),
+      _ChartPartPick(part: ChartPartKind.xLabels) =>
+        _axisPanel(context, x: true),
+      _ChartPartPick(part: ChartPartKind.yLabels) =>
+        _axisPanel(context, x: false),
+      _ChartPartPick(part: ChartPartKind.mark || ChartPartKind.note) => (
+          const <Widget>[],
+          const <Widget>[]
+        ),
+      _SeriesPick(:var series) => _seriesPanel(context, series),
+      _MarkPick(:var series, :var index) => _markPanel(context, series, index),
+      _HighlightPick(:var index) => _highlightPanel(context, index),
+      _NotePick(:var index) => _notePanel(context, index),
     };
     return StudioSide(
       header: StudioSideHeader(
-        icon: switch (p.kind) {
-          "highlight" => Icons.star_outline,
-          "note" => Icons.push_pin_outlined,
-          "title" || "description" => Icons.title,
+        icon: switch (p) {
+          _HighlightPick() => Icons.star_outline,
+          _NotePick() => Icons.push_pin_outlined,
+          _ChartPartPick(
+            part: ChartPartKind.title || ChartPartKind.description
+          ) =>
+            Icons.title,
           _ => Icons.bar_chart,
         },
         crumbs: [
@@ -89,15 +90,14 @@ extension ChartsPanel on ChartsDesignState {
             ),
         ],
         crumbKey: "chartsCrumb",
-        title: title,
+        title: _pickName(p, title: true),
         titleKey: const ValueKey("chartsTitle"),
-        onUp: p.kind == "chart"
-            ? null
-            : () => _pick(p.kind == "mark"
-                ? ChartPick("series", series: p.series)
-                : ChartPick.chart),
+        onUp: switch (p.up) {
+          var up? => () => _pick(up),
+          null => null,
+        },
       ),
-      scrollKey: ValueKey("chartsPanel-${p.kind}"),
+      scrollKey: ValueKey("chartsPanel-${p.key}"),
       quick: quick,
       body: body,
     );
@@ -111,8 +111,6 @@ extension ChartsPanel on ChartsDesignState {
     }
     return i >= 0 && i < data.categories.length ? data.categories[i] : "";
   }
-
-  Widget _hint(BuildContext context, String text) => CanvasHint(text);
 
   /// _styleColours are the colours of the chart's style, offered first.
   List<Color> get _styleColours {
@@ -150,7 +148,7 @@ extension ChartsPanel on ChartsDesignState {
           step: step,
           percent: percent,
           onChanged: live,
-          onCommit: _end);
+          onCommit: _write.end);
 
   Widget _field(Widget f) => SizedBox(width: double.infinity, child: f);
 
@@ -166,22 +164,26 @@ extension ChartsPanel on ChartsDesignState {
           options: options,
           onChanged: onChanged);
 
-  (List<Widget>, List<Widget>) _chartPanel(BuildContext context) {
+  (List<Widget>, List<Widget>) _wholeChartPanel(BuildContext context) {
     var l = _link;
     var st = dataStyleNamed(e.style);
     var way = e.way;
     var kind = _kindParts(context);
-    var named = <(String, String, String)>[
-      ("title", "Title", e.title.trim().isEmpty ? "none" : "shown"),
+    var named = <(ChartPartKind, String, String)>[
+      (ChartPartKind.title, "Title", e.title.trim().isEmpty ? "none" : "shown"),
       (
-        "description",
+        ChartPartKind.description,
         "Description",
         e.description.trim().isEmpty ? "none" : "shown"
       ),
-      ("legend", "Key", e.showLegend ? "shown" : "hidden"),
-      ("plot", "Grid and axes", e.showGrid ? "grid" : "no grid"),
-      ("xLabels", "Labels along", e.showXLabels ? "shown" : "hidden"),
-      ("yLabels", "Numbers up", e.showYLabels ? "shown" : "hidden"),
+      (ChartPartKind.legend, "Key", e.showLegend ? "shown" : "hidden"),
+      (ChartPartKind.plot, "Grid and axes", e.showGrid ? "grid" : "no grid"),
+      (
+        ChartPartKind.xLabels,
+        "Labels along",
+        e.showXLabels ? "shown" : "hidden"
+      ),
+      (ChartPartKind.yLabels, "Numbers up", e.showYLabels ? "shown" : "hidden"),
     ];
     return (
       [
@@ -192,7 +194,7 @@ extension ChartsPanel on ChartsDesignState {
             for (var s in dataStyles) (s.name, s.name),
           ], (name) {
             if (dataStyleNamed(name) case var s?) {
-              _set(chartInStyle(e, s,
+              _write.set(chartInStyle(e, s,
                   ground: e.ground.a > 0 || e.style.isEmpty));
             }
           }),
@@ -201,7 +203,7 @@ extension ChartsPanel on ChartsDesignState {
               label: "Ground",
               value: e.ground.a > 0,
               options: const [(true, "Its own"), (false, "Canvas")],
-              onChanged: (v) => _set(e.copyWith(
+              onChanged: (v) => _write.set(e.copyWith(
                   ground: v
                       ? (dataStyleNamed(e.style)?.ground ??
                           const Color(0xFFFFFFFF))
@@ -215,7 +217,8 @@ extension ChartsPanel on ChartsDesignState {
                 "Drawn as",
                 way.saved,
                 [for (var w in e.type.ways) (w.saved, w.words)],
-                (m) => _set(e.copyWith(design: e.design.copyWith(mode: m)))),
+                (m) =>
+                    _write.set(e.copyWith(design: e.design.copyWith(mode: m)))),
           ]),
         ],
         // A timeline's events by their dates, or evenly in order with the
@@ -228,7 +231,7 @@ extension ChartsPanel on ChartsDesignState {
               note: "the time between written in",
               value: e.design.even,
               onChanged: (v) =>
-                  _set(e.copyWith(design: e.design.copyWith(even: v)))),
+                  _write.set(e.copyWith(design: e.design.copyWith(even: v)))),
         ],
         if (l.charted) ...[
           const SizedBox(height: 8),
@@ -239,41 +242,21 @@ extension ChartsPanel on ChartsDesignState {
         ],
       ],
       [
-        studioSection(
-            remember: "charts.style",
-            icon: Icons.palette_outlined,
-            title: "Style",
+        studioStyleSection(
+            id: "charts",
+            e: e,
+            style: st,
             summary: [
               st?.name ?? "Its own",
               e.ground.a > 0 ? "its own ground" : "the canvas behind it",
             ].join(" · "),
-            children: [
-              studioGroup(
-                  "",
-                  [
-                    // The six styles.
-                    DataStylePicker(
-                        key: const ValueKey("chartsStyles"),
-                        element: e,
-                        onPick: (s) => _set(chartInStyle(e, s,
-                            ground: e.ground.a > 0 || e.style.isEmpty))),
-                    // The page around it too: every chart, table and word on
-                    // it, and its ground (page_style.dart).
-                    if (st != null)
-                      studioButton("The whole page in ${st.name}",
-                          key: const ValueKey("chartsStylePage"),
-                          icon: Icons.auto_awesome,
-                          tooltip: "Every chart, table and word on this page, "
-                              "and its ground, as one step to undo",
-                          onPressed: () {
-                        _end();
-                        c.stylePage(st);
-                      }),
-                  ],
-                  help: "A style sets its colours, typefaces and corners; "
-                      "the data and your words stay. Its own ground keeps a "
-                      "dark style readable on a light page."),
-            ]),
+            onPick: (s) => _write.set(
+                chartInStyle(e, s, ground: e.ground.a > 0 || e.style.isEmpty)),
+            controller: c,
+            write: _write,
+            help: "A style sets its colours, typefaces and corners; the data "
+                "and your words stay. Its own ground keeps a dark style "
+                "readable on a light page."),
         studioSection(
             remember: "charts.highlights",
             icon: Icons.star_outline,
@@ -302,9 +285,9 @@ extension ChartsPanel on ChartsDesignState {
                         onEye: () {
                           var all = [...e.highlights];
                           all[i] = h.copyWith(off: !h.off);
-                          _set(e.copyWith(highlights: all));
+                          _write.set(e.copyWith(highlights: all));
                         },
-                        onTap: () => _pick(ChartPick("highlight", index: i)),
+                        onTap: () => _pick(_HighlightPick(i)),
                       ),
                     studioChips([
                       (
@@ -353,9 +336,9 @@ extension ChartsPanel on ChartsDesignState {
                     onEye: () {
                       var all = [...e.notes];
                       all[i] = n.copyWith(off: !n.off);
-                      _set(e.copyWith(notes: all));
+                      _write.set(e.copyWith(notes: all));
                     },
-                    onTap: () => _pick(ChartPick("note", index: i)),
+                    onTap: () => _pick(_NotePick(i)),
                   ),
                 studioChips([
                   (
@@ -414,16 +397,16 @@ extension ChartsPanel on ChartsDesignState {
                 studioParts([
                   for (var (k, name, says) in named)
                     StudioPartButton(
-                        key: ValueKey("chartsPart-$k"),
+                        key: ValueKey("chartsPart-${k.name}"),
                         label: name,
                         says: says,
-                        onTap: () => _pick(ChartPick(k))),
+                        onTap: () => _pick(_ChartPartPick(k))),
                   for (var (s, series) in e.data.series.indexed)
                     StudioPartButton(
                         key: ValueKey("chartsPart-series-$s"),
                         label: series.name,
                         says: "its marks",
-                        onTap: () => _pick(ChartPick("series", series: s))),
+                        onTap: () => _pick(_SeriesPick(s))),
                 ]),
                 const StudioNote("Or click the part on the chart."),
               ]),
@@ -437,31 +420,16 @@ extension ChartsPanel on ChartsDesignState {
               open: true,
               children: kind),
         // Sharp at any size, its words still words.
-        studioSection(
-            remember: "charts.save",
-            icon: Icons.save_alt,
-            title: "Save it",
-            summary: "As SVG or PDF, sharp at any size",
-            children: [
-              studioGroup(
-                  "",
-                  [
-                    studioButtons([
-                      for (var f in VectorFormat.values)
-                        studioButton(f.label,
-                            key: ValueKey("chartsSave-${f.extension}"),
-                            icon: Icons.download_outlined,
-                            tooltip: "This chart as it stands, as an "
-                                "${f.label}: shapes and words, not pixels",
-                            onPressed: () => saveElementAs(context, e, f,
-                                ground: c.document.background.spec.background)),
-                    ]),
-                  ],
-                  help: "Drawn as it finally stands. Its words stay words "
-                      "and its shapes stay shapes, so it prints sharp and "
-                      "can be edited in a drawing program. A gradient, a "
-                      "blur or a picture in it goes in as a picture."),
-            ]),
+        studioSaveSection(context,
+            id: "charts",
+            e: e,
+            controller: c,
+            what: (f) => "This chart as it stands, as an $f: shapes and words, "
+                "not pixels",
+            help: "Drawn as it finally stands. Its words stay words and its "
+                "shapes stay shapes, so it prints sharp and can be edited in "
+                "a drawing program. A gradient, a blur or a picture in it "
+                "goes in as a picture."),
         studioSection(
             remember: "charts.motion",
             icon: Icons.animation,

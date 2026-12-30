@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -58,6 +57,10 @@ bool _paper = true;
 /// _DataStudioTab is the sheet, or a table's or chart's design.
 enum _DataStudioTab { sheet, table, charts }
 
+/// _Asking is what the tabs bar asks to be sure of: removing this sheet,
+/// or tidying away every sheet nothing shows.
+enum _Asking { remove, tidy }
+
 class _DataStudioState extends State<DataStudio> {
   CanvasController get c => widget.controller;
   late String _sheet = widget.sheetId;
@@ -75,9 +78,8 @@ class _DataStudioState extends State<DataStudio> {
   final FocusNode _nameFocus = FocusNode();
   String? _renaming;
 
-  /// _asking is what the tabs bar wants confirmed: "remove" (this sheet) or
-  /// "tidy" (every sheet nothing shows); null, nothing.
-  String? _asking;
+  /// _asking is what the tabs bar wants confirmed; null, nothing.
+  _Asking? _asking;
   final TextEditingController _rename = TextEditingController();
   String _said = "";
   _DataStudioTab _tab = _DataStudioTab.sheet;
@@ -180,7 +182,7 @@ class _DataStudioState extends State<DataStudio> {
       _say("Select the rows to sort first.");
       return;
     }
-    var by = _sel.ac.clamp(g.c0, g.c1);
+    var by = _sel.anchorCol.clamp(g.c0, g.c1);
     // A heading row stays where it is.
     var r0 = g.r0;
     if (sheetValue(s, r0, by) is! double &&
@@ -223,10 +225,10 @@ class _DataStudioState extends State<DataStudio> {
     c.resizeSheet(_sheet, rows, columns);
     var g = _sel;
     setState(() => _sel = DataSel(
-        math.min(g.ar, rows - 1),
-        math.min(g.ac, columns - 1),
-        math.min(g.fr, rows - 1),
-        math.min(g.fc, columns - 1)));
+        math.min(g.anchorRow, rows - 1),
+        math.min(g.anchorCol, columns - 1),
+        math.min(g.focusRow, rows - 1),
+        math.min(g.focusCol, columns - 1)));
     _say("The sheet is $rows rows by $columns columns"
         "${cutting ? "; what was past the edge went with them" : ""}.");
   }
@@ -314,7 +316,9 @@ class _DataStudioState extends State<DataStudio> {
           ])));
     }
     if (s.id != _sheet) _sheet = s.id;
-    if (!_formulaFocus.hasFocus) _formula.text = s.raw(_sel.ar, _sel.ac);
+    if (!_formulaFocus.hasFocus) {
+      _formula.text = s.raw(_sel.anchorRow, _sel.anchorCol);
+    }
     if (!_nameFocus.hasFocus) _name.text = _sel.range.a1;
     var picked = _picked;
     var look = _paper ? DataGridLook.calc : DataGridLook.theme(colors);
@@ -692,8 +696,8 @@ class _DataStudioState extends State<DataStudio> {
               decoration: box().copyWith(
                   hintText: "Type a value, or a formula: =SUM(B2:B9)"),
               onSubmitted: (text) {
-                if (text != s.raw(_sel.ar, _sel.ac)) {
-                  c.setSheetCells(_sheet, _sel.ar, _sel.ac, [
+                if (text != s.raw(_sel.anchorRow, _sel.anchorCol)) {
+                  c.setSheetCells(_sheet, _sel.anchorRow, _sel.anchorCol, [
                     [text]
                   ]);
                 }
@@ -706,68 +710,83 @@ class _DataStudioState extends State<DataStudio> {
     );
   }
 
-  static const _ruleChoices = [
-    ("bars", "Data bars"),
-    ("barsBlue", "Data bars, blue"),
-    ("scale", "Colour scale, red to green"),
-    ("scaleBlue", "Colour scale, white to blue"),
-    ("above", "Above average"),
-    ("below", "Below average"),
-    ("top", "Top 3"),
-    ("clear", "Clear colour rules here"),
+  /// _rules are the colour rules the menu adds over a range, by name; one
+  /// making none clears them.
+  static final _rules = <(String, SheetRule? Function(CellRange))>[
+    ("Data bars", (g) => SheetRule(g, SheetRuleKind.bars)),
+    (
+      "Data bars, blue",
+      (g) => SheetRule(g, SheetRuleKind.bars, colour: const Color(0xFF4C8DF6))
+    ),
+    ("Colour scale, red to green", (g) => SheetRule(g, SheetRuleKind.scale)),
+    (
+      "Colour scale, white to blue",
+      (g) => SheetRule(g, SheetRuleKind.scale,
+          low: const Color(0xFFFFFFFF), high: const Color(0xFF7FA8F5))
+    ),
+    (
+      "Above average",
+      (g) => SheetRule(g, SheetRuleKind.above, colour: const Color(0xFFBFEBD6))
+    ),
+    (
+      "Below average",
+      (g) => SheetRule(g, SheetRuleKind.below, colour: const Color(0xFFF6C9C4))
+    ),
+    (
+      "Top 3",
+      (g) => SheetRule(g, SheetRuleKind.top,
+          colour: const Color(0xFFF7DE8E), value: "3")
+    ),
+    ("Clear colour rules here", (_) => null),
   ];
 
-  void _setRule(DataSheet s, String key) {
+  void _setRule(DataSheet s, int which) {
     var g = _used(_sel.range);
-    if (key == "clear") {
+    var (name, make) = _rules[which];
+    if (make(g) case var rule?) {
+      c.addSheetRule(_sheet, rule);
+      _say("$name on ${g.a1}.");
+    } else {
       c.clearSheetRules(_sheet, g);
       _say("Colour rules taken off ${g.a1}.");
-    } else {
-      c.addSheetRule(
-          _sheet,
-          switch (key) {
-            "barsBlue" =>
-              SheetRule(g, SheetRuleKind.bars, colour: const Color(0xFF4C8DF6)),
-            "scale" => SheetRule(g, SheetRuleKind.scale),
-            "scaleBlue" => SheetRule(g, SheetRuleKind.scale,
-                low: const Color(0xFFFFFFFF), high: const Color(0xFF7FA8F5)),
-            "above" => SheetRule(g, SheetRuleKind.above,
-                colour: const Color(0xFFBFEBD6)),
-            "below" => SheetRule(g, SheetRuleKind.below,
-                colour: const Color(0xFFF6C9C4)),
-            "top" => SheetRule(g, SheetRuleKind.top,
-                colour: const Color(0xFFF7DE8E), value: "3"),
-            _ => SheetRule(g, SheetRuleKind.bars),
-          });
-      _say("${_ruleChoices.firstWhere((r) => r.$1 == key).$2} on ${g.a1}.");
     }
     _gridFocus.requestFocus();
   }
 
-  static const _formatChoices = [
-    ("general", "General"),
-    ("number", "Number 1,234"),
-    (r"money:$", r"Money $"),
-    ("money:£", "Money £"),
-    ("money:€", "Money €"),
-    ("percent", "Percent %"),
-    ("short", "Short 1.2k"),
-    ("date", "Date 15/11/2026"),
-    ("text", "Text, as typed"),
-  ];
+  /// _formats are the number formats the menu offers, each once: a kind,
+  /// and for money its sign, the cell's own among them where it has
+  /// another.
+  static List<((CellFormatKind, String), String)> _formats(CellFormat? f) => [
+        ((CellFormatKind.general, ""), "General"),
+        ((CellFormatKind.number, ""), "Number 1,234"),
+        for (var sign in {
+          r"$",
+          "£",
+          "€",
+          if (_moneySign(f) case var own?) own,
+        })
+          ((CellFormatKind.money, sign), "Money $sign"),
+        ((CellFormatKind.percent, ""), "Percent %"),
+        ((CellFormatKind.short, ""), "Short 1.2k"),
+        ((CellFormatKind.date, ""), "Date 15/11/2026"),
+        ((CellFormatKind.text, ""), "Text, as typed"),
+      ];
 
-  String _formatKey(CellFormat? f) => switch (f?.kind) {
-        null || CellFormatKind.general => "general",
-        CellFormatKind.money => "money:${f!.symbol}",
-        var k => k.name,
+  static String? _moneySign(CellFormat? f) =>
+      f?.kind == CellFormatKind.money ? f!.symbol : null;
+
+  /// _formatChosen is [f] as the menu of _formats names it.
+  static (CellFormatKind, String) _formatChosen(CellFormat? f) =>
+      (f?.kind ?? CellFormatKind.general, _moneySign(f) ?? "");
+
+  /// _formatOf is the format a choice of the menu makes; general, none.
+  static CellFormat? _formatOf((CellFormatKind, String) choice) =>
+      switch (choice) {
+        (CellFormatKind.general, _) => null,
+        (CellFormatKind.money, var sign) =>
+          CellFormat(CellFormatKind.money, symbol: sign),
+        (var kind, _) => CellFormat(kind),
       };
-
-  CellFormat? _formatFor(String key, CellFormat? was) {
-    if (key == "general") return null;
-    var parts = key.split(":");
-    var kind = CellFormatKind.values.byName(parts.first);
-    return CellFormat(kind, symbol: parts.length > 1 ? parts[1] : r"$");
-  }
 
   /// _setFormat gives the selection [f]: whole columns as their columns'.
   void _setFormat(DataSheet s, CellFormat? f) {
@@ -886,7 +905,7 @@ class _DataStudioState extends State<DataStudio> {
         if (_asking != null) ...[
           Flexible(
             child: Text(
-                _asking == "tidy"
+                _asking == _Asking.tidy
                     ? "Remove ${unused.length} sheet${unused.length == 1 ? "" : "s"} nothing shows?"
                     : _views.isEmpty
                         ? "Remove this sheet?"
@@ -903,7 +922,7 @@ class _DataStudioState extends State<DataStudio> {
               label: "Remove",
               filled: true,
               onTap: () {
-                var tidy = _asking == "tidy";
+                var tidy = _asking == _Asking.tidy;
                 var gone = tidy ? unused : {_sheet};
                 var left = [
                   for (var x in sheets)
@@ -933,7 +952,7 @@ class _DataStudioState extends State<DataStudio> {
                   label: "Remove unused (${unused.length})",
                   tooltip: "Sheets that no table or chart on the canvas "
                       "shows (in italics)",
-                  onTap: () => setState(() => _asking = "tidy")),
+                  onTap: () => setState(() => _asking = _Asking.tidy)),
             ),
           StudioPill(
               key: const ValueKey("dataStudioAddSheet"),
@@ -962,7 +981,7 @@ class _DataStudioState extends State<DataStudio> {
                         c.removeSheets({_sheet});
                         _openSheet(left.id);
                       } else {
-                        setState(() => _asking = "remove");
+                        setState(() => _asking = _Asking.remove);
                       }
                     }
                   : null),
@@ -1073,51 +1092,45 @@ class _DataStudioState extends State<DataStudio> {
             children: [
               studioGroup("", [
                 studioRow([
-                  _labelled(
-                      "Name",
-                      _Box(
-                          key: const ValueKey("dataStudioSheetName"),
-                          text: s.name,
-                          hint: "Its name",
-                          onCommit: (v) => c.renameSheet(s.id, v))),
+                  studioText(
+                      key: const ValueKey("dataStudioSheetName"),
+                      label: "Name",
+                      value: s.name,
+                      hint: "Its name",
+                      onCommit: (v) => c.renameSheet(s.id, v)),
                   // Kept in a folder, for the list of sheets (data_sheet_find).
-                  _labelled(
-                      "Folder",
-                      _Box(
-                          key: const ValueKey("dataStudioSheetFolder"),
-                          text: s.folder,
-                          hint: "None",
-                          onCommit: (v) {
-                            if (v.trim() != s.folder) {
-                              c.setSheet(s.copyWith(folder: v.trim()));
-                            }
-                          })),
+                  studioText(
+                      key: const ValueKey("dataStudioSheetFolder"),
+                      label: "Folder",
+                      value: s.folder,
+                      hint: "None",
+                      onCommit: (v) {
+                        if (v.trim() != s.folder) {
+                          c.setSheet(s.copyWith(folder: v.trim()));
+                        }
+                      }),
                 ]),
                 studioRow([
-                  _labelled(
-                      "Rows",
-                      _Box(
-                          key: const ValueKey("dataStudioSheetRows"),
-                          text: "${s.shownRows}",
-                          digits: true,
-                          onCommit: (v) {
-                            var n = int.tryParse(v);
-                            if (n != null && n > 0 && n != s.shownRows) {
-                              _resize(n, s.shownColumns);
-                            }
-                          })),
-                  _labelled(
-                      "Columns",
-                      _Box(
-                          key: const ValueKey("dataStudioSheetColumns"),
-                          text: "${s.shownColumns}",
-                          digits: true,
-                          onCommit: (v) {
-                            var n = int.tryParse(v);
-                            if (n != null && n > 0 && n != s.shownColumns) {
-                              _resize(s.shownRows, n);
-                            }
-                          })),
+                  studioText(
+                      key: const ValueKey("dataStudioSheetRows"),
+                      label: "Rows",
+                      value: "${s.shownRows}",
+                      onCommit: (v) {
+                        var n = int.tryParse(v.trim());
+                        if (n != null && n > 0 && n != s.shownRows) {
+                          _resize(n, s.shownColumns);
+                        }
+                      }),
+                  studioText(
+                      key: const ValueKey("dataStudioSheetColumns"),
+                      label: "Columns",
+                      value: "${s.shownColumns}",
+                      onCommit: (v) {
+                        var n = int.tryParse(v.trim());
+                        if (n != null && n > 0 && n != s.shownColumns) {
+                          _resize(s.shownRows, n);
+                        }
+                      }),
                 ]),
                 studioSeg<bool>(
                     id: "dataStudioLook",
@@ -1138,23 +1151,6 @@ class _DataStudioState extends State<DataStudio> {
       ],
     );
   }
-
-  /// _labelled is [child] under a caption, as the kit's controls are.
-  Widget _labelled(String label, Widget child) => Builder(builder: (context) {
-        final colors = ThemeNotifier.of(context).colors;
-        return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(label,
-                    style: TextStyle(
-                        fontSize: 11.5, color: colors.onSurfaceVariant)),
-              ),
-              child,
-            ]);
-      });
 
   /// _totals are the selection's, kept while it and its sheet stay as they
   /// are; a big one is read on a slice a frame (_addMore).
@@ -1194,7 +1190,7 @@ class _DataStudioState extends State<DataStudio> {
         fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
         color: strong ? colors.onSurface : colors.onSurfaceVariant,
         fontFeatures: const [FontFeature.tabularFigures()]);
-    var format = s.formatAt(_sel.ar, _sel.ac);
+    var format = s.formatAt(_sel.anchorRow, _sel.anchorCol);
     CellFormat stepped(int by) =>
         (format ?? const CellFormat(CellFormatKind.general)).copyWith(
             decimals:
@@ -1203,38 +1199,6 @@ class _DataStudioState extends State<DataStudio> {
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(t,
               style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
-        );
-    Widget menu<T>(Key key, T? value, List<(T, String)> options,
-            ValueChanged<T> onChanged,
-            {String? hint}) =>
-        Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
-              border: Border.all(color: colors.outlineVariant),
-              borderRadius: BorderRadius.circular(7)),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<T>(
-              key: key,
-              value: value,
-              isDense: true,
-              isExpanded: true,
-              hint: hint == null
-                  ? null
-                  : Text(hint,
-                      style: TextStyle(fontSize: 13, color: colors.onSurface)),
-              style: TextStyle(fontSize: 13, color: colors.onSurface),
-              dropdownColor: colors.surfaceContainerHigh,
-              items: [
-                for (var (v, label) in options)
-                  DropdownMenuItem(value: v, child: Text(label)),
-              ],
-              onChanged: (v) {
-                if (v != null) onChanged(v);
-              },
-            ),
-          ),
         );
     Widget stat(String name, String value, {Key? key}) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1287,10 +1251,13 @@ class _DataStudioState extends State<DataStudio> {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             caption("Numbers in it"),
-            menu<String>(const ValueKey("dataStudioFormat"), _formatKey(format),
-                _formatChoices, (k) {
-              _setFormat(s, _formatFor(k, format));
-            }),
+            studioRow([
+              studioDrop<(CellFormatKind, String)>(
+                  key: const ValueKey("dataStudioFormat"),
+                  value: _formatChosen(format),
+                  options: _formats(format),
+                  onChanged: (k) => _setFormat(s, _formatOf(k))),
+            ]),
           ]),
         ),
         const SizedBox(width: 8),
@@ -1318,9 +1285,18 @@ class _DataStudioState extends State<DataStudio> {
       const SizedBox(height: 8),
       // Bars, scales and highlights over it, drawn by the tables showing it.
       caption("Colour rule"),
-      menu<String>(const ValueKey("dataStudioRules"), null, _ruleChoices,
-          (k) => _setRule(s, k),
-          hint: "Add a colour rule…"),
+      studioRow([
+        studioDrop<int?>(
+            key: const ValueKey("dataStudioRules"),
+            value: null,
+            options: [
+              (null, "Add a colour rule…"),
+              for (var (i, (name, _)) in _rules.indexed) (i, name),
+            ],
+            onChanged: (i) {
+              if (i != null) _setRule(s, i);
+            }),
+      ]),
     ];
   }
 
@@ -1465,78 +1441,6 @@ class _Totals {
 
 /// _Box is a small text box that writes what was typed when Enter is
 /// pressed or it is left, showing [text] again otherwise.
-class _Box extends StatefulWidget {
-  final String text;
-  final String hint;
-  final bool digits;
-  final ValueChanged<String> onCommit;
-  const _Box(
-      {required this.text,
-      required this.onCommit,
-      this.hint = "",
-      this.digits = false,
-      super.key});
-
-  @override
-  State<_Box> createState() => _BoxState();
-}
-
-class _BoxState extends State<_Box> {
-  late final TextEditingController _c =
-      TextEditingController(text: widget.text);
-  final FocusNode _f = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _f.addListener(() {
-      if (!_f.hasFocus) _commit();
-    });
-  }
-
-  @override
-  void didUpdateWidget(_Box old) {
-    super.didUpdateWidget(old);
-    if (!_f.hasFocus && _c.text != widget.text) _c.text = widget.text;
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    _f.dispose();
-    super.dispose();
-  }
-
-  void _commit() {
-    if (_c.text != widget.text) widget.onCommit(_c.text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ThemeNotifier.of(context).colors;
-    var border = OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
-        borderSide: BorderSide(color: colors.outlineVariant));
-    return TextField(
-      controller: _c,
-      focusNode: _f,
-      keyboardType: widget.digits ? TextInputType.number : null,
-      inputFormatters:
-          widget.digits ? [FilteringTextInputFormatter.digitsOnly] : null,
-      textAlign: widget.digits ? TextAlign.center : TextAlign.start,
-      style: TextStyle(fontSize: 13, color: colors.onSurface),
-      decoration: InputDecoration(
-          isDense: true,
-          hintText: widget.hint,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          border: border,
-          enabledBorder: border),
-      onSubmitted: (_) => _commit(),
-    );
-  }
-}
-
 /// _readApart is [readSheets] run off the UI thread: a workbook of 200,000
 /// cells takes most of a second to read. Top-level, so that only the name
 /// and bytes are sent to the other thread.

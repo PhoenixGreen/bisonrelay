@@ -23,16 +23,6 @@ import 'canvas_chart_pictures_test.dart' show everyWay, plainChart, wayName;
 
 const _rect = Rect.fromLTWH(0, 0, 400, 260);
 
-/// _noMarksYet is the ways that note no marks on their plain sample.
-const _noMarksYet = {
-  "radialBarArcs",
-  "radarFilled",
-  "gaugeArc",
-  "pictogramIcons",
-  "sankeyFlows",
-  "sankeyMoney"
-};
-
 Future<ByteData> _shot(ChartElement e, {double reveal = 1}) async {
   var rec = ui.PictureRecorder();
   paintChart(ui.Canvas(rec), _rect, e, reveal: reveal);
@@ -418,10 +408,8 @@ void main() {
   });
 
   // The Charts tab, bound notes, a morph and a camera's aim find a chart's
-  // marks by the parts its painter notes. The ways in _noMarksYet note
-  // none yet: noting them changes what the Charts tab offers, so it waits
-  // for its own step of work, and this fails when one of them starts.
-  test("every way notes its marks, but those known to note none", () {
+  // marks by the parts its painter notes.
+  test("every way notes its marks", () {
     var none = <String>{};
     for (var (t, w) in everyWay()) {
       var parts = chartPartsOf(plainChart(t, w), _rect);
@@ -429,7 +417,7 @@ void main() {
         none.add(wayName(t, w));
       }
     }
-    expect(none, _noMarksYet);
+    expect(none, isEmpty);
   });
 
   // One series of bars in colours of their own: a morph's items travel in

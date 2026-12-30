@@ -1,5 +1,8 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -7,10 +10,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_timeline.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
-    show columnKinds, ColumnKind;
-import 'package:flutter/painting.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chart_timelines_test.dart is the timeline's ways: spans packed into
 // rows, swimlanes, eras, a value line, cards, bubbles, a serpentine and
@@ -203,13 +202,7 @@ void main() {
     var range = const CellRange(0, 0, 6, 5);
     late Picks all;
     setUp(() {
-      var kinds = columnKinds(sheet, range);
-      List<int> of(ColumnKind k) => [
-            for (var c = 0; c < kinds.length; c++)
-              if (kinds[c] == k) c
-          ];
-      all = picksOf(sheet, range, const [0, 1, 2, 3, 4, 5],
-          of(ColumnKind.numbers), of(ColumnKind.dates), of(ColumnKind.names));
+      all = picksFrom(sheet, range, const [0, 1, 2, 3, 4, 5]);
     });
     var kind = chartKinds.firstWhere((k) => k.type == ChartType.timeline);
     const like = ChartElement(ElementBase(id: "c", width: 600, height: 400));

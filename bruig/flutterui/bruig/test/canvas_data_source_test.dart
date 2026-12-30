@@ -1,23 +1,24 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
-import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
-import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
-import 'package:bruig/plugin_system/canvas/storage/canvas_picture_cache.dart';
-import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_picture_cache.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
+
 import 'support/canvas_store_age.dart';
 
 // canvas_data_source_test.dart is about numbers arriving from somewhere else
@@ -494,6 +495,26 @@ void main() {
     expect(back.columns.length, footballData.columns.length);
   });
 
+  test("a source matched by position saves as it always has", () {
+    // A file has always left "match" out for by position, and an older one
+    // may say it as -1: both read as by position (null) and are written
+    // again without it; a column reads and writes as itself.
+    var old =
+        DataSource.fromJson({"kind": "file", "where": "a.json", "match": -1});
+    expect(old.matchColumn, isNull, reason: "an older file's -1");
+    expect(old.toJson().containsKey("match"), isFalse);
+    expect(DataSource.fromJson({"kind": "file", "where": "a.json"}).matchColumn,
+        isNull);
+    var set =
+        DataSource.fromJson({"kind": "file", "where": "a.json", "match": 2});
+    expect(set.matchColumn, 2);
+    expect(set.toJson()["match"], 2);
+    expect(DataSource.fromJson(set.toJson()).matchColumn, 2);
+    expect(set.copyWith(matchColumn: null).matchColumn, isNull,
+        reason: "copyWith lets it go");
+    expect(set.copyWith(most: 3).matchColumn, 2, reason: "and keeps it");
+  });
+
   group("keeping your own columns", () {
     // A table whose numbers come from an API and whose badges were chosen by
     // hand. Without this a refresh is all or nothing: stale numbers, or the
@@ -551,7 +572,7 @@ void main() {
     });
 
     test("matching by position is still available for a fixed list", () {
-      var byPosition = source.copyWith(matchColumn: -1);
+      var byPosition = source.copyWith(matchColumn: null);
       var after = [
         ["Pos", "Team", "Badge", "Points"],
         ["1", "Arsenal", "", "9"],
@@ -604,7 +625,7 @@ void main() {
     expect(footballData.columns[1].keep, isTrue,
         reason: "badges chosen by hand survive a refresh");
     expect(footballData.matchColumn, 2);
-    expect(footballData.columns[footballData.matchColumn].header, "Team",
+    expect(footballData.columns[footballData.matchColumn!].header, "Team",
         reason: "rows are matched by the club, not by their position");
   });
 
@@ -1161,7 +1182,7 @@ void main() {
       expect({for (var col in source.columns) col.path},
           containsAll(["team.name", "points", "t"]),
           reason: "the columns it did not draw are still fetched");
-      expect(source.columns[source.matchColumn].path, "team.name",
+      expect(source.columns[source.matchColumn!].path, "team.name",
           reason: "rows are still matched by the club");
       expect(source.most, 120);
       expect(
@@ -1176,6 +1197,24 @@ void main() {
         ..remove("match");
       expect(jsonEncode(rest), jsonEncode(was));
       sameAsShown(doc, json);
+    });
+
+    test("a chart's matching a column it never had matches by position", () {
+      var chart = ChartElement(const ElementBase(id: "c"),
+          data: ChartData.parse("Date\tPts\n16 Aug\t4.6\n17 Aug\t4"));
+      var json = {
+        "elements": [
+          withOwn(chart, {
+            ...ownSource(),
+            "match": 9
+          }, {
+            "cat": 2,
+            "vals": [1],
+          })
+        ]
+      };
+      var doc = read(json);
+      expect(sheetOf(doc, doc.elements.single).source.matchColumn, isNull);
     });
 
     test("an element's own wins over the sheet it views: it refreshed it", () {

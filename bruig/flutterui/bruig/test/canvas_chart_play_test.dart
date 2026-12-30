@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/export/canvas_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
-
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
@@ -17,8 +19,6 @@ import 'package:bruig/plugin_system/canvas/render/chart_morph.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
 
@@ -105,7 +105,7 @@ void main() {
     });
 
     test("through its steps: each held, then eased into the next", () {
-      var link = race.copyWith(through: -1);
+      var link = race.copyWith(through: null);
       var e = ChartElement(const ElementBase(id: "c"),
           sheet: link,
           play: 2,
@@ -156,7 +156,7 @@ void main() {
 
   group("steps that follow", () {
     var e = ChartElement(const ElementBase(id: "c"),
-        sheet: race.copyWith(through: -1),
+        sheet: race.copyWith(through: null),
         play: 2,
         title: "Whole league",
         follow: ChartStepsFollow.marks,

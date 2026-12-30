@@ -4,7 +4,7 @@ part of 'data_charts_design.dart';
 // ChartsDesignState: its fields, lifecycle and build are in
 // data_charts_design.dart.
 
-extension ChartsMotionPanels on ChartsDesignState {
+extension _ChartsMotionPanels on ChartsDesignState {
   /// _middle is halfway up the first numbers, for a highlight above it.
   double _middle() {
     var d = e.data;
@@ -17,8 +17,8 @@ extension ChartsMotionPanels on ChartsDesignState {
   }
 
   void _addHighlight(ChartHighlight h) {
-    _set(e.copyWith(highlights: [...e.highlights, h]));
-    _pick(ChartPick("highlight", index: e.highlights.length));
+    _write.set(e.copyWith(highlights: [...e.highlights, h]));
+    _pick(_HighlightPick(e.highlights.length));
   }
 
   /// _motionParts is how it moves once arrived: steps or dates, and pace.
@@ -30,7 +30,7 @@ extension ChartsMotionPanels on ChartsDesignState {
                 "Steps move on with",
                 e.follow,
                 [for (var f in ChartStepsFollow.values) (f, f.label)],
-                (v) => _set(e.copyWith(follow: v))),
+                (v) => _write.set(e.copyWith(follow: v))),
             StudioNote(switch (e.follow) {
               ChartStepsFollow.time =>
                 "Once it has arrived, a step after another at the pace below.",
@@ -54,7 +54,7 @@ extension ChartsMotionPanels on ChartsDesignState {
                 tooltip: "A step for each of its ${lines.length} lines, "
                     "lighting the names each says, taken as the line is "
                     "spoken",
-                onPressed: () => _set(storySteps(e, lines))),
+                onPressed: () => _write.set(storySteps(e, lines))),
           ]),
         studioGroup("", [
           if (_playable &&
@@ -70,9 +70,9 @@ extension ChartsMotionPanels on ChartsDesignState {
                   decimals: 1,
                   step: 0.1,
                   suffix: "s",
-                  onChanged: (v) =>
-                      _live(e.copyWith(play: (v * 10).roundToDouble() / 10)),
-                  onCommit: _end),
+                  onChanged: (v) => _write
+                      .live(e.copyWith(play: (v * 10).roundToDouble() / 10)),
+                  onCommit: _write.end),
               const SizedBox.shrink(),
             ]),
             StudioNote(e.play <= 0
@@ -94,30 +94,30 @@ extension ChartsMotionPanels on ChartsDesignState {
                 value: e.design.half,
                 options: const [(false, "A whole circle"), (true, "An arch")],
                 onChanged: (v) =>
-                    _set(e.copyWith(design: e.design.copyWith(half: v)))),
+                    _write.set(e.copyWith(design: e.design.copyWith(half: v)))),
             studioSeg<bool>(
                 id: "chartsGaps",
                 label: "Between the slices",
                 value: e.design.gaps,
                 options: const [(false, "Touching"), (true, "A gap")],
                 onChanged: (v) =>
-                    _set(e.copyWith(design: e.design.copyWith(gaps: v)))),
+                    _write.set(e.copyWith(design: e.design.copyWith(gaps: v)))),
           ]),
         if (e.type == ChartType.donut || e.type == ChartType.gauge)
           studioGroup(e.type == ChartType.donut ? "Its middle" : "The dial", [
             studioRow([
               _slider("Hole", e.innerRadius, ChartRange.hole, 0.55,
-                  (v) => _live(e.copyWith(innerRadius: v)),
+                  (v) => _write.live(e.copyWith(innerRadius: v)),
                   percent: true, step: 0.05),
               const SizedBox.shrink(),
             ]),
-            _field(_Field(
+            _field(studioText(
                 key: const ValueKey("chartsCentreWords"),
-                text: e.centreLabel,
+                value: e.centreLabel,
                 hint: "Words in the middle: {total of Points}",
                 words: wordChoices(e.shown),
                 reads: (t) => liveWords(e.shown, t),
-                onChanged: (v) => _live(e.copyWith(centreLabel: v)))),
+                onChanged: (v) => _write.live(e.copyWith(centreLabel: v)))),
           ]),
         if (e.type == ChartType.pictogram)
           studioGroup("Its icons", [
@@ -127,14 +127,14 @@ extension ChartsMotionPanels on ChartsDesignState {
                   "Shape",
                   e.pictoShape,
                   [for (var p in PictoShape.values) (p, p.label)],
-                  (v) => _set(e.copyWith(pictoShape: v))),
+                  (v) => _write.set(e.copyWith(pictoShape: v))),
               if (e.pictoCounted)
                 _slider(
                     "How many",
                     e.pictoCount.toDouble(),
                     ChartRange.pictoCount,
                     20,
-                    (v) => _live(e.copyWith(pictoCount: v.round()))),
+                    (v) => _write.live(e.copyWith(pictoCount: v.round()))),
             ]),
           ]),
       ];
@@ -152,8 +152,8 @@ extension ChartsMotionPanels on ChartsDesignState {
   }
 
   void _addNote(ChartNote note) {
-    _set(e.copyWith(notes: [...e.notes, note]));
-    _pick(ChartPick("note", index: e.notes.length));
+    _write.set(e.copyWith(notes: [...e.notes, note]));
+    _pick(_NotePick(e.notes.length));
   }
 
   /// _offDelete is a highlight's or a note's own two buttons.
@@ -176,7 +176,9 @@ extension ChartsMotionPanels on ChartsDesignState {
     void put(ChartNote next, {bool live = false}) {
       var all = [...e.notes];
       all[i] = next;
-      live ? _live(e.copyWith(notes: all)) : _set(e.copyWith(notes: all));
+      live
+          ? _write.live(e.copyWith(notes: all))
+          : _write.set(e.copyWith(notes: all));
     }
 
     var count = math.max(1, e.data.categories.length);
@@ -186,17 +188,17 @@ extension ChartsMotionPanels on ChartsDesignState {
         n.kind == ChartNoteKind.bracket;
     return (
       [
-        _field(_Field(
+        _field(studioText(
             key: ValueKey("chartsNoteText-$i"),
-            text: n.text,
+            value: n.text,
             hint: n.kind == ChartNoteKind.label ? n.who : "Words beside it",
             words: wordChoices(e.shown),
             reads: (t) => liveWords(e.shown, t),
             onChanged: (v) => put(n.copyWith(text: v), live: true))),
         const SizedBox(height: 8),
         _offDelete("Note", n.off, () => put(n.copyWith(off: !n.off)), () {
-          _set(e.copyWith(notes: [...e.notes]..removeAt(i)));
-          _pick(ChartPick.chart);
+          _write.set(e.copyWith(notes: [...e.notes]..removeAt(i)));
+          _pick(const _ChartWhole());
         }),
       ],
       [
@@ -253,9 +255,9 @@ extension ChartsMotionPanels on ChartsDesignState {
                       onChanged: (v) =>
                           put(n.copyWith(value: v ? double.nan : 0))),
                   if (!n.value.isNaN)
-                    _field(_Field(
+                    _field(studioText(
                         key: ValueKey("chartsNoteValue-$i"),
-                        text: ChartsDesignState._num(n.value),
+                        value: ChartsDesignState._num(n.value),
                         hint: "A number",
                         onChanged: (v) {
                           var x = double.tryParse(v.trim());
@@ -325,9 +327,9 @@ extension ChartsMotionPanels on ChartsDesignState {
     };
   }
 
-  /// _typeface is a face, a weight, a size and a colour for words: the
+  /// _typeBlock is a face, a weight, a size and a colour for words: the
   /// same block wherever the chart writes.
-  List<Widget> _typeface(String id, TextSpec spec, ValueChanged<TextSpec> set,
+  List<Widget> _typeBlock(String id, TextSpec spec, ValueChanged<TextSpec> set,
           Widget size, Widget colour) =>
       [
         studioRow([

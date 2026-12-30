@@ -35,15 +35,10 @@ import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
 DataSource viewSource(CanvasController controller, CanvasElement e) =>
     controller.sheetById(linkOf(e)?.sheet ?? "")?.source ?? const DataSource();
 
-/// dataSourceSection is a table's Data section, whole, as its heading's
+/// tableSourceSection is a table's Data section, whole, as its heading's
 /// Refresh works shut and must know whether one is running.
-Widget dataSourceSection(
-        BuildContext context,
-        CanvasController controller,
-        TableElement e,
-        SettingsWrite write,
-        VoidCallback begin,
-        VoidCallback commit) =>
+Widget tableSourceSection(CanvasController controller, TableElement e,
+        SettingsWrite write, VoidCallback begin, VoidCallback commit) =>
     _DataSourcePanel(
       target: _TableTarget(e, controller, write, begin, commit),
       key: ValueKey("source-${e.id}"),
@@ -64,13 +59,8 @@ Widget? sourceRefreshButton(CanvasController controller, CanvasElement e,
 /// chartSourceSection is the same panel on a chart, deliberately, as two
 /// copies would drift; only what the element reads of it differs
 /// ([_Target]).
-Widget chartSourceSection(
-        BuildContext context,
-        CanvasController controller,
-        ChartElement e,
-        SettingsWrite write,
-        VoidCallback begin,
-        VoidCallback commit) =>
+Widget chartSourceSection(CanvasController controller, ChartElement e,
+        SettingsWrite write, VoidCallback begin, VoidCallback commit) =>
     _DataSourcePanel(
       target: _ChartTarget(e, controller, write, begin, commit),
       key: ValueKey("source-${e.id}"),
@@ -386,7 +376,7 @@ class _ChartTarget extends _Target {
             CanvasNumberField(
               label: "Every",
               // The unit, so it reads "A reading — Yearly. Every — 2 years."
-              suffix: _unitWords(interval.unit, interval.every),
+              suffix: interval.unit.counted(interval.every),
               value: interval.every.toDouble(),
               min: 1,
               max: 99,
@@ -665,21 +655,22 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
           },
         ),
         if (preset != null)
-          CanvasDropdown<String>(
+          // Null is whatever the element has rows for, beside the preset's
+          // own sets.
+          CanvasDropdown<String?>(
             label: preset.choiceLabel,
             value: source.fromRows && preset.choiceFromRows
-                ? _fromRows
+                ? null
                 : preset.choiceOf(source),
             width: 168,
             options: [
               ...preset.choices,
-              // Whatever the element has rows for, beside the presets' sets.
               if (preset.choiceFromRows)
-                (_fromRows, DataPreset.fromRowsLabel(target.noun)),
+                (null, DataPreset.fromRowsLabel(target.noun)),
             ],
             // Through the preset, as the choice sets the mapping too.
             onChanged: (code) {
-              if (code == _fromRows) {
+              if (code == null) {
                 // The address waits for a refresh, or it goes stale.
                 _set(source.copyWith(fromRows: true));
                 return;
@@ -807,12 +798,12 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
       ]),
       if (target.picturesMatter)
         CanvasControlGroup(label: "Keeping your own", children: [
-          CanvasDropdown<int>(
+          CanvasDropdown<int?>(
             label: "Rows are matched by",
             value: source.matchColumn,
             width: 168,
             options: [
-              (-1, "Their position"),
+              (null, "Their position"),
               for (var c = 0; c < source.columns.length; c++)
                 (c, _columnName(c)),
             ],
@@ -1018,17 +1009,12 @@ String _axisLabel(ChartType type) => switch (type) {
       _ => "Along the x axis",
     };
 
-/// _unitWords is an interval's unit as a word: "year", "2 years".
-String _unitWords(IntervalUnit unit, int many) {
-  return many == 1 ? unit.noun : "${unit.noun}s";
-}
-
 /// _intervalWords says an interval in words: "One reading a year, on 7
 /// February" rather than "unit: year, month: 2, day: 7".
 String _intervalWords(SourceInterval interval) {
   var how = interval.every == 1
-      ? "a ${_unitWords(interval.unit, 1)}"
-      : "every ${interval.every} ${_unitWords(interval.unit, interval.every)}";
+      ? "a ${interval.unit.noun}"
+      : "every ${interval.every} ${interval.unit.counted(interval.every)}";
   var on = switch (interval.unit) {
     IntervalUnit.year =>
       ", on ${interval.day} ${monthNames[interval.month - 1]}",
@@ -1040,30 +1026,6 @@ String _intervalWords(SourceInterval interval) {
   };
   return "One reading $how$on";
 }
-
-/// rowsMissingFrom is what was asked for by name and did not come back,
-/// matched on the loose key ("Bitcoin Cash" as bitcoin-cash). The message
-/// names them, and the refresh keeps their rows.
-List<String> rowsMissingFrom(
-    List<String> wanted, List<List<String>> rows, int matchColumn,
-    {String Function(String)? idOf}) {
-  if (wanted.isEmpty) return const [];
-  var at = matchColumn < 0 ? 0 : matchColumn;
-  var key = idOf ?? asRowKey;
-  var came = <String>{
-    for (var row in rows)
-      if (at < row.length) key(row[at]),
-  };
-  // Rows name the coin and the key is the id, nearly always one word; where
-  // a source files it otherwise, this says so.
-  return [
-    for (var key in wanted)
-      if (!came.contains(key)) key,
-  ];
-}
-
-/// _fromRows is the "ask for the element's rows" choice; no real code.
-const String _fromRows = "\u0000rows";
 
 /// _KeyField takes and saves an API key, never showing one back. It keeps
 /// its own text, as a CanvasTextField resets to its (empty) bound value on
@@ -1147,43 +1109,18 @@ bool _isCustom(SourceColumn column, DataPreset? preset) =>
     (preset?.derived.contains(column.path) ?? false);
 
 /// bindSeries draws series [index] of [chart] from its sheet's source
-/// column [column], through [write]. Past the source's columns it is a new
-/// field's column, added to the source and named after it; below zero is
-/// typed, the series no longer drawn from the source.
+/// column [column] (see withSeriesBound), writing the source and the link.
 void bindSeries(CanvasController c, ChartElement chart, int index, int column,
     List<String> fields) {
   var link = chart.sheet;
   var sheet = link == null ? null : c.sheetById(link.sheet);
   if (link == null || sheet == null) return;
-  var source = sheet.source;
-  var at = column;
-  if (at >= source.columns.length) {
-    var spare = spareFields(source.columns, fields);
-    var which = at - source.columns.length;
-    if (which < 0 || which >= spare.length) return;
-    var path = spare[which];
-    at = source.columns.length;
-    c.setSheetSource(
-        sheet.id,
-        source.copyWith(columns: [
-          ...source.columns,
-          SourceColumn(header: path, path: path)
-        ]));
-  }
-  var p = at < 0 ? -1 : at - link.range.c0;
-  var next = <int>[
-    for (var (i, s) in link.series.indexed) i == index ? p : s,
-    if (index >= link.series.length) p,
-  ]..removeWhere((s) => s < 0);
-  c.setLink(chart, link.copyWith(series: next));
+  var bound = withSeriesBound(sheet.source, link, index, column, fields);
+  if (bound == null) return;
+  var (source, next) = bound;
+  if (!identical(source, sheet.source)) c.setSheetSource(sheet.id, source);
+  c.setLink(chart, next);
 }
-
-/// spareFields are the refresh's paths with no column, in offer order, so
-/// the list and "the third spare one" agree.
-List<String> spareFields(List<SourceColumn> columns, List<String> fields) => [
-      for (var field in fields)
-        if (!columns.any((c) => c.path == field || c.template == field)) field,
-    ];
 
 /// _seriesPicker is one series and its source, for the chart's Data
 /// settings; picking one of [fields] adds a column.
@@ -1286,11 +1223,4 @@ class _LookUpNamesState extends State<_LookUpNames> {
       if (mounted) setState(() => _busy = false);
     }
   }
-}
-
-/// sheetColumnName is column [c]'s heading, or its letter.
-String sheetColumnName(DataSheet sheet, SheetLink link, int c) {
-  var heading = sheetShown(sheet, link.range.r0, link.range.c0 + c).trim();
-  var letter = columnName(link.range.c0 + c);
-  return heading.isEmpty ? "Column $letter" : "$heading ($letter)";
 }

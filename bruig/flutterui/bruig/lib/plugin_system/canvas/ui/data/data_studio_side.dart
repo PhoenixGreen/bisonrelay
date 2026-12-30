@@ -1,9 +1,28 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import 'package:bruig/components/color_picker.dart';
+import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
+import 'package:bruig/plugin_system/canvas/model/design_use.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
+import 'package:bruig/plugin_system/canvas/render/image_store.dart';
+import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_style_picker.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart' as pp;
+import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 
 // data_studio_side.dart is the one shape of the Data Studio's sidebars: a
@@ -12,6 +31,86 @@ import 'package:bruig/theming_system/theme_manager.dart';
 // is set in it. Built from the canvas panel's own kit inside CanvasDense, so
 // the Studio and the element panel look alike. The tests' keys are kept: a
 // choice is `studioPill-<id>-<value>`, a colour's swatches `<id>-<rrggbb>`.
+
+/// StudioWriter writes a Studio tab's changes to the element: one change
+/// is one undo step ([set]); a run of them, a slider dragged or words
+/// typed, is kept open as one step ([live]) and closed when the run stops
+/// for a moment or [end] is called. [controller] is read at each write, as
+/// the tab's widget may be given another.
+class StudioWriter {
+  final CanvasController Function() controller;
+  Timer? _ending;
+  StudioWriter(this.controller);
+
+  void set(CanvasElement next) {
+    end();
+    var c = controller();
+    c.beginInteraction();
+    c.replaceElement(next, transient: true);
+    c.endInteraction();
+  }
+
+  void live(CanvasElement next) {
+    var c = controller();
+    c.beginInteraction();
+    c.replaceElement(next, transient: true);
+    _ending?.cancel();
+    _ending = Timer(const Duration(milliseconds: 400), end);
+  }
+
+  void end() {
+    _ending?.cancel();
+    _ending = null;
+    controller().endInteraction();
+  }
+}
+
+/// FittedElementPainter draws a table or a chart fitted [margin] inside
+/// its box, on [ground]: a board card, a gallery card, a style or the
+/// gallery's preview. A chart is [reveal] of the way arrived; one that
+/// plays (a race), given its [sheet], plays through its dates instead. A
+/// table's pictures come from [images], which repaints it as they load.
+class FittedElementPainter extends CustomPainter {
+  final CanvasElement e;
+  final Color ground;
+  final double reveal;
+  final DataSheet? sheet;
+  final CanvasImageStore? images;
+  final double margin;
+  FittedElementPainter(this.e, this.ground,
+      {this.reveal = 1, this.sheet, this.images, this.margin = 8})
+      : super(repaint: images);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = ground);
+    var w = math.max(1.0, e.width), h = math.max(1.0, e.height);
+    var k = math.min((size.width - margin) / w, (size.height - margin) / h);
+    canvas.save();
+    canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
+    canvas.scale(k);
+    var rect = Rect.fromLTWH(0, 0, w, h);
+    switch (e) {
+      case TableElement t:
+        paintTable(canvas, rect, t, images: images);
+      case ChartElement c:
+        var sh = sheet;
+        var playing = c.play > 0 && sh != null;
+        paintChart(canvas, rect,
+            playing ? chartPlaying(c, sh, reveal * playLength(c, sh)) : c,
+            reveal: playing ? 1 : reveal);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(FittedElementPainter old) =>
+      !identical(old.e, e) ||
+      old.ground != ground ||
+      old.reveal != reveal ||
+      !identical(old.sheet, sheet) ||
+      old.margin != margin;
+}
 
 /// StudioSide is a sidebar: [header], then [quick] and [body], scrolled.
 class StudioSide extends StatelessWidget {
@@ -288,29 +387,39 @@ Widget studioSeg<T>(
 
 /// studioDrop is a choice among many, as a list that drops down: past
 /// [menuMost] options, a FindingMenu.
+/// [width] holds it to that width, as in a run of slots side by side.
 Widget studioDrop<T>(
     {required Key key,
     String label = "",
     required T value,
     required List<(T, String)> options,
-    required ValueChanged<T> onChanged}) {
-  Widget menu(List<(T, String)> listed) => CanvasDropdown<T>(
-      key: key,
-      label: label,
-      value: value,
-      options: listed,
-      width: 96,
-      onChanged: onChanged);
+    required ValueChanged<T> onChanged,
+    double? width}) {
+  Widget menu(List<(T, String)> listed) {
+    Widget drop = CanvasDropdown<T>(
+        key: key,
+        label: label,
+        value: value,
+        options: listed,
+        width: width ?? 96,
+        onChanged: onChanged);
+    return width == null ? drop : SizedBox(width: width, child: drop);
+  }
+
   // The dropdown itself where it can list them all, so a row of the kit
   // lays it out as it does any other.
   if (options.length <= menuMost) return menu(options);
   return FindingMenu<T>(
-      options: options, value: value, findKey: findKeyOf(key), menu: menu);
+      options: options,
+      value: value,
+      width: width,
+      findKey: _findKeyOf(key),
+      menu: menu);
 }
 
-/// findKeyOf is the key of a FindingMenu's box for a menu keyed [key]:
+/// _findKeyOf is the key of a FindingMenu's box for a menu keyed [key]:
 /// its name and "Find".
-Key? findKeyOf(Key? key) =>
+Key? _findKeyOf(Key? key) =>
     key is ValueKey<String> ? ValueKey("${key.value}Find") : null;
 
 /// menuMost is the most options a menu lists. A received canvas may hold a
@@ -426,19 +535,128 @@ Widget studioStepper(
       onCommit: onCommit);
 }
 
+/// studioText is words typed: told of each change ([onChanged]) or of
+/// what was typed once it is left or Enter pressed ([onCommit]), with live
+/// [words] a press puts in and what it [reads] now beside it.
 Widget studioText(
         {required Key key,
         String label = "",
         required String value,
         String hint = "",
-        required ValueChanged<String> onChanged}) =>
-    CanvasTextField(
+        ValueChanged<String>? onChanged,
+        ValueChanged<String>? onCommit,
+        List<(String, String)> words = const [],
+        String Function(String)? reads}) =>
+    StudioTextField(
         key: key,
         label: label,
         value: value,
         hint: hint,
+        onChanged: onChanged,
+        onCommit: onCommit,
+        words: words,
+        reads: reads);
+
+/// StudioTextField is studioText's field, keeping its own words so a word
+/// can be put in where the cursor is.
+class StudioTextField extends StatefulWidget {
+  final String label, value, hint;
+  final ValueChanged<String>? onChanged, onCommit;
+
+  /// words are live words a press puts in (chart_words.dart), as (button,
+  /// inserted); [reads] what the field reads now.
+  final List<(String, String)> words;
+  final String Function(String)? reads;
+  const StudioTextField(
+      {required this.label,
+      required this.value,
+      required this.hint,
+      this.onChanged,
+      this.onCommit,
+      this.words = const [],
+      this.reads,
+      super.key});
+
+  @override
+  State<StudioTextField> createState() => _StudioTextFieldState();
+}
+
+class _StudioTextFieldState extends State<StudioTextField> {
+  late final TextEditingController _c =
+      TextEditingController(text: widget.value);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _changed(String v) {
+    widget.onChanged?.call(v);
+    if (widget.reads != null) setState(() {});
+  }
+
+  /// _insert puts [word] where the cursor is (or at the end), as typed.
+  void _insert(String word) {
+    var sel = _c.selection;
+    var at = sel.isValid ? sel.start : _c.text.length;
+    var to = sel.isValid ? sel.end : _c.text.length;
+    var text = _c.text.replaceRange(at, to, word);
+    _c.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: at + word.length));
+    _changed(text);
+    widget.onCommit?.call(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var commit = widget.onCommit;
+    Widget field = CanvasTextField(
+        label: widget.label,
+        value: widget.value,
+        hint: widget.hint,
         width: 120,
-        onChanged: onChanged);
+        controller: _c,
+        onChanged: _changed,
+        onCommit: commit == null
+            ? null
+            : () {
+                if (_c.text != widget.value) commit(_c.text);
+              });
+    var reads = widget.reads;
+    if (widget.words.isEmpty && reads == null) return field;
+    final colors = ThemeNotifier.of(context).colors;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      field,
+      if (widget.words.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text("Insert",
+                    style: TextStyle(
+                        fontSize: 11.5, color: colors.onSurfaceVariant)),
+                for (var (label, word) in widget.words)
+                  StudioPill(
+                      key: ValueKey("chartsWord-$label"),
+                      label: label,
+                      onTap: () => _insert(word)),
+              ]),
+        ),
+      if (reads != null && _c.text.contains("{"))
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text("Reads now: ${reads(_c.text)}",
+              key: const ValueKey("chartsReadsNow"),
+              style: TextStyle(fontSize: 12, color: colors.onSurface)),
+        ),
+    ]);
+  }
+}
 
 /// StudioSwitchRow is a setting that is on or off: its words, and a switch.
 class StudioSwitchRow extends StatelessWidget {
@@ -661,18 +879,32 @@ class _StudioColourFieldState extends State<StudioColourField> {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        // Held to its own size: a row cell's fill would stretch
-                        // it across a line it has no width in.
+                        // A swatch's size whatever the width: the panel's
+                        // colour button, filling a row's cell, wants more
+                        // room than a third of a line leaves it.
                         Tooltip(
                           message: "Any colour",
-                          child: SizedBox(
-                            width: 44,
-                            child: CanvasColorButton(
-                              key: ValueKey("${widget.id}-any"),
-                              color:
-                                  none ? const Color(0xffffffff) : widget.value,
-                              allowAlpha: false,
-                              onChanged: widget.onPick,
+                          child: InkWell(
+                            key: ValueKey("${widget.id}-any"),
+                            borderRadius: BorderRadius.circular(5),
+                            onTap: () async {
+                              var picked = await pickColor(context,
+                                  initial: none
+                                      ? const Color(0xffffffff)
+                                      : widget.value,
+                                  allowAlpha: false);
+                              if (picked != null) widget.onPick(picked);
+                            },
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(5),
+                                border:
+                                    Border.all(color: colors.outlineVariant),
+                              ),
+                              child: Icon(Icons.palette_outlined,
+                                  size: 15, color: colors.onSurfaceVariant),
                             ),
                           ),
                         ),
@@ -1066,3 +1298,106 @@ class StudioSteps extends StatelessWidget {
     ]);
   }
 }
+
+/// studioCardGrid lays a gallery's [cards] out in as many columns as fit
+/// [across] wide or more, each card [tall] times as tall as it is wide.
+Widget studioCardGrid(List<Widget> cards,
+        {double across = 250, double tall = 0.82}) =>
+    LayoutBuilder(builder: (context, box) {
+      var n = math.max(1, (box.maxWidth / across).floor());
+      var w = (box.maxWidth - 12 * (n - 1)) / n;
+      return Wrap(spacing: 12, runSpacing: 12, children: [
+        for (var card in cards)
+          SizedBox(width: w, height: w * tall, child: card),
+      ]);
+    });
+
+/// studioUsePills are a gallery's filters by what a design is for, "All"
+/// first: [use] lit, [onPick] given the one pressed. Keyed
+/// `<id>Use-<use>`.
+List<Widget> studioUsePills(
+        String id, DesignUse? use, ValueChanged<DesignUse?> onPick) =>
+    [
+      for (var (u, name) in [
+        (null, "All"),
+        for (var x in DesignUse.values) (x, x.label),
+      ])
+        StudioPill(
+            key: ValueKey("${id}Use-${u?.name ?? "all"}"),
+            label: name,
+            selected: use == u,
+            onTap: () => onPick(u)),
+    ];
+
+/// studioStyleSection is a tab's Style section: the styles to draw [e] in,
+/// and the whole page in [style] where [e] has one. [id] names the section
+/// remembered open and starts its keys.
+Widget studioStyleSection(
+        {required String id,
+        required CanvasElement e,
+        required DataStyle? style,
+        required String summary,
+        required ValueChanged<DataStyle> onPick,
+        required CanvasController controller,
+        required StudioWriter write,
+        required String help}) =>
+    studioSection(
+        remember: "$id.style",
+        icon: Icons.palette_outlined,
+        title: "Style",
+        summary: summary,
+        children: [
+          studioGroup(
+              "",
+              [
+                DataStylePicker(
+                    key: ValueKey("${id}Styles"), element: e, onPick: onPick),
+                // The page around it too: every chart, table and word on
+                // it, and its ground (page_style.dart).
+                if (style != null)
+                  studioButton("The whole page in ${style.name}",
+                      key: ValueKey("${id}StylePage"),
+                      icon: Icons.auto_awesome,
+                      tooltip: "Every chart, table and word on this page, "
+                          "and its ground, as one step to undo", onPressed: () {
+                    write.end();
+                    controller.stylePage(style);
+                  }),
+              ],
+              help: help),
+        ]);
+
+/// studioSaveSection is a tab's Save section: [e] saved as each vector
+/// format, sharp at any size. [id] names the section remembered open and
+/// starts its keys; [what] is each button's tooltip given the format's
+/// name.
+Widget studioSaveSection(BuildContext context,
+        {required String id,
+        required CanvasElement e,
+        required CanvasController controller,
+        required String Function(String format) what,
+        required String help,
+        CanvasImageStore? images}) =>
+    studioSection(
+        remember: "$id.save",
+        icon: Icons.save_alt,
+        title: "Save it",
+        summary: "As SVG or PDF, sharp at any size",
+        children: [
+          studioGroup(
+              "",
+              [
+                studioButtons([
+                  for (var f in VectorFormat.values)
+                    studioButton(f.label,
+                        key: ValueKey("${id}Save-${f.extension}"),
+                        icon: Icons.download_outlined,
+                        tooltip: what(f.label),
+                        onPressed: () => saveElementAs(context, e, f,
+                            images: images,
+                            ground: controller
+                                .document.background.spec.background)),
+                ]),
+              ],
+              help: help),
+        ]);

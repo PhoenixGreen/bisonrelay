@@ -28,10 +28,7 @@ import 'support/data_studio.dart';
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and the stage of the review that puts it right:
 /// skipped until then.
-const _failingYet = <String, String>{
-  "a money format in a sign the menu lacks is shown as itself":
-      "C13 stage 3: the format menu's string keys name only \$, £ and €",
-};
+const _failingYet = <String, String>{};
 
 const league = [
   ["Club", "W", "D", "GD", "Pts"],

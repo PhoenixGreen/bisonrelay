@@ -145,10 +145,10 @@ class SheetLink {
 
   /// The rows this view shows of its range, without changing the sheet
   /// (so a table can show all 20 clubs and a chart the top 5): in order of
-  /// column [sortBy] (-1, the sheet's own order), largest first where
+  /// column [sortBy] (null, the sheet's own order), largest first where
   /// [descending]; only those whose column [whereColumn] meets [where] (a
   /// COUNTIF criterion: ">5", "Arsenal", "<>0"); the first [top] (0, all).
-  final int sortBy;
+  final int? sortBy;
   final bool descending;
 
   /// thenBy are the columns that decide, in turn, the rows [sortBy] and the
@@ -156,7 +156,7 @@ class SheetLink {
   /// scored. At most [maxThenBy]; nothing without [sortBy].
   final List<SortLevel> thenBy;
   final int top;
-  final int whereColumn;
+  final int? whereColumn;
   final String where;
 
   // How a chart reads its rows (the Data Studio's Charts tab):
@@ -175,17 +175,17 @@ class SheetLink {
 
   /// colourBy is a column (counted from the range's first) that colours each
   /// mark: words a colour each, numbers a scale; on a line chart, words
-  /// make a line each. -1, none.
-  final int colourBy;
+  /// make a line each. Null, none.
+  final int? colourBy;
 
   /// through is a column of dates the chart shows one at a time, [at] the
-  /// one shown (empty, the last). -1, none.
-  final int through;
+  /// one shown (empty, the last). Null, none.
+  final int? through;
   final String at;
 
   /// split draws a small chart for each word of a column, all on one
-  /// scale. -1, one chart.
-  final int split;
+  /// scale. Null, one chart.
+  final int? split;
 
   /// numbering keeps a table's first column where it is while its rows
   /// are sorted or picked: a league's position belongs to the place, not
@@ -200,97 +200,109 @@ class SheetLink {
   final int bins;
 
   /// pointNames is a column (counted from the range's first) that names
-  /// each point of a scatter, whose labels are its numbers across. -1, none.
-  final int pointNames;
+  /// each point of a scatter, whose labels are its numbers across. Null,
+  /// none.
+  final int? pointNames;
 
   const SheetLink(this.sheet, this.range,
       {this.labels = 0,
       this.series = const [],
-      this.sortBy = -1,
+      this.sortBy,
       this.descending = true,
       this.thenBy = const [],
       this.top = 0,
-      this.whereColumn = -1,
+      this.whereColumn,
       this.where = "",
       this.group,
       this.bottom = false,
       this.places = "",
       this.gap = true,
-      this.colourBy = -1,
-      this.through = -1,
+      this.colourBy,
+      this.through,
       this.at = "",
-      this.split = -1,
+      this.split,
       this.numbering = false,
       this.others = false,
       this.bins = 0,
-      this.pointNames = -1});
+      this.pointNames})
+      : assert(sortBy == null || sortBy >= 0),
+        assert(whereColumn == null || whereColumn >= 0),
+        assert(colourBy == null || colourBy >= 0),
+        assert(through == null || through >= 0),
+        assert(split == null || split >= 0),
+        assert(pointNames == null || pointNames >= 0);
 
   /// plain is whether it shows its range's rows as they are.
   bool get plain =>
-      sortBy < 0 &&
+      sortBy == null &&
       top <= 0 &&
-      (whereColumn < 0 || where.trim().isEmpty) &&
+      (whereColumn == null || where.trim().isEmpty) &&
       !charted;
 
   /// charted is whether it reads its rows as only a chart can: grouped, one
   /// date at a time, coloured by a column, or by places or from the bottom.
   bool get charted =>
       group != null ||
-      through >= 0 ||
-      colourBy >= 0 ||
+      through != null ||
+      colourBy != null ||
       places.trim().isNotEmpty ||
       (bottom && top > 0) ||
       (others && top > 0) ||
       bins > 0 ||
-      split >= 0;
+      split != null;
 
-  /// copyWith is it with each field given changed; [ungrouped] is it with
-  /// its [group] let go.
+  /// _same is what copyWith is given for a column field it leaves as it is,
+  /// so null can let one go: no column is negative, and an older caller's
+  /// -1 for none trips the constructor's assert rather than meaning this.
+  static const _same = -0x7fffffff;
+
+  /// copyWith is it with each field given changed, a column field given
+  /// null let go; [ungrouped] is it with its [group] let go.
   SheetLink copyWith(
           {String? sheet,
           CellRange? range,
           int? labels,
           List<int>? series,
-          int? sortBy,
+          int? sortBy = _same,
           bool? descending,
           List<SortLevel>? thenBy,
           int? top,
-          int? whereColumn,
+          int? whereColumn = _same,
           String? where,
           Aggregate? group,
           bool ungrouped = false,
           bool? bottom,
           String? places,
           bool? gap,
-          int? colourBy,
-          int? through,
+          int? colourBy = _same,
+          int? through = _same,
           String? at,
-          int? split,
+          int? split = _same,
           bool? numbering,
           bool? others,
           int? bins,
-          int? pointNames}) =>
+          int? pointNames = _same}) =>
       SheetLink(sheet ?? this.sheet, range ?? this.range,
           labels: labels ?? this.labels,
           series: series ?? this.series,
-          sortBy: sortBy ?? this.sortBy,
+          sortBy: sortBy == _same ? this.sortBy : sortBy,
           descending: descending ?? this.descending,
           thenBy: thenBy ?? this.thenBy,
           top: top ?? this.top,
-          whereColumn: whereColumn ?? this.whereColumn,
+          whereColumn: whereColumn == _same ? this.whereColumn : whereColumn,
           where: where ?? this.where,
           group: ungrouped ? null : group ?? this.group,
           bottom: bottom ?? this.bottom,
           places: places ?? this.places,
           gap: gap ?? this.gap,
-          colourBy: colourBy ?? this.colourBy,
-          through: through ?? this.through,
+          colourBy: colourBy == _same ? this.colourBy : colourBy,
+          through: through == _same ? this.through : through,
           at: at ?? this.at,
-          split: split ?? this.split,
+          split: split == _same ? this.split : split,
           numbering: numbering ?? this.numbering,
           others: others ?? this.others,
           bins: bins ?? this.bins,
-          pointNames: pointNames ?? this.pointNames);
+          pointNames: pointNames == _same ? this.pointNames : pointNames);
 
   /// mapColumns is it over [range] (where its range is now), each column it
   /// names where [to] puts it, counted from the sheet's first; null where it
@@ -301,7 +313,7 @@ class SheetLink {
           var c? => c - range.c0,
           null => null,
         };
-    int other(int p) => p < 0 ? p : at(p) ?? -1;
+    int? other(int? p) => p == null ? null : at(p);
     return copyWith(
         range: range,
         labels: at(labels) ?? 0,
@@ -326,29 +338,33 @@ class SheetLink {
         "range": range.a1,
         if (labels != 0) "labels": labels,
         if (series.isNotEmpty) "series": series,
-        if (sortBy >= 0) "sortBy": sortBy,
-        if (sortBy >= 0 && !descending) "ascending": true,
-        if (sortBy >= 0 && thenBy.isNotEmpty)
+        if (sortBy != null) "sortBy": sortBy,
+        if (sortBy != null && !descending) "ascending": true,
+        if (sortBy != null && thenBy.isNotEmpty)
           "thenBy": [
             for (var l in thenBy)
               {"c": l.column, if (!l.descending) "ascending": true}
           ],
         if (top > 0) "top": top,
-        if (whereColumn >= 0 && where.isNotEmpty) "whereColumn": whereColumn,
-        if (whereColumn >= 0 && where.isNotEmpty) "where": where,
+        if (whereColumn != null && where.isNotEmpty) "whereColumn": whereColumn,
+        if (whereColumn != null && where.isNotEmpty) "where": where,
         if (group != null) "group": group!.name,
         if (bottom) "bottom": true,
         if (places.isNotEmpty) "places": places,
         if (!gap) "gap": false,
-        if (colourBy >= 0) "colourBy": colourBy,
-        if (through >= 0) "through": through,
+        if (colourBy != null) "colourBy": colourBy,
+        if (through != null) "through": through,
         if (at.isNotEmpty) "at": at,
-        if (split >= 0) "split": split,
+        if (split != null) "split": split,
         if (numbering) "numbering": true,
         if (others) "others": true,
         if (bins > 0) "bins": bins,
-        if (pointNames >= 0) "pointNames": pointNames,
+        if (pointNames != null) "pointNames": pointNames,
       };
+
+  /// columnIn is column [c] as a menu of the range's columns shows it: one
+  /// past the range's last (the range made narrower) as its last.
+  int? columnIn(int? c) => c == null ? null : math.min(c, range.cols - 1);
 
   /// maxThenBy is the most levels after the first a view sorts by: three
   /// in all, as a league breaks its ties.
@@ -381,27 +397,32 @@ class SheetLink {
         range = CellRange.parse(jsonId(j["range"], ""));
     if (id.isEmpty || range == null) return null;
     int n(String k, int or) => jsonInt(j[k], or);
+    // A column, or none: an older file wrote none as -1.
+    int? column(String k) => switch (jsonInt(j[k], -1)) {
+          >= 0 && var c => c,
+          _ => null,
+        };
     return SheetLink(id, range,
         labels: n("labels", 0),
         series: jsonColumns(j["series"]),
-        sortBy: n("sortBy", -1),
+        sortBy: column("sortBy"),
         descending: j["ascending"] != true,
         thenBy: jsonList(j["thenBy"], _sortLevel, most: maxThenBy),
         top: n("top", 0),
-        whereColumn: n("whereColumn", -1),
+        whereColumn: column("whereColumn"),
         where: jsonString(j["where"], ""),
         group: jsonEnum(Aggregate.values, j["group"], null),
         bottom: j["bottom"] == true,
         places: jsonString(j["places"], ""),
         gap: j["gap"] != false,
-        colourBy: n("colourBy", -1),
-        through: n("through", -1),
+        colourBy: column("colourBy"),
+        through: column("through"),
         at: jsonString(j["at"], ""),
-        split: n("split", -1),
+        split: column("split"),
         numbering: j["numbering"] == true,
         others: j["others"] == true,
         bins: n("bins", 0),
-        pointNames: n("pointNames", -1));
+        pointNames: column("pointNames"));
   }
 
   @override
@@ -460,11 +481,15 @@ class SheetLink {
 /// Aggregate is what one number is made of a group's numbers, as
 /// SheetLink.group and SheetMade.how name it.
 enum Aggregate {
-  total,
-  average,
-  count,
-  most,
-  least;
+  total("Added up"),
+  average("Averaged"),
+  count("Counted"),
+  most("The most"),
+  least("The least");
+
+  /// label is how a menu of what a group's numbers become says it.
+  final String label;
+  const Aggregate(this.label);
 
   /// apply is it of [values]: count is how many there are, gaps too (a row
   /// each); the rest leave gaps (NaN) out and come to NaN where none is
@@ -1261,20 +1286,19 @@ List<int> viewRows(DataSheet sheet, SheetLink link) {
   var last = g.clippedTo(sheet.used).r1;
   var rows = [for (var r = g.r0 + 1; r <= last; r++) r];
   if (link.plain) return rows;
-  if (link.whereColumn >= 0 && link.where.trim().isNotEmpty) {
+  if (link.whereColumn case var w? when link.where.trim().isNotEmpty) {
     rows = [
       for (var r in rows)
-        if (criterionMatches(
-            sheetValue(sheet, r, g.c0 + link.whereColumn), link.where.trim()))
+        if (criterionMatches(sheetValue(sheet, r, g.c0 + w), link.where.trim()))
           r
     ];
   }
-  if (link.sortBy >= 0) {
+  if (link.sortBy case var by?) {
     // Each sort keeps the order of the rows it finds equal, so sorting by
     // the last level first leaves each level deciding only the ties of the
     // one before. A level past the range's last column reads nothing.
     var levels = [
-      (column: link.sortBy, descending: link.descending),
+      (column: by, descending: link.descending),
       ...link.thenBy,
     ];
     for (var l in levels.reversed) {
@@ -1286,4 +1310,11 @@ List<int> viewRows(DataSheet sheet, SheetLink link) {
   }
   if (link.top > 0 && rows.length > link.top) rows = rows.sublist(0, link.top);
   return rows;
+}
+
+/// sheetColumnName is column [c]'s heading, or its letter.
+String sheetColumnName(DataSheet sheet, SheetLink link, int c) {
+  var heading = sheetShown(sheet, link.range.r0, link.range.c0 + c).trim();
+  var letter = columnName(link.range.c0 + c);
+  return heading.isEmpty ? "Column $letter" : "$heading ($letter)";
 }

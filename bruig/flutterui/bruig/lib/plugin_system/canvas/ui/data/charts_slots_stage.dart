@@ -4,7 +4,7 @@ part of 'data_charts_design.dart';
 // of ChartsDesignState: its fields, lifecycle and build are in
 // data_charts_design.dart.
 
-extension ChartsSlotsStage on ChartsDesignState {
+extension _ChartsSlotsStage on ChartsDesignState {
   Widget _shelf(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var l = _link;
@@ -32,7 +32,10 @@ extension ChartsSlotsStage on ChartsDesignState {
       for (var col in _read)
         if (!_numbers(col)) col
     ];
-    var dates = l.through >= 0 ? _dates(l.through) : const <String>[];
+    var dates = switch (l.through) {
+      var t? => _dates(t),
+      null => const <String>[],
+    };
     var rows = l.places.trim().isNotEmpty
         ? "places"
         : l.top > 0
@@ -46,20 +49,19 @@ extension ChartsSlotsStage on ChartsDesignState {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             slot("Labels", [
-              _Menu<int>(
+              studioDrop<int>(
                   key: const ValueKey("chartsLabels"),
                   width: 140,
                   value: l.labels,
                   options: [for (var col in _columns) (col, _columnName(col))],
                   onChanged: (v) => _setLink(l.copyWith(labels: v))),
-              _Menu<String>(
+              studioDrop<Aggregate?>(
                   key: const ValueKey("chartsGroup"),
                   width: 104,
-                  value: l.group?.name ?? "",
+                  value: l.group,
                   options: _groups,
-                  onChanged: (v) => _setLink(l.copyWith(
-                      group: Aggregate.values.asNameMap()[v],
-                      ungrouped: v.isEmpty))),
+                  onChanged: (v) =>
+                      _setLink(l.copyWith(group: v, ungrouped: v == null))),
             ]),
             slot("Values", [
               for (var col in l.series)
@@ -70,55 +72,57 @@ extension ChartsSlotsStage on ChartsDesignState {
                         ? null
                         : () => _setLink(
                             l.copyWith(series: [...l.series]..remove(col)))),
-              _Menu<int>(
+              studioDrop<int?>(
                   key: const ValueKey("chartsAddValue"),
                   width: 64,
-                  value: -1,
+                  value: null,
                   options: [
-                    (-1, "+"),
+                    (null, "+"),
                     for (var col in numberColumns)
                       if (!l.series.contains(col)) (col, _columnName(col)),
                   ],
                   onChanged: (v) {
-                    if (v >= 0) _setLink(l.copyWith(series: [...l.series, v]));
+                    if (v != null) {
+                      _setLink(l.copyWith(series: [...l.series, v]));
+                    }
                   }),
             ]),
             slot("Colour by", [
-              _Menu<int>(
+              studioDrop<int?>(
                   key: const ValueKey("chartsColourBy"),
                   width: 130,
                   value: l.colourBy,
                   options: [
-                    (-1, "Nothing"),
+                    (null, "Nothing"),
                     for (var col in _columns) (col, _columnName(col)),
                   ],
                   onChanged: (v) => _setLink(l.copyWith(colourBy: v))),
             ]),
             slot("Small charts by", [
-              _Menu<int>(
+              studioDrop<int?>(
                   key: const ValueKey("chartsSplit"),
                   width: 130,
                   value: l.split,
                   options: [
-                    (-1, "One chart"),
+                    (null, "One chart"),
                     for (var col in wordColumns)
                       if (col != l.labels) (col, _columnName(col)),
                   ],
                   onChanged: (v) => _setLink(l.copyWith(split: v))),
             ]),
             slot("Play through", [
-              _Menu<int>(
+              studioDrop<int?>(
                   key: const ValueKey("chartsThrough"),
                   width: 130,
                   value: l.through,
                   options: [
-                    (-1, "Nothing"),
+                    (null, "Nothing"),
                     for (var col in wordColumns)
                       if (col != l.labels) (col, _columnName(col)),
                   ],
                   onChanged: (v) => _setLink(l.copyWith(through: v, at: ""))),
               if (dates.isNotEmpty)
-                _Menu<String>(
+                studioDrop<String>(
                     key: const ValueKey("chartsAt"),
                     width: 110,
                     value: dates.contains(l.at) ? l.at : "",
@@ -130,7 +134,7 @@ extension ChartsSlotsStage on ChartsDesignState {
             ]),
             // Which rows, in what order: beside the rest it reads.
             slot("Rows", [
-              _Menu<String>(
+              studioDrop<String>(
                   key: const ValueKey("chartsRows"),
                   width: 104,
                   value: rows,
@@ -154,7 +158,7 @@ extension ChartsSlotsStage on ChartsDesignState {
                         _ => l.copyWith(top: 0, bottom: false, places: ""),
                       })),
               if (rows == "top" || rows == "bottom")
-                _Menu<int>(
+                studioDrop<int>(
                     key: const ValueKey("chartsTopN"),
                     width: 64,
                     value: l.top,
@@ -163,14 +167,14 @@ extension ChartsSlotsStage on ChartsDesignState {
               if (rows == "places") ...[
                 SizedBox(
                   width: 96,
-                  child: _Field(
+                  child: studioText(
                       key: const ValueKey("chartsPlaces"),
-                      text: l.places,
+                      value: l.places,
                       hint: "1-3, 16-19",
                       onChanged: (v) =>
-                          _live(e.withLink(l.copyWith(places: v)))),
+                          _write.live(e.withLink(l.copyWith(places: v)))),
                 ),
-                _Menu<bool>(
+                studioDrop<bool>(
                     key: const ValueKey("chartsGap"),
                     width: 104,
                     value: l.gap,
@@ -179,17 +183,17 @@ extension ChartsSlotsStage on ChartsDesignState {
               ],
             ]),
             slot("In order of", [
-              _Menu<int>(
+              studioDrop<int?>(
                   key: const ValueKey("chartsSort"),
                   width: 150,
                   value: l.sortBy,
                   options: [
-                    (-1, "The sheet's own"),
+                    (null, "The sheet's own"),
                     for (var col in numberColumns) (col, _columnName(col)),
                   ],
                   onChanged: (v) => _setLink(l.copyWith(sortBy: v))),
-              if (l.sortBy >= 0)
-                _Menu<bool>(
+              if (l.sortBy != null)
+                studioDrop<bool>(
                     key: const ValueKey("chartsDescending"),
                     width: 118,
                     value: l.descending,
@@ -200,7 +204,7 @@ extension ChartsSlotsStage on ChartsDesignState {
                     onChanged: (v) => _setLink(l.copyWith(descending: v))),
             ]),
             slot("Kind", [
-              _Menu<ChartType>(
+              studioDrop<ChartType>(
                   key: const ValueKey("chartsType"),
                   width: 150,
                   value: e.type,
@@ -209,7 +213,7 @@ extension ChartsSlotsStage on ChartsDesignState {
                     for (var t in ChartType.values)
                       if (!_commonTypes.contains(t)) (t, t.label),
                   ],
-                  onChanged: (v) => _set(e.withType(v))),
+                  onChanged: (v) => _write.set(e.withType(v))),
             ]),
           ]),
     );
@@ -226,7 +230,7 @@ extension ChartsSlotsStage on ChartsDesignState {
       var o = Offset((box.maxWidth - w * k) / 2, (box.maxHeight - h * k) / 2);
       _k = k;
       _o = o;
-      ChartPick? pickAt(Offset p) {
+      _ChartPick? pickAt(Offset p) {
         var at = (p - o) / k;
         ChartPart? best;
         for (var part in parts) {
@@ -239,13 +243,11 @@ extension ChartsSlotsStage on ChartsDesignState {
           }
         }
         if (best == null) return null;
-        if (best.kind == ChartPartKind.mark) {
-          return ChartPick("mark", series: best.series, index: best.index);
-        }
-        if (best.kind == ChartPartKind.note) {
-          return ChartPick("note", index: best.index);
-        }
-        return ChartPick(best.kind.name);
+        return switch (best.kind) {
+          ChartPartKind.mark => _MarkPick(best.series, best.index),
+          ChartPartKind.note => _NotePick(best.index),
+          var part => _ChartPartPick(part),
+        };
       }
 
       return Container(
@@ -253,10 +255,10 @@ extension ChartsSlotsStage on ChartsDesignState {
         child: MouseRegion(
           onHover: (ev) {
             var p = pickAt(ev.localPosition);
-            if (p?.kind == "mark" &&
-                _picked.kind != "series" &&
-                _picked.kind != "mark") {
-              p = ChartPick("series", series: p!.series);
+            // Over a mark, its series lights until one of them is picked.
+            if (p case _MarkPick(:var series)
+                when _picked is! _SeriesPick && _picked is! _MarkPick) {
+              p = _SeriesPick(series);
             }
             if (p != _hover) setState(() => _hover = p);
           },
@@ -266,13 +268,12 @@ extension ChartsSlotsStage on ChartsDesignState {
             onTapDown: (d) {
               _focus.requestFocus();
               var p = pickAt(d.localPosition);
-              if (p == null) return _pick(ChartPick.chart);
-              if (p.kind == "mark") {
+              if (p == null) return _pick(const _ChartWhole());
+              if (p case _MarkPick(:var series)) {
                 // A mark: first its series, then that mark alone.
                 var again =
-                    (_picked.kind == "series" && _picked.series == p.series) ||
-                        _picked.kind == "mark";
-                return _pick(again ? p : ChartPick("series", series: p.series));
+                    _picked == _SeriesPick(series) || _picked is _MarkPick;
+                return _pick(again ? p : _SeriesPick(series));
               }
               _pick(p);
             },
@@ -300,10 +301,4 @@ extension ChartsSlotsStage on ChartsDesignState {
       );
     });
   }
-
-  /// stageOffsetOf is where a part was drawn, on the stage: for tests.
-  Offset stageOffsetOf(ChartPart part) => stageAt(part.rect.center);
-
-  /// stageAt is a point of the chart's own, on the stage.
-  Offset stageAt(Offset local) => _o + local * _k;
 }

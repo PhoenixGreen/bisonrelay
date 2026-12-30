@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
@@ -8,8 +6,8 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart'
     show keptBy;
-import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart'
+    show FittedElementPainter;
 import 'package:bruig/theming_system/theme_manager.dart';
 
 // data_style_picker.dart is the Studio's Style row: the element drawn in
@@ -61,7 +59,9 @@ class DataStylePicker extends StatelessWidget {
                           borderRadius: BorderRadius.circular(5),
                           child: CustomPaint(
                               size: Size.infinite,
-                              painter: _StyleThumb(element, s)),
+                              painter: FittedElementPainter(
+                                  _inStyle(element, s), s.ground,
+                                  margin: 6)),
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -112,36 +112,12 @@ ChartElement firstOf(ChartElement c) {
   ));
 }
 
-/// _StyleThumb draws [e] in [s], fitted, on the style's ground.
-class _StyleThumb extends CustomPainter {
-  final CanvasElement e;
-  final DataStyle s;
-  _StyleThumb(this.e, this.s);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = s.ground);
-    var w = math.max(1.0, e.width), h = math.max(1.0, e.height);
-    var k = math.min((size.width - 6) / w, (size.height - 6) / h);
-    canvas.save();
-    canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
-    canvas.scale(k);
-    var rect = Rect.fromLTWH(0, 0, w, h);
-    // Styled once for each style, not again whenever the list paints.
-    switch (e) {
-      case ChartElement c:
-        paintChart(
-            canvas,
-            rect,
-            keptBy(
-                c, "styled ${s.name}", s, () => chartInStyle(firstOf(c), s)));
-      case TableElement t:
-        paintTable(canvas, rect,
-            keptBy(t, "styled ${s.name}", s, () => tableInStyle(t, s)));
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_StyleThumb old) => !identical(old.e, e) || old.s != s;
-}
+/// _inStyle is [e] drawn in [s] for its thumbnail: styled once for each
+/// style, not again whenever the list paints; a chart's first rows alone.
+CanvasElement _inStyle(CanvasElement e, DataStyle s) => switch (e) {
+      ChartElement c =>
+        keptBy(c, "styled ${s.name}", s, () => chartInStyle(firstOf(c), s)),
+      TableElement t =>
+        keptBy(t, "styled ${s.name}", s, () => tableInStyle(t, s)),
+      _ => e,
+    };

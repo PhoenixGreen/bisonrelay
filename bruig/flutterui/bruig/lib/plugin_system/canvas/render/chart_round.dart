@@ -237,6 +237,12 @@ void paintRadialArcs(
           ..strokeWidth = ring * 0.7
           ..strokeCap = StrokeCap.round
           ..color = color);
+    // The bar as drawn, so a morph carries its own length.
+    if (sweep > 0) {
+      var band = arcBand(centre, r, ring * 0.7, -math.pi / 2, sweep);
+      notePart(ChartPartKind.mark, band.getBounds(),
+          series: 0, index: i, path: band);
+    }
     // Its name, left of where it starts, where the legend lacks it.
     if (e.showXLabels && !e.showLegend && i < data.categories.length) {
       var size = math.min(e.labelSpec.fontSize, ring * 0.75);
@@ -548,6 +554,12 @@ void paintRadar(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
           ..style = PaintingStyle.stroke
           ..strokeWidth = data.series[s].widthOn(e.strokeWidth)
           ..color = colour);
+    // Each value where its spoke meets the shape, as the dotted radar's.
+    for (var i = 0; i < axes; i++) {
+      var q = spoke(i, sizes[s][i] / maxV * slice.size);
+      notePart(ChartPartKind.mark, Rect.fromCircle(center: q, radius: 6),
+          series: s, index: i);
+    }
   }
 }
 

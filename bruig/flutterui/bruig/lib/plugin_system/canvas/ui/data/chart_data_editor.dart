@@ -7,7 +7,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 
 // chart_data_editor.dart is a chart's numbers as pasted text or a grid,

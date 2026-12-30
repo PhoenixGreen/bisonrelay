@@ -54,6 +54,9 @@ void paintGauge(ui.Canvas canvas, Rect area, ChartElement e, double reveal) {
             ..strokeWidth = thick
             ..strokeCap = i == 0 ? StrokeCap.round : StrokeCap.butt
             ..color = slice.tint(itemColour(e, i)));
+      var band = arcBand(centre, r - thick / 2, thick, from, arc);
+      notePart(ChartPartKind.mark, band.getBounds(),
+          series: 0, index: i, path: band);
     }
     from += arc;
   }

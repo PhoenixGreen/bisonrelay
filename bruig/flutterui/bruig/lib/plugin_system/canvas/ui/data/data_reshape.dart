@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart'
+    show sheetColumnKinds, ColumnKind;
 import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart'
     show keptBy;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
-    show columnKinds, ColumnKind;
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -41,10 +41,16 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
   Set<int> _values = {2};
   int _rows = 0, _columns = 1, _value = 2, _by = 0, _on = 0, _otherOn = 0;
   Aggregate _how = Aggregate.total;
-  String _other = "";
+
+  /// _other is the sheet a join is with; null, none chosen yet.
+  String? _other;
 
   CanvasController get c => widget.controller;
   DataSheet get s => widget.sheet;
+  DataSheet? get _otherSheet => switch (_other) {
+        var id? => c.sheetById(id),
+        null => null,
+      };
 
   List<String> get _heads {
     var g = s.used;
@@ -76,7 +82,7 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
     var g = s.used;
     if (g.cols <= 0 || s.cells.isEmpty) return;
     // From the first rows: a guess, for a person to change.
-    var kinds = columnKinds(
+    var kinds = sheetColumnKinds(
         s, CellRange(g.r0, g.c0, math.min(g.r1, g.r0 + _guessRows), g.c1));
     List<int> of(ColumnKind k) => [
           for (var i = 0; i < kinds.length; i++)
@@ -95,7 +101,7 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
     _by = words.isNotEmpty ? words.last : 0;
     _on = words.isNotEmpty ? words.first : 0;
     _otherOn = 0;
-    _other = "";
+    _other = null;
   }
 
   /// _filledFrom is the columns a wide sheet is filled from: those ticked,
@@ -117,7 +123,7 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
         ..sort(),
       by: _by,
       how: _how,
-      other: _other,
+      other: _other ?? "",
       on: _on,
       otherOn: _otherOn);
 
@@ -155,12 +161,11 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
     ];
     var made = s.made;
     var from = made == null ? null : c.sheetById(made.from);
-    var preview = heads.isEmpty
-        ? const <List<String>>[]
-        : _previewOf(_made, c.sheetById(_other));
+    var preview =
+        heads.isEmpty ? const <List<String>>[] : _previewOf(_made, _otherSheet);
     var looked = s.rowCount > _previewRows;
     var ready = heads.isNotEmpty &&
-        (_kind != ReshapeKind.join || _other.isNotEmpty) &&
+        (_kind != ReshapeKind.join || _other != null) &&
         preview.length > 1;
 
     // A section's groups (data_studio_side.dart): its source, the new
@@ -260,12 +265,8 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
                         key: const ValueKey("dataStudioReshapeHow"),
                         label: "Their numbers",
                         value: _how,
-                        options: const [
-                          (Aggregate.total, "Added up"),
-                          (Aggregate.average, "Averaged"),
-                          (Aggregate.count, "Counted"),
-                          (Aggregate.most, "The most"),
-                          (Aggregate.least, "The least"),
+                        options: [
+                          for (var a in Aggregate.values) (a, a.label),
                         ],
                         onChanged: (v) => setState(() => _how = v)),
                   ]),
@@ -279,11 +280,14 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
                         const StudioNote("There is no other sheet to join yet.")
                       else ...[
                         studioRow([
-                          _drop<String>(
+                          _drop<String?>(
                               "dataStudioReshapeOther",
                               "With",
-                              others.any((o) => o.id == _other) ? _other : "",
-                              [("", "—"), for (var o in others) (o.id, o.name)],
+                              others.any((o) => o.id == _other) ? _other : null,
+                              [
+                                (null, "—"),
+                                for (var o in others) (o.id, o.name)
+                              ],
                               (v) => setState(() {
                                     _other = v;
                                     _otherOn = 0;
@@ -291,7 +295,7 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
                           _drop("dataStudioReshapeOn", "Where this sheet's",
                               _on, cols, (v) => setState(() => _on = v)),
                         ]),
-                        if (c.sheetById(_other) case var o?)
+                        if (_otherSheet case var o?)
                           studioRow([
                             _drop(
                                 "dataStudioReshapeOtherOn",
@@ -352,27 +356,11 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
   /// _shapes is a new sheet's four shapes as tiles, the chosen one lit.
   Widget _shapes(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
-    (IconData, String, String) said(ReshapeKind k) => switch (k) {
-          ReshapeKind.long => (
-              Icons.view_agenda_outlined,
-              "Long",
-              "a row a value"
-            ),
-          ReshapeKind.wide => (
-              Icons.view_week_outlined,
-              "Wide",
-              "a column a word"
-            ),
-          ReshapeKind.group => (
-              Icons.functions,
-              "Grouped",
-              "totals by a column"
-            ),
-          ReshapeKind.join => (
-              Icons.join_inner,
-              "Joined",
-              "with another sheet"
-            ),
+    IconData icon(ReshapeKind k) => switch (k) {
+          ReshapeKind.long => Icons.view_agenda_outlined,
+          ReshapeKind.wide => Icons.view_week_outlined,
+          ReshapeKind.group => Icons.functions,
+          ReshapeKind.join => Icons.join_inner,
         };
     return SizedBox(
       width: double.infinity,
@@ -396,20 +384,20 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(said(k).$1,
+                    Icon(icon(k),
                         size: 20,
                         color: k == _kind
                             ? colors.primary
                             : colors.onSurfaceVariant),
                     const SizedBox(height: 4),
-                    Text(said(k).$2,
+                    Text(k.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: colors.onSurface)),
-                    Text(said(k).$3,
+                    Text(k.says,
                         maxLines: 2,
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,

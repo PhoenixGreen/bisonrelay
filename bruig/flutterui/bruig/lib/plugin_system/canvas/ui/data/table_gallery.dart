@@ -43,7 +43,8 @@ extension _TableGallery on _TableDesignState {
                       ? ColoredBox(color: colors.surfaceContainerHighest)
                       : CustomPaint(
                           size: Size.infinite,
-                          painter: _DesignThumb(shown, _ground, c.images)),
+                          painter: FittedElementPainter(shown, _ground,
+                              images: c.images, margin: 10)),
                 ),
               ),
               const SizedBox(height: 6),
@@ -71,16 +72,6 @@ extension _TableGallery on _TableDesignState {
     );
   }
 
-  Widget _designGrid(List<Widget> cards) =>
-      LayoutBuilder(builder: (context, box) {
-        var n = math.max(1, (box.maxWidth / 260).floor());
-        var w = (box.maxWidth - 12 * (n - 1)) / n;
-        return Wrap(spacing: 12, runSpacing: 12, children: [
-          for (var card in cards)
-            SizedBox(width: w, height: w * 0.8, child: card),
-        ]);
-      });
-
   Widget _designs(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var shape = TableShape(t);
@@ -100,15 +91,8 @@ extension _TableGallery on _TableDesignState {
                         _galleryKind = null;
                         _galleryPreset = null;
                       })),
-            for (var (u, name) in [
-              (null, "All"),
-              for (var x in DesignUse.values) (x, x.label)
-            ])
-              StudioPill(
-                  key: ValueKey("tableGalleryUse-${u?.name ?? "all"}"),
-                  label: name,
-                  selected: _galleryUse == u,
-                  onTap: () => setState(() => _galleryUse = u)),
+            ...studioUsePills("tableGallery", _galleryUse,
+                (u) => setState(() => _galleryUse = u)),
           ]),
     );
     if (_galleryKind == null) {
@@ -124,7 +108,7 @@ extension _TableGallery on _TableDesignState {
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           head,
-          _designGrid([
+          studioCardGrid(across: 260, tall: 0.8, [
             for (var k in kinds)
               () {
                 var p = k.presets.firstWhere(
@@ -158,10 +142,10 @@ extension _TableGallery on _TableDesignState {
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
                 color: colors.onSurface)),
-        _hint(context,
+        CanvasHint(
             "${kind.use} Pick a starting design; it keeps the cells and your own styles."),
         const SizedBox(height: 10),
-        _designGrid([
+        studioCardGrid(across: 260, tall: 0.8, [
           for (var (i, p) in kind.presets.indexed)
             if (_galleryUse == null || p.uses.contains(_galleryUse))
               _designCard(context,
@@ -212,7 +196,8 @@ extension _TableGallery on _TableDesignState {
               child: CustomPaint(
                   key: const ValueKey("tableGalleryPreview"),
                   size: Size.infinite,
-                  painter: _DesignThumb(shown, _ground, c.images)),
+                  painter: FittedElementPainter(shown, _ground,
+                      images: c.images, margin: 10)),
             ),
           ),
           const SizedBox(height: 8),
@@ -228,7 +213,7 @@ extension _TableGallery on _TableDesignState {
             studioButton("Use this design",
                 key: const ValueKey("tableGalleryApply"),
                 primary: true, onPressed: () {
-              _set(shown);
+              _write.set(shown);
               setState(() {
                 _gallery = false;
                 _galleryKind = null;

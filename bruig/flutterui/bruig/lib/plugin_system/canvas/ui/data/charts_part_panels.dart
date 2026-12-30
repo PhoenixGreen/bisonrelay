@@ -4,16 +4,16 @@ part of 'data_charts_design.dart';
 // numbers, axes, series, marks and highlights. Part of ChartsDesignState: its
 // fields, lifecycle and build are in data_charts_design.dart.
 
-extension ChartsPartPanels on ChartsDesignState {
+extension _ChartsPartPanels on ChartsDesignState {
   (List<Widget>, List<Widget>) _titlePanel(BuildContext context) => (
         [
-          _field(_Field(
+          _field(studioText(
               key: const ValueKey("chartsTitleText"),
-              text: e.title,
+              value: e.title,
               hint: "A title",
               words: wordChoices(e.shown),
               reads: (t) => liveWords(e.shown, t),
-              onChanged: (v) => _live(e.copyWith(title: v)))),
+              onChanged: (v) => _write.live(e.copyWith(title: v)))),
         ],
         [
           studioSection(
@@ -26,22 +26,22 @@ extension ChartsPartPanels on ChartsDesignState {
               children: [
                 studioGroup(
                     "",
-                    _typeface(
+                    _typeBlock(
                         "chartsTitleFont",
                         e.titleSpec,
-                        (spec) => _set(e.copyWith(titleSpec: spec)),
+                        (spec) => _write.set(e.copyWith(titleSpec: spec)),
                         _slider(
                             "Size",
                             e.titleSpec.fontSize,
                             ChartRange.titleSize,
                             24,
-                            (v) => _live(e.copyWith(
+                            (v) => _write.live(e.copyWith(
                                 titleSpec: e.titleSpec.copyWith(fontSize: v)))),
                         _swatches(
                             "chartsTitleInk",
                             "Colour",
                             e.titleSpec.color,
-                            (v) => _set(e.copyWith(
+                            (v) => _write.set(e.copyWith(
                                 titleSpec: e.titleSpec.copyWith(color: v))))),
                     help: "Words in { } are worked out from the numbers, and "
                         "change when they do."),
@@ -53,13 +53,13 @@ extension ChartsPartPanels on ChartsDesignState {
     var spec = e.descriptionText;
     return (
       [
-        _field(_Field(
+        _field(studioText(
             key: const ValueKey("chartsDescriptionText"),
-            text: e.description,
+            value: e.description,
             hint: "A line under the title",
             words: wordChoices(e.shown),
             reads: (t) => liveWords(e.shown, t),
-            onChanged: (v) => _live(e.copyWith(description: v)))),
+            onChanged: (v) => _write.live(e.copyWith(description: v)))),
       ],
       [
         studioSection(
@@ -71,22 +71,22 @@ extension ChartsPartPanels on ChartsDesignState {
             children: [
               studioGroup(
                   "",
-                  _typeface(
+                  _typeBlock(
                       "chartsDescriptionFont",
                       spec,
-                      (next) => _set(e.copyWith(descriptionSpec: next)),
+                      (next) => _write.set(e.copyWith(descriptionSpec: next)),
                       _slider(
                           "Size",
                           spec.fontSize,
                           ChartRange.titleSize,
                           e.labelSpec.fontSize,
-                          (v) => _live(e.copyWith(
+                          (v) => _write.live(e.copyWith(
                               descriptionSpec: spec.copyWith(fontSize: v)))),
                       _swatches(
                           "chartsDescriptionInk",
                           "Colour",
                           spec.color,
-                          (v) => _set(e.copyWith(
+                          (v) => _write.set(e.copyWith(
                               descriptionSpec: spec.copyWith(color: v)))))),
             ]),
       ]
@@ -99,7 +99,7 @@ extension ChartsPartPanels on ChartsDesignState {
               key: const ValueKey("chartsLegend"),
               label: "Show the key",
               value: e.showLegend,
-              onChanged: (v) => _set(e.copyWith(showLegend: v))),
+              onChanged: (v) => _write.set(e.copyWith(showLegend: v))),
         ],
         [
           if (e.showLegend)
@@ -122,7 +122,7 @@ extension ChartsPartPanels on ChartsDesignState {
                           for (var p in LegendPlacement.values)
                             (p.name, p.label)
                         ],
-                        onChanged: (v) => _set(e.copyWith(
+                        onChanged: (v) => _write.set(e.copyWith(
                             legend: e.legend.copyWith(
                                 placement: LegendPlacement.values.byName(v))))),
                     studioRow([
@@ -134,14 +134,14 @@ extension ChartsPartPanels on ChartsDesignState {
                             (false, "In a row"),
                             (true, "One a line")
                           ],
-                          onChanged: (v) => _set(e.copyWith(
+                          onChanged: (v) => _write.set(e.copyWith(
                               legend: e.legend.copyWith(vertical: v)))),
                       _slider(
                           "Key size",
                           e.legend.scale,
                           ChartRange.keySize,
                           1,
-                          (v) => _live(
+                          (v) => _write.live(
                               e.copyWith(legend: e.legend.copyWith(scale: v))),
                           percent: true,
                           step: 0.05),
@@ -162,17 +162,17 @@ extension ChartsPartPanels on ChartsDesignState {
             key: const ValueKey("chartsGrid"),
             label: "Grid",
             value: e.showGrid,
-            onChanged: (v) => _set(e.copyWith(showGrid: v))),
+            onChanged: (v) => _write.set(e.copyWith(showGrid: v))),
         StudioSwitchRow(
             key: const ValueKey("chartsAxes"),
             label: "Axes",
             value: e.showAxes,
-            onChanged: (v) => _set(e.copyWith(showAxes: v))),
+            onChanged: (v) => _write.set(e.copyWith(showAxes: v))),
         StudioSwitchRow(
             key: const ValueKey("chartsValues"),
             label: "Values on the marks",
             value: e.showValues,
-            onChanged: (v) => _set(e.copyWith(showValues: v))),
+            onChanged: (v) => _write.set(e.copyWith(showValues: v))),
       ],
       [
         studioSection(
@@ -189,7 +189,7 @@ extension ChartsPartPanels on ChartsDesignState {
                 if (e.showGrid)
                   studioRow([
                     _swatches("chartsGridColour", "Grid colour", e.gridColor,
-                        (v) => _set(e.copyWith(gridColor: v))),
+                        (v) => _write.set(e.copyWith(gridColor: v))),
                     const SizedBox.shrink(),
                   ]),
                 if (e.type.hasAxes)
@@ -201,7 +201,7 @@ extension ChartsPartPanels on ChartsDesignState {
                         (false, "Even steps"),
                         (true, "Log (×10 a step)")
                       ],
-                      onChanged: (v) => _set(e.copyWith(logScale: v))),
+                      onChanged: (v) => _write.set(e.copyWith(logScale: v))),
               ]),
             ]),
         studioSection(
@@ -218,10 +218,10 @@ extension ChartsPartPanels on ChartsDesignState {
               studioGroup("", [
                 studioRow([
                   _slider("Corners", e.barRadius, ChartRange.corner, 0,
-                      (v) => _live(e.copyWith(barRadius: v))),
+                      (v) => _write.live(e.copyWith(barRadius: v))),
                   if (e.type.isBar || e.type == ChartType.lollipop)
                     _slider("Gap between", e.barGap, ChartRange.gap, 0.2,
-                        (v) => _live(e.copyWith(barGap: v)),
+                        (v) => _write.live(e.copyWith(barGap: v)),
                         percent: true, step: 0.05)
                   else
                     const SizedBox.shrink(),
@@ -248,7 +248,7 @@ extension ChartsPartPanels on ChartsDesignState {
   /// tracks, values inside, names above, steps, quadrants, trend, joins.
   List<Widget> _designParts(BuildContext context) {
     var d = e.design;
-    void put(ChartDesign next) => _set(e.copyWith(design: next));
+    void put(ChartDesign next) => _write.set(e.copyWith(design: next));
     Widget onOff(String id, String label, bool value,
             ChartDesign Function(bool) next) =>
         StudioSwitchRow(
@@ -296,7 +296,7 @@ extension ChartsPartPanels on ChartsDesignState {
   /// full, decimals, and a sign or unit either side ("\$300", "40%").
   List<Widget> _numbersParts(BuildContext context) {
     var n = e.numbers;
-    void put(ChartNumbers next) => _set(e.copyWith(numbers: next));
+    void put(ChartNumbers next) => _write.set(e.copyWith(numbers: next));
     return [
       studioGroup("", [
         studioRow([
@@ -314,18 +314,18 @@ extension ChartsPartPanels on ChartsDesignState {
               onChanged: (v) => put(n.copyWith(decimals: v))),
         ]),
         studioRow([
-          _field(_Field(
+          _field(studioText(
               key: const ValueKey("chartsNumberBefore"),
-              text: n.before,
+              value: n.before,
               hint: "Before: \$",
-              onChanged: (v) =>
-                  _live(e.copyWith(numbers: e.numbers.copyWith(before: v))))),
-          _field(_Field(
+              onChanged: (v) => _write
+                  .live(e.copyWith(numbers: e.numbers.copyWith(before: v))))),
+          _field(studioText(
               key: const ValueKey("chartsNumberAfter"),
-              text: n.after,
+              value: n.after,
               hint: "After: %",
-              onChanged: (v) =>
-                  _live(e.copyWith(numbers: e.numbers.copyWith(after: v))))),
+              onChanged: (v) => _write
+                  .live(e.copyWith(numbers: e.numbers.copyWith(after: v))))),
         ]),
       ]),
     ];
@@ -339,7 +339,7 @@ extension ChartsPartPanels on ChartsDesignState {
               key: ValueKey(x ? "chartsXShown" : "chartsYShown"),
               label: x ? "Show the labels" : "Show the numbers",
               value: x ? e.showXLabels : e.showYLabels,
-              onChanged: (v) => _set(
+              onChanged: (v) => _write.set(
                   x ? e.copyWith(showXLabels: v) : e.copyWith(showYLabels: v))),
         ],
         [
@@ -362,7 +362,7 @@ extension ChartsPartPanels on ChartsDesignState {
                             e.labelSpec.fontSize,
                         ChartRange.labelSize,
                         e.labelSpec.fontSize,
-                        (v) => _live(x
+                        (v) => _write.live(x
                             ? e.copyWith(xLabelSize: v)
                             : e.copyWith(yLabelSize: v))),
                     _swatches(
@@ -370,7 +370,7 @@ extension ChartsPartPanels on ChartsDesignState {
                         "Colour",
                         (x ? e.xLabelColor : e.yLabelColor) ??
                             e.labelSpec.color,
-                        (v) => _set(x
+                        (v) => _write.set(x
                             ? e.copyWith(xLabelColor: v)
                             : e.copyWith(yLabelColor: v))),
                   ]),
@@ -380,7 +380,7 @@ extension ChartsPartPanels on ChartsDesignState {
                         x ? e.xLabelGap : e.yLabelGap,
                         ChartRange.labelGap,
                         0,
-                        (v) => _live(x
+                        (v) => _write.live(x
                             ? e.copyWith(xLabelGap: v)
                             : e.copyWith(yLabelGap: v))),
                     if (!x)
@@ -389,7 +389,7 @@ extension ChartsPartPanels on ChartsDesignState {
                           e.axisSteps.toDouble(),
                           ChartRange.axisSteps,
                           0,
-                          (v) => _live(e.copyWith(axisSteps: v.round())))
+                          (v) => _write.live(e.copyWith(axisSteps: v.round())))
                     else
                       const SizedBox.shrink(),
                   ]),
@@ -404,12 +404,12 @@ extension ChartsPartPanels on ChartsDesignState {
                   : (x ? e.xAxisLabel : e.yAxisLabel),
               children: [
                 studioGroup("", [
-                  _field(_Field(
+                  _field(studioText(
                       key: ValueKey(x ? "chartsXTitle" : "chartsYTitle"),
-                      text: x ? e.xAxisLabel : e.yAxisLabel,
+                      value: x ? e.xAxisLabel : e.yAxisLabel,
                       hint:
                           x ? "What runs along: Month" : "What goes up: Points",
-                      onChanged: (v) => _live(x
+                      onChanged: (v) => _write.live(x
                           ? e.copyWith(
                               xAxisLabel: v, showXTitle: v.trim().isNotEmpty)
                           : e.copyWith(
@@ -432,7 +432,7 @@ extension ChartsPartPanels on ChartsDesignState {
           _swatches("chartsSeriesColour", "Colour", series.color, (v) {
             var all = [...e.data.series];
             all[s] = series.copyWith(color: v);
-            _set(e.copyWith(data: e.data.copyWith(series: all)));
+            _write.set(e.copyWith(data: e.data.copyWith(series: all)));
           }),
           const SizedBox.shrink(),
         ]),
@@ -456,11 +456,11 @@ extension ChartsPartPanels on ChartsDesignState {
                 studioGroup("", [
                   studioRow([
                     _slider("Line", e.strokeWidth, ChartRange.lineWidth, 2.5,
-                        (v) => _live(e.copyWith(strokeWidth: v)),
+                        (v) => _write.live(e.copyWith(strokeWidth: v)),
                         decimals: 1, step: 0.5),
                     if (e.showPoints)
                       _slider("Point size", e.pointSize, ChartRange.pointSize,
-                          4, (v) => _live(e.copyWith(pointSize: v)))
+                          4, (v) => _write.live(e.copyWith(pointSize: v)))
                     else
                       const SizedBox.shrink(),
                   ]),
@@ -470,12 +470,12 @@ extension ChartsPartPanels on ChartsDesignState {
                         label: "Between points",
                         value: e.smooth,
                         options: const [(false, "Straight"), (true, "Curved")],
-                        onChanged: (v) => _set(e.copyWith(smooth: v))),
+                        onChanged: (v) => _write.set(e.copyWith(smooth: v))),
                   StudioSwitchRow(
                       key: const ValueKey("chartsPoints"),
                       label: "Points",
                       value: e.showPoints,
-                      onChanged: (v) => _set(e.copyWith(showPoints: v))),
+                      onChanged: (v) => _write.set(e.copyWith(showPoints: v))),
                 ]),
               ]),
         if (e.type.isCandles)
@@ -488,9 +488,9 @@ extension ChartsPartPanels on ChartsDesignState {
                 studioGroup("", [
                   studioRow([
                     _swatches("chartsRise", "Up", e.riseColor,
-                        (v) => _set(e.copyWith(riseColor: v))),
+                        (v) => _write.set(e.copyWith(riseColor: v))),
                     _swatches("chartsFall", "Down", e.fallColor,
-                        (v) => _set(e.copyWith(fallColor: v))),
+                        (v) => _write.set(e.copyWith(fallColor: v))),
                   ]),
                 ]),
               ]),
@@ -526,7 +526,7 @@ extension ChartsPartPanels on ChartsDesignState {
           }),
           studioButton("Its series",
               key: const ValueKey("chartsMarkSeries"),
-              onPressed: () => _pick(ChartPick("series", series: s))),
+              onPressed: () => _pick(_SeriesPick(s))),
         ]),
       ],
       const <Widget>[]
@@ -539,8 +539,8 @@ extension ChartsPartPanels on ChartsDesignState {
       var all = [...e.highlights];
       all[i] = next;
       live
-          ? _live(e.copyWith(highlights: all))
-          : _set(e.copyWith(highlights: all));
+          ? _write.live(e.copyWith(highlights: all))
+          : _write.set(e.copyWith(highlights: all));
     }
 
     var numberColumns = [
@@ -553,15 +553,15 @@ extension ChartsPartPanels on ChartsDesignState {
     ];
     return (
       [
-        _field(_Field(
+        _field(studioText(
             key: ValueKey("chartsHighlightName-$i"),
-            text: h.name,
+            value: h.name,
             hint: _highlightName(h.copyWith(name: "")),
             onChanged: (v) => put(h.copyWith(name: v), live: true))),
         const SizedBox(height: 8),
         _offDelete("Highlight", h.off, () => put(h.copyWith(off: !h.off)), () {
-          _set(e.copyWith(highlights: [...e.highlights]..removeAt(i)));
-          _pick(ChartPick.chart);
+          _write.set(e.copyWith(highlights: [...e.highlights]..removeAt(i)));
+          _pick(const _ChartWhole());
         }),
       ],
       [
@@ -610,9 +610,9 @@ extension ChartsPartPanels on ChartsDesignState {
                               3,
                               (v) => put(h.copyWith(n: v.round()), live: true))
                         else
-                          _field(_Field(
+                          _field(studioText(
                               key: ValueKey("chartsValue-$i"),
-                              text: ChartsDesignState._num(h.value),
+                              value: ChartsDesignState._num(h.value),
                               hint: "A number",
                               onChanged: (v) {
                                 var n = double.tryParse(v.trim());

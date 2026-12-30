@@ -63,7 +63,7 @@ extension _TablePanel on _TableDesignState {
         : several
             ? _rowsPanel(context)
             : switch (p) {
-                WholeTablePart() => _tablePanel(context),
+                WholeTablePart() => _wholeTablePanel(context),
                 HeaderPart() => _headerPanel(context),
                 ColumnPart(:var col) => _columnPanel(context, col),
                 RowPart(:var row) => _rowPanel(context, row),
@@ -165,8 +165,6 @@ extension _TablePanel on _TableDesignState {
         const <Widget>[]
       );
 
-  Widget _hint(BuildContext context, String text) => CanvasHint(text);
-
   /// _note is words that must be seen: a state, a warning.
   Widget _note(String text, {Color? color}) => StudioNote(text, colour: color);
 
@@ -227,7 +225,7 @@ extension _TablePanel on _TableDesignState {
           step: step,
           suffix: suffix,
           onChanged: live,
-          onCommit: _end);
+          onCommit: _write.end);
 
   /// _styleList is styles [indices] as rows: name and reach, an eye, a mark
   /// when it does nothing; hovered, all it reaches lights up.
@@ -258,13 +256,13 @@ extension _TablePanel on _TableDesignState {
   List<Widget> _headerWords() => [
         studioRow([
           _typeface("tableHeaderFont", t.headerSpec,
-              (spec) => _set(t.copyWith(headerSpec: spec))),
+              (spec) => _write.set(t.copyWith(headerSpec: spec))),
           _slider(
               "Size",
               t.headerSpec.fontSize,
               (min: 6, max: 72),
               20,
-              (v) => _live(
+              (v) => _write.live(
                   t.copyWith(headerSpec: t.headerSpec.copyWith(fontSize: v)))),
         ], flex: [
           3,
@@ -276,14 +274,14 @@ extension _TablePanel on _TableDesignState {
               label: "Weight",
               value: t.headerSpec.weight,
               options: studioWeights(t.headerSpec.weight),
-              onChanged: (v) => _set(
+              onChanged: (v) => _write.set(
                   t.copyWith(headerSpec: t.headerSpec.copyWith(weight: v)))),
           _swatches(
               "tableHeaderInk",
               "Colour",
               t.headerSpec.color,
-              (v) =>
-                  _set(t.copyWith(headerSpec: t.headerSpec.copyWith(color: v))),
+              (v) => _write
+                  .set(t.copyWith(headerSpec: t.headerSpec.copyWith(color: v))),
               none: false),
         ], flex: [
           3,

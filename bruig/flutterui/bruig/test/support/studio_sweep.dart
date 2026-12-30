@@ -46,17 +46,11 @@ bool _studioKeyed(Widget w) =>
     w is StudioSwitchRow ||
     w is CanvasAddChip ||
     w is CanvasSwitch ||
-    _named(w, "_Menu") ||
-    _named(w, "_Field");
-
-/// _named is whether [w] is a file's own widget called [name], which a test
-/// cannot name: a menu or a field of the Charts tab.
-bool _named(Widget w, String name) => w.runtimeType.toString().startsWith(name);
+    w is StudioTextField;
 
 /// pressStudioControl presses [el] once, as a person would: the panel
-/// kit's as pressControl does, the Studio kit's by their own callbacks, and
-/// a menu drawn as a plain dropdown by picking another of its items. False
-/// where it is shown off or is none of these.
+/// kit's as pressControl does, the Studio kit's by their own callbacks.
+/// False where it is shown off or is none of these.
 Future<bool> pressStudioControl(WidgetTester tester, Element el) async {
   switch (el.widget) {
     case StudioSwitchRow s:
@@ -72,31 +66,15 @@ Future<bool> pressStudioControl(WidgetTester tester, Element el) async {
       if (p.onTap == null) return false;
       p.onTap!();
       return true;
+    case StudioTextField f:
+      if (f.onChanged case var changed?) {
+        changed("Other words");
+      } else {
+        f.onCommit?.call("Other words");
+      }
+      return true;
   }
-  if (await pressControl(tester, el)) return true;
-  if (_named(el.widget, "_Field")) {
-    (el.widget as dynamic).onChanged("Other words");
-    return true;
-  }
-  DropdownButton? menu;
-  void look(Element e) {
-    if (menu != null) return;
-    if (e.widget is DropdownButton) {
-      menu = e.widget as DropdownButton;
-      return;
-    }
-    e.visitChildren(look);
-  }
-
-  look(el);
-  var d = menu as dynamic;
-  if (d == null || d.onChanged == null) return false;
-  var other = (d.items as List?)
-      ?.map((i) => (i as dynamic).value)
-      .firstWhere((v) => v != d.value, orElse: () => null);
-  if (other == null) return false;
-  d.onChanged(other);
-  return true;
+  return pressControl(tester, el);
 }
 
 /// _shown is the controls shown under the widget keyed [root], by id.

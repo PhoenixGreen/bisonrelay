@@ -272,6 +272,10 @@ class CanvasTextField extends StatefulWidget implements CanvasGrowable {
   final ValueChanged<String> onChanged;
   final VoidCallback? onCommit;
 
+  /// controller is the words typed, where its owner reads them itself (to
+  /// put a word in where the cursor is); null, the field's own.
+  final TextEditingController? controller;
+
   /// grow: see CanvasNumberField.grow.
   @override
   final bool grow;
@@ -285,6 +289,7 @@ class CanvasTextField extends StatefulWidget implements CanvasGrowable {
     this.hint = "",
     this.grow = true,
     this.onCommit,
+    this.controller,
     super.key,
   });
 
@@ -294,7 +299,7 @@ class CanvasTextField extends StatefulWidget implements CanvasGrowable {
 
 class _CanvasTextFieldState extends State<CanvasTextField> {
   late final TextEditingController _text =
-      TextEditingController(text: widget.value);
+      widget.controller ?? TextEditingController(text: widget.value);
   final FocusNode _focus = FocusNode();
 
   @override
@@ -315,7 +320,7 @@ class _CanvasTextFieldState extends State<CanvasTextField> {
 
   @override
   void dispose() {
-    _text.dispose();
+    if (widget.controller == null) _text.dispose();
     _focus.dispose();
     super.dispose();
   }

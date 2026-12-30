@@ -83,7 +83,7 @@ List<List<String>> fillFootballForm(
 
   // Which column names the club: the source's match column first.
   var by = source.matchColumn;
-  if (by < 0) {
+  if (by == null) {
     for (var i = 0; i < source.columns.length; i++) {
       if (source.columns[i].path.startsWith("team.")) {
         by = i;
@@ -91,7 +91,7 @@ List<List<String>> fillFootballForm(
       }
     }
   }
-  if (by < 0) return rows;
+  if (by == null) return rows;
 
   var out = [
     for (var row in rows) [...row]

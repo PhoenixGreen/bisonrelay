@@ -363,7 +363,7 @@ void main() {
       var without = source.withoutColumn(0);
       expect([for (var c in without.columns) c.header], ["Team", "Points"]);
       expect(without.matchColumn, 0);
-      expect(source.withoutColumn(1).matchColumn, -1,
+      expect(source.withoutColumn(1).matchColumn, isNull,
           reason: "what identified a row has gone, so nothing does");
     });
 

@@ -12,12 +12,10 @@ import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_api_keys.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_network.dart';
-import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_dialogs.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
 
@@ -27,79 +25,6 @@ import 'package:bruig/theming_system/theme_manager.dart';
 // preview: the source, what to ask it for, the rows and columns to keep,
 // and where it goes. Underneath is loadJson/mapData, with fetching off
 // unless the reader turns it on, and never through a proxy it cannot use.
-
-/// SheetFetched is what a refresh of a sheet brought, header first, or why
-/// nothing came; any rows asked for by name that did not come back; and
-/// [all] the rows before the source kept some (DataSource.kept), so how
-/// many are kept can change without asking again.
-class SheetFetched {
-  final List<List<String>>? rows;
-  final String? problem;
-  final List<String> missing;
-  final FetchedRows? all;
-  const SheetFetched(this.rows, {this.missing = const [], this.all})
-      : problem = null;
-  const SheetFetched.failed(this.problem)
-      : rows = null,
-        missing = const [],
-        all = null;
-  bool get worked => rows != null;
-}
-
-/// _askingFor is [source] as it is asked: for a preset whose choice is the
-/// sheet's own rows (the coins in its first column), the address built
-/// from [current]'s rows now, never saved, since the rows change.
-(DataSource, List<String>) _askingFor(
-    DataSource source, List<List<String>> current) {
-  var preset = presetById(source.preset);
-  if (!source.fromRows || preset == null || !preset.choiceFromRows) {
-    return (source, const []);
-  }
-  var at = source.matchColumn < 0 ? 0 : source.matchColumn;
-  var wanted = [
-    for (var row in current.skip(1))
-      if (at < row.length && CanvasRowNames.idFor(preset, row[at]).isNotEmpty)
-        CanvasRowNames.idFor(preset, row[at]),
-  ];
-  if (wanted.isEmpty) return (source, const []);
-  return (source.copyWith(path: preset.address(wanted.join(","))), wanted);
-}
-
-/// fetchSheetRows reads [source] for a sheet now holding [current]: the
-/// rows mapped, the preset's second look (the form guide) taken, rows asked
-/// for and not sent kept from [current], pictures collected, and as many
-/// rows kept as the source says.
-Future<SheetFetched> fetchSheetRows(
-    DataSource source, List<List<String>> current,
-    {required bool allowed, required bool proxied}) async {
-  var (asking, wanted) = _askingFor(source, current);
-  var preset = presetById(source.preset);
-  var result = await loadData(asking, allowFetching: allowed, proxied: proxied);
-  if (!result.worked) return SheetFetched.failed(result.problem);
-  var rows = result.rows!;
-  if (preset?.derive != null) {
-    rows = await preset!.derive!(rows, asking,
-        (url) => fetchJsonAt(url, allowFetching: allowed, proxied: proxied));
-  }
-  var missing = rowsMissingFrom(wanted, rows, asking.matchColumn,
-      idOf:
-          preset == null ? null : (cell) => CanvasRowNames.idFor(preset, cell));
-  if (missing.isNotEmpty) {
-    var at = asking.matchColumn < 0 ? 0 : asking.matchColumn;
-    rows = [
-      ...rows,
-      for (var row in current.skip(1))
-        if (at < row.length &&
-            preset != null &&
-            missing.contains(CanvasRowNames.idFor(preset, row[at])))
-          row,
-    ];
-  }
-  rows =
-      await collectPictures(rows, asking, allowFetching: allowed && !proxied);
-  return SheetFetched(asking.kept(rows, result.raw),
-      missing: missing, all: FetchedRows(result.fields, rows, result.raw));
-}
 
 /// _confirmSource is whether [source] may be read: a file or a host already
 /// allowed may; another is asked about first, and remembered when agreed
@@ -288,9 +213,26 @@ class ConnectData extends StatefulWidget {
 
 enum _Kind { preset, web, file }
 
+/// _Step is one of Connect's four steps: its name on the way along, what it
+/// is for, and its picture.
+enum _Step {
+  source("Source", "Where the data comes from.", Icons.hub_outlined),
+  ask("Ask", "What to ask it for.", Icons.tune),
+  columns("Columns", "Which list is the rows, and which columns to keep.",
+      Icons.view_column_outlined),
+  into("Into", "Where it goes.", Icons.input);
+
+  final String title, says;
+  final IconData icon;
+  const _Step(this.title, this.says, this.icon);
+
+  /// number is it counted from 1, as the steps are shown.
+  int get number => index + 1;
+}
+
 class _ConnectDataState extends State<ConnectData> {
   CanvasController get c => widget.controller;
-  int _step = 1;
+  _Step _step = _Step.source;
   _Kind? _kind;
   DataPreset? _preset;
   String _choice = "";
@@ -342,7 +284,7 @@ class _ConnectDataState extends State<ConnectData> {
   String? _problem;
   bool _busy = false;
   bool _intoNew = false;
-  final TextEditingController _newName = TextEditingController();
+  String _newName = "";
 
   DataSheet? get _sheet => c.sheetById(widget.sheetId);
 
@@ -360,7 +302,7 @@ class _ConnectDataState extends State<ConnectData> {
               ? _Kind.file
               : _Kind.web;
       _choice = _preset?.choiceOf(s.source) ?? "";
-      _step = 2;
+      _step = _Step.ask;
       _checkKey();
     }
     // An empty sheet is filled; one with numbers only if chosen.
@@ -370,7 +312,6 @@ class _ConnectDataState extends State<ConnectData> {
   @override
   void dispose() {
     _key.dispose();
-    _newName.dispose();
     super.dispose();
   }
 
@@ -390,12 +331,11 @@ class _ConnectDataState extends State<ConnectData> {
       if (preset != null) {
         _choice = preset.choices.first.$1;
         _src = preset.applyTo(const DataSource(), _choice);
-        _newName.text =
-            preset.shortLabel.isEmpty ? preset.label : preset.shortLabel;
+        _newName = preset.shortLabel.isEmpty ? preset.label : preset.shortLabel;
       } else {
         _src = DataSource(
             kind: kind == _Kind.file ? DataKind.file : DataKind.url, path: "");
-        _newName.text = kind == _Kind.file ? "From a file" : "From the web";
+        _newName = kind == _Kind.file ? "From a file" : "From the web";
       }
     });
     widget.onPreview(null);
@@ -420,7 +360,7 @@ class _ConnectDataState extends State<ConnectData> {
       if (!await _mayRead() || !mounted) return;
       var allowed = context.read<CanvasPreferences>().allowFetching;
       var proxied = allowed && await networkIsProxied();
-      var (asking, _) = _askingFor(_src, _sheet?.cells ?? const []);
+      var (asking, _) = sourceAsAsked(_src, _sheet?.cells ?? const []);
       var got =
           await loadJson(asking, allowFetching: allowed, proxied: proxied);
       if (!mounted) return;
@@ -436,7 +376,7 @@ class _ConnectDataState extends State<ConnectData> {
         if (lists.isNotEmpty) _src = _src.copyWith(rowsPath: lists.first.$1);
       }
       if (_src.columns.isEmpty) _src = _withFields(_src);
-      setState(() => _step = 3);
+      setState(() => _step = _Step.columns);
       _showPreview();
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -485,7 +425,7 @@ class _ConnectDataState extends State<ConnectData> {
       var (id, changed, got) = await _fetchInto(context, c, _src,
           current: _intoNew ? const [] : sheet?.cells ?? const [],
           into: () => _intoNew || sheet == null
-              ? c.addSheet(name: _newName.text)
+              ? c.addSheet(name: _newName)
               : sheet.id);
       // What came is in the sheet; the rest is said only while the panel
       // that asked is there.
@@ -508,19 +448,6 @@ class _ConnectDataState extends State<ConnectData> {
 
   @override
   Widget build(BuildContext context) {
-    const says = [
-      "Where the data comes from.",
-      "What to ask it for.",
-      "Which list is the rows, and which columns to keep.",
-      "Where it goes.",
-    ];
-    const names = ["Source", "Ask", "Columns", "Into"];
-    const icons = [
-      Icons.hub_outlined,
-      Icons.tune,
-      Icons.view_column_outlined,
-      Icons.input,
-    ];
     void cancel() {
       widget.onPreview(null);
       widget.onCancel();
@@ -540,14 +467,16 @@ class _ConnectDataState extends State<ConnectData> {
         titleKey: const ValueKey("connectTitle"),
         onUp: cancel,
       ),
-      scrollKey: ValueKey("connectPanel-$_step"),
+      scrollKey: ValueKey("connectPanel-${_step.number}"),
       quick: [
         StudioSteps(
-            names: names,
-            at: _step,
-            onBack: _busy ? null : (i) => setState(() => _step = i)),
+            names: [for (var s in _Step.values) s.title],
+            at: _step.number,
+            onBack: _busy
+                ? null
+                : (i) => setState(() => _step = _Step.values[i - 1])),
         const SizedBox(height: 8),
-        Text("Step $_step of 4 · ${says[_step - 1]}",
+        Text("Step ${_step.number} of ${_Step.values.length} · ${_step.says}",
             key: const ValueKey("connectStep"),
             style: TextStyle(
                 fontSize: 12,
@@ -555,13 +484,13 @@ class _ConnectDataState extends State<ConnectData> {
       ],
       body: [
         StudioStepCard(
-            icon: icons[_step - 1],
-            title: says[_step - 1].replaceAll(".", ""),
+            icon: _step.icon,
+            title: _step.says.replaceAll(".", ""),
             children: switch (_step) {
-              1 => _sources(context),
-              2 => _settings(context),
-              3 => _columns(context),
-              _ => _into(context),
+              _Step.source => _sources(context),
+              _Step.ask => _settings(context),
+              _Step.columns => _columns(context),
+              _Step.into => _into(context),
             }),
         if (_problem != null)
           Text(_problem!,
@@ -571,18 +500,21 @@ class _ConnectDataState extends State<ConnectData> {
       footer: studioButtons([
         studioButton("Cancel",
             key: const ValueKey("connectCancel"), onPressed: cancel),
-        if (_step > 1)
+        if (_step != _Step.source)
           studioButton("Back",
               key: const ValueKey("connectBack"),
               icon: Icons.arrow_back,
-              onPressed: _busy ? null : () => setState(() => _step--)),
+              onPressed: _busy
+                  ? null
+                  : () =>
+                      setState(() => _step = _Step.values[_step.index - 1])),
         studioButton(
             _busy
                 ? "Fetching…"
                 : switch (_step) {
-                    2 => "Fetch an example",
-                    4 => "Connect",
-                    _ => "Next",
+                    _Step.ask => "Fetch an example",
+                    _Step.into => "Connect",
+                    _Step.source || _Step.columns => "Next",
                   },
             key: const ValueKey("connectNext"),
             primary: true,
@@ -592,21 +524,21 @@ class _ConnectDataState extends State<ConnectData> {
   }
 
   bool get _canGo => switch (_step) {
-        1 => _kind != null,
-        2 => _src.path.trim().isNotEmpty,
-        3 => _src.columns.isNotEmpty,
-        _ => true,
+        _Step.source => _kind != null,
+        _Step.ask => _src.path.trim().isNotEmpty,
+        _Step.columns => _src.columns.isNotEmpty,
+        _Step.into => true,
       };
 
   void _next() {
     switch (_step) {
-      case 1:
-        setState(() => _step = 2);
-      case 2:
+      case _Step.source:
+        setState(() => _step = _Step.ask);
+      case _Step.ask:
         _fetch();
-      case 3:
-        setState(() => _step = 4);
-      default:
+      case _Step.columns:
+        setState(() => _step = _Step.into);
+      case _Step.into:
         _connect();
     }
   }
@@ -669,15 +601,17 @@ class _ConnectDataState extends State<ConnectData> {
         StudioLabel(p.label),
         if (p.choices.isNotEmpty && !_src.fromRows) ...[
           StudioLabel(p.choiceLabel.isEmpty ? "Which" : p.choiceLabel),
-          _Choices(
-            key: const ValueKey("connectChoice"),
-            value: _choice,
-            options: p.choices,
-            onChanged: (v) {
-              _choice = v;
-              _setSource(p.applyTo(_src, v));
-            },
-          ),
+          studioRow([
+            studioDrop<String>(
+              key: const ValueKey("connectChoice"),
+              value: _choice,
+              options: p.choices,
+              onChanged: (v) {
+                _choice = v;
+                _setSource(p.applyTo(_src, v));
+              },
+            ),
+          ]),
         ],
         if (p.choiceFromRows)
           StudioPills<bool>(
@@ -693,14 +627,16 @@ class _ConnectDataState extends State<ConnectData> {
       ],
       if (_kind == _Kind.web) ...[
         const StudioLabel("Address"),
-        _Field(
-            key: const ValueKey("connectAddress"),
-            text: _src.path,
-            hint: "https://…",
-            onChanged: (v) {
-              setState(() => _src = _src.copyWith(path: v.trim()));
-              _checkKey();
-            }),
+        studioRow([
+          studioText(
+              key: const ValueKey("connectAddress"),
+              value: _src.path,
+              hint: "https://…",
+              onChanged: (v) {
+                setState(() => _src = _src.copyWith(path: v.trim()));
+                _checkKey();
+              }),
+        ]),
         const StudioLabel("Laid out as"),
         StudioPills<DataShape>(
             id: "connectShape",
@@ -711,12 +647,14 @@ class _ConnectDataState extends State<ConnectData> {
       ],
       if (_kind == _Kind.file) ...[
         const StudioLabel("File"),
-        _Field(
-            key: const ValueKey("connectPath"),
-            text: _src.path,
-            hint: "Its path, or choose it",
-            onChanged: (v) =>
-                setState(() => _src = _src.copyWith(path: v.trim()))),
+        studioRow([
+          studioText(
+              key: const ValueKey("connectPath"),
+              value: _src.path,
+              hint: "Its path, or choose it",
+              onChanged: (v) =>
+                  setState(() => _src = _src.copyWith(path: v.trim()))),
+        ]),
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Align(
@@ -831,15 +769,16 @@ class _ConnectDataState extends State<ConnectData> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Field(
-                        key: ValueKey("connectHeader-$i-${col.path}"),
-                        text: col.header,
-                        hint: col.path,
-                        dense: true,
-                        onChanged: (v) => _setSource(_src.copyWith(columns: [
-                              for (var (j, x) in _src.columns.indexed)
-                                j == i ? x.copyWith(header: v) : x
-                            ]))),
+                    studioRow([
+                      studioText(
+                          key: ValueKey("connectHeader-$i-${col.path}"),
+                          value: col.header,
+                          hint: col.path,
+                          onChanged: (v) => _setSource(_src.copyWith(columns: [
+                                for (var (j, x) in _src.columns.indexed)
+                                  j == i ? x.copyWith(header: v) : x
+                              ]))),
+                    ]),
                     Text(
                         "${col.template.isNotEmpty ? col.template : col.path.isEmpty ? "(worked out)" : col.path}"
                         "${i < first.length && first[i].isNotEmpty ? " · ${first[i]}" : ""}",
@@ -933,13 +872,13 @@ class _ConnectDataState extends State<ConnectData> {
           onChanged: (v) => setState(() => _intoNew = v)),
       if (_intoNew) ...[
         const StudioLabel("Its name"),
-        TextField(
-          key: const ValueKey("connectNewName"),
-          controller: _newName,
-          style: const TextStyle(fontSize: 13),
-          decoration:
-              _fieldLook(ThemeNotifier.of(context).colors, "A new sheet"),
-        ),
+        studioRow([
+          studioText(
+              key: const ValueKey("connectNewName"),
+              value: _newName,
+              hint: "A new sheet",
+              onChanged: (v) => _newName = v),
+        ]),
       ] else
         _hint(
             context,
@@ -947,16 +886,19 @@ class _ConnectDataState extends State<ConnectData> {
                 ? "The sheet is empty: it fills."
                 : "In place of what it holds now; the tables and charts showing it follow."),
       const StudioLabel("Which column says which row"),
-      _Choices(
-        key: const ValueKey("connectMatch"),
-        value: "${_src.matchColumn < 0 ? 0 : _src.matchColumn}",
-        options: [
-          for (var (i, col) in _src.columns.indexed)
-            ("$i", col.header.isEmpty ? col.path : col.header)
-        ],
-        onChanged: (v) =>
-            setState(() => _src = _src.copyWith(matchColumn: int.parse(v))),
-      ),
+      studioRow([
+        studioDrop<int?>(
+          key: const ValueKey("connectMatch"),
+          value: _src.matchColumn,
+          options: [
+            (null, "Their position"),
+            for (var (i, col) in _src.columns.indexed)
+              (i, col.header.isEmpty ? col.path : col.header)
+          ],
+          onChanged: (v) =>
+              setState(() => _src = _src.copyWith(matchColumn: v)),
+        ),
+      ]),
       _hint(
           context,
           !_intoNew && own > 0
@@ -978,93 +920,6 @@ InputDecoration _fieldLook(ColorScheme colors, String hint) => InputDecoration(
       border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(7), borderSide: BorderSide.none),
     );
-
-/// _Field is a one-line field keeping its typing while the panel rebuilds.
-class _Field extends StatefulWidget {
-  final String text, hint;
-  final bool dense;
-  final ValueChanged<String> onChanged;
-  const _Field(
-      {required this.text,
-      required this.hint,
-      required this.onChanged,
-      this.dense = false,
-      super.key});
-
-  @override
-  State<_Field> createState() => _FieldState();
-}
-
-class _FieldState extends State<_Field> {
-  late final TextEditingController _c =
-      TextEditingController(text: widget.text);
-  final FocusNode _f = FocusNode();
-
-  @override
-  void didUpdateWidget(_Field old) {
-    super.didUpdateWidget(old);
-    if (!_f.hasFocus && _c.text != widget.text) _c.text = widget.text;
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    _f.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ThemeNotifier.of(context).colors;
-    return TextField(
-      controller: _c,
-      focusNode: _f,
-      onChanged: widget.onChanged,
-      style: TextStyle(
-          fontSize: widget.dense ? 12.5 : 13, color: colors.onSurface),
-      decoration: _fieldLook(colors, widget.hint),
-    );
-  }
-}
-
-class _Choices extends StatelessWidget {
-  final String value;
-  final List<(String, String)> options;
-  final ValueChanged<String> onChanged;
-  const _Choices(
-      {required this.value,
-      required this.options,
-      required this.onChanged,
-      super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ThemeNotifier.of(context).colors;
-    var has = options.any((o) => o.$1 == value);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-          color: colors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(7)),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: has ? value : null,
-          style: TextStyle(fontSize: 13, color: colors.onSurface),
-          dropdownColor: colors.surfaceContainerHigh,
-          items: [
-            for (var (v, name) in options)
-              DropdownMenuItem(
-                  value: v, child: Text(name, overflow: TextOverflow.ellipsis)),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
-        ),
-      ),
-    );
-  }
-}
 
 /// SheetRefreshButton is a sheet's Refresh icon, for the panel of a table
 /// or chart of it: [noun] is what its tooltip calls the element filled.

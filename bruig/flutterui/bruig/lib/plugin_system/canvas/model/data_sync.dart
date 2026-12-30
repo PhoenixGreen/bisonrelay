@@ -90,8 +90,8 @@ CanvasElement _viewFromSheet(CanvasElement e, DataSheet sheet) {
 ChartShown chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
     {ChartType type = ChartType.bar,
     List<ChartHighlight> highlights = const []}) {
-  if (link.split >= 0 && link.split < link.range.cols) {
-    return _splitData(sheet, link, was, type, highlights);
+  if (link.split case var s? when s < link.range.cols) {
+    return _splitData(sheet, link, s, was, type, highlights);
   }
   if (link.bins > 0 && link.series.isNotEmpty) {
     return (data: _binnedData(sheet, link, was), reading: const ChartReading());
@@ -101,12 +101,10 @@ ChartShown chartDataOf(DataSheet sheet, SheetLink link, ChartData was,
       : _plainData(sheet, link, was);
   var (:data, :reading) = read;
   // A scatter's points named from their own column, row for row.
-  if (link.pointNames >= 0 &&
-      link.pointNames < link.range.cols &&
-      !link.charted) {
+  if (link.pointNames case var p? when p < link.range.cols && !link.charted) {
     reading = reading.copyWith(pointNames: [
       for (var r in viewRows(sheet, link))
-        sheetShown(sheet, r, link.range.c0 + link.pointNames)
+        sheetShown(sheet, r, link.range.c0 + p)
     ]);
   }
   // A few lines, a column each, are named at their ends.
@@ -518,9 +516,10 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
 /// so its levels name the same ones.
 SheetLink _orderKept(TableElement t, SheetLink link) {
   var had = t.sheet;
-  if (had == null || had.sortBy < 0) return link;
-  return _orderOn(link,
-          [(column: had.sortBy, descending: had.descending), ...had.thenBy],
+  var by = had?.sortBy;
+  if (had == null || by == null) return link;
+  return _orderOn(
+          link, [(column: by, descending: had.descending), ...had.thenBy],
           pinned: had.numbering) ??
       link;
 }
@@ -725,6 +724,66 @@ double namingScore(DataSheet sheet, CellRange range, int col) {
 }
 
 final _spaces = RegExp(r"\s+");
+
+/// ColumnKind is what a sheet column holds, as a chart reads it: numbers,
+/// dates (rows come in runs of it, or headed so), or names.
+enum ColumnKind { numbers, dates, names, empty }
+
+/// sheetColumnKinds is what each column of [range] holds, read from the
+/// rows under its first.
+List<ColumnKind> sheetColumnKinds(DataSheet sheet, CellRange range) {
+  var datey = RegExp(r"date|week|month|year|day|time|season|round|period",
+      caseSensitive: false);
+  // A heading that is a date word itself ("Week", "Season 2025", "Year"),
+  // not one that merely holds one ("Days injured").
+  var dateHead = RegExp(
+      r"^\s*(date|week|wk|month|year|yr|day|time|season|"
+      r"round|period|quarter|qtr)s?(\s*\d+|\s*\(.*\))?\s*$",
+      caseSensitive: false);
+  var monthOrDay = RegExp(
+      r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|"
+      r"fri|sat|sun|q[1-4])",
+      caseSensitive: false);
+  return [
+    for (var col = 0; col < range.cols; col++)
+      () {
+        var values = [
+          for (var r = range.r0 + 1; r <= range.r1; r++)
+            sheetValue(sheet, r, range.c0 + col)
+        ].where((v) => v != null && v != "").toList();
+        if (values.isEmpty) return ColumnKind.empty;
+        var head = sheetShown(sheet, range.r0, range.c0 + col);
+        var numbers = values.whereType<double>().toList();
+        if (numbers.length * 2 > values.length) {
+          // Whole numbers that count time (weeks 1 to 38, seasons, years) are
+          // when, not how much, so a line can be drawn by season.
+          var whole = numbers.length == values.length &&
+              numbers.every((v) => v == v.roundToDouble());
+          var years = whole && numbers.every((v) => v >= 1800 && v <= 2200);
+          // A date word over years, or over small counts (weeks 1 to 38,
+          // rounds, months): not over a club's matchday income.
+          var counts = whole && numbers.every((v) => v >= 0 && v <= 60);
+          return whole && ((dateHead.hasMatch(head) && counts) || years)
+              ? ColumnKind.dates
+              : ColumnKind.numbers;
+        }
+        var words = [for (var v in values) "$v"];
+        // Runs: each value one block of rows, longer than one (weeks,
+        // dates). Runs of words that are not dates ("Top four") are names.
+        var runs = <String>[];
+        for (var w in words) {
+          if (runs.isEmpty || runs.last != w) runs.add(w);
+        }
+        var blocks =
+            runs.toSet().length == runs.length && runs.length < words.length;
+        var datelike = words
+            .every((w) => RegExp(r"\d").hasMatch(w) || monthOrDay.hasMatch(w));
+        return datey.hasMatch(head) || (blocks && datelike)
+            ? ColumnKind.dates
+            : ColumnKind.names;
+      }(),
+  ];
+}
 
 /// namingColumn is the column that best names its rows, or null for none.
 int? namingColumn(DataSheet sheet, CellRange range) {
@@ -1297,7 +1356,7 @@ CanvasElement withOwnSort(CanvasElement e, OwnSort? mine) {
 CanvasElement _withSort(CanvasElement e, OwnSort? mine) {
   var link = linkOf(e);
   if (e is! TableElement || link == null || mine == null) return e;
-  if (link.sortBy >= 0) return e;
+  if (link.sortBy != null) return e;
   var sorted = _orderOn(link, mine.levels, pinned: mine.pinned);
   return sorted == null ? e : withLink(e, sorted);
 }
@@ -1418,10 +1477,16 @@ CanvasDocument sourcesAdopted(CanvasDocument doc, Map<String, OwnSource> own) {
   ];
   var match = source.matchColumn;
   return (
-    source.copyWith(columns: [
-      for (var c in order)
-        c == null ? const SourceColumn(keep: true) : columns[c]
-    ], matchColumn: match < 0 ? -1 : order.indexOf(match)),
+    source.copyWith(
+        columns: [
+          for (var c in order)
+            c == null ? const SourceColumn(keep: true) : columns[c]
+        ],
+        // A matching column the old order lacks reads as matching by
+        // position, as an unreadable one does.
+        matchColumn: match != null && order.contains(match)
+            ? order.indexOf(match)
+            : null),
     link.range.r0
   );
 }
@@ -1440,7 +1505,7 @@ DataSheet sheetFromSource(
   var width = after.fold(0, (n, r) => math.max(n, r.length));
   var own = before.isEmpty ? 0 : before.first.length - width;
   if (own > 0) {
-    var at = source.matchColumn < 0 ? 0 : source.matchColumn;
+    var at = source.namingColumn;
     String key(List<String> r) =>
         at < r.length ? r[at].trim().toLowerCase() : "";
     var was = {
@@ -1570,22 +1635,24 @@ class _Charted {
             whereColumn: link.whereColumn, where: link.where));
     // One date at a time: the one asked for, else the last.
     var at = "";
-    if (link.through >= 0 && link.through < g.cols) {
+    if (link.through case var t? when t < g.cols) {
       var dates = <String>[];
       for (var r in rows) {
-        var d = shown(r, link.through);
+        var d = shown(r, t);
         if (!dates.contains(d)) dates.add(d);
       }
       at = dates.contains(link.at) ? link.at : dates.lastOrNull ?? "";
       rows = [
         for (var r in rows)
-          if (shown(r, link.through) == at) r
+          if (shown(r, t) == at) r
       ];
     }
     this.rows = rows;
     this.at = at;
-    var by =
-        link.colourBy >= 0 && link.colourBy < g.cols ? link.colourBy : null;
+    var by = switch (link.colourBy) {
+      var c? when c < g.cols => c,
+      _ => null,
+    };
     colourBy = by;
     lines = by != null &&
         words(by) &&
@@ -1702,10 +1769,10 @@ class _Charted {
   /// the top, added up as one more (SheetLink.others).
   (List<_Item?>, List<_Item>) _placed() {
     var items = [for (var k in keys) (k, groups[_key(k, "")]!)];
-    if (link.sortBy >= 0) {
+    if (link.sortBy case var by?) {
       // A gap (NaN) sorts as a blank does: last, whichever way.
       items = sortedCells(items, (it) {
-        var v = valueOf(it.$2, link.sortBy);
+        var v = valueOf(it.$2, by);
         return v.isNaN ? null : v;
       }, descending: link.descending);
     }
@@ -1836,15 +1903,15 @@ SheetCellLook? _spotlit(DataSheet sheet, int r, CellRange g) {
 /// chart of the rows of each word of it -- Arsenal's, Chelsea's -- in the
 /// sheet's order, at most thirty; the highlights pick out panels, ranked by
 /// where each ends. The first panel's numbers stand in for the chart's own.
-ChartShown _splitData(DataSheet sheet, SheetLink link, ChartData was,
+ChartShown _splitData(DataSheet sheet, SheetLink link, int split, ChartData was,
     ChartType type, List<ChartHighlight> highlights) {
   var g = link.range.clippedTo(sheet.used);
   var names = <String>[];
   for (var r = g.r0 + 1; r <= g.r1 && names.length < 30; r++) {
-    var v = sheetShown(sheet, r, g.c0 + link.split);
+    var v = sheetShown(sheet, r, g.c0 + split);
     if (v.trim().isNotEmpty && !names.contains(v)) names.add(v);
   }
-  var inner = link.copyWith(split: -1, whereColumn: link.split);
+  var inner = link.copyWith(split: null, whereColumn: split);
   var panels = [
     for (var n in names)
       if (chartDataOf(sheet, inner.copyWith(where: n), was, type: type)

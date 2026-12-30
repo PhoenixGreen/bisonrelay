@@ -1,11 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_palette.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -23,11 +21,7 @@ import 'package:bruig/plugin_system/canvas/render/image_store.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart' show CanvasHint;
-import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_style_picker.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart'
-    show sheetColumnName;
 import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart'
     show fontOptions;
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
@@ -102,7 +96,7 @@ class _TableDesignState extends State<TableDesign> {
   List<double> _dragFrom = const [];
   double _dragX = 0;
   int? _edge;
-  Timer? _ending;
+  late final _write = StudioWriter(() => c);
   final FocusNode _focus = FocusNode();
 
   @override
@@ -118,7 +112,7 @@ class _TableDesignState extends State<TableDesign> {
 
   @override
   void dispose() {
-    _end();
+    _write.end();
     _focus.dispose();
     super.dispose();
   }
@@ -135,28 +129,6 @@ class _TableDesignState extends State<TableDesign> {
 
   // Writing: one change is one undo step; a drag is one too.
 
-  void _set(TableElement next) {
-    _end();
-    c.beginInteraction();
-    c.replaceElement(next, transient: true);
-    c.endInteraction();
-  }
-
-  /// _live is a change in a run of them (a slider, typing): kept open as
-  /// one step, closed when the run stops.
-  void _live(TableElement next) {
-    c.beginInteraction();
-    c.replaceElement(next, transient: true);
-    _ending?.cancel();
-    _ending = Timer(const Duration(milliseconds: 400), _end);
-  }
-
-  void _end() {
-    _ending?.cancel();
-    _ending = null;
-    c.endInteraction();
-  }
-
   TableElement _withRule(int i, TableRule r) {
     var rules = [...t.rules];
     rules[i] = r;
@@ -164,7 +136,7 @@ class _TableDesignState extends State<TableDesign> {
   }
 
   void _setRule(int i, TableRule r, {bool live = false}) =>
-      live ? _live(_withRule(i, r)) : _set(_withRule(i, r));
+      live ? _write.live(_withRule(i, r)) : _write.set(_withRule(i, r));
 
   void _pick(TablePart p) => setState(() {
         _picked = p;
@@ -205,7 +177,7 @@ class _TableDesignState extends State<TableDesign> {
 
   /// _newStyle adds [rule] at the end and opens it.
   void _newStyle(TableRule rule) {
-    _set(t.copyWith(rules: [...t.rules, rule]));
+    _write.set(t.copyWith(rules: [...t.rules, rule]));
     _pick(TablePart.rule(t.rules.length));
   }
 
@@ -568,28 +540,4 @@ class _StagePainter extends CustomPainter {
       old.g.k != g.k ||
       old.ground != ground ||
       old.accent != accent;
-}
-
-/// _DesignThumb draws a table fitted on [ground], for the gallery.
-class _DesignThumb extends CustomPainter {
-  final TableElement t;
-  final Color ground;
-  final CanvasImageStore images;
-  _DesignThumb(this.t, this.ground, this.images) : super(repaint: images);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = ground);
-    var w = math.max(1.0, t.width), h = math.max(1.0, t.height);
-    var k = math.min((size.width - 10) / w, (size.height - 10) / h);
-    canvas.save();
-    canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
-    canvas.scale(k);
-    paintTable(canvas, Rect.fromLTWH(0, 0, w, h), t, images: images);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_DesignThumb old) =>
-      !identical(old.t, t) || old.ground != ground;
 }

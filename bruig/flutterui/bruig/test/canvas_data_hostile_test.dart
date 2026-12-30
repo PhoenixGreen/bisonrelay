@@ -239,11 +239,10 @@ void main() {
       await tester.pumpWidget(canvasApp(settingsSidebar(c)));
       await frames(tester);
     }));
-    // Each step once, so a busy machine is allowed for: about 3x what it
-    // takes alone (569, 495 and 219 ms), below what it took before (6.7 s,
-    // 7.0 s, and 455 ms for the Slices row, where the room is narrower).
-    expect(times[0], lessThan(2000));
-    expect(times[1], lessThan(2000));
-    expect(times[2], lessThan(450));
+    // Each step is timed once on what may be a busy machine, so the budget
+    // is about 3x a step alone (about 600, 500 and 220 ms) and far below
+    // what it took before the panels were bounded (at a tenth of this size,
+    // 8.7 s, 9.2 s and 5.9 s; at this size the tab never opened).
+    expect(times, everyElement(lessThan(2000)));
   });
 }

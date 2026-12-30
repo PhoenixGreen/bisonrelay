@@ -4,7 +4,7 @@ part of 'data_charts_design.dart';
 // ChartsDesignState: its fields, lifecycle and build are in
 // data_charts_design.dart.
 
-extension ChartsChecks on ChartsDesignState {
+extension _ChartsChecks on ChartsDesignState {
   /// _checks is what might make the chart hard to read, with fixes.
   List<(String, List<(String, VoidCallback)>)> _checks() {
     var s = _sheet;
@@ -19,20 +19,20 @@ extension ChartsChecks on ChartsDesignState {
         [
           (
             "Ranked bars",
-            () => _setLinkAndType(
-                l.copyWith(sortBy: l.series.firstOrNull ?? -1),
+            () => _setLinkAndType(l.copyWith(sortBy: l.series.firstOrNull),
                 ChartType.horizontalBar)
           ),
           (
             "The biggest eight",
-            () =>
-                _setLink(l.copyWith(sortBy: l.series.firstOrNull ?? -1, top: 8))
+            () => _setLink(l.copyWith(sortBy: l.series.firstOrNull, top: 8))
           ),
         ]
       ));
     }
     // Labels repeated and nothing gathering them: only each last shows.
-    if (l.group == null && l.through < 0 && !(l.colourBy >= 0 && n > 0)) {
+    if (l.group == null &&
+        l.through == null &&
+        !(l.colourBy != null && n > 0)) {
       var g = l.range;
       // Read once a sheet and range, not on every rebuild of the tab.
       var twice = keptBy(s, "chartsTwice${l.labels}", g, () {
@@ -69,7 +69,7 @@ extension ChartsChecks on ChartsDesignState {
         [
           (
             "Light up the top 3",
-            () => _set(e.copyWith(highlights: [
+            () => _write.set(e.copyWith(highlights: [
                   ...e.highlights,
                   const ChartHighlight(
                       reach: ChartReach.top, n: 3, colour: StudioInk.mint),
@@ -89,7 +89,7 @@ extension ChartsChecks on ChartsDesignState {
             () {
               var all = [...e.highlights];
               all[i] = h.copyWith(colour: StudioInk.amber);
-              _set(e.copyWith(highlights: all));
+              _write.set(e.copyWith(highlights: all));
             }
           ),
         ]
@@ -99,7 +99,7 @@ extension ChartsChecks on ChartsDesignState {
   }
 
   void _setLinkAndType(SheetLink link, ChartType type) =>
-      _set(e.withType(type).withLink(link));
+      _write.set(e.withType(type).withLink(link));
 
   List<Widget> _checkRows(BuildContext context) {
     var checks = _checks();

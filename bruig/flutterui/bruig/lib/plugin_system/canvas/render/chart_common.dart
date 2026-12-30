@@ -452,6 +452,20 @@ void notePart(ChartPartKind kind, Rect rect,
       ?.add(ChartPart(kind, rect, series: series, index: index, path: path));
 }
 
+/// arcBand is the outline of a stroke [thick] wide along the circle of
+/// radius [r] round [centre], from angle [from] for [sweep]: an arc drawn
+/// as a mark, for a click to find it on its own ring and not its
+/// neighbour's.
+Path arcBand(Offset centre, double r, double thick, double from, double sweep) {
+  var outer = Rect.fromCircle(center: centre, radius: r + thick / 2);
+  var inner =
+      Rect.fromCircle(center: centre, radius: math.max(0, r - thick / 2));
+  return Path()
+    ..arcTo(outer, from, sweep, true)
+    ..arcTo(inner, from + sweep, -sweep, false)
+    ..close();
+}
+
 /// noteParts passes [parts] gathered on their own to any gathering going.
 void noteParts(List<ChartPart> parts) => _gathering?.addAll(parts);
 

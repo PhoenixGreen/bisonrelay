@@ -27,10 +27,16 @@ extension _TablePartPanels on _TableDesignState {
                   [
                     studioRow([
                       _swatches("tableHeaderFill", "Fill", t.headerFill,
-                          (v) => _set(t.copyWith(headerFill: v))),
-                      _slider("Height", t.headerHeightRatio, (min: 0.5, max: 3),
-                          1.15, (v) => _live(t.copyWith(headerHeightRatio: v)),
-                          decimals: 2, step: 0.05, suffix: "×"),
+                          (v) => _write.set(t.copyWith(headerFill: v))),
+                      _slider(
+                          "Height",
+                          t.headerHeightRatio,
+                          (min: 0.5, max: 3),
+                          1.15,
+                          (v) => _write.live(t.copyWith(headerHeightRatio: v)),
+                          decimals: 2,
+                          step: 0.05,
+                          suffix: "×"),
                     ]),
                   ],
                   help: "Its height against a row's."),
@@ -63,7 +69,7 @@ extension _TablePartPanels on _TableDesignState {
               (min: 10, max: math.max(60, t.width * 0.7)), widths[col], (v) {
             var next = [...widths];
             next[col] = v;
-            _live(t.copyWith(columnWidths: next));
+            _write.live(t.copyWith(columnWidths: next));
           }),
           // Drawn rather than written (TableElement.columnKinds).
           studioDrop<TableCellKind>(
@@ -71,7 +77,7 @@ extension _TablePartPanels on _TableDesignState {
               label: "Its cells show",
               value: kind,
               options: [for (var k in TableCellKind.values) (k, k.label)],
-              onChanged: (k) => _set(t.copyWith(columnKinds: {
+              onChanged: (k) => _write.set(t.copyWith(columnKinds: {
                     for (var MapEntry(:key, :value) in t.columnKinds.entries)
                       if (key != col) key: value,
                     if (k != TableCellKind.words) col: k,
@@ -143,7 +149,7 @@ extension _TablePartPanels on _TableDesignState {
       for (var i in boxed) {
         rules[i] = rules[i].copyWith(look: change(rules[i].look));
       }
-      _live(t.copyWith(rules: rules));
+      _write.live(t.copyWith(rules: rules));
     }
 
     var size = boxed.isEmpty ? 0.0 : t.rules[boxed.first].look.minWidth;

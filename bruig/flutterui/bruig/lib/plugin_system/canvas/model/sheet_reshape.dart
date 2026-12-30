@@ -17,7 +17,16 @@ import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 // A made sheet keeps its recipe (DataSheet.made) and is remade whenever
 // its source changes, before the views follow their sheets (sheetsMade).
 
-enum ReshapeKind { long, wide, group, join }
+enum ReshapeKind {
+  long("Long", "a row a value"),
+  wide("Wide", "a column a word"),
+  group("Grouped", "totals by a column"),
+  join("Joined", "with another sheet");
+
+  /// label and says are how the Data Studio names the shape it makes.
+  final String label, says;
+  const ReshapeKind(this.label, this.says);
+}
 
 /// SheetMade is how a sheet is made from sheet [from]. Columns are counted
 /// from the source's first; -1 is none.

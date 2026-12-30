@@ -2137,8 +2137,8 @@ TODAY() turns at midnight.
   lives on its sheet only, and there is one way to fetch into it,
   `_fetchInto` (`ui/data/data_connect.dart`), which a Refresh
   (`_refreshSheet`, asking about the file or host first,
-  `_confirmSource`) and Connect both go through: `fetchSheetRows` reads it
-  (`loadData`, which is `loadJson` then `mapData`; a preset's second
+  `_confirmSource`) and Connect both go through: `fetchSheetRows`
+  (`storage/canvas_data.dart`, with `SheetFetched`) reads it (`loadData`, which is `loadJson` then `mapData`; a preset's second
   request; `collectPictures`; the rows the source keeps) and
   `receiveFetched` puts the rows in (`receiveSheet`: `sheetFromSource`,
   growing the views that showed the whole sheet, `viewsRegrown`), keeping
@@ -2182,8 +2182,8 @@ hold a thousand sheets and a sheet two million cells:
   too) and the sheets in the finder's order (`sheetsInOrder`)
   are kept with the document, which never changes. The sheet tabs and the
   finder's list are built as they scroll into view.
-- **A menu of many** (`studioDrop` and the Charts tab's `_Menu`, the
-  table's and chart's Sheet menu) offers its first `menuMost` choices and
+- **A menu of many** (`studioDrop`, every Studio tab's and Connect's, and
+  the table's and chart's Sheet menu) offers its first `menuMost` choices and
   a box to type in that finds the rest (`FindingMenu`,
   `ui/data/data_studio_side.dart`).
 - **Kept by sheet and range.** The selection's totals (`_Totals`, a big
@@ -2289,7 +2289,14 @@ that views a sheet (see Data) and draws what it reads from scratch on a
 turns the same way. The model is the chart files under `model/` and
 `model/elements/`; the drawing is `render/chart_*.dart`; the Charts tab of
 the Data Studio is `ui/data/charts_*.dart` and `ui/data/data_charts_design.dart`,
-and the element's own panel `ui/settings/chart_settings.dart`.
+and the element's own panel `ui/settings/chart_settings.dart`. What is
+picked on the tab's stage is a `_ChartPick`: the whole chart, a part, a
+series, a mark, a note or a highlight. The Charts and Table tabs share the
+Studio's kit (`ui/data/data_studio_side.dart`): `StudioWriter`, which
+makes a change one undo step and a run of them (a drag, typing) one;
+`FittedElementPainter` for every card and preview; the gallery's grid
+and pills (`studioCardGrid`, `studioUsePills`); the Style and Save
+sections; and its controls (`studioDrop`, `studioText`, `studioSeg`).
 
 ### What a chart is made of
 
@@ -2557,8 +2564,10 @@ it would read the ticked columns (`reads`, a `SheetLink` or null, with
 `columnsWanted` saying what it wants instead), how well it suits them (its
 fit, judged by `kindFit` on a `Ticked`, a `KindFit` with its reason in
 plain words), and its starting designs (`ChartPreset`). The ticked columns
-are a `Picks` (`picksOf`), sorted into numbers, dates and names, each
-column read from the sheet once between all the kinds.
+are a `Picks` (`picksFrom`), sorted into numbers, dates and names by what
+each column holds (`sheetColumnKinds`, `model/data_sync.dart`), each
+column read from the sheet once between all the kinds; `bestKind` is the
+one the gallery puts first.
 
 `presetChart` makes a kind's preset from the ticked columns: a new chart
 reading them, the preset's `apply` laying its design on it (layout,
@@ -2607,7 +2616,7 @@ In the editor, a chart eased to new numbers after an edit or a refresh is
    neither of which compiles until it has them. An axes type is drawn by
    `paintCartesian` (`render/chart_cartesian.dart`) and goes in neither.
    Each painter notes its marks (`notePart`) with the category each
-   stands for, and works out nothing sized by the data per paint (see
+   stands for (an arc by its outline, `arcBand`), and works out nothing sized by the data per paint (see
    Drawing every frame).
 3. Its gallery card: a `ChartKind` in `chartKinds`
    (`model/chart_presets.dart`), with `reads`, `columnsWanted`, at least

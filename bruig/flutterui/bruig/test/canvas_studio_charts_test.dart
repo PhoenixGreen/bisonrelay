@@ -35,14 +35,7 @@ const _failingYet = <String, String>{};
 
 /// _wrongYet are controls a sweep finds wrong today, by panel and control,
 /// with the stage that puts each right; a sweep must find exactly these.
-const _wrongYet = <String, Map<String, String>>{
-  // A colour field half a line wide: its "any colour" button overflows
-  // its 26-pixel swatch as it opens (C13 stage 3, the Studio kit shared).
-  "series": {
-    "chartsSeriesColour":
-        "throws A RenderFlex overflowed by 6.0 pixels on the right."
-  },
-};
+const _wrongYet = <String, Map<String, String>>{};
 
 const league = [
   ["Club", "Last", "GD", "Pts"],
@@ -65,6 +58,7 @@ void main() {
   /// from [series], tall enough that every section is built.
   Future<void> studio(WidgetTester tester,
       {ChartType type = ChartType.bar,
+      ChartWay? way,
       List<int> series = const [3],
       bool second = false,
       bool narrated = false}) async {
@@ -76,6 +70,7 @@ void main() {
               const ElementBase(
                   id: "c1", name: "Points", width: 500, height: 300),
               type: type,
+              design: ChartDesign(mode: way?.saved ?? ""),
               sheet: SheetLink("league", _range, series: series)),
           if (second)
             ChartElement(
@@ -146,6 +141,54 @@ void main() {
       await tap(tester, "chartsCrumb-0");
     }
   });
+
+  // Bent bars, a radar's shape, a gauge's arc, a pictogram's icons and a
+  // sankey's ribbons are marks a click picks, as every other way's are.
+  for (var way in const [
+    ChartWay.radialBarArcs,
+    ChartWay.radarFilled,
+    ChartWay.gaugeArc,
+    ChartWay.pictogramIcons,
+    ChartWay.sankeyFlows,
+    ChartWay.sankeyMoney,
+  ]) {
+    testWidgets("a click on a chart drawn ${way.name} picks a mark",
+        semanticsEnabled: false, (tester) async {
+      await studio(tester,
+          type: ChartType.values.firstWhere((t) => t.ways.contains(way)),
+          way: way);
+      var s = tester.state<ChartsDesignState>(find.byType(ChartsDesign));
+      var marks = [
+        for (var p in s.parts)
+          if (p.kind == ChartPartKind.mark) p
+      ];
+      expect(marks, isNotEmpty, reason: "the drawing notes its marks");
+      // A point of the first mark that nothing written lies over.
+      var mark = marks.first;
+      Offset? inside;
+      for (var i = 1; i < 24 && inside == null; i++) {
+        for (var j = 1; j < 24 && inside == null; j++) {
+          var p = mark.rect.topLeft +
+              Offset(mark.rect.width * i / 24, mark.rect.height * j / 24);
+          var over = s.parts.any((q) =>
+              q != mark && q.kind != ChartPartKind.plot && q.contains(p));
+          if (mark.contains(p) && !over) inside = p;
+        }
+      }
+      expect(inside, isNotNull, reason: "a point of the mark is free");
+      var at = tester.getTopLeft(find.byKey(const ValueKey("chartsStage"))) +
+          s.stageAt(inside!);
+      // First its series, then the mark itself.
+      for (var i = 0;
+          i < 2 &&
+              find.byKey(const ValueKey("chartsPanel-mark")).evaluate().isEmpty;
+          i++) {
+        await tester.tapAt(at);
+        await tester.pumpAndSettle();
+      }
+      expect(find.byKey(const ValueKey("chartsPanel-mark")), findsOneWidget);
+    });
+  }
 
   testWidgets("every control of a mark's, a highlight's and each note's panel",
       semanticsEnabled: false, (tester) async {

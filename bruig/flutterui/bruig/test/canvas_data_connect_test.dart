@@ -14,7 +14,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
 import 'support/canvas_app.dart';
@@ -46,10 +45,7 @@ const source = DataSource(
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and the stage of the review that puts it right:
 /// skipped until then.
-const _failingYet = <String, String>{
-  "Edit connection on a source matched by position says so":
-      "C13 stage 3: a matchColumn of -1 is shown as the first column",
-};
+const _failingYet = <String, String>{};
 
 void main() {
   // The sidebars' sections open, as these tests are of what each control
@@ -530,7 +526,7 @@ void main() {
       // Read before: the sheet's own file is asked about only once.
       await tester.runAsync(() => dataFiles.allow(path));
       await studio(tester,
-          sheetSource: source.copyWith(path: path, matchColumn: -1));
+          sheetSource: source.copyWith(path: path, matchColumn: null));
       await pressKey(tester, "sheetSourceEdit");
       expect(step(tester), startsWith("Step 2 of 4"));
       await next(tester);
@@ -550,7 +546,9 @@ void main() {
       await studio(tester,
           sheetSource:
               source.copyWith(path: path, rowsPath: "clubs", matchColumn: 0));
-      await tester.tap(find.byKey(const ValueKey("sheetSourceRefresh")));
+      var refresh = find.byKey(const ValueKey("sheetSourceRefresh"));
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
       await tester.pump();
     }
 

@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_limits.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
@@ -17,16 +15,12 @@ import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/page_style.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/image_store.dart';
-import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart' show CanvasHint;
-import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_style_picker.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart'
@@ -70,23 +64,98 @@ class ChartsDesign extends StatefulWidget {
   State<ChartsDesign> createState() => ChartsDesignState();
 }
 
-/// ChartPick is what is picked in the Charts tab: the chart, a part of it,
-/// a series, one mark, or a highlight.
-class ChartPick {
-  final String kind;
-  final int series, index;
-  const ChartPick(this.kind, {this.series = -1, this.index = -1});
-  static const chart = ChartPick("chart");
+/// _ChartPick is what is picked in the Charts tab: the whole chart, a part
+/// of it, a series, one mark, a note or a highlight.
+sealed class _ChartPick {
+  const _ChartPick();
 
+  /// key is what its panel is keyed by: `chartsPanel-<key>`.
+  String get key;
+
+  /// up is what Esc and the header's way up go back to: a mark's series,
+  /// else the whole chart; none from the whole chart.
+  _ChartPick? get up => const _ChartWhole();
+}
+
+/// _ChartWhole is the chart itself.
+final class _ChartWhole extends _ChartPick {
+  const _ChartWhole();
+  @override
+  String get key => "chart";
+  @override
+  _ChartPick? get up => null;
+  @override
+  bool operator ==(Object other) => other is _ChartWhole;
+  @override
+  int get hashCode => 0;
+}
+
+/// _ChartPartPick is one of the chart's parts: its title, key, plot or
+/// labels, as the painter notes them. Its marks and notes are picked by
+/// their own kinds.
+final class _ChartPartPick extends _ChartPick {
+  final ChartPartKind part;
+  const _ChartPartPick(this.part);
+  @override
+  String get key => part.name;
   @override
   bool operator ==(Object other) =>
-      other is ChartPick &&
-      other.kind == kind &&
-      other.series == series &&
-      other.index == index;
-
+      other is _ChartPartPick && other.part == part;
   @override
-  int get hashCode => Object.hash(kind, series, index);
+  int get hashCode => part.hashCode;
+}
+
+/// _SeriesPick is series [series], all its marks.
+final class _SeriesPick extends _ChartPick {
+  final int series;
+  const _SeriesPick(this.series);
+  @override
+  String get key => "series";
+  @override
+  bool operator ==(Object other) =>
+      other is _SeriesPick && other.series == series;
+  @override
+  int get hashCode => Object.hash(1, series);
+}
+
+/// _MarkPick is one mark: series [series]'s at category [index].
+final class _MarkPick extends _ChartPick {
+  final int series, index;
+  const _MarkPick(this.series, this.index);
+  @override
+  String get key => "mark";
+  @override
+  _ChartPick? get up => _SeriesPick(series);
+  @override
+  bool operator ==(Object other) =>
+      other is _MarkPick && other.series == series && other.index == index;
+  @override
+  int get hashCode => Object.hash(2, series, index);
+}
+
+/// _NotePick is note [index] (ChartElement.notes).
+final class _NotePick extends _ChartPick {
+  final int index;
+  const _NotePick(this.index);
+  @override
+  String get key => "note";
+  @override
+  bool operator ==(Object other) => other is _NotePick && other.index == index;
+  @override
+  int get hashCode => Object.hash(3, index);
+}
+
+/// _HighlightPick is highlight [index] (ChartElement.highlights).
+final class _HighlightPick extends _ChartPick {
+  final int index;
+  const _HighlightPick(this.index);
+  @override
+  String get key => "highlight";
+  @override
+  bool operator ==(Object other) =>
+      other is _HighlightPick && other.index == index;
+  @override
+  int get hashCode => Object.hash(4, index);
 }
 
 const _palette = [
@@ -94,9 +163,9 @@ const _palette = [
   0x9B7CF4, 0x3FC1D9, 0xFFFFFF, 0xC9D6EA, 0x8D97A6, 0x1D2127, 0x073E8C,
 ];
 const _hoverInk = StudioInk.chart;
-final _groups = [
-  ("", "each row"),
-  for (var a in Aggregate.values) (a.name, a.name),
+final _groups = <(Aggregate?, String)>[
+  (null, "each row"),
+  for (var a in Aggregate.values) (a, a.label),
 ];
 const _commonTypes = [
   ChartType.bar,
@@ -110,6 +179,10 @@ const _commonTypes = [
   ChartType.donut,
 ];
 
+/// ChartsDesignState is public so a test can find it, press setState and
+/// map a drawn part onto the stage; the panels reach it as extensions in
+/// this library's parts.
+@visibleForTesting
 class ChartsDesignState extends State<ChartsDesign>
     with TickerProviderStateMixin {
   // The parts are extensions, and call setState: overridden so the call
@@ -134,28 +207,14 @@ class ChartsDesignState extends State<ChartsDesign>
 
   CanvasController get c => widget.controller;
   ChartElement get e => widget.chart;
-  ChartPick _picked = ChartPick.chart;
-  ChartPick? _hover;
+  _ChartPick _picked = const _ChartWhole();
+  _ChartPick? _hover;
   int? _hoverHighlight;
   int? _offering;
-  Timer? _ending;
+  late final _write = StudioWriter(() => c);
 
-  /// _gallery is the columns ticked for a new chart, while choosing one
-  /// from the suggestions; null otherwise.
-  List<int>? _gallery;
-
-  /// _replacing is whether the gallery's design takes the place of this
-  /// chart (ChartsDesign.startInGallery) rather than adding one.
-  bool _replacing = false;
-
-  // The gallery: the kind opened, the design picked, the cards' filter.
-  ChartType? _galleryKind;
-  int? _galleryPreset;
-  ChartQuestion? _galleryQuestion;
-  DesignUse? _galleryUse;
-  String _galleryQuery = "";
-  String _galleryStyle = "";
-  Set<ChartModifier> _galleryMods = {};
+  /// _gallery is the gallery while it is open; null, shut.
+  _ChartGallery? _gallery;
 
   /// _galleryPlay is the picked design's arrival, played in the gallery's
   /// preview alone.
@@ -167,10 +226,22 @@ class ChartsDesignState extends State<ChartsDesign>
   final FocusNode _focus = FocusNode();
 
   /// parts and where they were drawn, for clicks: what the painter noted
-  /// last, and the stage's scale and offset to map a click into it.
+  /// last, and the stage's scale and offset to map a click into it. Seen
+  /// by tests, which click a part where it was drawn.
+  @visibleForTesting
   List<ChartPart> parts = const [];
   double _k = 1;
   Offset _o = Offset.zero;
+
+  /// stageOffsetOf is where a part was drawn, on the stage, for a test to
+  /// click it.
+  @visibleForTesting
+  Offset stageOffsetOf(ChartPart part) => stageAt(part.rect.center);
+
+  /// stageAt is a point of the chart's own, on the stage, for a test to
+  /// click it.
+  @visibleForTesting
+  Offset stageAt(Offset local) => _o + local * _k;
 
   DataSheet? get _sheet => c.sheetById(widget.sheetId);
   SheetLink get _link => e.sheet!;
@@ -179,22 +250,25 @@ class ChartsDesignState extends State<ChartsDesign>
   void didUpdateWidget(ChartsDesign oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chart.id != e.id) {
-      _picked = ChartPick.chart;
+      _picked = const _ChartWhole();
       _hover = null;
     }
-    if (_picked.kind == "highlight" && _picked.index >= e.highlights.length) {
-      _picked = ChartPick.chart;
-    }
-    if (_picked.kind == "note" && _picked.index >= e.notes.length) {
-      _picked = ChartPick.chart;
-    }
-    if (_picked.series >= e.data.series.length) _picked = ChartPick.chart;
+    // What was picked and has since gone: the whole chart instead.
+    var gone = switch (_picked) {
+      _HighlightPick(:var index) => index >= e.highlights.length,
+      _NotePick(:var index) => index >= e.notes.length,
+      _SeriesPick(:var series) ||
+      _MarkPick(:var series) =>
+        series >= e.data.series.length,
+      _ChartWhole() || _ChartPartPick() => false,
+    };
+    if (gone) _picked = const _ChartWhole();
   }
 
   @override
   void dispose() {
     c.keysHeld.removeListener(_glideTick);
-    _end();
+    _write.end();
     _preview.dispose();
     _galleryPlay.dispose();
     _glided.dispose();
@@ -205,7 +279,7 @@ class ChartsDesignState extends State<ChartsDesign>
   // Motion: a preview, and steps.
 
   /// _playable is whether the chart moves: through dates, or by steps.
-  bool get _playable => e.sheet!.through >= 0 || e.steps.length > 1;
+  bool get _playable => e.sheet!.through != null || e.steps.length > 1;
 
   /// _shown is the chart as the stage draws it: playing, while previewing.
   ChartElement _shown() {
@@ -238,9 +312,8 @@ class ChartsDesignState extends State<ChartsDesign>
     super.initState();
     c.keysHeld.addListener(_glideTick);
     if (widget.startInGallery) {
-      _gallery = _startingPicks();
-      _galleryStyle = e.style;
-      _replacing = true;
+      _gallery =
+          _ChartGallery(_startingPicks(), style: e.style, replacing: true);
     }
   }
 
@@ -265,15 +338,15 @@ class ChartsDesignState extends State<ChartsDesign>
 
   void _toStep(int k) {
     if (k == e.stepAt || k < 0 || k >= e.steps.length) return;
-    _set(_loadStep(e.copyWith(steps: _stepsSaved()), k));
-    _pick(ChartPick.chart);
+    _write.set(_loadStep(e.copyWith(steps: _stepsSaved()), k));
+    _pick(const _ChartWhole());
   }
 
   /// _addStep is a copy of the step being worked on, after it, to change.
   void _addStep() {
     var here = e.asStep();
     if (e.steps.isEmpty) {
-      _set(e.copyWith(steps: [
+      _write.set(e.copyWith(steps: [
         here.copyWith(name: "Step 1"),
         here.copyWith(name: "Step 2"),
       ], stepAt: 1));
@@ -281,9 +354,9 @@ class ChartsDesignState extends State<ChartsDesign>
       var steps = _stepsSaved()
         ..insert(
             e.stepAt + 1, here.copyWith(name: "Step ${e.steps.length + 1}"));
-      _set(e.copyWith(steps: steps, stepAt: e.stepAt + 1));
+      _write.set(e.copyWith(steps: steps, stepAt: e.stepAt + 1));
     }
-    _pick(ChartPick.chart);
+    _pick(const _ChartWhole());
   }
 
   void _deleteStep() {
@@ -292,12 +365,12 @@ class ChartsDesignState extends State<ChartsDesign>
     if (steps.length == 1) {
       // One step left is no steps: the chart is that step.
       var only = e.copyWith(steps: steps, stepAt: 0);
-      _set(_loadStep(only, 0).copyWith(steps: const [], stepAt: 0));
+      _write.set(_loadStep(only, 0).copyWith(steps: const [], stepAt: 0));
     } else {
-      _set(_loadStep(
+      _write.set(_loadStep(
           e.copyWith(steps: steps), (e.stepAt - 1).clamp(0, steps.length - 1)));
     }
-    _pick(ChartPick.chart);
+    _pick(const _ChartWhole());
   }
 
   Widget _stepStrip(BuildContext context) {
@@ -351,32 +424,12 @@ class ChartsDesignState extends State<ChartsDesign>
 
   // Writing.
 
-  void _set(ChartElement next) {
-    _end();
-    c.beginInteraction();
-    c.replaceElement(next, transient: true);
-    c.endInteraction();
-  }
-
-  void _live(ChartElement next) {
-    c.beginInteraction();
-    c.replaceElement(next, transient: true);
-    _ending?.cancel();
-    _ending = Timer(const Duration(milliseconds: 400), _end);
-  }
-
-  void _end() {
-    _ending?.cancel();
-    _ending = null;
-    c.endInteraction();
-  }
-
   void _setLink(SheetLink next) {
-    _end();
+    _write.end();
     c.setLink(e, next);
   }
 
-  void _pick(ChartPick p) => setState(() {
+  void _pick(_ChartPick p) => setState(() {
         _picked = p;
         _offering = null;
       });
@@ -427,7 +480,7 @@ class ChartsDesignState extends State<ChartsDesign>
         s,
         "chartsKind$col",
         g,
-        () => columnKinds(
+        () => sheetColumnKinds(
                 s,
                 CellRange(g.r0, g.c0 + col, math.min(g.r1, g.r0 + _factRows),
                     g.c0 + col))
@@ -465,9 +518,7 @@ class ChartsDesignState extends State<ChartsDesign>
       autofocus: true,
       onKeyEvent: (node, ev) {
         if (ev is KeyDownEvent && ev.logicalKey == LogicalKeyboardKey.escape) {
-          _pick(_picked.kind == "mark"
-              ? ChartPick("series", series: _picked.series)
-              : ChartPick.chart);
+          _pick(_picked.up ?? const _ChartWhole());
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
@@ -578,6 +629,28 @@ class ChartsDesignState extends State<ChartsDesign>
   // ---- charts_part_panels.dart --------------------------------------------
 }
 
+/// _ChartGallery is the gallery while it is open: the columns ticked for a
+/// new chart, the kind and design looked at, and the cards' filters and
+/// style. Made fresh each time it opens, so none of the last one stays.
+class _ChartGallery {
+  /// columns are those ticked, a new list at each tick.
+  List<int> columns;
+
+  /// replacing is whether its design takes the place of the chart open
+  /// (ChartsDesign.startInGallery) rather than adding one.
+  final bool replacing;
+
+  /// kind is the kind opened and [preset] the design picked in it.
+  ChartType? kind;
+  int? preset;
+  ChartQuestion? question;
+  DesignUse? use;
+  String query = "";
+  String style;
+  Set<ChartModifier> mods = {};
+  _ChartGallery(this.columns, {required this.style, this.replacing = false});
+}
+
 /// _ChartStage draws the chart as the canvas does, fitted, outlining what
 /// is hovered and picked, and notes where each part was put.
 class _ChartStage extends CustomPainter {
@@ -585,8 +658,8 @@ class _ChartStage extends CustomPainter {
   final double k;
   final Offset o;
   final Color ground, accent;
-  final ChartPick picked;
-  final ChartPick? hover;
+  final _ChartPick picked;
+  final _ChartPick? hover;
   final ValueChanged<List<ChartPart>> onParts;
   _ChartStage({
     required this.e,
@@ -611,26 +684,26 @@ class _ChartStage extends CustomPainter {
     var parts = chartPartsOf(e, rect, canvas: canvas);
     onParts(parts);
 
-    List<ChartPart> partsOf(ChartPick p) => switch (p.kind) {
-          "series" => [
+    List<ChartPart> partsOf(_ChartPick p) => switch (p) {
+          _SeriesPick(:var series) => [
               for (var q in parts)
-                if (q.kind == ChartPartKind.mark && q.series == p.series) q
+                if (q.kind == ChartPartKind.mark && q.series == series) q
             ],
-          "mark" => [
+          _MarkPick(:var series, :var index) => [
               for (var q in parts)
                 if (q.kind == ChartPartKind.mark &&
-                    q.series == p.series &&
-                    q.index == p.index)
+                    q.series == series &&
+                    q.index == index)
                   q
             ],
-          "note" => [
+          _NotePick(:var index) => [
               for (var q in parts)
-                if (q.kind == ChartPartKind.note && q.index == p.index) q
+                if (q.kind == ChartPartKind.note && q.index == index) q
             ],
-          "chart" || "highlight" => const [],
-          _ => [
+          _ChartWhole() || _HighlightPick() => const [],
+          _ChartPartPick(:var part) => [
               for (var q in parts)
-                if (q.kind.name == p.kind) q
+                if (q.kind == part) q
             ],
         };
     void outline(List<ChartPart> ps, Color colour, double width) {
@@ -662,69 +735,6 @@ class _ChartStage extends CustomPainter {
       old.hover != hover ||
       old.ground != ground ||
       old.accent != accent;
-}
-
-class _Menu<T> extends StatelessWidget {
-  final T value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onChanged;
-
-  /// width is what it fills, so a long choice is cut short rather than
-  /// pushing past its slot; null fills its parent.
-  final double? width;
-  const _Menu(
-      {required this.value,
-      required this.options,
-      required this.onChanged,
-      this.width,
-      super.key});
-
-  // Past menuMost options, the first of them and a box finding the rest.
-  @override
-  Widget build(BuildContext context) => options.length <= menuMost
-      ? _menu(context, options)
-      : FindingMenu<T>(
-          options: options,
-          value: value,
-          width: width,
-          findKey: findKeyOf(key),
-          menu: (listed) => _menu(context, listed));
-
-  Widget _menu(BuildContext context, List<(T, String)> options) {
-    final colors = ThemeNotifier.of(context).colors;
-    var has = options.any((o) => o.$1 == value);
-    DropdownMenuItem<T> item(T v, String name) => DropdownMenuItem(
-        value: v, child: Text(name, overflow: TextOverflow.ellipsis));
-    return Container(
-      height: 28,
-      width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-          color: colors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(6)),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: has ? value : null,
-          isDense: true,
-          isExpanded: true,
-          style: TextStyle(fontSize: 12, color: colors.onSurface),
-          dropdownColor: colors.surfaceContainerHigh,
-          items: [
-            for (var (v, name) in options) item(v, name),
-          ],
-          // Shut, only the chosen one is laid out: the button would lay out
-          // every item to find the widest, in a width it is given anyway.
-          selectedItemBuilder: (_) => [
-            for (var (v, name) in options)
-              v == value ? item(v, name) : const SizedBox.shrink(),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v as T);
-          },
-        ),
-      ),
-    );
-  }
 }
 
 class _SlotChip extends StatelessWidget {
@@ -762,114 +772,6 @@ class _SlotChip extends StatelessWidget {
   }
 }
 
-/// _Field is a one-line field keeping its typing while the panel rebuilds.
-class _Field extends StatefulWidget {
-  final String text, hint;
-  final ValueChanged<String> onChanged;
-
-  /// words are live words a press puts in (chart_words.dart), as (button,
-  /// inserted); [reads] what the field reads now.
-  final List<(String, String)> words;
-  final String Function(String)? reads;
-  const _Field(
-      {required this.text,
-      required this.hint,
-      required this.onChanged,
-      this.words = const [],
-      this.reads,
-      super.key});
-
-  @override
-  State<_Field> createState() => _FieldState();
-}
-
-class _FieldState extends State<_Field> {
-  late final TextEditingController _c =
-      TextEditingController(text: widget.text);
-  final FocusNode _f = FocusNode();
-
-  @override
-  void didUpdateWidget(_Field old) {
-    super.didUpdateWidget(old);
-    if (!_f.hasFocus && _c.text != widget.text) _c.text = widget.text;
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    _f.dispose();
-    super.dispose();
-  }
-
-  /// _insert puts [word] where the cursor is (or at the end), as typed.
-  void _insert(String word) {
-    var sel = _c.selection;
-    var at = sel.isValid ? sel.start : _c.text.length;
-    var to = sel.isValid ? sel.end : _c.text.length;
-    var text = _c.text.replaceRange(at, to, word);
-    _c.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: at + word.length));
-    widget.onChanged(text);
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ThemeNotifier.of(context).colors;
-    var field = TextField(
-      controller: _c,
-      focusNode: _f,
-      onChanged: (v) {
-        widget.onChanged(v);
-        if (widget.reads != null) setState(() {});
-      },
-      style: TextStyle(fontSize: 13, color: colors.onSurface),
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: widget.hint,
-        hintStyle: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
-        filled: true,
-        fillColor: colors.surfaceContainerHigh,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(7),
-            borderSide: BorderSide.none),
-      ),
-    );
-    var reads = widget.reads;
-    if (widget.words.isEmpty && reads == null) return field;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      field,
-      if (widget.words.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text("Insert",
-                    style: TextStyle(
-                        fontSize: 11.5, color: colors.onSurfaceVariant)),
-                for (var (label, word) in widget.words)
-                  StudioPill(
-                      key: ValueKey("chartsWord-$label"),
-                      label: label,
-                      onTap: () => _insert(word)),
-              ]),
-        ),
-      if (reads != null && _c.text.contains("{"))
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text("Reads now: ${reads(_c.text)}",
-              key: const ValueKey("chartsReadsNow"),
-              style: TextStyle(fontSize: 12, color: colors.onSurface)),
-        ),
-    ]);
-  }
-}
-
 /// startedChart is a new sheet chart set as a person would start: labelled
 /// by the column naming its rows, showing its last numbers.
 CanvasElement startedChart(CanvasController c, CanvasElement made) {
@@ -892,287 +794,8 @@ CanvasElement startedChart(CanvasController c, CanvasElement made) {
   return next;
 }
 
-/// ColumnKind is what a sheet column holds, for the suggestions: numbers,
-/// dates (rows come in runs of it, or headed so), or names.
-enum ColumnKind { numbers, dates, names, empty }
-
-List<ColumnKind> columnKinds(DataSheet sheet, CellRange range) {
-  var datey = RegExp(r"date|week|month|year|day|time|season|round|period",
-      caseSensitive: false);
-  // A heading that is a date word itself ("Week", "Season 2025", "Year"),
-  // not one that merely holds one ("Days injured").
-  var dateHead = RegExp(
-      r"^\s*(date|week|wk|month|year|yr|day|time|season|"
-      r"round|period|quarter|qtr)s?(\s*\d+|\s*\(.*\))?\s*$",
-      caseSensitive: false);
-  var monthOrDay = RegExp(
-      r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|"
-      r"fri|sat|sun|q[1-4])",
-      caseSensitive: false);
-  return [
-    for (var col = 0; col < range.cols; col++)
-      () {
-        var values = [
-          for (var r = range.r0 + 1; r <= range.r1; r++)
-            sheetValue(sheet, r, range.c0 + col)
-        ].where((v) => v != null && v != "").toList();
-        if (values.isEmpty) return ColumnKind.empty;
-        var head = sheetShown(sheet, range.r0, range.c0 + col);
-        var numbers = values.whereType<double>().toList();
-        if (numbers.length * 2 > values.length) {
-          // Whole numbers that count time (weeks 1 to 38, seasons, years) are
-          // when, not how much, so a line can be drawn by season.
-          var whole = numbers.length == values.length &&
-              numbers.every((v) => v == v.roundToDouble());
-          var years = whole && numbers.every((v) => v >= 1800 && v <= 2200);
-          // A date word over years, or over small counts (weeks 1 to 38,
-          // rounds, months): not over a club's matchday income.
-          var counts = whole && numbers.every((v) => v >= 0 && v <= 60);
-          return whole && ((dateHead.hasMatch(head) && counts) || years)
-              ? ColumnKind.dates
-              : ColumnKind.numbers;
-        }
-        var words = [for (var v in values) "$v"];
-        // Runs: each value one block of rows, longer than one (weeks,
-        // dates). Runs of words that are not dates ("Top four") are names.
-        var runs = <String>[];
-        for (var w in words) {
-          if (runs.isEmpty || runs.last != w) runs.add(w);
-        }
-        var blocks =
-            runs.toSet().length == runs.length && runs.length < words.length;
-        var datelike = words
-            .every((w) => RegExp(r"\d").hasMatch(w) || monthOrDay.hasMatch(w));
-        return datey.hasMatch(head) || (blocks && datelike)
-            ? ColumnKind.dates
-            : ColumnKind.names;
-      }(),
-  ];
-}
-
-/// ChartIdea is one suggestion: its name, why it suits, and the chart it
-/// makes (a kind, a way of reading the sheet, any highlights).
-class ChartIdea {
-  final String name, why, title;
-  final ChartType type;
-  final SheetLink link;
-  final List<ChartHighlight> highlights;
-  const ChartIdea(this.name, this.why, this.type, this.link,
-      {this.title = "", this.highlights = const []});
-
-  /// preview is the chart as it would look on its card, [like]'s size.
-  ChartElement preview(DataSheet sheet, ChartElement like) {
-    var chart = ChartElement(
-        ElementBase(id: "idea", width: like.width, height: like.height),
-        type: type,
-        title: title,
-        highlights: highlights,
-        sheet: link);
-    return chart.withShown(chartDataOf(sheet, link, const ChartData(),
-        type: type, highlights: highlights));
-  }
-}
-
-/// chartIdeas is what the ticked columns [picks] of [range] could be drawn
-/// as, best fit first: a date with names and a number, a race, a line each,
-/// totals; a date and a number, totals and averages; names and a number,
-/// ranked bars, columns, a lollipop, a donut; two numbers, a scatter, side
-/// by side, a slope.
-/// [read] is what each column holds, where that is known already.
-List<ChartIdea> chartIdeas(DataSheet sheet, CellRange range, List<int> picks,
-    {List<ColumnKind>? read}) {
-  var kinds = read ?? columnKinds(sheet, range);
-  String name(int col) {
-    var n = sheetShown(sheet, range.r0, range.c0 + col).trim();
-    return n.isEmpty ? columnName(range.c0 + col) : n;
-  }
-
-  List<int> ofKind(ColumnKind k) => [
-        for (var p in picks)
-          if (p < kinds.length && kinds[p] == k) p
-      ];
-  var nums = ofKind(ColumnKind.numbers);
-  var dates = ofKind(ColumnKind.dates);
-  var names = ofKind(ColumnKind.names);
-  if (nums.isEmpty) return const [];
-  var v = nums.first, vn = name(v);
-  SheetLink link(int labels, List<int> series) =>
-      SheetLink(sheet.id, range, labels: labels, series: series);
-  var out = <ChartIdea>[];
-
-  if (dates.isNotEmpty && names.isNotEmpty) {
-    var d = dates.first, n = names.first, dn = name(d), nn = name(n);
-    out.add(ChartIdea(
-        "Race through $dn",
-        "Ranked by $vn, one ${dn.toLowerCase()} at a time: watch them overtake.",
-        ChartType.horizontalBar,
-        link(n, [v]).copyWith(through: d, sortBy: v),
-        title: "$vn by $nn"));
-    out.add(ChartIdea("A line per $nn", "Each its own line; the top three lit.",
-        ChartType.line, link(d, [v]).copyWith(colourBy: n),
-        title: "$vn through the ${dn.toLowerCase()}s",
-        highlights: const [
-          ChartHighlight(reach: ChartReach.top, n: 3, colour: StudioInk.mint),
-        ]));
-    out.add(ChartIdea(
-        "A small chart for each $nn",
-        "One little chart each, all on one scale, so they compare.",
-        ChartType.line,
-        link(d, [v]).copyWith(split: n),
-        title: "Every $nn, on the same scale"));
-    out.add(ChartIdea(
-        "Total each $dn",
-        "Every row of each ${dn.toLowerCase()} added up.",
-        ChartType.bar,
-        link(d, [v]).copyWith(group: Aggregate.total),
-        title: "$vn each ${dn.toLowerCase()}"));
-    out.add(ChartIdea(
-        "$vn per $nn, the most",
-        "Each one's best, longest first.",
-        ChartType.horizontalBar,
-        link(n, [v]).copyWith(group: Aggregate.most, sortBy: v),
-        title: "$vn by $nn"));
-  } else if (dates.isNotEmpty) {
-    var d = dates.first, dn = name(d);
-    out.add(ChartIdea(
-        "Total each $dn",
-        "The rows of each ${dn.toLowerCase()} added up.",
-        ChartType.bar,
-        link(d, [v]).copyWith(group: Aggregate.total),
-        title: "$vn each ${dn.toLowerCase()}"));
-    out.add(ChartIdea(
-        "Average each $dn",
-        "What a typical row was, one ${dn.toLowerCase()} after another.",
-        ChartType.line,
-        link(d, [v]).copyWith(group: Aggregate.average),
-        title: "Average $vn"));
-    out.add(ChartIdea("Total as an area", "The same totals, filled in.",
-        ChartType.area, link(d, [v]).copyWith(group: Aggregate.total)));
-  } else {
-    var n = names.isNotEmpty
-        ? names.first
-        : kinds.indexWhere((k) => k == ColumnKind.names);
-    if (n < 0) n = 0;
-    var nn = name(n);
-    if (nums.length == 1) {
-      out.add(ChartIdea(
-          "Ranked bars",
-          "One number each, longest first: the easiest to compare.",
-          ChartType.horizontalBar,
-          link(n, [v]).copyWith(sortBy: v),
-          title: "$vn by $nn"));
-      out.add(ChartIdea("Columns", "In the sheet's order, left to right.",
-          ChartType.bar, link(n, [v]),
-          title: vn));
-      out.add(ChartIdea("Lollipop", "Bars made light: good with many rows.",
-          ChartType.lollipop, link(n, [v]),
-          title: vn));
-      out.add(ChartIdea(
-          "Donut",
-          "Shares of a whole: the biggest eight. With twenty, bars read better.",
-          ChartType.donut,
-          link(n, [v]).copyWith(sortBy: v, top: 8),
-          title: vn));
-    } else {
-      var w = nums[1], wn = name(w);
-      out.add(ChartIdea(
-          "Scatter",
-          "How $vn and $wn go together: $vn across, $wn up.",
-          ChartType.scatter,
-          link(v, [w]),
-          title: "$vn and $wn"));
-      out.add(ChartIdea("Side by side", "Each number for each $nn.",
-          ChartType.groupedBar, link(n, nums.take(4).toList()),
-          title: nums.take(4).map(name).join(" and ")));
-      out.add(ChartIdea("Slope", "From $vn to $wn, a line each.",
-          ChartType.slope, link(n, [v, w]),
-          title: "$vn to $wn"));
-    }
-  }
-  return out;
-}
-
-/// _ViewThumb draws a table or a chart fitted to a board card.
-class _ViewThumb extends CustomPainter {
-  final CanvasElement e;
-  final CanvasImageStore images;
-  final Color ground;
-  _ViewThumb(this.e, this.images, this.ground) : super(repaint: images);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = ground);
-    var w = math.max(1.0, e.width), h = math.max(1.0, e.height);
-    var k = math.min((size.width - 8) / w, (size.height - 8) / h);
-    canvas.save();
-    canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
-    canvas.scale(k);
-    var rect = Rect.fromLTWH(0, 0, w, h);
-    switch (e) {
-      case TableElement t:
-        paintTable(canvas, rect, t, images: images);
-      case ChartElement ch:
-        paintChart(canvas, rect, ch);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_ViewThumb old) =>
-      !identical(old.e, e) || old.ground != ground;
-}
-
-/// _PlayThumb is [e] fitted on [ground], [reveal] of the way arrived.
-class _PlayThumb extends CustomPainter {
-  final ChartElement e;
-  final Color ground;
-  final double reveal;
-  final DataSheet? sheet;
-  _PlayThumb(this.e, this.ground, this.reveal, this.sheet);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = ground);
-    var w = math.max(1.0, e.width), h = math.max(1.0, e.height);
-    var k = math.min((size.width - 8) / w, (size.height - 8) / h);
-    canvas.save();
-    canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
-    canvas.scale(k);
-    // One that plays (a race) plays through its dates; the rest arrive.
-    var sh = sheet;
-    var playing = e.play > 0 && sh != null;
-    var chart = playing ? chartPlaying(e, sh, reveal * playLength(e, sh)) : e;
-    paintChart(canvas, Rect.fromLTWH(0, 0, w, h), chart,
-        reveal: playing ? 1 : reveal);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_PlayThumb old) =>
-      !identical(old.e, e) || old.ground != ground || old.reveal != reveal;
-}
-
-/// _Thumb draws a suggestion's chart fitted to its card.
-class _Thumb extends CustomPainter {
-  final ChartElement e;
-  final Color ground;
-  _Thumb(this.e, this.ground);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = ground);
-    var w = math.max(1.0, e.width), h = math.max(1.0, e.height);
-    var k = math.min((size.width - 8) / w, (size.height - 8) / h);
-    canvas.save();
-    canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
-    canvas.scale(k);
-    // A card draws the design from the chart's first rows: the gallery
-    // draws dozens.
-    paintChart(canvas, Rect.fromLTWH(0, 0, w, h), firstOf(e));
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Thumb old) =>
-      !identical(old.e, e) || old.ground != ground;
-}
+/// _firstRows is [c] cut to its first rows for a gallery card, as the
+/// gallery draws dozens; kept by the chart, so a card repaints only when
+/// the chart changes.
+ChartElement _firstRows(ChartElement c) =>
+    keptBy(c, "first rows", null, () => firstOf(c));

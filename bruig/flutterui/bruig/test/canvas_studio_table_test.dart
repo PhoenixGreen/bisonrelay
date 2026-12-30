@@ -31,17 +31,7 @@ const _failingYet = <String, String>{};
 
 /// _wrongYet are controls a sweep finds wrong today, by panel and control,
 /// with the stage that puts each right; a sweep must find exactly these.
-const _wrongYet = <String, Map<String, String>>{
-  // A colour field a third of a line wide: its "any colour" button
-  // overflows its swatch as it opens (C13 stage 3, the Studio kit shared).
-  "header": {
-    "tableHeaderInk":
-        "throws A RenderFlex overflowed by 6.0 pixels on the right."
-  },
-  "table": {
-    "tableCellInk": "throws A RenderFlex overflowed by 6.0 pixels on the right."
-  },
-};
+const _wrongYet = <String, Map<String, String>>{};
 
 const league = [
   ["Club", "W", "D", "GD", "Pts"],

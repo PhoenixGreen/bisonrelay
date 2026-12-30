@@ -224,7 +224,7 @@ List<PanelBit> _chartBits(
         trailing: source.kind.label,
         action: sourceRefreshButton(controller, e, whenOff: true),
         children: [
-          chartSourceSection(context, controller, e, write, begin, commit),
+          chartSourceSection(controller, e, write, begin, commit),
         ],
       ),
     ]),

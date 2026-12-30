@@ -26,24 +26,27 @@ const double dataHeaderWidth = 48;
 /// goes) and the one it was dragged or shifted to.
 @immutable
 class DataSel {
-  final int ar, ac, fr, fc;
-  const DataSel(this.ar, this.ac, this.fr, this.fc);
+  final int anchorRow, anchorCol, focusRow, focusCol;
+  const DataSel(this.anchorRow, this.anchorCol, this.focusRow, this.focusCol);
   const DataSel.at(int r, int c) : this(r, c, r, c);
 
   CellRange get range => CellRange(
-      math.min(ar, fr), math.min(ac, fc), math.max(ar, fr), math.max(ac, fc));
-  DataSel extendedTo(int r, int c) => DataSel(ar, ac, r, c);
-  bool get single => ar == fr && ac == fc;
+      math.min(anchorRow, focusRow),
+      math.min(anchorCol, focusCol),
+      math.max(anchorRow, focusRow),
+      math.max(anchorCol, focusCol));
+  DataSel extendedTo(int r, int c) => DataSel(anchorRow, anchorCol, r, c);
+  bool get single => anchorRow == focusRow && anchorCol == focusCol;
 
   @override
   bool operator ==(Object other) =>
       other is DataSel &&
-      other.ar == ar &&
-      other.ac == ac &&
-      other.fr == fr &&
-      other.fc == fc;
+      other.anchorRow == anchorRow &&
+      other.anchorCol == anchorCol &&
+      other.focusRow == focusRow &&
+      other.focusCol == focusCol;
   @override
-  int get hashCode => Object.hash(ar, ac, fr, fc);
+  int get hashCode => Object.hash(anchorRow, anchorCol, focusRow, focusCol);
 }
 
 /// DataOutline is a range drawn round on the grid: a view's, in its colour,
@@ -231,7 +234,7 @@ class DataGridState extends State<DataGrid> {
   /// _startEdit types into the selection's anchor: from [initial] (a key
   /// pressed), or what was typed there before.
   void _startEdit([String? initial]) {
-    var r = _now.ar, c = _now.ac;
+    var r = _now.anchorRow, c = _now.anchorCol;
     setState(() {
       _editing = (r, c);
       _edit.text = initial ?? widget.sheet.raw(r, c);
@@ -263,11 +266,14 @@ class DataGridState extends State<DataGrid> {
   /// _select picks [s], scrolling to it unless [stay]; a whole row or column
   /// picked by its header leaves the view put, as in Calc.
   void _select(DataSel s, {bool stay = false}) {
-    var clamp = DataSel(s.ar.clamp(0, _rows - 1), s.ac.clamp(0, _cols - 1),
-        s.fr.clamp(0, _rows - 1), s.fc.clamp(0, _cols - 1));
+    var clamp = DataSel(
+        s.anchorRow.clamp(0, _rows - 1),
+        s.anchorCol.clamp(0, _cols - 1),
+        s.focusRow.clamp(0, _rows - 1),
+        s.focusCol.clamp(0, _cols - 1));
     _now = clamp;
     widget.onSelect(clamp);
-    if (!stay) _reveal(clamp.fr, clamp.fc);
+    if (!stay) _reveal(clamp.focusRow, clamp.focusCol);
   }
 
   void _reveal(int r, int c) {
@@ -345,7 +351,7 @@ class DataGridState extends State<DataGrid> {
     }
     if (!_dragging || _editing != null) return;
     var (r, c) = _cellAt(e.localPosition);
-    if (r != _now.fr || c != _now.fc) {
+    if (r != _now.focusRow || c != _now.focusCol) {
       _select(_now.extendedTo(r, c));
     }
   }
@@ -378,7 +384,7 @@ class DataGridState extends State<DataGrid> {
       var shift = HardwareKeyboard.instance.isShiftPressed;
       _select(
           shift
-              ? DataSel(0, _now.ac, _rows - 1, c)
+              ? DataSel(0, _now.anchorCol, _rows - 1, c)
               : DataSel(0, c, _rows - 1, c),
           stay: true);
     } else {
@@ -387,7 +393,7 @@ class DataGridState extends State<DataGrid> {
       var shift = HardwareKeyboard.instance.isShiftPressed;
       _select(
           shift
-              ? DataSel(_now.ar, 0, r, _cols - 1)
+              ? DataSel(_now.anchorRow, 0, r, _cols - 1)
               : DataSel(r, 0, r, _cols - 1),
           stay: true);
     }
@@ -593,16 +599,16 @@ class DataGridState extends State<DataGrid> {
     };
     if (step != null) {
       _select(shift
-          ? s.extendedTo(s.fr + step.$1, s.fc + step.$2)
-          : DataSel.at(s.ar + step.$1, s.ac + step.$2));
+          ? s.extendedTo(s.focusRow + step.$1, s.focusCol + step.$2)
+          : DataSel.at(s.anchorRow + step.$1, s.anchorCol + step.$2));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
-      _select(DataSel.at(s.ar + (shift ? -1 : 1), s.ac));
+      _select(DataSel.at(s.anchorRow + (shift ? -1 : 1), s.anchorCol));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.tab) {
-      _select(DataSel.at(s.ar, s.ac + (shift ? -1 : 1)));
+      _select(DataSel.at(s.anchorRow, s.anchorCol + (shift ? -1 : 1)));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.f2) {
@@ -1112,7 +1118,7 @@ class _Cells extends CustomPainter {
           ..color = look.edge);
     if (!sel.single) {
       canvas.drawRect(
-          cell(sel.ar, sel.ac).deflate(1.5),
+          cell(sel.anchorRow, sel.anchorCol).deflate(1.5),
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1

@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/decimal_dates.dart';
 import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
@@ -203,7 +205,7 @@ const _averageLine = ChartNote(kind: ChartNoteKind.line, text: "Average");
 /// _smallCharts is [e] as a small chart for each of the first ticked
 /// column of names, on one scale, each in the series' own colour.
 ChartElement _smallCharts(ChartElement e, Picks p) =>
-    _relink(e, (l) => l.copyWith(split: p._names.first, colourBy: -1));
+    _relink(e, (l) => l.copyWith(split: p._names.first, colourBy: null));
 
 // ---- How each kind reads the ticked columns.
 
@@ -235,9 +237,9 @@ SheetLink? _whenReads(Picks p) {
 }
 
 /// _aboutOf is the ticked column of words saying more about each event --
-/// the longest, beyond the names -- or -1.
-int _aboutOf(Picks p) {
-  var best = -1;
+/// the longest, beyond the names -- or null.
+int? _aboutOf(Picks p) {
+  int? best;
   var longest = 18.0;
   for (var col in p._names.skip(1)) {
     var (mean, _) = _wordsOf(p, col);
@@ -250,11 +252,12 @@ int _aboutOf(Picks p) {
 }
 
 /// _groupOf is the ticked column of words sorting the events into groups --
-/// a few words, each on several rows -- or -1.
-int _groupOf(Picks p) {
+/// a few words, each on several rows -- or null.
+int? _groupOf(Picks p) {
   var about = _aboutOf(p);
   var rows = p._range.r1 - p._range.r0;
-  var best = -1, fewest = rows;
+  int? best;
+  var fewest = rows;
   for (var col in p._names.skip(1)) {
     if (col == about) continue;
     var (_, distinct) = _wordsOf(p, col);
@@ -276,7 +279,7 @@ ChartElement _timelineWay(ChartElement e, Picks p, ChartWay way,
             l.series.first,
             if (ends && p.dates.length > 1) p.dates[1],
             if (number && p.numbers.isNotEmpty) p.numbers.first,
-          ], colourBy: grouped ? _groupOf(p) : -1, pointNames: _aboutOf(p)));
+          ], colourBy: grouped ? _groupOf(p) : null, pointNames: _aboutOf(p)));
   return out;
 }
 
@@ -309,7 +312,7 @@ SheetLink? _pair(Picks p) => p.numbers.length < 2
     ? null
     : p._link(p.numbers.first, [p.numbers[1]]).copyWith(
         // The points named by the names ticked, not by their numbers.
-        pointNames: p._names.isNotEmpty ? p._names.first : -1);
+        pointNames: p._names.firstOrNull);
 
 final chartKinds = <ChartKind>[
   ChartKind(
@@ -785,8 +788,9 @@ final chartKinds = <ChartKind>[
             (e, p) => _timelineWay(
                 _timelineGrow(e, p), p, ChartWay.timelineLanes,
                 ends: true, grouped: true),
-            needs: (p) =>
-                _groupOf(p) < 0 ? "a column of groups to make lanes" : null),
+            needs: (p) => _groupOf(p) == null
+                ? "a column of groups to make lanes"
+                : null),
         ChartPreset(
             "Era bands",
             "Periods as bands behind, the events in front.",
@@ -872,7 +876,7 @@ final chartKinds = <ChartKind>[
                 _timelineGrow(e, p), p, ChartWay.timelineAligned,
                 ends: true, grouped: true),
             needs: (p) =>
-                _groupOf(p) < 0 ? "a column of groups to line up" : null),
+                _groupOf(p) == null ? "a column of groups to line up" : null),
       ]),
   ChartKind(
       type: ChartType.funnel,
@@ -1311,10 +1315,10 @@ ChartElement _divBars(ChartElement e, Picks p) =>
     _mode(e, ChartWay.divergingBars, values: true, grow: true);
 ChartElement _divColumns(ChartElement e, Picks p) => _relink(
     _mode(e, ChartWay.divergingColumns, values: true, grow: true),
-    (l) => l.copyWith(sortBy: -1));
+    (l) => l.copyWith(sortBy: null));
 ChartElement _divLikert(ChartElement e, Picks p) => _relink(
     _mode(e, ChartWay.divergingLikert, values: true, grow: true),
-    (l) => l.copyWith(series: p.numbers.take(7).toList(), sortBy: -1));
+    (l) => l.copyWith(series: p.numbers.take(7).toList(), sortBy: null));
 
 String? _needsName(Picks p) =>
     p._names.isEmpty ? "a column of names to split by" : null;
@@ -1448,8 +1452,8 @@ ChartElement _pairsClean(ChartElement e, Picks p) => _plain(e).copyWith(
     showLegend: true,
     legend: e.legend.copyWith(placement: LegendPlacement.top),
     animation: _arrive(ChartAnimationPreset.grow, inTurn: true));
-ChartElement _pairsSplit(ChartElement e, Picks p) => _relink(_plain(e),
-    (l) => l.copyWith(split: p._names.isNotEmpty ? p._names.first : -1));
+ChartElement _pairsSplit(ChartElement e, Picks p) =>
+    _relink(_plain(e), (l) => l.copyWith(split: p._names.firstOrNull));
 
 ChartElement _stackKeyed(ChartElement e, Picks p) => _plain(e).copyWith(
     showLegend: true,
@@ -1686,7 +1690,11 @@ enum ChartModifier {
       };
 }
 
-/// picksOf sorts ticked [picks] of [range] by what they hold.
+/// picksOf sorts ticked [picks] of [range] by what they hold, each kind's
+/// columns given. The app reads the kinds from the sheet (picksFrom); a
+/// test names them outright, to judge the kinds on columns whose reading
+/// is not what it tests.
+@visibleForTesting
 Picks picksOf(DataSheet sheet, CellRange range, List<int> picks,
     List<int> numbers, List<int> dates, List<int> names) {
   return Picks(sheet, range, numbers: [
@@ -1699,6 +1707,35 @@ Picks picksOf(DataSheet sheet, CellRange range, List<int> picks,
     for (var p in picks)
       if (names.contains(p)) p
   ]);
+}
+
+/// picksFrom is [ticked] columns of [range] sorted by what each holds:
+/// [kindOf] a column counted from the range's first, read from the sheet
+/// (sheetColumnKinds) where it is not given.
+Picks picksFrom(DataSheet sheet, CellRange range, List<int> ticked,
+    {ColumnKind Function(int column)? kindOf}) {
+  var kinds = kindOf == null ? sheetColumnKinds(sheet, range) : null;
+  ColumnKind kind(int c) =>
+      kindOf?.call(c) ??
+      (c >= 0 && c < kinds!.length ? kinds[c] : ColumnKind.empty);
+  List<int> of(ColumnKind k) => [
+        for (var c in ticked)
+          if (kind(c) == k) c
+      ];
+  return picksOf(sheet, range, ticked, of(ColumnKind.numbers),
+      of(ColumnKind.dates), of(ColumnKind.names));
+}
+
+/// bestKind is the kind the gallery marks as the best fit for [p]'s ticked
+/// columns: ranked bars racing through the dates for dates with names,
+/// totals each date for dates alone, ranked bars for one number and a
+/// scatter for two; none without a number.
+ChartType? bestKind(Picks p) {
+  if (p.numbers.isEmpty) return null;
+  if (p.dates.isNotEmpty) {
+    return p._names.isNotEmpty ? ChartType.horizontalBar : ChartType.bar;
+  }
+  return p.numbers.length == 1 ? ChartType.horizontalBar : ChartType.scatter;
 }
 
 /// KindFit is how well a kind suits the ticked columns: [score] 1 for

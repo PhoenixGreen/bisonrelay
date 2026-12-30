@@ -8,8 +8,6 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart'
     show FindingMenu, menuMost;
-import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart'
-    show sheetColumnName;
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart'
     show panelRow, cell;
 
@@ -123,15 +121,15 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
     children: [
       panelRow([
         cell(
-            CanvasDropdown<int>(
+            CanvasDropdown<int?>(
               key: const ValueKey("dataRowsSort"),
               label: "Sort by",
-              value: link.sortBy.clamp(-1, link.range.cols - 1),
-              options: [(-1, "The sheet's order"), ...columns],
+              value: link.columnIn(link.sortBy),
+              options: [(null, "The sheet's order"), ...columns],
               onChanged: (c) => set(link.copyWith(sortBy: c)),
             ),
             flex: 3),
-        if (link.sortBy >= 0)
+        if (link.sortBy != null)
           cell(
               CanvasSegmented<bool>(
                 key: const ValueKey("dataRowsOrder"),
@@ -144,20 +142,20 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
       ]),
       // Each decides only the rows the one before left equal: a league's
       // goal difference, then goals scored.
-      if (link.sortBy >= 0)
+      if (link.sortBy != null)
         for (var i = 0; i < SheetLink.maxThenBy && i <= link.thenBy.length; i++)
           panelRow([
             cell(
-                CanvasDropdown<int>(
+                CanvasDropdown<int?>(
                   key: ValueKey("dataRowsThen-$i"),
                   label: "Then by",
                   value: i < link.thenBy.length
-                      ? link.thenBy[i].column.clamp(-1, link.range.cols - 1)
-                      : -1,
-                  options: [(-1, "—"), ...columns],
+                      ? link.columnIn(link.thenBy[i].column)
+                      : null,
+                  options: [(null, "—"), ...columns],
                   onChanged: (c) => set(link.copyWith(
                       thenBy: _thenBy(link.thenBy, i,
-                          c < 0 ? null : (column: c, descending: true)))),
+                          c == null ? null : (column: c, descending: true)))),
                 ),
                 flex: 3),
             if (i < link.thenBy.length)
@@ -174,7 +172,7 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
                   flex: 3),
           ]),
       // A table's positions stay 1, 2, 3 while its rows are sorted.
-      if (e is TableElement && link.sortBy >= 0)
+      if (e is TableElement && link.sortBy != null)
         CanvasToggle(
           key: const ValueKey("dataRowsNumbering"),
           label: "First column keeps its place",
@@ -188,21 +186,21 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
         options: [
           (0, "Every row"),
           for (var n in link.topsOffered)
-            (n, link.sortBy >= 0 ? "The top $n" : "The first $n"),
+            (n, link.sortBy != null ? "The top $n" : "The first $n"),
         ],
         onChanged: (n) => set(link.copyWith(top: n)),
       ),
       panelRow([
         cell(
-            CanvasDropdown<int>(
+            CanvasDropdown<int?>(
               key: const ValueKey("dataRowsWhere"),
               label: "Only where",
-              value: link.whereColumn.clamp(-1, link.range.cols - 1),
-              options: [(-1, "—"), ...columns],
+              value: link.columnIn(link.whereColumn),
+              options: [(null, "—"), ...columns],
               onChanged: (c) => set(link.copyWith(whereColumn: c)),
             ),
             flex: 3),
-        if (link.whereColumn >= 0)
+        if (link.whereColumn != null)
           cell(
               CanvasTextField(
                 key: const ValueKey("dataRowsIs"),

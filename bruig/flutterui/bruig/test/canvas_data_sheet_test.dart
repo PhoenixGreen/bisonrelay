@@ -543,6 +543,37 @@ void main() {
     ]);
   });
 
+  // A link's column fields name a column, or none. A file has always left
+  // out a field set to none, and an older file may say none as -1: either
+  // reads as none and is written again without it, so the saved form is
+  // what it was; a column set reads and writes as itself.
+  group("a link's column, or none", () {
+    for (var (field, read) in <(String, int? Function(SheetLink))>[
+      ("sortBy", (l) => l.sortBy),
+      ("whereColumn", (l) => l.whereColumn),
+      ("colourBy", (l) => l.colourBy),
+      ("through", (l) => l.through),
+      ("split", (l) => l.split),
+      ("pointNames", (l) => l.pointNames),
+    ]) {
+      test(field, () {
+        // whereColumn is kept only with words to meet.
+        var where = field == "whereColumn" ? {"where": ">5"} : const {};
+        var old = SheetLink.fromJson(
+            {"id": "s", "range": "A1:D4", field: -1, ...where})!;
+        expect(read(old), isNull, reason: "an older file's -1 is none");
+        expect(old.toJson().containsKey(field), isFalse);
+        var none = SheetLink.fromJson({"id": "s", "range": "A1:D4"})!;
+        expect(read(none), isNull);
+        var set = SheetLink.fromJson(
+            {"id": "s", "range": "A1:D4", field: 2, ...where})!;
+        expect(read(set), 2);
+        expect(set.toJson()[field], 2);
+        expect(SheetLink.fromJson(set.toJson()), set);
+      });
+    }
+  });
+
   test("a column put in or taken out moves every column a link names", () {
     var doc = CanvasDocument(sheets: [
       DataSheet(id: "s", cells: const [
@@ -560,7 +591,7 @@ void main() {
     expect(put.series, [2]);
     expect((put.sortBy, put.colourBy, put.pointNames), (2, 3, 4));
     var gone = link(columnsDeleted(doc, "s", 2, 1));
-    expect((gone.sortBy, gone.colourBy, gone.pointNames), (1, -1, 2));
+    expect((gone.sortBy, gone.colourBy, gone.pointNames), (1, null, 2));
   });
 
   // A colour rule colours its cells: wherever a column of them goes, so

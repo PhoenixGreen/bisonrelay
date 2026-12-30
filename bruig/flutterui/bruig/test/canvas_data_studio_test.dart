@@ -683,6 +683,9 @@ void main() {
       // Until the studio says [said], or two seconds have gone.
       Future<void> import(String name, String text, String said) async {
         FilePicker.platform = _Picker(name, text);
+        await tester
+            .ensureVisible(find.byKey(const ValueKey("dataStudioImport")));
+        await tester.pump();
         await tester.tap(find.byKey(const ValueKey("dataStudioImport")));
         for (var i = 0; i < 100 && !_says(tester, said); i++) {
           await tester.runAsync(

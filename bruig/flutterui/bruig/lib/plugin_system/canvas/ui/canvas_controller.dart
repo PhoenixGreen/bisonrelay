@@ -289,21 +289,6 @@ ElementTrack _pinnedAt(
   return track.withKey(at.copyWith(values: {...at.values, ...channels}));
 }
 
-/// FetchedRows is a sheet's last refresh this sitting, kept so the mapping
-/// controls can offer its fields and keep more or fewer of its rows without
-/// asking the source again.
-class FetchedRows {
-  /// fields is every path that led to a value in the first record.
-  final List<String> fields;
-
-  /// rows is the mapped table, and raw the same rows with the dates still in
-  /// them, for a chart choosing its points by date.
-  final List<List<String>> rows;
-  final List<List<String>> raw;
-
-  const FetchedRows(this.fields, this.rows, this.raw);
-}
-
 /// mixerMasterKey is the master strip where a channel's key is wanted.
 const mixerMasterKey = "\u0000master";
 

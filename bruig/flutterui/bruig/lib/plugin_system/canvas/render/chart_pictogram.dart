@@ -75,14 +75,21 @@ void paintPictogram(
   var k = 0;
   for (var (i, count) in shares.indexed) {
     var colour = itemColour(e, i);
+    // Each share's part is its own icons' places, as a waffle's squares.
+    var own = Path();
     for (var j = 0; j < count && k < n; j++, k++) {
+      var place = Rect.fromLTWH(
+          left + (k % cols) * cell, top + (k ~/ cols) * cell, cell, cell);
+      own.addRect(place);
       var slice = sliceProgress(e, reveal, k, n);
       if (slice.gone) continue;
-      var box = Rect.fromLTWH(
-              left + (k % cols) * cell, top + (k ~/ cols) * cell, cell, cell)
-          .deflate(cell * 0.08);
+      var box = place.deflate(cell * 0.08);
       canvas.drawPath(_pictoPath(e.pictoShape, chartGrown(box, slice.size)),
           Paint()..color = slice.tint(colour));
+    }
+    if (count > 0) {
+      notePart(ChartPartKind.mark, own.getBounds(),
+          series: 0, index: i, path: own);
     }
   }
 }

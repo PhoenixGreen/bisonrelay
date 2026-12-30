@@ -109,7 +109,7 @@ extension _TableStylePanel on _TableDesignState {
                 i + 1,
                 rule.copyWith(
                     name: rule.name.isEmpty ? "" : "${rule.name} (copy)"));
-            _set(t.copyWith(rules: rules));
+            _write.set(t.copyWith(rules: rules));
             _pick(TablePart.rule(i + 1));
           }),
           studioButton("Earlier",
@@ -125,7 +125,7 @@ extension _TableStylePanel on _TableDesignState {
           studioButton("Delete",
               key: const ValueKey("tableStyleDelete"),
               icon: Icons.delete_outline, onPressed: () {
-            _set(t.copyWith(rules: [...t.rules]..removeAt(i)));
+            _write.set(t.copyWith(rules: [...t.rules]..removeAt(i)));
             _pick(TablePart.table);
           }),
         ]),
@@ -517,7 +517,7 @@ extension _TableStylePanel on _TableDesignState {
     var rules = [...t.rules];
     var r = rules.removeAt(i);
     rules.insert(i + by, r);
-    _set(t.copyWith(rules: rules));
+    _write.set(t.copyWith(rules: rules));
     _pick(TablePart.rule(i + by));
   }
 }

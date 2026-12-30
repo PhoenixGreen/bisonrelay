@@ -124,7 +124,7 @@ List<PanelBit> _tableBits(
             names: source.fromRows
                 ? CanvasRowNames.suggestionsFor(presetById(source.preset))
                 : const [],
-            namesColumn: source.matchColumn < 0 ? 0 : source.matchColumn,
+            namesColumn: source.namingColumn,
             onOpenStudio: studioOpener(controller, e),
             onChanged: (rows) {
               begin();
@@ -147,7 +147,7 @@ List<PanelBit> _tableBits(
           trailing: source.kind.label,
           action: sourceRefreshButton(controller, e, whenOff: true),
           children: [
-            dataSourceSection(context, controller, e, write, begin, commit),
+            tableSourceSection(controller, e, write, begin, commit),
           ],
         ),
       ])

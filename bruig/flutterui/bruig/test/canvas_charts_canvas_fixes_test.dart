@@ -8,11 +8,10 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
-    show columnKinds, ColumnKind;
 
 // canvas_charts_canvas_fixes_test.dart is what building the Charts canvas
 // found (the owner, 2026-11-17: "test all of the table and chart designs ... look
@@ -29,14 +28,8 @@ ChartElement? made(ChartType kind, String name, String tsv, List<String> ticks,
     {double width = 480, double height = 300}) {
   var sheet = DataSheet(id: "s", cells: cellsOf(tsv));
   var range = sheet.used;
-  var kinds = columnKinds(sheet, range);
-  List<int> of(ColumnKind k) => [
-        for (var c = 0; c < kinds.length; c++)
-          if (kinds[c] == k) c
-      ];
   var head = sheet.cells.first;
-  var p = picksOf(sheet, range, [for (var t in ticks) head.indexOf(t)],
-      of(ColumnKind.numbers), of(ColumnKind.dates), of(ColumnKind.names));
+  var p = picksFrom(sheet, range, [for (var t in ticks) head.indexOf(t)]);
   var k = chartKinds.firstWhere((k) => k.type == kind);
   var preset = k.presets.firstWhere((p) => p.name == name);
   return presetChart(k, preset, p,
@@ -66,7 +59,7 @@ void main() {
   test("weeks, seasons and years are when; a group in runs is a name", () {
     ColumnKind kindOf(String tsv, int c) {
       var s = DataSheet(id: "s", cells: cellsOf(tsv));
-      return columnKinds(s, s.used)[c];
+      return sheetColumnKinds(s, s.used)[c];
     }
 
     expect(kindOf(seasons, 0), ColumnKind.dates, reason: "Season 2023…");

@@ -339,8 +339,8 @@ void main() {
               const DataSource(), coinGeckoMarkets.choices.first.$1));
       // The option the hint sends a person to, as the menu words it.
       var choice = tester
-          .widgetList<CanvasDropdown<String>>(
-              find.byType(CanvasDropdown<String>))
+          .widgetList<CanvasDropdown<String?>>(
+              find.byType(CanvasDropdown<String?>))
           .singleWhere((d) => d.label == coinGeckoMarkets.choiceLabel);
       var option = choice.options.last.$2;
       var hint = hints(tester).singleWhere((h) => h.contains("fixed lists"));

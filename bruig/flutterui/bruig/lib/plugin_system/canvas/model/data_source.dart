@@ -174,9 +174,14 @@ class DataSource {
 
   /// matchColumn is the column that says which row is which across a refresh
   /// (the team's name, usually), for the columns marked [SourceColumn.keep].
-  /// Minus one matches by row number, which is only right for a source whose
+  /// Null matches by position, which is only right for a source whose
   /// order never changes.
-  final int matchColumn;
+  final int? matchColumn;
+
+  /// namingColumn is the column whose words name each row, as a sheet's own
+  /// columns and the rows asked for by name are matched on: [matchColumn],
+  /// else the first.
+  int get namingColumn => matchColumn ?? 0;
 
   final DataShape shape;
 
@@ -209,14 +214,14 @@ class DataSource {
     this.path = "",
     this.rowsPath = "",
     this.columns = const [],
-    this.matchColumn = -1,
+    this.matchColumn,
     this.shape = DataShape.records,
     this.preset = "",
     this.fetchedAt,
     this.fromRows = false,
     this.most = 0,
     this.interval = const SourceInterval(),
-  });
+  }) : assert(matchColumn == null || matchColumn >= 0);
 
   /// _defaults is one as made: what a saved one means by leaving a
   /// field out.
@@ -230,6 +235,10 @@ class DataSource {
       _fetchedAtKey = "at";
 
   bool get on => kind != DataKind.typed && path.isNotEmpty;
+
+  /// _same is what copyWith is given for a match column it leaves as it is,
+  /// so null can say "by position": no column is negative.
+  static const _same = -0x7fffffff;
 
   /// fetchedSays is when the numbers last arrived, as every panel writes
   /// it; null before they first did.
@@ -246,7 +255,7 @@ class DataSource {
     String? path,
     String? rowsPath,
     List<SourceColumn>? columns,
-    int? matchColumn,
+    int? matchColumn = _same,
     DataShape? shape,
     String? preset,
     DateTime? fetchedAt,
@@ -259,7 +268,7 @@ class DataSource {
         path: path ?? this.path,
         rowsPath: rowsPath ?? this.rowsPath,
         columns: columns ?? this.columns,
-        matchColumn: matchColumn ?? this.matchColumn,
+        matchColumn: matchColumn == _same ? this.matchColumn : matchColumn,
         shape: shape ?? this.shape,
         preset: preset ?? this.preset,
         fetchedAt: fetchedAt ?? this.fetchedAt,
@@ -277,8 +286,10 @@ class DataSource {
     next.insert(to, next.removeAt(from));
     return copyWith(
       columns: next,
-      matchColumn:
-          matchColumn < 0 ? matchColumn : movedIndex(matchColumn, from, to),
+      matchColumn: switch (matchColumn) {
+        var m? => movedIndex(m, from, to),
+        null => null,
+      },
     );
   }
 
@@ -301,7 +312,10 @@ class DataSource {
         for (var i = 0; i < n; i++) const SourceColumn(keep: true),
         ...columns.sublist(at),
       ],
-      matchColumn: matchColumn >= at ? matchColumn + n : matchColumn,
+      matchColumn: switch (matchColumn) {
+        var m? when m >= at => m + n,
+        var m => m,
+      },
     );
   }
 
@@ -314,9 +328,10 @@ class DataSource {
         for (var i = 0; i < columns.length; i++)
           if (i != at) columns[i],
       ],
-      matchColumn: matchColumn < 0
-          ? matchColumn
-          : (indexAfterRemoval(matchColumn, at) ?? -1),
+      matchColumn: switch (matchColumn) {
+        var m? => indexAfterRemoval(m, at),
+        null => null,
+      },
     );
   }
 
@@ -326,7 +341,7 @@ class DataSource {
         if (rowsPath.isNotEmpty) _rowsPathKey: rowsPath,
         if (columns.isNotEmpty)
           _columnsKey: [for (var c in columns) c.toJson()],
-        if (matchColumn >= 0) _matchKey: matchColumn,
+        if (matchColumn != null) _matchKey: matchColumn,
         if (shape != _defaults.shape) "shape": shape.name,
         if (preset.isNotEmpty) "preset": preset,
         if (fetchedAt != null) _fetchedAtKey: fetchedAt!.toIso8601String(),
@@ -341,7 +356,11 @@ class DataSource {
         rowsPath: jsonString(json[_rowsPathKey], _defaults.rowsPath),
         columns: jsonObjects(json[_columnsKey], SourceColumn.fromJson,
             most: DataSheet.maxColumns),
-        matchColumn: jsonInt(json[_matchKey], _defaults.matchColumn),
+        // By position where none is named: an older file wrote that -1.
+        matchColumn: switch (jsonInt(json[_matchKey], -1)) {
+          >= 0 && var m => m,
+          _ => null,
+        },
         shape: jsonEnum(DataShape.values, json["shape"], DataShape.records),
         preset: jsonString(json["preset"], _defaults.preset),
         fetchedAt: DateTime.tryParse(jsonString(json[_fetchedAtKey], "")),
@@ -632,7 +651,7 @@ List<List<String>> keepColumns(
 
   // What identifies a row: its match column, else where it is.
   String key(List<List<String>> rows, int i) =>
-      match >= 0 && match < rows[i].length
+      match != null && match < rows[i].length
           ? rows[i][match].trim().toLowerCase()
           : "#${i - 1}";
   var was = <String, List<String>>{
@@ -667,4 +686,71 @@ List<List<String>> keepHeaders(
     out.first[c] = was[c];
   }
   return out;
+}
+
+/// FetchedRows is a sheet's last refresh this sitting, kept so the mapping
+/// controls can offer its fields and keep more or fewer of its rows without
+/// asking the source again.
+class FetchedRows {
+  /// fields is every path that led to a value in the first record.
+  final List<String> fields;
+
+  /// rows is the mapped table, and raw the same rows with the dates still in
+  /// them, for a chart choosing its points by date.
+  final List<List<String>> rows;
+  final List<List<String>> raw;
+
+  const FetchedRows(this.fields, this.rows, this.raw);
+}
+
+/// rowsMissingFrom is what was asked for by name and did not come back,
+/// matched on the loose key ("Bitcoin Cash" as bitcoin-cash). The message
+/// names them, and the refresh keeps their rows.
+List<String> rowsMissingFrom(
+    List<String> wanted, List<List<String>> rows, int at,
+    {String Function(String)? idOf}) {
+  if (wanted.isEmpty) return const [];
+  var key = idOf ?? asRowKey;
+  var came = <String>{
+    for (var row in rows)
+      if (at < row.length) key(row[at]),
+  };
+  // Rows name the coin and the key is the id, nearly always one word; where
+  // a source files it otherwise, this says so.
+  return [
+    for (var key in wanted)
+      if (!came.contains(key)) key,
+  ];
+}
+
+/// spareFields are the refresh's paths with no column, in offer order, so
+/// the list and "the third spare one" agree.
+List<String> spareFields(List<SourceColumn> columns, List<String> fields) => [
+      for (var field in fields)
+        if (!columns.any((c) => c.path == field || c.template == field)) field,
+    ];
+
+/// withSeriesBound is [source] and [link] with series [index] drawn from
+/// the source's column [column]. Past the source's columns it is a new
+/// field's column, added to the source and named after it; below zero is
+/// typed, the series no longer drawn from the source. Null where [column]
+/// names no spare field.
+(DataSource, SheetLink)? withSeriesBound(DataSource source, SheetLink link,
+    int index, int column, List<String> fields) {
+  var at = column;
+  if (at >= source.columns.length) {
+    var spare = spareFields(source.columns, fields);
+    var which = at - source.columns.length;
+    if (which < 0 || which >= spare.length) return null;
+    var path = spare[which];
+    at = source.columns.length;
+    source = source.copyWith(
+        columns: [...source.columns, SourceColumn(header: path, path: path)]);
+  }
+  var p = at < 0 ? -1 : at - link.range.c0;
+  var next = <int>[
+    for (var (i, s) in link.series.indexed) i == index ? p : s,
+    if (index >= link.series.length) p,
+  ]..removeWhere((s) => s < 0);
+  return (source, link.copyWith(series: next));
 }

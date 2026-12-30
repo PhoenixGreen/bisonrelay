@@ -2,13 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_api_keys.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_network.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_picture_cache.dart';
+import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
 import 'package:bruig/storage_manager.dart';
-import 'package:flutter/foundation.dart';
 
 // canvas_data.dart fetches what a data source describes. Reading a file is
 // the ordinary way: whatever collects the data writes JSON somewhere and
@@ -381,4 +384,77 @@ Future<String?> _storePicture(String address) async {
   } finally {
     client.close(force: true);
   }
+}
+
+/// SheetFetched is what a refresh of a sheet brought, header first, or why
+/// nothing came; any rows asked for by name that did not come back; and
+/// [all] the rows before the source kept some (DataSource.kept), so how
+/// many are kept can change without asking again.
+class SheetFetched {
+  final List<List<String>>? rows;
+  final String? problem;
+  final List<String> missing;
+  final FetchedRows? all;
+  const SheetFetched(this.rows, {this.missing = const [], this.all})
+      : problem = null;
+  const SheetFetched.failed(this.problem)
+      : rows = null,
+        missing = const [],
+        all = null;
+  bool get worked => rows != null;
+}
+
+/// sourceAsAsked is [source] as it is asked: for a preset whose choice is the
+/// sheet's own rows (the coins in its first column), the address built
+/// from [current]'s rows now, never saved, since the rows change.
+(DataSource, List<String>) sourceAsAsked(
+    DataSource source, List<List<String>> current) {
+  var preset = presetById(source.preset);
+  if (!source.fromRows || preset == null || !preset.choiceFromRows) {
+    return (source, const []);
+  }
+  var at = source.namingColumn;
+  var wanted = [
+    for (var row in current.skip(1))
+      if (at < row.length && CanvasRowNames.idFor(preset, row[at]).isNotEmpty)
+        CanvasRowNames.idFor(preset, row[at]),
+  ];
+  if (wanted.isEmpty) return (source, const []);
+  return (source.copyWith(path: preset.address(wanted.join(","))), wanted);
+}
+
+/// fetchSheetRows reads [source] for a sheet now holding [current]: the
+/// rows mapped, the preset's second look (the form guide) taken, rows asked
+/// for and not sent kept from [current], pictures collected, and as many
+/// rows kept as the source says.
+Future<SheetFetched> fetchSheetRows(
+    DataSource source, List<List<String>> current,
+    {required bool allowed, required bool proxied}) async {
+  var (asking, wanted) = sourceAsAsked(source, current);
+  var preset = presetById(source.preset);
+  var result = await loadData(asking, allowFetching: allowed, proxied: proxied);
+  if (!result.worked) return SheetFetched.failed(result.problem);
+  var rows = result.rows!;
+  if (preset?.derive != null) {
+    rows = await preset!.derive!(rows, asking,
+        (url) => fetchJsonAt(url, allowFetching: allowed, proxied: proxied));
+  }
+  var missing = rowsMissingFrom(wanted, rows, asking.namingColumn,
+      idOf:
+          preset == null ? null : (cell) => CanvasRowNames.idFor(preset, cell));
+  if (missing.isNotEmpty) {
+    var at = asking.namingColumn;
+    rows = [
+      ...rows,
+      for (var row in current.skip(1))
+        if (at < row.length &&
+            preset != null &&
+            missing.contains(CanvasRowNames.idFor(preset, row[at])))
+          row,
+    ];
+  }
+  rows =
+      await collectPictures(rows, asking, allowFetching: allowed && !proxied);
+  return SheetFetched(asking.kept(rows, result.raw),
+      missing: missing, all: FetchedRows(result.fields, rows, result.raw));
 }

@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -9,8 +12,6 @@ import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:flutter/painting.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chart_presets_test.dart is the Charts tab's gallery as a model:
 // every kind reads ticked columns or says what it needs; every starting
@@ -276,7 +277,7 @@ void main() {
     expect(shown, [6, 4, 3], reason: "nothing lost");
     var bins = chartDataOf(
         sheet,
-        link.copyWith(top: 0, others: false, bins: 3, sortBy: -1),
+        link.copyWith(top: 0, others: false, bins: 3, sortBy: null),
         const ChartData());
     expect(bins.data.categories, hasLength(3));
     expect(bins.data.series.single.values.fold(0.0, (a, b) => a + b), 6);

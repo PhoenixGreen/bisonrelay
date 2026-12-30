@@ -65,12 +65,13 @@ ChartShown chartBlend(ChartShown a, ChartShown b, double f) {
 /// _throughDates is the dates a chart plays through, each once, in the
 /// order the sheet first has them.
 List<String> _throughDates(DataSheet sheet, SheetLink link) {
-  if (link.through < 0 || link.through >= link.range.cols) return const [];
   var g = link.range;
-  return {
-    for (var r = g.r0 + 1; r <= g.r1; r++)
-      sheetShown(sheet, r, g.c0 + link.through)
-  }.toList();
+  if (link.through case var t? when t < g.cols) {
+    return {
+      for (var r = g.r0 + 1; r <= g.r1; r++) sheetShown(sheet, r, g.c0 + t)
+    }.toList();
+  }
+  return const [];
 }
 
 /// _kept is what each chart playing or stepping on a sheet has worked out

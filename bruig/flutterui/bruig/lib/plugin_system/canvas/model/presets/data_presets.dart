@@ -49,7 +49,7 @@ class DataPreset {
   final String rowsPath;
 
   /// matchColumn identifies a row across a refresh. See DataSource.
-  final int matchColumn;
+  final int? matchColumn;
 
   /// hiddenHeaders are the columns whose names are kept for the mapping but
   /// not drawn, such as a league table's position and badge.
@@ -106,7 +106,7 @@ class DataPreset {
     required this.address,
     required this.rowsPath,
     required this.columns,
-    this.matchColumn = -1,
+    this.matchColumn,
     this.choiceFromRows = false,
     this.rowNoun = "",
     this.rowNames = const [],

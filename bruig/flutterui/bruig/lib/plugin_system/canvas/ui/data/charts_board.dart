@@ -5,7 +5,7 @@ part of 'data_charts_design.dart';
 // numbers. Part of ChartsDesignState: its fields, lifecycle and build are in
 // data_charts_design.dart.
 
-extension ChartsBoard on ChartsDesignState {
+extension _ChartsBoard on ChartsDesignState {
   Widget _left(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
     var charts = viewsOf(c.document, widget.sheetId).whereType<ChartElement>();
@@ -95,13 +95,10 @@ extension ChartsBoard on ChartsDesignState {
                 label: "+ New chart",
                 filled: true,
                 onTap: () => setState(() {
-                      _gallery = _startingPicks();
+                      _gallery =
+                          _ChartGallery(_startingPicks(), style: e.style);
                       _offering = null;
                       _boardOn = false;
-                      _galleryKind = null;
-                      _galleryPreset = null;
-                      _galleryMods = {};
-                      _galleryStyle = e.style;
                     })),
           ),
           const SizedBox(height: 6),
@@ -162,8 +159,9 @@ extension ChartsBoard on ChartsDesignState {
                           borderRadius: BorderRadius.circular(7),
                           child: CustomPaint(
                             size: Size.infinite,
-                            painter: _ViewThumb(v, c.images,
-                                c.document.background.spec.background),
+                            painter: FittedElementPainter(
+                                v, c.document.background.spec.background,
+                                images: c.images),
                           ),
                         ),
                       ),
@@ -188,7 +186,7 @@ extension ChartsBoard on ChartsDesignState {
             padding: const EdgeInsets.all(12),
             child:
                 Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              _Menu<PageLayout>(
+              studioDrop<PageLayout>(
                   key: const ValueKey("chartsLayout"),
                   value: _pageLayout,
                   options: [for (var l in PageLayout.values) (l, l.label)],
@@ -199,7 +197,7 @@ extension ChartsBoard on ChartsDesignState {
                   label: "Lay them out together",
                   filled: true,
                   onTap: _layOut),
-              _hint(context,
+              const CanvasHint(
                   "The ones on this page, filling it below where the top one is, as one step to undo."),
             ]),
           ),
@@ -213,7 +211,7 @@ extension ChartsBoard on ChartsDesignState {
   void _layOut() {
     var views = _onPage;
     if (views.isEmpty) return;
-    _end();
+    _write.end();
     c.layOutPage(views, _pageLayout);
   }
 
@@ -222,22 +220,25 @@ extension ChartsBoard on ChartsDesignState {
     var numbers = _numbers(col);
     // A column of weeks or years says so: the gallery reads it as when.
     var when = _kindOf(col) == ColumnKind.dates;
+    var ticked = _gallery?.columns.contains(col) ?? false;
     return Material(
       color: colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(7),
           side: BorderSide(
-              color: _offering == col || (_gallery?.contains(col) ?? false)
+              color: _offering == col || ticked
                   ? colors.primary
                   : colors.outlineVariant,
-              width: _gallery?.contains(col) ?? false ? 2 : 1)),
+              width: ticked ? 2 : 1)),
       child: InkWell(
         key: ValueKey("chartsColumn-$col"),
         borderRadius: BorderRadius.circular(7),
         onTap: () => setState(() {
-          var g = _gallery;
-          if (g != null) {
-            _gallery = g.contains(col) ? ([...g]..remove(col)) : [...g, col];
+          if (_gallery case var g?) {
+            // A new list at each tick: the gallery's Picks are kept by it.
+            g.columns = g.columns.contains(col)
+                ? ([...g.columns]..remove(col))
+                : [...g.columns, col];
           } else {
             _offering = _offering == col ? null : col;
           }
@@ -293,7 +294,8 @@ extension ChartsBoard on ChartsDesignState {
                   label: "Labels",
                   onTap: () {
                     _setLink(l.copyWith(
-                        labels: col, through: l.through == col ? -1 : null));
+                        labels: col,
+                        through: l.through == col ? null : l.through));
                     setState(() => _offering = null);
                   }),
             if (numbers && !l.series.contains(col))

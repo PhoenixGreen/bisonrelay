@@ -1,16 +1,16 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/tile_maps.dart';
 import 'package:bruig/plugin_system/canvas/model/world_map.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
-    show columnKinds, ColumnKind;
-import 'package:flutter/painting.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // canvas_chart_analysis_test.dart is the kinds and ways analysis needs:
 // box plots, bump lines, marimekkos, sized scatters, tile and world maps.
@@ -64,7 +64,7 @@ void main() {
     ColumnKind kindOf(String tsv) {
       var s = DataSheet(
           id: "s", cells: [for (var l in tsv.split("\n")) l.split("\t")]);
-      return columnKinds(s, s.used)[1];
+      return sheetColumnKinds(s, s.used)[1];
     }
 
     expect(kindOf("Club\tMatchday\nA\t80\nB\t130"), ColumnKind.numbers);

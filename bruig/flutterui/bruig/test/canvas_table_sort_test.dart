@@ -383,7 +383,7 @@ void main() {
         ],
       })!;
       expect(read.thenBy, [(column: 2, descending: true)]);
-      expect(_points.copyWith(sortBy: -1, thenBy: [_scored]).toJson(),
+      expect(_points.copyWith(sortBy: null, thenBy: [_scored]).toJson(),
           isNot(contains("thenBy")),
           reason: "nothing to break the ties of");
     });

@@ -69,12 +69,12 @@ extension _TableStage on _TableDesignState {
                   var room = next[j] + next[j + 1];
                   next[j] = (next[j] + by).clamp(12.0, room - 12).toDouble();
                   next[j + 1] = room - next[j];
-                  _live(t.copyWith(columnWidths: next));
+                  _write.live(t.copyWith(columnWidths: next));
                 },
                 onHorizontalDragEnd: (_) {
                   if (_dragging == null) return;
                   setState(() => _dragging = null);
-                  _end();
+                  _write.end();
                 },
                 child: CustomPaint(
                   key: const ValueKey("tableDesignStage"),

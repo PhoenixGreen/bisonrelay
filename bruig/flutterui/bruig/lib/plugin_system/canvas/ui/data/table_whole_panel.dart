@@ -5,7 +5,7 @@ part of 'data_table_design.dart';
 // data_table_design.dart.
 
 extension _TableWholePanel on _TableDesignState {
-  (List<Widget>, List<Widget>) _tablePanel(BuildContext context) {
+  (List<Widget>, List<Widget>) _wholeTablePanel(BuildContext context) {
     var st = dataStyleNamed(t.dataStyle);
     var link = linkOf(t);
     var linked = link != null && c.sheetById(link.sheet) != null;
@@ -25,7 +25,7 @@ extension _TableWholePanel on _TableDesignState {
               ],
               onChanged: (name) {
                 if (dataStyleNamed(name) case var s?) {
-                  _set(tableInStyle(t, s));
+                  _write.set(tableInStyle(t, s));
                 }
               }),
           studioButton("Canvas colours",
@@ -34,7 +34,8 @@ extension _TableWholePanel on _TableDesignState {
               tooltip:
                   "Colours taken from the canvas's background and what is on it",
               onPressed: () {
-            _set(tableInColours(t, canvasColoursOf(c.document, except: t.id)));
+            _write.set(
+                tableInColours(t, canvasColoursOf(c.document, except: t.id)));
           }),
         ], flex: [
           3,
@@ -43,16 +44,20 @@ extension _TableWholePanel on _TableDesignState {
         const SizedBox(height: 8),
         studioRow([
           _typeface("tableCellFont", t.cellSpec,
-              (spec) => _set(t.copyWith(cellSpec: spec))),
+              (spec) => _write.set(t.copyWith(cellSpec: spec))),
           _slider(
               "Size",
               t.cellSpec.fontSize,
               (min: 6, max: 72),
               20,
-              (v) => _live(
+              (v) => _write.live(
                   t.copyWith(cellSpec: t.cellSpec.copyWith(fontSize: v)))),
-          _swatches("tableCellInk", "Words", t.cellSpec.color,
-              (v) => _set(t.copyWith(cellSpec: t.cellSpec.copyWith(color: v))),
+          _swatches(
+              "tableCellInk",
+              "Words",
+              t.cellSpec.color,
+              (v) => _write
+                  .set(t.copyWith(cellSpec: t.cellSpec.copyWith(color: v))),
               none: false),
         ], flex: [
           3,
@@ -61,30 +66,16 @@ extension _TableWholePanel on _TableDesignState {
         ]),
       ],
       [
-        studioSection(
-            remember: "table.style",
-            icon: Icons.palette_outlined,
-            title: "Style",
+        studioStyleSection(
+            id: "table",
+            e: t,
+            style: st,
             summary: st?.name ?? "Its own",
-            children: [
-              studioGroup(
-                  "",
-                  [
-                    DataStylePicker(
-                        key: const ValueKey("tableStyles"),
-                        element: t,
-                        onPick: (s) => _set(tableInStyle(t, s))),
-                    if (st != null)
-                      studioButton("The whole page in ${st.name}",
-                          key: const ValueKey("tableStylePage"),
-                          icon: Icons.auto_awesome,
-                          tooltip: "Every chart, table and word on this page, "
-                              "and its ground, as one step to undo",
-                          onPressed: () => c.stylePage(st)),
-                  ],
-                  help: "Its colours, typefaces, rules and corners at once; "
-                      "the cells and their styles stay."),
-            ]),
+            onPick: (s) => _write.set(tableInStyle(t, s)),
+            controller: c,
+            write: _write,
+            help: "Its colours, typefaces, rules and corners at once; the "
+                "cells and their styles stay."),
         if (linked) _rowsShown(context, link),
         studioSection(
             remember: "table.styles",
@@ -148,13 +139,13 @@ extension _TableWholePanel on _TableDesignState {
               studioGroup("", [
                 studioRow([
                   _swatches("tableCellFill", "Fill", t.cellFill,
-                      (v) => _set(t.copyWith(cellFill: v))),
+                      (v) => _write.set(t.copyWith(cellFill: v))),
                   if (t.zebra)
                     _swatches(
                         "tableZebraFill",
                         "Stripe",
                         t.zebraFill,
-                        (v) => _set(
+                        (v) => _write.set(
                             t.copyWith(zebraFill: v.withValues(alpha: 0.1))))
                   else
                     const SizedBox.shrink(),
@@ -164,7 +155,7 @@ extension _TableWholePanel on _TableDesignState {
                     label: "Stripes",
                     note: "every other row",
                     value: t.zebra,
-                    onChanged: (v) => _set(t.copyWith(zebra: v))),
+                    onChanged: (v) => _write.set(t.copyWith(zebra: v))),
               ]),
               studioGroup("Padding", [
                 // One figure until somebody wants four: a title row often wants
@@ -176,7 +167,7 @@ extension _TableWholePanel on _TableDesignState {
                       (true, "All the same"),
                       (false, "Each side")
                     ],
-                    onChanged: (even) => _set(even
+                    onChanged: (even) => _write.set(even
                         ? t.copyWith(evenPadding: true)
                         : t.copyWith(
                             padTop: t.topPad,
@@ -186,27 +177,39 @@ extension _TableWholePanel on _TableDesignState {
                 if (t.evenPadding)
                   studioRow([
                     _slider("Padding", t.cellPadding, TableRange.padding, 10,
-                        (v) => _live(t.copyWith(cellPadding: v))),
+                        (v) => _write.live(t.copyWith(cellPadding: v))),
                     _slider("Pictures", t.pictureScale, TableRange.pictureScale,
-                        1, (v) => _live(t.copyWith(pictureScale: v)),
+                        1, (v) => _write.live(t.copyWith(pictureScale: v)),
                         percent: true, step: 0.05),
                   ])
                 else ...[
                   studioRow([
                     _slider("Top", t.topPad, TableRange.padding, t.cellPadding,
-                        (v) => _live(t.copyWith(padTop: v))),
-                    _slider("Bottom", t.bottomPad, TableRange.padding,
-                        t.cellPadding, (v) => _live(t.copyWith(padBottom: v))),
+                        (v) => _write.live(t.copyWith(padTop: v))),
+                    _slider(
+                        "Bottom",
+                        t.bottomPad,
+                        TableRange.padding,
+                        t.cellPadding,
+                        (v) => _write.live(t.copyWith(padBottom: v))),
                   ]),
                   studioRow([
-                    _slider("Left", t.leftPad, TableRange.padding,
-                        t.cellPadding, (v) => _live(t.copyWith(padLeft: v))),
-                    _slider("Right", t.rightPad, TableRange.padding,
-                        t.cellPadding, (v) => _live(t.copyWith(padRight: v))),
+                    _slider(
+                        "Left",
+                        t.leftPad,
+                        TableRange.padding,
+                        t.cellPadding,
+                        (v) => _write.live(t.copyWith(padLeft: v))),
+                    _slider(
+                        "Right",
+                        t.rightPad,
+                        TableRange.padding,
+                        t.cellPadding,
+                        (v) => _write.live(t.copyWith(padRight: v))),
                   ]),
                   studioRow([
                     _slider("Pictures", t.pictureScale, TableRange.pictureScale,
-                        1, (v) => _live(t.copyWith(pictureScale: v)),
+                        1, (v) => _write.live(t.copyWith(pictureScale: v)),
                         percent: true, step: 0.05),
                     const SizedBox.shrink(),
                   ]),
@@ -233,26 +236,26 @@ extension _TableWholePanel on _TableDesignState {
                       for (var g in TableGrid.values)
                         (g, g.label.replaceAll(" only", ""))
                     ],
-                    onChanged: (v) => _set(t.copyWith(grid: v))),
+                    onChanged: (v) => _write.set(t.copyWith(grid: v))),
                 if (t.grid != TableGrid.none)
                   studioRow([
                     _swatches("tableGridColour", "Colour", t.gridColor,
-                        (v) => _set(t.copyWith(gridColor: v)),
+                        (v) => _write.set(t.copyWith(gridColor: v)),
                         none: false),
                     _slider("Thickness", t.gridWidth, (min: 0, max: 6), 1,
-                        (v) => _live(t.copyWith(gridWidth: v)),
+                        (v) => _write.live(t.copyWith(gridWidth: v)),
                         decimals: 1, step: 0.5),
                   ]),
                 studioRow([
                   _slider("Corners", t.cornerRadius, TableRange.corner, 6,
-                      (v) => _live(t.copyWith(cornerRadius: v))),
+                      (v) => _write.live(t.copyWith(cornerRadius: v))),
                   const SizedBox.shrink(),
                 ]),
                 StudioSwitchRow(
                     key: const ValueKey("tableOutline"),
                     label: "Outline round it",
                     value: t.showOutline,
-                    onChanged: (v) => _set(t.copyWith(showOutline: v))),
+                    onChanged: (v) => _write.set(t.copyWith(showOutline: v))),
               ]),
             ]),
         studioSection(
@@ -275,19 +278,19 @@ extension _TableWholePanel on _TableDesignState {
                     key: const ValueKey("tableHeaderRow"),
                     label: "Header row",
                     value: t.headerRow,
-                    onChanged: (v) => _set(t.copyWith(headerRow: v))),
+                    onChanged: (v) => _write.set(t.copyWith(headerRow: v))),
                 StudioSwitchRow(
                     key: const ValueKey("tableHeaderColumn"),
                     label: "Header column",
                     note: "the first",
                     value: t.headerColumn,
-                    onChanged: (v) => _set(t.copyWith(headerColumn: v))),
+                    onChanged: (v) => _write.set(t.copyWith(headerColumn: v))),
                 studioSeg<ColumnSizing>(
                     id: "tableColumns",
                     label: "Column widths",
                     value: t.columnSizing,
                     options: [for (var s in t.sizingsOffered) (s, s.label)],
-                    onChanged: (v) => _set(t.withColumnSizing(v))),
+                    onChanged: (v) => _write.set(t.withColumnSizing(v))),
                 studioSeg<bool>(
                     id: "tableGroupRows",
                     label: "Rows with only a first cell",
@@ -296,7 +299,7 @@ extension _TableWholePanel on _TableDesignState {
                       (false, "Like the rest"),
                       (true, "Headings across")
                     ],
-                    onChanged: (v) => _set(t.copyWith(groupRows: v))),
+                    onChanged: (v) => _write.set(t.copyWith(groupRows: v))),
                 studioSeg<bool>(
                     id: "tableCards",
                     label: "Columns after the first",
@@ -305,7 +308,7 @@ extension _TableWholePanel on _TableDesignState {
                       (false, "One table"),
                       (true, "Cards apart")
                     ],
-                    onChanged: (v) => _set(t.copyWith(cards: v))),
+                    onChanged: (v) => _write.set(t.copyWith(cards: v))),
                 if (t.cards && t.columnCount > 1)
                   studioRow([
                     studioDrop<int?>(
@@ -323,46 +326,30 @@ extension _TableWholePanel on _TableDesignState {
                                   : t.cell(0, col).trim()
                             ),
                         ],
-                        onChanged: (v) =>
-                            _set(t.copyWith(picked: v, noPicked: v == null))),
+                        onChanged: (v) => _write
+                            .set(t.copyWith(picked: v, noPicked: v == null))),
                     if (t.picked != null)
                       studioText(
                           key: const ValueKey("tableRibbon"),
                           label: "Its ribbon",
                           value: t.ribbon,
                           hint: "Most popular",
-                          onChanged: (v) => _live(t.copyWith(ribbon: v)))
+                          onChanged: (v) => _write.live(t.copyWith(ribbon: v)))
                     else
                       const SizedBox.shrink(),
                   ]),
               ]),
             ]),
         // Sharp at any size, its words still words.
-        studioSection(
-            remember: "table.save",
-            icon: Icons.save_alt,
-            title: "Save it",
-            summary: "As SVG or PDF, sharp at any size",
-            children: [
-              studioGroup(
-                  "",
-                  [
-                    studioButtons([
-                      for (var f in VectorFormat.values)
-                        studioButton(f.label,
-                            key: ValueKey("tableSave-${f.extension}"),
-                            icon: Icons.download_outlined,
-                            tooltip: "This table as an ${f.label}: lines and "
-                                "words, not pixels",
-                            onPressed: () => saveElementAs(context, t, f,
-                                images: c.images,
-                                ground: c.document.background.spec.background)),
-                    ]),
-                  ],
-                  help: "Its words stay words and its lines stay lines, so "
-                      "it prints sharp and can be edited in a drawing "
-                      "program. Pictures in its cells go in as pictures."),
-            ]),
+        studioSaveSection(context,
+            id: "table",
+            e: t,
+            controller: c,
+            images: c.images,
+            what: (f) => "This table as an $f: lines and words, not pixels",
+            help: "Its words stay words and its lines stay lines, so it "
+                "prints sharp and can be edited in a drawing program. "
+                "Pictures in its cells go in as pictures."),
         studioSection(
             remember: "table.motion",
             icon: Icons.animation,
@@ -377,7 +364,7 @@ extension _TableWholePanel on _TableDesignState {
                         label: "Arrives",
                         value: t.turn,
                         options: [for (var v in TableTurn.values) (v, v.label)],
-                        onChanged: (v) => _set(t.copyWith(turn: v))),
+                        onChanged: (v) => _write.set(t.copyWith(turn: v))),
                   ],
                   help: "Whole, or a row or a column at a time, as it "
                       "arrives on the canvas."),
@@ -391,7 +378,7 @@ extension _TableWholePanel on _TableDesignState {
   Widget _rowsShown(BuildContext context, SheetLink link) {
     var sheet = c.sheetById(link.sheet)!;
     void set(SheetLink next) {
-      _end();
+      _write.end();
       c.setLink(t, next);
     }
 
@@ -401,7 +388,7 @@ extension _TableWholePanel on _TableDesignState {
     ];
     String name(int col) =>
         columns.firstWhere((x) => x.$1 == col, orElse: () => (col, "?")).$2;
-    var sorted = link.sortBy >= 0;
+    var sorted = link.sortBy != null;
     return studioSection(
         remember: "table.rows",
         icon: Icons.format_list_numbered,
@@ -411,10 +398,10 @@ extension _TableWholePanel on _TableDesignState {
               ? "Every row"
               : "${sorted ? "Top" : "First"} ${link.top}",
           sorted
-              ? "by ${name(link.sortBy)}, ${link.descending ? "largest" : "smallest"} first"
+              ? "by ${name(link.sortBy!)}, ${link.descending ? "largest" : "smallest"} first"
               : "the sheet's order",
-          if (link.whereColumn >= 0 && link.where.trim().isNotEmpty)
-            "${name(link.whereColumn)} ${link.where.trim()}",
+          if (link.whereColumn case var w? when link.where.trim().isNotEmpty)
+            "${name(w)} ${link.where.trim()}",
         ].join(" · "),
         children: [
           studioGroup(
@@ -450,10 +437,10 @@ extension _TableWholePanel on _TableDesignState {
                   "club while a chart of the same sheet shows the top five."),
           studioGroup("In order of", [
             studioRow([
-              studioDrop<int>(
+              studioDrop<int?>(
                   key: const ValueKey("tableRowsSort"),
-                  value: link.sortBy.clamp(-1, link.range.cols - 1),
-                  options: [(-1, "The sheet's own order"), ...columns],
+                  value: link.columnIn(link.sortBy),
+                  options: [(null, "The sheet's own order"), ...columns],
                   onChanged: (v) => set(link.copyWith(sortBy: v))),
               if (sorted)
                 studioSeg<bool>(
@@ -478,17 +465,17 @@ extension _TableWholePanel on _TableDesignState {
           ]),
           studioGroup("Only where", [
             studioRow([
-              studioDrop<int>(
+              studioDrop<int?>(
                   key: const ValueKey("tableRowsWhere"),
-                  value: link.whereColumn.clamp(-1, link.range.cols - 1),
-                  options: [(-1, "Every row"), ...columns],
+                  value: link.columnIn(link.whereColumn),
+                  options: [(null, "Every row"), ...columns],
                   onChanged: (v) => set(link.copyWith(whereColumn: v))),
-              if (link.whereColumn >= 0)
+              if (link.whereColumn != null)
                 studioText(
                     key: const ValueKey("tableRowsIs"),
                     value: link.where,
                     hint: "is: >5, Arsenal, <>0",
-                    onChanged: (v) => _live(
+                    onChanged: (v) => _write.live(
                         withLink(t, link.copyWith(where: v)) as TableElement))
               else
                 const SizedBox.shrink(),

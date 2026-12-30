@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
@@ -13,7 +14,6 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart';
 
 import 'support/canvas_audio_fake.dart';
 
@@ -297,50 +297,35 @@ void main() {
           isEmpty);
     });
 
-    test("what columns hold, and what they suggest", () {
+    test("what columns hold, and the kind they suggest", () {
       var sheet = sheetOf(weeks);
       var range = CellRange(0, 0, weeks.length - 1, weeks.first.length - 1);
-      expect(columnKinds(sheet, range), [
+      expect(sheetColumnKinds(sheet, range), [
         ColumnKind.dates,
         ColumnKind.names,
         ColumnKind.names,
         ColumnKind.numbers,
         ColumnKind.numbers,
       ]);
+      var race = picksFrom(sheet, range, [0, 1, 4]);
       expect([
-        for (var i in chartIdeas(sheet, range, [0, 1, 4])) i.name
+        race.dates,
+        race.numbers
       ], [
-        "Race through Date",
-        "A line per Team",
-        "A small chart for each Team",
-        "Total each Date",
-        "Points per Team, the most",
+        [0],
+        [4]
       ]);
-      var race = chartIdeas(sheet, range, [0, 1, 4]).first;
-      expect(race.link.through, 0);
-      var data =
-          race.preview(sheet, ChartElement(const ElementBase(id: "x"))).data;
-      expect(data.categories, ["Arsenal", "Chelsea", "Spurs"]);
-      expect(data.series.single.values, [4, 4, 3]);
+      expect(bestKind(race), ChartType.horizontalBar,
+          reason: "a date, names and a number race as ranked bars");
+      expect(bestKind(picksFrom(sheet, range, [0, 4])), ChartType.bar,
+          reason: "a date and a number: a total each date");
 
       var lsheet = sheetOf(league);
       var lrange = CellRange(0, 0, league.length - 1, 3);
-      expect([
-        for (var i in chartIdeas(lsheet, lrange, [0, 3])) i.name
-      ], [
-        "Ranked bars",
-        "Columns",
-        "Lollipop",
-        "Donut"
-      ]);
-      expect([
-        for (var i in chartIdeas(lsheet, lrange, [2, 3])) i.name
-      ], [
-        "Scatter",
-        "Side by side",
-        "Slope"
-      ]);
-      expect(chartIdeas(lsheet, lrange, [0]), isEmpty,
+      expect(
+          bestKind(picksFrom(lsheet, lrange, [0, 3])), ChartType.horizontalBar);
+      expect(bestKind(picksFrom(lsheet, lrange, [2, 3])), ChartType.scatter);
+      expect(bestKind(picksFrom(lsheet, lrange, [0])), isNull,
           reason: "no numbers, nothing to draw");
     });
   });

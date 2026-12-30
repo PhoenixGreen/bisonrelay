@@ -16,8 +16,9 @@ import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 // -------------------------------------------------------------- sankey
 
 /// _Flow is one flow: a category "From > To" (or "From → To"); a
-/// category with neither flows out of the series' name.
-typedef _Flow = ({String from, String to, double value});
+/// category with neither flows out of the series' name. [row] is the
+/// category's place, the mark a click on its ribbon picks.
+typedef _Flow = ({String from, String to, double value, int row});
 
 List<_Flow> _flowsOf(ChartElement e) {
   var source = e.data.series.first.name.trim().isEmpty
@@ -31,9 +32,10 @@ List<_Flow> _flowsOf(ChartElement e) {
           var m? => (
               from: c.substring(0, m.start).trim(),
               to: c.substring(m.end).trim(),
-              value: values[i]
+              value: values[i],
+              row: i
             ),
-          null => (from: source, to: c.trim(), value: values[i]),
+          null => (from: source, to: c.trim(), value: values[i], row: i),
         },
   ];
 }
@@ -43,7 +45,7 @@ List<_Flow> _flowsOf(ChartElement e) {
 @visibleForTesting
 List<({String from, String to, double value})> sankeyFlowsForTest(
         ChartElement e) =>
-    _flowsOf(e);
+    [for (var f in _flowsOf(e)) (from: f.from, to: f.to, value: f.value)];
 
 final _flowArrow = RegExp(r"\s*(?:->|→|>)\s*");
 
@@ -248,6 +250,8 @@ void _ribbons(ui.Canvas canvas, ChartElement e, double reveal,
         money?.of(f.to) ?? itemColour(e, math.max(0, nodes.index[f.to]! - 1));
     canvas.drawPath(path,
         Paint()..color = slice.tint(colour.withValues(alpha: colour.a * 0.55)));
+    notePart(ChartPartKind.mark, path.getBounds(),
+        series: 0, index: f.row, path: path);
   }
 }
 
