@@ -18,12 +18,11 @@ import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
-import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/canvas_panel_helpers.dart';
+import 'support/data_studio.dart';
 import 'support/table_samples.dart';
 
 // canvas_table_design_test.dart is the Data Studio's Table tab, a design
@@ -293,18 +292,9 @@ void main() {
     TableElement table() => c.document.elementById("t1") as TableElement;
 
     Future<void> studio(WidgetTester tester, {double scale = 1.25}) async {
-      setTestTextScale(tester, scale);
-      setTestScreen(tester, const Size(1600, 1000));
       c = CanvasController(opened(), audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
-      c.openDataStudio(c.document.sheets.single.id, view: "t1");
-      await tester.pumpWidget(canvasApp(DataStudio(
-          controller: c,
-          sheetId: c.dataStudio.value!,
-          onDone: c.closeDataStudio)));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey("dataStudioTab-table")));
-      await tester.pumpAndSettle();
+      await pumpDataStudio(tester, c, view: "t1", tab: "table", scale: scale);
     }
 
     /// at is where a cell, a column tab (row -1) or a row tab (col -1) is

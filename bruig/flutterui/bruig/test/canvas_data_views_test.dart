@@ -13,12 +13,12 @@ import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
 
 import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/data_samples.dart';
+import 'support/data_studio.dart';
 
 // canvas_data_views_test.dart is each Data element's own view of its sheet
 // (the owner's plan: "the table shows all 20 clubs, the chart the top 5") --
@@ -159,7 +159,8 @@ void main() {
   group("in the settings and the studio", () {
     Widget app(Widget child) => canvasApp(child);
 
-    testWidgets("Rows shown: sorted by Pts, the top 3", (tester) async {
+    /// rowsShown is the table's settings, with its Rows shown.
+    Future<CanvasController> rowsShown(WidgetTester tester) async {
       setTestTextScale(tester, 1.25);
       setTestScreen(tester, const Size(600, 3000));
       var c = CanvasController(docOf(), audioEngine: FakeEngine({}));
@@ -178,32 +179,69 @@ void main() {
         ),
       )));
       await tester.pumpAndSettle();
-      Future<void> pick(String key, String option) async {
-        await tester.ensureVisible(find.byKey(ValueKey(key)));
-        await tester.tap(find.byKey(ValueKey(key)));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(option).last);
-        await tester.pumpAndSettle();
-      }
+      return c;
+    }
 
-      await pick("dataRowsSort", "Pts (D)");
-      await pick("dataRowsTop", "The top 3");
-      var t = c.document.elementById("t") as TableElement;
-      expect([for (var r in t.rows) r[0]],
-          ["Club", "Arsenal", "Liverpool", "Chelsea"]);
+    Future<void> pick(WidgetTester tester, String key, String option) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    List<String> clubs(CanvasController c) => [
+          for (var r in (c.document.elementById("t") as TableElement).rows) r[0]
+        ];
+
+    testWidgets("Rows shown: sorted by Pts, the top 3", (tester) async {
+      var c = await rowsShown(tester);
+      await pick(tester, "dataRowsSort", "Pts (D)");
+      await pick(tester, "dataRowsTop", "The top 3");
+      expect(clubs(c), ["Club", "Arsenal", "Liverpool", "Chelsea"]);
       expect(c.document.sheets.single.cells, league);
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+        "Rows shown: smallest first, ties by another column, positions kept, "
+        "only the rows that match",
+        semanticsEnabled: false, (tester) async {
+      var c = await rowsShown(tester);
+      SheetLink link() => (c.document.elementById("t") as TableElement).sheet!;
+      await pick(tester, "dataRowsSort", "D (C)");
+      await tester.tap(find.byKey(const ValueKey("dataRowsOrder-false")));
+      await tester.pumpAndSettle();
+      expect(link().descending, isFalse);
+      // Chelsea and Arsenal draw 4 each: wins put them in order.
+      await pick(tester, "dataRowsThen-0", "W (B)");
+      expect(link().thenBy, [(column: 1, descending: true)]);
+      expect(clubs(c), ["Club", "Arsenal", "Chelsea", "Liverpool", "Spurs"]);
+      await tester.tap(find.byKey(const ValueKey("dataRowsThenOrder-0-false")));
+      await tester.pumpAndSettle();
+      expect(clubs(c), ["Club", "Chelsea", "Arsenal", "Spurs", "Liverpool"]);
+      expect(find.byKey(const ValueKey("dataRowsThen-1")), findsOneWidget,
+          reason: "a level more once one is chosen");
+      var numbered = link().numbering;
+      await pressKey(tester, "dataRowsNumbering");
+      expect(link().numbering, !numbered);
+      // On, the first column stays 1, 2, 3 as its rows move: of clubs, off.
+      await pressKey(tester, "dataRowsNumbering");
+      await pick(tester, "dataRowsWhere", "Club (A)");
+      await tester.enterText(find.byKey(const ValueKey("dataRowsIs")), "Spurs");
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(link().where, "Spurs");
+      expect(clubs(c), ["Club", "Spurs"]);
+      expect(c.document.sheets.single.cells, league,
+          reason: "the sheet as it was");
+    });
+
     testWidgets("the studio's colour rules: data bars on the selection",
         (tester) async {
-      setTestScreen(tester, const Size(1600, 1000));
       var c = CanvasController(docOf(), audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
-      c.openDataStudio("s", view: "t");
-      await tester.pumpWidget(app(
-          DataStudio(controller: c, sheetId: "s", onDone: c.closeDataStudio)));
-      await tester.pumpAndSettle();
+      await pumpDataStudio(tester, c, sheet: "s", view: "t", scale: 1);
       await tester.enterText(
           find.byKey(const ValueKey("dataStudioNameBox")), "D2:D5");
       await tester.testTextInput.receiveAction(TextInputAction.done);

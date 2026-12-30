@@ -15,6 +15,7 @@ import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'support/canvas_app.dart';
 import 'support/canvas_panel_helpers.dart';
 import 'support/canvas_sidebar_host.dart';
+import 'support/data_studio.dart';
 
 // canvas_table_panel_test.dart is a table's settings in the sidebar: its
 // cells, padding, columns, rules, where its numbers come from, and the note
@@ -476,6 +477,45 @@ void main() {
 
       await press(tester, byTip("Remove this row").first);
       expect(tableIn(controller).rows.length, 2);
+    });
+
+    testWidgets(
+        "the quick strip, Match the canvas, the arrival, the sides' padding "
+        "and a rule's redaction each change the table",
+        semanticsEnabled: false, (tester) async {
+      var controller = await panel(tester);
+      Future<void> changes(
+          String key, Object? Function(TableElement) read) async {
+        var was = read(tableIn(controller));
+        await pressKey(tester, key);
+        expect(read(tableIn(controller)), isNot(was),
+            reason: "$key changed nothing");
+      }
+
+      await changes("quickTableHeader", (t) => t.headerFill);
+      await changes("quickTableCells", (t) => t.cellFill);
+      await changes("quickTableRules", (t) => t.grid);
+      await changes("quickTableZebra", (t) => t.zebra);
+      // Dressed in the canvas's colours: after the picks above, a change.
+      await changes("tableMatchCanvas", (t) => t.toJson().toString());
+      await changes("tableTurn", (t) => t.turn);
+      var shut = await showStyle(tester);
+      await press(tester, find.byKey(const ValueKey("tableSidedPadding")));
+      for (var (side, read) in [
+        ("Right", (TableElement t) => t.rightPad),
+        ("Bottom", (TableElement t) => t.bottomPad),
+        ("Left", (TableElement t) => t.leftPad),
+      ]) {
+        await changes("tablePad$side", read);
+      }
+      await press(tester, find.byKey(const ValueKey("tableSidedPadding")));
+      await shut();
+      await openFold(tester, "tableRules", shows: byTip("Add a rule"));
+      await press(tester, byTip("Add a rule"));
+      await openFold(tester, "tableRule0",
+          shows: find.byKey(const ValueKey("tableRedact0")));
+      await changes("tableRedact0", (t) => t.rules.single.look.redact);
+      await press(tester, byTip("Remove this rule"));
     });
   });
 }

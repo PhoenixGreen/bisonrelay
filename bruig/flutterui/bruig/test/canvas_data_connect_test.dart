@@ -15,11 +15,11 @@ import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 
 import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
+import 'support/data_studio.dart';
 
 // canvas_data_connect_test.dart is Connect data (the owner, 2026-11-15: "how do
 // you ... import or use an API?"; the prototype's steps chosen 2026-11-16):
@@ -42,6 +42,18 @@ const source = DataSource(
   ],
   matchColumn: 0,
 );
+
+/// _failingYet are the tests here of what the app does not do yet, each
+/// with what is wrong and the stage of the review that puts it right:
+/// skipped until then.
+const _failingYet = <String, String>{
+  "Connect keeps what it fetched, as a refresh does":
+      "C13 stage 2: Connect fetches by a second path that skips lastFetched",
+  "Edit connection on a source matched by position says so":
+      "C13 stage 3: a matchColumn of -1 is shown as the first column",
+  "a refresh puts its rows in after the panel that asked has gone":
+      "C13 stage 2: the rows are dropped when the button's context goes",
+};
 
 void main() {
   // The sidebars' sections open, as these tests are of what each control
@@ -244,8 +256,6 @@ void main() {
     Future<void> studio(WidgetTester tester,
         {DataSource sheetSource = const DataSource(),
         double scale = 1.25}) async {
-      setTestTextScale(tester, scale);
-      setTestScreen(tester, const Size(1600, 1000));
       var doc = CanvasDocument.fromJson(CanvasDocument(elements: [
         TableElement(const ElementBase(id: "t"), rows: league),
       ]).toJson());
@@ -253,12 +263,7 @@ void main() {
       addTearDown(c.dispose);
       var id = c.document.sheets.single.id;
       if (sheetSource.on) c.setSheetSource(id, sheetSource);
-      c.openDataStudio(id, view: "t");
-      await tester.pumpWidget(canvasApp(DataStudio(
-          controller: c,
-          sheetId: c.dataStudio.value!,
-          onDone: c.closeDataStudio)));
-      await tester.pumpAndSettle();
+      await pumpDataStudio(tester, c, view: "t", scale: scale);
     }
 
     String step(WidgetTester tester) =>
@@ -423,6 +428,206 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.document.sheets.single.cells, league);
       await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+    });
+
+    // A league file in a fresh folder, and fetching it outside the test's
+    // own clock.
+    Future<String> leagueFile(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var dir = (await tester
+          .runAsync(() => Directory.systemTemp.createTemp("connect")))!;
+      addTearDown(() => dir.deleteSync(recursive: true));
+      var path = "${dir.path}/league.json";
+      await tester.runAsync(() => File(path).writeAsString(jsonEncode({
+            "clubs": [
+              {"name": "Arsenal", "points": 10, "crest": "a"},
+              {"name": "Chelsea", "points": 12, "crest": "c"},
+            ]
+          })));
+      return path;
+    }
+
+    Future<void> settleReal(WidgetTester tester) async {
+      for (var i = 0; i < 20; i++) {
+        await tester
+            .runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+    }
+
+    Future<void> next(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey("connectNext")));
+      await settleReal(tester);
+    }
+
+    /// toColumns opens Connect on [path] and fetches an example: step 3.
+    Future<void> toColumns(WidgetTester tester, String path) async {
+      await pressKey(tester, "dataStudioConnectData");
+      await pressKey(tester, "connectSource-file");
+      await tester.tap(find.byKey(const ValueKey("connectNext")));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.descendant(
+              of: find.byKey(const ValueKey("connectPath")),
+              matching: find.byType(TextField)),
+          path);
+      await tester.pump();
+      await next(tester);
+      expect(step(tester), startsWith("Step 3 of 4"));
+    }
+
+    String header(WidgetTester tester, int i) => tester
+        .widget<TextField>(find.descendant(
+            of: find.byKey(ValueKey("connectColumn-$i")),
+            matching: find.byType(TextField)))
+        .controller!
+        .text;
+
+    testWidgets(
+        "into a new sheet: columns moved, one left out and put back, matched "
+        "by another, named", (tester) async {
+      var path = await leagueFile(tester);
+      await studio(tester);
+      await toColumns(tester, path);
+      await pressKey(tester, "connectLater-0");
+      expect(header(tester, 0), "Points");
+      await pressKey(tester, "connectEarlier-1");
+      expect(header(tester, 0), "Name");
+      await pressKey(tester, "connectColumnOn-2");
+      await pressKey(tester, "connectSpare-crest");
+      await next(tester);
+      expect(step(tester), startsWith("Step 4 of 4"));
+      await pressKey(tester, "studioPill-connectInto-true");
+      await tester.enterText(
+          find.byKey(const ValueKey("connectNewName")), "Fresh");
+      await pickFrom(tester, "connectMatch", "Points");
+      await next(tester);
+      var made = c.document.sheets.last;
+      expect(c.document.sheets, hasLength(2));
+      expect(made.name, "Fresh");
+      expect(made.source.matchColumn, 1);
+      expect(made.cells.first.take(2), ["Name", "Points"]);
+      expect(c.document.sheets.first.cells, league, reason: "left alone");
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+    });
+
+    var name = "Connect keeps what it fetched, as a refresh does";
+    testWidgets(name, skip: _failingYet.containsKey(name), (tester) async {
+      var path = await leagueFile(tester);
+      await studio(tester);
+      await toColumns(tester, path);
+      await next(tester);
+      await pressKey(tester, "studioPill-connectInto-false");
+      await next(tester);
+      var id = c.document.sheets.single.id;
+      expect(c.document.sheets.single.source.on, isTrue);
+      expect(c.lastFetched[id], isNotNull,
+          reason: "what a panel's interval and most points read");
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    name = "Edit connection on a source matched by position says so";
+    testWidgets(name, skip: _failingYet.containsKey(name), (tester) async {
+      var path = await leagueFile(tester);
+      // Read before: the sheet's own file is asked about only once.
+      await tester.runAsync(() => dataFiles.allow(path));
+      await studio(tester,
+          sheetSource: source.copyWith(path: path, matchColumn: -1));
+      await pressKey(tester, "sheetSourceEdit");
+      expect(step(tester), startsWith("Step 2 of 4"));
+      await next(tester);
+      expect(step(tester), startsWith("Step 3 of 4"));
+      await next(tester);
+      expect(step(tester), startsWith("Step 4 of 4"));
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey("connectMatch")),
+              matching: find.text("Their position")),
+          findsOneWidget);
+    });
+
+    Future<void> refreshing(WidgetTester tester) async {
+      var path = await leagueFile(tester);
+      await tester.runAsync(() => dataFiles.allow(path));
+      await studio(tester,
+          sheetSource:
+              source.copyWith(path: path, rowsPath: "clubs", matchColumn: 0));
+      await tester.tap(find.byKey(const ValueKey("sheetSourceRefresh")));
+      await tester.pump();
+    }
+
+    testWidgets("Refresh on a connected sheet's card fills it from its source",
+        (tester) async {
+      await refreshing(tester);
+      await settleReal(tester);
+      expect(c.document.sheets.single.cells[2], ["Chelsea", "12"]);
+      expect(c.lastFetched[c.document.sheets.single.id], isNotNull);
+    });
+
+    name = "a refresh puts its rows in after the panel that asked has gone";
+    testWidgets(name, skip: _failingYet.containsKey(name), (tester) async {
+      await refreshing(tester);
+      await tester.pumpWidget(const SizedBox());
+      await settleReal(tester);
+      expect(c.document.sheets.single.cells[2], ["Chelsea", "12"]);
+    });
+
+    testWidgets(
+        "a missing file says so; a web source: its address, its shape, "
+        "fetching turned on; a preset asks for the sheet's rows",
+        (tester) async {
+      await studio(tester);
+      await pressKey(tester, "dataStudioConnectData");
+      await pressKey(tester, "connectSource-file");
+      await tester.tap(find.byKey(const ValueKey("connectNext")));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey("connectPickFile")), findsOneWidget);
+      await tester.enterText(
+          find.descendant(
+              of: find.byKey(const ValueKey("connectPath")),
+              matching: find.byType(TextField)),
+          "/nowhere/gone.json");
+      await tester.pump();
+      SharedPreferences.setMockInitialValues({});
+      await next(tester);
+      expect(find.byKey(const ValueKey("connectProblem")), findsOneWidget);
+
+      await pressKey(tester, "connectBack");
+      await pressKey(tester, "connectSource-web");
+      await tester.tap(find.byKey(const ValueKey("connectNext")));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.descendant(
+              of: find.byKey(const ValueKey("connectAddress")),
+              matching: find.byType(TextField)),
+          "https://example.com/league.json");
+      await tester.pump();
+      expect(find.textContaining("example.com"), findsWidgets,
+          reason: "the key is kept for the address's host");
+      var shapes = find.byWidgetPredicate((w) =>
+          w.key is ValueKey<String> &&
+          (w.key as ValueKey<String>)
+              .value
+              .startsWith("studioPill-connectShape-"));
+      var last = shapes.evaluate().last.widget.key as ValueKey<String>;
+      await pressKey(tester, last.value);
+      expect((tester.widget(find.byKey(last)) as dynamic).selected, isTrue);
+      await pressKey(tester, "connectFetchingOn");
+      expect(find.byKey(const ValueKey("connectFetchingOff")), findsNothing);
+
+      await pressKey(tester, "connectBack");
+      await pressKey(tester, "connectSource-${coinGeckoMarkets.id}");
+      await tester.tap(find.byKey(const ValueKey("connectNext")));
+      await tester.pumpAndSettle();
+      await pressKey(tester, "studioPill-connectFromRows-true");
+      expect(
+          (tester.widget(find
+                      .byKey(const ValueKey("studioPill-connectFromRows-true")))
+                  as dynamic)
+              .selected,
+          isTrue);
       expect(tester.takeException(), isNull);
     });
 

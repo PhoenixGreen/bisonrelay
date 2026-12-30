@@ -2803,7 +2803,8 @@ no two designs to making the same table, every part of a look to being
 put in words, and every setting of `fullTable` to being dressed by a style
 and the canvas's colours or carried by them. `test/canvas_table_panel_test.dart`
 is the table's settings in the sidebar, the Data Studio's Table tab is in
-`canvas_table_design_test.dart`, and a view's sort and the old tables'
+`canvas_table_design_test.dart` with every control of its panels pressed by
+`canvas_studio_table_test.dart`, and a view's sort and the old tables'
 own orders are `test/canvas_table_sort_test.dart`.
 
 ### Recipes
@@ -3463,6 +3464,18 @@ somebody hostile. The rules below and where they are kept:
   keeps what the same states show (`vectorPanelStates`), in the same folder
   as `canvas_panel_keys_test.dart`. Both find and press controls through
   `test/support/panel_controls.dart`.
+- **The Data Studio's panels.** `pumpDataStudio` (`test/support/data_studio.dart`)
+  opens the Studio on a sheet or a view, at a tab, a screen size and a text
+  size. `sweepPanel` (`test/support/studio_sweep.dart`) presses every
+  control under one of the Studio's side panels once, undoing each change,
+  and names a control that changes neither the document nor what the panel
+  shows, or throws; a control that takes the panel away needs a way back
+  given, or the sweep fails. `canvas_studio_charts_test.dart` sweeps the
+  Charts tab's panels, `canvas_studio_table_test.dart` the Table tab's and
+  `canvas_studio_sheet_test.dart` presses the sheet's own tools.
+  `canvas_chart_panel_test.dart` is a chart's element panel controls the
+  other chart tests leave alone. `canvas_data_hostile_test.dart` times the
+  Studio and the data panels on the most a received canvas may hold.
 - **A background's panel and pictures**: see Backgrounds.
 - **A chart's pictures, and the hostile numbers every way is drawn from**:
   see Charts.

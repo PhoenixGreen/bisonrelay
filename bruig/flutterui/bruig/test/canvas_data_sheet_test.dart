@@ -1,12 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'support/canvas_app.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
-
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
@@ -14,9 +15,8 @@ import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/sidebar/elements_panel.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 
 // canvas_data_sheet_test.dart is the Data element's sheets (the owner, 2026-11-15:
@@ -484,6 +484,26 @@ void main() {
       ["Club", "", "Pts"],
       ["Arsenal", "Top", "81"],
     ]);
+  });
+
+  test("a column put in or taken out moves every column a link names", () {
+    var doc = CanvasDocument(sheets: [
+      DataSheet(id: "s", cells: const [
+        ["A", "B", "C", "D"],
+        ["1", "2", "x", "y"],
+      ]),
+    ], elements: [
+      const ChartElement(ElementBase(id: "c"),
+          sheet: SheetLink("s", CellRange(0, 0, 1, 3),
+              labels: 0, series: [1], sortBy: 1, colourBy: 2, pointNames: 3)),
+    ]);
+    SheetLink link(CanvasDocument d) =>
+        (d.elementById("c") as ChartElement).sheet!;
+    var put = link(columnsInserted(doc, "s", 1, 1));
+    expect(put.series, [2]);
+    expect((put.sortBy, put.colourBy, put.pointNames), (2, 3, 4));
+    var gone = link(columnsDeleted(doc, "s", 2, 1));
+    expect((gone.sortBy, gone.colourBy, gone.pointNames), (1, -1, 2));
   });
 
   // A colour rule colours its cells: wherever a column of them goes, so

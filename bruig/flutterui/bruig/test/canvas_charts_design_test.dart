@@ -1,4 +1,7 @@
-import 'support/canvas_app.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
@@ -8,13 +11,11 @@ import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
 
+import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
+import 'support/data_studio.dart';
 
 // canvas_charts_design_test.dart is the Data Studio's Charts tab, where
 // chart design is visual and flexible: the chart drawn large and clicked part by part -- a series, then one bar
@@ -53,18 +54,9 @@ void main() {
 
   Future<void> studio(WidgetTester tester,
       {double scale = 1.25, CanvasDocument? doc}) async {
-    setTestTextScale(tester, scale);
-    setTestScreen(tester, const Size(1600, 1000));
     c = CanvasController(doc ?? opened(), audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
-    c.openDataStudio(c.document.sheets.single.id, view: "c1");
-    await tester.pumpWidget(canvasApp(DataStudio(
-        controller: c,
-        sheetId: c.dataStudio.value!,
-        onDone: c.closeDataStudio)));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey("dataStudioTab-charts")));
-    await tester.pumpAndSettle();
+    await pumpDataStudio(tester, c, view: "c1", tab: "charts", scale: scale);
   }
 
   /// rows picks which rows the chart shows, in the slot bar.

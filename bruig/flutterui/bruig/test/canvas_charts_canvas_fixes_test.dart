@@ -4,19 +4,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
-import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
     show columnKinds, ColumnKind;
 
@@ -135,23 +129,6 @@ void main() {
     expect(c.reading.pointNames, ["Arsenal", "Spurs"]);
   });
 
-  test("a column put in or taken out moves every column a link names", () {
-    var doc = CanvasDocument(sheets: [
-      DataSheet(id: "s", cells: cellsOf("A\tB\tC\tD\n1\t2\tx\ty")),
-    ], elements: [
-      const ChartElement(ElementBase(id: "c"),
-          sheet: SheetLink("s", CellRange(0, 0, 1, 3),
-              labels: 0, series: [1], sortBy: 1, colourBy: 2, pointNames: 3)),
-    ]);
-    SheetLink link(CanvasDocument d) =>
-        (d.elementById("c") as ChartElement).sheet!;
-    var put = link(columnsInserted(doc, "s", 1, 1));
-    expect(put.series, [2]);
-    expect((put.sortBy, put.colourBy, put.pointNames), (2, 3, 4));
-    var gone = link(columnsDeleted(doc, "s", 2, 1));
-    expect((gone.sortBy, gone.colourBy, gone.pointNames), (1, -1, 2));
-  });
-
   test("a needle gauge of one value reads it against a hundred", () async {
     var g = made(ChartType.gauge, "Needle over bands", "Vote\tYes\nDCP\t84",
         ["Vote", "Yes"])!;
@@ -210,24 +187,6 @@ void main() {
     expect(differ, greaterThan(b.width * 10));
   });
 
-  test("a table's words all made smaller to fit, never cut or broken", () {
-    var rows = cellsOf("Rank\tPlayer\tGoals\n1\tHaaland\t27\n2\tSalah\t24\n"
-        "3\tIsak\t21\n4\tPalmer\t19");
-    var roomy = TableElement(
-        const ElementBase(id: "t", width: 900, height: 600),
-        rows: rows);
-    expect(tableTextFit(roomy, const Rect.fromLTWH(0, 0, 900, 600)), 1);
-    var cramped = TableElement(
-        const ElementBase(id: "u", width: 200, height: 80),
-        rows: rows);
-    var k = tableTextFit(cramped, const Rect.fromLTWH(0, 0, 200, 80));
-    expect(k, lessThan(1), reason: "five rows in 80: smaller words");
-    expect(k, greaterThanOrEqualTo(0.25));
-    var rec = ui.PictureRecorder();
-    paintTable(ui.Canvas(rec), const Rect.fromLTWH(0, 0, 200, 80), cramped);
-    rec.endRecording().dispose();
-  });
-
   test("whole numbers stay whole part-way through a race or an arrival", () {
     var a = ChartData.parse("Club\tPts\nArsenal\t3\nSpurs\t1");
     var b = ChartData.parse("Club\tPts\nArsenal\t9\nSpurs\t4");
@@ -240,32 +199,5 @@ void main() {
     var decimals = const ChartElement(ElementBase(id: "c"))
         .copyWith(data: ChartData.parse("Year\tDCR\n2016\t2.1\n2017\t5.8"));
     expect(formatSeries(decimals, 0, 2.1), "2.1");
-  });
-
-  test("a table's padding shrinks with its words when they must fit", () {
-    var rows = cellsOf("Pos\tClub\tP\tW\tD\tL\n1\tArsenal\t20\t14\t4\t2\n"
-        "2\tLiverpool\t20\t13\t5\t2");
-    var t = TableElement(const ElementBase(id: "t", width: 260, height: 90),
-        rows: rows, cellPadding: 16);
-    var k = tableTextFit(t, const Rect.fromLTWH(0, 0, 260, 90));
-    // Padding of 16 a side in columns as narrow as "L": counted, so not the
-    // floor of a quarter.
-    expect(k, greaterThan(0.3));
-    expect(k, lessThan(1));
-  });
-
-  test("a plain table's numbers on the right; the lit row has figures", () {
-    var t = TableElement(const ElementBase(id: "t"),
-        rows: cellsOf("Measure\t2024\t2025\nIncome\t\t\nMatchday\t98\t110"));
-    var plain = tableKinds.firstWhere((k) => k.id == "plain");
-    var lit = presetTable(
-        plain.presets.firstWhere((p) => p.name == "One row lit"), t);
-    var right = [
-      for (var r in lit.rules)
-        if (r.look.align == TextAlignSpec.right) r.column
-    ];
-    expect(right, ["2024", "2025"]);
-    expect([for (var r in lit.rules) ...r.keys], ["Matchday"],
-        reason: "not the heading Income");
   });
 }

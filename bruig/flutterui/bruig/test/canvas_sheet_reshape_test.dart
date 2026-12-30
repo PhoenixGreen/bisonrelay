@@ -1,18 +1,18 @@
 import 'dart:convert';
 
-import 'support/canvas_app.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 import 'support/canvas_audio_fake.dart';
+import 'support/data_studio.dart';
 
 // canvas_sheet_reshape_test.dart is a sheet made from another (the owner,
 // 2026-11-17, the improvements report's second item): long, wide, grouped
@@ -27,7 +27,12 @@ const wide = """Season\tArsenal\tChelsea
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
-const _failingYet = <String, String>{};
+const _failingYet = <String, String>{
+  "made wide in the Studio: a column picked for the rows is no longer "
+          "a value":
+      "C13 stage 2: a value column chosen as the rows or columns stays in "
+          "what is made",
+};
 
 void main() {
   // The sidebars' sections open, as these tests are of what each control
@@ -178,14 +183,11 @@ void main() {
 
   testWidgets("made in the Studio: a long sheet from a wide one, opened",
       (tester) async {
-    setTestScreen(tester, const Size(1600, 1400));
     var c = CanvasController(CanvasDocument(sheets: [source]),
         audioEngine: FakeEngine({}));
     addTearDown(c.dispose);
-    c.openDataStudio("w");
-    await tester.pumpWidget(canvasApp(
-        DataStudio(controller: c, sheetId: "w", onDone: c.closeDataStudio)));
-    await tester.pumpAndSettle();
+    await pumpDataStudio(tester, c,
+        sheet: "w", size: const Size(1600, 1400), scale: 1);
     final make = find.byKey(const ValueKey("dataStudioReshapeMake"));
     await tester.ensureVisible(make);
     await tester.pumpAndSettle();
@@ -202,7 +204,93 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  var name =
+  var name = "";
+
+  // A long sheet, a row a club a season, and another to join it with.
+  var long = DataSheet(id: "l", name: "Long", cells: [
+    ["Season", "Club", "Pts", "GD"],
+    ["2024", "Arsenal", "74", "40"],
+    ["2024", "Chelsea", "69", "20"],
+    ["2025", "Arsenal", "79", "45"],
+  ]);
+  var grounds = DataSheet(id: "g", name: "Grounds", cells: [
+    ["Team", "Ground"],
+    ["Arsenal", "Emirates"],
+    ["Chelsea", "Bridge"],
+  ]);
+
+  Future<CanvasController> reshaping(WidgetTester tester) async {
+    var c = CanvasController(CanvasDocument(sheets: [long, grounds]),
+        audioEngine: FakeEngine({}));
+    addTearDown(c.dispose);
+    await pumpDataStudio(tester, c,
+        sheet: "l", size: const Size(1600, 1400), scale: 1);
+    return c;
+  }
+
+  Future<SheetMade> make(WidgetTester tester, CanvasController c) async {
+    await pressKey(tester, "dataStudioReshapeMake");
+    var made = c.document.sheets.last.made!;
+    // The new sheet is shown; back to the long one.
+    await pressKey(tester, "dataStudioMadeOpen");
+    return made;
+  }
+
+  Future<void> shape(WidgetTester tester, ReshapeKind k) =>
+      pressKey(tester, "studioPill-dataStudioReshape-$k");
+
+  testWidgets(
+      "made in the Studio: long, wide, grouped and joined, each as chosen",
+      (tester) async {
+    var c = await reshaping(tester);
+    await pressKey(tester, "dataStudioReshapeKeep-1");
+    expect((await make(tester, c)).keep, isNot(contains(1)));
+
+    await shape(tester, ReshapeKind.wide);
+    await pickFrom(tester, "dataStudioReshapeColumns", "Season");
+    await pressKey(tester, "dataStudioReshapeValue-2");
+    expect(
+        find.byKey(const ValueKey("dataStudioReshapePreview")), findsOneWidget);
+    var wide = await make(tester, c);
+    expect((wide.kind, wide.rows, wide.columns), (ReshapeKind.wide, 1, 0));
+    expect(wide.values, [2, 3]);
+
+    await shape(tester, ReshapeKind.group);
+    await pickFrom(tester, "dataStudioReshapeBy", "Season");
+    await pickFrom(tester, "dataStudioReshapeHow", "Averaged");
+    var group = await make(tester, c);
+    expect((group.kind, group.by, group.how),
+        (ReshapeKind.group, 0, Aggregate.average));
+
+    await shape(tester, ReshapeKind.join);
+    await pickFrom(tester, "dataStudioReshapeOther", "Grounds");
+    await pickFrom(tester, "dataStudioReshapeOn", "Club");
+    await pickFrom(tester, "dataStudioReshapeOtherOn", "Team");
+    await pressKey(tester, "dataStudioReshapeMake");
+    var join = c.document.sheets.last.made!;
+    expect((join.kind, join.other, join.on, join.otherOn),
+        (ReshapeKind.join, "g", 1, 0));
+    expect(c.document.sheets.last.cells[1], contains("Emirates"));
+    // Stopped, a made sheet keeps its cells and says no more where from.
+    await pressKey(tester, "dataStudioMadeStop");
+    expect(c.document.sheets.last.made, isNull);
+    expect(c.document.sheets.last.cells[1], contains("Emirates"));
+    expect(find.byKey(const ValueKey("dataStudioMadeFrom")), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  name = "made wide in the Studio: a column picked for the rows is no longer "
+      "a value";
+  testWidgets(name, skip: _failingYet.containsKey(name), (tester) async {
+    var c = await reshaping(tester);
+    await shape(tester, ReshapeKind.wide);
+    await pickFrom(tester, "dataStudioReshapeColumns", "Season");
+    await pressKey(tester, "dataStudioReshapeValue-2");
+    await pickFrom(tester, "dataStudioReshapeRows", "GD");
+    expect((await make(tester, c)).values, [2]);
+  });
+
+  name =
       "a column put in a pivot's source: it goes on reading the same columns";
   test(name, () {
     var long = DataSheet(id: "l", name: "Long", cells: [

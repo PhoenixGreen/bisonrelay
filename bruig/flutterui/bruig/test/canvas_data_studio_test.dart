@@ -1,22 +1,5 @@
 import 'dart:convert';
 
-import 'support/canvas_app.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
-import 'package:bruig/plugin_system/canvas/model/motion.dart';
-import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_grid.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_sheet_find.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_studio.dart';
-import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
-import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -24,7 +7,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
+import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/motion.dart';
+import 'package:bruig/plugin_system/canvas/model/own_motion.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_grid.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_sheet_find.dart';
+import 'package:bruig/plugin_system/canvas/ui/element_factory.dart';
+import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
+
+import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
+import 'support/data_studio.dart';
 
 // canvas_data_studio_test.dart is the Data Studio (Table and Chart are one
 // Data element, built in a full-screen studio like Calc): its sheet typed into, pasted, cleared and sorted; rows and columns
@@ -140,16 +141,9 @@ void main() {
     late CanvasController c;
 
     Future<void> studio(WidgetTester tester) async {
-      setTestTextScale(tester, 1.25);
-      setTestScreen(tester, const Size(1600, 1000));
       c = CanvasController(opened(), audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
-      c.openDataStudio(c.document.sheets.single.id, view: "c1");
-      await tester.pumpWidget(canvasApp(DataStudio(
-          controller: c,
-          sheetId: c.dataStudio.value!,
-          onDone: c.closeDataStudio)));
-      await tester.pumpAndSettle();
+      await pumpDataStudio(tester, c, view: "c1");
     }
 
     Offset cellAt(WidgetTester tester, int r, int col) =>
@@ -709,19 +703,14 @@ void main() {
     testWidgets(
         "the first chart is chosen from the gallery, and takes its own place",
         semanticsEnabled: false, (tester) async {
-      setTestScreen(tester, const Size(1600, 1000));
       var c =
           CanvasController(const CanvasDocument(), audioEngine: FakeEngine({}));
       addTearDown(c.dispose);
       c.addElement(newElement(ElementKind.table, c.document));
       var t = c.document.elements.last as TableElement;
       c.pasteSheetCells(t.sheet!.sheet, 0, 0, form);
-      c.openDataStudio(t.sheet!.sheet, view: t.id);
-      await tester.pumpWidget(canvasApp(DataStudio(
-          controller: c,
-          sheetId: c.dataStudio.value!,
-          onDone: c.closeDataStudio)));
-      await tester.pumpAndSettle();
+      await pumpDataStudio(tester, c,
+          sheet: t.sheet!.sheet, view: t.id, scale: 1);
       await tester.tap(find.text("Charts").first);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey("dataStudioChartMake")));
@@ -792,15 +781,11 @@ void main() {
 
     testWidgets("found by its name, and opened", semanticsEnabled: false,
         (tester) async {
-      setTestScreen(tester, const Size(1600, 1000));
       var c = many();
       addTearDown(c.dispose);
-      c.openDataStudio(c.document.sheets.first.id);
-      await tester.pumpWidget(canvasApp(DataStudio(
-          controller: c,
-          sheetId: c.dataStudio.value!,
-          onDone: c.closeDataStudio)));
-      await tester.pumpAndSettle();
+      await pumpDataStudio(tester, c, scale: 1);
+      // This page's sheet, then a line, then the rest.
+      expect(find.byKey(const ValueKey("dataStudioTabsRest")), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey("dataStudioSheets")));
       await tester.pumpAndSettle();
       await tester.enterText(
