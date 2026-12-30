@@ -128,6 +128,11 @@ List<String> tableListParts(String cell) => cell.trim().split(_listGap);
 
 final _listGap = RegExp(r"[,;\s]+");
 
+/// tableWords are a cell's words, cut at each run of space.
+List<String> tableWords(String cell) => cell.trim().split(_wordGap);
+
+final _wordGap = RegExp(r"\s+");
+
 /// tableRise, tableDraw and tableFall are a rise, no change and a fall (a
 /// win, a draw and a loss) where a table's data style gives none.
 const tableRise = Color(0xFF2EA44F),

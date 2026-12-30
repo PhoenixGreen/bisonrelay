@@ -1,20 +1,15 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bruig/plugin_system/canvas/model/canvas_animation.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/element_animation.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/render/element_effects.dart';
 import 'package:bruig/plugin_system/canvas/render/scene_renderer.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
-import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
 
 // canvas_table_hostile_test.dart draws tables a sheet or a received canvas
 // may hold but no one designs for: a cell of two million characters,
@@ -24,7 +19,7 @@ import 'support/canvas_sidebar_host.dart';
 // throwing, inside a budget: a table is painted every frame, so a slow one
 // stalls the app. Ten thousand rows drawn plain are held to a tighter
 // budget in canvas_table_cost_test, and the panel of a table too big to
-// draw whole is here.
+// draw whole is in canvas_table_panel_test.
 
 /// _budget is how long one draw may take: the fastest of three, the second
 /// and third tried only when the first is over, as the suite runs on a
@@ -92,24 +87,6 @@ void _case(String name, TableElement Function() make, {bool arriving = false}) {
 }
 
 void main() {
-  // Past maxDrawnCells, rows are left undrawn (canvas_table_cells_test):
-  // the panel says so, or the empty foot of the table looks like a fault.
-  testWidgets("a table too big to draw whole says in its panel how much is",
-      semanticsEnabled: false, (tester) async {
-    var controller = CanvasController(
-        const CanvasDocument().addElement(_rows(1000, cols: 8)));
-    addTearDown(controller.dispose);
-    controller.selectOnly("t");
-    await pumpCanvasApp(tester, settingsSidebar(controller),
-        size: const Size(1400, 900));
-    var note = find.byKey(const ValueKey("tableRowsDrawn"));
-    expect(note, findsOneWidget);
-    expect(
-        find.descendant(
-            of: note, matching: find.textContaining("625 of 1001 rows")),
-        findsOneWidget);
-  });
-
   _case(
       "a cell of two million characters",
       () => _rows(3).copyWith(rows: [

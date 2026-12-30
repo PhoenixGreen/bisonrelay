@@ -70,7 +70,8 @@ typedef OwnKeys = Set<String> Function(
 /// map is tried at all, and [breadth] how many entries of each list are.
 /// [mostKept] is how many of a million entries a list may keep (300,000
 /// where not given). [failing] names the tests still failing, and
-/// [skipMillion] why the last is not run, if it is not.
+/// [skipMillion] why the last is not run, if it is not. Without [sizes],
+/// the last two (a received file's sizes) are left to another sample.
 void sweeps(
     String name, Map<String, dynamic> Function() written, Resaved resave,
     {required OwnKeys own,
@@ -79,7 +80,8 @@ void sweeps(
     bool top = true,
     int breadth = 4,
     int Function(String key, Object? entry)? mostKept,
-    String? skipMillion}) {
+    String? skipMillion,
+    bool sizes = true}) {
   String? failingYet(String test) => failing[test];
   // The places a received file's values are put: every map, or every map
   // but the top one where that is another reader's.
@@ -113,6 +115,7 @@ void sweeps(
       expect(failures.toSet().toList(), isEmpty);
     }, skip: failingYet("a field of the wrong type falls back, never throws"));
 
+    if (!sizes) return;
     test("a received file cannot make it huge", () {
       var root = written();
       var long = "x" * 2000000;

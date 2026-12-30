@@ -21,14 +21,15 @@ import 'support/table_samples.dart';
 // canvas_table_cells_test.dart draws a table's cells and looks at the
 // pixels: the rules that colour, box and space them, the chips round a
 // word, the slots of a fixed pitch, pictures in cells, the header column
-// and the outline, and the words a table is typed in as.
+// and the outline, the room round the words, rows and columns arriving in
+// turn, a rule that blacks words out, and the words a table is typed in
+// as.
 
-/// pixels is [e] drawn on a [width] x [height] picture, as bytes.
-Future<Uint8List> pixels(TableElement e,
+/// drawnPixels is [paint] on a [width] x [height] picture, as bytes.
+Future<Uint8List> drawnPixels(void Function(ui.Canvas) paint,
     {int width = 400, int height = 200}) async {
   var recorder = ui.PictureRecorder();
-  paintTable(ui.Canvas(recorder),
-      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), e);
+  paint(ui.Canvas(recorder));
   var image = await recorder.endRecording().toImage(width, height);
   try {
     return (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
@@ -38,6 +39,16 @@ Future<Uint8List> pixels(TableElement e,
     image.dispose();
   }
 }
+
+/// tablePixels is [e] drawn on a [width] x [height] picture, as bytes.
+Future<Uint8List> tablePixels(TableElement e,
+        {int width = 400, int height = 200, CanvasImageSource? images}) =>
+    drawnPixels(
+        (c) => paintTable(
+            c, Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), e,
+            images: images),
+        width: width,
+        height: height);
 
 /// count is how many pixels of [bytes] are [colour], to within a step.
 int count(Uint8List bytes, Color colour) {
@@ -53,6 +64,64 @@ int count(Uint8List bytes, Color colour) {
   }
   return n;
 }
+
+// The room round the words is measured off the drawing: where the words
+// sit is a question of pixels.
+
+/// _rect is the box the padding tables are drawn in.
+const Rect _rect = Rect.fromLTWH(0, 0, 400, 300);
+
+/// _table is two rows under a header, white on black, padded [all] round
+/// with [top] and [bottom] its own where given, its words set [down].
+TableElement _table({
+  double all = 10,
+  double? top,
+  double? bottom,
+  VerticalAlignSpec down = VerticalAlignSpec.top,
+}) =>
+    TableElement(
+      const ElementBase(id: "t", width: 400, height: 300),
+      rows: const [
+        ["Team", "Pts"],
+        ["Hull City", "6"],
+        ["Leeds United", "4"],
+      ],
+      cellPadding: all,
+      padTop: top,
+      padBottom: bottom,
+      showOutline: false,
+      grid: TableGrid.none,
+      zebra: false,
+      headerFill: const Color(0xFF000000),
+      headerSpec: TextSpec(
+          fontSize: 20, color: const Color(0xFFFFFFFF), verticalAlign: down),
+      cellSpec: TextSpec(
+          fontSize: 20, color: const Color(0xFFFFFFFF), verticalAlign: down),
+    );
+
+/// _inkTop is the first row of the picture with any writing on it.
+Future<int> _inkTop(TableElement e) async {
+  var bytes = await drawnPixels((c) {
+    c.drawRect(_rect, Paint()..color = const Color(0xFF000000));
+    paintTable(c, _rect, e);
+  }, width: 400, height: 300);
+  for (var y = 0; y < 300; y++) {
+    for (var x = 0; x < 400; x++) {
+      if (bytes[(y * 400 + x) * 4] > 150) return y;
+    }
+  }
+  return -1;
+}
+
+/// _box is the box a table arriving in turn or redacted is drawn in.
+const _box = Rect.fromLTWH(0, 0, 200, 200);
+
+/// _drawn is [paint] on a 200 x 200 picture, as bytes.
+Future<Uint8List> _drawn(void Function(ui.Canvas) paint) =>
+    drawnPixels(paint, width: 200, height: 200);
+
+int _alphaAt(Uint8List bytes, double x, double y) =>
+    bytes[(y.round() * 200 + x.round()) * 4 + 3];
 
 void main() {
   group("a table", () {
@@ -80,15 +149,15 @@ void main() {
       // nothing anybody could see. The header row has had a fill all along.
       var plain = table();
       var withColumn = table(headerColumn: true);
-      expect(
-          await pixels(plain), isNot(orderedEquals(await pixels(withColumn))));
+      expect(await tablePixels(plain),
+          isNot(orderedEquals(await tablePixels(withColumn))));
 
       // Even when the two types are identical, it still draws.
       var same = plain.copyWith(headerSpec: plain.cellSpec);
       expect(
-          await pixels(same),
-          isNot(
-              orderedEquals(await pixels(same.copyWith(headerColumn: true)))));
+          await tablePixels(same),
+          isNot(orderedEquals(
+              await tablePixels(same.copyWith(headerColumn: true)))));
     });
 
     test("the cell type's vertical alignment is used", () async {
@@ -101,7 +170,8 @@ void main() {
       var top = table(
           cell: const TextSpec(
               fontSize: 14, verticalAlign: VerticalAlignSpec.top));
-      expect(await pixels(middle), isNot(orderedEquals(await pixels(top))));
+      expect(await tablePixels(middle),
+          isNot(orderedEquals(await tablePixels(top))));
     });
 
     test("the case is applied wherever words are drawn", () async {
@@ -118,7 +188,8 @@ void main() {
       var upper = table(
           rows: rows,
           cell: const TextSpec(fontSize: 14, textCase: TextCase.upper));
-      expect(await pixels(plain), isNot(orderedEquals(await pixels(upper))));
+      expect(await tablePixels(plain),
+          isNot(orderedEquals(await tablePixels(upper))));
     });
 
     test("a rule finds its column by name and its cells by their text", () {
@@ -228,15 +299,8 @@ void main() {
       );
 
       Future<int> borderRows(TableRule rule) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 200),
-            e.copyWith(rules: [rule]));
-        var image = await recorder.endRecording().toImage(400, 200);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+        var pixels = await tablePixels(e.copyWith(rules: [rule]),
+            width: 400, height: 200);
         // How many separate horizontal runs of red there are down a strip in
         // the middle of the column, clear of its own left and right edges:
         // one band has two, a box per cell has six.
@@ -276,23 +340,16 @@ void main() {
       );
 
       Future<int> greenPixels(bool hug) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(
-            ui.Canvas(recorder),
-            const Rect.fromLTWH(0, 0, 400, 200),
+        var pixels = await tablePixels(
             e.copyWith(rules: [
               TableRule(
                   column: "Form",
                   match: "W",
                   look: TableCellStyle(
                       background: const Color(0xFF00FF00), hug: hug)),
-            ]));
-        var image = await recorder.endRecording().toImage(400, 200);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+            ]),
+            width: 400,
+            height: 200);
         var n = 0;
         for (var i = 0; i < 400 * 200; i++) {
           if (pixels[i * 4 + 1] > 200 && pixels[i * 4] < 80) n++;
@@ -335,18 +392,7 @@ void main() {
       expect(e.copyWith(rules: const [right]).lookAt(1, 0).style, isNull);
 
       Future<Uint8List> drawn(List<TableRule> rules) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 200),
-            e.copyWith(rules: rules));
-        var image = await recorder.endRecording().toImage(400, 200);
-        try {
-          return (await image.toByteData(
-                  format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-        } finally {
-          image.dispose();
-        }
+        return tablePixels(e.copyWith(rules: rules), width: 400, height: 200);
       }
 
       expect(await drawn(const []),
@@ -369,23 +415,16 @@ void main() {
       );
 
       Future<int> rightmostRed(double space) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(
-            ui.Canvas(recorder),
-            const Rect.fromLTWH(0, 0, 400, 100),
+        var pixels = await tablePixels(
             e.copyWith(rules: [
               TableRule(
                   column: "Points",
                   rows: "2",
                   look: TableCellStyle(
                       align: TextAlignSpec.right, textPad: space)),
-            ]));
-        var image = await recorder.endRecording().toImage(400, 100);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+            ]),
+            width: 400,
+            height: 100);
         var out = 0;
         for (var i = 0; i < 400 * 100; i++) {
           if (pixels[i * 4] > 180 && pixels[i * 4 + 1] < 80) {
@@ -446,15 +485,8 @@ void main() {
       );
 
       Future<Rect> greenBox(TableRule rule) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 120),
-            e.copyWith(rules: [rule]));
-        var image = await recorder.endRecording().toImage(400, 120);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+        var pixels = await tablePixels(e.copyWith(rules: [rule]),
+            width: 400, height: 120);
 
         var minX = 400, maxX = 0, minY = 120, maxY = 0;
         for (var y = 0; y < 120; y++) {
@@ -508,14 +540,7 @@ void main() {
         ],
       );
 
-      var recorder = ui.PictureRecorder();
-      paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 120), e);
-      var image = await recorder.endRecording().toImage(400, 120);
-      var pixels =
-          (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-      image.dispose();
+      var pixels = await tablePixels(e, width: 400, height: 120);
 
       // How many separate columns of green there are: one chip is one run of
       // them, two chips are two. Projected down the whole picture rather than
@@ -550,10 +575,7 @@ void main() {
       );
 
       Future<Uint8List> drawn(List<bool> sides) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(
-            ui.Canvas(recorder),
-            const Rect.fromLTWH(0, 0, 400, 200),
+        return tablePixels(
             e.copyWith(rules: [
               TableRule(
                   column: "Name",
@@ -561,16 +583,9 @@ void main() {
                       borderColor: const Color(0xFFFF0000),
                       borderWidth: 3,
                       sides: sides)),
-            ]));
-        var image = await recorder.endRecording().toImage(400, 200);
-        try {
-          return (await image.toByteData(
-                  format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-        } finally {
-          image.dispose();
-        }
+            ]),
+            width: 400,
+            height: 200);
       }
 
       int reds(Uint8List p) {
@@ -711,14 +726,7 @@ void main() {
         ],
       );
 
-      var recorder = ui.PictureRecorder();
-      paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 100), e);
-      var image = await recorder.endRecording().toImage(400, 100);
-      var pixels =
-          (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-      image.dispose();
+      var pixels = await tablePixels(e, width: 400, height: 100);
 
       var minX = 400, maxX = 0;
       for (var x = 0; x < 400; x++) {
@@ -758,7 +766,8 @@ void main() {
             look: TableCellStyle(
                 background: Color(0xFF2E7D32), radius: 6, inset: 4)),
       ]);
-      expect(await pixels(plain), isNot(orderedEquals(await pixels(ruled))));
+      expect(await tablePixels(plain),
+          isNot(orderedEquals(await tablePixels(ruled))));
       expect(plain.toJson().containsKey("rules"), isFalse,
           reason: "and cost a table with none of them nothing");
     });
@@ -784,18 +793,10 @@ void main() {
       );
 
       Future<Uint8List> drawn({bool withStore = true}) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 200), e,
-            images: withStore ? HeldPictures(picture) : null);
-        var image = await recorder.endRecording().toImage(400, 200);
-        try {
-          return (await image.toByteData(
-                  format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-        } finally {
-          image.dispose();
-        }
+        return tablePixels(e,
+            images: withStore ? HeldPictures(picture) : null,
+            width: 400,
+            height: 200);
       }
 
       expect(await drawn(), isNot(orderedEquals(await drawn(withStore: false))),
@@ -811,15 +812,7 @@ void main() {
           ["Hull City", "abcdef1234567890"],
         ],
       );
-      var recorder = ui.PictureRecorder();
-      paintTable(
-          ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 200), asWords);
-      var image = await recorder.endRecording().toImage(400, 200);
-      var words =
-          (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-      image.dispose();
+      var words = await tablePixels(asWords, width: 400, height: 200);
       expect(await drawn(withStore: false), isNot(orderedEquals(words)));
     });
 
@@ -847,15 +840,8 @@ void main() {
       );
 
       Future<int> reds(CanvasImageSource images) async {
-        var into = ui.PictureRecorder();
-        paintTable(ui.Canvas(into), const Rect.fromLTWH(0, 0, 400, 200), e,
-            images: images);
-        var image = await into.endRecording().toImage(400, 200);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+        var pixels =
+            await tablePixels(e, width: 400, height: 200, images: images);
         var n = 0;
         for (var i = 0; i < 400 * 200; i++) {
           if (pixels[i * 4] > 200 && pixels[i * 4 + 1] < 60) n++;
@@ -890,18 +876,8 @@ void main() {
       ]);
 
       Future<Uint8List> drawn(TableElement e) async {
-        var recorder = ui.PictureRecorder();
         // No store at all, which is what a picture still loading looks like.
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 120), e);
-        var image = await recorder.endRecording().toImage(400, 120);
-        try {
-          return (await image.toByteData(
-                  format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-        } finally {
-          image.dispose();
-        }
+        return tablePixels(e, width: 400, height: 120);
       }
 
       expect(await drawn(named), isNot(orderedEquals(await drawn(empty))));
@@ -922,16 +898,8 @@ void main() {
       );
 
       Future<int> painted(double scale) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 120),
-            e.copyWith(pictureScale: scale),
-            images: HeldPictures(picture));
-        var image = await recorder.endRecording().toImage(400, 120);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+        var pixels = await tablePixels(e.copyWith(pictureScale: scale),
+            images: HeldPictures(picture), width: 400, height: 120);
         var n = 0;
         for (var i = 0; i < 400 * 120; i++) {
           if (pixels[i * 4 + 3] > 40) n++;
@@ -979,14 +947,7 @@ void main() {
         ],
       );
 
-      var recorder = ui.PictureRecorder();
-      paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 500, 100), e);
-      var image = await recorder.endRecording().toImage(500, 100);
-      var pixels =
-          (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-      image.dispose();
+      var pixels = await tablePixels(e, width: 500, height: 100);
 
       var seen = <String>{};
       for (var i = 0; i < 500 * 100; i++) {
@@ -1071,15 +1032,8 @@ void main() {
       );
 
       Future<int> redRows(bool outline) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 300, 100),
-            e.copyWith(showOutline: outline));
-        var image = await recorder.endRecording().toImage(300, 100);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+        var pixels = await tablePixels(e.copyWith(showOutline: outline),
+            width: 300, height: 100);
         var n = 0;
         for (var y = 0; y < 100; y++) {
           for (var x = 0; x < 300; x++) {
@@ -1132,14 +1086,7 @@ void main() {
         ],
       );
 
-      var recorder = ui.PictureRecorder();
-      paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 80), e);
-      var image = await recorder.endRecording().toImage(400, 80);
-      var pixels =
-          (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-      image.dispose();
+      var pixels = await tablePixels(e, width: 400, height: 80);
 
       (int, int) extentOf(bool red) {
         var min = 400, max = 0;
@@ -1190,15 +1137,7 @@ void main() {
       );
 
       Future<int> chipHeight(TableElement of) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(
-            ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 200), of);
-        var image = await recorder.endRecording().toImage(400, 200);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+        var pixels = await tablePixels(of, width: 400, height: 200);
         var min = 200, max = 0;
         for (var y = 0; y < 200; y++) {
           for (var x = 0; x < 400; x++) {
@@ -1254,15 +1193,7 @@ void main() {
       );
 
       Future<(double, double)> centres(TableElement of) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(
-            ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 120), of);
-        var image = await recorder.endRecording().toImage(400, 120);
-        var pixels = (await image.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba))!
-            .buffer
-            .asUint8List();
-        image.dispose();
+        var pixels = await tablePixels(of, width: 400, height: 120);
 
         var boxMin = 400, boxMax = 0, inkMin = 400, inkMax = 0;
         for (var i = 0; i < 400 * 120; i++) {
@@ -1351,18 +1282,7 @@ void main() {
       );
 
       Future<Uint8List> drawn(List<TableRule> rules) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 400, 120),
-            e.copyWith(rules: rules));
-        var image = await recorder.endRecording().toImage(400, 120);
-        try {
-          return (await image.toByteData(
-                  format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-        } finally {
-          image.dispose();
-        }
+        return tablePixels(e.copyWith(rules: rules), width: 400, height: 120);
       }
 
       var plain = await drawn(const []);
@@ -1434,18 +1354,7 @@ void main() {
           reason: "and the team beside it is untouched");
 
       Future<Uint8List> drawn(List<TableRule> rules) async {
-        var recorder = ui.PictureRecorder();
-        paintTable(ui.Canvas(recorder), const Rect.fromLTWH(0, 0, 500, 100),
-            e.copyWith(rules: rules));
-        var image = await recorder.endRecording().toImage(500, 100);
-        try {
-          return (await image.toByteData(
-                  format: ui.ImageByteFormat.rawStraightRgba))!
-              .buffer
-              .asUint8List();
-        } finally {
-          image.dispose();
-        }
+        return tablePixels(e.copyWith(rules: rules), width: 500, height: 100);
       }
 
       expect(await drawn(const []),
@@ -1612,7 +1521,7 @@ void main() {
           grid: TableGrid.none,
           showOutline: false,
           cellSpec: const TextSpec(fontSize: 14, color: Color(0xFF000000)));
-      var px = await pixels(e, height: 260);
+      var px = await tablePixels(e, height: 260);
       expect(
           [for (var i = 3; i < px.length; i += 4) px[i]].every((a) => a == 0),
           isTrue);
@@ -1630,7 +1539,7 @@ void main() {
           grid: TableGrid.none,
           showOutline: false);
       expect(tableRowsDrawn(e), maxDrawnCells ~/ 4);
-      var px = await pixels(e, height: 4000);
+      var px = await tablePixels(e, height: 4000);
       // Every second row striped, each about two pixels tall.
       var heights = tableRowHeights(e, const Rect.fromLTWH(0, 0, 400, 4000));
       int alphaInRow(int r) {
@@ -1654,7 +1563,7 @@ void main() {
           columnKinds: {
             1: TableCellKind.change
           });
-      var drawn = await pixels(e);
+      var drawn = await tablePixels(e);
       expect(count(drawn, fall), greaterThan(0));
       expect(count(drawn, rise), 0);
     });
@@ -1696,7 +1605,7 @@ void main() {
               gridColor: Color(0xFFFF0000)));
       var heights = tableRowHeights(e, const Rect.fromLTWH(0, 0, 400, 210));
       var under = heights.first.round();
-      var drawn = await pixels(e, width: 400, height: 210);
+      var drawn = await tablePixels(e, width: 400, height: 210);
       // The rule's row, between the cells' padding: nothing else is there.
       var lit = 0;
       for (var x = 0; x < 400; x++) {
@@ -1732,7 +1641,7 @@ void main() {
       // The second row below the header is striped; its merged cell's far
       // corner holds no words.
       var y = (heights[0] + heights[1] + 3).round();
-      var drawn = await pixels(e);
+      var drawn = await tablePixels(e);
       var i = (y * 400 + 190) * 4;
       expect([drawn[i], drawn[i + 1], drawn[i + 2], drawn[i + 3]],
           isNot([255, 0, 0, 255]));
@@ -1740,6 +1649,197 @@ void main() {
       var j = (y * 400 + 390) * 4;
       expect([drawn[j], drawn[j + 1], drawn[j + 2], drawn[j + 3]],
           [255, 0, 0, 255]);
+    });
+  });
+
+  group("the padding", () {
+    test("holds the words off the rule above them", () async {
+      // Words set to the top of their cells, where the padding above them is
+      // the only thing between the writing and the rule. It was nothing at
+      // all, at any setting.
+      var tight = await _inkTop(_table(all: 2));
+      var roomy = await _inkTop(_table(all: 30));
+      expect(tight, greaterThanOrEqualTo(0),
+          reason: "there is writing to find");
+      expect(roomy, closeTo(tight + 28, 2),
+          reason: "as much more as was asked");
+    });
+
+    test("and a side can be asked for on its own", () async {
+      var even = await _inkTop(_table(all: 4));
+      var below = await _inkTop(_table(all: 4, top: 40));
+      expect(below, closeTo(even + 36, 2));
+    });
+
+    test("even where the words are centred in the cell", () async {
+      // Centred, even padding moves nothing: the middle of a box inset by the
+      // same amount above and below is the same middle. A side on its own
+      // still moves them, by half of what it adds.
+      var even = await _inkTop(_table(all: 4, down: VerticalAlignSpec.middle));
+      var below = await _inkTop(
+          _table(all: 4, top: 40, down: VerticalAlignSpec.middle));
+      expect(below, closeTo(even + 18, 2));
+    });
+
+    test("a side that is not set takes the single figure", () {
+      const e = TableElement(ElementBase(id: "t"), cellPadding: 7);
+      expect(e.topPad, 7);
+      expect(e.rightPad, 7);
+      expect(e.bottomPad, 7);
+      expect(e.leftPad, 7);
+      expect(e.evenPadding, isTrue, reason: "one field, not four");
+    });
+
+    test("and goes on taking it when that figure changes", () {
+      // The point of holding a side as nothing rather than as a copy: a table
+      // set up with even padding stays even.
+      const e = TableElement(ElementBase(id: "t"), cellPadding: 7);
+      expect(e.copyWith(cellPadding: 20).topPad, 20);
+    });
+
+    test("until it is given one of its own, and forgotten when it is not", () {
+      const e = TableElement(ElementBase(id: "t"), cellPadding: 7);
+      var sided = e.copyWith(padTop: 30);
+      expect(sided.topPad, 30);
+      expect(sided.leftPad, 7);
+      expect(sided.evenPadding, isFalse);
+      expect(sided.copyWith(evenPadding: true).topPad, 7,
+          reason: "switched off, the four are dropped rather than kept unseen");
+    });
+
+    test("and a saved file carries the sides only where they were asked for",
+        () {
+      const even = TableElement(ElementBase(id: "t"), cellPadding: 7);
+      expect(even.props().containsKey("padTop"), isFalse);
+
+      var sided = even.copyWith(padTop: 30, padLeft: 4).props();
+      expect(sided.keys.where((k) => k.startsWith("pad")).toSet(),
+          {"pad", "padTop", "padLeft"},
+          reason: "the two nobody set still follow");
+    });
+  });
+
+  group("the columns", () {
+    test("start sized by what is in them", () {
+      const e = TableElement(ElementBase(id: "t"));
+      expect(e.evenColumns, isTrue,
+          reason: "an empty list of widths is the table sizing itself");
+    });
+  });
+
+  group("rows and columns in turn", () {
+    test("a cascade: the first starts at once, the last ends at the end", () {
+      expect(TableTurn.revealOf(0, 0, 4), 0);
+      expect(TableTurn.revealOf(0.3, 0, 4), closeTo(0.75, 1e-9));
+      expect(TableTurn.revealOf(0.3, 1, 4), closeTo(0.25, 1e-9));
+      expect(TableTurn.revealOf(0.3, 3, 4), 0);
+      expect(TableTurn.revealOf(1, 3, 4), 1);
+      // One piece is the whole arrival.
+      expect(TableTurn.revealOf(0.4, 0, 1), closeTo(0.4, 1e-9));
+    });
+
+    test("nothing written when together", () {
+      expect(
+          const TableElement(ElementBase(id: "t")).props().containsKey("turn"),
+          isFalse);
+    });
+
+    for (var turn in [TableTurn.rows, TableTurn.columns]) {
+      test("${turn.label}: the first in, the last not yet", () async {
+        var e = TableElement(
+          const ElementBase(id: "t", width: 200, height: 200),
+          rows: const [
+            ["A", "B", "C", "D"],
+            ["1", "2", "3", "4"],
+            ["5", "6", "7", "8"],
+            ["9", "10", "11", "12"],
+          ],
+          cellFill: const Color(0xFFFFFFFF),
+          zebra: false,
+          grid: TableGrid.none,
+          cornerRadius: 0,
+          animation:
+              const ElementAnimation(preset: ElementAnimationPreset.fadeIn),
+          turn: turn,
+        );
+        var bytes = await _drawn((c) => paintTableInTurn(
+            c,
+            _box,
+            e,
+            const Keyframe(frame: 0, values: {KeyframeChannel.reveal: 0.3}),
+            null));
+        // Four rows or columns, 50 across: the first, the last.
+        Offset at(int piece) => turn == TableTurn.rows
+            ? Offset(100, piece * 50 + 25)
+            : Offset(piece * 50 + 25, 100);
+        expect(_alphaAt(bytes, at(0).dx, at(0).dy), greaterThan(0),
+            reason: "the first is three quarters in");
+        expect(_alphaAt(bytes, at(3).dx, at(3).dy), 0,
+            reason: "the last has not started");
+      });
+    }
+  });
+
+  group("redact", () {
+    test("a word rule cannot black out a cell", () {
+      const style = TableCellStyle(redact: true);
+
+      var rows = const [
+        ["Name"],
+        ["Satoshi"],
+      ];
+      var whole = TableElement(const ElementBase(id: "t"),
+          rows: rows, rules: const [TableRule(rows: "2", look: style)]);
+      expect(whole.lookAt(1, 0).style?.redact, isTrue);
+      var word = TableElement(const ElementBase(id: "t"), rows: rows, rules: [
+        const TableRule(match: "Satoshi", how: TableMatch.word, look: style),
+      ]);
+      expect(word.lookAt(1, 0).style?.redact, isFalse);
+    });
+
+    test("drawn as a solid bar the words' own width", () async {
+      TableElement table(bool redact) => TableElement(
+            const ElementBase(id: "t", width: 200, height: 200),
+            rows: const [
+              ["A B"],
+            ],
+            headerRow: false,
+            zebra: false,
+            grid: TableGrid.none,
+            cellPadding: 10,
+            cellSpec: const TextSpec(
+                fontSize: 24,
+                color: Color(0xFFFFFFFF),
+                align: TextAlignSpec.left),
+            rules: [
+              TableRule(look: TableCellStyle(redact: redact)),
+            ],
+          );
+      // The test font draws every letter as a solid box, a space as
+      // nothing: the space between A and B is where a bar shows.
+      var words = await _drawn((c) => paintTable(c, _box, table(false)));
+      var bars = await _drawn((c) => paintTable(c, _box, table(true)));
+      // The line the words are on, and along it: the end of A, the start
+      // of B, the end of B.
+      var y = [
+        for (var y = 0; y < 200; y++)
+          if (_alphaAt(words, 30, y.toDouble()) == 255) y
+      ];
+      expect(y, isNotEmpty);
+      var line = (y.first + y.last) / 2;
+      var inked = [
+        for (var x = 0; x < 200; x++)
+          if (_alphaAt(words, x.toDouble(), line) == 255) x
+      ];
+      var gapAt = [
+        for (var x = inked.first; x < inked.last; x++)
+          if (!inked.contains(x)) x
+      ];
+      expect(gapAt, isNotEmpty, reason: "a space between the two words");
+      var gap = (gapAt.first + gapAt.last) / 2;
+      expect(_alphaAt(bars, gap, line), 255, reason: "the bar runs over it");
+      // As long as the words, not the cell.
+      expect(_alphaAt(bars, inked.last + 6.0, line), 0);
     });
   });
 }

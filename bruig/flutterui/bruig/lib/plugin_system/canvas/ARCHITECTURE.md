@@ -164,7 +164,10 @@ bounded so (a sound, a video, a Code element and a Code task) are
 named in that test's `unboundedYet`, held only to the keys their samples
 write until they are. A new kind, or a new sort of one, belongs in those samples. A
 sample a sweep still finds wrong is named, with what is wrong, in that
-test's `samplesFailingYet`, and skipped there until it is put right.
+test's `samplesFailingYet`, and skipped there until it is put right. Each
+chart type writes the keys a new chart does, so a received file's sizes
+are tried on the chart as first added and on `fullChart`, not on each type
+again (`sortsTriedAsFirstAdded`).
 
 ### Colours
 
@@ -2796,7 +2799,12 @@ written; `test/canvas_table_cells_test.dart` holds every look field to
 being laid by a rule and every length to growing as the table is scaled;
 `test/canvas_table_design_test.dart` builds and draws every design in
 every style, holds a design over another to leaving nothing of the first,
-and no two designs to making the same table.
+no two designs to making the same table, every part of a look to being
+put in words, and every setting of `fullTable` to being dressed by a style
+and the canvas's colours or carried by them. `test/canvas_table_panel_test.dart`
+is the table's settings in the sidebar, the Data Studio's Table tab is in
+`canvas_table_design_test.dart`, and a view's sort and the old tables'
+own orders are `test/canvas_table_sort_test.dart`.
 
 ### Recipes
 
@@ -2821,7 +2829,9 @@ and no two designs to making the same table.
    `_paintSlots`, `_paintWords`). Its picture is kept the next time the
    table pictures are drawn with it.
 5. The words layer (`model/table_design.dart`): `_lookShows` if it shows
-   on its own, `_lookWords` to name it. No test fails without them.
+   on its own, `_lookWords` to name it. Forgotten, "every part of a look
+   is put in words ..." (`canvas_table_design_test.dart`) fails, unless
+   it is listed there as changing nothing alone.
 6. Its control in the Table tab (`ui/data/table_style_panel.dart` or
    `ui/data/table_part_panels.dart`), and the first rule of `fullTable`
    set to it.
@@ -2841,8 +2851,9 @@ dresses it; its control (`ui/settings/table_settings.dart` or
 `fromJson` "reads back as it was written", `scaledBy` "scaled, every
 length ..." (`canvas_table_cells_test.dart`), `mapOwnColours` the colour
 sweeps; `_laid` fails only where the field was what set two designs apart
-("no two designs ...", `canvas_table_design_test.dart`), and a style's
-dressing fails nothing.
+("no two designs ...", `canvas_table_design_test.dart`), and a new
+setting fails "a style and the canvas's colours dress ..." (the same file)
+until it is listed there as dressed or carried.
 
 **A rule reach.** A field of `TableRule`: the constructor, `copyWith`,
 `toJson` and `fromJson` (bounded; "the full table writes every key ..."

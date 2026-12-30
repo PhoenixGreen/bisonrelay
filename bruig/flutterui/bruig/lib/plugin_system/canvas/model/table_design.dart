@@ -521,7 +521,7 @@ List<ReachOption> _cellOptions(TableElement t, int k, int row, int col) {
 /// _shortWords is each different word of three letters or fewer in a cell
 /// of several words, the first four.
 List<String> _shortWords(String cell) {
-  var words = cell.trim().split(_space);
+  var words = tableWords(cell);
   if (words.length < 2) return const [];
   var seen = <String>{};
   var out = <String>[];
@@ -562,5 +562,3 @@ TableCellStyle lookFor(TableRule rule) => rule.match.isNotEmpty
         hug: false,
         inset: 0,
         radius: 0);
-
-final _space = RegExp(r"\s+");

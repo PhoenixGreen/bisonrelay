@@ -912,7 +912,7 @@ double _textFit(TableElement e, _TableCells cells, List<double> widths,
       // times its room, it shrinks the table no further (see [least]).
       var room = Size(wide, 0);
       var word = 0.0;
-      for (var w in text.split(_space)) {
+      for (var w in tableWords(text)) {
         if (w.isEmpty) continue;
         word = math.max(
             word,
@@ -926,8 +926,6 @@ double _textFit(TableElement e, _TableCells cells, List<double> widths,
   }
   return k.clamp(least, 1.0);
 }
-
-final _space = RegExp(r"\s+");
 
 /// _Laid is a table laid out at one size: where its columns and rows fall,
 /// how much smaller its words are drawn to fit (see _textFit), the table as

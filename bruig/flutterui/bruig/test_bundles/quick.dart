@@ -152,9 +152,9 @@ import '../test/canvas_synth_patch_test.dart' as t145;
 import '../test/canvas_synth_test.dart' as t146;
 import '../test/canvas_table_cells_test.dart' as t147;
 import '../test/canvas_table_cost_test.dart' as t148;
-import '../test/canvas_table_pictures_test.dart' as t149;
-import '../test/canvas_table_sort_test.dart' as t150;
-import '../test/canvas_table_turns_redact_test.dart' as t151;
+import '../test/canvas_table_hostile_test.dart' as t149;
+import '../test/canvas_table_pictures_test.dart' as t150;
+import '../test/canvas_table_sort_test.dart' as t151;
 import '../test/canvas_text_beside_test.dart' as t152;
 import '../test/canvas_text_document_test.dart' as t153;
 import '../test/canvas_text_flow_test.dart' as t154;
@@ -844,15 +844,15 @@ void main() {
     setUpAll(betweenFiles);
     t148.main();
   });
-  group('canvas_table_pictures_test.dart', () {
+  group('canvas_table_hostile_test.dart', () {
     setUpAll(betweenFiles);
     t149.main();
   });
-  group('canvas_table_sort_test.dart', () {
+  group('canvas_table_pictures_test.dart', () {
     setUpAll(betweenFiles);
     t150.main();
   });
-  group('canvas_table_turns_redact_test.dart', () {
+  group('canvas_table_sort_test.dart', () {
     setUpAll(betweenFiles);
     t151.main();
   });

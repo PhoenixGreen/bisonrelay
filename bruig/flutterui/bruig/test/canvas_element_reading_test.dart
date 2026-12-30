@@ -61,6 +61,12 @@ const hugeOnlyIn = {
   ElementKind.table: "Table, every part used",
 };
 
+/// sortsTriedAsFirstAdded are the kinds whose sorts write the keys the
+/// kind does as first added, each sort differing only in which it is: a
+/// received file's sizes are tried on the kind as first added and on its
+/// full sample, not again on each sort.
+const sortsTriedAsFirstAdded = {ElementKind.chart};
+
 /// samplesFailingYet are samples a sweep still finds wrong, by the test's
 /// name, each with what is wrong: skipped until it is put right.
 const samplesFailingYet = <String, Map<String, String>>{
@@ -164,9 +170,6 @@ void main() {
     expect(look.weight, 1000);
   });
 
-  // No build put a stage or scenery on the page by itself, but a file may
-  // still name one: it opens as a placeholder, as a kind from a newer build
-  // does, keeping its place and name.
   // A field a table, a rule or a look reads but never writes, or one its
   // full sample leaves at a new table's, goes untried by every sweep.
   test("the full table writes every key a table, its rules and looks read", () {
@@ -194,6 +197,9 @@ void main() {
         everyElement(isIn({for (var r in rules) ...(r["style"] as Map).keys})));
   });
 
+  // No build put a stage or scenery on the page by itself, but a file may
+  // still name one: it opens as a placeholder, as a kind from a newer build
+  // does, keeping its place and name.
   test("a stage or scenery saved alone opens as a placeholder shape", () {
     for (var kind in ["stage", "parallax"]) {
       var read = elementFromJson({
@@ -215,6 +221,12 @@ void main() {
     }
   });
 
+  var labels = {for (var k in ElementKind.values) k.label};
+  var sorts = {
+    for (var (name, e) in elementSamples())
+      if (!labels.contains(name) && sortsTriedAsFirstAdded.contains(e.kind))
+        name
+  };
   for (var (name, element) in [
     ...elementSamples(),
     ...filledSamples(),
@@ -232,7 +244,8 @@ void main() {
         ownHuge: (i, _, __) => i == 0 && !unbounded ? own : const {},
         failing: samplesFailingYet[name] ?? const {},
         mostKept: element is TableElement ? _tableRowsKept : null,
-        skipMillion: unboundedYet[element.kind]);
+        skipMillion: unboundedYet[element.kind],
+        sizes: !sorts.contains(name));
   }
 }
 

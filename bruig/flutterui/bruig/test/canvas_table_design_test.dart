@@ -24,6 +24,7 @@ import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'support/canvas_app.dart';
 import 'support/canvas_audio_fake.dart';
 import 'support/canvas_panel_helpers.dart';
+import 'support/table_samples.dart';
 
 // canvas_table_design_test.dart is the Data Studio's Table tab, a design
 // view where cells, rows, columns or the table are picked and offered what
@@ -122,6 +123,43 @@ void main() {
       expect(ruleCells(t, t.rules[1]), [(3, 0)]);
       expect([for (var (n, i) in ruleGroups(t)) "$n $i"],
           ["Columns [0, 2]", "Words anywhere [1]"]);
+    });
+
+    // Each part of a look the full table's rules set, set alone: named and
+    // shown, or one of the parts that change nothing on their own. A new
+    // part fails here until it is put in words or said to be one of those.
+    test("every part of a look is put in words, or changes nothing alone", () {
+      var looks = [
+        for (var r
+            in jsonDecode(jsonEncode(fullTable(table0()).props()))["rules"]
+                as List)
+          (r as Map)["style"] as Map<String, dynamic>
+      ];
+      var parts = {for (var l in looks) ...l};
+      // A border shows only with its colour, width and sides together.
+      const border = {"bc", "bw", "sides"};
+      const nothingAlone = {"r", "inset", "fill", "minw", "minh", "nx", "ny"};
+      // What a rule of [look] alone is called, and whether it shows.
+      (String, bool) said(Map<String, dynamic> look) {
+        var t = table0()
+            .copyWith(rules: [TableRule(look: TableCellStyle.fromJson(look))]);
+        return (ruleName(t, 0), ruleIdle(t, t.rules[0]) == null);
+      }
+
+      var wrong = <String>[];
+      void check(String part, Map<String, dynamic> look, bool shows) {
+        var (name, shown) = said(look);
+        if (name.endsWith("no change") == shows || shown != shows) {
+          wrong.add("$part: “$name”${shown ? "" : ", not shown"}");
+        }
+      }
+
+      for (var MapEntry(:key, :value) in parts.entries) {
+        check(key, {key: value},
+            !border.contains(key) && !nothingAlone.contains(key));
+      }
+      check("a border", {for (var k in border) k: parts[k]}, true);
+      expect(wrong, isEmpty);
     });
 
     test("a switched-off style draws nothing", () {
@@ -957,6 +995,87 @@ void main() {
     expect(ruleName(t, 0), isNotEmpty);
     expect(ruleReach(t, t.rules[0]), isNotEmpty);
     expect(reachOptions(t, const TablePart.cell(4, 4)), isNotEmpty);
+  });
+
+  // Every setting of the full table is dressed by a style or by the
+  // canvas's colours, or is one they carry as it was: a new setting fails
+  // here until it is said to be one or the other.
+  test(
+      "a style and the canvas's colours dress a table's colours, carry the rest",
+      () {
+    Map<String, dynamic> saved(TableElement t) =>
+        jsonDecode(jsonEncode(t.props())) as Map<String, dynamic>;
+    var full = fullTable(table0());
+    var was = saved(full);
+    const colours = {
+      "headerFill",
+      "cellFill",
+      "headerFade",
+      "cellFade",
+      "zebraFill",
+      "gridColor",
+      "headerSpec",
+      "cellSpec",
+      "style",
+    };
+    const carried = {
+      "rows",
+      "headerRow",
+      "headerCol",
+      "noOutline",
+      "zebra",
+      "grid",
+      "gridWidth",
+      "pad",
+      "padTop",
+      "padRight",
+      "padBottom",
+      "padLeft",
+      "picScale",
+      "cols",
+      "headerRatio",
+      "rules",
+      "hiddenHeaders",
+      "anim",
+      "turn",
+      "columnKinds",
+      "groupRows",
+      "cards",
+      "picked",
+      "ribbon",
+    };
+    // Each way of dressing a table: the settings it dresses, and the
+    // tables it makes (a style's in every style, as one may leave a
+    // setting as it was).
+    var ways = {
+      "a style": (
+        {...colours, "cr"},
+        [for (var s in dataStyles) saved(tableInStyle(full, s))]
+      ),
+      "the canvas's colours": (
+        colours,
+        [
+          // A light accent, as the full table heads its columns in white.
+          saved(tableInColours(
+              full, const CanvasColours(Color(0xFF202020), Color(0xFFFFEB3B))))
+        ]
+      ),
+    };
+    bool same(Map<String, dynamic> t, String k) =>
+        jsonEncode(t[k]) == jsonEncode(was[k]);
+    var wrong = <String>[
+      for (var k in was.keys)
+        if (!colours.contains(k) && k != "cr" && !carried.contains(k))
+          "$k: neither dressed nor carried",
+      for (var MapEntry(key: way, value: (dresses, made)) in ways.entries) ...[
+        for (var k in dresses)
+          if (made.every((t) => same(t, k))) "$k left as it was by $way",
+        for (var t in made)
+          for (var k in was.keys)
+            if (!dresses.contains(k) && !same(t, k)) "$k changed by $way",
+      ],
+    ];
+    expect(wrong, isEmpty);
   });
 
   // Heat, ticks, the ribbon and rises and falls read their colours from
