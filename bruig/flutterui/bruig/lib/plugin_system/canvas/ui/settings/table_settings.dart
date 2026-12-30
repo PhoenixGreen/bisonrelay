@@ -126,6 +126,7 @@ List<PanelBit> _tableBits(
                 ? CanvasRowNames.suggestionsFor(presetById(source.preset))
                 : const [],
             namesColumn: source.matchColumn < 0 ? 0 : source.matchColumn,
+            onOpenStudio: () => openStudioOn(controller, e),
             onChanged: (rows) {
               begin();
               write(e.copyWith(rows: rows));

@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
-import 'package:bruig/plugin_system/canvas/render/image_store.dart';
-import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
+import 'package:bruig/plugin_system/canvas/render/image_store.dart';
+import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 
 // data_grid.dart is the Data Studio's sheet: a spreadsheet grid as Calc
 // lays one out, copied and pasted with Calc, Excel or Sheets as
@@ -85,6 +86,24 @@ class DataGridLook {
       ink: c.onSurface,
       selection: c.primary.withValues(alpha: 0.16),
       edge: c.primary);
+
+  // Equal by its colours: the theme's is made anew on every rebuild, and
+  // the painters repaint for a look that is not equal.
+  @override
+  bool operator ==(Object other) =>
+      other is DataGridLook &&
+      other.paper == paper &&
+      other.line == line &&
+      other.head == head &&
+      other.headInk == headInk &&
+      other.ink == ink &&
+      other.selection == selection &&
+      other.edge == edge &&
+      other.error == error;
+
+  @override
+  int get hashCode =>
+      Object.hash(paper, line, head, headInk, ink, selection, edge, error);
 }
 
 class DataGrid extends StatefulWidget {
@@ -997,10 +1016,17 @@ class _Cells extends CustomPainter {
     }
     var g = sel.range;
     canvas.drawRect(block(g), Paint()..color = look.selection);
-    var lit = Paint()..color = const Color(0x592ED6A1);
-    for (var (r, c) in flash) {
-      if (r < r0 || r > r1 || c < c0 || c > c1) continue;
-      canvas.drawRect(cell(r, c).deflate(1), lit);
+    // The cells in view asked, not the whole set: a whole new answer
+    // lights every cell of the sheet.
+    if (flash.isNotEmpty) {
+      var lit = Paint()..color = const Color(0x592ED6A1);
+      for (var r = r0; r <= r1; r++) {
+        for (var c = c0; c <= c1; c++) {
+          if (flash.contains((r, c))) {
+            canvas.drawRect(cell(r, c).deflate(1), lit);
+          }
+        }
+      }
     }
 
     var line = Paint()..color = look.line;

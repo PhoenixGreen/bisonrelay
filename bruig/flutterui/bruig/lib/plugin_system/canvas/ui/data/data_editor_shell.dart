@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+
+import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart'
+    show textFormat;
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/storage_manager.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
 
 // data_editor_shell.dart is the frame round a block of data being edited
 // (a chart's numbers, a table's cells): the text/grid switch, the height it
@@ -26,6 +29,15 @@ double editorHeight({double? dragged, double? stored, double wanted = 0}) {
   var floor = stored ?? 132;
   return math.max(floor, wanted).clamp(_minHeight, _maxHeight);
 }
+
+/// editorRowsMost is the most rows an editor in a panel holds: as many as
+/// anyone edits by hand there, and few enough to build at once. The rest
+/// are edited in the Data Studio, which reads only the cells it shows.
+const editorRowsMost = 200;
+
+/// editorRowsBuilt is the most rows an editor's grid builds at once; past
+/// it, rows are built as they scroll into its box.
+const editorRowsBuilt = 40;
 
 /// CanvasDataEditorShell is the frame; [text] and [grid] go in it.
 class CanvasDataEditorShell extends StatefulWidget {
@@ -56,6 +68,12 @@ class CanvasDataEditorShell extends StatefulWidget {
   /// rather than being part of them: a chart's series, say.
   final List<Widget> below;
 
+  /// rows is how many rows the data has; past [editorRowsMost] the editor
+  /// holds the first of them, and a line under it says so, with a button
+  /// ([onOpenStudio]) to the Data Studio for the rest.
+  final int rows;
+  final VoidCallback? onOpenStudio;
+
   const CanvasDataEditorShell({
     required this.remember,
     this.scope = "",
@@ -66,6 +84,8 @@ class CanvasDataEditorShell extends StatefulWidget {
     required this.grid,
     this.toolbar = const [],
     this.below = const [],
+    this.rows = 0,
+    this.onOpenStudio,
     super.key,
   });
 
@@ -153,8 +173,32 @@ class _CanvasDataEditorShellState extends State<CanvasDataEditorShell> {
           child: _grid ? widget.grid(context) : widget.text(context),
         ),
         _grip(theme),
+        if (widget.rows > editorRowsMost) _rest(theme),
         ...widget.below,
       ],
+    );
+  }
+
+  /// _rest says the editor holds only the first rows, and where the rest are.
+  Widget _rest(ThemeNotifier theme) {
+    String n(int v) => textFormat(v.toDouble(), "#,##0");
+    return Padding(
+      key: const ValueKey("dataEditorRest"),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Text("The first ${n(editorRowsMost)} of ${n(widget.rows)} rows.",
+                style: TextStyle(
+                    fontSize: 11, color: theme.colors.onSurfaceVariant)),
+            CanvasTextButton(
+              key: const ValueKey("dataEditorRestOpen"),
+              label: "The rest in the Data Studio",
+              icon: Icons.table_view_outlined,
+              onPressed: widget.onOpenStudio,
+            ),
+          ]),
     );
   }
 

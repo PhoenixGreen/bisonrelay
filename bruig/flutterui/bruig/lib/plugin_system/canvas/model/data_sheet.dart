@@ -683,6 +683,11 @@ class DataSheet {
   /// already a few hundred megabytes.
   static const maxDocumentCells = 2 * maxCells;
 
+  /// maxSheets is the most sheets a canvas holds as it is read, pasted into
+  /// or given sheets by an import: ten times the most any canvas made so
+  /// far has, and few enough that every panel listing them stays quick.
+  static const maxSheets = 1000;
+
   /// capped is [rows] held to what a sheet holds: a row no wider than
   /// [maxColumns], no more rows than a sheet has, and whole rows only while
   /// they come to no more than [most] cells (at most [maxCells]). [rows]
@@ -734,12 +739,13 @@ class DataSheet {
     }
   }
 
-  /// listFromJson reads a canvas's sheets, every one bounded as [fromJson]
-  /// says, and all of them to [maxDocumentCells] between them: a sheet past
-  /// what is left is cut to it.
+  /// listFromJson reads a canvas's sheets, the first [maxSheets] of them,
+  /// every one bounded as [fromJson] says, and all of them to
+  /// [maxDocumentCells] between them: a sheet past what is left is cut to
+  /// it.
   static List<DataSheet> listFromJson(Object? j) {
     var left = maxDocumentCells;
-    return jsonList(j, (entry) {
+    return jsonList(j, most: maxSheets, (entry) {
       var s = fromJson(entry, most: left);
       if (s != null) left -= cellCount([s]);
       return s;

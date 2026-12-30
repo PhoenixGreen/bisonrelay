@@ -1,36 +1,37 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import 'package:bruig/plugin_system/canvas/export/vector_export.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_play.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_presets.dart';
-import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_story.dart';
 import 'package:bruig/plugin_system/canvas/model/chart_words.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
-import 'package:bruig/plugin_system/canvas/model/page_style.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
-import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
+import 'package:bruig/plugin_system/canvas/model/design_use.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/page_style.dart';
+import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/image_store.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart' show CanvasHint;
+import 'package:bruig/plugin_system/canvas/ui/data/data_save_as.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_style_picker.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/type_parts.dart'
     show fontOptions;
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 part 'charts_checks.dart';
 part 'charts_board.dart';
@@ -116,9 +117,19 @@ class ChartsDesignState extends State<ChartsDesign>
   void setState(VoidCallback fn) => super.setState(fn);
 
   /// _preview plays the chart through its dates or steps on the stage, as
-  /// the canvas will once it has arrived (chart_play.dart).
+  /// the canvas will once it has arrived (chart_play.dart). Only the stage
+  /// is drawn again as it plays (_stageMoves); the tab, as it starts and
+  /// stops.
   late final AnimationController _preview = AnimationController(vsync: this)
-    ..addListener(() => setState(() {}));
+    ..addStatusListener((_) => setState(() {}));
+
+  /// _glided ticks while the chart's numbers glide to new ones, the stage
+  /// drawing them on the way.
+  final ValueNotifier<int> _glided = ValueNotifier(0);
+
+  /// _stageMoves is what draws the stage again on its own: the preview
+  /// playing, and a glide.
+  late final Listenable _stageMoves = Listenable.merge([_preview, _glided]);
 
   CanvasController get c => widget.controller;
   ChartElement get e => widget.chart;
@@ -144,9 +155,11 @@ class ChartsDesignState extends State<ChartsDesign>
   String _galleryQuery = "";
   String _galleryStyle = "";
   Set<ChartModifier> _galleryMods = {};
+
+  /// _galleryPlay is the picked design's arrival, played in the gallery's
+  /// preview alone.
   late final AnimationController _galleryPlay = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1600), value: 1)
-    ..addListener(() => setState(() {}));
+      vsync: this, duration: const Duration(milliseconds: 1600), value: 1);
 
   /// _boardOn shows every view of the sheet together.
   bool _boardOn = false;
@@ -183,6 +196,7 @@ class ChartsDesignState extends State<ChartsDesign>
     _end();
     _preview.dispose();
     _galleryPlay.dispose();
+    _glided.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -214,7 +228,7 @@ class ChartsDesignState extends State<ChartsDesign>
 
   void _glideTick() {
     var now = c.chartGlides.gliding(e.id);
-    if ((now || _gliding) && mounted) setState(() {});
+    if ((now || _gliding) && mounted) _glided.value++;
     _gliding = now;
   }
 
@@ -372,34 +386,71 @@ class ChartsDesignState extends State<ChartsDesign>
     return name.isEmpty ? columnName(_link.range.c0 + col) : name;
   }
 
+  // What a column holds is read from the sheet once and kept with it
+  // (keptBy) while the range is the same: the tab is built again on every
+  // hover and every change, and each read is a walk down the column. Its
+  // kind is read from its first rows (_factRows), as a sheet can be
+  // thousands of rows long and its first rows say what it holds.
+
+  /// _factRows is how many rows under its heading a column's kind is read
+  /// from.
+  static const _factRows = 200;
+
   /// _numbers is whether column [col] of the range holds numbers.
   bool _numbers(int col) {
     var s = _sheet;
     if (s == null) return false;
     var g = _link.range;
-    var seen = 0, ok = 0;
-    for (var r = g.r0 + 1; r <= g.r1; r++) {
-      var v = sheetValue(s, r, g.c0 + col);
-      if (v == null || v == "") continue;
-      seen++;
-      if (v is double) ok++;
-    }
-    return seen > 0 && ok * 2 > seen;
+    return keptBy(s, "chartsNumbers$col", g, () {
+      var seen = 0, ok = 0;
+      for (var r = g.r0 + 1; r <= math.min(g.r1, g.r0 + _factRows); r++) {
+        var v = sheetValue(s, r, g.c0 + col);
+        if (v == null || v == "") continue;
+        seen++;
+        if (v is double) ok++;
+      }
+      return seen > 0 && ok * 2 > seen;
+    });
+  }
+
+  /// _kindOf is what column [col] of the range holds, as the gallery reads
+  /// it.
+  ColumnKind _kindOf(int col) {
+    var s = _sheet;
+    var g = _link.range;
+    if (s == null || col < 0 || col >= g.cols) return ColumnKind.empty;
+    return keptBy(
+        s,
+        "chartsKind$col",
+        g,
+        () => columnKinds(
+                s,
+                CellRange(g.r0, g.c0 + col, math.min(g.r1, g.r0 + _factRows),
+                    g.c0 + col))
+            .single);
   }
 
   List<int> get _columns => [for (var i = 0; i < _link.range.cols; i++) i];
+
+  /// _read is the columns whose contents the tab reads, to say what each
+  /// holds and offer it where it fits: the range's first [menuMost], as a
+  /// range can be thousands of columns wide. Every column is offered by
+  /// name (Labels, Colour by).
+  List<int> get _read =>
+      [for (var i = 0; i < math.min(_link.range.cols, menuMost); i++) i];
 
   /// _dates is the values of column [col] in the sheet's order, each once:
   /// what Play through steps along.
   List<String> _dates(int col) {
     var s = _sheet;
     if (s == null) return const [];
-    var g = _link.range, out = <String>[];
-    for (var r = g.r0 + 1; r <= g.r1; r++) {
-      var v = sheetShown(s, r, g.c0 + col);
-      if (!out.contains(v)) out.add(v);
-    }
-    return out;
+    var g = _link.range;
+    return keptBy(s, "chartsDates$col", g, () {
+      // A set keeps the order they came in.
+      return {
+        for (var r = g.r0 + 1; r <= g.r1; r++) sheetShown(s, r, g.c0 + col)
+      }.toList();
+    });
   }
 
   @override
@@ -455,12 +506,6 @@ class ChartsDesignState extends State<ChartsDesign>
   // The board: every view of the sheet together.
 
   PageLayout _pageLayout = PageLayout.rows2;
-
-  // What each column holds, as the gallery reads it: worked out again
-  // only when the sheet or the range changes.
-  DataSheet? _kindsOf;
-  CellRange? _kindsRange;
-  List<ColumnKind> _kindsCache = const [];
 
   // Suggestions: a new chart chosen by how it looks with your numbers.
 
@@ -630,10 +675,22 @@ class _Menu<T> extends StatelessWidget {
       this.width,
       super.key});
 
+  // Past menuMost options, the first of them and a box finding the rest.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => options.length <= menuMost
+      ? _menu(context, options)
+      : FindingMenu<T>(
+          options: options,
+          value: value,
+          width: width,
+          findKey: findKeyOf(key),
+          menu: (listed) => _menu(context, listed));
+
+  Widget _menu(BuildContext context, List<(T, String)> options) {
     final colors = ThemeNotifier.of(context).colors;
     var has = options.any((o) => o.$1 == value);
+    DropdownMenuItem<T> item(T v, String name) => DropdownMenuItem(
+        value: v, child: Text(name, overflow: TextOverflow.ellipsis));
     return Container(
       height: 28,
       width: width,
@@ -649,9 +706,13 @@ class _Menu<T> extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: colors.onSurface),
           dropdownColor: colors.surfaceContainerHigh,
           items: [
+            for (var (v, name) in options) item(v, name),
+          ],
+          // Shut, only the chosen one is laid out: the button would lay out
+          // every item to find the widest, in a width it is given anyway.
+          selectedItemBuilder: (_) => [
             for (var (v, name) in options)
-              DropdownMenuItem(
-                  value: v, child: Text(name, overflow: TextOverflow.ellipsis)),
+              v == value ? item(v, name) : const SizedBox.shrink(),
           ],
           onChanged: (v) {
             if (v != null) onChanged(v as T);
@@ -913,8 +974,10 @@ class ChartIdea {
 /// totals; a date and a number, totals and averages; names and a number,
 /// ranked bars, columns, a lollipop, a donut; two numbers, a scatter, side
 /// by side, a slope.
-List<ChartIdea> chartIdeas(DataSheet sheet, CellRange range, List<int> picks) {
-  var kinds = columnKinds(sheet, range);
+/// [read] is what each column holds, where that is known already.
+List<ChartIdea> chartIdeas(DataSheet sheet, CellRange range, List<int> picks,
+    {List<ColumnKind>? read}) {
+  var kinds = read ?? columnKinds(sheet, range);
   String name(int col) {
     var n = sheetShown(sheet, range.r0, range.c0 + col).trim();
     return n.isEmpty ? columnName(range.c0 + col) : n;
@@ -1100,7 +1163,9 @@ class _Thumb extends CustomPainter {
     canvas.save();
     canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
     canvas.scale(k);
-    paintChart(canvas, Rect.fromLTWH(0, 0, w, h), e);
+    // A card draws the design from the chart's first rows: the gallery
+    // draws dozens.
+    paintChart(canvas, Rect.fromLTWH(0, 0, w, h), firstOf(e));
     canvas.restore();
   }
 

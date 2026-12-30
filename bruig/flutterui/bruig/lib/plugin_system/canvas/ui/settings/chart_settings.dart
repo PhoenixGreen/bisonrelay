@@ -1,19 +1,20 @@
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
-import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_common.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
+import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/chart_data_editor.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/box_group.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/data_view_settings.dart';
-import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_panel.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/box_group.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/element_sections.dart'
     show boxSummary;
+import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart';
 
 // chart_settings.dart is a chart's settings.
 
@@ -82,6 +83,10 @@ Widget chartPanel(
       contentOpen: true,
       bits: _chartBits(context, controller, e, write, begin, commit));
 }
+
+/// _slicesShown is how many categories' colours the panel offers, as the
+/// colour panel offers them: a chart can have a hundred thousand.
+const _slicesShown = 8;
 
 /// _chartBits are what of [e] goes in which of its panel's sections.
 List<PanelBit> _chartBits(
@@ -259,6 +264,7 @@ List<PanelBit> _chartBits(
                   showSeries: false,
                   animated: e.animation.on,
                   elementId: e.base.id,
+                  onOpenStudio: () => openStudioOn(controller, e),
                   style: style,
                   onStyleChanged: styleChanged,
                   onChanged: (data) {
@@ -381,15 +387,18 @@ List<PanelBit> _chartBits(
                   ),
                 ],
               ]),
-          // How the chart is measured: grid, axes, scale. Also a one-series
-          // bar chart, whose bars take colours as slices do (barsTakeColours).
-          if ((!e.type.hasAxes || barsTakeColours(e)) &&
+          // A colour a category, where the way draws one (as the colour
+          // panel offers them, and as many): a pie's slices, or a
+          // one-series bar chart's bars (barsTakeColours).
+          if (e.type.coloursDrawn(e.way).contains(ChartColourKind.slices) &&
+              (!e.type.hasAxes || barsTakeColours(e)) &&
               e.data.categories.isNotEmpty)
             CanvasControlGroup(
                 label: !e.type.hasAxes ? "Slices" : "Bars",
                 key: const ValueKey("chartSliceColours"),
                 children: [
-                  for (var (i, name) in e.data.categories.indexed)
+                  for (var (i, name)
+                      in e.data.categories.take(_slicesShown).indexed)
                     CanvasColorButton(
                       key: ValueKey("chartSlice$i"),
                       label: name.isEmpty ? "${i + 1}" : name,
@@ -404,6 +413,9 @@ List<PanelBit> _chartBits(
                                   : barColour(e, j),
                       ])),
                     ),
+                  if (e.data.categories.length > _slicesShown)
+                    CanvasHint("Colours for the first $_slicesShown of "
+                        "${e.data.categories.length}."),
                 ]),
           // How a number is written, on its own line, not behind the grid's
           // button: a pie rules nothing but writes numbers on its slices.

@@ -6,6 +6,8 @@ part of '../canvas_controller.dart';
 extension CanvasSaving on CanvasController {
   /// load replaces the whole session with a document from disk.
   void load(CanvasDocument document, {String? folder, String? name}) {
+    // Read before anything below changes the document, which forgets it.
+    _sheetsLeftOut = document.sheetsLeftOut;
     // A game and a stop waiting for an action are ended, as leaving the
     // page ends them: each holds a timer or a key hook, not only a field.
     if (gaming) gaming = false;

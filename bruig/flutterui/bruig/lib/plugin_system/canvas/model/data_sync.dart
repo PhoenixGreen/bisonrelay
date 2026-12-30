@@ -424,15 +424,29 @@ Iterable<CanvasElement> _allViews(CanvasDocument doc) =>
     doc.everyElement().where(isDataView);
 
 /// viewsOf is every Data element in [doc] that views sheet [id].
-List<CanvasElement> viewsOf(CanvasDocument doc, String id) => [
-      for (var e in _allViews(doc))
-        if (linkOf(e)?.sheet == id) e
-    ];
+List<CanvasElement> viewsOf(CanvasDocument doc, String id) =>
+    [...?viewsBySheet(doc)[id]];
+
+/// viewsBySheet is every Data element in [doc] by the sheet it views:
+/// worked out once a document, as the Data Studio asks it of every sheet
+/// on every rebuild.
+Map<String, List<CanvasElement>> viewsBySheet(CanvasDocument doc) =>
+    _viewsBySheet[doc] ??= () {
+      var out = <String, List<CanvasElement>>{};
+      for (var e in _allViews(doc)) {
+        if (linkOf(e)?.sheet case var id?) (out[id] ??= []).add(e);
+      }
+      return out;
+    }();
+
+final Expando<Map<String, List<CanvasElement>>> _viewsBySheet =
+    Expando("viewsBySheet");
 
 /// dataAdopted is [doc] with every table and chart that has no sheet -- or
 /// names one it doesn't have -- given one made from its own data, a table
-/// keeping the order its view had ([_orderKept]). [doc] itself when there
-/// is nothing to do.
+/// keeping the order its view had ([_orderKept]), while the canvas has
+/// room for one (DataSheet.maxSheets): one past it keeps drawing its own.
+/// [doc] itself when there is nothing to do.
 CanvasDocument dataAdopted(CanvasDocument doc) {
   var have = {for (var s in doc.sheets) s.id};
   var orphans = [
@@ -446,7 +460,7 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
   var sheets = [...doc.sheets];
   var names = {for (var s in sheets) s.name};
   var made = <String, SheetLink>{};
-  SheetLink adopt(CanvasElement e, List<List<String>> cells,
+  SheetLink? adopt(CanvasElement e, List<List<String>> cells,
       {int labels = 0, List<int> series = const []}) {
     var wanted = linkOf(e)?.sheet ?? "";
     // A view pasted with others of its sheet: the first brings the sheet,
@@ -454,6 +468,7 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
     if (wanted.isNotEmpty && made.containsKey("#$wanted")) {
       return made["#$wanted"]!.copyWith(labels: labels, series: series);
     }
+    if (sheets.length >= DataSheet.maxSheets) return null;
     var id = unusedName(wanted.isNotEmpty ? wanted : "sheet-${e.id}", have,
         join: "-");
     var name = unusedName(
@@ -470,22 +485,23 @@ CanvasDocument dataAdopted(CanvasDocument doc) {
   }
 
   for (var e in orphans.whereType<TableElement>()) {
-    made[e.id] = _orderKept(
-        e,
-        adopt(e, [
-          for (var r in e.rows.isEmpty
-              ? const [
-                  <String>[""]
-                ]
-              : e.rows)
-            [...r]
-        ]));
+    var link = adopt(e, [
+      for (var r in e.rows.isEmpty
+          ? const [
+              <String>[""]
+            ]
+          : e.rows)
+        [...r]
+    ]);
+    if (link != null) made[e.id] = _orderKept(e, link);
   }
   for (var e in orphans.whereType<ChartElement>()) {
-    made[e.id] = adopt(e, _chartCells(e), labels: 0, series: [
+    var link = adopt(e, _chartCells(e), labels: 0, series: [
       for (var i = 0; i < e.data.series.length; i++) i + 1,
     ]);
+    if (link != null) made[e.id] = link;
   }
+  if (sheets.length == doc.sheets.length) return doc;
 
   var next = doc.copyWith(sheets: sheets);
   var byId = {for (var s in sheets) s.id: s};

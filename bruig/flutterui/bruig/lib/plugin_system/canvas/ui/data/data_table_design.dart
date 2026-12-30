@@ -16,6 +16,8 @@ import 'package:bruig/plugin_system/canvas/model/table_design.dart';
 import 'package:bruig/plugin_system/canvas/model/table_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/text_spec.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_common.dart'
+    show keptBy;
 import 'package:bruig/plugin_system/canvas/render/image_store.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
@@ -311,14 +313,22 @@ class _TableDesignState extends State<TableDesign> {
 }
 
 /// _Geom is where the table (scaled to the stage, at most 125%) and its
-/// tabs are on the stage.
+/// tabs are on the stage. Its columns' and rows' edges are running totals,
+/// so finding one is a search, not a sum for every part.
 class _Geom {
   final double k;
   final Offset o;
   final List<double> w, h;
   final Size size;
   final Size table;
-  const _Geom(this.k, this.o, this.w, this.h, this.size, this.table);
+
+  /// drawn is how many rows the table draws (tableRowsDrawn): only they
+  /// get tabs, and a click past them is on the table.
+  final int drawn;
+  final List<double> _xs, _ys;
+  _Geom(this.k, this.o, this.w, this.h, this.size, this.table, this.drawn)
+      : _xs = _edges(w),
+        _ys = _edges(h);
 
   static const tab = 22.0, gap = 6.0, margin = 16.0;
 
@@ -331,49 +341,69 @@ class _Geom {
     var w = t.rows.isEmpty ? <double>[] : tableColumnWidths(t, rect);
     var h = t.rows.isEmpty ? <double>[] : tableRowHeights(t, rect);
     return _Geom(k, o, w, h, Size(avail, o.dy + rect.height * k + margin),
-        Size(rect.width * k, rect.height * k));
+        Size(rect.width * k, rect.height * k), tableRowsDrawn(t));
   }
 
-  double _sum(List<double> v, int n) {
-    var s = 0.0;
-    for (var i = 0; i < n && i < v.length; i++) {
-      s += v[i];
+  static List<double> _edges(List<double> v) {
+    var out = List<double>.filled(v.length + 1, 0);
+    for (var i = 0; i < v.length; i++) {
+      out[i + 1] = out[i] + v[i];
     }
-    return s;
+    return out;
+  }
+
+  /// _at is the index whose span in [edges] holds [x] (unscaled), or -1.
+  static int _at(List<double> edges, double x) {
+    if (edges.length < 2 || x < edges.first || x >= edges.last) return -1;
+    var lo = 0, hi = edges.length - 2;
+    while (lo < hi) {
+      var mid = (lo + hi + 1) >> 1;
+      edges[mid] <= x ? lo = mid : hi = mid - 1;
+    }
+    return lo;
   }
 
   Rect get tableRect => o & table;
   Rect colRect(int j) =>
-      Rect.fromLTWH(o.dx + _sum(w, j) * k, o.dy, w[j] * k, table.height);
+      Rect.fromLTWH(o.dx + _xs[j] * k, o.dy, w[j] * k, table.height);
   Rect colTab(int j) =>
-      Rect.fromLTWH(o.dx + _sum(w, j) * k + 1, margin, w[j] * k - 2, tab);
+      Rect.fromLTWH(o.dx + _xs[j] * k + 1, margin, w[j] * k - 2, tab);
   Rect rowRect(int i) =>
-      Rect.fromLTWH(o.dx, o.dy + _sum(h, i) * k, table.width, h[i] * k);
+      Rect.fromLTWH(o.dx, o.dy + _ys[i] * k, table.width, h[i] * k);
   Rect rowTab(int i) =>
-      Rect.fromLTWH(margin, o.dy + _sum(h, i) * k + 1, tab, h[i] * k - 2);
-  Rect cellRect(int i, int j) => Rect.fromLTWH(
-      o.dx + _sum(w, j) * k, o.dy + _sum(h, i) * k, w[j] * k, h[i] * k);
+      Rect.fromLTWH(margin, o.dy + _ys[i] * k + 1, tab, h[i] * k - 2);
+  Rect cellRect(int i, int j) =>
+      Rect.fromLTWH(o.dx + _xs[j] * k, o.dy + _ys[i] * k, w[j] * k, h[i] * k);
+
+  /// _near is the indexes, around the one under [x], whose tab could hold
+  /// it: a tab reaches a pixel past its span.
+  static Iterable<int> _near(List<double> edges, double x, int n) {
+    var at = _at(edges, x);
+    if (at < 0) at = x < edges.first ? 0 : n - 1;
+    return [
+      for (var i = at - 1; i <= at + 1; i++)
+        if (i >= 0 && i < n) i
+    ];
+  }
 
   /// partAt is the part under [p], or null off the table.
   TablePart? partAt(Offset p, TableElement t) {
-    if (p.dy >= margin && p.dy <= margin + tab) {
-      for (var j = 0; j < w.length; j++) {
+    if (p.dy >= margin && p.dy <= margin + tab && w.isNotEmpty) {
+      for (var j in _near(_xs, (p.dx - o.dx) / k, w.length)) {
         if (colTab(j).inflate(1).contains(p)) return TablePart.column(j);
       }
     }
-    if (p.dx >= margin && p.dx <= margin + tab) {
-      for (var i = 0; i < h.length; i++) {
+    var rows = math.min(drawn, h.length);
+    if (p.dx >= margin && p.dx <= margin + tab && rows > 0) {
+      for (var i in _near(_ys, (p.dy - o.dy) / k, rows)) {
         if (rowTab(i).inflate(1).contains(p)) {
           return t.headerRow && i == 0 ? TablePart.header : TablePart.row(i);
         }
       }
     }
     if (tableRect.contains(p)) {
-      for (var i = 0; i < h.length; i++) {
-        for (var j = 0; j < w.length; j++) {
-          if (cellRect(i, j).contains(p)) return TablePart.cell(i, j);
-        }
-      }
+      var i = _at(_ys, (p.dy - o.dy) / k), j = _at(_xs, (p.dx - o.dx) / k);
+      if (i >= 0 && i < rows && j >= 0) return TablePart.cell(i, j);
     }
     if (tableRect.inflate(14).contains(p)) return TablePart.table;
     return null;
@@ -382,11 +412,11 @@ class _Geom {
   /// edgeAt is the column whose right edge is under [p] (within a few
   /// pixels), over the tabs or the table, for dragging; never the last.
   int? edgeAt(Offset p) {
-    if (p.dy < margin || p.dy > o.dy + table.height) return null;
-    var x = o.dx;
-    for (var j = 0; j < w.length - 1; j++) {
-      x += w[j] * k;
-      if ((p.dx - x).abs() <= 4) return j;
+    if (p.dy < margin || p.dy > o.dy + table.height || w.isEmpty) return null;
+    for (var j in _near(_xs, (p.dx - o.dx) / k, w.length)) {
+      if (j < w.length - 1 && (p.dx - (o.dx + _xs[j + 1] * k)).abs() <= 4) {
+        return j;
+      }
     }
     return null;
   }
@@ -397,7 +427,8 @@ class _Geom {
         HeaderPart() => h.isEmpty ? [] : [rowRect(0), rowTab(0)],
         ColumnPart(:var col) =>
           col < w.length ? [colRect(col), colTab(col)] : [],
-        RowPart(:var row) => row < h.length ? [rowRect(row), rowTab(row)] : [],
+        RowPart(:var row) =>
+          row < h.length ? [rowRect(row), if (row < drawn) rowTab(row)] : [],
         CellPart(:var row, :var col) =>
           row < h.length && col < w.length ? [cellRect(row, col)] : [],
         RulePart() => [],
@@ -477,7 +508,7 @@ class _StagePainter extends CustomPainter {
     for (var j = 0; j < g.w.length; j++) {
       tabAt(g.colTab(j), columnLabel(j), TablePart.column(j));
     }
-    for (var i = 0; i < g.h.length; i++) {
+    for (var i = 0; i < g.h.length && i < g.drawn; i++) {
       tabAt(g.rowTab(i), rowLabel(i),
           t.headerRow && i == 0 ? TablePart.header : TablePart.row(i));
     }

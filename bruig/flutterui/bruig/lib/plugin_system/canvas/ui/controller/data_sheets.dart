@@ -8,6 +8,15 @@ part of '../canvas_controller.dart';
 extension CanvasDataSheets on CanvasController {
   DataSheet? sheetById(String id) => _document.sheetById(id);
 
+  /// takeSheetsLeftOut is, once, how many sheets the canvas opened had
+  /// past what a canvas holds (DataSheet.maxSheets), left out as it was
+  /// read: for the Data Studio to say so. Nought after that.
+  int takeSheetsLeftOut() {
+    var n = _sheetsLeftOut;
+    _sheetsLeftOut = 0;
+    return n;
+  }
+
   void setSheet(DataSheet sheet) => apply(_document.copyWith(sheets: [
         for (var s in _document.sheets) s.id == sheet.id ? sheet : s,
       ]));
@@ -111,14 +120,16 @@ extension CanvasDataSheets on CanvasController {
   }
 
   /// addReadSheets puts sheets read from a file (sheet_files.dart) in the
-  /// canvas as one undo step and returns their ids. Together the canvas's
-  /// sheets hold no more than DataSheet.maxDocumentCells: a sheet past what
-  /// is left is cut to it.
+  /// canvas as one undo step and returns their ids: as many as there is
+  /// room for (DataSheet.maxSheets). Together the canvas's sheets hold no
+  /// more than DataSheet.maxDocumentCells: a sheet past what is left is cut
+  /// to it.
   List<String> addReadSheets(List<ReadSheet> read) {
     var mine = _interaction == null;
     if (mine) beginInteraction();
+    var room = math.max(0, DataSheet.maxSheets - _document.sheets.length);
     var ids = [
-      for (var s in read)
+      for (var s in read.take(room))
         addSheet(
             name: s.name,
             cells: DataSheet.capped(s.cells,

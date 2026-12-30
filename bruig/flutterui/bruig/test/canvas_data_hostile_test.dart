@@ -23,30 +23,18 @@ import 'support/data_studio.dart';
 // sheet of two million cells, a chart of a hundred thousand categories,
 // a table of a thousand rows in its cell grid. Each step a person takes
 // on them is timed, and should take under a second. A timeout caps each,
-// though it cannot cut short a frame that never ends: they are skipped
-// until the stage that bounds them, as some run for minutes today.
+// though it cannot cut short a frame that never ends: one that runs for
+// minutes is skipped until what it waits on is bounded.
 
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and the stage of the review that puts it right:
 /// skipped until then.
 const _failingYet = <String, String>{
-  "a canvas of 100,000 one-cell sheets: the Studio, its finder and a "
-          "table's Sheet menu each open in a second":
-      "C13 stage 1: no cap on sheets; the finder builds every row and the "
-          "Sheet menu an item a sheet",
-  "a 2M-cell sheet in the Studio: opened, a refresh lit, all selected and "
-          "a new sheet from it offered, each in a second":
-      "C13 stage 1: the reshape preview and the selection's totals read "
-          "the whole sheet",
-  "the Charts tab on a 2M-cell sheet: a frame of its chart and its "
-          "gallery each in a second":
-      "C13 stage 1: the Charts tab reads every column's facts as it opens",
-  "a chart of 100,000 categories: its highlight's and note's menus and "
-          "its Slices row each in a second":
-      "C13 stage 1: the menus have an item a category and the Slices row a "
-          "button each",
-  "a 1,000-row table's panel opens in a second with its cells in a grid":
-      "C13 stage 1: the grid builds a text field for every cell",
+  "a chart of 100,000 categories: its highlight's and note's menus and its "
+          "Slices row each in a second":
+      "not yet staged: the pie draws a name for each of its 100,000 slices, "
+          "about 3 s a frame, and bounding what a chart draws changes how "
+          "it looks",
 };
 
 /// _step is the most a step may take, in milliseconds of real time.
@@ -190,14 +178,17 @@ void main() {
           sheet: SheetLink("w", CellRange.of(2000, 1000), series: const [1])),
     ]));
     var times = <int>[
+      await timed(
+          "Studio open", () => pumpDataStudio(tester, c, view: "c", scale: 1)),
       await timed("Charts tab open", () async {
-        await pumpDataStudio(tester, c, view: "c", scale: 1);
         await tester.tap(find.byKey(const ValueKey("dataStudioTab-charts")));
         await tester.pump();
       }),
       await timed("a frame", () => frames(tester, 1)),
       await timed("gallery open", () async {
-        await tester.tap(find.byKey(const ValueKey("chartsNew")));
+        var make = find.byKey(const ValueKey("chartsNew"));
+        await tester.ensureVisible(make);
+        await tester.tap(make);
         await frames(tester);
       }),
     ];

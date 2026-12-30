@@ -418,19 +418,27 @@ extension _TableStylePanel on _TableDesignState {
     ]);
   }
 
+  /// _numericColumns is the columns holding only numbers, by key: read once
+  /// for the table's rows, not again for every style listed.
+  List<String> get _numericColumns => keptBy(
+      t.rows,
+      "tableNumeric",
+      t.headerRow,
+      () => [
+            for (var col = 0; col < t.columnCount; col++)
+              if (t.rows.length > 1 &&
+                  [
+                    for (var r = t.headerRow ? 1 : 0; r < t.rows.length; r++)
+                      t.cell(r, col)
+                  ]
+                      .where((v) => v.trim().isNotEmpty)
+                      .every((v) => cellNumber(v) != null))
+                columnKey(t, col)
+          ]);
+
   /// _whenPart is a style's number condition ("Points 9 or more"), or Add.
   List<Widget> _whenPart(BuildContext context, int i, TableRule rule) {
-    var numeric = [
-      for (var col = 0; col < t.columnCount; col++)
-        if (t.rows.length > 1 &&
-            [
-              for (var r = t.headerRow ? 1 : 0; r < t.rows.length; r++)
-                t.cell(r, col)
-            ]
-                .where((v) => v.trim().isNotEmpty)
-                .every((v) => cellNumber(v) != null))
-          columnKey(t, col)
-    ];
+    var numeric = _numericColumns;
     var w = rule.when;
     if (w == null) {
       if (numeric.isEmpty) return const [];

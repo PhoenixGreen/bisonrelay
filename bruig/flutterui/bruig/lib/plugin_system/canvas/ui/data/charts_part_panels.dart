@@ -545,7 +545,7 @@ extension ChartsPartPanels on ChartsDesignState {
     }
 
     var numberColumns = [
-      for (var col in _columns)
+      for (var col in _read)
         if (_numbers(col)) col
     ];
     var labels = [

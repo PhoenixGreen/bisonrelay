@@ -1,10 +1,15 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
 import 'package:bruig/models/snackbar.dart';
 import 'package:bruig/plugin_system/canvas/canvas_preferences.dart';
-import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_api_keys.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_data.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_network.dart';
@@ -12,14 +17,10 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_row_names.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_dialogs.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 
 // data_connect.dart is Connect data, in the Data Studio. A sheet owns its
 // connection (where its numbers come from, mapped into columns), and every
@@ -306,6 +307,27 @@ class _ConnectDataState extends State<ConnectData> {
   bool _hasKey = false;
   dynamic _json;
   bool _fetched = false;
+
+  /// _read is what is read of the answer fetched: the lists in it, its
+  /// rows' fields and what the source makes of it. Kept while the answer
+  /// and the source stay the same, as every rebuild of the Studio built
+  /// them again from the whole answer.
+  _Reading? _read;
+
+  _Reading get _reading {
+    if (_read case var r?
+        when identical(r.json, _json) && identical(r.src, _src)) {
+      return r;
+    }
+    return _read = (
+      json: _json,
+      src: _src,
+      lists: listsIn(_json),
+      fields: fieldsAt(_json, _src.rowsPath),
+      mapped: mapData(_json, _src),
+    );
+  }
+
   String? _problem;
   bool _busy = false;
   bool _intoNew = false;
@@ -440,7 +462,7 @@ class _ConnectDataState extends State<ConnectData> {
 
   void _showPreview() {
     if (!_fetched) return;
-    var got = mapData(_json, _src);
+    var got = _reading.mapped;
     widget.onPreview(got.worked ? got.rows : null);
   }
 
@@ -758,15 +780,14 @@ class _ConnectDataState extends State<ConnectData> {
 
   List<Widget> _columns(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
-    var lists = _json == null ? const <(String, int)>[] : listsIn(_json);
+    var read = _json == null ? null : _reading;
+    var lists = read?.lists ?? const <(String, int)>[];
     var used = {for (var col in _src.columns) col.path};
-    var spare = _json == null
-        ? const <String>[]
-        : [
-            for (var f in fieldsAt(_json, _src.rowsPath))
-              if (!used.contains(f)) f
-          ];
-    var preview = _json == null ? null : mapData(_json, _src);
+    var spare = [
+      for (var f in read?.fields ?? const <String>[])
+        if (!used.contains(f)) f
+    ];
+    var preview = read?.mapped;
     var first = preview?.rows != null && preview!.rows!.length > 1
         ? preview.rows![1]
         : const <String>[];
@@ -1087,3 +1108,12 @@ class _SheetRefreshButtonState extends State<SheetRefreshButton> {
     );
   }
 }
+
+/// _Reading is what Connect reads of an answer fetched, for a source.
+typedef _Reading = ({
+  Object? json,
+  DataSource src,
+  List<(String, int)> lists,
+  List<String> fields,
+  DataResult mapped
+});

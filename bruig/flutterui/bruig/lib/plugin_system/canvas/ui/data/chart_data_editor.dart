@@ -1,11 +1,14 @@
-import 'package:bruig/plugin_system/canvas/model/data_source.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
-import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
-import 'package:bruig/plugin_system/canvas/ui/controls.dart';
-import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
-import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
-import 'package:bruig/theming_system/theme_manager.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
+import 'package:bruig/plugin_system/canvas/model/data_source.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
+import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_editor_shell.dart';
+import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart';
+import 'package:bruig/theming_system/theme_manager.dart';
 
 // chart_data_editor.dart is a chart's numbers as pasted text or a grid,
 // one ChartData either way (the text through ChartData.parse).
@@ -111,6 +114,10 @@ class ChartDataEditor extends StatefulWidget {
   /// (every kind, circular too); null leaves plain series rows.
   final ValueChanged<ChartType>? onChartType;
 
+  /// onOpenStudio opens the Data Studio on this chart, for the rows past the
+  /// first the editor holds (see editorRowsMost).
+  final VoidCallback? onOpenStudio;
+
   const ChartDataEditor({
     required this.data,
     required this.onChanged,
@@ -123,6 +130,7 @@ class ChartDataEditor extends StatefulWidget {
     this.style = const ChartStyleDefaults(),
     this.onStyleChanged,
     this.onChartType,
+    this.onOpenStudio,
     this.sourceColumns = const [],
     this.boundTo = const [],
     this.sourceFields = const [],
@@ -141,6 +149,10 @@ const int _typedIn = -1;
 
 class _ChartDataEditorState extends State<ChartDataEditor> {
   ChartData get data => widget.data;
+
+  /// _held is how many rows the editor holds: the first, up to
+  /// editorRowsMost.
+  int get _held => math.min(data.categories.length, editorRowsMost);
 
   /// _openSeries is which series have their settings showing, by position,
   /// since a series has no id and its name may be mid-edit. Cleared whenever
@@ -261,7 +273,9 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
     }
     return CanvasDataEditorShell(
       // The rows, plus two header rows: series names and sources.
-      wanted: (data.categories.length + 2) * 32 + 48,
+      wanted: (_held + 2) * 32 + 48,
+      rows: data.categories.length,
+      onOpenStudio: widget.onOpenStudio,
       remember: "canvasChartData",
       // Per chart: twenty rows want a tall box, three do not.
       scope: widget.elementId,
@@ -282,7 +296,7 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
         ),
       ],
       text: (_) => _raw(),
-      grid: (context) => _table(ThemeNotifier.of(context)),
+      grid: (context) => _table(context, ThemeNotifier.of(context)),
       below: [
         if (widget.showSeries) ...[
           // Clear of the table, so they do not read as a row.
@@ -711,20 +725,53 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
       type == ChartType.scatter ||
       type == ChartType.radar;
 
-  /// _raw is the whole table as one block, as a spreadsheet copies it.
+  /// _raw is the rows held as one block, as a spreadsheet copies it: what
+  /// is typed there replaces them, the rest kept after.
   Widget _raw() => CanvasGridCell(
-        value: data.asText(),
+        value: _heldData.asText(),
         multiline: true,
         hint: "Name\tSeries\nWeek 1\t120",
         // Parsed against the series it replaces, so editing the numbers
         // keeps each series' colour and kind.
-        onChanged: (text) =>
-            widget.onChanged(ChartData.parse(text, keep: data.series)),
+        onChanged: (text) => widget
+            .onChanged(_withRest(ChartData.parse(text, keep: data.series))),
         onCommit: widget.onCommit,
       );
 
+  /// _heldData is the rows the editor holds, every series cut to them.
+  ChartData get _heldData {
+    var n = _held;
+    if (n == data.categories.length) return data;
+    return ChartData(categories: data.categories.take(n).toList(), series: [
+      for (var s in data.series) s.copyWith(values: s.values.take(n).toList()),
+    ]);
+  }
+
+  /// _withRest is [typed], the rows held as edited, with the rows past them
+  /// put back after: each series its own, a new series nothing there.
+  ChartData _withRest(ChartData typed) {
+    var n = _held;
+    if (n == data.categories.length) return typed;
+    List<double> padded(List<double> v, int to) =>
+        [...v.take(to), for (var i = v.length; i < to; i++) missingValue];
+    var rows = typed.categories.length;
+    return ChartData(
+      categories: [...typed.categories, ...data.categories.skip(n)],
+      series: [
+        for (var (i, s) in typed.series.indexed)
+          s.copyWith(values: [
+            ...padded(s.values, rows),
+            if (i < data.series.length)
+              ...padded(data.series[i].values, data.categories.length).skip(n)
+            else
+              for (var r = n; r < data.categories.length; r++) missingValue,
+          ]),
+      ],
+    );
+  }
+
   /// _table is the grid: a column of category names and one column per series.
-  Widget _table(ThemeNotifier theme) {
+  Widget _table(BuildContext context, ThemeNotifier theme) {
     if (data.series.isEmpty) {
       return Center(
         child: Text("No series yet",
@@ -898,26 +945,40 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
           ),
         ]);
 
-    // Both ways: eight series and forty rows outgrow any panel.
+    // Both ways: eight series and forty rows outgrow any panel. Past a few
+    // dozen rows, built as they scroll into the box rather than all at
+    // once; as wide as the names, the series and a row's four buttons.
+    var heads = [
+      columnButtons(),
+      header(),
+      if (widget.onBind != null && widget.sourceColumns.isNotEmpty) bindings(),
+    ];
+    Widget rowAt(int i) => Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: row(i),
+        );
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            columnButtons(),
-            header(),
-            if (widget.onBind != null && widget.sourceColumns.isNotEmpty)
-              bindings(),
-            for (var i = 0; i < data.categories.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 3),
-                child: row(i),
+      child: _held <= editorRowsBuilt
+          ? SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ...heads,
+                  for (var i = 0; i < _held; i++) rowAt(i),
+                ],
               ),
-          ],
-        ),
-      ),
+            )
+          : SizedBox(
+              width: (data.series.length + 1) * (columnWidth + columnGap) +
+                  4 * (heightIn(context) + canvasControlGap),
+              child: ListView.builder(
+                itemCount: heads.length + _held,
+                itemBuilder: (context, i) =>
+                    i < heads.length ? heads[i] : rowAt(i - heads.length),
+              ),
+            ),
     );
   }
 

@@ -20,8 +20,12 @@ extension ChartsBoard on ChartsDesignState {
               style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
           const SizedBox(height: 6),
           Wrap(spacing: 4, runSpacing: 4, children: [
-            for (var col in _columns) _chip(context, col),
+            for (var col in _read) _chip(context, col),
           ]),
+          if (_link.range.cols > menuMost)
+            Text("The first $menuMost of ${_link.range.cols} columns.",
+                style:
+                    TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
           const StudioLabel("Charts of this sheet"),
           for (var ch in charts)
             Padding(
@@ -213,17 +217,6 @@ extension ChartsBoard on ChartsDesignState {
     c.layOutPage(views, _pageLayout);
   }
 
-  ColumnKind _kindOf(int col) {
-    var s = _sheet;
-    if (s == null) return ColumnKind.empty;
-    if (!identical(_kindsOf, s) || _kindsRange != _link.range) {
-      _kindsOf = s;
-      _kindsRange = _link.range;
-      _kindsCache = columnKinds(s, _link.range);
-    }
-    return col < _kindsCache.length ? _kindsCache[col] : ColumnKind.empty;
-  }
-
   Widget _chip(BuildContext context, int col) {
     final colors = ThemeNotifier.of(context).colors;
     var numbers = _numbers(col);
@@ -340,13 +333,16 @@ extension ChartsBoard on ChartsDesignState {
     );
   }
 
+  /// _readKinds is what each column the tab reads holds (see _read).
+  List<ColumnKind> get _readKinds => [for (var col in _read) _kindOf(col)];
+
   /// _startingPicks are the columns ticked when the gallery opens: the one
   /// naming the rows (or a date) and the last of numbers.
   List<int> _startingPicks() {
     var s = _sheet;
     if (s == null) return const [];
     var g = _link.range;
-    var kinds = columnKinds(s, g);
+    var kinds = _readKinds;
     var date = kinds.indexOf(ColumnKind.dates);
     // The column naming the rows best (a name, not a code: namingScore).
     var name = -1;

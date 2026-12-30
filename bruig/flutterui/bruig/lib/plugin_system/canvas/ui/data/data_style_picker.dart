@@ -6,6 +6,8 @@ import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_styles.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_common.dart'
+    show keptBy;
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
 import 'package:bruig/plugin_system/canvas/render/table_painter.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
@@ -83,6 +85,33 @@ class DataStylePicker extends StatelessWidget {
   }
 }
 
+/// _thumbRows is the most of a chart's categories a thumbnail draws (a
+/// style's here, a design's in the gallery): it shows the look, and a
+/// row of thumbnails of a chart of thousands would each take as long to
+/// draw as the chart.
+const _thumbRows = 200;
+
+/// firstOf is [c] with its first [_thumbRows] categories alone, every
+/// series and what is read for each category cut to them.
+ChartElement firstOf(ChartElement c) {
+  const n = _thumbRows;
+  var d = c.data, r = c.reading;
+  if (d.categories.length <= n) return c;
+  List<T> cut<T>(List<T> v) => v.length <= n ? v : v.sublist(0, n);
+  return c.withShown((
+    data: ChartData(
+        categories: cut(d.categories),
+        series: [for (var s in d.series) s.copyWith(values: cut(s.values))],
+        estimated: cut(d.estimated)),
+    reading: r.copyWith(
+        categoryColours: cut(r.categoryColours),
+        slots: cut(r.slots),
+        groups: cut(r.groups),
+        pointNames: cut(r.pointNames),
+        sizes: cut(r.sizes)),
+  ));
+}
+
 /// _StyleThumb draws [e] in [s], fitted, on the style's ground.
 class _StyleThumb extends CustomPainter {
   final CanvasElement e;
@@ -98,11 +127,17 @@ class _StyleThumb extends CustomPainter {
     canvas.translate((size.width - w * k) / 2, (size.height - h * k) / 2);
     canvas.scale(k);
     var rect = Rect.fromLTWH(0, 0, w, h);
+    // Styled once for each style, not again whenever the list paints.
     switch (e) {
       case ChartElement c:
-        paintChart(canvas, rect, chartInStyle(c, s));
+        paintChart(
+            canvas,
+            rect,
+            keptBy(
+                c, "styled ${s.name}", s, () => chartInStyle(firstOf(c), s)));
       case TableElement t:
-        paintTable(canvas, rect, tableInStyle(t, s));
+        paintTable(canvas, rect,
+            keptBy(t, "styled ${s.name}", s, () => tableInStyle(t, s)));
     }
     canvas.restore();
   }

@@ -33,13 +33,17 @@ extension ChartsChecks on ChartsDesignState {
     }
     // Labels repeated and nothing gathering them: only each last shows.
     if (l.group == null && l.through < 0 && !(l.colourBy >= 0 && n > 0)) {
-      var g = l.range, seen = <String>{}, twice = false;
-      for (var r = g.r0 + 1; r <= g.r1; r++) {
-        if (!seen.add(sheetShown(s, r, g.c0 + l.labels))) twice = true;
-      }
+      var g = l.range;
+      // Read once a sheet and range, not on every rebuild of the tab.
+      var twice = keptBy(s, "chartsTwice${l.labels}", g, () {
+        var seen = <String>{};
+        for (var r = g.r0 + 1; r <= g.r1; r++) {
+          if (!seen.add(sheetShown(s, r, g.c0 + l.labels))) return true;
+        }
+        return false;
+      });
       if (twice) {
-        var kinds = columnKinds(s, g);
-        var date = kinds.indexOf(ColumnKind.dates);
+        var date = _readKinds.indexOf(ColumnKind.dates);
         out.add((
           "Each ${_columnName(l.labels)} has several rows; only the last is shown.",
           [

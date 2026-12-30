@@ -1,12 +1,17 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/sheet_reshape.dart';
+import 'package:bruig/plugin_system/canvas/render/chart_common.dart'
+    show keptBy;
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart'
     show columnKinds, ColumnKind;
 import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
 
 // data_reshape.dart is the Data Studio's "A new sheet from this one": the
 // same numbers in another shape (long, wide, grouped, or joined with
@@ -69,7 +74,9 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
   void _guess() {
     var g = s.used;
     if (g.cols <= 0 || s.cells.isEmpty) return;
-    var kinds = columnKinds(s, g);
+    // From the first rows: a guess, for a person to change.
+    var kinds = columnKinds(
+        s, CellRange(g.r0, g.c0, math.min(g.r1, g.r0 + _guessRows), g.c1));
     List<int> of(ColumnKind k) => [
           for (var i = 0; i < kinds.length; i++)
             if (kinds[i] == k) i
@@ -102,6 +109,29 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
       on: _on,
       otherOn: _otherOn);
 
+  /// _guessRows is how many rows the guesses read.
+  static const _guessRows = 200;
+
+  /// _previewCells is about the most cells a preview reads: a bigger sheet
+  /// is looked at from its first rows, as many as hold that many.
+  static const _previewCells = 100000;
+
+  /// _previewRows is how many of the sheet's rows its preview is made from:
+  /// all of them, or the first that hold [_previewCells].
+  int get _previewRows =>
+      math.max(2, _previewCells ~/ math.max(1, s.used.cols));
+
+  /// _previewOf is what [made] makes, as previewed: kept with the sheet
+  /// while it, the recipe and [other] stay the same, so a rebuild of the
+  /// Studio makes nothing.
+  List<List<String>> _previewOf(SheetMade made, DataSheet? other) =>
+      keptBy(s, "studioReshapePreview", (made, other), () {
+        var rows = _previewRows;
+        return s.rowCount <= rows
+            ? reshaped(made, s, other)
+            : reshapedFromFirst(made, s, other, rows);
+      });
+
   @override
   Widget build(BuildContext context) {
     final colors = ThemeNotifier.of(context).colors;
@@ -115,7 +145,8 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
     var from = made == null ? null : c.sheetById(made.from);
     var preview = heads.isEmpty
         ? const <List<String>>[]
-        : reshaped(_made, s, c.sheetById(_other));
+        : _previewOf(_made, c.sheetById(_other));
+    var looked = s.rowCount > _previewRows;
     var ready = heads.isNotEmpty &&
         (_kind != ReshapeKind.join || _other.isNotEmpty) &&
         preview.length > 1;
@@ -276,9 +307,12 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
               child: Row(children: [
                 Expanded(
                   child: Text(
-                      ready
-                          ? "${preview.length - 1} rows by ${preview.first.length} columns"
-                          : "Nothing to make yet.",
+                      !ready
+                          ? "Nothing to make yet."
+                          : looked
+                              ? "A look from its first $_previewRows of "
+                                  "${s.rowCount} rows: made, it reads them all."
+                              : "${preview.length - 1} rows by ${preview.first.length} columns",
                       key: const ValueKey("dataStudioReshapeSize"),
                       style: TextStyle(
                           fontSize: 12, color: colors.onSurfaceVariant)),
@@ -374,13 +408,16 @@ class _SheetReshapePartState extends State<SheetReshapePart> {
     );
   }
 
-  /// _toggles is a line of columns, each on or off.
+  /// _toggles is a line of columns, each on or off: the first [menuMost],
+  /// as a sheet can be thousands of columns wide.
   Widget _toggles(List<(String, String, bool, VoidCallback)> items) => SizedBox(
         width: double.infinity,
         child: Wrap(spacing: 6, runSpacing: 6, children: [
-          for (var (key, label, on, flip) in items)
+          for (var (key, label, on, flip) in items.take(menuMost))
             StudioPill(
                 key: ValueKey(key), label: label, selected: on, onTap: flip),
+          if (items.length > menuMost)
+            StudioNote("The first $menuMost of ${items.length} columns."),
         ]),
       );
 

@@ -1,8 +1,9 @@
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart' as pp;
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
 
 // data_studio_side.dart is the one shape of the Data Studio's sidebars: a
 // header saying what is being changed, with the way back up; a strip of
@@ -254,20 +255,114 @@ Widget studioSeg<T>(
           onChanged: onChanged),
     );
 
-/// studioDrop is a choice among many, as a list that drops down.
+/// studioDrop is a choice among many, as a list that drops down: past
+/// [menuMost] options, a FindingMenu.
 Widget studioDrop<T>(
-        {required Key key,
-        String label = "",
-        required T value,
-        required List<(T, String)> options,
-        required ValueChanged<T> onChanged}) =>
-    CanvasDropdown<T>(
-        key: key,
-        label: label,
-        value: value,
-        options: options,
-        width: 96,
-        onChanged: onChanged);
+    {required Key key,
+    String label = "",
+    required T value,
+    required List<(T, String)> options,
+    required ValueChanged<T> onChanged}) {
+  Widget menu(List<(T, String)> listed) => CanvasDropdown<T>(
+      key: key,
+      label: label,
+      value: value,
+      options: listed,
+      width: 96,
+      onChanged: onChanged);
+  // The dropdown itself where it can list them all, so a row of the kit
+  // lays it out as it does any other.
+  if (options.length <= menuMost) return menu(options);
+  return FindingMenu<T>(
+      options: options, value: value, findKey: findKeyOf(key), menu: menu);
+}
+
+/// findKeyOf is the key of a FindingMenu's box for a menu keyed [key]:
+/// its name and "Find".
+Key? findKeyOf(Key? key) =>
+    key is ValueKey<String> ? ValueKey("${key.value}Find") : null;
+
+/// menuMost is the most options a menu lists. A received canvas may hold a
+/// hundred thousand categories, and a menu builds and measures an item for
+/// each of its options.
+const menuMost = 200;
+
+/// FindingMenu is [menu] given no more than [menuMost] of [options]: past
+/// that, the first of them (and the one chosen), with a box under it that
+/// finds the rest as their names are typed. [options] is read lazily, so
+/// one worked out as it is read is worked out only as far as is listed.
+class FindingMenu<T> extends StatefulWidget {
+  final Iterable<(T, String)> options;
+  final T value;
+  final Widget Function(List<(T, String)> listed) menu;
+
+  /// findKey keys the box; width is its width, the room's where null.
+  final Key? findKey;
+  final double? width;
+  const FindingMenu(
+      {required this.options,
+      required this.value,
+      required this.menu,
+      this.findKey,
+      this.width,
+      super.key});
+
+  @override
+  State<FindingMenu<T>> createState() => _FindingMenuState<T>();
+}
+
+class _FindingMenuState<T> extends State<FindingMenu<T>> {
+  final _find = TextEditingController();
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var all = widget.options;
+    var first = all.take(menuMost + 1).toList();
+    if (first.length <= menuMost) return widget.menu(first);
+    var q = _find.text.trim().toLowerCase();
+    var listed = q.isEmpty
+        ? first.take(menuMost).toList()
+        : all
+            .where((o) => o.$2.toLowerCase().contains(q))
+            .take(menuMost)
+            .toList();
+    if (!listed.any((o) => o.$1 == widget.value)) {
+      if (all.where((o) => o.$1 == widget.value).firstOrNull case var chosen?) {
+        listed.insert(0, chosen);
+      }
+    }
+    final colors = ThemeNotifier.of(context).colors;
+    Widget box = TextField(
+      key: widget.findKey,
+      controller: _find,
+      style: TextStyle(fontSize: 12, color: colors.onSurface),
+      decoration: InputDecoration(
+          isDense: true,
+          hintText: "Type to find the rest",
+          hintStyle: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 8, vertical: 7)),
+      onChanged: (_) => setState(() {}),
+    );
+    var width = widget.width;
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: width == null
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
+        children: [
+          widget.menu(listed),
+          const SizedBox(height: 4),
+          if (width == null) box else SizedBox(width: width, child: box),
+        ]);
+  }
+}
 
 /// studioStepper is a number with an arrow either side ([percent] shows a
 /// fraction as a percentage), set back to [rest] by its ↺.

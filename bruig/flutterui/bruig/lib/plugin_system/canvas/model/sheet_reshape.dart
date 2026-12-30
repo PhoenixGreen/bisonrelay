@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/json_read.dart';
 import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
-import 'package:flutter/foundation.dart';
 
 // sheet_reshape.dart is a sheet made from another: the same numbers in
 // another shape, so one sheet feeds any chart without retyping.
@@ -162,11 +165,13 @@ String _head(DataSheet s, int c) =>
         : "column ${c + 1}";
 
 /// _grid is [s]'s used cells as values (formulas worked out, numbers as
-/// their values, not their formats), header first.
-List<List<String>> _grid(DataSheet s) {
+/// their values, not their formats), header first: its first [rows] rows
+/// only, where that is given.
+List<List<String>> _grid(DataSheet s, [int? rows]) {
   var g = s.used;
+  var last = rows == null ? g.r1 : math.min(g.r1, g.r0 + rows - 1);
   return [
-    for (var r = g.r0; r <= g.r1; r++)
+    for (var r = g.r0; r <= last; r++)
       [for (var c = g.c0; c <= g.c1; c++) sheetPlain(s, r, c)],
   ];
 }
@@ -182,16 +187,23 @@ String _made(SheetMade m, List<double> numbers) =>
 List<List<String>> reshaped(SheetMade m, DataSheet from, [DataSheet? other]) =>
     DataSheet.capped(_reshaped(m, from, other));
 
+/// reshapedFromFirst is what [reshaped] makes of the first [rows] rows of
+/// [from] and of [other], header among them: a look at what a big sheet
+/// makes, without reading all of it.
+List<List<String>> reshapedFromFirst(
+        SheetMade m, DataSheet from, DataSheet? other, int rows) =>
+    DataSheet.capped(_reshaped(m, from, other, rows));
+
 Iterable<List<String>> _reshaped(SheetMade m, DataSheet from,
-    [DataSheet? other]) {
-  var g = _grid(from);
+    [DataSheet? other, int? rows]) {
+  var g = _grid(from, rows);
   if (g.isEmpty) return const [];
   var head = g.first, body = g.skip(1).toList();
   return switch (m.kind) {
     ReshapeKind.long => _long(m, head, body),
     ReshapeKind.wide => _wide(m, head, body),
     ReshapeKind.group => _group(m, head, body),
-    ReshapeKind.join => _join(m, g, other),
+    ReshapeKind.join => _join(m, g, other, rows),
   };
 }
 
@@ -300,8 +312,8 @@ Iterable<List<String>> _group(
 /// _join is each row of [g] with the columns of the [other] sheet's row
 /// that matches it, case and spaces aside; [g] as it is with no other.
 Iterable<List<String>> _join(
-    SheetMade m, List<List<String>> g, DataSheet? other) sync* {
-  var o = other == null ? const <List<String>>[] : _grid(other);
+    SheetMade m, List<List<String>> g, DataSheet? other, int? rows) sync* {
+  var o = other == null ? const <List<String>>[] : _grid(other, rows);
   if (o.isEmpty) {
     yield* g;
     return;

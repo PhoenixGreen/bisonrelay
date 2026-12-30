@@ -1,8 +1,9 @@
+import 'package:flutter/material.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:flutter/material.dart';
 
 // data_sheet_find.dart is the Data Studio's way through many sheets, too
 // many for one strip of tabs: a list dropping down from "Sheets", searched
@@ -12,8 +13,15 @@ import 'package:flutter/material.dart';
 /// SheetUse is what shows a sheet: tables and charts, and their scenes.
 typedef SheetUse = ({int views, List<int> scenes});
 
-/// sheetUses is each of [doc]'s sheets' use, by id.
-Map<String, SheetUse> sheetUses(CanvasDocument doc) {
+/// sheetUses is each of [doc]'s sheets' use, by id: worked out once a
+/// document, as the finder asks it on every rebuild.
+Map<String, SheetUse> sheetUses(CanvasDocument doc) =>
+    _uses[doc] ??= _usesOf(doc);
+
+final Expando<Map<String, SheetUse>> _uses = Expando("sheetUses");
+final Expando<(List<DataSheet>, int)> _order = Expando("sheetsInOrder");
+
+Map<String, SheetUse> _usesOf(CanvasDocument doc) {
   var views = <String, int>{};
   var scenes = <String, Set<int>>{};
   for (var (i, scene) in doc.allScenes.indexed) {
@@ -35,8 +43,11 @@ Map<String, SheetUse> sheetUses(CanvasDocument doc) {
 }
 
 /// sheetsInOrder is [doc]'s sheets as tabbed, this page's first, and how
-/// many are this page's.
-(List<DataSheet>, int) sheetsInOrder(CanvasDocument doc) {
+/// many are this page's: worked out once a document.
+(List<DataSheet>, int) sheetsInOrder(CanvasDocument doc) =>
+    _order[doc] ??= _inOrder(doc);
+
+(List<DataSheet>, int) _inOrder(CanvasDocument doc) {
   var here = {
     for (var e in doc.elements)
       if (linkOf(e)?.sheet case var id?) id
@@ -66,6 +77,9 @@ String usesSay(SheetUse u) {
   return "${u.views} table${u.views == 1 ? "" : "s"} or chart"
       "${u.views == 1 ? "" : "s"} · $where";
 }
+
+/// _fewFound is the most sheets the finder lists without a scrolling box.
+const _fewFound = 8;
 
 /// SheetFinder is "Sheets": a list of the canvas's sheets that drops down,
 /// searched as typed; picking one opens it.
@@ -119,6 +133,64 @@ class _SheetFinderState extends State<SheetFinder> {
                   s.folder.toLowerCase().contains(q))
                 (i, s)
           ];
+          Widget found(int k) {
+            var (i, s) = shown[k];
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (q.isEmpty && i == here && here > 0)
+                    Divider(height: 8, color: colors.outlineVariant),
+                  // A folder's name over its sheets.
+                  if (i >= here &&
+                      s.folder.isNotEmpty &&
+                      (k == 0 ||
+                          shown[k - 1].$1 < here ||
+                          shown[k - 1].$2.folder != s.folder))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+                      child: Row(children: [
+                        Icon(Icons.folder_outlined,
+                            size: 14, color: colors.onSurfaceVariant),
+                        const SizedBox(width: 6),
+                        Text(s.folder.toUpperCase(),
+                            key: ValueKey("dataStudioFolder-${s.folder}"),
+                            style: TextStyle(
+                                fontSize: 10.5,
+                                letterSpacing: 0.8,
+                                fontWeight: FontWeight.w700,
+                                color: colors.onSurfaceVariant)),
+                      ]),
+                    ),
+                  InkWell(
+                    key: ValueKey("dataStudioFound-${s.id}"),
+                    onTap: () => _open(s.id),
+                    child: Container(
+                      color: s.id == widget.current
+                          ? colors.primary.withValues(alpha: 0.12)
+                          : null,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 7),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.name,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.onSurface)),
+                            Text(
+                                "${usesSay(uses[s.id]!)}"
+                                "${s.made != null ? " · made from another" : ""}",
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: colors.onSurfaceVariant)),
+                          ]),
+                    ),
+                  ),
+                ]);
+          }
+
           return SizedBox(
             width: 320,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -144,77 +216,26 @@ class _SheetFinderState extends State<SheetFinder> {
                   },
                 ),
               ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 360),
-                child: SingleChildScrollView(
-                    primary: false,
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var (k, (i, s)) in shown.indexed) ...[
-                            if (q.isEmpty && i == here && here > 0)
-                              Divider(height: 8, color: colors.outlineVariant),
-                            // A folder's name over its sheets.
-                            if (i >= here &&
-                                s.folder.isNotEmpty &&
-                                (k == 0 ||
-                                    shown[k - 1].$1 < here ||
-                                    shown[k - 1].$2.folder != s.folder))
-                              Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(12, 8, 12, 2),
-                                child: Row(children: [
-                                  Icon(Icons.folder_outlined,
-                                      size: 14, color: colors.onSurfaceVariant),
-                                  const SizedBox(width: 6),
-                                  Text(s.folder.toUpperCase(),
-                                      key: ValueKey(
-                                          "dataStudioFolder-${s.folder}"),
-                                      style: TextStyle(
-                                          fontSize: 10.5,
-                                          letterSpacing: 0.8,
-                                          fontWeight: FontWeight.w700,
-                                          color: colors.onSurfaceVariant)),
-                                ]),
-                              ),
-                            InkWell(
-                              key: ValueKey("dataStudioFound-${s.id}"),
-                              onTap: () => _open(s.id),
-                              child: Container(
-                                color: s.id == widget.current
-                                    ? colors.primary.withValues(alpha: 0.12)
-                                    : null,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 7),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(s.name,
-                                          style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color: colors.onSurface)),
-                                      Text(
-                                          "${usesSay(uses[s.id]!)}"
-                                          "${s.made != null ? " · made from another" : ""}",
-                                          style: TextStyle(
-                                              fontSize: 11.5,
-                                              color: colors.onSurfaceVariant)),
-                                    ]),
-                              ),
-                            ),
-                          ],
-                          if (shown.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Text("No sheet is called that.",
-                                  style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: colors.onSurfaceVariant)),
-                            ),
-                        ])),
-              ),
+              // Past a few, built as they scroll into a box of its own height:
+              // a canvas can hold a thousand sheets, and a menu measures
+              // what it holds, which a list built lazily cannot be asked.
+              if (shown.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text("No sheet is called that.",
+                      style: TextStyle(
+                          fontSize: 12.5, color: colors.onSurfaceVariant)),
+                )
+              else if (shown.length <= _fewFound)
+                for (var k = 0; k < shown.length; k++) found(k)
+              else
+                SizedBox(
+                  height: 360,
+                  child: ListView.builder(
+                      primary: false,
+                      itemCount: shown.length,
+                      itemBuilder: (context, k) => found(k)),
+                ),
             ]),
           );
         }),

@@ -786,6 +786,11 @@ class CanvasDocument {
   DataSheet? sheetById(String id) =>
       sheets.where((s) => s.id == id).firstOrNull;
 
+  /// sheetsLeftOut is how many sheets past DataSheet.maxSheets the file
+  /// this document was read from held: left out as it was read. Nought for
+  /// a document made any other way, the one read changed included.
+  int get sheetsLeftOut => _sheetsLeftOut[this] ?? 0;
+
   /// elementInAnyScene is the element with [id] in whichever scene holds
   /// it, where [elementById] looks only in the one being edited.
   CanvasElement? elementInAnyScene(String id) {
@@ -1325,7 +1330,7 @@ class CanvasDocument {
     // Tables and charts saved without sheets are given sheets of their own,
     // and a source or a table's order one kept of its own goes onto its
     // sheet or its view of it.
-    return dataRefreshed(sortsAdopted(
+    var read = dataRefreshed(sortsAdopted(
         sourcesAdopted(
             dataAdopted(CanvasDocument(
               title: jsonString(json["title"], _defaults.title),
@@ -1393,6 +1398,10 @@ class CanvasDocument {
             )),
             ownSourcesIn(json)),
         ownSortsIn(json)));
+    if (json["sheets"] case List all when all.length > DataSheet.maxSheets) {
+      _sheetsLeftOut[read] = all.length - DataSheet.maxSheets;
+    }
+    return read;
   }
 
   /// decode returns null rather than throwing, so a file that will not parse
@@ -1408,10 +1417,12 @@ class CanvasDocument {
   }
 }
 
-/// _byId is each list of elements' index by id (see elementById), and
-/// _sceneStarts each document's scene starts (see startOfScene).
+/// _byId is each list of elements' index by id (see elementById),
+/// _sceneStarts each document's scene starts (see startOfScene), and
+/// _sheetsLeftOut a document read's sheets left out (see sheetsLeftOut).
 final Expando<Map<String, CanvasElement>> _byId = Expando("elementsById");
 final Expando<List<int>> _sceneStarts = Expando("sceneStarts");
+final Expando<int> _sheetsLeftOut = Expando("sheetsLeftOut");
 
 CanvasElement _withoutLinksTo(CanvasElement e, String id) {
   if (e is! TextElement) return e;

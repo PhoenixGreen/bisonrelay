@@ -608,6 +608,44 @@ void main() {
       expect(c.document.sheets, hasLength(1));
     });
 
+    testWidgets(
+        "a canvas read with more than 1,000 sheets says once that the first "
+        "1,000 were kept",
+        semanticsEnabled: false, (tester) async {
+      var ctl = CanvasController(
+          CanvasDocument.fromJson({
+            "sheets": [
+              for (var i = 0; i < DataSheet.maxSheets + 1; i++)
+                {
+                  "id": "s$i",
+                  "cells": [
+                    ["$i"]
+                  ]
+                },
+            ],
+          }),
+          audioEngine: FakeEngine({}));
+      addTearDown(ctl.dispose);
+      const said = "Only the first 1,000 sheets were kept: a canvas holds at "
+          "most 1,000.";
+      await pumpDataStudio(tester, ctl);
+      expect(find.text(said), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await pumpDataStudio(tester, ctl);
+      expect(find.text(said), findsNothing);
+      // Full: a file read says there is no room, and adds nothing.
+      FilePicker.platform = _Picker("More.csv", "Home\nArsenal");
+      await tester.tap(find.byKey(const ValueKey("dataStudioImport")));
+      const full = "A canvas holds at most 1,000 sheets";
+      for (var i = 0; i < 100 && !_says(tester, full); i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(_says(tester, full), isTrue);
+      expect(ctl.document.sheets, hasLength(DataSheet.maxSheets));
+    });
+
     testWidgets("the quick settings' Data Studio button opens it",
         semanticsEnabled: false, (tester) async {
       setTestScreen(tester, const Size(600, 2400));

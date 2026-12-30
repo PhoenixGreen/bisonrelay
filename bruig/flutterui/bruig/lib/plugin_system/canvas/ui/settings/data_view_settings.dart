@@ -6,6 +6,8 @@ import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
+import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart'
+    show FindingMenu, menuMost;
 import 'package:bruig/plugin_system/canvas/ui/settings/data_source_settings.dart'
     show sheetColumnName;
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart'
@@ -16,7 +18,6 @@ import 'package:bruig/plugin_system/canvas/ui/settings/panel_parts.dart'
 
 /// dataViewStrip is [e]'s View and Sheet.
 Widget dataViewStrip(CanvasController controller, CanvasElement e) {
-  var link = linkOf(e);
   var sheets = controller.document.sheets;
   return panelRow([
     cell(
@@ -32,23 +33,35 @@ Widget dataViewStrip(CanvasController controller, CanvasElement e) {
         ),
         flex: 3,
         min: 120),
-    if (sheets.isNotEmpty)
-      cell(
-          CanvasDropdown<String>(
-            key: const ValueKey("dataSheet"),
-            label: "Sheet",
-            value: sheets.any((s) => s.id == link?.sheet) ? link!.sheet : "",
-            options: [
-              if (!sheets.any((s) => s.id == link?.sheet)) ("", "—"),
-              for (var s in sheets) (s.id, s.name),
-            ],
-            onChanged: (id) {
-              if (id.isNotEmpty) controller.showSheet(e, id);
-            },
-          ),
-          flex: 3,
-          min: 120),
+    if (sheets.isNotEmpty) cell(_sheetMenu(controller, e), flex: 3, min: 120),
   ]);
+}
+
+/// _sheetMenu is which sheet [e] shows; past menuMost sheets, found by
+/// typing (FindingMenu).
+Widget _sheetMenu(CanvasController controller, CanvasElement e) {
+  var link = linkOf(e);
+  var sheets = controller.document.sheets;
+  var value = sheets.any((s) => s.id == link?.sheet) ? link!.sheet : "";
+  var options = [
+    if (value.isEmpty) ("", "—"),
+    for (var s in sheets) (s.id, s.name),
+  ];
+  Widget menu(List<(String, String)> listed) => CanvasDropdown<String>(
+        key: const ValueKey("dataSheet"),
+        label: "Sheet",
+        value: value,
+        options: listed,
+        onChanged: (id) {
+          if (id.isNotEmpty) controller.showSheet(e, id);
+        },
+      );
+  if (options.length <= menuMost) return menu(options);
+  return FindingMenu<String>(
+      options: options,
+      value: value,
+      findKey: const ValueKey("dataSheetFind"),
+      menu: menu);
 }
 
 /// dataStudioButton opens the Data Studio on [e]'s sheet, [e] picked.
@@ -62,6 +75,13 @@ Widget dataStudioButton(CanvasController controller, CanvasElement e) {
         ? null
         : () => controller.openDataStudio(link.sheet, view: e.id),
   );
+}
+
+/// openStudioOn opens the Data Studio on the sheet [e] views, [e] picked:
+/// one made from its own data if it views none (see sheetFor).
+void openStudioOn(CanvasController controller, CanvasElement e) {
+  var id = controller.sheetFor(e.id);
+  if (id != null) controller.openDataStudio(id, view: e.id);
 }
 
 /// _thenBy is [levels] with level [i] set to [level], or with it and the

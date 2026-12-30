@@ -100,10 +100,10 @@ as "at least". A chart's way is saved by a name several types share
 A document can come from somebody else, so reading also bounds it: numbers
 must be finite (`finiteJson`); sizes, counts and lengths are clamped; a scene
 holds at most `maxSceneElements` elements, a document `maxScenes` scenes, an
-element's words `maxTextLength` characters, a sheet `DataSheet.maxCells`
-cells and a canvas's sheets `DataSheet.maxDocumentCells` between them
-(held to however a sheet is written, and a formula's bounds, are in
-Data). Strings are cut as they are read: any to
+element's words `maxTextLength` characters, a canvas `DataSheet.maxSheets`
+sheets, a sheet `DataSheet.maxCells` cells and a canvas's sheets
+`DataSheet.maxDocumentCells` between them (held to however a sheet is
+written, and a formula's bounds, are in Data). Strings are cut as they are read: any to
 `maxTextLength`, an id (`jsonId`) to 200 characters, a name, label, title or
 font (`jsonLabel`) to 1,000; lists to a count of their own (a chart's
 points, a tile map's layers, a sheet's colour rules, a list of a sheet's
@@ -2151,9 +2151,52 @@ TODAY() turns at midnight.
 
 Every writer, these and a made sheet, holds a sheet to
 `DataSheet.maxCells` through `DataSheet.capped`; an import says so where
-it cut.
+it cut. A canvas holds at most `DataSheet.maxSheets` sheets: a file read
+with more keeps the first (`DataSheet.listFromJson`), counting the rest
+(`CanvasDocument.sheetsLeftOut`, which the controller takes as it opens
+the document and the Studio says once, `takeSheetsLeftOut`); an import
+takes only the room left (`addReadSheets`), and a table or chart without a
+sheet keeps drawing its own data once none is left (`dataAdopted`).
 What a fetch needs from this machine (the fetching switch, no proxy, the
 host or file agreed to) is in Security.
+
+### The Data Studio: work sized by the screen
+
+The Studio and the data panels are built for what is shown, never for
+the whole of a sheet or of a canvas's sheets, as a received canvas can
+hold a thousand sheets and a sheet two million cells:
+
+- **Per document, once.** Which elements view each sheet
+  (`viewsBySheet`, which `viewsOf` reads), what uses each
+  (`sheetUses`) and the sheets in the finder's order (`sheetsInOrder`)
+  are kept with the document, which never changes. The sheet tabs and the
+  finder's list are built as they scroll into view.
+- **A menu of many** (`studioDrop` and the Charts tab's `_Menu`, the
+  table's and chart's Sheet menu) offers its first `menuMost` choices and
+  a box to type in that finds the rest (`FindingMenu`,
+  `ui/data/data_studio_side.dart`).
+- **Kept by sheet and range.** The selection's totals (`_Totals`, a big
+  one read a slice a frame), Connect's reading of its answer (`_Reading`)
+  and the reshape preview (`reshapedFromFirst`, from the first rows that
+  hold 100,000 cells, with its column guesses from the first 200 rows) are
+  worked out again only when the sheet or the range changes. A refresh
+  lights only the cells drawn.
+- **The Charts tab** reads what its first `menuMost` columns hold
+  (`_read`), each from its first rows (`_factRows`), kept with the sheet;
+  its stage alone is drawn again as the preview plays or numbers glide
+  (`_stageMoves`). A gallery card and a style's thumbnail draw a chart's
+  first `_thumbRows` categories (`firstOf`); the design picked is made
+  from them all.
+- **The Table tab** finds a part under the pointer by searching its
+  rows' and columns' running edges (`_Geom`), and gives tabs only to the
+  rows the table draws (`tableRowsDrawn`).
+- **A panel's cell editor** (`TableDataEditor`, `ChartDataEditor`) holds
+  the first `editorRowsMost` rows, built as they scroll into its box, and
+  says where the rest are, with a button to the Studio
+  (`CanvasDataEditorShell.rows`). Text typed there replaces those rows and
+  keeps the rest.
+- **A chart's Slices** are offered only where its way draws them
+  (`coloursDrawn`), the first eight.
 
 ### Keeping in step
 
@@ -3475,7 +3518,9 @@ somebody hostile. The rules below and where they are kept:
   `canvas_studio_sheet_test.dart` presses the sheet's own tools.
   `canvas_chart_panel_test.dart` is a chart's element panel controls the
   other chart tests leave alone. `canvas_data_hostile_test.dart` times the
-  Studio and the data panels on the most a received canvas may hold.
+  Studio and the data panels on the most a received canvas may hold, and
+  `canvas_data_cost_test.dart` counts what they build for data larger than
+  the screen.
 - **A background's panel and pictures**: see Backgrounds.
 - **A chart's pictures, and the hostile numbers every way is drawn from**:
   see Charts.

@@ -38,8 +38,6 @@ const _failingYet = <String, String>{
       "C13 stage 2: the override's clear resets the line and band too",
   "a chart's type changed in the quick strip keeps its estimates":
       "C13 stage 2: the type change rebuilds ChartData without estimated",
-  "slices are offered only where the way draws them":
-      "C13 stage 1: the Slices row is offered by !hasAxes, not coloursDrawn",
   "the from-rows hint names one of the rows in the singular":
       "C13 stage 2: the plural is stripped with r\"s\\\$\", which never matches",
   "the fixed-lists hint names the option by its label":

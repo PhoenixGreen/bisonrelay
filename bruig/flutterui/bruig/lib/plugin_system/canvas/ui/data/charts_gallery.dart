@@ -5,17 +5,21 @@ part of 'data_charts_design.dart';
 // data_charts_design.dart.
 
 extension ChartsGallery on ChartsDesignState {
+  /// _picks is the ticked columns sorted by what they hold: made once a
+  /// sheet, range and ticking, and shared by every card, which read their
+  /// columns through it once between them.
   Picks? get _picks {
     var s = _sheet, g = _gallery;
     if (s == null || g == null) return null;
     var range = _link.range;
-    var kinds = columnKinds(s, range);
-    List<int> of(ColumnKind k) => [
-          for (var c = 0; c < kinds.length; c++)
-            if (kinds[c] == k) c
-        ];
-    return picksOf(s, range, g, of(ColumnKind.numbers), of(ColumnKind.dates),
-        of(ColumnKind.names));
+    return keptBy(s, "chartsPicks", (range, g), () {
+      List<int> of(ColumnKind k) => [
+            for (var c in g)
+              if (_kindOf(c) == k) c
+          ];
+      return picksOf(s, range, g, of(ColumnKind.numbers), of(ColumnKind.dates),
+          of(ColumnKind.names));
+    });
   }
 
   DataStyle? get _gStyle => dataStyleNamed(_galleryStyle);
@@ -128,7 +132,7 @@ extension ChartsGallery on ChartsDesignState {
   Widget _kindGrid(BuildContext context, Picks p) {
     final colors = ThemeNotifier.of(context).colors;
     var s = _sheet!;
-    var ideas = chartIdeas(s, _link.range, _gallery!);
+    var ideas = chartIdeas(s, _link.range, _gallery!, read: _readKinds);
     var best = ideas.isEmpty ? null : ideas.first.type;
     var shown = chartKinds.where(_kindShown).toList();
     var fit = [
@@ -436,11 +440,14 @@ extension ChartsGallery on ChartsDesignState {
             aspectRatio: 1.45,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: CustomPaint(
-                  key: const ValueKey("chartsGalleryPreview"),
-                  size: Size.infinite,
-                  painter: _PlayThumb(
-                      chart, _galleryGround, _galleryPlay.value, _sheet)),
+              child: AnimatedBuilder(
+                animation: _galleryPlay,
+                builder: (context, _) => CustomPaint(
+                    key: const ValueKey("chartsGalleryPreview"),
+                    size: Size.infinite,
+                    painter: _PlayThumb(
+                        chart, _galleryGround, _galleryPlay.value, _sheet)),
+              ),
             ),
           ),
           const SizedBox(height: 8),

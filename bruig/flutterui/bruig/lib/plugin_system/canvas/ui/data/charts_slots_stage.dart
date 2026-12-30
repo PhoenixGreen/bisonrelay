@@ -25,11 +25,11 @@ extension ChartsSlotsStage on ChartsDesignState {
           ]),
         );
     var numberColumns = [
-      for (var col in _columns)
+      for (var col in _read)
         if (_numbers(col)) col
     ];
     var wordColumns = [
-      for (var col in _columns)
+      for (var col in _read)
         if (!_numbers(col)) col
     ];
     var dates = l.through >= 0 ? _dates(l.through) : const <String>[];
@@ -283,18 +283,23 @@ extension ChartsSlotsStage on ChartsDesignState {
               }
               _pick(p);
             },
-            child: CustomPaint(
-              key: const ValueKey("chartsStage"),
-              size: Size(box.maxWidth, box.maxHeight),
-              painter: _ChartStage(
-                e: _shown(),
-                k: k,
-                o: o,
-                ground: c.document.background.spec.background,
-                picked: _picked,
-                hover: _hover,
-                accent: colors.primary,
-                onParts: (p) => parts = p,
+            // Drawn again on its own as the preview plays or numbers
+            // glide: the rest of the tab stays as it is.
+            child: AnimatedBuilder(
+              animation: _stageMoves,
+              builder: (context, _) => CustomPaint(
+                key: const ValueKey("chartsStage"),
+                size: Size(box.maxWidth, box.maxHeight),
+                painter: _ChartStage(
+                  e: _shown(),
+                  k: k,
+                  o: o,
+                  ground: c.document.background.spec.background,
+                  picked: _picked,
+                  hover: _hover,
+                  accent: colors.primary,
+                  onParts: (p) => parts = p,
+                ),
               ),
             ),
           ),

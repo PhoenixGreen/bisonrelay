@@ -11,6 +11,7 @@ import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/vector_element.dart';
+import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/controls.dart';
 import 'package:bruig/plugin_system/canvas/ui/element_settings.dart';
@@ -385,6 +386,62 @@ void main() {
         expect(shown.length, lessThan(16), reason: "$decimals");
       }
     }, skip: _failingYet[name]);
+
+    test("a canvas read with more than 1,000 sheets keeps the first 1,000", () {
+      var doc = CanvasDocument.fromJson({
+        "sheets": [
+          for (var i = 0; i < DataSheet.maxSheets + 5; i++)
+            {
+              "id": "s$i",
+              "cells": [
+                ["$i"]
+              ]
+            },
+        ],
+      });
+      expect(doc.sheets, hasLength(DataSheet.maxSheets));
+      expect(doc.sheets.last.id, "s${DataSheet.maxSheets - 1}");
+      expect(doc.sheetsLeftOut, 5);
+      expect(CanvasDocument.fromJson(doc.toJson()).sheetsLeftOut, 0);
+    });
+
+    test("a table opened in a canvas of 1,000 sheets keeps its own cells", () {
+      var doc = dataAdopted(CanvasDocument(sheets: [
+        for (var i = 0; i < DataSheet.maxSheets; i++)
+          DataSheet(id: "s$i", cells: const [
+            ["1"]
+          ]),
+      ], elements: [
+        TableElement(const ElementBase(id: "t"), rows: league),
+      ]));
+      expect(doc.sheets, hasLength(DataSheet.maxSheets));
+      var t = doc.elementById("t") as TableElement;
+      expect(t.sheet, isNull);
+      expect(t.rows, league);
+    });
+
+    test("sheets read into a canvas take only the room left in it", () {
+      var c = CanvasController(
+          CanvasDocument(sheets: [
+            for (var i = 0; i < DataSheet.maxSheets - 1; i++)
+              DataSheet(id: "s$i", cells: const [
+                ["1"]
+              ]),
+          ]),
+          audioEngine: FakeEngine({}));
+      addTearDown(c.dispose);
+      var ids = c.addReadSheets(const [
+        ReadSheet("One", [
+          ["1"]
+        ]),
+        ReadSheet("Two", [
+          ["2"]
+        ]),
+      ]);
+      expect(ids, hasLength(1));
+      expect(c.document.sheets, hasLength(DataSheet.maxSheets));
+      expect(c.addReadSheets(const [ReadSheet("Three", [])]), isEmpty);
+    });
 
     name = "a sheet taken out goes with its views in the Cast, and stays out "
         "when opened again";

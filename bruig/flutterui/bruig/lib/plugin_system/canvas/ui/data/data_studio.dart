@@ -3,14 +3,21 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sheet.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
-import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
-import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
+import 'package:bruig/plugin_system/canvas/model/sheet_files.dart';
+import 'package:bruig/plugin_system/canvas/model/sheet_formula.dart'
+    show textFormat;
+import 'package:bruig/plugin_system/canvas/model/tabular_text.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_charts_design.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_connect.dart';
@@ -21,9 +28,6 @@ import 'package:bruig/plugin_system/canvas/ui/data/data_studio_side.dart';
 import 'package:bruig/plugin_system/canvas/ui/data/data_table_design.dart';
 import 'package:bruig/plugin_system/canvas/ui/studio_controls.dart';
 import 'package:bruig/theming_system/theme_manager.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 // data_studio.dart is the Data Studio: the canvas's sheets given the whole
 // page, as Calc lays a workbook out. Tools, name box and formula bar across
@@ -81,7 +85,10 @@ class _DataStudioState extends State<DataStudio> {
   // previewing; after a refresh the changed cells light up briefly.
   bool _connecting = false;
   bool _editingSource = false;
-  List<List<String>>? _preview;
+
+  /// _preview is what Connect would put in the sheet, as a sheet made once
+  /// a preview: the grid redraws a new sheet whole.
+  DataSheet? _preview;
   Set<(int, int)> _flash = const {};
   Timer? _flashing;
 
@@ -97,6 +104,12 @@ class _DataStudioState extends State<DataStudio> {
   void initState() {
     super.initState();
     _view = c.dataStudioView;
+    // A received canvas's sheets past what a canvas holds: said once.
+    if (c.takeSheetsLeftOut() > 0) {
+      var most = textFormat(DataSheet.maxSheets.toDouble(), "#,##0");
+      _said = "Only the first $most sheets were kept: a canvas holds at "
+          "most $most.";
+    }
     c.addListener(_changed);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _gridFocus.requestFocus();
@@ -122,7 +135,8 @@ class _DataStudioState extends State<DataStudio> {
 
   DataSheet? get sheet => c.sheetById(_sheet);
 
-  List<CanvasElement> get _views => viewsOf(c.document, _sheet);
+  List<CanvasElement> get _views =>
+      viewsBySheet(c.document)[_sheet] ?? const [];
 
   CanvasElement? get _picked {
     var all = _views;
@@ -229,10 +243,18 @@ class _DataStudioState extends State<DataStudio> {
       var read = await _readApart(file.name, bytes);
       if (!mounted) return;
       var ids = c.addReadSheets(read);
-      // Cut as it was read, or to the cells the canvas had room for.
+      if (ids.isEmpty) {
+        _say("A canvas holds at most "
+            "${textFormat(DataSheet.maxSheets.toDouble(), "#,##0")} sheets: "
+            "take some out to read these.");
+        return;
+      }
+      // Cut as it was read, to the cells the canvas had room for, or to
+      // the sheets it had room for.
       var kept = DataSheet.cellCount(
           [for (var id in ids) c.sheetById(id)].whereType<DataSheet>());
       var cut = read.any((s) => s.cut) ||
+          ids.length < read.length ||
           kept <
               read.fold(
                   0, (n, s) => n + s.cells.fold(0, (m, r) => m + r.length));
@@ -325,7 +347,7 @@ class _DataStudioState extends State<DataStudio> {
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     child: Text(
                         "Preview: what Connect will put in the sheet "
-                        "(${_preview!.length - 1} rows)",
+                        "(${_preview!.rowCount - 1} rows)",
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -335,7 +357,7 @@ class _DataStudioState extends State<DataStudio> {
                   child: _preview != null
                       ? DataGrid(
                           key: const ValueKey("dataStudioPreviewGrid"),
-                          sheet: DataSheet(id: "preview", cells: _preview!),
+                          sheet: _preview!,
                           sel: const DataSel.at(0, 0),
                           look: look,
                           images: c.images,
@@ -389,7 +411,12 @@ class _DataStudioState extends State<DataStudio> {
                           controller: c,
                           sheetId: _sheet,
                           editing: _editingSource,
-                          onPreview: (rows) => setState(() => _preview = rows),
+                          onPreview: (rows) => setState(() => _preview =
+                              rows == null
+                                  ? null
+                                  : DataSheet(
+                                      id: "preview",
+                                      cells: DataSheet.capped(rows))),
                           onCancel: () => setState(() {
                             _connecting = false;
                             _preview = null;
@@ -751,12 +778,84 @@ class _DataStudioState extends State<DataStudio> {
     var sheets = c.document.sheets;
     // Sheets nothing on the canvas shows, left behind when their tables
     // and charts were deleted. One is always kept.
+    var views = viewsBySheet(c.document);
     var unused = {
       for (var x in sheets)
-        if (viewsOf(c.document, x.id).isEmpty) x.id
+        if (views[x.id] == null) x.id
     };
     if (unused.length == sheets.length) unused.remove(_sheet);
     var (ordered, here) = sheetsInOrder(c.document);
+    Widget tab(DataSheet sh) => Padding(
+          padding: const EdgeInsets.only(right: 2),
+          child: _renaming == sh.id
+              ? SizedBox(
+                  width: 150,
+                  child: TextField(
+                    key: const ValueKey("dataStudioRename"),
+                    controller: _rename,
+                    autofocus: true,
+                    style: TextStyle(fontSize: 12.5, color: colors.onSurface),
+                    decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding:
+                            EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
+                    onSubmitted: (v) {
+                      c.renameSheet(sh.id, v);
+                      setState(() => _renaming = null);
+                    },
+                    onTapOutside: (_) {
+                      c.renameSheet(sh.id, _rename.text);
+                      setState(() => _renaming = null);
+                    },
+                  ),
+                )
+              : GestureDetector(
+                  key: ValueKey("dataStudioTab-${sh.id}"),
+                  onTap: () => setState(() {
+                    _sheet = sh.id;
+                    _sel = const DataSel.at(0, 0);
+                    _view = null;
+                    _asking = null;
+                  }),
+                  onDoubleTap: () => setState(() {
+                    _renaming = sh.id;
+                    _rename.text = sh.name;
+                  }),
+                  child: Container(
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color:
+                          sh.id == _sheet ? colors.surface : Colors.transparent,
+                      border: Border.all(
+                          color: sh.id == _sheet
+                              ? colors.outlineVariant
+                              : Colors.transparent),
+                      borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(6)),
+                    ),
+                    child: Text(
+                        sh.source.on
+                            ? "${sh.name} · ${sourceSays(sh.source)}"
+                            : sh.name,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            // Nothing on the canvas shows it: said by its
+                            // look, and by Remove unused.
+                            fontStyle: unused.contains(sh.id)
+                                ? FontStyle.italic
+                                : FontStyle.normal,
+                            color: sh.id == _sheet
+                                ? colors.onSurface
+                                : colors.onSurfaceVariant.withValues(
+                                    alpha: unused.contains(sh.id) ? 0.6 : 1))),
+                  ),
+                ),
+        );
+    // This page's sheets, a line, then the rest: built as they scroll into
+    // view, as a canvas can hold a thousand.
+    var rest = here > 0 && here < ordered.length ? 1 : 0;
     return Container(
       height: 36,
       decoration: BoxDecoration(
@@ -777,89 +876,21 @@ class _DataStudioState extends State<DataStudio> {
                 })),
         const SizedBox(width: 6),
         Expanded(
-          child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (var (k, sh) in ordered.indexed) ...[
-              if (k == here && here > 0)
-                Container(
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: ordered.length + rest,
+            itemBuilder: (context, i) {
+              if (rest == 1 && i == here) {
+                return Container(
                     key: const ValueKey("dataStudioTabsRest"),
                     width: 1,
                     margin:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                    color: colors.outlineVariant),
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: _renaming == sh.id
-                    ? SizedBox(
-                        width: 150,
-                        child: TextField(
-                          key: const ValueKey("dataStudioRename"),
-                          controller: _rename,
-                          autofocus: true,
-                          style: TextStyle(
-                              fontSize: 12.5, color: colors.onSurface),
-                          decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 8)),
-                          onSubmitted: (v) {
-                            c.renameSheet(sh.id, v);
-                            setState(() => _renaming = null);
-                          },
-                          onTapOutside: (_) {
-                            c.renameSheet(sh.id, _rename.text);
-                            setState(() => _renaming = null);
-                          },
-                        ),
-                      )
-                    : GestureDetector(
-                        key: ValueKey("dataStudioTab-${sh.id}"),
-                        onTap: () => setState(() {
-                          _sheet = sh.id;
-                          _sel = const DataSel.at(0, 0);
-                          _view = null;
-                          _asking = null;
-                        }),
-                        onDoubleTap: () => setState(() {
-                          _renaming = sh.id;
-                          _rename.text = sh.name;
-                        }),
-                        child: Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            color: sh.id == _sheet
-                                ? colors.surface
-                                : Colors.transparent,
-                            border: Border.all(
-                                color: sh.id == _sheet
-                                    ? colors.outlineVariant
-                                    : Colors.transparent),
-                            borderRadius: const BorderRadius.vertical(
-                                bottom: Radius.circular(6)),
-                          ),
-                          child: Text(
-                              sh.source.on
-                                  ? "${sh.name} · ${sourceSays(sh.source)}"
-                                  : sh.name,
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  // Nothing on the canvas shows it: said by its
-                                  // look, and by Remove unused.
-                                  fontStyle: unused.contains(sh.id)
-                                      ? FontStyle.italic
-                                      : FontStyle.normal,
-                                  color: sh.id == _sheet
-                                      ? colors.onSurface
-                                      : colors.onSurfaceVariant.withValues(
-                                          alpha: unused.contains(sh.id)
-                                              ? 0.6
-                                              : 1))),
-                        ),
-                      ),
-              ),
-            ],
-          ]),
+                    color: colors.outlineVariant);
+              }
+              return tab(ordered[rest == 1 && i > here ? i - 1 : i]);
+            },
+          ),
         ),
         if (_asking != null) ...[
           Flexible(
@@ -1143,22 +1174,38 @@ class _DataStudioState extends State<DataStudio> {
             ]);
       });
 
+  /// _totals are the selection's, kept while it and its sheet stay as they
+  /// are; a big one is read on a slice a frame (_addMore).
+  _Totals? _totals;
+
+  /// _totalsOf is range [g] of [s] added up: kept from the last rebuild
+  /// where neither has changed, so a rebuild reads no cell. A selection of
+  /// more than [_Totals.slice] cells is read a slice of rows a frame, the
+  /// totals showing as they will be once it is done.
+  _Totals _totalsOf(DataSheet s, CellRange g) {
+    var t = _totals;
+    if (t != null && identical(t.sheet, s) && t.range == g) return t;
+    t = _totals = _Totals(s, g)..read();
+    if (!t.done) _addMore(t);
+    return t;
+  }
+
+  /// _addMore reads on through [t] after the next frame, until it is done
+  /// or other totals have taken its place.
+  void _addMore(_Totals t) {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_totals, t)) return;
+      t.read();
+      t.done ? setState(() {}) : _addMore(t);
+    });
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
   /// _selection is the strip under the header: the picked cells' totals and
   /// how they are written (Calc's Format Cells, Conditional Formatting).
   List<Widget> _selection(BuildContext context, DataSheet s) {
     final colors = ThemeNotifier.of(context).colors;
-    var g = _used(_sel.range);
-    var numbers = <double>[];
-    var count = 0;
-    for (var r = g.r0; r <= g.r1; r++) {
-      for (var col = g.c0; col <= g.c1; col++) {
-        var v = sheetValue(s, r, col);
-        if (v == null || v == "") continue;
-        count++;
-        if (v is double) numbers.add(v);
-      }
-    }
-    var sum = numbers.fold(0.0, (a, b) => a + b);
+    var t = _totalsOf(s, _used(_sel.range));
     String n(double v) => numText(v, places: 6);
     TextStyle st([bool strong = false]) => TextStyle(
         fontSize: 12.5,
@@ -1233,10 +1280,22 @@ class _DataStudioState extends State<DataStudio> {
         );
     return [
       Wrap(spacing: 6, runSpacing: 6, children: [
-        stat("Sum", numbers.isEmpty ? "–" : n(sum),
+        stat(
+            "Sum",
+            !t.done
+                ? "…"
+                : t.numbers == 0
+                    ? "–"
+                    : n(t.sum),
             key: const ValueKey("dataStudioSum")),
-        stat("Average", numbers.isEmpty ? "–" : n(sum / numbers.length)),
-        stat("Count", "$count"),
+        stat(
+            "Average",
+            !t.done
+                ? "…"
+                : t.numbers == 0
+                    ? "–"
+                    : n(t.sum / t.numbers)),
+        stat("Count", t.done ? "${t.count}" : "…"),
       ]),
       const SizedBox(height: 10),
       // How its numbers are written (Calc's Number Format), and decimals as a
@@ -1384,6 +1443,41 @@ class _DataStudioState extends State<DataStudio> {
             style: st()),
       ]),
     );
+  }
+}
+
+/// _Totals is what a range of a sheet adds up to: its numbers' [sum], how
+/// many [numbers] and how many filled cells ([count]). Read [slice] cells
+/// (whole rows) at a time, so the Studio can read a big one between
+/// frames.
+class _Totals {
+  final DataSheet sheet;
+  final CellRange range;
+  double sum = 0;
+  int numbers = 0, count = 0;
+  int _row;
+  _Totals(this.sheet, this.range) : _row = range.r0;
+
+  static const slice = 50000;
+
+  bool get done => _row > range.r1;
+
+  /// read reads on by whole rows until a [slice] of cells has been read.
+  void read() {
+    var left = slice;
+    while (!done && left > 0) {
+      for (var col = range.c0; col <= range.c1; col++) {
+        var v = sheetValue(sheet, _row, col);
+        if (v == null || v == "") continue;
+        count++;
+        if (v is double) {
+          numbers++;
+          sum += v;
+        }
+      }
+      left -= range.cols;
+      _row++;
+    }
   }
 }
 
