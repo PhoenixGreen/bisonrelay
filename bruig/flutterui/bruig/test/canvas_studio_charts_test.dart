@@ -143,26 +143,50 @@ void main() {
   });
 
   // Bent bars, a radar's shape, a gauge's arc, a pictogram's icons and a
-  // sankey's ribbons are marks a click picks, as every other way's are.
-  for (var way in const [
-    ChartWay.radialBarArcs,
-    ChartWay.radarFilled,
-    ChartWay.gaugeArc,
-    ChartWay.pictogramIcons,
-    ChartWay.sankeyFlows,
-    ChartWay.sankeyMoney,
-  ]) {
-    testWidgets("a click on a chart drawn ${way.name} picks a mark",
-        semanticsEnabled: false, (tester) async {
-      await studio(tester,
-          type: ChartType.values.firstWhere((t) => t.ways.contains(way)),
-          way: way);
+  // sankey's ribbons are marks a click picks, as every other way's are. One
+  // Studio over a chart drawn each way, each picked in turn.
+  testWidgets(
+      "a click on a chart drawn as bent bars, a filled radar, a gauge's arc, "
+      "a pictogram's icons or a sankey's flows picks a mark",
+      semanticsEnabled: false, (tester) async {
+    const ways = [
+      ChartWay.radialBarArcs,
+      ChartWay.radarFilled,
+      ChartWay.gaugeArc,
+      ChartWay.pictogramIcons,
+      ChartWay.sankeyFlows,
+      ChartWay.sankeyMoney,
+    ];
+    c = CanvasController(
+        CanvasDocument.fromJson(CanvasDocument(sheets: [
+          const DataSheet(id: "league", name: "League", cells: league),
+        ], elements: [
+          for (var way in ways)
+            ChartElement(
+                ElementBase(
+                    id: way.name, name: way.name, width: 500, height: 300),
+                type: ChartType.values.firstWhere((t) => t.ways.contains(way)),
+                design: ChartDesign(mode: way.saved),
+                sheet: SheetLink("league", _range, series: const [3])),
+        ]).toJson()),
+        audioEngine: FakeEngine({}));
+    addTearDown(c.dispose);
+    await pumpDataStudio(tester, c,
+        view: ways.first.name,
+        tab: "charts",
+        size: const Size(1600, 4000),
+        scale: 1);
+    for (var way in ways) {
+      await tap(tester, "chartsPick-${way.name}");
+      expect(
+          tester.widget<Text>(find.byKey(const ValueKey("chartsTitle"))).data,
+          way.name);
       var s = tester.state<ChartsDesignState>(find.byType(ChartsDesign));
       var marks = [
         for (var p in s.parts)
           if (p.kind == ChartPartKind.mark) p
       ];
-      expect(marks, isNotEmpty, reason: "the drawing notes its marks");
+      expect(marks, isNotEmpty, reason: "${way.name} notes its marks");
       // A point of the first mark that nothing written lies over.
       var mark = marks.first;
       Offset? inside;
@@ -175,7 +199,8 @@ void main() {
           if (mark.contains(p) && !over) inside = p;
         }
       }
-      expect(inside, isNotNull, reason: "a point of the mark is free");
+      expect(inside, isNotNull,
+          reason: "a point of ${way.name}'s mark is free");
       var at = tester.getTopLeft(find.byKey(const ValueKey("chartsStage"))) +
           s.stageAt(inside!);
       // First its series, then the mark itself.
@@ -186,9 +211,10 @@ void main() {
         await tester.tapAt(at);
         await tester.pumpAndSettle();
       }
-      expect(find.byKey(const ValueKey("chartsPanel-mark")), findsOneWidget);
-    });
-  }
+      expect(find.byKey(const ValueKey("chartsPanel-mark")), findsOneWidget,
+          reason: way.name);
+    }
+  });
 
   testWidgets("every control of a mark's, a highlight's and each note's panel",
       semanticsEnabled: false, (tester) async {

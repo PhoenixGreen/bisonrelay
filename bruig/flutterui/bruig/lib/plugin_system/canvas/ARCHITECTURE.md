@@ -2889,7 +2889,7 @@ put in words, and every setting of `fullTable` to being dressed by a style
 and the canvas's colours or carried by them. `test/canvas_table_panel_test.dart`
 is the table's settings in the sidebar, the Data Studio's Table tab is in
 `canvas_table_design_test.dart` with every control of its panels pressed by
-`canvas_studio_table_test.dart`, and a view's sort and the old tables'
+its `_sweeps`, and a view's sort and the old tables'
 own orders are `test/canvas_table_sort_test.dart`.
 
 ### Recipes
@@ -3110,7 +3110,7 @@ an id or a `ValueKey` that names it (`charts<Name>`, `table<Name>`), its
 bounds from `ChartRange` or `TableRange`, writing through `_write.set`
 (or `_write.live` while dragging). Say what it is set to in its section's
 summary. Find it by its key in `canvas_studio_charts_test.dart` or
-`canvas_studio_table_test.dart`, and change it there.
+`canvas_table_design_test.dart`, and change it there.
 
 **A panel control.** In `_ChartBits` or `_TableBits`, in the section's
 function, a `panel_kit.dart` control with a `ValueKey`, its bounds from
@@ -3713,10 +3713,11 @@ somebody hostile. The rules below and where they are kept:
   and names a control that changes neither the document nor what the panel
   shows, or throws; a control that takes the panel away needs a way back
   given, or the sweep fails. `canvas_studio_charts_test.dart` sweeps the
-  Charts tab's panels, `canvas_studio_table_test.dart` the Table tab's and
-  `canvas_studio_sheet_test.dart` presses the sheet's own tools.
-  `canvas_chart_panel_test.dart` is a chart's element panel controls the
-  other chart tests leave alone. `canvas_data_hostile_test.dart` times the
+  Charts tab's panels and `canvas_table_design_test.dart` the Table tab's;
+  `canvas_data_studio_test.dart` presses the sheet's own tools as well as
+  the grid. `canvas_chart_panel_test.dart` is a chart's element panel
+  controls the other chart tests leave alone, and each series' own drawing
+  settings. `canvas_data_hostile_test.dart` times the
   Studio and the data panels on the most a received canvas may hold, and
   `canvas_data_cost_test.dart` counts what they build for data larger than
   the screen.

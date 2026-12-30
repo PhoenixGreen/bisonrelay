@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +12,7 @@ import 'package:bruig/plugin_system/canvas/model/data_source.dart';
 import 'package:bruig/plugin_system/canvas/model/data_source_interval.dart';
 import 'package:bruig/plugin_system/canvas/model/data_sync.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
+import 'package:bruig/plugin_system/canvas/model/elements/chart_numbers.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/table_element.dart';
 import 'package:bruig/plugin_system/canvas/model/presets/data_presets.dart';
 import 'package:bruig/plugin_system/canvas/storage/canvas_assets.dart';
@@ -22,7 +23,8 @@ import 'package:bruig/plugin_system/canvas/storage/canvas_storage.dart';
 import 'support/canvas_store_age.dart';
 
 // canvas_data_source_test.dart is about numbers arriving from somewhere else
-// and becoming a table.
+// and becoming a table, a chart drawing what its sheet fetched, and a chart
+// taking a reading on the dates it was asked for.
 //
 // Two things are worth pinning down. The mapping, because an API that changes
 // shape or a record missing a field has to give a blank cell rather than a
@@ -34,6 +36,47 @@ import 'support/canvas_store_age.dart';
 /// _failingYet are the tests here of what the app does not do yet, each
 /// with what is wrong and when it is put right: skipped until then.
 const _failingYet = <String, String>{};
+
+// The fetched fixtures are cut down from the real responses -- dcrdata's
+// chart endpoint and CoinGecko's market chart -- rather than invented,
+// because the shape of the answer is the whole of the mapping. What is
+// pinned here is what they actually send, so a preset that stops matching
+// one of them fails here rather than on somebody's canvas.
+
+/// _drawn is the chart a sheet of [rows] draws, labelled by column
+/// [labels] with a series from each of [series], looking as [was].
+ChartData _drawn(List<List<String>> rows, List<int> series,
+    {int labels = 0, List<ChartSeries> was = const []}) {
+  var width = rows.fold(1, (n, r) => n > r.length ? n : r.length);
+  return chartDataOf(
+          DataSheet(id: "s", name: "S", cells: rows),
+          SheetLink("s", CellRange.of(rows.length, width),
+              labels: labels, series: series),
+          ChartData(series: was))
+      .data;
+}
+
+// Thinning a series evenly gives a readable chart and a meaningless axis: the
+// points land wherever the arithmetic put them, so a ten-year chart is read
+// against "Mar 17, Nov 19, Jul 22". One a year, on a date chosen, gives an
+// axis that says 2017, 2018, 2019 and readings that can be compared with each
+// other -- which is the whole of what this is for, and all of it is in where
+// the marks fall.
+
+/// _kept is the rows [source] keeps of header-first [rows], read on the
+/// dates in [raw]: what a refresh puts in the sheet a chart draws.
+List<List<String>> _kept(DataSource source, List<List<String>> rows,
+        [List<List<String>> raw = const []]) =>
+    source.kept(rows, raw).skip(1).toList();
+
+/// _dated is a source of a date column and a number column, keeping its
+/// rows at [interval] or thinned to [most].
+DataSource _dated(
+        {SourceInterval interval = const SourceInterval(), int most = 0}) =>
+    DataSource(columns: const [
+      SourceColumn(header: "Date", path: "t", date: "d/M/y"),
+      SourceColumn(header: "Value", path: "v"),
+    ], interval: interval, most: most);
 
 void main() {
   // The shape football-data.org actually answers with.
@@ -1302,6 +1345,826 @@ void main() {
           id: "https://example.org/$id"
       });
       sameAsShown(doc, json);
+    });
+  });
+  _chartSource();
+  _readingsOnDates();
+}
+
+/// _chartSource is a chart drawing numbers its sheet fetched.
+void _chartSource() {
+  // dcrdata answers with parallel arrays: an array of timestamps and an array
+  // of values, the same length, named for what they hold.
+  var dcrdata = jsonEncode({
+    "t": [1454889600, 1454976000, 1455062400, 1455148800],
+    "supply": [
+      168720623595120,
+      169504574718296,
+      170288525841472,
+      171072476964648
+    ],
+    "axis": "time",
+    "bin": "day",
+  });
+
+  // CoinGecko answers with a list of two-element arrays: when, and what.
+  var gecko = jsonEncode({
+    "prices": [
+      [1786233600000, 12.866159254844426],
+      [1786320000000, 12.881773733164675],
+      [1786406400000, 12.73139693227813],
+    ],
+  });
+
+  group("parallel arrays", () {
+    test("become rows, one per index", () {
+      var source = dcrdataChart.applyTo(const DataSource(), "coin-supply");
+      var rows = rowsFromJson(jsonDecode(dcrdata), source);
+
+      expect(rows.first, ["Date", "Coin supply (DCR)"]);
+      expect(rows.length, 5, reason: "a header and four days");
+      // In DCR rather than in atoms, which is what the chain counts in.
+      expect(rows[1][1], "1687206.2359512");
+    });
+
+    test("the shortest array decides how many rows there are", () {
+      // These are read while they are being written: dcrdata's timestamps
+      // arrive one ahead of the value it is still counting, and a chart whose
+      // last point pairs today with an empty value has a spike in it that
+      // nothing on the chain ever did.
+      var source = dcrdataChart.applyTo(const DataSource(), "coin-supply");
+      var short = jsonEncode({
+        "t": [1454889600, 1454976000, 1455062400],
+        "supply": [168720623595120, 169504574718296],
+      });
+      expect(rowsFromJson(jsonDecode(short), source).length, 3);
+    });
+
+    test("a missing array is no rows rather than half of them", () {
+      var source = dcrdataChart
+          .applyTo(const DataSource(), "coin-supply")
+          .copyWith(columns: const [
+        SourceColumn(header: "Date", path: "t"),
+        SourceColumn(header: "Nope", path: "notthere"),
+      ]);
+      expect(rowsFromJson(jsonDecode(dcrdata), source), isEmpty);
+    });
+
+    test("a record-shaped source is unaffected", () {
+      // The two shapes share a function, so the ordinary path has to be shown
+      // still to work.
+      var source = const DataSource(
+        kind: DataKind.url,
+        path: "https://example.test/x",
+        rowsPath: "teams",
+        columns: [SourceColumn(header: "Team", path: "name")],
+      );
+      var rows = rowsFromJson(
+          jsonDecode('{"teams":[{"name":"Hull City"},{"name":"Leeds"}]}'),
+          source);
+      expect(rows, [
+        ["Team"],
+        ["Hull City"],
+        ["Leeds"],
+      ]);
+    });
+  });
+
+  group("timestamps", () {
+    test("seconds and milliseconds are told apart by size", () {
+      const year = DataSource(
+          columns: [SourceColumn(header: "Year", path: "t", date: "yyyy")]);
+      var rows = rowsFromJson([
+        for (var t in [1454889600, 1786233600000, "2026-06-08T00:00:00Z"])
+          {"t": t},
+        {"t": "nonsense"},
+        {"t": null},
+      ], year);
+      expect([
+        for (var r in rows.skip(1)) r.single
+      ], [
+        "2016",
+        "2026",
+        "2026",
+        "nonsense",
+        ""
+      ], reason: "what is no date is left as it came");
+    });
+
+    test("a date column is written out rather than left as a number", () {
+      var source = coinGeckoPrice.applyTo(const DataSource(), "decred");
+      var rows = rowsFromJson(jsonDecode(gecko), source);
+      expect(rows.first, ["Date", "Price (USD)"]);
+      expect(rows[1][0], isNot(contains("1786")),
+          reason: "a chart labelled 1786233600000 is a chart nobody can read");
+      expect(rows[1][1], startsWith("12.86"));
+    });
+  });
+
+  group("thinning", () {
+    // The rows a source keeping [most] of [n] keeps, under its header.
+    List<List<String>> thinTo(int n, int most) => DataSource(most: most).kept([
+          ["N"],
+          for (var i = 0; i < n; i++) ["$i"]
+        ], const []).sublist(1);
+
+    test("leaves a short series alone", () {
+      expect(thinTo(50, 120).length, 50);
+      expect(thinTo(50, 0).length, 50);
+    });
+
+    test("keeps the ends", () {
+      // The last point especially: a price chart that stops three weeks ago
+      // because the arithmetic happened to land there is quietly wrong about
+      // today.
+      var thinned = thinTo(3864, 120);
+      expect(thinned.length, 120);
+      expect(thinned.first.first, "0");
+      expect(thinned.last.first, "3863");
+    });
+
+    test("and spreads the rest evenly", () {
+      var thinned = thinTo(1000, 10);
+      expect([for (var r in thinned) int.parse(r.first)],
+          [0, 111, 222, 333, 444, 555, 666, 777, 888, 999]);
+    });
+  });
+
+  group("mapping rows onto a chart", () {
+    test("the header names the series", () {
+      var source = dcrdataChart.applyTo(const DataSource(), "ticket-price");
+      var rows = rowsFromJson(
+          jsonDecode(jsonEncode({
+            "t": [1454889600, 1454976000],
+            "price": [200000000, 210000000],
+          })),
+          source);
+
+      var data = _drawn(rows, const [1]);
+      expect(data.series.single.name, "Ticket price (DCR)");
+      expect(data.series.single.values, [2, 2.1]);
+      expect(data.categories.length, 2);
+    });
+
+    test("more than one value column is more than one series", () {
+      var rows = [
+        ["Coin", "Price", "Market cap"],
+        ["Decred", "16", "230"],
+        ["Bitcoin", "79477", "1595937"],
+      ];
+      var data = _drawn(rows, const [1, 2]);
+      expect([for (var s in data.series) s.name], ["Price", "Market cap"]);
+      expect(data.categories, ["Decred", "Bitcoin"]);
+      expect(data.series[1].values, [230, 1595937]);
+    });
+
+    test("a column of words charts as gaps rather than failing", () {
+      var rows = [
+        ["Coin", "Symbol"],
+        ["Decred", "dcr"],
+      ];
+      var data = _drawn(rows, const [1]);
+      expect(data.series.single.values.single.isNaN, isTrue);
+    });
+
+    test("a refresh keeps what was decided about how a series looks", () {
+      // A refresh brings new values; it is not somebody asking for their
+      // colours back. Built from the rows alone, every refresh put the
+      // palette's colour back, forgot a series told to draw as a line over
+      // the bars, and forgot how its figures were written -- three settings
+      // quietly undoing themselves twice a week.
+      var rows = [
+        ["Coin", "Price", "Market cap"],
+        ["Decred", "16", "230"],
+      ];
+      var was = [
+        const ChartSeries(name: "Price", color: Color(0xFFAA0000), values: [1]),
+        const ChartSeries(
+            name: "Market cap",
+            color: Color(0xFF00AA00),
+            values: [2],
+            type: ChartType.line,
+            numbers: ChartNumbers(style: NumberStyle.millions)),
+      ];
+
+      var data = _drawn(rows, const [1, 2], was: was);
+
+      expect(data.series[0].color, const Color(0xFFAA0000));
+      expect(data.series[1].type, ChartType.line,
+          reason: "the line over the bars is still a line");
+      expect(data.series[1].numbers?.style, NumberStyle.millions);
+      // The values are the new ones, and the name still comes from the
+      // column -- which is the whole point of mapping one.
+      expect(data.series[1].values, [230]);
+      expect(data.series[1].name, "Market cap");
+    });
+
+    test("and a series that was not there yet takes the palette's colour", () {
+      var rows = [
+        ["Coin", "Price", "Market cap"],
+        ["Decred", "16", "230"],
+      ];
+      var data = _drawn(rows, const [
+        1,
+        2
+      ], was: [
+        const ChartSeries(name: "Price", color: Color(0xFFAA0000), values: [1]),
+      ]);
+      expect(data.series[0].color, const Color(0xFFAA0000));
+      expect(data.series[1].color, chartPalette[1]);
+      expect(data.series[1].type, isNull);
+    });
+
+    test("nothing chosen is no chart, not an empty one with axes", () {
+      expect(
+          _drawn([
+            ["a"],
+            ["1"]
+          ], const []).series,
+          isEmpty);
+    });
+  });
+
+  group("the presets themselves", () {
+    test("dcrdata picks its columns from the series chosen", () {
+      // Every series has its values in an array named after itself, so the
+      // choice has to decide the mapping and not only the address.
+      var supply = dcrdataChart.applyTo(const DataSource(), "coin-supply");
+      var price = dcrdataChart.applyTo(const DataSource(), "ticket-price");
+
+      expect(supply.columns[1].path, "supply");
+      expect(price.columns[1].path, "price");
+      expect(supply.shape, DataShape.columns);
+      expect(supply.path, contains("coin-supply"));
+      expect(price.columns[1].divide, 1e8, reason: "the chain counts atoms");
+    });
+
+    test("a chart source and a table source are offered different recipes", () {
+      // Four thousand daily figures is a chart and is not a table; a league
+      // table is a table, and a chart of it comes from the table beside it.
+      var forCharts = [for (var p in presetsFor(chart: true)) p.id];
+      var forTables = [for (var p in presetsFor(chart: false)) p.id];
+
+      expect(forCharts, contains(dcrdataChart.id));
+      expect(forCharts, isNot(contains(footballData.id)));
+      expect(forTables, contains(footballData.id));
+      expect(forTables, isNot(contains(dcrdataChart.id)));
+      expect(forTables, contains(coinGeckoMarkets.id),
+          reason: "a handful of coins is a table as readily as a chart");
+    });
+
+    test(
+        "every preset can be found again by the id it saves, and has a "
+        "choice to start on", () {
+      for (var preset in dataPresets) {
+        expect(presetById(preset.id)?.label, preset.label);
+        expect(preset.choices, isNotEmpty, reason: preset.id);
+        expect(preset.choiceOf(const DataSource()), preset.choices.first.$1);
+        if (preset.choiceFromRows) expect(preset.rowNoun, isNotEmpty);
+      }
+    });
+
+    test("a chart preset's source survives being saved and read back", () {
+      var back = DataSource.fromJson(
+          dcrdataChart.applyTo(const DataSource(), "ticket-price").toJson());
+
+      expect(back.preset, dcrdataChart.id);
+      expect(back.shape, DataShape.columns);
+      expect(back.columns[1].divide, 1e8);
+      expect(back.columns[0].date, isNotEmpty);
+      expect(back.most, dcrdataChart.chartPoints,
+          reason: "a daily series since 2016 is thinned to be drawn");
+    });
+  });
+
+  group("moving a column", () {
+    // The order of the columns is the order of the table, so moving one is a
+    // thing people want -- and everything that refers to a column by number
+    // has to be carried across with it, or a chart that was drawing the price
+    // starts drawing the date and nothing says so.
+
+    test("an index follows the column it points at", () {
+      // The column being moved goes where it was sent.
+      expect(movedIndex(1, 1, 3), 3);
+      expect(movedIndex(4, 4, 0), 0);
+      // The ones it moves past shuffle up or down by one.
+      expect(movedIndex(2, 1, 3), 1);
+      expect(movedIndex(3, 1, 3), 2);
+      expect(movedIndex(0, 1, 3), 0, reason: "before both, so untouched");
+      expect(movedIndex(4, 1, 3), 4, reason: "after both, so untouched");
+      // And the other way.
+      expect(movedIndex(1, 3, 1), 2);
+      expect(movedIndex(2, 3, 1), 3);
+      expect(movedIndex(0, 3, 1), 0);
+    });
+
+    test("and closes up behind a removed one", () {
+      expect(indexAfterRemoval(0, 2), 0);
+      expect(indexAfterRemoval(3, 2), 2);
+      expect(indexAfterRemoval(2, 2), isNull,
+          reason: "it was the one that went");
+    });
+
+    test("the source carries its own references", () {
+      var source = const DataSource(columns: [
+        SourceColumn(header: "Date", path: "t"),
+        SourceColumn(header: "Team", path: "team"),
+        SourceColumn(header: "Points", path: "points"),
+      ], matchColumn: 1);
+
+      var moved = source.withColumnMoved(1, 2);
+      expect(
+          [for (var c in moved.columns) c.header], ["Date", "Points", "Team"]);
+      expect(moved.matchColumn, 2, reason: "still the team's column");
+
+      var without = source.withoutColumn(0);
+      expect([for (var c in without.columns) c.header], ["Team", "Points"]);
+      expect(without.matchColumn, 0);
+      expect(source.withoutColumn(1).matchColumn, isNull,
+          reason: "what identified a row has gone, so nothing does");
+    });
+
+    test("a chart goes on drawing the columns it was drawing", () {
+      // A source's column moved or taken out moves or takes out its sheet's
+      // column, and the chart's labels and series follow theirs.
+      var sheet = DataSheet(
+          id: "s",
+          name: "S",
+          cells: const [
+            ["Date", "A", "B", "C"],
+            ["1 Jan", "1", "2", "3"],
+          ],
+          source: const DataSource(kind: DataKind.url, path: "x", columns: [
+            SourceColumn(header: "Date"),
+            SourceColumn(header: "A"),
+            SourceColumn(header: "B"),
+            SourceColumn(header: "C"),
+          ]));
+      CanvasDocument drawing(int labels, List<int> series) =>
+          CanvasDocument(sheets: [
+            sheet
+          ], elements: [
+            ChartElement(const ElementBase(id: "c"),
+                sheet:
+                    SheetLink("s", sheet.used, labels: labels, series: series)),
+          ]);
+      SheetLink linkIn(CanvasDocument doc) => linkOf(doc.elements.single)!;
+
+      var moved = columnMoved(drawing(0, [1, 3]), "s", 3, 1);
+      expect(linkIn(moved).labels, 0);
+      expect(linkIn(moved).series, [2, 1],
+          reason: "the same two columns, at their new numbers");
+      expect([for (var c in moved.sheets.single.source.columns) c.header],
+          ["Date", "C", "A", "B"]);
+      expect(moved.sheets.single.cells.first, ["Date", "C", "A", "B"]);
+
+      var gone = columnsDeleted(drawing(0, [1, 3]), "s", 1, 1);
+      expect(linkIn(gone).series, [2],
+          reason: "one series went with its column");
+
+      var axisGone = columnsDeleted(drawing(2, [3]), "s", 2, 1);
+      expect(linkIn(axisGone).labels, 0,
+          reason: "the axis fell back rather than pointing past the end");
+      expect(linkIn(axisGone).series, [2]);
+    });
+
+    test("moving nothing anywhere silly is left alone", () {
+      var source = const DataSource(columns: [
+        SourceColumn(header: "A"),
+        SourceColumn(header: "B"),
+      ]);
+      expect(source.withColumnMoved(0, 0).columns.length, 2);
+      expect(source.withColumnMoved(0, 5).columns.first.header, "A");
+      expect(source.withColumnMoved(-1, 1).columns.first.header, "A");
+      expect(source.withoutColumn(7).columns.length, 2);
+    });
+  });
+}
+
+/// _readingsOnDates is a chart taking a reading on the dates it was asked
+/// for.
+void _readingsOnDates() {
+  /// daily is a date for every day between two years, which is the shape of
+  /// every chain series there is.
+  List<DateTime?> daily(DateTime from, DateTime to) {
+    var out = <DateTime?>[];
+    for (var at = from; !at.isAfter(to); at = at.add(const Duration(days: 1))) {
+      out.add(at);
+    }
+    return out;
+  }
+
+  group("where the marks fall", () {
+    test("a yearly reading lands on the date it was given", () {
+      // The case this was built for: one a year on the seventh of February.
+      const interval = SourceInterval(
+          unit: IntervalUnit.year, month: DateTime.february, day: 7);
+      var marks = interval.marks(DateTime(2020, 5, 1), DateTime(2024, 3, 1));
+
+      expect([
+        for (var m in marks) "${m.year}-${m.month}-${m.day}"
+      ], [
+        "2020-2-7",
+        "2021-2-7",
+        "2022-2-7",
+        "2023-2-7",
+        "2024-2-7",
+      ]);
+    });
+
+    test("and the first one is not inside the series", () {
+      // Walked back from the anchor, so a series starting a fortnight after
+      // it still has a reading near its beginning rather than losing its
+      // first year.
+      const interval = SourceInterval(
+          unit: IntervalUnit.year, month: DateTime.february, day: 7);
+      var marks = interval.marks(DateTime(2020, 2, 21), DateTime(2021, 6, 1));
+      expect(marks.first.year, 2020);
+      expect(marks.first.month, 2);
+    });
+
+    test("every other year is every other year", () {
+      // Phased on the anchor's own year rather than on whichever year the
+      // data starts in, so the same setting gives the same years whatever
+      // range is fetched. The first mark is a step before the series begins
+      // -- see below -- and is dropped for want of a row near it.
+      const interval =
+          SourceInterval(unit: IntervalUnit.year, every: 2, month: 6, day: 1);
+      var marks = interval.marks(DateTime(2016, 1, 1), DateTime(2024, 1, 1));
+      expect([for (var m in marks) m.year], [2014, 2016, 2018, 2020, 2022]);
+      expect(marks.every((m) => m.month == 6 && m.day == 1), isTrue);
+    });
+
+    test("an anniversary does not walk through the calendar", () {
+      // Stepped through the year number rather than by adding 365 days, which
+      // loses a day every fourth year.
+      const interval =
+          SourceInterval(unit: IntervalUnit.year, month: 3, day: 1);
+      var marks = interval.marks(DateTime(2016, 1, 1), DateTime(2030, 1, 1));
+      for (var mark in marks) {
+        expect([mark.month, mark.day], [3, 1], reason: "$mark");
+      }
+    });
+
+    test("the 31st of a short month is its last day, not the 1st of the next",
+        () {
+      const interval = SourceInterval(unit: IntervalUnit.month, day: 31);
+      var marks = interval.marks(DateTime(2021, 1, 1), DateTime(2021, 5, 1));
+      var february = marks.firstWhere((m) => m.month == 2);
+      expect(february.day, 28);
+      expect(marks.every((m) => m.day >= 28), isTrue,
+          reason: "$marks — none of them should have slipped into the next "
+              "month");
+    });
+
+    test("a weekly reading lands on the weekday asked for", () {
+      const interval =
+          SourceInterval(unit: IntervalUnit.week, weekday: DateTime.friday);
+      var marks = interval.marks(DateTime(2026, 1, 5), DateTime(2026, 2, 1));
+      expect(marks.every((m) => m.weekday == DateTime.friday), isTrue,
+          reason: "$marks");
+    });
+
+    test("quarters sit on the quarter, not three months from the data", () {
+      const interval = SourceInterval(unit: IntervalUnit.quarter, day: 1);
+      var marks = interval.marks(DateTime(2024, 2, 14), DateTime(2024, 12, 31));
+      expect([for (var m in marks) m.month], [1, 4, 7, 10]);
+    });
+
+    test("no unit, no marks", () {
+      expect(const SourceInterval().marks(DateTime(2020), DateTime(2024)),
+          isEmpty);
+      expect(
+          const SourceInterval(unit: IntervalUnit.year)
+              .marks(DateTime(2024), DateTime(2020)),
+          isEmpty,
+          reason: "a series that ends before it starts");
+    });
+  });
+
+  group("which rows stand for them", () {
+    test("the row nearest each reading", () {
+      var when = daily(DateTime(2020, 1, 1), DateTime(2023, 12, 31));
+      var picked = pickAtIntervals(
+          when,
+          const SourceInterval(
+              unit: IntervalUnit.year, month: DateTime.february, day: 7));
+
+      expect(picked.length, 4, reason: "four years in the series");
+      for (var i in picked) {
+        expect(when[i]!.month, 2);
+        expect(when[i]!.day, 7, reason: "the reading is on the day asked for");
+      }
+    });
+
+    test("nothing is drawn where the data has a gap", () {
+      // A chart that draws a point for a year it has no figures for is a
+      // chart telling a lie about the gap.
+      var when = <DateTime?>[
+        DateTime(2020, 2, 7),
+        DateTime(2021, 2, 7),
+        // Nothing at all for two years.
+        DateTime(2024, 2, 7),
+      ];
+      var picked = pickAtIntervals(
+          when,
+          const SourceInterval(
+              unit: IntervalUnit.year, month: DateTime.february, day: 7));
+      expect(picked, [0, 1, 2]);
+    });
+
+    test("and no row stands for two readings", () {
+      // A series that stops half way through has fewer readings, not the same
+      // one over and over.
+      var when = daily(DateTime(2020, 1, 1), DateTime(2020, 3, 1));
+      var picked = pickAtIntervals(when,
+          const SourceInterval(unit: IntervalUnit.year, month: 6, day: 1));
+      expect(picked.length, lessThanOrEqualTo(1));
+      expect(picked.toSet().length, picked.length);
+    });
+
+    test("rows out of date order, or a date given twice, pick the same days",
+        () {
+      // A file's rows need not be in date order, and a day can appear twice;
+      // the first of two equally near rows is the one that stands.
+      var when = <DateTime?>[
+        DateTime(2021, 2, 9),
+        null,
+        DateTime(2020, 2, 5),
+        DateTime(2021, 2, 5),
+        DateTime(2020, 2, 9),
+        DateTime(2022, 2, 7),
+        DateTime(2022, 2, 7),
+      ];
+      var picked = pickAtIntervals(
+          when,
+          const SourceInterval(
+              unit: IntervalUnit.year, month: DateTime.february, day: 7));
+      expect(picked, [0, 2, 5]);
+    });
+
+    test("no interval keeps every row", () {
+      var when = daily(DateTime(2020, 1, 1), DateTime(2020, 1, 10));
+      expect(pickAtIntervals(when, const SourceInterval()).length, when.length);
+    });
+
+    test("rows with no date at all fall back to keeping them", () {
+      var picked = pickAtIntervals(
+          const [null, null], const SourceInterval(unit: IntervalUnit.year));
+      expect(picked, [0, 1]);
+    });
+  });
+
+  group("through to the chart", () {
+    /// A year of daily readings, as the mapping would produce them: the cells
+    /// formatted for the eye, and the raw rows with the times still in them.
+    (List<List<String>>, List<List<String>>) series() {
+      var rows = <List<String>>[
+        ["Date", "Supply"]
+      ];
+      var raw = <List<String>>[
+        ["Date", "Supply"]
+      ];
+      for (var at = DateTime(2020, 1, 1);
+          at.isBefore(DateTime(2024, 1, 1));
+          at = at.add(const Duration(days: 1))) {
+        rows.add(["${at.day}/${at.month}/${at.year}", "${at.year}"]);
+        raw.add([at.toIso8601String(), "${at.year}"]);
+      }
+      return (rows, raw);
+    }
+
+    test("one reading a year, on the day asked for", () {
+      var (rows, raw) = series();
+      var kept = _kept(
+          _dated(
+              interval: const SourceInterval(
+                  unit: IntervalUnit.year, month: DateTime.february, day: 7)),
+          rows,
+          raw);
+      expect([for (var r in kept) r[0]],
+          ["7/2/2020", "7/2/2021", "7/2/2022", "7/2/2023"]);
+      expect([for (var r in kept) r[1]], ["2020", "2021", "2022", "2023"]);
+    });
+
+    test("and it replaces the thinning rather than joining it", () {
+      // Two answers to the same question. Both applied, a set of yearly
+      // readings would be thinned to every third year and still labelled as
+      // though it were yearly.
+      var (rows, raw) = series();
+      var source = _dated(
+          most: 2,
+          interval:
+              const SourceInterval(unit: IntervalUnit.year, month: 2, day: 7));
+      expect(_kept(source, rows, raw).length, 4);
+    });
+
+    test("without the dates it thins instead", () {
+      // Which is what happens on a canvas opened this morning: the raw rows
+      // are this sitting's, so a chart that has not been refreshed falls back
+      // rather than drawing nothing.
+      var (rows, _) = series();
+      var source = _dated(
+          most: 12,
+          interval:
+              const SourceInterval(unit: IntervalUnit.year, month: 2, day: 7));
+      expect(_kept(source, rows).length, 12);
+    });
+
+    test("dates are read out of the unformatted rows", () {
+      // The formatted cell has lost them: "Feb 26" has no day in it, and a
+      // two-digit year does not parse back to anything anybody means.
+      // Kept to one where it thins, so the first row kept says the dates
+      // were read.
+      var yearly = _dated(
+          most: 1,
+          interval:
+              const SourceInterval(unit: IntervalUnit.year, month: 2, day: 7));
+      const rows = [
+        ["Date", "Value"],
+        ["Feb 16", "1"],
+        ["Feb 26", "2"],
+      ];
+      List<List<String>> raw(String a, String b) => [
+            ["Date", "Value"],
+            [a, "1"],
+            [b, "2"],
+          ];
+      expect(_kept(yearly, rows, raw("not a date", "nor this")), [rows.last],
+          reason: "no date to read: thinned");
+      expect(_kept(yearly, rows, raw("1454889600", "2026-02-07T00:00:00Z")),
+          rows.skip(1),
+          reason: "seconds and a written date both read");
+    });
+
+    test("the source's keeping survives being saved and read back", () {
+      var source = _dated(
+          most: 120,
+          interval: const SourceInterval(
+              unit: IntervalUnit.year, every: 2, month: 2, day: 7));
+      var back = DataSource.fromJson(source.toJson());
+      expect(back.most, 120);
+      expect(back.interval.unit, IntervalUnit.year);
+      expect(back.interval.every, 2);
+      expect(back.interval.month, 2);
+      expect(back.interval.day, 7);
+      // One saved before readings existed takes every point.
+      expect(
+          DataSource.fromJson(const {"kind": "url", "where": "x"}).interval.on,
+          isFalse);
+    });
+  });
+
+  group("the raw rows the loader keeps", () {
+    test("a date column arrives twice: written out, and as it came", () {
+      var source = const DataSource(
+        shape: DataShape.columns,
+        columns: [
+          SourceColumn(header: "Date", path: "t", date: "MMM yy"),
+          SourceColumn(header: "Supply", path: "supply", divide: 1e8),
+        ],
+      );
+      var json = {
+        "t": [1454889600, 1454976000],
+        "supply": [100000000, 200000000],
+      };
+
+      var rows = rowsFromJson(json, source);
+      var raw = rowsFromJson(json, source, raw: true);
+
+      expect(rows[1][0], isNot(contains("1454")),
+          reason: "the cells the reader sees are the formatted ones");
+      expect(raw[1][0], "1454889600",
+          reason: "and the raw ones still have the time in them");
+      // Everything else is untouched: the scaling is not a formatting choice.
+      expect(raw[1][1], rows[1][1]);
+    });
+  });
+
+  group("what a reading is made of", () {
+    /// Two years of one transaction a day, so a yearly total is a number
+    /// anybody can check: 366 and 365.
+    (List<List<String>>, List<List<String>>) perDay() {
+      var rows = <List<String>>[
+        ["Date", "Transactions"]
+      ];
+      var raw = <List<String>>[
+        ["Date", "Transactions"]
+      ];
+      for (var at = DateTime(2020, 1, 1);
+          at.isBefore(DateTime(2022, 1, 1));
+          at = at.add(const Duration(days: 1))) {
+        rows.add(["${at.day}/${at.month}/${at.year}", "1"]);
+        raw.add([at.toIso8601String(), "1"]);
+      }
+      return (rows, raw);
+    }
+
+    test("a year of transactions added up is the year's transactions", () {
+      // The case this exists for. One a day, so the total is the number of
+      // days in the year.
+      var (rows, raw) = perDay();
+      var kept = _kept(
+          _dated(
+              interval: const SourceInterval(
+                  unit: IntervalUnit.year, how: IntervalPick.total)),
+          rows,
+          raw);
+
+      expect([for (var r in kept) r[1]], ["366", "365"],
+          reason: "2020 was a leap year");
+      expect([for (var r in kept) r[0]], ["1/1/2020", "1/1/2021"]);
+    });
+
+    test("and the same series averaged is one a day", () {
+      // Which is what the seconds between blocks would want: adding those up
+      // over a year is a number that means nothing.
+      var (rows, raw) = perDay();
+      var kept = _kept(
+          _dated(
+              interval: const SourceInterval(
+                  unit: IntervalUnit.year, how: IntervalPick.mean)),
+          rows,
+          raw);
+      expect([for (var r in kept) r[1]], ["1", "1"]);
+    });
+
+    test("the highest and the lowest are the period's own", () {
+      var rows = <List<String>>[
+        ["Date", "Rate"],
+        ["1 Jan", "5"],
+        ["2 Jan", "9"],
+        ["3 Jan", "1"],
+      ];
+      var raw = [
+        rows.first,
+        for (var d = 1; d <= 3; d++) [DateTime(2020, 1, d).toIso8601String()],
+      ];
+      String at(IntervalPick how) => _kept(
+              _dated(
+                  interval: SourceInterval(unit: IntervalUnit.year, how: how)),
+              rows,
+              raw)
+          .single[1];
+
+      expect(at(IntervalPick.high), "9");
+      expect(at(IntervalPick.low), "1");
+      expect(at(IntervalPick.total), "15");
+    });
+
+    test("a period runs from its own mark, not around it", () {
+      // A reading *on* the seventh of February is the row nearest it from
+      // either side; a year *added up* from the seventh of February is the
+      // rows from that date until the next one. The sixth of February belongs
+      // to the year before.
+      var when = <DateTime?>[
+        DateTime(2020, 2, 6),
+        DateTime(2020, 2, 7),
+        DateTime(2020, 2, 8),
+      ];
+      var groups = groupAtIntervals(
+          when,
+          const SourceInterval(
+              unit: IntervalUnit.year, month: DateTime.february, day: 7));
+
+      expect(groups.length, 2);
+      expect(groups.first.rows, [0], reason: "the sixth is last year's");
+      expect(groups.last.rows, [1, 2]);
+    });
+
+    test("a period with nothing in it is not drawn as zero", () {
+      // A bar of nothing for a year says the chain stopped, which is a
+      // different claim from having no figures.
+      var when = <DateTime?>[
+        DateTime(2020, 6, 1),
+        DateTime(2023, 6, 1),
+      ];
+      var groups = groupAtIntervals(when,
+          const SourceInterval(unit: IntervalUnit.year, month: 6, day: 1));
+      expect(groups.length, 2);
+      expect([
+        for (var g in groups) g.rows
+      ], [
+        [0],
+        [1]
+      ]);
+    });
+
+    test("combining nothing is nothing rather than an error", () {
+      expect(IntervalPick.total.of(const []), 0);
+      expect(IntervalPick.mean.of(const []), 0);
+      expect(IntervalPick.nearest.of(const [4, 9]), 4);
+    });
+
+    test("it survives being saved and read back", () {
+      var interval = const SourceInterval(
+          unit: IntervalUnit.year, how: IntervalPick.total);
+      expect(
+          SourceInterval.fromJson(interval.toJson()).how, IntervalPick.total);
+      // An older chart, saved before there was a choice, takes the reading on
+      // the date -- which is what it was doing.
+      expect(SourceInterval.fromJson(const {"unit": "year"}).how,
+          IntervalPick.nearest);
     });
   });
 }

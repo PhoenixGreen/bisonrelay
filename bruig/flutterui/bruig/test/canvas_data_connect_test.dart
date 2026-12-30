@@ -261,7 +261,7 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey("connectStep"))).data!;
 
     testWidgets("Connect data: a source chosen, its settings, fetching off",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       final connect = find.byKey(const ValueKey("dataStudioConnectData"));
       await tester.ensureVisible(connect);
@@ -303,7 +303,7 @@ void main() {
     });
 
     testWidgets("a connected sheet: its card, its tab, edit and disconnect",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester,
           sheetSource: footballData.applyTo(const DataSource(), "PL"));
       expect(find.byKey(const ValueKey("sheetSourceCard")), findsOneWidget);
@@ -333,7 +333,7 @@ void main() {
     });
 
     testWidgets("the whole way: a file, its columns, into this sheet",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       SharedPreferences.setMockInitialValues({});
       var dir = (await tester
           .runAsync(() => Directory.systemTemp.createTemp("connect")))!;
@@ -477,7 +477,8 @@ void main() {
 
     testWidgets(
         "into a new sheet: columns moved, one left out and put back, matched "
-        "by another, named", (tester) async {
+        "by another, named",
+        semanticsEnabled: false, (tester) async {
       var path = await leagueFile(tester);
       await studio(tester);
       await toColumns(tester, path);
@@ -505,7 +506,9 @@ void main() {
     });
 
     var name = "Connect keeps what it fetched, as a refresh does";
-    testWidgets(name, skip: _failingYet.containsKey(name), (tester) async {
+    testWidgets(name,
+        skip: _failingYet.containsKey(name),
+        semanticsEnabled: false, (tester) async {
       var path = await leagueFile(tester);
       await studio(tester);
       await toColumns(tester, path);
@@ -520,7 +523,9 @@ void main() {
     });
 
     name = "Edit connection on a source matched by position says so";
-    testWidgets(name, skip: _failingYet.containsKey(name), (tester) async {
+    testWidgets(name,
+        skip: _failingYet.containsKey(name),
+        semanticsEnabled: false, (tester) async {
       var path = await leagueFile(tester);
       // Read before: the sheet's own file is asked about only once.
       await tester.runAsync(() => dataFiles.allow(path));
@@ -552,7 +557,7 @@ void main() {
     }
 
     testWidgets("Refresh on a connected sheet's card fills it from its source",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await refreshing(tester);
       await settleReal(tester);
       expect(c.document.sheets.single.cells[2], ["Chelsea", "12"]);
@@ -560,7 +565,9 @@ void main() {
     });
 
     name = "a refresh puts its rows in after the panel that asked has gone";
-    testWidgets(name, skip: _failingYet.containsKey(name), (tester) async {
+    testWidgets(name,
+        skip: _failingYet.containsKey(name),
+        semanticsEnabled: false, (tester) async {
       await refreshing(tester);
       await tester.pumpWidget(const SizedBox());
       await settleReal(tester);
@@ -570,7 +577,7 @@ void main() {
     testWidgets(
         "a missing file says so; a web source: its address, its shape, "
         "fetching turned on; a preset asks for the sheet's rows",
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       await studio(tester);
       await pressKey(tester, "dataStudioConnectData");
       await pressKey(tester, "connectSource-file");
@@ -624,7 +631,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("the steps fit at text sizes 0.65 and 1.5", (tester) async {
+    testWidgets("the steps fit at text sizes 0.65 and 1.5",
+        semanticsEnabled: false, (tester) async {
       // One studio taken through the steps; after each, laid out at both
       // text sizes in place.
       Future<void> everyScale(String step) async {

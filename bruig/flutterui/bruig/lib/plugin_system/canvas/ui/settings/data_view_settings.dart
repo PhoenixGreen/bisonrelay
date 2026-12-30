@@ -119,58 +119,12 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
         "isn't changed: a table can show every club while a chart of the "
         "same sheet shows the top five.",
     children: [
-      panelRow([
-        cell(
-            CanvasDropdown<int?>(
-              key: const ValueKey("dataRowsSort"),
-              label: "Sort by",
-              value: link.columnIn(link.sortBy),
-              options: [(null, "The sheet's order"), ...columns],
-              onChanged: (c) => set(link.copyWith(sortBy: c)),
-            ),
-            flex: 3),
-        if (link.sortBy != null)
-          cell(
-              CanvasSegmented<bool>(
-                key: const ValueKey("dataRowsOrder"),
-                value: link.descending,
-                options: const [(true, "Largest"), (false, "Smallest")],
-                keyOf: (d) => "dataRowsOrder-$d",
-                onChanged: (d) => set(link.copyWith(descending: d)),
-              ),
-              flex: 3),
-      ]),
+      _sortRow(link, columns, set),
       // Each decides only the rows the one before left equal: a league's
       // goal difference, then goals scored.
       if (link.sortBy != null)
         for (var i = 0; i < SheetLink.maxThenBy && i <= link.thenBy.length; i++)
-          panelRow([
-            cell(
-                CanvasDropdown<int?>(
-                  key: ValueKey("dataRowsThen-$i"),
-                  label: "Then by",
-                  value: i < link.thenBy.length
-                      ? link.columnIn(link.thenBy[i].column)
-                      : null,
-                  options: [(null, "—"), ...columns],
-                  onChanged: (c) => set(link.copyWith(
-                      thenBy: _thenBy(link.thenBy, i,
-                          c == null ? null : (column: c, descending: true)))),
-                ),
-                flex: 3),
-            if (i < link.thenBy.length)
-              cell(
-                  CanvasSegmented<bool>(
-                    key: ValueKey("dataRowsThenOrder-$i"),
-                    value: link.thenBy[i].descending,
-                    options: const [(true, "Largest"), (false, "Smallest")],
-                    keyOf: (d) => "dataRowsThenOrder-$i-$d",
-                    onChanged: (d) => set(link.copyWith(
-                        thenBy: _thenBy(link.thenBy, i,
-                            (column: link.thenBy[i].column, descending: d)))),
-                  ),
-                  flex: 3),
-          ]),
+          _thenByRow(link, i, columns, set),
       // A table's positions stay 1, 2, 3 while its rows are sorted.
       if (e is TableElement && link.sortBy != null)
         CanvasToggle(
@@ -190,33 +144,95 @@ Widget dataRowsGroup(CanvasController controller, CanvasElement e) {
         ],
         onChanged: (n) => set(link.copyWith(top: n)),
       ),
-      panelRow([
-        cell(
-            CanvasDropdown<int?>(
-              key: const ValueKey("dataRowsWhere"),
-              label: "Only where",
-              value: link.columnIn(link.whereColumn),
-              options: [(null, "—"), ...columns],
-              onChanged: (c) => set(link.copyWith(whereColumn: c)),
-            ),
-            flex: 3),
-        if (link.whereColumn != null)
-          cell(
-              CanvasTextField(
-                key: const ValueKey("dataRowsIs"),
-                label: "is",
-                value: link.where,
-                hint: ">5, Arsenal, <>0",
-                // A typed word is one undo step, not one per key.
-                onChanged: (v) {
-                  controller.beginInteraction();
-                  controller.setLink(e, link.copyWith(where: v),
-                      transient: true);
-                },
-                onCommit: controller.endInteraction,
-              ),
-              flex: 2),
-      ]),
+      _whereRow(controller, e, link, columns, set),
     ],
   );
 }
+
+/// _sortRow is the column [link]'s rows are sorted by, and which way.
+Widget _sortRow(SheetLink link, List<(int, String)> columns,
+        void Function(SheetLink next) set) =>
+    panelRow([
+      cell(
+          CanvasDropdown<int?>(
+            key: const ValueKey("dataRowsSort"),
+            label: "Sort by",
+            value: link.columnIn(link.sortBy),
+            options: [(null, "The sheet's order"), ...columns],
+            onChanged: (c) => set(link.copyWith(sortBy: c)),
+          ),
+          flex: 3),
+      if (link.sortBy != null)
+        cell(
+            CanvasSegmented<bool>(
+              key: const ValueKey("dataRowsOrder"),
+              value: link.descending,
+              options: const [(true, "Largest"), (false, "Smallest")],
+              keyOf: (d) => "dataRowsOrder-$d",
+              onChanged: (d) => set(link.copyWith(descending: d)),
+            ),
+            flex: 3),
+    ]);
+
+/// _thenByRow is [link]'s sort level [i] after the first: its column, and
+/// which way where it has one.
+Widget _thenByRow(SheetLink link, int i, List<(int, String)> columns,
+        void Function(SheetLink next) set) =>
+    panelRow([
+      cell(
+          CanvasDropdown<int?>(
+            key: ValueKey("dataRowsThen-$i"),
+            label: "Then by",
+            value: i < link.thenBy.length
+                ? link.columnIn(link.thenBy[i].column)
+                : null,
+            options: [(null, "—"), ...columns],
+            onChanged: (c) => set(link.copyWith(
+                thenBy: _thenBy(link.thenBy, i,
+                    c == null ? null : (column: c, descending: true)))),
+          ),
+          flex: 3),
+      if (i < link.thenBy.length)
+        cell(
+            CanvasSegmented<bool>(
+              key: ValueKey("dataRowsThenOrder-$i"),
+              value: link.thenBy[i].descending,
+              options: const [(true, "Largest"), (false, "Smallest")],
+              keyOf: (d) => "dataRowsThenOrder-$i-$d",
+              onChanged: (d) => set(link.copyWith(
+                  thenBy: _thenBy(link.thenBy, i,
+                      (column: link.thenBy[i].column, descending: d)))),
+            ),
+            flex: 3),
+    ]);
+
+/// _whereRow is the column [e]'s rows are filtered on, and what it is to
+/// hold.
+Widget _whereRow(CanvasController controller, CanvasElement e, SheetLink link,
+        List<(int, String)> columns, void Function(SheetLink next) set) =>
+    panelRow([
+      cell(
+          CanvasDropdown<int?>(
+            key: const ValueKey("dataRowsWhere"),
+            label: "Only where",
+            value: link.columnIn(link.whereColumn),
+            options: [(null, "—"), ...columns],
+            onChanged: (c) => set(link.copyWith(whereColumn: c)),
+          ),
+          flex: 3),
+      if (link.whereColumn != null)
+        cell(
+            CanvasTextField(
+              key: const ValueKey("dataRowsIs"),
+              label: "is",
+              value: link.where,
+              hint: ">5, Arsenal, <>0",
+              // A typed word is one undo step, not one per key.
+              onChanged: (v) {
+                controller.beginInteraction();
+                controller.setLink(e, link.copyWith(where: v), transient: true);
+              },
+              onCommit: controller.endInteraction,
+            ),
+            flex: 2),
+    ]);

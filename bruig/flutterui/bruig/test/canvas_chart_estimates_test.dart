@@ -1,15 +1,17 @@
 import 'dart:ui' as ui;
 
-import 'support/canvas_app.dart';
-import 'support/canvas_sidebar_host.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/model/canvas_element.dart';
 import 'package:bruig/plugin_system/canvas/model/elements/chart_element.dart';
 import 'package:bruig/plugin_system/canvas/render/chart_painter.dart';
-import 'package:bruig/plugin_system/canvas/model/canvas_document.dart';
 import 'package:bruig/plugin_system/canvas/ui/canvas_controller.dart';
-import 'package:flutter/material.dart';
 import 'package:bruig/plugin_system/canvas/ui/settings/panel_kit.dart';
-import 'package:flutter_test/flutter_test.dart';
+
+import 'support/canvas_app.dart';
+import 'support/canvas_sidebar_host.dart';
 
 // canvas_chart_estimates_test.dart is a figure worked out rather than looked
 // up, and the chart saying so.
@@ -123,12 +125,10 @@ void main() {
       // The numbers open as pasted text, and the marks live on the rows of
       // the grid -- there is nowhere to put a switch in a block of text.
       var toGrid = byTip("Edit the numbers in a table");
-      if (toGrid.evaluate().isNotEmpty) {
-        await tester.ensureVisible(toGrid);
-        await tester.pumpAndSettle();
-        await tester.tap(toGrid);
-        await tester.pumpAndSettle();
-      }
+      await tester.ensureVisible(toGrid);
+      await tester.pumpAndSettle();
+      await tester.tap(toGrid);
+      await tester.pumpAndSettle();
 
       var button = find.byKey(const ValueKey("rowEstimated1"));
       await tester.ensureVisible(button);

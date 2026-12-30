@@ -177,75 +177,11 @@ class _TableDataEditorState extends State<TableDataEditor> {
       );
     }
 
-    const cellWidth = 92.0;
     var grid = _rectangular;
     var held = _held;
 
-    // Crosses over the columns: a column is removed by its own.
-    Widget columnButtons() => Row(children: [
-          for (var c = 0; c < columns; c++)
-            SizedBox(
-              width: cellWidth + 4,
-              child: Row(children: [
-                CanvasIconButton(
-                  icon: Icons.chevron_left,
-                  tooltip: "Move this column left",
-                  onPressed: c == 0 ? null : () => _moveColumn(c, -1),
-                ),
-                CanvasIconButton(
-                  icon: Icons.chevron_right,
-                  tooltip: "Move this column right",
-                  onPressed: c == columns - 1 ? null : () => _moveColumn(c, 1),
-                ),
-                CanvasIconButton(
-                  icon: Icons.close,
-                  tooltip: "Remove this column",
-                  onPressed: () => _removeColumn(c),
-                ),
-              ]),
-            ),
-        ]);
-
-    Widget row(int r) => Padding(
-          padding: const EdgeInsets.only(bottom: 3),
-          child: Row(children: [
-            for (var c = 0; c < columns; c++)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: SizedBox(
-                  width: cellWidth,
-                  child: CanvasGridCell(
-                    value: grid[r][c],
-                    dense: true,
-                    // Only the column naming rows, not its heading.
-                    suggestions: c == widget.namesColumn && r > 0
-                        ? widget.names
-                        : const [],
-                    onChanged: (v) => _withCell(r, c, v),
-                    onCommit: widget.onCommit,
-                  ),
-                ),
-              ),
-            CanvasIconButton(
-              icon: Icons.keyboard_arrow_up,
-              tooltip: "Move this row up",
-              onPressed: r == 0 ? null : () => _moveRow(r, -1),
-            ),
-            CanvasIconButton(
-              icon: Icons.keyboard_arrow_down,
-              tooltip: "Move this row down",
-              onPressed: r == grid.length - 1 ? null : () => _moveRow(r, 1),
-            ),
-            CanvasIconButton(
-              icon: Icons.close,
-              tooltip: "Remove this row",
-              onPressed: () => _removeRow(r),
-            ),
-          ]),
-        );
-
     var width =
-        columns * (cellWidth + 4) + 3 * (heightIn(context) + canvasControlGap);
+        columns * (_cellWidth + 4) + 3 * (heightIn(context) + canvasControlGap);
     // Past a few dozen rows, built as they scroll into the box rather than
     // all at once.
     return SingleChildScrollView(
@@ -256,8 +192,8 @@ class _TableDataEditorState extends State<TableDataEditor> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  columnButtons(),
-                  for (var r = 0; r < held; r++) row(r),
+                  _columnButtons(),
+                  for (var r = 0; r < held; r++) _row(grid, r),
                 ],
               ),
             )
@@ -266,9 +202,77 @@ class _TableDataEditorState extends State<TableDataEditor> {
               child: ListView.builder(
                 itemCount: held + 1,
                 itemBuilder: (context, i) =>
-                    i == 0 ? columnButtons() : row(i - 1),
+                    i == 0 ? _columnButtons() : _row(grid, i - 1),
               ),
             ),
     );
   }
+
+  static const _cellWidth = 92.0;
+
+  /// _columnButtons are crosses over the columns: a column is removed by
+  /// its own.
+  Widget _columnButtons() => Row(children: [
+        for (var c = 0; c < columns; c++)
+          SizedBox(
+            width: _cellWidth + 4,
+            child: Row(children: [
+              CanvasIconButton(
+                icon: Icons.chevron_left,
+                tooltip: "Move this column left",
+                onPressed: c == 0 ? null : () => _moveColumn(c, -1),
+              ),
+              CanvasIconButton(
+                icon: Icons.chevron_right,
+                tooltip: "Move this column right",
+                onPressed: c == columns - 1 ? null : () => _moveColumn(c, 1),
+              ),
+              CanvasIconButton(
+                icon: Icons.close,
+                tooltip: "Remove this column",
+                onPressed: () => _removeColumn(c),
+              ),
+            ]),
+          ),
+      ]);
+
+  /// _row is row [r] of [grid]: a cell to type in for each column, and the
+  /// row's own buttons.
+  Widget _row(List<List<String>> grid, int r) => Padding(
+        padding: const EdgeInsets.only(bottom: 3),
+        child: Row(children: [
+          for (var c = 0; c < columns; c++)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: SizedBox(
+                width: _cellWidth,
+                child: CanvasGridCell(
+                  value: grid[r][c],
+                  dense: true,
+                  // Only the column naming rows, not its heading.
+                  suggestions: c == widget.namesColumn && r > 0
+                      ? widget.names
+                      : const [],
+                  onChanged: (v) => _withCell(r, c, v),
+                  onCommit: widget.onCommit,
+                ),
+              ),
+            ),
+          CanvasIconButton(
+            icon: Icons.keyboard_arrow_up,
+            tooltip: "Move this row up",
+            onPressed: r == 0 ? null : () => _moveRow(r, -1),
+          ),
+          CanvasIconButton(
+            icon: Icons.keyboard_arrow_down,
+            tooltip: "Move this row down",
+            onPressed: r == grid.length - 1 ? null : () => _moveRow(r, 1),
+          ),
+          CanvasIconButton(
+            icon: Icons.close,
+            tooltip: "Remove this row",
+            onPressed: () => _removeRow(r),
+          ),
+        ]),
+      );
 }

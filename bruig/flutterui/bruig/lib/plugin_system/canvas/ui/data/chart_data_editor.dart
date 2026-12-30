@@ -339,96 +339,9 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
           // A CanvasWrap, so the name and the kind grow into a wide sidebar as
           // the settings under them do.
           CanvasWrap(children: [
-            // A settings field, not a grid cell, which is drawn to a table's
-            // height and looks short beside a dropdown.
-            CanvasTextField(
-              key: ValueKey("seriesName$i"),
-              label: i == 0 ? "Name" : "",
-              value: series.name,
-              // The least it will be, so name, kind, colour and button make one
-              // line of a narrow sidebar.
-              width: 50,
-              onChanged: (v) {
-                var out = [...data.series];
-                out[i] = out[i].copyWith(name: v);
-                widget.onChanged(data.copyWith(series: out));
-              },
-              onCommit: widget.onCommit,
-            ),
-            // The first row is the chart's own type where the caller sets one
-            // (see onChartType); every later row is "As the chart" or its own
-            // kind, and one following the chart keeps following it.
-            if (i == 0 && widget.onChartType != null)
-              CanvasDropdown<ChartType>(
-                key: const ValueKey("chartType"),
-                label: "Drawn as",
-                value: widget.chartType,
-                width: 90,
-                options: [for (var t in ChartType.values) (t, t.label)],
-                // The caller puts the series back to following the chart in the
-                // same write: left pinned, the first series would draw the old
-                // way, and a second write would be against the element as it
-                // was.
-                onChanged: widget.onChartType!,
-              )
-            else
-              CanvasDropdown<ChartType?>(
-                label: i == 0 ? "Drawn as" : "",
-                value: series.type,
-                width: 90,
-                options: [
-                  (null, "As the chart"),
-                  for (var t in ChartType.values)
-                    if (t.hasAxes) (t, t.label),
-                ],
-                onChanged: (v) => _writeSeries(
-                    i,
-                    v == null
-                        ? series.copyWith(followChart: true)
-                        : series.copyWith(type: v)),
-              ),
-            CanvasColorButton(
-              label: i == 0 ? "Colour" : "",
-              // Held to the swatch's width so the caption cannot decide whether
-              // this row fits on one line.
-              labelWidth: 30,
-              color: series.color,
-              gradient: series.gradient,
-              onChanged: (c) => _writeSeries(i, series.copyWith(color: c)),
-              onGradientChanged: (g) => _writeSeries(
-                  i,
-                  g == null
-                      ? series.copyWith(oneColour: true)
-                      : series.copyWith(gradient: g)),
-            ),
-            if (offsettable)
-              CanvasNumberField(
-                key: ValueKey("seriesDelay$i"),
-                label: i == 1 ? "Offset" : "",
-                value: series.delay,
-                min: -maxSeriesDelay,
-                max: maxSeriesDelay,
-                // Seconds, to a tenth: as fine as lining two series up needs.
-                decimals: 1,
-                step: 0.1,
-                width: 58,
-                suffix: "s",
-                onChanged: (v) => _writeSeries(i, series.copyWith(delay: v)),
-                onCommit: widget.onCommit,
-              ),
-            // Nothing behind the button for a series with nothing to set. Not
-            // in _captioned: the button reserves the caption's height itself,
-            // and reserving it twice puts it a caption low.
-            if (settable)
-              CanvasIconButton(
-                key: ValueKey("seriesMore$i"),
-                icon: open ? Icons.expand_less : Icons.tune,
-                tooltip: open
-                    ? "Hide this series' settings"
-                    : "This series' own settings",
-                onPressed: () => setState(
-                    () => open ? _openSeries.remove(i) : _openSeries.add(i)),
-              ),
+            ..._seriesNameAndKind(i, series),
+            ..._seriesColourAndMore(i, series,
+                offsettable: offsettable, settable: settable, open: open),
           ]),
           if (open && settable) ...[
             const SizedBox(height: 4),
@@ -439,100 +352,217 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
     );
   }
 
+  /// _seriesNameAndKind is the start of a series' line: its name, and how
+  /// it is drawn.
+  List<Widget> _seriesNameAndKind(int i, ChartSeries series) => [
+        // A settings field, not a grid cell, which is drawn to a table's
+        // height and looks short beside a dropdown.
+        CanvasTextField(
+          key: ValueKey("seriesName$i"),
+          label: i == 0 ? "Name" : "",
+          value: series.name,
+          // The least it will be, so name, kind, colour and button make one
+          // line of a narrow sidebar.
+          width: 50,
+          onChanged: (v) {
+            var out = [...data.series];
+            out[i] = out[i].copyWith(name: v);
+            widget.onChanged(data.copyWith(series: out));
+          },
+          onCommit: widget.onCommit,
+        ),
+        // The first row is the chart's own type where the caller sets one
+        // (see onChartType); every later row is "As the chart" or its own
+        // kind, and one following the chart keeps following it.
+        if (i == 0 && widget.onChartType != null)
+          CanvasDropdown<ChartType>(
+            key: const ValueKey("chartType"),
+            label: "Drawn as",
+            value: widget.chartType,
+            width: 90,
+            options: [for (var t in ChartType.values) (t, t.label)],
+            // The caller puts the series back to following the chart in the
+            // same write: left pinned, the first series would draw the old
+            // way, and a second write would be against the element as it
+            // was.
+            onChanged: widget.onChartType!,
+          )
+        else
+          CanvasDropdown<ChartType?>(
+            label: i == 0 ? "Drawn as" : "",
+            value: series.type,
+            width: 90,
+            options: [
+              (null, "As the chart"),
+              for (var t in ChartType.values)
+                if (t.hasAxes) (t, t.label),
+            ],
+            onChanged: (v) => _writeSeries(
+                i,
+                v == null
+                    ? series.copyWith(followChart: true)
+                    : series.copyWith(type: v)),
+          ),
+      ];
+
+  /// _seriesColourAndMore is the rest of a series' line: its colour, its
+  /// arrival offset where it has one, and the button to its own settings.
+  List<Widget> _seriesColourAndMore(int i, ChartSeries series,
+          {required bool offsettable,
+          required bool settable,
+          required bool open}) =>
+      [
+        CanvasColorButton(
+          label: i == 0 ? "Colour" : "",
+          // Held to the swatch's width so the caption cannot decide whether
+          // this row fits on one line.
+          labelWidth: 30,
+          color: series.color,
+          gradient: series.gradient,
+          onChanged: (c) => _writeSeries(i, series.copyWith(color: c)),
+          onGradientChanged: (g) => _writeSeries(
+              i,
+              g == null
+                  ? series.copyWith(oneColour: true)
+                  : series.copyWith(gradient: g)),
+        ),
+        if (offsettable)
+          CanvasNumberField(
+            key: ValueKey("seriesDelay$i"),
+            label: i == 1 ? "Offset" : "",
+            value: series.delay,
+            min: -maxSeriesDelay,
+            max: maxSeriesDelay,
+            // Seconds, to a tenth: as fine as lining two series up needs.
+            decimals: 1,
+            step: 0.1,
+            width: 58,
+            suffix: "s",
+            onChanged: (v) => _writeSeries(i, series.copyWith(delay: v)),
+            onCommit: widget.onCommit,
+          ),
+        // Nothing behind the button for a series with nothing to set. Not
+        // in _captioned: the button reserves the caption's height itself,
+        // and reserving it twice puts it a caption low.
+        if (settable)
+          CanvasIconButton(
+            key: ValueKey("seriesMore$i"),
+            icon: open ? Icons.expand_less : Icons.tune,
+            tooltip: open
+                ? "Hide this series' settings"
+                : "This series' own settings",
+            onPressed: () => setState(
+                () => open ? _openSeries.remove(i) : _openSeries.add(i)),
+          ),
+      ];
+
   /// _seriesSettings is what is behind one series' button: the settings for
   /// the way that series is drawn, and nothing else.
   List<Widget> _seriesSettings(int i, ChartSeries series, ChartType kind) {
-    var style = widget.style;
     // The first series drawn this way owns the chart's setting, so every
     // other series drawn the same way follows it until given its own.
     var leads = _firstDrawn(kind) == i;
+    return kind.isBar
+        ? _barSettings(i, series, leads)
+        : _lineSettings(i, series, kind, leads);
+  }
 
-    /// writeStyle writes the chart's own setting, which the leading series'
-    /// controls change, and clears that series' overrides in the same write:
-    /// leading means "my settings are the chart's", and an override left on
-    /// top would keep winning, making the control look dead.
-    void writeStyle(ChartStyleDefaults next) {
-      ChartData? own;
-      if (series.hasOwnDrawing) {
-        var out = [...data.series];
-        out[i] = series.copyWith(drawnLikeChart: true);
-        own = data.copyWith(series: out);
-      }
-      widget.onStyleChanged?.call(next, own);
-      widget.onCommit();
+  /// _writeStyle writes the chart's own setting, which the leading series'
+  /// controls change, and clears that series' overrides in the same write:
+  /// leading means "my settings are the chart's", and an override left on
+  /// top would keep winning, making the control look dead.
+  void _writeStyle(int i, ChartSeries series, ChartStyleDefaults next) {
+    ChartData? own;
+    if (series.hasOwnDrawing) {
+      var out = [...data.series];
+      out[i] = series.copyWith(drawnLikeChart: true);
+      own = data.copyWith(series: out);
     }
+    widget.onStyleChanged?.call(next, own);
+    widget.onCommit();
+  }
 
-    if (kind.isBar) {
-      return [
-        // Only on the leading series: the bars stand in the same slots, so
-        // their width is one number for the chart.
-        if (leads)
-          CanvasNumberField(
-            key: ValueKey("seriesGap$i"),
-            // "Spacing", not "Gap": the animation section has a Gap of its own.
-            label: "Spacing",
-            value: style.gap,
-            min: ChartRange.gap.min,
-            max: ChartRange.gap.max,
-            decimals: 2,
-            width: 58,
-            onChanged: (v) => writeStyle(style.copyWith(gap: v)),
-            onCommit: widget.onCommit,
-          ),
-        // Also only on the leading series: the floor is the chart's.
-        if (leads)
-          CanvasNumberField(
-            key: ValueKey("seriesFloor$i"),
-            label: "Least",
-            value: style.floor,
-            min: 0,
-            max: 20,
-            decimals: 0,
-            width: 50,
-            onChanged: (v) => writeStyle(style.copyWith(floor: v)),
-            onCommit: widget.onCommit,
-          ),
+  /// _barSettings is what is behind a set of bars' button: spacing and the
+  /// least height on the leading set, then corners and a background.
+  List<Widget> _barSettings(int i, ChartSeries series, bool leads) {
+    var style = widget.style;
+    void writeStyle(ChartStyleDefaults next) => _writeStyle(i, series, next);
+    return [
+      // Only on the leading series: the bars stand in the same slots, so
+      // their width is one number for the chart.
+      if (leads)
         CanvasNumberField(
-          key: ValueKey("seriesCorner$i"),
-          label: "Corner",
-          value: series.cornerOn(style.corner),
-          min: ChartRange.corner.min,
-          max: ChartRange.corner.max,
-          width: 54,
-          onChanged: (v) => leads
-              ? writeStyle(style.copyWith(corner: v))
-              : _writeSeries(i, series.copyWith(corner: v)),
+          key: ValueKey("seriesGap$i"),
+          // "Spacing", not "Gap": the animation section has a Gap of its own.
+          label: "Spacing",
+          value: style.gap,
+          min: ChartRange.gap.min,
+          max: ChartRange.gap.max,
+          decimals: 2,
+          width: 58,
+          onChanged: (v) => writeStyle(style.copyWith(gap: v)),
           onCommit: widget.onCommit,
         ),
-        // A panel behind each of this series' bars, per series: a track
-        // behind one set and not another is the usual reason to want one.
-        const CanvasLineBreak(),
-        CanvasToggle(
-          key: ValueKey("seriesBackdrop$i"),
-          label: "Background",
-          value: series.backdrop?.on ?? false,
-          onChanged: (v) => _writeSeries(
-              i,
-              series.copyWith(
-                  backdrop: (series.backdrop ?? const ChartBackdrop())
-                      .copyWith(on: v))),
+      // Also only on the leading series: the floor is the chart's.
+      if (leads)
+        CanvasNumberField(
+          key: ValueKey("seriesFloor$i"),
+          label: "Least",
+          value: style.floor,
+          min: 0,
+          max: 20,
+          decimals: 0,
+          width: 50,
+          onChanged: (v) => writeStyle(style.copyWith(floor: v)),
+          onCommit: widget.onCommit,
         ),
-        if (series.backdrop?.on ?? false)
-          ..._backdropSettings(i, series, series.backdrop!),
-        const CanvasLineBreak(),
-        CanvasHint(leads
-            ? "How the bars are shaped. Spacing is the gap between one "
-                "category and the next. Least is the smallest a bar is ever "
-                "drawn, in pixels: at 0 a reading of nought has no height and "
-                "so no pixels, which looks exactly like a year nobody has a "
-                "figure for — a pixel or two says \"measured, and it was "
-                "nothing\". Every other set of bars on this chart takes these "
-                "until it is given its own."
-            : "How round this set of bars is. It follows the first set until "
-                "it is changed here."),
-      ];
-    }
+      CanvasNumberField(
+        key: ValueKey("seriesCorner$i"),
+        label: "Corner",
+        value: series.cornerOn(style.corner),
+        min: ChartRange.corner.min,
+        max: ChartRange.corner.max,
+        width: 54,
+        onChanged: (v) => leads
+            ? writeStyle(style.copyWith(corner: v))
+            : _writeSeries(i, series.copyWith(corner: v)),
+        onCommit: widget.onCommit,
+      ),
+      // A panel behind each of this series' bars, per series: a track
+      // behind one set and not another is the usual reason to want one.
+      const CanvasLineBreak(),
+      CanvasToggle(
+        key: ValueKey("seriesBackdrop$i"),
+        label: "Background",
+        value: series.backdrop?.on ?? false,
+        onChanged: (v) => _writeSeries(
+            i,
+            series.copyWith(
+                backdrop: (series.backdrop ?? const ChartBackdrop())
+                    .copyWith(on: v))),
+      ),
+      if (series.backdrop?.on ?? false)
+        ..._backdropSettings(i, series, series.backdrop!),
+      const CanvasLineBreak(),
+      CanvasHint(leads
+          ? "How the bars are shaped. Spacing is the gap between one "
+              "category and the next. Least is the smallest a bar is ever "
+              "drawn, in pixels: at 0 a reading of nought has no height and "
+              "so no pixels, which looks exactly like a year nobody has a "
+              "figure for — a pixel or two says \"measured, and it was "
+              "nothing\". Every other set of bars on this chart takes these "
+              "until it is given its own."
+          : "How round this set of bars is. It follows the first set until "
+              "it is changed here."),
+    ];
+  }
 
+  /// _lineSettings is what is behind a line's button: its width, line,
+  /// band, smoothing and points.
+  List<Widget> _lineSettings(
+      int i, ChartSeries series, ChartType kind, bool leads) {
+    var style = widget.style;
+    void writeStyle(ChartStyleDefaults next) => _writeStyle(i, series, next);
     return [
       CanvasNumberField(
         key: ValueKey("seriesWidth$i"),
@@ -578,44 +608,7 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
               : _writeSeries(i, series.copyWith(smooth: v)),
         ),
       // A scatter is dots already, so there is nothing to mark.
-      if (kind.usesSmooth) ...[
-        CanvasToggle(
-          key: ValueKey("seriesPoints$i"),
-          label: "Points",
-          value: series.pointsOn(style.points),
-          onChanged: (v) => leads
-              ? writeStyle(style.copyWith(points: v))
-              : _writeSeries(i, series.copyWith(points: v)),
-        ),
-        if (series.pointsOn(style.points)) ...[
-          CanvasNumberField(
-            key: ValueKey("seriesPointSize$i"),
-            label: "Size",
-            // Nought is a real answer (take the line's weight), so the field
-            // opens on it rather than the weight it works out to.
-            value: series.pointSizeOn(style.pointSize),
-            min: ChartRange.pointSize.min,
-            max: ChartRange.pointSize.max,
-            decimals: 1,
-            width: 54,
-            onChanged: (v) => leads
-                ? writeStyle(style.copyWith(pointSize: v))
-                : _writeSeries(i, series.copyWith(pointSize: v)),
-            onCommit: widget.onCommit,
-          ),
-          CanvasColorButton(
-            key: ValueKey("seriesPointColour$i"),
-            label: "Dots",
-            // The series' own colour until one is chosen.
-            color: series.pointColorOn(style.pointColor).a > 0
-                ? series.pointColorOn(style.pointColor)
-                : series.color,
-            onChanged: (c) => leads
-                ? writeStyle(style.copyWith(pointColor: c))
-                : _writeSeries(i, series.copyWith(pointColor: c)),
-          ),
-        ],
-      ],
+      if (kind.usesSmooth) ..._pointSettings(i, series, leads),
       CanvasHint("${leads ? "How this series is drawn. Every other series "
               "drawn the same way takes these until it is given its own." : "How this series is drawn. It follows the first series drawn "
               "the same way until it is changed here."} "
@@ -626,6 +619,51 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
           "${i < data.series.length - 1 ? " Band fills the space between this "
               "line and the next one down the list, fading from this "
               "colour into that one's." : ""}"),
+    ];
+  }
+
+  /// _pointSettings are a line's points: on or off, and their size and
+  /// colour while on.
+  List<Widget> _pointSettings(int i, ChartSeries series, bool leads) {
+    var style = widget.style;
+    void writeStyle(ChartStyleDefaults next) => _writeStyle(i, series, next);
+    return [
+      CanvasToggle(
+        key: ValueKey("seriesPoints$i"),
+        label: "Points",
+        value: series.pointsOn(style.points),
+        onChanged: (v) => leads
+            ? writeStyle(style.copyWith(points: v))
+            : _writeSeries(i, series.copyWith(points: v)),
+      ),
+      if (series.pointsOn(style.points)) ...[
+        CanvasNumberField(
+          key: ValueKey("seriesPointSize$i"),
+          label: "Size",
+          // Nought is a real answer (take the line's weight), so the field
+          // opens on it rather than the weight it works out to.
+          value: series.pointSizeOn(style.pointSize),
+          min: ChartRange.pointSize.min,
+          max: ChartRange.pointSize.max,
+          decimals: 1,
+          width: 54,
+          onChanged: (v) => leads
+              ? writeStyle(style.copyWith(pointSize: v))
+              : _writeSeries(i, series.copyWith(pointSize: v)),
+          onCommit: widget.onCommit,
+        ),
+        CanvasColorButton(
+          key: ValueKey("seriesPointColour$i"),
+          label: "Dots",
+          // The series' own colour until one is chosen.
+          color: series.pointColorOn(style.pointColor).a > 0
+              ? series.pointColorOn(style.pointColor)
+              : series.color,
+          onChanged: (c) => leads
+              ? writeStyle(style.copyWith(pointColor: c))
+              : _writeSeries(i, series.copyWith(pointColor: c)),
+        ),
+      ],
     ];
   }
 
@@ -783,182 +821,17 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
       );
     }
 
-    // One width for every column, so a series' buttons, name, source and
-    // numbers line up, as in the table element's grid.
-    const columnWidth = 92.0;
-    const columnGap = 4.0;
-
-    /// actions is a row of buttons standing in one column's width.
-    Widget actions(List<Widget> buttons) => SizedBox(
-          width: columnWidth + columnGap,
-          child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
-        );
-
-    // A row of buttons over the columns, a series' by its column.
-    Widget columnButtons() => Row(children: [
-          const SizedBox(width: columnWidth + columnGap),
-          for (var s = 0; s < data.series.length; s++)
-            actions([
-              CanvasIconButton(
-                key: ValueKey("seriesLeft$s"),
-                icon: Icons.chevron_left,
-                tooltip: "Move this series left",
-                onPressed: s == 0 ? null : () => _moveSeries(s, -1),
-              ),
-              CanvasIconButton(
-                key: ValueKey("seriesRight$s"),
-                icon: Icons.chevron_right,
-                tooltip: "Move this series right",
-                onPressed: s == data.series.length - 1
-                    ? null
-                    : () => _moveSeries(s, 1),
-              ),
-              CanvasIconButton(
-                icon: Icons.close,
-                tooltip: "Remove this series",
-                onPressed: () => _removeSeries(s),
-              ),
-            ]),
-        ]);
-
-    Widget header() => Row(children: [
-          const SizedBox(width: columnWidth + columnGap),
-          for (var s = 0; s < data.series.length; s++)
-            Padding(
-              padding: const EdgeInsets.only(right: columnGap, bottom: 3),
-              child: SizedBox(
-                width: columnWidth,
-                child: CanvasGridCell(
-                  value: data.series[s].name,
-                  dense: true,
-                  onChanged: (v) {
-                    var out = [...data.series];
-                    out[s] = out[s].copyWith(name: v);
-                    widget.onChanged(data.copyWith(series: out));
-                  },
-                  onCommit: widget.onCommit,
-                ),
-              ),
-            ),
-        ]);
-
-    /// bindings is a row of "where does this series come from" under the
-    /// names, for a chart with a fetched source.
-    Widget bindings() => Row(children: [
-          const SizedBox(width: columnWidth + columnGap),
-          for (var s = 0; s < data.series.length; s++)
-            Padding(
-              padding: const EdgeInsets.only(right: columnGap, bottom: 4),
-              child: SizedBox(
-                width: columnWidth,
-                child: CanvasDropdown<int>(
-                  key: ValueKey("chartGridSeries$s"),
-                  label: "",
-                  value:
-                      s < widget.boundTo.length ? widget.boundTo[s] : _typedIn,
-                  width: columnWidth,
-                  grow: false,
-                  options: [
-                    (_typedIn, "Typed in"),
-                    for (var (c, column) in widget.sourceColumns.indexed)
-                      (
-                        c,
-                        column.header.isEmpty
-                            ? "Column ${c + 1}"
-                            : column.header
-                      ),
-                    // Unmapped fields, numbered on as the Data source
-                    // panel numbers them (see spareFields).
-                    for (var (i, field) in spareFields(
-                            widget.sourceColumns, widget.sourceFields)
-                        .indexed)
-                      (widget.sourceColumns.length + i, field),
-                  ],
-                  onChanged: (c) => widget.onBind!(s, c),
-                ),
-              ),
-            ),
-        ]);
-
-    Widget row(int i) => Row(children: [
-          SizedBox(
-            width: columnWidth,
-            child: CanvasGridCell(
-              value: data.categories[i],
-              dense: true,
-              suggestions: widget.names,
-              onChanged: (v) {
-                var out = [...data.categories];
-                out[i] = v;
-                widget.onChanged(data.copyWith(categories: out));
-              },
-              onCommit: widget.onCommit,
-            ),
-          ),
-          const SizedBox(width: columnGap),
-          for (var s = 0; s < data.series.length; s++)
-            Padding(
-              padding: const EdgeInsets.only(right: columnGap),
-              child: SizedBox(
-                width: columnWidth,
-                child: CanvasGridCell(
-                  value: _number(data.valueAt(s, i)),
-                  dense: true,
-                  // Through cellNumber, not tryParse, so 222,203 or 45% is the
-                  // number it plainly is. A cleared cell is a hole in the
-                  // chart, not a nought; anything else unparseable is a nought.
-                  onChanged: (v) => _withValue(s, i,
-                      v.trim().isEmpty ? missingValue : cellNumber(v) ?? 0),
-                  onCommit: widget.onCommit,
-                ),
-              ),
-            ),
-          // The row's own buttons on the end, where the table element's are.
-          CanvasIconButton(
-            key: ValueKey("rowUp$i"),
-            icon: Icons.keyboard_arrow_up,
-            tooltip: "Move this row up",
-            onPressed: i == 0 ? null : () => _moveRow(i, -1),
-          ),
-          CanvasIconButton(
-            key: ValueKey("rowDown$i"),
-            icon: Icons.keyboard_arrow_down,
-            tooltip: "Move this row down",
-            onPressed:
-                i == data.categories.length - 1 ? null : () => _moveRow(i, 1),
-          ),
-          // Whether this row's figures were looked up or worked out: on the
-          // row, since a year is sourced or it is not.
-          CanvasIconButton(
-            key: ValueKey("rowEstimated$i"),
-            icon: data.isEstimated(i)
-                ? Icons.auto_graph
-                : Icons.check_circle_outline,
-            tooltip: data.isEstimated(i)
-                ? "Worked out, not looked up — drawn faint and dashed"
-                : "Looked up. Press to mark it as an estimate",
-            active: data.isEstimated(i),
-            onPressed: () =>
-                _write(data.withEstimated(i, !data.isEstimated(i))),
-          ),
-          CanvasIconButton(
-            icon: Icons.close,
-            tooltip: "Remove this row",
-            onPressed: () => _removeRow(i),
-          ),
-        ]);
-
     // Both ways: eight series and forty rows outgrow any panel. Past a few
     // dozen rows, built as they scroll into the box rather than all at
     // once; as wide as the names, the series and a row's four buttons.
     var heads = [
-      columnButtons(),
-      header(),
-      if (widget.onBind != null && widget.sourceColumns.isNotEmpty) bindings(),
+      _columnButtons(),
+      _header(),
+      if (widget.onBind != null && widget.sourceColumns.isNotEmpty) _bindings(),
     ];
     Widget rowAt(int i) => Padding(
           padding: const EdgeInsets.only(bottom: 3),
-          child: row(i),
+          child: _row(i),
         );
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -974,7 +847,7 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
               ),
             )
           : SizedBox(
-              width: (data.series.length + 1) * (columnWidth + columnGap) +
+              width: (data.series.length + 1) * (_columnWidth + _columnGap) +
                   4 * (heightIn(context) + canvasControlGap),
               child: ListView.builder(
                 itemCount: heads.length + _held,
@@ -984,6 +857,170 @@ class _ChartDataEditorState extends State<ChartDataEditor> {
             ),
     );
   }
+
+  // One width for every column, so a series' buttons, name, source and
+  // numbers line up, as in the table element's grid.
+  static const _columnWidth = 92.0;
+  static const _columnGap = 4.0;
+
+  /// _actions is a row of buttons standing in one column's width.
+  Widget _actions(List<Widget> buttons) => SizedBox(
+        width: _columnWidth + _columnGap,
+        child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
+      );
+
+  /// _columnButtons is a row of buttons over the columns, a series' by its
+  /// column.
+  Widget _columnButtons() => Row(children: [
+        const SizedBox(width: _columnWidth + _columnGap),
+        for (var s = 0; s < data.series.length; s++)
+          _actions([
+            CanvasIconButton(
+              key: ValueKey("seriesLeft$s"),
+              icon: Icons.chevron_left,
+              tooltip: "Move this series left",
+              onPressed: s == 0 ? null : () => _moveSeries(s, -1),
+            ),
+            CanvasIconButton(
+              key: ValueKey("seriesRight$s"),
+              icon: Icons.chevron_right,
+              tooltip: "Move this series right",
+              onPressed:
+                  s == data.series.length - 1 ? null : () => _moveSeries(s, 1),
+            ),
+            CanvasIconButton(
+              icon: Icons.close,
+              tooltip: "Remove this series",
+              onPressed: () => _removeSeries(s),
+            ),
+          ]),
+      ]);
+
+  /// _header is the series' names, over their columns.
+  Widget _header() => Row(children: [
+        const SizedBox(width: _columnWidth + _columnGap),
+        for (var s = 0; s < data.series.length; s++)
+          Padding(
+            padding: const EdgeInsets.only(right: _columnGap, bottom: 3),
+            child: SizedBox(
+              width: _columnWidth,
+              child: CanvasGridCell(
+                value: data.series[s].name,
+                dense: true,
+                onChanged: (v) {
+                  var out = [...data.series];
+                  out[s] = out[s].copyWith(name: v);
+                  widget.onChanged(data.copyWith(series: out));
+                },
+                onCommit: widget.onCommit,
+              ),
+            ),
+          ),
+      ]);
+
+  /// _bindings is a row of "where does this series come from" under the
+  /// names, for a chart with a fetched source.
+  Widget _bindings() => Row(children: [
+        const SizedBox(width: _columnWidth + _columnGap),
+        for (var s = 0; s < data.series.length; s++)
+          Padding(
+            padding: const EdgeInsets.only(right: _columnGap, bottom: 4),
+            child: SizedBox(
+              width: _columnWidth,
+              child: CanvasDropdown<int>(
+                key: ValueKey("chartGridSeries$s"),
+                label: "",
+                value: s < widget.boundTo.length ? widget.boundTo[s] : _typedIn,
+                width: _columnWidth,
+                grow: false,
+                options: [
+                  (_typedIn, "Typed in"),
+                  for (var (c, column) in widget.sourceColumns.indexed)
+                    (
+                      c,
+                      column.header.isEmpty ? "Column ${c + 1}" : column.header
+                    ),
+                  // Unmapped fields, numbered on as the Data source
+                  // panel numbers them (see spareFields).
+                  for (var (i, field)
+                      in spareFields(widget.sourceColumns, widget.sourceFields)
+                          .indexed)
+                    (widget.sourceColumns.length + i, field),
+                ],
+                onChanged: (c) => widget.onBind!(s, c),
+              ),
+            ),
+          ),
+      ]);
+
+  /// _row is one category: its name, a number per series, and its own
+  /// buttons.
+  Widget _row(int i) => Row(children: [
+        SizedBox(
+          width: _columnWidth,
+          child: CanvasGridCell(
+            value: data.categories[i],
+            dense: true,
+            suggestions: widget.names,
+            onChanged: (v) {
+              var out = [...data.categories];
+              out[i] = v;
+              widget.onChanged(data.copyWith(categories: out));
+            },
+            onCommit: widget.onCommit,
+          ),
+        ),
+        const SizedBox(width: _columnGap),
+        for (var s = 0; s < data.series.length; s++)
+          Padding(
+            padding: const EdgeInsets.only(right: _columnGap),
+            child: SizedBox(
+              width: _columnWidth,
+              child: CanvasGridCell(
+                value: _number(data.valueAt(s, i)),
+                dense: true,
+                // Through cellNumber, not tryParse, so 222,203 or 45% is the
+                // number it plainly is. A cleared cell is a hole in the
+                // chart, not a nought; anything else unparseable is a nought.
+                onChanged: (v) => _withValue(
+                    s, i, v.trim().isEmpty ? missingValue : cellNumber(v) ?? 0),
+                onCommit: widget.onCommit,
+              ),
+            ),
+          ),
+        // The row's own buttons on the end, where the table element's are.
+        CanvasIconButton(
+          key: ValueKey("rowUp$i"),
+          icon: Icons.keyboard_arrow_up,
+          tooltip: "Move this row up",
+          onPressed: i == 0 ? null : () => _moveRow(i, -1),
+        ),
+        CanvasIconButton(
+          key: ValueKey("rowDown$i"),
+          icon: Icons.keyboard_arrow_down,
+          tooltip: "Move this row down",
+          onPressed:
+              i == data.categories.length - 1 ? null : () => _moveRow(i, 1),
+        ),
+        // Whether this row's figures were looked up or worked out: on the
+        // row, since a year is sourced or it is not.
+        CanvasIconButton(
+          key: ValueKey("rowEstimated$i"),
+          icon: data.isEstimated(i)
+              ? Icons.auto_graph
+              : Icons.check_circle_outline,
+          tooltip: data.isEstimated(i)
+              ? "Worked out, not looked up — drawn faint and dashed"
+              : "Looked up. Press to mark it as an estimate",
+          active: data.isEstimated(i),
+          onPressed: () => _write(data.withEstimated(i, !data.isEstimated(i))),
+        ),
+        CanvasIconButton(
+          icon: Icons.close,
+          tooltip: "Remove this row",
+          onPressed: () => _removeRow(i),
+        ),
+      ]);
 
   static String _number(double v) => v.isNaN
       ? ""

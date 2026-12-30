@@ -68,7 +68,7 @@ class DataOutline {
 /// DataGridLook is the grid's colours: Calc's paper, or the app's theme.
 @immutable
 class DataGridLook {
-  final Color paper, line, head, headInk, ink, selection, edge, error;
+  final Color paper, line, head, headInk, ink, selection, edge;
   const DataGridLook(
       {required this.paper,
       required this.line,
@@ -76,8 +76,10 @@ class DataGridLook {
       required this.headInk,
       required this.ink,
       required this.selection,
-      required this.edge,
-      this.error = const Color(0xFFD0453A)});
+      required this.edge});
+
+  /// error is the ink of a cell whose formula fails, in either look.
+  static const error = Color(0xFFD0453A);
 
   static const DataGridLook calc = DataGridLook(
       paper: Color(0xFFFCFCFA),
@@ -109,12 +111,11 @@ class DataGridLook {
       other.headInk == headInk &&
       other.ink == ink &&
       other.selection == selection &&
-      other.edge == edge &&
-      other.error == error;
+      other.edge == edge;
 
   @override
   int get hashCode =>
-      Object.hash(paper, line, head, headInk, ink, selection, edge, error);
+      Object.hash(paper, line, head, headInk, ink, selection, edge);
 }
 
 class DataGrid extends StatefulWidget {
@@ -132,9 +133,6 @@ class DataGrid extends StatefulWidget {
   final DataGridLook look;
   final VoidCallback? onUndo, onRedo;
   final FocusNode? focusNode;
-
-  /// shown is what a cell shows, where it differs from what was typed.
-  final String Function(int r, int c)? shown;
 
   /// flash is cells to light up: what a refresh changed.
   final Set<(int, int)> flash;
@@ -168,7 +166,6 @@ class DataGrid extends StatefulWidget {
     this.onUndo,
     this.onRedo,
     this.focusNode,
-    this.shown,
     this.images,
     this.flash = const {},
     this.onResize,
@@ -207,8 +204,7 @@ class DataGridState extends State<DataGrid> {
   // How many the − and + at the grid's ends take off or put on.
   final TextEditingController _rowStep = TextEditingController(text: "1");
   final TextEditingController _columnStep = TextEditingController(text: "1");
-  String _shown(int r, int c) =>
-      widget.shown?.call(r, c) ?? sheetShown(widget.sheet, r, c);
+  String _shown(int r, int c) => sheetShown(widget.sheet, r, c);
 
   @override
   void initState() {
@@ -1108,7 +1104,7 @@ class _Cells extends CustomPainter {
                 text: text,
                 style: TextStyle(
                     fontSize: 13,
-                    color: bad ? look.error : look.ink,
+                    color: bad ? DataGridLook.error : look.ink,
                     fontFeatures: const [FontFeature.tabularFigures()])),
             maxLines: 1,
             ellipsis: "…",

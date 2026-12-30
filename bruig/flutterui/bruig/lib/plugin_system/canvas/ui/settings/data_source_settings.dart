@@ -629,7 +629,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
             sheetId: target.sheetId ?? "",
             noun: target.noun),
         children: [
-          ..._sourceControls(context, preset, allowed),
+          ..._sourceControls(preset, allowed),
         ],
       ),
     );
@@ -664,9 +664,22 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
         ..sort();
 
   /// _sourceControls is the preset, address or file, and key.
-  List<Widget> _sourceControls(
-      BuildContext context, DataPreset? preset, bool allowed) {
+  List<Widget> _sourceControls(DataPreset? preset, bool allowed) {
     return [
+      _sourceGroup(preset),
+      if (preset != null) CanvasHint(preset.note),
+
+      // What this element does with arriving rows; empty for a table.
+      ...target.extras(_last, _fieldNames(preset)),
+
+      if (source.kind == DataKind.file) _fileGroup(),
+      if (source.kind == DataKind.url) ..._addressGroups(allowed),
+    ];
+  }
+
+  /// _sourceGroup is the preset, its choice (fixed lists or the rows), and
+  /// where the rows come from.
+  Widget _sourceGroup(DataPreset? preset) =>
       CanvasControlGroup(label: "Source", children: [
         CanvasDropdown<String>(
           label: "Preset",
@@ -736,33 +749,31 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
           options: [for (var k in DataKind.values) (k, k.label)],
           onChanged: (k) => _set(source.copyWith(kind: k)),
         ),
-      ]),
-      if (preset != null) CanvasHint(preset.note),
+      ]);
 
-      // What this element does with arriving rows; empty for a table.
-      ...target.extras(_last, _fieldNames(preset)),
+  /// _fileGroup is a file source's path, picked or typed.
+  Widget _fileGroup() => CanvasControlGroup(label: "File", children: [
+        CanvasTextField(
+          label: "Path",
+          value: source.path,
+          width: 240,
+          onChanged: (v) => target.typeSource(source.copyWith(path: v)),
+          onCommit: target.commit,
+        ),
+        CanvasIconButton(
+          icon: Icons.folder_open_outlined,
+          tooltip: "Choose a file",
+          onPressed: _pickFile,
+        ),
+        const CanvasHint(
+            "Whatever collects the data — a browser, curl, something "
+            "on a schedule — writes JSON here, and Refresh reads it. No "
+            "connection is made by this app."),
+      ]);
 
-      if (source.kind == DataKind.file)
-        CanvasControlGroup(label: "File", children: [
-          CanvasTextField(
-            label: "Path",
-            value: source.path,
-            width: 240,
-            onChanged: (v) => target.typeSource(source.copyWith(path: v)),
-            onCommit: target.commit,
-          ),
-          CanvasIconButton(
-            icon: Icons.folder_open_outlined,
-            tooltip: "Choose a file",
-            onPressed: _pickFile,
-          ),
-          const CanvasHint(
-              "Whatever collects the data — a browser, curl, something "
-              "on a schedule — writes JSON here, and Refresh reads it. No "
-              "connection is made by this app."),
-        ]),
-
-      if (source.kind == DataKind.url) ...[
+  /// _addressGroups are a web source's address and key, and a word where
+  /// fetching is switched off.
+  List<Widget> _addressGroups(bool allowed) => [
         CanvasControlGroup(label: "Address", children: [
           CanvasTextField(
             label: "URL",
@@ -786,9 +797,7 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
               "\"${CanvasPreferences.allowFetchingLabel}\" in Settings > "
               "Plugins > Canvas. It is off to begin with because a fetch "
               "from here does not go through the proxy in Settings."),
-      ],
-    ];
-  }
+      ];
 
   /// _columnControls is the mapping: which field in which column.
   List<Widget> _columnControls(DataPreset? preset) {
@@ -872,152 +881,163 @@ class _DataSourcePanelState extends State<_DataSourcePanel> {
       trailing:
           custom ? column.template : (column.path.isEmpty ? "—" : column.path),
       children: [
-        CanvasControlGroup(label: "Field", hideCaption: true, children: [
-          CanvasTextField(
-            label: "Header",
-            value: column.header,
-            width: 110,
-            onChanged: (v) => _setColumn(i, column.copyWith(header: v)),
-            onCommit: target.commit,
-          ),
-          // A path list keeping the column's setting even if no longer sent.
-          if (fields.isNotEmpty && !builds)
-            CanvasDropdown<String>(
-              label: "Field",
-              value: column.path,
-              width: 150,
-              options: [
-                if (!fields.contains(column.path))
-                  (
-                    column.path,
-                    column.path.isEmpty
-                        ? "—"
-                        : "${column.path} (not in the data)"
-                  ),
-                for (var field in fields) (field, field),
-              ],
-              onChanged: (v) => _setColumn(i, column.copyWith(path: v)),
-            )
-          else if (!builds)
-            // Before a refresh there is nothing to list: type the path.
-            CanvasTextField(
-              label: "Path",
-              value: column.path,
-              width: 130,
-              onChanged: (v) => _setColumn(i, column.copyWith(path: v)),
-              onCommit: target.commit,
-            ),
-          // A recipe makes it custom, starting as its field ("{points}").
-          CanvasToggle(
-            label: "Built from fields",
-            value: builds,
-            onChanged: (v) => _setColumn(
-                i,
-                column.copyWith(
-                    template: v
-                        ? "{${column.path.isEmpty && fields.isNotEmpty ? fields.first : column.path}}"
-                        : "")),
-          ),
-        ]),
-
+        _fieldGroup(i, column, fields, builds),
         // What a built column is built from.
-        if (custom)
-          CanvasControlGroup(label: "Built from", children: [
-            CanvasTextField(
-              label: "",
-              value: column.template,
-              width: 190,
-              onChanged: (v) => _setColumn(i, column.copyWith(template: v)),
-              onCommit: target.commit,
-            ),
-            CanvasNumberField(
-              label: "Slots",
-              value: column.spread.toDouble(),
-              min: 0,
-              max: 20,
-              decimals: 0,
-              width: 56,
-              onChanged: (v) =>
-                  _setColumn(i, column.copyWith(spread: v.round())),
-              onCommit: target.commit,
-            ),
-            CanvasTextField(
-              label: "Divider",
-              value: column.divider,
-              width: 56,
-              onChanged: (v) => _setColumn(i, column.copyWith(divider: v)),
-              onCommit: target.commit,
-            ),
-            CanvasHint(
-                "Put a field's name in braces and it is replaced by what is "
-                "there — \"{team.tla} ({points})\" gives \"MCI (6)\". Slots "
-                "lays a comma-separated value out across that many places, "
-                "padded on the left so the newest is always in the same one."
-                "${fields.isEmpty ? "" : " Fields: ${fields.join(", ")}."}"),
-          ]),
-
-        // Conversions from atoms or epoch seconds, beside the field.
-        CanvasControlGroup(label: "As it arrives", children: [
-          CanvasNumberField(
-            label: "Divide by",
-            value: column.divide,
-            min: 1,
-            max: 1e12,
-            decimals: 0,
-            width: 84,
-            onChanged: (v) =>
-                _setColumn(i, column.copyWith(divide: v <= 0 ? 1 : v)),
-            onCommit: target.commit,
-          ),
-          CanvasTextField(
-            label: "As a date",
-            value: column.date,
-            hint: "MMM yy",
-            width: 84,
-            onChanged: (v) => _setColumn(i, column.copyWith(date: v)),
-            onCommit: target.commit,
-          ),
-          if (target.picturesMatter) ...[
-            CanvasToggle(
-              label: "A picture",
-              value: column.picture,
-              onChanged: (v) => _setColumn(i, column.copyWith(picture: v)),
-            ),
-            CanvasToggle(
-              label: "Keep mine",
-              value: column.keep,
-              onChanged: (v) => _setColumn(i, column.copyWith(keep: v)),
-            ),
-          ],
-          const CanvasHint(
-              "Divide by brings a number into the units the chart is drawn in "
-              "— a chain counts money in hundred-millionths. As a date reads "
-              "the value as a time and writes it out in that format."),
-        ]),
-
-        // Column order is table order, so a column can be moved here.
-        CanvasControlGroup(label: "This column", children: [
-          CanvasIconButton(
-            icon: Icons.west,
-            tooltip: "Move this column earlier",
-            onPressed: i > 0 ? () => target.moveColumn(i, i - 1) : null,
-          ),
-          CanvasIconButton(
-            icon: Icons.east,
-            tooltip: "Move this column later",
-            onPressed: i < source.columns.length - 1
-                ? () => target.moveColumn(i, i + 1)
-                : null,
-          ),
-          CanvasIconButton(
-            icon: Icons.delete_outline,
-            tooltip: "Remove this column from the mapping",
-            onPressed: () => target.removeColumn(i),
-          ),
-        ]),
+        if (custom) _builtFromGroup(i, column, fields),
+        _arrivesGroup(i, column),
+        _thisColumnGroup(i),
       ],
     );
   }
+
+  /// _fieldGroup is a column's header, the field it reads (picked from a
+  /// refresh's fields, or typed before there is one) and whether it is built
+  /// from fields instead.
+  Widget _fieldGroup(
+          int i, SourceColumn column, List<String> fields, bool builds) =>
+      CanvasControlGroup(label: "Field", hideCaption: true, children: [
+        CanvasTextField(
+          label: "Header",
+          value: column.header,
+          width: 110,
+          onChanged: (v) => _setColumn(i, column.copyWith(header: v)),
+          onCommit: target.commit,
+        ),
+        // A path list keeping the column's setting even if no longer sent.
+        if (fields.isNotEmpty && !builds)
+          CanvasDropdown<String>(
+            label: "Field",
+            value: column.path,
+            width: 150,
+            options: [
+              if (!fields.contains(column.path))
+                (
+                  column.path,
+                  column.path.isEmpty ? "—" : "${column.path} (not in the data)"
+                ),
+              for (var field in fields) (field, field),
+            ],
+            onChanged: (v) => _setColumn(i, column.copyWith(path: v)),
+          )
+        else if (!builds)
+          // Before a refresh there is nothing to list: type the path.
+          CanvasTextField(
+            label: "Path",
+            value: column.path,
+            width: 130,
+            onChanged: (v) => _setColumn(i, column.copyWith(path: v)),
+            onCommit: target.commit,
+          ),
+        // A recipe makes it custom, starting as its field ("{points}").
+        CanvasToggle(
+          label: "Built from fields",
+          value: builds,
+          onChanged: (v) => _setColumn(
+              i,
+              column.copyWith(
+                  template: v
+                      ? "{${column.path.isEmpty && fields.isNotEmpty ? fields.first : column.path}}"
+                      : "")),
+        ),
+      ]);
+
+  /// _builtFromGroup is a built column's recipe, its slots and divider.
+  Widget _builtFromGroup(int i, SourceColumn column, List<String> fields) =>
+      CanvasControlGroup(label: "Built from", children: [
+        CanvasTextField(
+          label: "",
+          value: column.template,
+          width: 190,
+          onChanged: (v) => _setColumn(i, column.copyWith(template: v)),
+          onCommit: target.commit,
+        ),
+        CanvasNumberField(
+          label: "Slots",
+          value: column.spread.toDouble(),
+          min: 0,
+          max: 20,
+          decimals: 0,
+          width: 56,
+          onChanged: (v) => _setColumn(i, column.copyWith(spread: v.round())),
+          onCommit: target.commit,
+        ),
+        CanvasTextField(
+          label: "Divider",
+          value: column.divider,
+          width: 56,
+          onChanged: (v) => _setColumn(i, column.copyWith(divider: v)),
+          onCommit: target.commit,
+        ),
+        CanvasHint("Put a field's name in braces and it is replaced by what is "
+            "there — \"{team.tla} ({points})\" gives \"MCI (6)\". Slots "
+            "lays a comma-separated value out across that many places, "
+            "padded on the left so the newest is always in the same one."
+            "${fields.isEmpty ? "" : " Fields: ${fields.join(", ")}."}"),
+      ]);
+
+  /// _arrivesGroup is a column's conversions as it arrives: from atoms or
+  /// epoch seconds, beside the field.
+  Widget _arrivesGroup(int i, SourceColumn column) =>
+      CanvasControlGroup(label: "As it arrives", children: [
+        CanvasNumberField(
+          label: "Divide by",
+          value: column.divide,
+          min: 1,
+          max: 1e12,
+          decimals: 0,
+          width: 84,
+          onChanged: (v) =>
+              _setColumn(i, column.copyWith(divide: v <= 0 ? 1 : v)),
+          onCommit: target.commit,
+        ),
+        CanvasTextField(
+          label: "As a date",
+          value: column.date,
+          hint: "MMM yy",
+          width: 84,
+          onChanged: (v) => _setColumn(i, column.copyWith(date: v)),
+          onCommit: target.commit,
+        ),
+        if (target.picturesMatter) ...[
+          CanvasToggle(
+            label: "A picture",
+            value: column.picture,
+            onChanged: (v) => _setColumn(i, column.copyWith(picture: v)),
+          ),
+          CanvasToggle(
+            label: "Keep mine",
+            value: column.keep,
+            onChanged: (v) => _setColumn(i, column.copyWith(keep: v)),
+          ),
+        ],
+        const CanvasHint(
+            "Divide by brings a number into the units the chart is drawn in "
+            "— a chain counts money in hundred-millionths. As a date reads "
+            "the value as a time and writes it out in that format."),
+      ]);
+
+  /// _thisColumnGroup moves a column or takes it out: column order is table
+  /// order, so a column can be moved here.
+  Widget _thisColumnGroup(int i) =>
+      CanvasControlGroup(label: "This column", children: [
+        CanvasIconButton(
+          icon: Icons.west,
+          tooltip: "Move this column earlier",
+          onPressed: i > 0 ? () => target.moveColumn(i, i - 1) : null,
+        ),
+        CanvasIconButton(
+          icon: Icons.east,
+          tooltip: "Move this column later",
+          onPressed: i < source.columns.length - 1
+              ? () => target.moveColumn(i, i + 1)
+              : null,
+        ),
+        CanvasIconButton(
+          icon: Icons.delete_outline,
+          tooltip: "Remove this column from the mapping",
+          onPressed: () => target.removeColumn(i),
+        ),
+      ]);
 
   void _setColumn(int index, SourceColumn column) => _set(source.copyWith(
         columns: [

@@ -971,9 +971,6 @@ class StudioItem extends StatelessWidget {
   final bool lit;
   final ValueChanged<bool>? onHover;
 
-  /// trailing goes before its chevron: a button of its own.
-  final Widget? trailing;
-
   /// subtitleLines is how many lines its second line may take.
   final int subtitleLines;
   const StudioItem(
@@ -988,7 +985,6 @@ class StudioItem extends StatelessWidget {
       this.eyeKey,
       this.lit = false,
       this.onHover,
-      this.trailing,
       this.subtitleLines = 1,
       super.key});
 
@@ -1041,7 +1037,6 @@ class StudioItem extends StatelessWidget {
                     style: const TextStyle(
                         fontSize: 10.5, color: StudioInk.amber)),
               ),
-            if (trailing != null) trailing!,
             if (onEye != null)
               IconButton(
                 key: eyeKey,
